@@ -2,7 +2,7 @@
 
 Research project at Universidad de San Andrés (UDESA): unmasking **planners** for masked diffusion language models (LLaDA, Dream, Fast-dLLM) in high-fertility languages such as Spanish.
 
-When a dLLM reveals several tokens in one step, they are sampled independently, so correlated tokens (for example the pieces of one word) can be revealed inconsistently. We study which tokens planners reveal together and design better ones.
+When a dLLM reveals several tokens in one step, they are sampled independently, so correlated tokens (for example the pieces of one word) could, theoretically, be revealed inconsistently — how often this happens in practice is unmeasured, and measuring it is the goal of Stage 1. We study which tokens planners reveal together and design better ones.
 
 ## Stages
 
