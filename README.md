@@ -27,7 +27,7 @@ Status: scaffold only; the decoding harness is not built yet.
 
 ## Repo map
 
-See `ARCHITECTURE.md` for the codemap and design intent. Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
+See `ARCHITECTURE.md` for the codemap and design intent. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
 
 ## Vault (Obsidian)
 

@@ -26,6 +26,7 @@ Top level
 - `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest.
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
+- `web/`: Next.js static-export app, trace visualizer and future project site; reads trace files (planned; scaffold only, ADR-0009).
 - `paper/`: write-up sources. `vault/`: Obsidian vault, project knowledge (Spanish).
 
 ## Core data flow of a decoding run
