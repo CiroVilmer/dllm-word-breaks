@@ -31,7 +31,17 @@ related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]"]
 
 ## Implementación
 
-- **Qué base usar para el harness.** Loop propio y delgado (recomendado por la investigación previa del proyecto: los repos existentes hardcodean la política con `if/elif`, no tienen un contador uniforme de NFE y no tienen snapshot/restore) vs construir sobre ZHZisZZ/dllm. Lo decide la nota de research del harness (ver [[project-overview]]). `[hypothesis]` La recomendación citada no está respaldada por una nota de research en el vault todavía.
+- **Qué base usar para el harness.** Loop propio y delgado (recomendado por la investigación previa del proyecto: los repos existentes hardcodean la política con `if/elif`, no tienen un contador uniforme de NFE y no tienen snapshot/restore) vs construir sobre ZHZisZZ/dllm. Lo decide la nota de research del harness (ver [[project-overview]]). `[hipótesis]` La recomendación citada no está respaldada por una nota de research en el vault todavía.
+
+## Afirmaciones sin verificar (auditoría de 2026-10-17)
+
+Todas siguen marcadas en las notas como `[hipótesis]`, "reportado por" o "de segunda mano / sin verificar" hasta que se resuelvan.
+
+- ¿Los tokenizadores de LLaDA y Dream marcan la continuación de palabra como supone [[ref-main-idea]] (§2.3), y con qué tasa acierta predecir la frontera desde el token más probable? Ver [[grouping-rule]].
+- ¿La identidad de Wen et al. (2026) y las cifras de Shah et al. (2026) dicen lo que citan [[ref-main-idea]] y [[nfe]]? Leer los papers originales.
+- ¿Es cierto que todos los planners publicados se validaron solo en inglés y código? Afirmación de [[ref-main-idea]] y [[ref-factibilidad]], no verificada por nosotros.
+- ¿El umbral traslada el costo de co-revelar a forward passes (pasos de fallback) o las piezas extra salen casi gratis? Ver [[count-rule]]; es lo que mide el diagnóstico de [[ref-extension-fastdllm]].
+- Cifra de Gloaguen et al. (2026) de [[ADR-0005-agent-instruction-files]] y comportamiento de Claude Code con `AGENTS.md`: de segunda mano, no verificados en el repo.
 
 ## Datos a re-medir
 

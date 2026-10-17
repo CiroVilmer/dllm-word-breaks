@@ -16,6 +16,6 @@ Una nota por experimento: qué se corrió, con qué, y qué salió. Nombre: `YYY
 
 - Campos obligatorios del experimento: `hypothesis`, `model` (con revisión por SHA), `planner` (count rule x grouping rule), `dataset`, `commit` y `result` ([[frontmatter]]).
 - Los datos crudos de la corrida viven en `runs/<run_id>/` del repo (no se commitean); los agregados chicos van a `results/`.
-- Reportar NFE real, no solo pasos nominales ([[nfe]]). Etiquetar lo medido como `[observed]` ([[conventions]]).
+- Reportar NFE real, no solo pasos nominales ([[nfe]]). Etiquetar lo medido como `[medido]` ([[conventions]]).
 
 Por ahora no hay experimentos: no se corrió nada todavía.

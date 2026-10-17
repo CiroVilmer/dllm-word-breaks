@@ -22,7 +22,7 @@ Borrador interno del grupo "para discutir", fechado 14 de octubre de 2026, 4 pá
 ## Qué dice (resumen con ubicación)
 
 - **Objetivo** (§1, p. 1): determinar qué política de revelado es más proficiente, robusta y rápida en idiomas de alta fertility, comparando a cómputo igualado. El costo de agrupar es un supuesto a medir como diagnóstico, no el objetivo.
-- **Por qué cambia el ranking con umbral** (§2, p. 1-2): con k fijo el costo de agrupar se pagaría en calidad; con umbral, en velocidad (más forward passes por palabra); y con τ bajo la garantía del umbral se cae: (n+1)(1-τ) <= 1 cubre 9 posiciones con τ = 0,9 y solo 2 con τ = 0,7.
+- **Por qué cambiaría el ranking con umbral** (§2, p. 1-2; conjetura del borrador, condicionada a que el costo de agrupar exista y sin medir): con k fijo ese costo se pagaría en calidad; con umbral, en velocidad (más forward passes por palabra); y con τ bajo la garantía del umbral se cae: (n+1)(1-τ) <= 1 cubre 9 posiciones con τ = 0,9 y solo 2 con τ = 0,7.
 - **Las políticas en los dos regímenes** (§3, p. 2): tabla de cuatro políticas (hoy `co-reveal`, `one-per-word`, `word-serial`, `word-gated`; ver traducción abajo).
 - **Preguntas P1-P3** (§4, p. 2-3): qué política gana y en qué régimen; qué tan robusta es (τ/k, modo de cache, tamaño de bloque, tokenizador); si conviene decidir por grupo. Más un diagnóstico auxiliar.
 - **Diseño experimental** (§5, p. 3): LLaDA-8B-Instruct y Dream-7B con Fast-dLLM; MGSM en inglés y español; τ en {0,5; 0,7; 0,8; 0,9; 0,95}; bloque de 32; cache sin cache / PrefixCache / DualCache. Resultado principal: frontera calidad vs forward passes reales.

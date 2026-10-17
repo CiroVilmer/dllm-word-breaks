@@ -40,7 +40,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 
 1. **Buscar antes de crear.** Si ya existe una nota sobre el tema, se actualiza; no se duplica.
 2. **Un archivo por cosa.** Un concepto, una hipótesis, un experimento, un paper.
-3. **Procedencia explícita.** Toda nota lleva `author` y `written_by`; toda afirmación no trivial lleva `[source]`, `[observed]` o `[hypothesis]` y una cita (paper + sección, o documento + página). Ver [[conventions]].
+3. **Procedencia explícita.** Toda nota lleva `author` y `written_by`; toda afirmación no trivial lleva `[medido]`, `[fuente: ...]` o `[hipótesis]` (nunca una hipótesis redactada como hecho), con cita (paper + sección, o documento + página); lo que ningún humano revisó se señala. Ver [[conventions]] y [[ADR-0007-claims-and-evidence]].
 4. **Inbox a curado.** Lo crudo entra por `00-inbox/`; lo que ya tiene forma va a su carpeta con frontmatter completo.
 5. **No editar conclusiones ajenas.** No cambiar el `status` ni las conclusiones de la nota de otra persona sin dejar un comentario.
 6. **Los ADR `accepted` son inmutables.** Si cambia la decisión, se escribe un ADR nuevo con `supersedes` y el viejo pasa a `superseded`.

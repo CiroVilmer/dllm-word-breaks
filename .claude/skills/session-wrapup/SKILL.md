@@ -18,7 +18,7 @@ Conventions: ADR-0006 (`vault/40-decisions/ADR-0006-vault-structure.md`), `vault
 
 - [ ] Create `vault/60-logs/YYYY-MM-DD-<author>-<topic>.md` from `vault/_meta/templates/log.md`. Replace `{{date}}` and `{{title}}`, fill `author`, `written_by` (`claude-code`), `stage`, `branch`.
 - [ ] Fill every section: Objetivo de la sesión, Qué se hizo, Decisiones / hallazgos (link ADRs and notes with `[[wikilinks]]`), Archivos y ramas tocados (branch, commits, PR), Problemas / bloqueos, Próximos pasos.
-- [ ] Label claims `[source]`, `[observed]` or `[hypothesis]`. Set `status: active` once complete.
+- [ ] Label claims `[medido]`, `[fuente: ...]` or `[hipótesis]` and list which conclusions no human has reviewed yet (rule: "Claims and evidence" in `AGENTS.md`). Set `status: active` once complete.
 - [ ] Never edit another person's log.
 
 ## 2. Handoff prompt (only if work is unfinished)

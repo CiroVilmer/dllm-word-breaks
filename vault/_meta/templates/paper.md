@@ -38,11 +38,11 @@ Qué hace el método, en pocas líneas. Cómo decide qué revelar (count rule) y
 
 ## Resultados clave
 
-Cada afirmación con su etiqueta `[source]` y ubicación (Tabla X, §Y, p. Z).
+Cada afirmación con su etiqueta `[fuente]` y ubicación (Tabla X, §Y, p. Z).
 
 ## Relevancia para nuestro proyecto
 
-Qué familia de grouping rule representa (marcar `[hypothesis]` si no está verificado), qué baseline aporta, qué podemos reutilizar. Enlazar conceptos: [[planner]], [[count-rule]], [[grouping-rule]].
+Qué familia de grouping rule representa (marcar `[hipótesis]` si no está verificado), qué baseline aporta, qué podemos reutilizar. Enlazar conceptos: [[planner]], [[count-rule]], [[grouping-rule]].
 
 ## Verificación (qué se cotejó contra el PDF)
 

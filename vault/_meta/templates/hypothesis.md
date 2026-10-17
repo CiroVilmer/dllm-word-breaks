@@ -18,7 +18,7 @@ Una frase falsable. Ej: "En español, con umbral τ = 0,9, los pasos de fallback
 
 ## Por qué lo creemos
 
-Motivación y fuentes. Etiquetar: `[source]`, `[observed]`, `[hypothesis]`.
+Motivación y fuentes. Etiquetar: `[fuente]`, `[medido]`, `[hipótesis]`.
 
 ## Cómo se refuta o valida
 

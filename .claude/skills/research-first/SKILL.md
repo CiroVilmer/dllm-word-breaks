@@ -36,7 +36,7 @@ Use the cheapest source that settles the question; cite every one.
 - [ ] Create `vault/10-research/investigations/YYYY-MM-DD-<slug>.md` (ascii, lowercase, kebab-case) from `vault/_meta/templates/research.md`. Search first; update an existing note instead of duplicating.
 - [ ] Content in Spanish (technical terms stay in English). Frontmatter keys/values in English per `vault/_meta/frontmatter.md`; set `written_by` to your tool and `author` to the human.
 - [ ] Include: question; sources with URLs; what already exists; reuse vs build; decision and why; open questions.
-- [ ] Label every claim: source (cite paper + section), observed (by us), or hypothesis.
+- [ ] Label every claim measured (by us, link the run), sourced (paper + section you read yourself) or hypothesis; inline `[medido]`, `[fuente: ...]`, `[hipótesis]`. See "Claims and evidence" in `AGENTS.md`.
 
 ## Step 4 - Lasting decisions
 
@@ -49,6 +49,7 @@ Use the cheapest source that settles the question; cite every one.
 ## Red flags - stop and fix
 
 - Claiming a paper says X without having read the relevant section.
+- Stating an expectation or a number from a paper or old doc as fact, or leaving unreviewed conclusions unflagged (see "Claims and evidence" in `AGENTS.md`).
 - Asserting which grouping family a published planner (PARD, LSP, CLAD, DC-Leap, DUS, DAWN, DAPD, CoDiLA...) belongs to. This mapping is UNVERIFIED; check the original paper or mark it unverified.
 - Using A/B/C/D or C1-C3 labels from superseded docs. Use count rule x grouping rule names (ADR-0001, provisional).
 - Quoting numbers (fertility, % words split) as established; they come from project docs and must be re-measured.

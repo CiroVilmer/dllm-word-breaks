@@ -63,12 +63,12 @@ Fuente: [[ref-main-idea]] (§2.3, p. 2-3) y [[ref-extension-fastdllm]] (§3, p. 
 
 ### Inconsistencias señaladas
 
-- En [[ref-main-idea]] y [[ref-extension-fastdllm]], la política B hace además de control ("revela al mismo ritmo que C pero sin respetar el orden interno"). En [[ref-factibilidad]] el control es un placebo aparte (D). En ADR-0001 los dos roles quedan separados: `one-per-word` es una política más y `random-paced` es el placebo. `[hypothesis]`: es la lectura más razonable, pero el equipo debe confirmarla.
+- En [[ref-main-idea]] y [[ref-extension-fastdllm]], la política B hace además de control ("revela al mismo ritmo que C pero sin respetar el orden interno"). En [[ref-factibilidad]] el control es un placebo aparte (D). En ADR-0001 los dos roles quedan separados: `one-per-word` es una política más y `random-paced` es el placebo. `[hipótesis]`: es la lectura más razonable, pero el equipo debe confirmarla.
 - La definición exacta de `random-paced` bajo régimen de umbral está abierta (ver [[open-questions]]).
 
 ### Mapeo de planners publicados a familias: NO VERIFICADO
 
-[[ref-main-idea]] agrupa los planners publicados así: PARD, LSP y CLAD revelan juntas las posiciones adyacentes; CoDiLA y DC-Leap las serializan; DUS, DAWN y DAPD las separan. Ese mapeo fue armado por el grupo y **no está verificado contra los papers originales**. No se afirma como hecho en ninguna nota hasta que cada paper se haya revisado (ver [[open-questions]]). Tampoco está dicho cómo se relaciona esa clasificación con las `grouping rules` de esta tabla: algunos de esos métodos operan sobre posiciones arbitrarias, no sobre piezas de palabra.
+[[ref-main-idea]] agrupa los planners publicados así: PARD, LSP y CLAD revelan juntas las posiciones adyacentes; CoDiLA y DC-Leap las serializan; DUS, DAWN y DAPD las separan. Ese mapeo fue armado por el grupo y **no está verificado contra los papers originales**. No se afirma como hecho en ninguna nota hasta que cada paper se haya revisado (ver [[open-questions]]). Tampoco está dicho cómo se relaciona esa clasificación con las `grouping rules` de esta tabla: según [[ref-main-idea]] (§2.3, p. 3), DAWN, DAPD y CLAD estiman la dependencia entre posiciones cualesquiera a partir de la atención, no sobre piezas de palabra; no verificado contra los papers.
 
 ## Consecuencias
 
