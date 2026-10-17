@@ -20,7 +20,7 @@ related: []
 
 ## Qué se hizo
 
-- 
+-
 
 ## Decisiones / hallazgos
 
@@ -34,8 +34,8 @@ related: []
 
 ## Problemas / bloqueos
 
-- 
+-
 
 ## Próximos pasos
 
-- 
+-

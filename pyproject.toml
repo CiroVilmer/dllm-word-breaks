@@ -38,6 +38,8 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Vault notes quote source code verbatim; never reformat them.
+extend-exclude = ["vault"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
