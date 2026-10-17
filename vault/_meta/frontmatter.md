@@ -18,7 +18,7 @@ Claves y valores de enum en inglés. Toda nota empieza con un bloque YAML entre 
 
 | Clave | Valores | Notas |
 |-------|---------|-------|
-| `type` | `paper`, `concept`, `hypothesis`, `research`, `experiment`, `decision`, `map`, `reference`, `log`, `prompt` | Uno solo. Define la plantilla. |
+| `type` | `paper`, `concept`, `hypothesis`, `research`, `experiment`, `decision`, `map`, `reference`, `log`, `prompt`, `model` | Uno solo. Define la plantilla. |
 | `status` | `draft`, `active`, `validated`, `refuted`, `obsolete`, `proposed`, `accepted`, `provisional`, `superseded`, `open`, `consumed` | Los valores válidos dependen del tipo (tabla más abajo). |
 | `created` | `YYYY-MM-DD` | No cambia nunca. |
 | `updated` | `YYYY-MM-DD` | Se actualiza en cada edición sustancial. |
@@ -38,6 +38,7 @@ Claves y valores de enum en inglés. Toda nota empieza con un bloque YAML entre 
 | Tipo | `status` válidos | Campos extra |
 |------|------------------|--------------|
 | `paper` | `draft`, `active`, `obsolete` | `source` (URL o cita), `arxiv_id`, `verified_against_pdf` (`true` / `false`) |
+| `model` | `draft`, `active`, `obsolete` | `id` (slug = nombre de archivo), `hf_id`, `hf_revision` (SHA de 40 hex), `params_total`, `params_active`, `paradigm` (`full-diffusion` / `block-diffusion`), `origin`, `tokenizer`, `vocab_size` (entero), `mask_token_id` (entero), `context_length`, `license`, `paper` (URL), `code_url` (URL), `verified_against` (lista con lo realmente leído: `paper`, `code`, `config`, `model-card`) |
 | `reference` | `active`, `obsolete`, `superseded` | `source` (ruta del documento dentro del repo) |
 | `concept` | `draft`, `active`, `obsolete` | ninguno |
 | `hypothesis` | `draft`, `active`, `validated`, `refuted`, `obsolete` | ninguno |
@@ -47,6 +48,8 @@ Claves y valores de enum en inglés. Toda nota empieza con un bloque YAML entre 
 | `log` | `draft`, `active` | `branch`, `prompt` (wikilink entre comillas, opcional) |
 | `prompt` | `open`, `consumed` | `log` (wikilink entre comillas), `consumed_by` (wikilink entre comillas, opcional; se completa al consumirlo) |
 | `map` | `active`, `obsolete` | ninguno |
+
+Notas de `model` (ver `10-research/models/README.md`): si la nota cubre varios tamaños o variantes, `hf_id`, `hf_revision`, `params_total`, `params_active` y `vocab_size` pasan a ser listas en el mismo orden (el índice i de cada lista es la misma variante). Lo que el paper no dice se escribe `"no reportado"` (nunca un valor inventado); los valores con `:` o paréntesis van entre comillas.
 
 Los documentos de `_meta/` y los README de carpeta usan `type: map` y el tag `meta` (el enum no tiene un tipo `meta`).
 
