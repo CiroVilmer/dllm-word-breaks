@@ -1,0 +1,51 @@
+filters:
+  and:
+    - not:
+        - file.inFolder("_meta")
+    - not:
+        - file.inFolder("90-attachments")
+properties:
+  note.type:
+    displayName: Type
+  note.status:
+    displayName: Status
+  note.stage:
+    displayName: Stage
+  note.author:
+    displayName: Author
+  note.written_by:
+    displayName: Written by
+  note.updated:
+    displayName: Updated
+views:
+  - type: table
+    name: "Por tipo"
+    groupBy:
+      property: note.type
+      direction: ASC
+    order:
+      - file.name
+      - note.status
+      - note.stage
+      - note.author
+      - note.written_by
+      - note.updated
+  - type: table
+    name: "Borradores"
+    filters:
+      and:
+        - 'status == "draft"'
+    order:
+      - file.name
+      - note.type
+      - note.author
+      - note.updated
+  - type: table
+    name: "Decisiones"
+    filters:
+      and:
+        - file.inFolder("60-decisions")
+    order:
+      - file.name
+      - note.status
+      - note.updated

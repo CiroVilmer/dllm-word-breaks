@@ -1,0 +1,6 @@
+# Obsidian: volatile / per-device state
+.obsidian/workspace*.json
+.obsidian/appearance.json
+.obsidian/hotkeys.json
+.obsidian/plugins/*/main.js
+.trash/

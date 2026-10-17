@@ -1,0 +1,97 @@
+# AGENTS.md
+
+Canonical instructions for every coding agent (Claude Code, Codex, Cursor, Gemini) working in this repo.
+Keep it short. Knowledge lives in `vault/`, not here.
+
+## Project
+
+UDESA NLP research on **planners** (which positions to unmask at each step) of masked diffusion language models (dLLMs: LLaDA, Dream, Fast-dLLM) in high-fertility languages such as Spanish.
+Stage 1 observes how dLLMs and published planners reveal tokens in Spanish vs English. Stage 2 compares planners at matched real compute (quality vs forward passes) and designs a better one.
+Inference only, one shared RTX 4090 (24 GB). Entry note: `vault/80-maps/project-overview.md`.
+
+## RESEARCH BEFORE DOING
+
+IMPORTANT: before building anything non-trivial, research first. Exempt: typos, renames, trivial fixes.
+Full procedure: `.claude/skills/research-first/SKILL.md`. If you cannot load skills, do this:
+
+1. Read `ARCHITECTURE.md` and the relevant notes in `vault/80-maps/`, `vault/60-decisions/`, `vault/40-research/`.
+2. Search the repo for existing code that already does it.
+3. Research outside: official docs, reference implementations (ML-GSAI/LLaDA, NVlabs/Fast-dLLM, HKUNLP/Dream, ZHZisZZ/dllm), papers, package registries.
+4. Write `vault/40-research/YYYY-MM-DD-<slug>.md` BEFORE code: sources with URLs, what exists, reuse vs build, chosen approach, open questions.
+5. Link that note in the PR.
+
+## Commands
+
+If a command fails or is missing, say so instead of inventing a replacement.
+
+```
+uv sync                       # setup
+uv run pytest                 # tests
+uv run ruff check .           # lint
+uv run ruff format .          # format
+uv run pre-commit install     # once per clone
+```
+
+## Where things live
+
+- `ARCHITECTURE.md`: codemap, invariants, planned harness design.
+- `vault/README.md`: how to use the vault (Spanish).
+- `vault/60-decisions/`: ADRs (read before changing a convention).
+- `vault/_meta/conventions.md`: note naming, frontmatter, templates.
+- `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/`, `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
+
+## Stack
+
+Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transformers, uv, ruff, pytest, pre-commit. Plain YAML configs + dataclasses (no Hydra). Flat-file run tracking in `runs/<run_id>/` (no W&B/MLflow/DVC).
+
+## Boundaries
+
+Always:
+- Work on a branch; run `uv run pytest` and `uv run ruff check .` before pushing.
+- Search before creating (code and vault); update instead of duplicating.
+- Label claims in notes as source / observed / hypothesis, and cite paper + section.
+
+Ask first:
+- Downloading a model larger than 2 GB.
+- Launching a long GPU job (the 4090 is shared by four people).
+- Adding a dependency; changing a public interface; renaming vault notes others link to.
+
+Never:
+- Commit model weights, HF cache, `.env`, secrets, `runs/`, or large data.
+- Edit an accepted ADR (write a new ADR that supersedes it).
+- Commit or push directly to `main`.
+- Change another person's conclusions or note status without leaving a comment.
+
+## Research-code conventions
+
+- Seed everything (python, numpy, torch) and record the seed; decoding must be reproducible.
+- Count NFE (forward passes) in the single decode loop, never by formula. With KV cache also report wall-clock / FLOP-weighted cost.
+- Every run writes a manifest: git SHA, dirty flag, model id + revision SHA, config, seed, versions.
+- Planner = count rule x grouping rule (ADR-0001, provisional). Count: `top-k`, `threshold`, `factor`. Grouping: `co-reveal`, `one-per-word`, `word-serial`, `word-gated`, `random-paced`. Never name planners with letters (A/B/C/D). Classes: `TopK`, `WordSerial`, ...
+- Mapping of published planners to grouping families is unverified; check the paper before asserting it.
+
+## Git and concurrency
+
+- Branch: `<initials>/<type>-<slug>`; types feat, fix, refactor, docs, test, chore, perf, ci, exp.
+- Conventional Commits (`feat: ...`); small PRs; at least one human review.
+- No AI attribution: never add `Co-Authored-By: Claude` (or any AI/agent co-author) trailers to commits, nor "Generated with ..." lines to PRs. The human who opens the PR is the author.
+- `git pull` before starting. Do not edit files another open branch is changing.
+- Task coordination mechanism (GitHub Issues vs vault) is TBD by the team.
+
+## Language
+
+English: code, comments, commits, PRs, issues, these root docs, vault folder/file names, frontmatter keys and values. Spanish: vault note content (technical terms stay English). Reply to the human in the language they use.
+
+## Vault writing
+
+Summary: one file per thing, ascii kebab-case names, required frontmatter, dated notes `YYYY-MM-DD-slug.md`, numbered `H-NNN-`/`ADR-NNNN-`. Details and templates: `vault/_meta/conventions.md`.
+
+## Definition of done
+
+- `uv run pytest` and `uv run ruff check .` pass.
+- Research note exists and is linked in the PR (unless trivial).
+- Vault updated if knowledge changed (new finding, decision, open question).
+
+## Maintaining this file
+
+Edit only via PR. Keep it under 150 lines. Add a rule only when an agent made a mistake without it; move knowledge to the vault.

@@ -1,0 +1,61 @@
+---
+type: map
+status: active
+created: 2026-10-17
+updated: 2026-10-17
+author: ciro
+written_by: claude-code
+tags: [meta, readme, entry-point]
+stage: both
+related: ["[[project-overview]]", "[[conventions]]", "[[frontmatter]]", "[[glossary]]"]
+---
+
+# Vault del proyecto
+
+Base de conocimiento compartida del proyecto de investigación sobre planners de masked diffusion language models en idiomas de alta fertility (UDESA, Procesamiento del Lenguaje Natural). Es un vault de Obsidian que vive dentro del repo `dllm-planners` y se versiona con git. Lo leen y lo escriben las cuatro personas del equipo y sus agentes de código.
+
+## Cómo navegar
+
+1. Empezá por [[project-overview]] (`80-maps/project-overview.md`): el problema, el mecanismo, las dos etapas, el estado y el próximo paso.
+2. Para el vocabulario: [[glossary]].
+3. Para decisiones tomadas: `60-decisions/`.
+4. Para preguntas sin resolver: [[open-questions]].
+
+## Mapa de carpetas
+
+| Carpeta | Qué va |
+|---------|--------|
+| `_meta/` | Convenciones, esquema de frontmatter, glosario y plantillas (`_meta/templates/`). |
+| `00-inbox/` | Captura cruda; una persona la revisa y la mueve. |
+| `10-literature/` | Una nota por paper o documento (`ref-*` para los documentos internos). |
+| `20-concepts/` | Notas atómicas de concepto (planner, count rule, NFE, ...). |
+| `30-hypotheses/` | Una nota por hipótesis falsable (`H-NNN-slug.md`). |
+| `40-research/` | Notas de "research before doing" (`YYYY-MM-DD-slug.md`). |
+| `50-experiments/` | Una nota por experimento. |
+| `60-decisions/` | ADRs (`ADR-NNNN-slug.md`). |
+| `70-meetings/` | Reuniones. |
+| `80-maps/` | Mapas de contenido (MOCs); `project-overview.md` es la nota de entrada. |
+| `90-attachments/` | Archivos chicos (hoy, los 4 PDFs del proyecto). |
+
+## Reglas de oro (personas y agentes)
+
+1. **Buscar antes de crear.** Si ya existe una nota sobre el tema, se actualiza; no se duplica.
+2. **Un archivo por cosa.** Un concepto, una hipótesis, un experimento, un paper.
+3. **Procedencia explícita.** Toda nota lleva `author` y `written_by`; toda afirmación no trivial lleva `[source]`, `[observed]` o `[hypothesis]` y una cita (paper + sección, o documento + página). Ver [[conventions]].
+4. **Inbox a curado.** Lo crudo entra por `00-inbox/`; lo que ya tiene forma va a su carpeta con frontmatter completo.
+5. **No editar conclusiones ajenas.** No cambiar el `status` ni las conclusiones de la nota de otra persona sin dejar un comentario.
+6. **Los ADR `accepted` son inmutables.** Si cambia la decisión, se escribe un ADR nuevo con `supersedes` y el viejo pasa a `superseded`.
+7. **Research antes de código.** Antes de construir algo no trivial, nota en `40-research/` ([[ADR-0004-research-before-doing]]).
+8. **Sin índices globales a mano.** Los mapas tienen un dueño humano y se cambian por PR.
+
+## Idioma
+
+El contenido de las notas va en español; nombres de carpetas y archivos, claves de frontmatter y valores de enum, en inglés; los términos técnicos se quedan en inglés ([[ADR-0003-language-policy]]).
+
+## Más detalle
+
+`_meta/`: [[conventions]] (nombres, enlaces, numeración y colisiones, etiquetas, citas), [[frontmatter]] (esquema completo y trampas de YAML), [[glossary]] y las plantillas.
+
+## Configuración de Obsidian
+
+Se comparte una configuración mínima en `.obsidian/` (`app.json`, `core-plugins.json`, `templates.json`): las notas nuevas van a `00-inbox/`, los adjuntos a `90-attachments/`, se usan wikilinks, y el plugin Templates apunta a `_meta/templates/`. El estado de la ventana y las preferencias personales no se versionan (ver `.gitignore` del vault). Para abrirlo: "Open folder as vault" sobre esta carpeta (`vault/` dentro del repo).

@@ -1,0 +1,57 @@
+---
+name: research-first
+description: Research-before-doing procedure for this repo (ADR-0004). Use before building anything non-trivial - a module, planner, metric, script, dependency, or experiment. Reads vault + repo, researches external sources, writes a vault/40-research note BEFORE coding. Skip for typos, renames, trivial fixes.
+---
+
+# Research first
+
+Rule (ADR-0004): do not write non-trivial code until a research note exists in `vault/40-research/`.
+
+Reply to the human in the language the human uses. The note's content is Spanish; filenames, frontmatter keys and code are English.
+
+## When it applies
+
+Applies: new module/planner/metric/script, new dependency, changing the decode loop, trace schema, or experiment design, anything where "how do others do this?" has an answer.
+
+Exempt: typos, renames, formatting, trivial one-line fixes, edits to docs that add no new claims.
+
+## Step 1 - Internal context
+
+- [ ] Read `vault/80-maps/project-overview.md` (project entry note).
+- [ ] Read relevant notes in `vault/60-decisions/` (ADRs; accepted ones are never edited), `vault/40-research/`, `vault/50-experiments/`, `vault/10-literature/`.
+- [ ] Read `ARCHITECTURE.md` (codemap + invariants; the harness is planned, not yet implemented).
+- [ ] Grep the repo for existing code and tests (`src/dllm_planners/`, `tests/`, `scripts/`). Extend instead of duplicating.
+
+## Step 2 - External research
+
+Use the cheapest source that settles the question; cite every one.
+
+- [ ] Official docs of any library/API you will use (Context7 MCP if available, otherwise vendor docs). Confirm version-specific behavior.
+- [ ] Reference implementations: `ML-GSAI/LLaDA`, `NVlabs/Fast-dLLM`, `HKUNLP/Dream`, `ZHZisZZ/dllm`. Also `gh search repos` and `gh search code`. Read the actual code, note file paths and commit/revision.
+- [ ] Papers: for anything about planners, fetch the original paper on arXiv (HTML/PDF of the exact version) and read the relevant section. The `paper-researcher` subagent can do this and return a draft note.
+- [ ] Package registries (PyPI) before writing utilities. Prefer a maintained library over hand-rolled code.
+
+## Step 3 - Write the note BEFORE coding
+
+- [ ] Create `vault/40-research/YYYY-MM-DD-<slug>.md` (ascii, lowercase, kebab-case) from `vault/_meta/templates/research.md`. Search first; update an existing note instead of duplicating.
+- [ ] Content in Spanish (technical terms stay in English). Frontmatter keys/values in English per `vault/_meta/frontmatter.md`; set `written_by` to your tool and `author` to the human.
+- [ ] Include: question; sources with URLs; what already exists; reuse vs build; decision and why; open questions.
+- [ ] Label every claim: source (cite paper + section), observed (by us), or hypothesis.
+
+## Step 4 - Lasting decisions
+
+- [ ] If the outcome is a lasting decision (library, architecture, naming, metric definition), propose an ADR in `vault/60-decisions/ADR-NNNN-slug.md` with `status: proposed`. Check existing numbers first; collisions are renumbered at PR review. Never edit an accepted ADR; supersede it.
+
+## Step 5 - PR
+
+- [ ] Link the research note in the PR description and tick the research checkbox in the PR template.
+
+## Red flags - stop and fix
+
+- Claiming a paper says X without having read the relevant section.
+- Asserting which grouping family a published planner (PARD, LSP, CLAD, DC-Leap, DUS, DAWN, DAPD, CoDiLA...) belongs to. This mapping is UNVERIFIED; check the original paper or mark it unverified.
+- Using A/B/C/D or C1-C3 labels from superseded docs. Use count rule x grouping rule names (ADR-0001, provisional).
+- Quoting numbers (fertility, % words split) as established; they come from project docs and must be re-measured.
+- Coding first and writing the note afterwards.
+- Reporting NFE without saying how cache/partial forwards are counted.
+- Citing anything from outside the project's allowed sources as if it were project material.
