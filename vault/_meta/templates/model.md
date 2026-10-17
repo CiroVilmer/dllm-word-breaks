@@ -71,7 +71,7 @@ Rol en el set de modelos, relación proxy chico a grande, qué podríamos observ
 
 ## No verificado / preguntas abiertas
 
-- 
+-
 
 ## Fuentes
 

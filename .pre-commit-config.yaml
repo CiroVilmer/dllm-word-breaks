@@ -2,9 +2,13 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.1
     hooks:
+      # Python only: ruff can also format code blocks inside markdown, which would
+      # rewrite verbatim source quotes in vault notes.
       - id: ruff-check
         args: [--fix]
+        types_or: [python, pyi]
       - id: ruff-format
+        types_or: [python, pyi]
 
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.1
@@ -17,6 +21,7 @@ repos:
       - id: check-added-large-files
         args: [--maxkb=5000]
       - id: end-of-file-fixer
+        exclude: ^vault/\.obsidian/  # Obsidian rewrites these without a final newline
       - id: trailing-whitespace
         # Two trailing spaces are a markdown hard line break; do not strip them.
         args: [--markdown-linebreak-ext=md]

@@ -40,4 +40,4 @@ Qué dicen los resultados. Qué no dicen. Separar `[medido]` de `[hipótesis]`.
 
 ## Siguientes pasos
 
-- 
+-

@@ -41,4 +41,4 @@ Qué se va a hacer y por qué. Alternativas descartadas.
 
 ## Preguntas abiertas
 
-- 
+-

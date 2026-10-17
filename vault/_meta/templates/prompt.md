@@ -33,11 +33,11 @@ Where things stand right now, including anything half-done or broken.
 
 ### Done so far
 
-- 
+-
 
 ### Next steps
 
-1. 
+1.
 
 ### Constraints
 

@@ -24,4 +24,4 @@ Una o dos frases.
 
 ## Preguntas abiertas
 
-- 
+-
