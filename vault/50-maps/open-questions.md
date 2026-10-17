@@ -7,7 +7,7 @@ author: ciro
 written_by: claude-code
 tags: [open-questions]
 stage: both
-related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]"]
+related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[2026-10-17-cloud-gpu-options]]", "[[2026-10-17-compute-accounting]]", "[[runbook-gpu-4090]]"]
 ---
 
 # Preguntas abiertas
@@ -26,7 +26,7 @@ related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[m
 
 ## Cómputo y métricas
 
-- **Cómo contar el cómputo de forma justa con KV cache.** Forwards completos vs parciales; NFE vs FLOPs vs reloj. Ver [[nfe]]. Ningún código oficial de los modelos del set cuenta NFE de forma usable ([[models-comparison]]). Hay que decidir cómo contar el forward de commit de [[fast-dllm-v2]] (un forward extra por bloque, más el prefill), el forward de guardado de cache de [[sdar]] (el paper lo deja fuera de su TPF), los forwards de 32 contra 8 tokens con el cache de sub-bloque, y los `num_forwards` de dInfer sobre [[llada-moe-7b-a1b]] (cuenta igual completos y parciales; el desenrollado puede contar forwards vacíos `[hipótesis]`).
+- **Cómo contar el cómputo de forma justa con KV cache.** Forwards completos vs parciales; NFE vs FLOPs vs reloj. Ver [[nfe]]. Ningún código oficial de los modelos del set cuenta NFE de forma usable ([[models-comparison]]). Hay que decidir cómo contar el forward de commit de [[fast-dllm-v2]] (un forward extra por bloque, más el prefill), el forward de guardado de cache de [[sdar]] (el paper lo deja fuera de su TPF), los forwards de 32 contra 8 tokens con el cache de sub-bloque, y los `num_forwards` de dInfer sobre [[llada-moe-7b-a1b]] (cuenta igual completos y parciales; el desenrollado puede contar forwards vacíos `[hipótesis]`). Hay que decidir además si el NFE ponderado cuenta el prefill y qué es S_ref (secuencia completa o bloque); ver [[2026-10-17-compute-accounting]].
 - **Definición del placebo `random-paced` bajo régimen de umbral.** Con `threshold` el número de tokens por paso depende del texto; hay que decidir cómo igualar el ritmo de `word-serial` con agrupamiento aleatorio.
 
 ## Implementación
@@ -53,9 +53,23 @@ Salen de las notas de cada modelo ([[models-comparison]]); todo está sin ejecut
 - **Defaults de threshold y semántica.** Los defaults de los códigos oficiales no coinciden (Fast-dLLM v2: 1 / 0.95 / 0.9; SDAR: 0.85 / 0.9; dInfer: 0.9 / 0.8; Fast-dLLM v1: 0.9), con `>` o `>=`, y con piso de uno o de `num_transfer_tokens`. ¿Qué τ, qué piso y qué comparación usamos? En [[fast-dllm-v2]] los resultados de calidad del paper son con τ = 1 (un token por forward) y el speedup con 0.9.
 - **Primer token de cada bloque.** En [[fast-dllm-v2]] sale por argmax del forward de commit, fuera del planner; en la rama con cache de Dream sobre [[fast-dllm-v1]] se fuerza la primera posición del bloque. ¿Se trata como parte del planner o se fija?
 - **Régimen y EOS en los full-diffusion.** [[llada-8b]] Instruct con pure diffusion tiende a EOS (los autores ponen la confianza de EOS en cero según el paper); ¿bloque 32 (semi-AR) o ventana completa? [[dream-7b]]: el default `alg=origin` es aleatorio y con temperatura 0 el Instruct se degrada (issues #56 y #84); los scripts oficiales usan `entropy` y temperatura 0.1. Qué `alg`, temperatura y tratamiento de la cola de EOS se usan es una decisión pendiente.
-- **Entorno.** Los pins de transformers de los autores no coinciden (4.38.2 a 4.57.0); `modeling.py` de Fast-dLLM v2 importa `flex_attention` y `einops` al cargar; LLaDA-8B tiene un segfault reportado en Windows con transformers 5 o superior (#133). ¿Un entorno compartido o uno por modelo? Lo decide la nota de research del harness.
+- **Entorno.** Los pins de transformers de los autores no coinciden (4.38.2 a 4.57.0); `modeling.py` de Fast-dLLM v2 importa `flex_attention` y `einops` al cargar; LLaDA-8B tiene un segfault reportado en Windows con transformers 5 o superior (#133). ¿Un entorno compartido o uno por modelo? [[ADR-0010-model-handling]] decide un solo entorno si se puede; los pins concretos están sin verificar (sección siguiente).
 - **Transferencia proxy a grande.** ¿Los hallazgos de Fast-dLLM v2 1.5B valen en el 7B, y los de Qwen3-0.6B-mdlm en Dream y LLaDA? Es `[hipótesis]`; no hay proxy con el tokenizer de LLaDA.
 - **Modelos opcionales.** [[llada-moe-7b-a1b]]: ¿dInfer más vLLM (Linux o WSL2) o un loop propio sobre HF sin cache?; ¿la variante Instruct-TD cambia la calibración de la confianza? [[sdar]]: ¿una copia parcheada sin flash-attn es numéricamente equivalente?; ¿qué carga `AutoTokenizer` para el id 151669?
+
+## Manejo de modelos, GPU y cómputo (notas de 2026-10-17, borradores sin revisión humana)
+
+Salen de [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]] y [[2026-10-17-compute-accounting]], y de [[ADR-0010-model-handling]]. Se deduplicaron las que aparecían en más de una. Marcadas con quién debe actuar cuando se sabe.
+
+- **Verificar el pin set.** Propuesta provisional: `transformers==4.57.6` (guarda `<5`) y `torch==2.9.1` con wheel `cu128`, Python 3.11. Solo se probó en CPU, en miniatura y con pesos aleatorios `[medido ad hoc]`. Falta: pesos reales con `output_loading_info=True`, paridad numérica contra el entorno de los autores, `torch.cuda.get_arch_list()` y un forward real en Turing (sm_75, que `2.9.1+cu128` lo incluya no está medido) y en la 4090 (sm_89), que LLaDA cargue en Windows con 4.57.x, y si hace falta `accelerate`. Se corre como experimento, no ad hoc.
+- **Licencia del código de LLaDA.** `ML-GSAI/LLaDA` no tiene LICENSE (los pesos son MIT); vendorear LLaDA está bloqueado hasta resolverlo ([[ADR-0008-model-set]], regla 6). **Dueño: una persona del equipo debe escribir a los autores (issue en el repo) y ver si el repo de este proyecto se publica**; ningún agente lo hace.
+- **Grouping restrictivo bajo `top-k`.** Si `one-per-word`, `word-serial` o `word-gated` dejan menos de k posiciones elegibles, ¿se completa k con otras posiciones (NFE fijo, cambia el planner) o se revela menos (el NFE pasa a depender del planner)? Decide si "calidad a igual `steps`" es una comparación justa; hay que resolverlo antes de la Etapa 2. Relacionado con `random-paced` bajo umbral, más arriba. `[hipótesis]` ([[2026-10-17-compute-accounting]], fila 2).
+- **Política de parada en EOS.** Si el loop deja de contar forwards tras el EOS, el NFE baja y depende del texto incluso con `top-k`; también cambia tokens por segundo y tokens por forward según se cuente hasta el primer EOS. Fijarla en el protocolo.
+- **Qué es una "palabra" para normalizar por palabra** (palabras por forward en español): separación por espacios, signos, contracciones. Ver también la estrategia de frontera de palabra, más arriba.
+- **`generate()` de Fast-dLLM v2 no excluye `mask_id` del argmax.** Con pesos aleatorios el `while True` no terminaba `[medido ad hoc]`; nuestro loop debe poner `-inf` al logit del token de máscara antes de elegir (como ya se anota para [[sdar]] en [[models-comparison]]). Con pesos reales no se probó.
+- **Chequeos del servidor de la 4090** (nadie los corrió; ver [[runbook-gpu-4090]]): versión de driver (decide `cu128` o `cu130`; cu128 pide >= 570.26), salida a internet (HF, PyPI, `download.pytorch.org`, descarga de Python de uv), disco, cuota y número de GPU. Quien tenga acceso los corre y corrige el runbook.
+- **Convención de reservas de la 4090.** Calendario, mensaje, archivo o lock en el servidor, cola de jobs, issue o nota. **Decisión del equipo.** Lo mismo para una caché de HF compartida de solo lectura frente a `HF_HOME` por persona (la decisión vigente es por persona).
+- **Fallback de GPU en la nube e impuestos.** Qué proveedor usar cuando la 4090 no está (la nota ordena opciones; la más comparable es alquilar una 4090) y qué factor de impuestos aplica a pagos en USD con tarjeta argentina (los blogs se contradicen sobre la percepción). **Decisión del equipo, con consulta al banco o a un contador.** Precios y cuotas de la nota son del 2026-10-17 y de terceros en buena parte.
 
 ## Datos a re-medir
 
