@@ -16,7 +16,7 @@ Inference only; one RTX 4090 (24 GB).
 Clone to a plain local folder such as `C:\dev`. Never clone into OneDrive (git corruption risk).
 
 ```
-git clone <repo-url> C:\dev\dllm-planners
+git clone https://github.com/CiroVilmer/dllm-planners.git C:\dev\dllm-planners
 cd C:\dev\dllm-planners
 uv sync
 uv run pre-commit install
