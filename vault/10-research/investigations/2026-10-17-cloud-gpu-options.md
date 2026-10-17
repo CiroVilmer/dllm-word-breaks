@@ -143,7 +143,7 @@ Advertencia sobre RunPod: la tabla visible de la página oficial coincide con Se
 - **Google Cloud**: 300 USD de prueba a 90 días; las pruebas gratis no permiten agregar GPUs (terceros). La cuota de GPU hay que solicitarla y puede demorar de minutos a una semana (terceros).
 - **AWS**: AWS Educate ya no otorga créditos a instituciones/educadores desde feb 2023 (oficial); las cuentas "starter" no incluyen familias G (terceros). AWS Activate es para startups.
 - **NVIDIA Academic Grant Program**: oficial, "no acepta nuevas solicitudes" (visto vía búsqueda 2026-10-17). Además requiere docente investigador. No aplica a un equipo de estudiantes.
-- **Google TPU Research Cloud**: TPUs gratis a investigadores aprobados (oficial), pero **irrelevante para nosotros**: nuestro código es PyTorch/HF con `trust_remote_code`, modelos de terceros que asumen CUDA/SDPA, y habría que portar a XLA o JAX. No lo recomiendo. `[hipótesis]` sobre el esfuerzo de portado; el repo de TRC en GitHub está archivado desde 2026-04-19 (resultado de búsqueda).
+- **Google TPU Research Cloud**: TPUs gratis a investigadores aprobados (oficial), pero **irrelevante para nosotros**: nuestro código es PyTorch/HF (código de modelos vendoreado, ver [[ADR-0010-model-handling]]), modelos de terceros que asumen CUDA/SDPA, y habría que portar a XLA o JAX. No lo recomiendo. `[hipótesis]` sobre el esfuerzo de portado; el repo de TRC en GitHub está archivado desde 2026-04-19 (resultado de búsqueda).
 - **Hugging Face ZeroGPU**: 5 min/día en cuenta gratis, solo Spaces con Gradio (terceros). No sirve para correr experimentos.
 
 ### Pago desde Argentina (solo lo que se encontró fácil)
@@ -198,5 +198,5 @@ costo_total_usd = sum_i ( horas_i x precio_hora_i ) x (1 + t)
 
 - ¿Qué factor `t` real aplica a pagos en USD con la tarjeta de cada integrante? (Candidata a [[open-questions]].)
 - ¿Cuántas horas de GPU alternativa necesita el plan de Etapa 2? Depende del diseño experimental, que aún no está cerrado; no se estima acá.
-- ¿Conviene un único entorno reproducible para 4090 + RunPod, o uno por modelo (pins de transformers distintos, ver [[models-comparison]])?
+- ¿Conviene un único entorno reproducible para 4090 + RunPod, o uno por modelo (pins de transformers distintos, ver [[models-comparison]])? — *Resuelto por [[ADR-0010-model-handling]]: un único entorno; SDAR es la excepción.*
 - ¿Hay precio sostenido o solo promocional en la 4090 de RunPod Community? Los precios cambian; reverificar antes de gastar.
