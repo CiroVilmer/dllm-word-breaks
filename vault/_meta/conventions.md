@@ -24,7 +24,10 @@ related: ["[[frontmatter]]", "[[glossary]]", "[[ADR-0003-language-policy]]"]
 - Logs y prompts: `YYYY-MM-DD-<author>-<topic>.md`, con `<author>` = nombre de pila en minúsculas (`ciro`, `baltasar`, `lorenzo`, `franco`). Carpeta plana; ver `60-logs/` y `70-prompts/`.
 - Notas con fecha: `YYYY-MM-DD-slug.md` (investigations, experimentos, logs, prompts). Ejemplo: `2026-10-20-harness-research.md`.
 - Notas numeradas: `H-NNN-slug.md` (hipótesis, tres dígitos) y `ADR-NNNN-slug.md` (decisiones, cuatro dígitos).
-- Notas sobre un documento interno: `ref-<slug>.md`. Notas sobre un paper: `paper-<primer-autor>-<año>-<slug>.md`.
+- Notas sobre un documento interno: `ref-<slug>.md`.
+- Notas sobre un paper o método: `<slug>.md` corto en kebab-case, con el nombre del método y la versión si hace falta (`fast-dllm-v1.md`). Sin autor ni año en el nombre: van en el frontmatter (`source`, `arxiv_id`).
+- Notas sobre un modelo: `<model-slug>.md` (`llada-8b.md`, `fast-dllm-v2.md`), con el tamaño solo si distingue.
+- Como el nombre es único en todo el vault, un paper y un modelo no pueden compartir slug: el paper lleva el nombre del método (`fast-dllm-v1`) y el modelo el del checkpoint.
 - El título H1 puede estar en español y con acentos; el nombre del archivo no.
 - El nombre de archivo es único en todo el vault (los wikilinks no llevan ruta).
 
@@ -50,7 +53,7 @@ No hay carpeta ni tipo de nota para reuniones. Si una reunión toma una decisió
 
 ## Una nota por paper
 
-Cada paper se resume una sola vez, en `10-research/papers/`. Las investigaciones y los conceptos enlazan a esa nota en lugar de re-resumirla. `_meta/glossary.md` guarda definiciones de una línea; una nota en `10-research/concepts/` existe solo si la idea necesita más que un párrafo.
+Cada paper se resume una sola vez, en `10-research/papers/`. Las investigaciones y los conceptos enlazan a esa nota en lugar de re-resumirla. Los modelos tienen su propia nota en `10-research/models/` (ver `10-research/models/README.md`); si el paper de un modelo no tiene nota propia, lo que reporta se resume en la nota del modelo. `_meta/glossary.md` guarda definiciones de una línea; una nota en `10-research/concepts/` existe solo si la idea necesita más que un párrafo.
 
 ## Logs y prompts
 
@@ -76,6 +79,7 @@ Reglas:
 - Las cifras de papers o de documentos viejos (fertility, velocidades, porcentajes) son "reportadas por X", no resultados nuestros, hasta que las reproduzcamos.
 - Lo que un documento solo conjetura o propone (por ejemplo "el costo de co-revelar", "el ranking puede cambiar") se etiqueta `[hipótesis]` y se atribuye; "el borrador propone ..." sí es `[fuente]`.
 - Si no se sabe, se dice y se agrega a [[open-questions]]. "No sé" es una respuesta válida.
+- `[no verificado]` marca lo que quien escribe no pudo abrir ni probar (equivale a "no sé", no a un hecho); no es una cuarta categoría de evidencia y debe quedar listado en la sección de preguntas abiertas de la nota.
 - Las conclusiones que ningún humano revisó se señalan como tales (en el log, el PR o la nota) y no pasan a decisiones ni al paper hasta que una persona las revise.
 - Al reportar resultados propios: n, condiciones, y qué los refutaría.
 - Vocabulario anterior (2026-10-17): `[source]` pasó a `[fuente]`, `[observed]` a `[medido]`, `[hypothesis]` a `[hipótesis]`.
