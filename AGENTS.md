@@ -41,6 +41,8 @@ uv run pytest                 # tests
 uv run ruff check .           # lint
 uv run ruff format .          # format
 uv run pre-commit install     # once per clone
+uv run python scripts/download_models.py <model-id>...   # weights only, ids from configs/models.yaml
+uv run python scripts/check_env.py [--forward <model-id>]   # env report; --forward loads a model on GPU
 ```
 
 ## Where things live

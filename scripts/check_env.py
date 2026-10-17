@@ -1,0 +1,99 @@
+"""Report the local environment and optionally run one forward pass of a registry model.
+
+Usage:
+    uv run python scripts/check_env.py
+    uv run python scripts/check_env.py --forward fast-dllm-v2-1.5b
+"""
+
+import argparse
+import os
+import platform
+import sys
+import time
+from pathlib import Path
+
+import yaml
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")  # must run before transformers/huggingface_hub read HF_HOME
+
+import torch  # noqa: E402
+import transformers  # noqa: E402
+from huggingface_hub import snapshot_download  # noqa: E402
+
+PROMPT = "La capital de Argentina es"
+NUM_MASKS = 8
+BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing (7.5) has no native bf16
+
+
+def choose_dtype() -> torch.dtype:
+    """bf16 where the GPU supports it natively, else fp16."""
+    major, _minor = torch.cuda.get_device_capability()
+    return torch.bfloat16 if major >= BF16_MIN_COMPUTE_MAJOR else torch.float16
+
+
+def is_downloaded(entry: dict) -> bool:
+    try:
+        snapshot_download(entry["hf_id"], revision=entry["revision"], local_files_only=True)
+    except Exception:  # any failure means "not usable locally"
+        return False
+    return True
+
+
+def report_environment(models: dict) -> None:
+    print(f"OS: {platform.platform()}")
+    print(f"Python: {sys.version.split()[0]}")
+    print(f"torch: {torch.__version__} (CUDA build {torch.version.cuda})")
+    print(f"transformers: {transformers.__version__}")
+    print(f"HF_HOME: {os.environ.get('HF_HOME', '<unset, default cache>')}")
+    print(f"CUDA available: {torch.cuda.is_available()}")
+    if torch.cuda.is_available():
+        props = torch.cuda.get_device_properties(0)
+        print(f"GPU: {props.name}")
+        print(f"VRAM: {props.total_memory / 1024**3:.1f} GiB")
+        print(f"Compute capability: {props.major}.{props.minor}")
+        dtype = choose_dtype()
+        print(f"Chosen dtype: {dtype} (bf16 native: {props.major >= BF16_MIN_COMPUTE_MAJOR})")
+    for model_id, entry in models.items():
+        print(f"model {model_id}: snapshot {'present' if is_downloaded(entry) else 'MISSING'}")
+
+
+def run_forward(model_id: str, entry: dict) -> None:
+    dtype = choose_dtype()
+    kwargs = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
+    tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **kwargs)
+    loader = getattr(transformers, entry["loader"])
+    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **kwargs).to("cuda").eval()
+
+    prompt_ids = tokenizer(PROMPT, return_tensors="pt").input_ids
+    masks = torch.full((1, NUM_MASKS), entry["mask_token_id"], dtype=prompt_ids.dtype)
+    input_ids = torch.cat([prompt_ids, masks], dim=1).to("cuda")
+
+    torch.cuda.reset_peak_memory_stats()
+    torch.cuda.synchronize()
+    start = time.perf_counter()
+    with torch.no_grad():
+        logits = model(input_ids=input_ids).logits
+    torch.cuda.synchronize()
+    elapsed = time.perf_counter() - start
+    print(f"{model_id}: logits shape {tuple(logits.shape)}, dtype {logits.dtype}")
+    print(f"finite logits: {bool(torch.isfinite(logits).all())}")
+    print(
+        f"peak VRAM: {torch.cuda.max_memory_allocated() / 1024**3:.2f} GiB, time: {elapsed:.3f} s"
+    )
+
+
+def main() -> None:
+    registry = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text(encoding="utf-8"))
+    models = registry["models"]
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--forward", choices=sorted(models), help="run one forward on this model")
+    args = parser.parse_args()
+    report_environment(models)
+    if args.forward:
+        run_forward(args.forward, models[args.forward])
+
+
+if __name__ == "__main__":
+    main()
