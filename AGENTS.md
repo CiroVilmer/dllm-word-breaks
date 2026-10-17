@@ -49,6 +49,7 @@ uv run pre-commit install     # once per clone
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
+- `web/`: Next.js static-export app (trace viewer); own rules in `web/AGENTS.md`.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/`, `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
 ## Stack
