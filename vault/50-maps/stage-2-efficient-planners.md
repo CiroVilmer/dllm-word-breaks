@@ -7,7 +7,7 @@ author: ciro
 written_by: claude-code
 tags: [stage-2, moc]
 stage: 2
-related: ["[[project-overview]]", "[[stage-1-investigation]]", "[[open-questions]]", "[[models-comparison]]", "[[ADR-0008-model-set]]"]
+related: ["[[project-overview]]", "[[stage-1-investigation]]", "[[open-questions]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-compute-accounting]]", "[[2026-10-17-cloud-gpu-options]]", "[[runbook-gpu-4090]]"]
 ---
 
 # Etapa 2: planners eficientes
@@ -24,7 +24,11 @@ Comparar planners en velocidad, calidad (proficiencia) y robustez a cómputo rea
 
 ## Decisiones que condicionan esta etapa
 
-[[ADR-0001-planner-naming]], [[ADR-0002-repo-and-environment]].
+[[ADR-0001-planner-naming]], [[ADR-0002-repo-and-environment]], [[ADR-0010-model-handling]] (código vendoreado, entorno, dtype; la 4090 por SSH, ver [[runbook-gpu-4090]]).
+
+## Cómputo y métricas
+
+[[2026-10-17-compute-accounting]] (borrador sin revisión humana, solo lectura de papers): ordena regímenes (`top-k`, `threshold`, con y sin cache), compara NFE real, NFE ponderado, FLOPs, reloj y tokens por forward, y recomienda comparar en el plano (cómputo, calidad). Todo `[hipótesis]` hasta que lo revise el equipo. Si la 4090 no está, ver [[2026-10-17-cloud-gpu-options]].
 
 ## Modelos de la Etapa 2
 
@@ -38,6 +42,6 @@ Notas de modelo (borradores sin revisión humana; selección propuesta en [[ADR-
 ## Se va a enlazar acá (todavía no existe)
 
 - Notas de papers de los planners publicados, con su mapeo a familias verificado.
-- Definición de la métrica de cómputo con cache y del placebo `random-paced` (ver [[open-questions]]).
+- Definición de la métrica de cómputo con cache (opciones en [[2026-10-17-compute-accounting]]) y del placebo `random-paced` (ver [[open-questions]]).
 - Experimentos de comparación a cómputo igualado y análisis de robustez.
 - Diseño y evaluación de `word-gated`.

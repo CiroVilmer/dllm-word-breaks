@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [adr, models, hardware, evaluation]
 stage: both
 supersedes: ""
-related: ["[[models-comparison]]", "[[fast-dllm-v2]]", "[[qwen3-0.6b-mdlm]]", "[[llada-8b]]", "[[dream-7b]]", "[[llada-moe-7b-a1b]]", "[[sdar]]", "[[fast-dllm-v1]]", "[[ADR-0001-planner-naming]]", "[[ADR-0002-repo-and-environment]]", "[[ADR-0006-vault-structure]]", "[[ADR-0007-claims-and-evidence]]", "[[open-questions]]"]
+related: ["[[models-comparison]]", "[[fast-dllm-v2]]", "[[qwen3-0.6b-mdlm]]", "[[llada-8b]]", "[[dream-7b]]", "[[llada-moe-7b-a1b]]", "[[sdar]]", "[[fast-dllm-v1]]", "[[ADR-0001-planner-naming]]", "[[ADR-0002-repo-and-environment]]", "[[ADR-0006-vault-structure]]", "[[ADR-0007-claims-and-evidence]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[open-questions]]"]
 ---
 
 # ADR-0008: Conjunto de modelos
@@ -53,8 +53,10 @@ Opción 2.
 1. **Comparaciones de planners solo sin cuantizar.** En la 4090: bf16, o fp16 usado de forma consistente. Nunca dtypes mezclados entre las corridas que se comparan (el dtype va al manifest de cada run).
 2. **Las GPU locales Turing corren fp16 y se usan solo para desarrollo y análisis cualitativo**, nunca para números que entran en una comparación. Que fp16 sea estable en cada modelo no está verificado `[no verificado]`.
 3. **Lo transferible entre modelos y entre GPU es el ranking de planners, no los speedups absolutos.** Los tokens por segundo y el NFE absolutos dependen del modelo, del cache, del dtype y de la GPU; solo se comparan planners dentro de un mismo modelo, dtype y GPU. Si el ranking se sostiene en otro modelo es una pregunta empírica de la Etapa 2.
-4. **Cada modelo se carga por su propio camino** (la clase y el `trust_remote_code` que documenta su nota: `AutoModel`, `AutoModelForMaskedLM` o la clase propia), nunca por un loader genérico, y el planner se evalúa en un loop propio que cuenta NFE (AGENTS.md), no en el `generate` incorporado.
-5. **Fijar la revisión de HF y del código** en `from_pretrained(..., revision=...)` y en el manifest de cada run (con `trust_remote_code` la revisión fija también el código que se ejecuta).
+4. **Cada modelo se carga con su clase vendoreada** en `src/dllm_planners/models/vendor/<model>/` (ver [[ADR-0010-model-handling]]): los pesos vienen de HF y el código es nuestra copia, **sin `trust_remote_code` en tiempo de ejecución**. Nunca por un loader genérico, y el planner se evalúa en un loop propio que cuenta NFE (AGENTS.md), no en el `generate` incorporado.
+5. **Fijar la revisión de los pesos de HF y el commit de código de origen de la copia vendoreada**: la primera en `from_pretrained(..., revision=...)`, el segundo en el `README` de vendor; ambos, junto con el sha256 de los archivos, en el manifest de cada run.
+6. **LLaDA: la licencia del código no está confirmada, así que vendorearlo queda bloqueado.** Los pesos son MIT, pero `ML-GSAI/LLaDA` no tiene archivo LICENSE y los `.py` no traen encabezado de licencia `[fuente: README de LLaDA, sección LICENSE, y API de GitHub, según [[2026-10-17-model-handling]], sin cotejar]`. Hasta que una persona obtenga o aclare una licencia con los autores (pregunta en [[open-questions]]), no se copia código de LLaDA al repo.
+7. **SDAR es el único modelo que no entra en el entorno compartido**: exige flash-attn (import duro, Ampere o superior) o una copia parcheada cuya equivalencia numérica no está verificada `[hipótesis]` ([[2026-10-17-model-handling]]). Los demás modelos del set comparten un solo entorno (pins provisionales en esa nota).
 
 **Revisiones fijadas** (SHA de la API de HF al 2026-10-17, tomados de las notas; el modelo que no está en uso se marca)
 
@@ -78,7 +80,7 @@ Commits de código leídos: `NVlabs/Fast-dLLM` `a9b81e4caa240c8cad4f7dc1889ff485
 ## Consecuencias
 
 - El debug del harness corre en las GPU locales con los dos proxies chicos y la 4090 queda para corridas que cuentan. Que la mecánica del proxy sea representativa de los grandes es `[hipótesis]`.
-- Pueden hacer falta entornos por modelo: los pins de transformers de los autores van de 4.38.2 a 4.57.0 y no coinciden (ver [[models-comparison]]). Se decide en la nota de research del harness ([[open-questions]]).
+- Los pins de transformers de los autores van de 4.38.2 a 4.57.0 y no coinciden (ver [[models-comparison]]). [[ADR-0010-model-handling]] decide un solo entorno si se puede; en lo probado solo SDAR queda afuera (regla 7). Los pins concretos siguen sin verificar ([[open-questions]]).
 - Español: ningún modelo del set tiene evidencia de habilidad en español, así que antes de sacar conclusiones de Etapa 1 hay que verificar con generaciones que cada modelo responde en español (pendiente en [[open-questions]]).
 - Hay que decidir y documentar cómo tratar el primer token de cada bloque de Fast-dLLM v2 (sale fuera del planner), cómo segmentar palabras con offsets de caracteres, y cómo contar NFE con el forward de commit; todo en [[open-questions]].
 - Esta decisión agrega la subcarpeta `10-research/models/` a la estructura de [[ADR-0006-vault-structure]] sin reemplazarlo; el ADR-0006 sigue `accepted` y no se edita.

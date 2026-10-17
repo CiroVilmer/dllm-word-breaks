@@ -7,7 +7,7 @@ author: ciro
 written_by: claude-code
 tags: [overview, entry-point]
 stage: both
-related: ["[[stage-1-investigation]]", "[[stage-2-efficient-planners]]", "[[open-questions]]", "[[ref-extension-fastdllm]]", "[[ADR-0001-planner-naming]]", "[[models-comparison]]", "[[ADR-0008-model-set]]"]
+related: ["[[stage-1-investigation]]", "[[stage-2-efficient-planners]]", "[[open-questions]]", "[[ref-extension-fastdllm]]", "[[ADR-0001-planner-naming]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[runbook-gpu-4090]]"]
 ---
 
 # Visión general del proyecto
@@ -47,7 +47,11 @@ Solo el andamiaje (scaffold) del repo y del vault. **No se corrió nada todavía
 
 Están escritas las notas de los seis modelos del set (`10-research/models/`), la del método Fast-dLLM v1 ([[fast-dllm-v1]]) y la tabla comparativa [[models-comparison]]. Son borradores de un agente a partir de paper, código, config y model card: **ningún humano los revisó** y no tienen ninguna medición propia. Qué modelos usar y bajo qué reglas está propuesto en [[ADR-0008-model-set]] (`proposed`, pendiente de revisión del equipo).
 
+Hay además tres notas de research sin revisión humana: [[2026-10-17-model-handling]] (vendoring, entorno único, torch y GPU remota; pruebas ad hoc en CPU, nada con pesos reales ni CUDA), [[2026-10-17-cloud-gpu-options]] (GPU en la nube cuando la 4090 no está; precios de terceros del 2026-10-17, nada probado) y [[2026-10-17-compute-accounting]] (cómo contar y comparar cómputo entre planners; solo lectura de papers). El equipo decidió el manejo de modelos en [[ADR-0010-model-handling]] (`accepted`: vendorear el código de los modelos, un solo entorno si se puede, la 4090 por SSH) y hay una guía práctica sin probar en [[runbook-gpu-4090]]. Los pins de transformers y torch siguen sin verificar ([[open-questions]]).
+
 ## Próximo paso
+
+Siguiente: la nota de research del esquema del trace (qué se loguea por forward; ver las propuestas de campos en [[2026-10-17-compute-accounting]]). Después, `configs/models.yaml` y `scripts/check_env.py` ([[ADR-0010-model-handling]]). Pendiente también:
 
 Escribir la nota de research del harness en `10-research/investigations/` (con la plantilla `_meta/templates/research.md`, según [[ADR-0004-research-before-doing]]): un wrapper alrededor de los dLLMs con un único loop de generación (bloques, cache, contador de NFE real), planners enchufables, trace por paso y snapshot/restore del estado de decodificación para ramificar contrafactuales. Esa nota debe decidir entre un loop propio y construir sobre ZHZisZZ/dllm (ver [[open-questions]]). Después, recién, se implementa.
 
@@ -61,6 +65,7 @@ Escribir la nota de research del harness en `10-research/investigations/` (con l
 - [[ADR-0006-vault-structure]]
 - [[ADR-0007-claims-and-evidence]]
 - [[ADR-0008-model-set]] (propuesto)
+- [[ADR-0010-model-handling]]
 
 ## Preguntas abiertas
 
@@ -76,3 +81,5 @@ Ver [[open-questions]].
 Conceptos: [[planner]], [[count-rule]], [[grouping-rule]], [[fertility]], [[nfe]]. Glosario: [[glossary]].
 
 Modelos (borradores sin revisión humana): [[models-comparison]], [[fast-dllm-v2]], [[llada-8b]], [[dream-7b]], [[qwen3-0.6b-mdlm]], [[sdar]], [[llada-moe-7b-a1b]]; método: [[fast-dllm-v1]].
+
+Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]]. Guía de uso de la 4090: [[runbook-gpu-4090]].

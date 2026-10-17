@@ -21,6 +21,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 3. Para decisiones tomadas: `40-decisions/`. Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
 4. Para preguntas sin resolver: [[open-questions]].
 5. Para comparar los modelos del proyecto lado a lado: [[models-comparison]].
+6. Para usar la GPU compartida (RTX 4090 por SSH): [[runbook-gpu-4090]] (guía sin probar todavía).
 
 ## Mapa de carpetas
 
