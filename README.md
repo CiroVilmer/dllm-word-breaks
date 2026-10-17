@@ -31,7 +31,7 @@ See `ARCHITECTURE.md` for the codemap and design intent. Agent rules are in `AGE
 
 ## Vault (Obsidian)
 
-All project knowledge (literature, concepts, hypotheses, decisions, experiments) lives in `vault/`. In Obsidian choose "Open folder as vault" and select the `vault/` folder (not the repo root). Start at `vault/README.md` and `vault/80-maps/project-overview.md`. Notes are in Spanish.
+All project knowledge (literature, concepts, hypotheses, decisions, experiments) lives in `vault/`. In Obsidian choose "Open folder as vault" and select the `vault/` folder (not the repo root). Start at `vault/README.md` and `vault/50-maps/project-overview.md`. Notes are in Spanish.
 
 ## Team
 
@@ -39,7 +39,7 @@ Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door, Franco Sandri.
 
 ## Docs
 
-- `vault/80-maps/project-overview.md`: project entry point
-- `vault/60-decisions/`: decisions (ADRs)
+- `vault/50-maps/project-overview.md`: project entry point
+- `vault/40-decisions/`: decisions (ADRs)
 - Source PDFs in `vault/90-attachments/`
 - `.github/pull_request_template.md`: PR checklist (research note link required)

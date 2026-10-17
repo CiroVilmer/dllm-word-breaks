@@ -14,7 +14,7 @@ related: ["[[conventions]]", "[[frontmatter]]"]
 
 Captura cruda: ideas sueltas, links, pegados de papers, resúmenes de un agente que todavía nadie revisó. Es el destino por defecto de las notas nuevas en Obsidian.
 
-- Una persona lo revisa y mueve cada nota a su carpeta definitiva (`10-literature/`, `20-concepts/`, `30-hypotheses/`, etc.), o la borra. Nada de lo que está acá cuenta como conocimiento curado.
+- Una persona lo revisa y mueve cada nota a su carpeta definitiva (`10-research/papers/`, `10-research/concepts/`, `20-hypotheses/`, etc.), o la borra. Nada de lo que está acá cuenta como conocimiento curado.
 - Los agentes pueden dejar material acá si no están seguros de dónde va; no deben citarlo como fuente.
 - Al mover una nota, completar el frontmatter ([[frontmatter]]) y aplicar la plantilla correspondiente de `_meta/templates/` (por ejemplo `concept.md` o `paper.md`).
 

@@ -21,7 +21,8 @@ related: ["[[frontmatter]]", "[[glossary]]", "[[ADR-0003-language-policy]]"]
 ## Nombres de archivo
 
 - ASCII, minúsculas, kebab-case: `count-rule.md`, no `Count Rule.md` ni `regla_de_conteo.md`.
-- Notas con fecha: `YYYY-MM-DD-slug.md` (research, experimentos, reuniones). Ejemplo: `2026-10-20-harness-research.md`.
+- Logs y prompts: `YYYY-MM-DD-<author>-<topic>.md`, con `<author>` = nombre de pila en minúsculas (`ciro`, `baltasar`, `lorenzo`, `franco`). Carpeta plana; ver `60-logs/` y `70-prompts/`.
+- Notas con fecha: `YYYY-MM-DD-slug.md` (investigations, experimentos, logs, prompts). Ejemplo: `2026-10-20-harness-research.md`.
 - Notas numeradas: `H-NNN-slug.md` (hipótesis, tres dígitos) y `ADR-NNNN-slug.md` (decisiones, cuatro dígitos).
 - Notas sobre un documento interno: `ref-<slug>.md`. Notas sobre un paper: `paper-<primer-autor>-<año>-<slug>.md`.
 - El título H1 puede estar en español y con acentos; el nombre del archivo no.
@@ -37,11 +38,25 @@ Cuatro personas pueden tomar el mismo número siguiente al mismo tiempo. Regla:
 
 ## Enlaces
 
-- Usar `[[wikilinks]]` sin ruta y sin extensión: `[[planner]]`, no `[[20-concepts/planner]]`.
+- Usar `[[wikilinks]]` sin ruta y sin extensión: `[[planner]]`, no `[[10-research/concepts/planner]]`.
 - Alias solo cuando mejora la lectura: `[[count-rule|count rule]]`.
 - En frontmatter, los wikilinks van entre comillas: `related: ["[[planner]]"]`.
 - PDFs: `![[extension_fastdllm.pdf]]` (embebido) o `[[extension_fastdllm.pdf]]` (enlace).
-- Toda nota nueva enlaza al menos a una nota existente (concepto, hipótesis o mapa) y se agrega al mapa que corresponda en `80-maps/`.
+- Toda nota nueva enlaza al menos a una nota existente (concepto, hipótesis o mapa) y se agrega al mapa que corresponda en `50-maps/`.
+
+## Decisiones de reuniones
+
+No hay carpeta ni tipo de nota para reuniones. Si una reunión toma una decisión, se registra como ADR en `40-decisions/`; los pendientes van a issues o a un log.
+
+## Una nota por paper
+
+Cada paper se resume una sola vez, en `10-research/papers/`. Las investigaciones y los conceptos enlazan a esa nota en lugar de re-resumirla. `_meta/glossary.md` guarda definiciones de una línea; una nota en `10-research/concepts/` existe solo si la idea necesita más que un párrafo.
+
+## Logs y prompts
+
+- Al cerrar una sesión de agente se escribe un log en `60-logs/` (plantilla `log.md`). Nunca se edita el log de otra persona.
+- Si el trabajo queda a medias, se escribe un prompt de relevo en `70-prompts/` (plantilla `prompt.md`, `status: open`). Quien lo consume pasa a `consumed` y completa `consumed_by`. El cuerpo del prompt va en inglés (es texto para agentes).
+- El log y el prompt se enlazan entre sí (`prompt` en el log; `log` y `consumed_by` en el prompt).
 
 ## Etiquetas de afirmación (claim labels)
 
@@ -66,4 +81,4 @@ Un dato que viene de un documento interno (por ejemplo `main_idea.pdf`) es `[sou
 - Toda nota declara `author` (la persona responsable) y `written_by` (quién escribió el texto: `human`, `claude-code`, `codex`, `cursor`, `other`).
 - Las conclusiones y el `status` de la nota de otra persona no se cambian sin dejar un comentario en la nota o en el PR.
 - Un ADR `accepted` no se edita; se reemplaza con un ADR nuevo.
-- Los mapas (`80-maps/`) tienen un dueño humano; no hay un índice global que todos editen a mano.
+- Los mapas (`50-maps/`) tienen un dueño humano; no hay un índice global que todos editen a mano.

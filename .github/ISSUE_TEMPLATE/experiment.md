@@ -7,7 +7,7 @@ labels: experiment
 
 ## Hypothesis
 
-<!-- Link to vault/30-hypotheses/H-NNN-... -->
+<!-- Link to vault/20-hypotheses/H-NNN-... -->
 
 ## Setup
 
@@ -32,5 +32,5 @@ labels: experiment
 ## Records
 
 - Research note:
-- Experiment note: `vault/50-experiments/`
+- Experiment note: `vault/30-experiments/`
 - Run id(s) / commit:

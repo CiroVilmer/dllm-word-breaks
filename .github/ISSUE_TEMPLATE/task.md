@@ -15,7 +15,7 @@ labels: task
 
 ## Research before doing
 
-- [ ] Research note planned at `vault/40-research/` (or trivial, explain why)
+- [ ] Research note planned at `vault/10-research/investigations/` (or trivial, explain why)
 
 ## Acceptance criteria
 

@@ -19,33 +19,43 @@ properties:
     displayName: Updated
 views:
   - type: table
-    name: "Por tipo"
+    name: Por tipo
     groupBy:
-      property: note.type
+      property: type
       direction: ASC
     order:
       - file.name
-      - note.status
-      - note.stage
-      - note.author
-      - note.written_by
-      - note.updated
+      - status
+      - stage
+      - author
+      - written_by
+      - updated
   - type: table
-    name: "Borradores"
+    name: Borradores
     filters:
       and:
-        - 'status == "draft"'
+        - status == "draft"
     order:
       - file.name
-      - note.type
-      - note.author
-      - note.updated
+      - type
+      - author
+      - updated
   - type: table
-    name: "Decisiones"
+    name: Decisiones
     filters:
       and:
-        - file.inFolder("60-decisions")
+        - file.inFolder("40-decisions")
     order:
       - file.name
-      - note.status
-      - note.updated
+      - status
+      - updated
+  - type: table
+    name: Prompts abiertos
+    filters:
+      and:
+        - type == "prompt"
+        - status == "open"
+    order:
+      - file.name
+      - author
+      - updated

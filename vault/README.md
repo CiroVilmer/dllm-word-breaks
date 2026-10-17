@@ -16,9 +16,9 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 
 ## Cómo navegar
 
-1. Empezá por [[project-overview]] (`80-maps/project-overview.md`): el problema, el mecanismo, las dos etapas, el estado y el próximo paso.
+1. Empezá por [[project-overview]] (`50-maps/project-overview.md`): el problema, el mecanismo, las dos etapas, el estado y el próximo paso.
 2. Para el vocabulario: [[glossary]].
-3. Para decisiones tomadas: `60-decisions/`.
+3. Para decisiones tomadas: `40-decisions/`. Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
 4. Para preguntas sin resolver: [[open-questions]].
 
 ## Mapa de carpetas
@@ -27,14 +27,13 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 |---------|--------|
 | `_meta/` | Convenciones, esquema de frontmatter, glosario y plantillas (`_meta/templates/`). |
 | `00-inbox/` | Captura cruda; una persona la revisa y la mueve. |
-| `10-literature/` | Una nota por paper o documento (`ref-*` para los documentos internos). |
-| `20-concepts/` | Notas atómicas de concepto (planner, count rule, NFE, ...). |
-| `30-hypotheses/` | Una nota por hipótesis falsable (`H-NNN-slug.md`). |
-| `40-research/` | Notas de "research before doing" (`YYYY-MM-DD-slug.md`). |
-| `50-experiments/` | Una nota por experimento. |
-| `60-decisions/` | ADRs (`ADR-NNNN-slug.md`). |
-| `70-meetings/` | Reuniones. |
-| `80-maps/` | Mapas de contenido (MOCs); `project-overview.md` es la nota de entrada. |
+| `10-research/` | Lo que se sabe antes de experimentar, en tres subcarpetas: `papers/` (una nota por paper, `ref-*` para los documentos internos), `concepts/` (notas de concepto) e `investigations/` (research before doing, `YYYY-MM-DD-slug.md`). Ver su README. |
+| `20-hypotheses/` | Una nota por hipótesis falsable (`H-NNN-slug.md`). |
+| `30-experiments/` | Una nota por experimento. |
+| `40-decisions/` | ADRs (`ADR-NNNN-slug.md`). Las decisiones de reuniones también van acá. |
+| `50-maps/` | Mapas de contenido (MOCs); `project-overview.md` es la nota de entrada. |
+| `60-logs/` | Un log por sesión de agente (`YYYY-MM-DD-<author>-<topic>.md`). |
+| `70-prompts/` | Prompts de arranque o relevo entre sesiones (`status: open` / `consumed`). |
 | `90-attachments/` | Archivos chicos (hoy, los 4 PDFs del proyecto). |
 
 ## Reglas de oro (personas y agentes)
@@ -45,8 +44,9 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 4. **Inbox a curado.** Lo crudo entra por `00-inbox/`; lo que ya tiene forma va a su carpeta con frontmatter completo.
 5. **No editar conclusiones ajenas.** No cambiar el `status` ni las conclusiones de la nota de otra persona sin dejar un comentario.
 6. **Los ADR `accepted` son inmutables.** Si cambia la decisión, se escribe un ADR nuevo con `supersedes` y el viejo pasa a `superseded`.
-7. **Research antes de código.** Antes de construir algo no trivial, nota en `40-research/` ([[ADR-0004-research-before-doing]]).
+7. **Research antes de código.** Antes de construir algo no trivial, nota en `10-research/investigations/` ([[ADR-0004-research-before-doing]]).
 8. **Sin índices globales a mano.** Los mapas tienen un dueño humano y se cambian por PR.
+9. **Cerrar la sesión con un log.** Al terminar una sesión de agente se escribe un log en `60-logs/` y, si el trabajo quedó a medias, un prompt de relevo en `70-prompts/` (Claude Code: skill `session-wrapup`).
 
 ## Idioma
 

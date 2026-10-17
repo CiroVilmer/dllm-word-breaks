@@ -18,8 +18,8 @@ Claves y valores de enum en inglés. Toda nota empieza con un bloque YAML entre 
 
 | Clave | Valores | Notas |
 |-------|---------|-------|
-| `type` | `paper`, `concept`, `hypothesis`, `research`, `experiment`, `decision`, `meeting`, `map`, `reference` | Uno solo. Define la plantilla. |
-| `status` | `draft`, `active`, `validated`, `refuted`, `obsolete`, `proposed`, `accepted`, `provisional`, `superseded` | Los valores válidos dependen del tipo (tabla más abajo). |
+| `type` | `paper`, `concept`, `hypothesis`, `research`, `experiment`, `decision`, `map`, `reference`, `log`, `prompt` | Uno solo. Define la plantilla. |
+| `status` | `draft`, `active`, `validated`, `refuted`, `obsolete`, `proposed`, `accepted`, `provisional`, `superseded`, `open`, `consumed` | Los valores válidos dependen del tipo (tabla más abajo). |
 | `created` | `YYYY-MM-DD` | No cambia nunca. |
 | `updated` | `YYYY-MM-DD` | Se actualiza en cada edición sustancial. |
 | `author` | `ciro`, `baltasar`, `lorenzo`, `franco` | La persona responsable de la nota. |
@@ -44,7 +44,8 @@ Claves y valores de enum en inglés. Toda nota empieza con un bloque YAML entre 
 | `research` | `draft`, `active`, `obsolete` | ninguno |
 | `experiment` | `draft`, `active`, `validated`, `refuted`, `obsolete` | `hypothesis` (wikilink entre comillas), `model`, `planner`, `dataset`, `commit` (SHA), `result` |
 | `decision` | `proposed`, `provisional`, `accepted`, `superseded` | `supersedes` (wikilink entre comillas) |
-| `meeting` | `draft`, `active` | ninguno |
+| `log` | `draft`, `active` | `branch`, `prompt` (wikilink entre comillas, opcional) |
+| `prompt` | `open`, `consumed` | `log` (wikilink entre comillas), `consumed_by` (wikilink entre comillas, opcional; se completa al consumirlo) |
 | `map` | `active`, `obsolete` | ninguno |
 
 Los documentos de `_meta/` y los README de carpeta usan `type: map` y el tag `meta` (el enum no tiene un tipo `meta`).
