@@ -16,9 +16,9 @@ related: ["[[stage-1-investigation]]", "[[stage-2-efficient-planners]]", "[[open
 
 ## El problema
 
-Los masked diffusion language models (dLLMs, como LLaDA y Dream) completan una secuencia revelando varias posiciones por paso de denoising, y de ahí sale su ventaja de velocidad frente a los modelos autoregresivos. Pero el modelo produce una distribución marginal por posición, no una conjunta, así que las posiciones reveladas juntas se eligen de forma independiente. El error es la correlación de lo que se agrupa. `[source]` ([[ref-dllm-resumen]], §1.3, p. 3)
+Los masked diffusion language models (dLLMs, como LLaDA y Dream) completan una secuencia revelando varias posiciones por paso de denoising, y de ahí sale su ventaja de velocidad frente a los modelos autoregresivos. Pero el modelo produce una distribución marginal por posición, no una conjunta, así que las posiciones reveladas juntas se eligen de forma independiente. `[fuente]` ([[ref-dllm-resumen]], §1.3, p. 3; nota de lectura, sin cotejar con el paper). Según [[ref-main-idea]] (Resumen e Introducción, p. 1), que cita una identidad de Wen et al. (2026) sin que la hayamos cotejado, el error es exactamente la correlación de lo que se agrupa. `[fuente]` ([[ref-main-idea]], p. 1; de segunda mano)
 
-Las piezas de una misma palabra son el caso más correlacionado: in|creí|blemente vs in|medi|atamente. En español, con el tokenizador de LLaDA, el 49,1 % de las palabras se parte en más de una pieza; en inglés, el 5,4 %, que es donde se validaron las políticas publicadas. `[source]` ([[ref-main-idea]], Tabla 1; cifras a re-medir por nosotros, ver [[fertility]])
+[[ref-main-idea]] (p. 1) plantea que las piezas de una misma palabra son el caso extremo de correlación (in|creí|blemente vs in|medi|atamente). `[hipótesis]` Es una expectativa teórica que no medimos; con qué frecuencia ocurre y cuánto cuesta en la práctica es lo que la Etapa 1 busca medir. Reportado por [[ref-main-idea]] (Tabla 1, p. 2; no re-medido por este repo): con el tokenizador de LLaDA el 49,1 % de las palabras del español se parte en más de una pieza, contra el 5,4 % del inglés, que según ese documento es el régimen donde se validaron las políticas publicadas (afirmación del grupo, no verificada acá). `[fuente]` ([[ref-main-idea]], Tabla 1, p. 2; cifras a re-medir por nosotros, ver [[fertility]])
 
 ## El mecanismo
 
@@ -31,7 +31,7 @@ En cada paso un forward pass produce confianzas y predicciones para todas las po
 
 ## Marco vigente
 
-El marco final es [[ref-extension-fastdllm]]. [[ref-main-idea]] y [[ref-factibilidad]] están superados en marco y nombres. [[ref-dllm-resumen]] es fondo válido. Resumen del marco: la pregunta central es qué planner gana y en qué régimen (k fijo vs umbral), cuán robusto es, y si conviene decidir por grupo. El ranking puede cambiar de un régimen a otro.
+El marco final es [[ref-extension-fastdllm]]. [[ref-main-idea]] y [[ref-factibilidad]] están superados en marco y nombres. [[ref-dllm-resumen]] es fondo válido. Resumen del marco: la pregunta central es qué planner gana y en qué régimen (k fijo vs umbral), cuán robusto es, y si conviene decidir por grupo. Se conjetura que el ranking puede cambiar de un régimen a otro (`[hipótesis]`, no medido).
 
 ## Hardware
 
@@ -43,7 +43,7 @@ Cuatro estudiantes de la Universidad de San Andrés (UDESA), materia de Procesam
 
 ## Estado actual
 
-Solo el andamiaje (scaffold) del repo y del vault. **No se corrió nada todavía.** No hay código de harness, ni mediciones propias, ni hipótesis registradas. Todas las cifras de este vault vienen de los documentos de `90-attachments/` y están marcadas `[source]`.
+Solo el andamiaje (scaffold) del repo y del vault. **No se corrió nada todavía.** No hay código de harness, ni mediciones propias, ni hipótesis registradas. Las cifras de este vault vienen de los documentos de `90-attachments/` (reportadas por ellos, sin cotejar con los papers originales) y están marcadas `[fuente]`; la excepción es la cifra de Gloaguen et al. de [[ADR-0005-agent-instruction-files]], tomada de una especificación del proyecto que no está en el repo.
 
 ## Próximo paso
 
@@ -56,6 +56,8 @@ Escribir la nota de research del harness en `10-research/investigations/` (con l
 - [[ADR-0003-language-policy]]
 - [[ADR-0004-research-before-doing]]
 - [[ADR-0005-agent-instruction-files]]
+- [[ADR-0006-vault-structure]]
+- [[ADR-0007-claims-and-evidence]]
 
 ## Preguntas abiertas
 

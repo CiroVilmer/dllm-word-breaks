@@ -32,11 +32,11 @@ Qué pregunta responde y qué hipótesis pone a prueba.
 
 ## Resultados
 
-Tabla o figura. Reportar NFE real, no solo pasos nominales. Etiquetar `[observed]`.
+Tabla o figura. Reportar NFE real, no solo pasos nominales. Etiquetar `[medido]`.
 
 ## Interpretación
 
-Qué dicen los resultados. Qué no dicen. Separar `[observed]` de `[hypothesis]`.
+Qué dicen los resultados. Qué no dicen. Separar `[medido]` de `[hipótesis]`.
 
 ## Siguientes pasos
 

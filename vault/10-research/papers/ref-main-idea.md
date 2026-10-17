@@ -36,11 +36,11 @@ Traducción de letra vieja a nombre nuevo (según [[ADR-0001-planner-naming]], p
 
 ## Qué contiene que sigue siendo útil
 
-- Argumento del error marginal-vs-conjunta y la identidad de Wen et al. (2026): la KL entre lo que muestrea una política y la distribución verdadera es igual a la conditional total correlation acumulada (Resumen y §1, p. 1). `[source]`, sin cotejar con el paper original.
+- Argumento del error marginal-vs-conjunta y la identidad que el documento atribuye a Wen et al. (2026): la KL entre lo que muestrea una política y la distribución verdadera es igual a la conditional total correlation acumulada (Resumen y §1, p. 1). `[fuente]`, sin cotejar con el paper original.
 - Tabla 1 de fertility (FLORES-200 devtest), ver [[fertility]] (§2.2, p. 2). A re-medir por nosotros.
 - Protocolo contrafactual por grupo (§2.1, p. 2): costo de k-1 forward passes adicionales por grupo.
-- Cómo detectar grupos sin costo: marcador BPE de inicio de palabra e información mutua de pares (§2.3, p. 2-3).
-- Evidencia metodológica: pasos nominales vs forward passes reales (Shah et al., 2026) (§3, p. 3).
+- Cómo detectar grupos, que según el documento no cuesta cómputo extra: marcador BPE de inicio de palabra e información mutua de pares (§2.3, p. 2-3). Propuesta no verificada: no se probó con los tokenizadores de LLaDA ni Dream.
+- Evidencia metodológica reportada: pasos nominales vs forward passes reales (Shah et al., 2026) (§3, p. 3); sin cotejar con ese paper.
 - Lista de referencias (p. 4), útil para armar las notas de papers.
 
 ## Documento original

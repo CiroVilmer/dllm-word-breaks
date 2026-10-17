@@ -15,7 +15,7 @@ related: ["[[ADR-0005-agent-instruction-files]]", "[[conventions]]"]
 
 ## Contexto
 
-Cuatro personas y varios agentes escriben código en paralelo. Sin una regla, es fácil que cada agente reinvente cosas que ya existen (loops de generación, wrappers de modelos, utilidades) o que haga suposiciones sobre APIs que cambiaron. Los repos de referencia de dLLMs hardcodean la política de revelado con `if/elif`, no tienen un contador uniforme de NFE ni restauración de estado; construir sobre ellos sin entenderlos tiene costo.
+Cuatro personas y varios agentes escriben código en paralelo. Sin una regla, es fácil que cada agente reinvente cosas que ya existen (loops de generación, wrappers de modelos, utilidades) o que haga suposiciones sobre APIs que cambiaron. Según la investigación previa del proyecto (todavía sin nota de research en el vault; no verificado por nosotros), los repos de referencia de dLLMs hardcodean la política de revelado con `if/elif`, no tienen un contador uniforme de NFE ni restauración de estado. `[hipótesis]` Construir sobre ellos sin entenderlos tiene costo.
 
 ## Opciones consideradas
 

@@ -60,15 +60,25 @@ Cada paper se resume una sola vez, en `10-research/papers/`. Las investigaciones
 
 ## Etiquetas de afirmación (claim labels)
 
-Cada afirmación no trivial lleva una etiqueta entre corchetes al final:
+Vocabulario único, el mismo que en `AGENTS.md` (sección "Claims and evidence") y en [[ADR-0007-claims-and-evidence]]. Los términos canónicos son `measured`, `sourced` y `hypothesis`; dentro de las notas se escriben en español, entre corchetes, al final de la afirmación:
 
-| Etiqueta | Significa |
-|----------|-----------|
-| `[source]` | Lo dice un documento o paper, con cita. Si no se cotejó contra el PDF original, hay que decirlo. |
-| `[observed]` | Lo medimos nosotros, en una corrida identificable (experimento + commit). |
-| `[hypothesis]` | Es una conjetura o inferencia nuestra. Todavía no se midió. |
+| Canónico | Marca en la nota | Significa |
+|----------|------------------|-----------|
+| measured | `[medido: experimento o run]` | Lo medimos nosotros, en una corrida identificable (nota de `30-experiments/` + commit). Se acompaña de n y condiciones. |
+| sourced | `[fuente: paper §x p.y]` | Lo dice un paper o documento que **leyó quien escribe la nota**, con sección o página. Nunca de memoria ni de segunda mano. |
+| hypothesis | `[hipótesis]` | Conjetura, expectativa teórica o inferencia nuestra; no se midió ni se verificó. Se redacta como tal ("se espera", "según la teoría", "sin verificar"). |
 
-Un dato que viene de un documento interno (por ejemplo `main_idea.pdf`) es `[source]` solo de ese documento; si además hay que re-medirlo, se aclara ("a re-medir por nosotros").
+Reglas:
+
+- Una afirmación sin etiqueta es trivial (definición, cita textual de la fuente) o está mal escrita. Nunca se presenta una hipótesis como hecho.
+- `[fuente: ...]` nombra lo que se leyó. Casi todo este vault cita documentos internos de `90-attachments/` (notas de lectura y borradores del grupo), que son de segunda mano respecto de los papers originales. Se escribe `[fuente: <nota ref-*> §x p.y, sin cotejar con el paper]` y se redacta "según X" o "reportado por X". Un dato de un documento interno es fuente solo de ese documento.
+- La marca `[fuente]` sola, seguida de la cita entre paréntesis (por ejemplo `[fuente]` ([[ref-dllm-resumen]], §3.4, p. 8)), equivale a `[fuente: ...]`.
+- Las cifras de papers o de documentos viejos (fertility, velocidades, porcentajes) son "reportadas por X", no resultados nuestros, hasta que las reproduzcamos.
+- Lo que un documento solo conjetura o propone (por ejemplo "el costo de co-revelar", "el ranking puede cambiar") se etiqueta `[hipótesis]` y se atribuye; "el borrador propone ..." sí es `[fuente]`.
+- Si no se sabe, se dice y se agrega a [[open-questions]]. "No sé" es una respuesta válida.
+- Las conclusiones que ningún humano revisó se señalan como tales (en el log, el PR o la nota) y no pasan a decisiones ni al paper hasta que una persona las revise.
+- Al reportar resultados propios: n, condiciones, y qué los refutaría.
+- Vocabulario anterior (2026-10-17): `[source]` pasó a `[fuente]`, `[observed]` a `[medido]`, `[hypothesis]` a `[hipótesis]`.
 
 ## Citas
 

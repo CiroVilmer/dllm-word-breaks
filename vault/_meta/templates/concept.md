@@ -18,7 +18,7 @@ Una o dos frases. Un solo concepto por nota.
 
 ## Detalle
 
-Explicación breve. Cada afirmación con etiqueta `[source]` / `[observed]` / `[hypothesis]` y cita (documento o paper + sección/página).
+Explicación breve. Cada afirmación con etiqueta `[fuente]` / `[medido]` / `[hipótesis]` y cita (documento o paper + sección/página).
 
 ## Ver también
 

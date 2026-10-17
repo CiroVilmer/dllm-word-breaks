@@ -30,5 +30,6 @@ uv run ruff check .
 - [ ] Tests and ruff pass
 - [ ] No weights, HF cache, `.env`, `runs/` or large data committed
 - [ ] No accepted ADR edited
+- [ ] Claims are labeled measured / sourced / hypothesis; unreviewed conclusions flagged
 - [ ] Branch named `<initials>/<type>-<slug>`, conventional commits
 - [ ] Does not touch files another open branch is changing

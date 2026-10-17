@@ -15,7 +15,7 @@ related: ["[[ADR-0004-research-before-doing]]", "[[ADR-0003-language-policy]]"]
 
 ## Contexto
 
-Usamos varios agentes (principalmente Claude Code; posiblemente Codex, Cursor, Gemini). Cada herramienta lee su propio archivo de instrucciones. Claude Code lee `CLAUDE.md` e ignora `AGENTS.md` si existe un `CLAUDE.md` y este no lo importa. Hay evidencia reciente de que los archivos de contexto largos o generados automáticamente empeoran el rendimiento de los agentes: Gloaguen et al. (2026), arXiv:2602.11988, reportan que los archivos de contexto generados o demasiado amplios bajaron la tasa de éxito y subieron el costo alrededor de un 20 %. `[source]` Dato tomado de la especificación del proyecto; no se cotejó contra el paper original.
+Usamos varios agentes (principalmente Claude Code; posiblemente Codex, Cursor, Gemini). Cada herramienta lee su propio archivo de instrucciones. Según la documentación de Claude Code (no re-leída al escribir esta corrección), Claude Code lee `CLAUDE.md` e ignora `AGENTS.md` si existe un `CLAUDE.md` y este no lo importa. Según Gloaguen et al. (2026), arXiv:2602.11988, los archivos de contexto generados o demasiado amplios bajaron la tasa de éxito y subieron el costo alrededor de un 20 %. `[fuente]` Dato de segunda mano, tomado de la especificación del proyecto (que no está en el repo); no se cotejó contra el paper y no es un resultado nuestro.
 
 ## Opciones consideradas
 

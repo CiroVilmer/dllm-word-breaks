@@ -4,7 +4,7 @@
 
 ## Problem and scope
 
-Masked diffusion LMs (LLaDA, Dream, Fast-dLLM) reveal several positions per denoising step, each drawn from an independent marginal, not the joint. Error comes from correlation among positions revealed together. In high-fertility languages (Spanish) one word spans several tokens, and pieces of one word are the most correlated case.
+Masked diffusion LMs (LLaDA, Dream, Fast-dLLM) reveal several positions per denoising step, each drawn from an independent marginal, not the joint. According to `main_idea.pdf` (p. 1, citing Wen et al. 2026; not checked against that paper), the error is the correlation among positions revealed together: a reported claim, not measured by us. In high-fertility languages (Spanish) one word spans several tokens; that pieces of one word are the most correlated case is a hypothesis (same source) that Stage 1 is meant to measure.
 
 This repo provides one decoding harness to (1) observe how models and planners reveal tokens in Spanish vs English, and (2) compare planners at matched real compute. Inference only, one 24 GB GPU.
 

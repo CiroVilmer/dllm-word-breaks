@@ -15,7 +15,7 @@ related: ["[[conventions]]", "[[frontmatter]]"]
 
 ## Contexto
 
-El equipo habla español y el proyecto es sobre español, pero el código, las herramientas y los agentes funcionan mejor y se comparten mejor en inglés. Algunas personas le piden cosas a los agentes en inglés y otras en español.
+El equipo habla español y el proyecto es sobre español, pero se asume (sin medirlo) que el código, las herramientas y los agentes funcionan mejor y se comparten mejor en inglés. Algunas personas le piden cosas a los agentes en inglés y otras en español.
 
 ## Opciones consideradas
 

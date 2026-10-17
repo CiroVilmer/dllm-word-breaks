@@ -19,7 +19,7 @@ El proyecto es solo inferencia (sin entrenamiento) sobre una RTX 4090 de 24 GB, 
 
 ## Opciones consideradas
 
-1. **Clonar dentro de OneDrive** (donde viven los documentos del grupo). Cómodo, pero OneDrive sincroniza archivos de `.git` en caliente y puede corromperlos.
+1. **Clonar dentro de OneDrive** (donde viven los documentos del grupo). Cómodo, pero se asume que OneDrive sincroniza archivos de `.git` en caliente y puede corromperlos (riesgo señalado en general; no lo verificamos).
 2. **Clonar fuera de OneDrive, en `C:\dev`**, nativo en Windows.
 3. **WSL2.** Evita diferencias con Linux, pero agrega una capa de GPU y de sistema de archivos que no necesitamos todavía.
 4. Gestión de entorno: `uv` + `pyproject.toml` frente a conda/pip sueltos.

@@ -18,7 +18,7 @@ Parte del [[planner]] que decide cómo se tratan las piezas (tokens) de una mism
 
 ## Por qué importa
 
-Las posiciones reveladas en un mismo paso salen de marginales independientes, no de la conjunta; el error es la correlación de lo que se agrupa. Las piezas de una misma palabra son el caso más correlacionado: in|creí|blemente vs in|medi|atamente. `[source]` ([[ref-dllm-resumen]], §1.3, p. 3; [[ref-main-idea]], Introducción, p. 1). La magnitud real del efecto es desconocida; se mide como diagnóstico. `[source]` ([[ref-extension-fastdllm]], §1, p. 1)
+Las posiciones reveladas en un mismo paso salen de marginales independientes, no de la conjunta. `[fuente]` ([[ref-dllm-resumen]], §1.3, p. 3; nota de lectura sin cotejar con el paper). Según [[ref-main-idea]] (Resumen e Introducción, p. 1), que cita a Wen et al. (2026) sin que lo hayamos cotejado, el error es exactamente la correlación de lo que se agrupa, y las piezas de una misma palabra son el caso extremo (in|creí|blemente vs in|medi|atamente). `[hipótesis]` Con qué frecuencia ocurre y cuánto cuesta en la práctica no está medido: [[ref-extension-fastdllm]] (§1, p. 1) lo trata como un supuesto a medir como diagnóstico, y la magnitud real es desconocida. `[fuente]` ([[ref-extension-fastdllm]], §1, p. 1)
 
 ## Las cinco reglas
 
@@ -32,12 +32,12 @@ Descripción por régimen tomada de [[ref-extension-fastdllm]], §3, p. 2.
 | `word-gated` (propia) | decide por grupo entre `co-reveal` y serializar | umbral por grupo τ_g: si todas las piezas lo superan, se revelan juntas; si no, se serializan |
 | `random-paced` (placebo) | mismo ritmo de tokens por paso que `word-serial`, agrupamiento aleatorio | sin definición cerrada bajo threshold (ver [[open-questions]]) |
 
-`random-paced` separa el efecto de "respetar las palabras" del de "ir más despacio". En los documentos viejos ese rol lo cumplía una política de control rotulada con letra (ver la tabla de traducción en [[ADR-0001-planner-naming]]). `[source]` ([[ref-extension-fastdllm]], §3, p. 2; [[ref-main-idea]], §2.3, p. 2) La separación entre `one-per-word` y `random-paced` es decisión de [[ADR-0001-planner-naming]].
+`random-paced` está pensado para separar el efecto de "respetar las palabras" del de "ir más despacio" (intención de diseño; `[hipótesis]` hasta correrlo). En los documentos viejos ese rol lo cumplía una política de control rotulada con letra (ver la tabla de traducción en [[ADR-0001-planner-naming]]). `[fuente]` ([[ref-extension-fastdllm]], §3, p. 2; [[ref-main-idea]], §2.3, p. 2) La separación entre `one-per-word` y `random-paced` es decisión de [[ADR-0001-planner-naming]].
 
 ## Cómo sabe el planner qué piezas forman un grupo
 
-Los tokenizadores BPE codifican la frontera en la identidad del token: una pieza que continúa una palabra no lleva el marcador de espacio inicial. Se lee el token más probable de cada posición (que ya salió del mismo forward pass) y se agrupan las predicciones que son continuación. No cuesta cómputo adicional, pero es una predicción: si el token que termina revelándose difiere del más probable, el agrupamiento era incorrecto. `[source]` ([[ref-main-idea]], §2.3, p. 2-3; [[ref-extension-fastdllm]], §3, p. 2). Para pares de palabras contiguas, el criterio propuesto es la información mutua precomputada. `[source]` mismo documento.
+Propuesta de [[ref-main-idea]] (§2.3, p. 2-3) y [[ref-extension-fastdllm]] (§3, p. 2): los tokenizadores BPE codificarían la frontera en la identidad del token (una pieza que continúa una palabra no lleva el marcador de espacio inicial); se leería el token más probable de cada posición (que ya salió del mismo forward pass) y se agruparían las predicciones que son continuación. Según esos documentos no cuesta cómputo adicional, pero es una predicción: si el token que termina revelándose difiere del más probable, el agrupamiento era incorrecto. `[fuente]` (propuesta de los documentos citados). `[hipótesis]` No verificamos que los tokenizadores de LLaDA y Dream marquen la frontera así, ni el costo nulo, ni la tasa de acierto; a verificar en `tokenization/` y medir (ver [[open-questions]]). Para pares de palabras contiguas, el criterio propuesto es la información mutua precomputada. `[fuente]` mismo documento.
 
 ## Planners publicados
 
-El mapeo de PARD, LSP, CLAD, DC-Leap, CoDiLA, DUS, DAWN, DAPD a estas familias es **NO VERIFICADO**: no se afirma ninguno hasta cotejar contra los papers originales (ver [[open-questions]]). `[hypothesis]`
+El mapeo de PARD, LSP, CLAD, DC-Leap, CoDiLA, DUS, DAWN, DAPD a estas familias es **NO VERIFICADO**: no se afirma ninguno hasta cotejar contra los papers originales (ver [[open-questions]]). `[hipótesis]`

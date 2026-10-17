@@ -20,6 +20,17 @@ Full procedure: `.claude/skills/research-first/SKILL.md`. If you cannot load ski
 4. Write `vault/10-research/investigations/YYYY-MM-DD-<slug>.md` BEFORE code: sources with URLs, what exists, reuse vs build, chosen approach, open questions.
 5. Link that note in the PR.
 
+## Claims and evidence
+
+IMPORTANT: do not assert what we have not measured or thought through. Applies to code docs, vault notes, PRs, logs and replies. Rationale and examples: `vault/40-decisions/ADR-0007-claims-and-evidence.md`.
+
+- Every factual claim is exactly one of: **measured** (by us; link the experiment or run), **sourced** (paper + section/page that you read yourself; never from memory or secondhand), or **hypothesis** (worded as expected / theoretical / unverified). Never present a hypothesis or an untested expectation as fact.
+- Numbers from papers or old project docs are "reported by X", not our results, until we reproduce them.
+- If unsure, say so and add it to `vault/50-maps/open-questions.md` instead of guessing. "Unknown" is an acceptable answer.
+- Flag in your reply, PR or log which conclusions no human has reviewed yet. Humans review them before they feed decisions or the paper.
+- Do not overclaim our own results: state n, conditions, and what would refute them.
+- Inline markers in vault notes (Spanish): `[medido]`, `[fuente: ...]`, `[hipótesis]`. Details: `vault/_meta/conventions.md`.
+
 ## Commands
 
 If a command fails or is missing, say so instead of inventing a replacement.
@@ -49,7 +60,7 @@ Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transf
 Always:
 - Work on a branch; run `uv run pytest` and `uv run ruff check .` before pushing.
 - Search before creating (code and vault); update instead of duplicating.
-- Label claims in notes as source / observed / hypothesis, and cite paper + section.
+- Label every claim measured / sourced / hypothesis (see "Claims and evidence").
 
 Ask first:
 - Downloading a model larger than 2 GB.

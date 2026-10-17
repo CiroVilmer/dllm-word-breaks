@@ -12,7 +12,7 @@ related: ["[[ref-dllm-resumen]]", "[[ref-extension-fastdllm]]", "[[conventions]]
 
 # Glosario
 
-Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fast-dLLM) y [[ref-extension-fastdllm]] (marco actual). Entre paréntesis, la ubicación en el documento fuente. Los nombres de las reglas de agrupamiento siguen [[ADR-0001-planner-naming]] (provisional).
+Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fast-dLLM, no cotejadas con los papers originales) y [[ref-extension-fastdllm]] (marco actual). Entre paréntesis, la ubicación en el documento fuente. Los nombres de las reglas de agrupamiento siguen [[ADR-0001-planner-naming]] (provisional).
 
 ## Modelo y generación
 
@@ -24,7 +24,7 @@ Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fas
 
 **Forward pass.** Una pasada completa del modelo sobre la entrada. Es la unidad honesta de cómputo. ([[ref-dllm-resumen]], Glosario, p. 12)
 
-**NFE (number of function evaluations).** Cantidad de forward passes del modelo para generar una respuesta. Ver [[nfe]]. Hay que distinguir el NFE nominal (pasos configurados) del NFE real (forwards efectivamente ejecutados), y con cache, forwards completos de parciales. ([[ref-main-idea]] citando a Shah et al. 2026: "256 pasos" nominales ocultan entre 128 y 513 forward passes reales)
+**NFE (number of function evaluations).** Cantidad de forward passes del modelo para generar una respuesta. Ver [[nfe]]. Hay que distinguir el NFE nominal (pasos configurados) del NFE real (forwards efectivamente ejecutados), y con cache, forwards completos de parciales. (reportado por [[ref-main-idea]] citando a Shah et al. 2026, sin cotejar: "256 pasos" nominales ocultan entre 128 y 513 forward passes reales)
 
 **Commit.** Fijar la predicción de una posición en el texto. En LLaDA, Fast-dLLM y Dream es irreversible. ([[ref-dllm-resumen]], §2.4, p. 6)
 
@@ -42,7 +42,7 @@ Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fas
 
 **Umbral τ (threshold).** Count rule de Fast-dLLM: se revelan todas las posiciones del bloque cuya confianza supera τ (0,9 por defecto); si ninguna lo supera, se revela solo la más confiable. ([[ref-dllm-resumen]], §3.4, p. 8)
 
-**Factor.** Variante de Fast-dLLM que elige cuántas posiciones revelar a partir de la condición del teorema del umbral, en lugar de un τ fijo. Los experimentos principales de Fast-dLLM usan el umbral. ([[ref-dllm-resumen]], §3.4, p. 8) Los detalles de la variante no están en nuestros documentos: `[hypothesis]` hasta leer el paper (Wu et al., 2025a, arXiv:2505.22618).
+**Factor.** Variante de Fast-dLLM que elige cuántas posiciones revelar a partir de la condición del teorema del umbral, en lugar de un τ fijo. Los experimentos principales de Fast-dLLM usan el umbral. ([[ref-dllm-resumen]], §3.4, p. 8) Los detalles de la variante no están en nuestros documentos: `[hipótesis]` hasta leer el paper (Wu et al., 2025a, arXiv:2505.22618).
 
 **Bloque.** Segmento de posiciones que se completa entero antes de pasar al siguiente. Fast-dLLM usa 32 por defecto. ([[ref-dllm-resumen]], §3.2, p. 7)
 
@@ -52,7 +52,7 @@ Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fas
 
 **KV cache.** Keys y values de posiciones ya procesadas, guardados para no recalcularlos. En un modelo autoregresivo es exacto por la atención causal; LLaDA no lo tiene por su atención bidireccional. ([[ref-dllm-resumen]], §3.1, p. 6)
 
-**KV cache aproximado.** Técnica de Fast-dLLM: tratar los keys y values del prompt, de los bloques terminados (y del sufijo enmascarado) como si no cambiaran mientras dura un bloque. Es aproximado porque con atención bidireccional sí cambian; los autores midieron similitud coseno cercana a 1. Se renueva con un forward completo al pasar de bloque. ([[ref-dllm-resumen]], §3.3, p. 7)
+**KV cache aproximado.** Técnica de Fast-dLLM: tratar los keys y values del prompt, de los bloques terminados (y del sufijo enmascarado) como si no cambiaran mientras dura un bloque. Es aproximado porque con atención bidireccional sí cambian; según [[ref-dllm-resumen]] (§3.2, p. 7) los autores de Fast-dLLM midieron similitud coseno cercana a 1 (no cotejado con el paper). Se renueva con un forward completo al pasar de bloque. ([[ref-dllm-resumen]], §3.3, p. 7)
 
 **PrefixCache.** Guarda keys y values del prompt y de los bloques terminados; en cada paso el forward se calcula sobre el bloque actual y todo lo que sigue. ([[ref-dllm-resumen]], §3.3, p. 7)
 
@@ -66,9 +66,9 @@ Definiciones basadas en [[ref-dllm-resumen]] (notas de lectura sobre LLaDA y Fas
 
 **Marginal vs conjunta.** En un paso, el modelo produce una distribución marginal p(x_i | c) por posición. Revelar varias posiciones en el mismo paso equivale a muestrear (o tomar el argmax) del producto de marginales, no de la conjunta p(x_i, x_j | c). Coinciden solo si las posiciones son condicionalmente independientes dado el contexto. ([[ref-dllm-resumen]], §1.3, p. 3)
 
-**Co-revelar.** Revelar en el mismo paso posiciones correlacionadas, por ejemplo varias piezas de una palabra. Es la fuente del error marginal-vs-conjunta. Ejemplo: in|creí|blemente vs in|medi|atamente, donde elegir cada pieza por separado puede mezclar raíz y sufijo de palabras distintas. ([[ref-dllm-resumen]], §1.3, p. 3)
+**Co-revelar.** Revelar en el mismo paso posiciones correlacionadas, por ejemplo varias piezas de una palabra. Según [[ref-dllm-resumen]] (§1.3, p. 3) es donde puede aparecer el error marginal-vs-conjunta; cuánto ocurre en la práctica no está medido. Ejemplo ilustrativo: in|creí|blemente vs in|medi|atamente, donde elegir cada pieza por separado podría mezclar raíz y sufijo de palabras distintas.
 
-**Contrafactual.** Protocolo diagnóstico: cada vez que la política está por co-revelar k posiciones correlacionadas, se registra qué texto resulta al revelarlas juntas y cuál al serializarlas desde el mismo estado. La diferencia es el costo de co-revelar en ese contexto; cuesta k-1 forward passes adicionales por grupo. Es un diagnóstico, no el objetivo del proyecto. ([[ref-main-idea]], §2.1, p. 2; [[ref-extension-fastdllm]], §1, p. 1)
+**Contrafactual.** Protocolo diagnóstico: cada vez que la política está por co-revelar k posiciones correlacionadas, se registra qué texto resulta al revelarlas juntas y cuál al serializarlas desde el mismo estado. La diferencia sería el costo de co-revelar en ese contexto; según el protocolo propuesto cuesta k-1 forward passes adicionales por grupo. Es un diagnóstico, no el objetivo del proyecto, y todavía no está implementado ni corrido. ([[ref-main-idea]], §2.1, p. 2; [[ref-extension-fastdllm]], §1, p. 1)
 
 ## Reglas de agrupamiento (grouping rules)
 
