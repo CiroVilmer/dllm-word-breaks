@@ -47,7 +47,7 @@ Solo el andamiaje (scaffold) del repo y del vault. **No se corrió nada todavía
 
 ## Próximo paso
 
-Escribir la nota de research del harness en `40-research/` (con la plantilla `_meta/templates/research.md`, según [[ADR-0004-research-before-doing]]): un wrapper alrededor de los dLLMs con un único loop de generación (bloques, cache, contador de NFE real), planners enchufables, trace por paso y snapshot/restore del estado de decodificación para ramificar contrafactuales. Esa nota debe decidir entre un loop propio y construir sobre ZHZisZZ/dllm (ver [[open-questions]]). Después, recién, se implementa.
+Escribir la nota de research del harness en `10-research/investigations/` (con la plantilla `_meta/templates/research.md`, según [[ADR-0004-research-before-doing]]): un wrapper alrededor de los dLLMs con un único loop de generación (bloques, cache, contador de NFE real), planners enchufables, trace por paso y snapshot/restore del estado de decodificación para ramificar contrafactuales. Esa nota debe decidir entre un loop propio y construir sobre ZHZisZZ/dllm (ver [[open-questions]]). Después, recién, se implementa.
 
 ## Decisiones
 

@@ -21,4 +21,4 @@ Hoy contiene los cuatro documentos del proyecto, con el nombre original:
 - `main_idea.pdf`: [[ref-main-idea]] (superado)
 - `factibilidad.pdf`: [[ref-factibilidad]] (superado)
 
-Cada PDF tiene su nota `ref-*` en `10-literature/`; citar siempre la nota, no el PDF suelto.
+Cada PDF tiene su nota `ref-*` en `10-research/papers/`; citar siempre la nota, no el PDF suelto.

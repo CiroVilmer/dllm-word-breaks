@@ -1,6 +1,6 @@
 # Architecture
 
-> **Planned design. Nothing implemented yet.** The harness design must go through its own research note (`vault/40-research/`) before implementation. Treat everything below as intent, not description.
+> **Planned design. Nothing implemented yet.** The harness design must go through its own research note (`vault/10-research/investigations/`) before implementation. Treat everything below as intent, not description.
 
 ## Problem and scope
 

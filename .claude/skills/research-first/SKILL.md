@@ -1,11 +1,11 @@
 ---
 name: research-first
-description: Research-before-doing procedure for this repo (ADR-0004). Use before building anything non-trivial - a module, planner, metric, script, dependency, or experiment. Reads vault + repo, researches external sources, writes a vault/40-research note BEFORE coding. Skip for typos, renames, trivial fixes.
+description: Research-before-doing procedure for this repo (ADR-0004). Use before building anything non-trivial - a module, planner, metric, script, dependency, or experiment. Reads vault + repo, researches external sources, writes a vault/10-research/investigations note BEFORE coding. Skip for typos, renames, trivial fixes.
 ---
 
 # Research first
 
-Rule (ADR-0004): do not write non-trivial code until a research note exists in `vault/40-research/`.
+Rule (ADR-0004): do not write non-trivial code until a research note exists in `vault/10-research/investigations/`.
 
 Reply to the human in the language the human uses. The note's content is Spanish; filenames, frontmatter keys and code are English.
 
@@ -17,8 +17,8 @@ Exempt: typos, renames, formatting, trivial one-line fixes, edits to docs that a
 
 ## Step 1 - Internal context
 
-- [ ] Read `vault/80-maps/project-overview.md` (project entry note).
-- [ ] Read relevant notes in `vault/60-decisions/` (ADRs; accepted ones are never edited), `vault/40-research/`, `vault/50-experiments/`, `vault/10-literature/`.
+- [ ] Read `vault/50-maps/project-overview.md` (project entry note).
+- [ ] Read relevant notes in `vault/40-decisions/` (ADRs; accepted ones are never edited), `vault/10-research/investigations/`, `vault/30-experiments/`, `vault/10-research/papers/`.
 - [ ] Read `ARCHITECTURE.md` (codemap + invariants; the harness is planned, not yet implemented).
 - [ ] Grep the repo for existing code and tests (`src/dllm_planners/`, `tests/`, `scripts/`). Extend instead of duplicating.
 
@@ -33,14 +33,14 @@ Use the cheapest source that settles the question; cite every one.
 
 ## Step 3 - Write the note BEFORE coding
 
-- [ ] Create `vault/40-research/YYYY-MM-DD-<slug>.md` (ascii, lowercase, kebab-case) from `vault/_meta/templates/research.md`. Search first; update an existing note instead of duplicating.
+- [ ] Create `vault/10-research/investigations/YYYY-MM-DD-<slug>.md` (ascii, lowercase, kebab-case) from `vault/_meta/templates/research.md`. Search first; update an existing note instead of duplicating.
 - [ ] Content in Spanish (technical terms stay in English). Frontmatter keys/values in English per `vault/_meta/frontmatter.md`; set `written_by` to your tool and `author` to the human.
 - [ ] Include: question; sources with URLs; what already exists; reuse vs build; decision and why; open questions.
 - [ ] Label every claim: source (cite paper + section), observed (by us), or hypothesis.
 
 ## Step 4 - Lasting decisions
 
-- [ ] If the outcome is a lasting decision (library, architecture, naming, metric definition), propose an ADR in `vault/60-decisions/ADR-NNNN-slug.md` with `status: proposed`. Check existing numbers first; collisions are renumbered at PR review. Never edit an accepted ADR; supersede it.
+- [ ] If the outcome is a lasting decision (library, architecture, naming, metric definition), propose an ADR in `vault/40-decisions/ADR-NNNN-slug.md` with `status: proposed`. Check existing numbers first; collisions are renumbered at PR review. Never edit an accepted ADR; supersede it.
 
 ## Step 5 - PR
 

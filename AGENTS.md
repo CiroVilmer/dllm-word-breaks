@@ -7,17 +7,17 @@ Keep it short. Knowledge lives in `vault/`, not here.
 
 UDESA NLP research on **planners** (which positions to unmask at each step) of masked diffusion language models (dLLMs: LLaDA, Dream, Fast-dLLM) in high-fertility languages such as Spanish.
 Stage 1 observes how dLLMs and published planners reveal tokens in Spanish vs English. Stage 2 compares planners at matched real compute (quality vs forward passes) and designs a better one.
-Inference only, one shared RTX 4090 (24 GB). Entry note: `vault/80-maps/project-overview.md`.
+Inference only, one shared RTX 4090 (24 GB). Entry note: `vault/50-maps/project-overview.md`.
 
 ## RESEARCH BEFORE DOING
 
 IMPORTANT: before building anything non-trivial, research first. Exempt: typos, renames, trivial fixes.
 Full procedure: `.claude/skills/research-first/SKILL.md`. If you cannot load skills, do this:
 
-1. Read `ARCHITECTURE.md` and the relevant notes in `vault/80-maps/`, `vault/60-decisions/`, `vault/40-research/`.
+1. Read `ARCHITECTURE.md` and the relevant notes in `vault/50-maps/`, `vault/40-decisions/`, `vault/10-research/investigations/`.
 2. Search the repo for existing code that already does it.
 3. Research outside: official docs, reference implementations (ML-GSAI/LLaDA, NVlabs/Fast-dLLM, HKUNLP/Dream, ZHZisZZ/dllm), papers, package registries.
-4. Write `vault/40-research/YYYY-MM-DD-<slug>.md` BEFORE code: sources with URLs, what exists, reuse vs build, chosen approach, open questions.
+4. Write `vault/10-research/investigations/YYYY-MM-DD-<slug>.md` BEFORE code: sources with URLs, what exists, reuse vs build, chosen approach, open questions.
 5. Link that note in the PR.
 
 ## Commands
@@ -36,7 +36,7 @@ uv run pre-commit install     # once per clone
 
 - `ARCHITECTURE.md`: codemap, invariants, planned harness design.
 - `vault/README.md`: how to use the vault (Spanish).
-- `vault/60-decisions/`: ADRs (read before changing a convention).
+- `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/`, `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
@@ -91,6 +91,8 @@ Summary: one file per thing, ascii kebab-case names, required frontmatter, dated
 - `uv run pytest` and `uv run ruff check .` pass.
 - Research note exists and is linked in the PR (unless trivial).
 - Vault updated if knowledge changed (new finding, decision, open question).
+- At session end, write a log in `vault/60-logs/` (and a handoff prompt in `vault/70-prompts/` if work is unfinished). Claude Code: run skill `session-wrapup`. Other agents: follow `vault/60-logs/README.md` and `vault/70-prompts/README.md`.
+- To continue earlier work, start from an `open` prompt in `vault/70-prompts/` and mark it `consumed` when done.
 
 ## Maintaining this file
 

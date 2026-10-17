@@ -28,7 +28,7 @@ Cómo revelan tokens los dLLMs (LLaDA, Dream, Fast-dLLM) y los planners publicad
 
 ## Se va a enlazar acá (todavía no existe)
 
-- Nota de research del harness (`40-research/`).
-- Notas de papers de los planners publicados, con verificación contra el PDF (`10-literature/`).
+- Nota de research del harness (`10-research/investigations/`).
+- Notas de papers de los planners publicados, con verificación contra el PDF (`10-research/papers/`).
 - Medición de fertility propia sobre el corpus paralelo.
-- Hipótesis (`30-hypotheses/`) y experimentos (`50-experiments/`): piloto de observación, pasos de fallback, contrafactual.
+- Hipótesis (`20-hypotheses/`) y experimentos (`30-experiments/`): piloto de observación, pasos de fallback, contrafactual.

@@ -10,10 +10,10 @@ stage: both
 related: ["[[ADR-0004-research-before-doing]]", "[[conventions]]"]
 ---
 
-# 40-research
+# 10-research/investigations
 
 Notas de "research before doing": se escriben **antes** de tocar código no trivial y se enlazan desde el PR (ver [[ADR-0004-research-before-doing]]). Nombre: `YYYY-MM-DD-slug.md`. Plantilla: `_meta/templates/research.md`.
 
-Cada nota incluye las fuentes con URL, qué existe, si se reutiliza o se construye, el enfoque elegido y las preguntas abiertas. Si el tema ya tiene una nota, se actualiza en lugar de crear otra.
+Cada nota incluye las fuentes con URL, qué existe, si se reutiliza o se construye, el enfoque elegido y las preguntas abiertas. Si el tema ya tiene una nota, se actualiza en lugar de crear otra. Los papers se enlazan a su nota de `10-research/papers/`; no se vuelven a resumir.
 
 Pendiente: la nota de research del harness (ver [[project-overview]]).

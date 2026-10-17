@@ -27,10 +27,10 @@ Cuatro personas y varios agentes escriben código en paralelo. Sin una regla, es
 
 Opción 3. Antes de construir algo no trivial, la persona o el agente debe:
 
-1. Leer las notas relevantes del vault (`80-maps/`, `60-decisions/`, `40-research/`) y `ARCHITECTURE.md`.
+1. Leer las notas relevantes del vault (`50-maps/`, `40-decisions/`, `10-research/investigations/`) y `ARCHITECTURE.md`.
 2. Buscar en el repo código existente.
 3. Investigar buenas prácticas externas: documentación oficial (Context7 si está disponible o docs del proveedor), implementaciones de referencia (ML-GSAI/LLaDA, NVlabs/Fast-dLLM, HKUNLP/Dream, ZHZisZZ/dllm), papers y registries de paquetes.
-4. Escribir una nota de research en `40-research/YYYY-MM-DD-<slug>.md` (fuentes con URL, qué existe, reutilizar vs construir, enfoque elegido, preguntas abiertas) **antes** de escribir código.
+4. Escribir una nota de research en `10-research/investigations/YYYY-MM-DD-<slug>.md` (fuentes con URL, qué existe, reutilizar vs construir, enfoque elegido, preguntas abiertas) **antes** de escribir código.
 5. Enlazar esa nota desde el PR.
 
 **Excepciones:** typos, renombres y arreglos triviales.

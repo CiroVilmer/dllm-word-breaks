@@ -9,7 +9,7 @@
 ## Research note
 
 <!-- Required unless the change is trivial (typo, rename, trivial fix). -->
-Link: `vault/40-research/YYYY-MM-DD-<slug>.md`
+Link: `vault/10-research/investigations/YYYY-MM-DD-<slug>.md`
 
 ## How verified
 

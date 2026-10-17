@@ -10,7 +10,7 @@ stage: both
 related: ["[[conventions]]", "[[frontmatter]]"]
 ---
 
-# 50-experiments
+# 30-experiments
 
 Una nota por experimento: qué se corrió, con qué, y qué salió. Nombre: `YYYY-MM-DD-slug.md`. Plantilla: `_meta/templates/experiment.md`.
 

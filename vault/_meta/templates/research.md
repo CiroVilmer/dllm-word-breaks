@@ -20,7 +20,7 @@ Qué se quiere construir o decidir, en una frase.
 
 ## Notas del vault y código existente consultados
 
-- Notas leídas (`80-maps/`, `60-decisions/`, `40-research/`):
+- Notas leídas (`50-maps/`, `40-decisions/`, `10-research/investigations/`):
 - Búsqueda en el repo (qué se buscó, qué se encontró):
 
 ## Fuentes externas
