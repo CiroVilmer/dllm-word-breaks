@@ -34,7 +34,8 @@ class ModelSpec:
 class Window:
     """Candidate positions [start, end) and the positions [block_start, block_end) fed to the
     model for them. `region_start` is the first position opened together with the block (the
-    official code's `prompt_length`); the stop rule only looks from there on."""
+    official code's `prompt_length`); the stop rule only looks from there on
+    [sourced: modeling.py L720-724, L760-763]."""
 
     start: int
     end: int
@@ -72,6 +73,9 @@ class Counters:
 
 @dataclass(frozen=True)
 class DecodeState:
+    """Decoding state. Frozen does not prevent in-place edits of `tokens`: consumers must not
+    mutate it (use `reveal` / `extend`, which return a new state)."""
+
     tokens: torch.Tensor  # [L] int64; mask_id where not revealed yet
     prompt_len: int
     cache: Any  # opaque; only the adapter reads or writes it
@@ -113,7 +117,10 @@ class DecodeState:
 class StepView:
     """What a planner sees after one decode forward. Candidates are masked positions of the
     window, ascending by position. `conf` keeps the softmax dtype (fp16/bf16 for the real model)
-    so that `conf > tau` is the same tensor operation as in the official code."""
+    so that `conf > tau` is the same tensor operation as in the official code
+    [sourced: modeling.py L810].
+
+    Frozen does not prevent in-place edits of the tensors: consumers must not mutate them."""
 
     pos: torch.Tensor  # [n] absolute positions
     tok: torch.Tensor  # [n] argmax token per candidate
