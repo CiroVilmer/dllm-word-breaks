@@ -214,6 +214,10 @@ def _run_window(
         if view.pos.tolist() != cand:
             raise ValueError("adapter candidates differ from the masked positions of the window")
         sel, t_select = _timed(device, planner.select, view, state)
+        if not sel.positions:
+            raise ValueError("planner returned an empty selection; the loop would never end")
+        if len(set(sel.positions)) != len(sel.positions):
+            raise ValueError(f"selection {sel.positions} has duplicate positions")
         if not set(sel.positions) <= set(cand):
             raise ValueError(f"selection {sel.positions} is outside the candidates {cand}")
         tok_by_pos = dict(zip(cand, view.tok.tolist(), strict=True))

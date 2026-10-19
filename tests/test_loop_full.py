@@ -105,3 +105,45 @@ def test_loop_rejects_a_selection_outside_the_candidates():
     stop = StopPolicy(stop_ids=(), mask_id=fake.spec.mask_id)
     with pytest.raises(ValueError, match="outside the candidates"):
         decode(fake, OutOfWindowPlanner(), SingleWindow(), stop, make_prompt(N_PROMPT), MAX_NEW)
+
+
+class ScriptedPlanner:
+    """Returns a fixed selection; aborts after a few calls so a missing guard cannot hang."""
+
+    name = "scripted"
+    MAX_CALLS = 3
+
+    def __init__(self, positions):
+        self._positions = tuple(positions)
+        self._calls = 0
+
+    def select(self, view, state):
+        self._calls += 1
+        if self._calls > self.MAX_CALLS:
+            raise RuntimeError("loop kept calling the planner after a degenerate selection")
+        return Selection(
+            positions=self._positions,
+            why=("x",) * len(self._positions),
+            units=tuple((p,) for p in self._positions),
+            detail={},
+        )
+
+    def describe(self):
+        return {}
+
+
+def test_loop_rejects_an_empty_selection_instead_of_spinning():
+    fake = FakeAdapter()
+    stop = StopPolicy(stop_ids=(), mask_id=fake.spec.mask_id)
+    with pytest.raises(ValueError, match="empty"):
+        decode(fake, ScriptedPlanner(()), SingleWindow(), stop, make_prompt(N_PROMPT), 4)
+
+
+def test_loop_rejects_duplicate_positions_in_a_selection():
+    fake = FakeAdapter()
+    stop = StopPolicy(stop_ids=(), mask_id=fake.spec.mask_id)
+    first = N_PROMPT
+    with pytest.raises(ValueError, match="duplicate"):
+        decode(
+            fake, ScriptedPlanner((first, first)), SingleWindow(), stop, make_prompt(N_PROMPT), 4
+        )
