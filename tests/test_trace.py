@@ -127,6 +127,23 @@ def test_writer_refuses_nan(tmp_path):
         write_manifest(tmp_path / "run", {"schema_version": SCHEMA_VERSION, "x": float("nan")})
 
 
+def test_nan_in_manifest_leaves_no_directory_behind(tmp_path):
+    run_dir = tmp_path / "run"
+    with pytest.raises(ValueError):
+        write_manifest(run_dir, {"schema_version": SCHEMA_VERSION, "x": float("nan")})
+    assert not run_dir.exists()
+    write_manifest(run_dir, {"schema_version": SCHEMA_VERSION})
+
+
+def test_nan_in_result_leaves_no_sample_directory_behind(tmp_path, decoded):
+    result, _ = decoded
+    run_dir = tmp_path / "run"
+    bad = {"schema_version": SCHEMA_VERSION, "x": float("nan")}
+    with pytest.raises(ValueError):
+        write_sample(run_dir, "s0", result.steps, bad)
+    assert not (run_dir / "samples" / "s0").exists()
+
+
 def test_writer_refuses_to_overwrite_a_run(tmp_path):
     write_manifest(tmp_path / "run", {"schema_version": SCHEMA_VERSION})
     with pytest.raises(FileExistsError):
