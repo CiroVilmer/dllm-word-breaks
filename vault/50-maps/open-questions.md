@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-19
 author: ciro
 written_by: claude-code
 tags: [open-questions]
 stage: both
-related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[2026-10-17-cloud-gpu-options]]", "[[2026-10-17-compute-accounting]]", "[[runbook-gpu-4090]]"]
+related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[2026-10-17-cloud-gpu-options]]", "[[2026-10-17-compute-accounting]]", "[[runbook-gpu-4090]]", "[[2026-10-19-ciro-fast-dllm-v2-first-runs]]", "[[H-001-co-reveal-broken-words]]"]
 ---
 
 # Preguntas abiertas
@@ -48,7 +48,9 @@ Todas siguen marcadas en las notas como `[hipótesis]`, "reportado por" o "de se
 Salen de las notas de cada modelo ([[models-comparison]]); todo está sin ejecutar ni medir, y la selección propuesta está en [[ADR-0008-model-set]]. Se deduplicaron las que se repetían en varias notas.
 
 - **Español.** Ninguno de los seis modelos reporta datos de entrenamiento ni benchmarks en español; la habilidad en español es desconocida en todos ([[fast-dllm-v2]], [[llada-8b]], [[dream-7b]], [[qwen3-0.6b-mdlm]], [[sdar]], [[llada-moe-7b-a1b]]). Falta verificar con generaciones, antes de la Etapa 1, que cada modelo responde en español y qué parte de lo heredado de Qwen sobrevive en los convertidos.
-- **fp16 en Turing.** ¿Corren los modelos chicos ([[fast-dllm-v2]] 1.5B, [[qwen3-0.6b-mdlm]]) en fp16 en una RTX 2060 sin NaN ni inf? ¿Cuánto difieren los cruces de umbral de bf16 en la 4090? El softmax de la confianza corre en el dtype del modelo sin upcast en tres de los códigos oficiales; Fast-dLLM v1 lo calcula en float64.
+- **fp16 en Turing.** Actualizado 2026-10-19 ([[2026-10-19-ciro-fast-dllm-v2-first-runs]]): [[fast-dllm-v2]] 1.5B corre en fp16 en la 2060 sin fallar `[medido: corrida manual, n=1 prompt]` (no se verificó `isfinite(logits)` forward por forward `[no verificado]`); la calidad en fp16 es sospechosa (pregunta siguiente). Sigue abierto para [[qwen3-0.6b-mdlm]] y cuánto difieren los cruces de umbral de bf16 en la 4090. El softmax de la confianza corre en el dtype del modelo sin upcast en tres de los códigos oficiales; Fast-dLLM v1 lo calcula en float64.
+- **¿fp16 degrada Fast-dLLM v2 respecto de bf16?** En una corrida manual (n = 1 prompt en español, greedy, th=1.0) fp16 mostró más palabras rotas que bf16 `[medido]`; que fp16 degrade el modelo es `[hipótesis]`. La política de dtype de desarrollo depende de esto: si se confirma, las mediciones de calidad deben ser bf16 (emulado en Turing, velocidad sin medir; nativo en la 4090) y fp16 en la 2060 no es proxy fiel. Falta: más prompts (español e inglés), una métrica cuantitativa y la velocidad de bf16 en la 2060. Ver [[2026-10-19-ciro-fast-dllm-v2-first-runs]].
+- **¿Las palabras rotas con threshold bajo se deben a co-revelar piezas de una misma palabra?** Observado: más reveals multi-token y más palabras rotas a threshold bajo `[medido, n=1]`; la causa es `[hipótesis]` ([[H-001-co-reveal-broken-words]]), porque bajar el threshold también compromete tokens sueltos menos confiables. Atribuirlo requiere telemetría por token del harness (paso de reveal, co-reveals, misma palabra) en el esquema de trace.
 - **Estrategia de frontera de palabra.** El prefijo `Ġ` falla tras `¿`, `¡`, `(`, comillas, saltos de línea y al inicio de secuencia. ¿Offsets de caracteres sobre texto reconstruido? Dream no tiene tokenizer rápido (sin `offset_mapping`). Fast-dLLM v2, Dream, Qwen3-mdlm y SDAR comparten vocabulario, merges y regex; LLaDA-8B y LLaDA-MoE tienen cada uno el suyo. En una posición aún enmascarada solo hay predicción, no token final. Relacionado con la pregunta de arriba sobre [[ref-main-idea]] (§2.3).
 - **Defaults de threshold y semántica.** Los defaults de los códigos oficiales no coinciden (Fast-dLLM v2: 1 / 0.95 / 0.9; SDAR: 0.85 / 0.9; dInfer: 0.9 / 0.8; Fast-dLLM v1: 0.9), con `>` o `>=`, y con piso de uno o de `num_transfer_tokens`. ¿Qué τ, qué piso y qué comparación usamos? En [[fast-dllm-v2]] los resultados de calidad del paper son con τ = 1 (un token por forward) y el speedup con 0.9.
 - **Primer token de cada bloque.** En [[fast-dllm-v2]] sale por argmax del forward de commit, fuera del planner; en la rama con cache de Dream sobre [[fast-dllm-v1]] se fuerza la primera posición del bloque. ¿Se trata como parte del planner o se fija?
