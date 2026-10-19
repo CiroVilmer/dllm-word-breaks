@@ -61,6 +61,46 @@ class FastDLLMv2Adapter:
     def _cache_len(cache: Any) -> int:
         return 0 if cache is None else int(cache.get_seq_length())
 
+    def _check_device(self, tokens: torch.Tensor) -> None:
+        """Raise if the loop's tokens live on another device than the model.
+
+        The loop owns `state.tokens` (candidate indexing, reveals, CUDA-synced timing all use its
+        device), so the adapter refuses a mismatch instead of silently moving a copy. The runner
+        places the prompt on the model's device. Models without a `device` attribute are skipped."""
+        model_device = getattr(self.model, "device", None)
+        if model_device is None:
+            return
+        model_device = torch.device(model_device)
+        same_index = (
+            model_device.index is None
+            or tokens.device.index is None
+            or model_device.index == tokens.device.index
+        )
+        if model_device.type != tokens.device.type or not same_index:
+            raise ValueError(
+                f"tokens are on {tokens.device} but the model is on {model_device}; "
+                "place the prompt on the model's device before decode()"
+            )
+
+    def _check_aligned(self, state: DecodeState, window: Window) -> int:
+        """Return the cache length, raising if it differs from the window's block start.
+
+        The official attention mask and RoPE positions assume the fed block starts exactly where
+        the cache ends [sourced: modeling.py forward, past_key_values_length].
+
+        One official quirk is kept for parity: a prompt of exactly BLOCK tokens gets no prefill
+        (modeling.py L684, `n <= BLOCK`) yet its first block starts at BLOCK, so the prompt never
+        enters the cache and every later block sits BLOCK positions ahead of it [derived from the
+        oracle transcription tests/official_v2.py, not run on the real model]."""
+        n_ctx = self._cache_len(state.cache)
+        expected = window.block_start - (BLOCK if state.prompt_len == BLOCK else 0)
+        if n_ctx != expected:
+            raise ValueError(
+                f"cache holds {n_ctx} tokens but the window's block starts at "
+                f"{window.block_start}; they must agree"
+            )
+        return n_ctx
+
     def _probs(self, logits: torch.Tensor) -> torch.Tensor:
         if self.exclude_mask_logit:
             logits = logits.clone()
@@ -81,6 +121,7 @@ class FastDLLMv2Adapter:
 
     @torch.no_grad()
     def prefill(self, prompt_ids: torch.Tensor) -> Prefill:
+        self._check_device(prompt_ids)
         n = int(prompt_ids.numel())
         if n <= BLOCK:  # modeling.py L684: no prefill for short prompts, cache stays None
             return Prefill(cache=None, cost=None)
@@ -100,6 +141,8 @@ class FastDLLMv2Adapter:
 
     @torch.no_grad()
     def forward_window(self, state: DecodeState, window: Window) -> StepView:
+        self._check_device(state.tokens)
+        n_ctx = self._check_aligned(state, window)
         block_ids = state.tokens[window.block_start : window.block_end].unsqueeze(0)
         out = self.model(
             input_ids=block_ids,
@@ -126,13 +169,16 @@ class FastDLLMv2Adapter:
             entropy=entropy,
             top_ids=top_ids,
             top_p=top_p,
-            cost=ForwardCost(q, self._cache_len(state.cache) + q, q),
+            cost=ForwardCost(q, n_ctx + q, q),
         )
 
     @torch.no_grad()
     def after_window(self, state: DecodeState, window: Window) -> Commit | None:
+        """Commit forward. `Commit.cache` is the same object the model mutated in place, not a
+        snapshot: do not rely on an earlier reference keeping its old contents."""
+        self._check_device(state.tokens)
+        n_ctx_before = self._check_aligned(state, window)
         block_ids = state.tokens[window.block_start : window.block_end].unsqueeze(0)
-        n_ctx_before = self._cache_len(state.cache)
         out = self.model(
             input_ids=block_ids,
             use_cache=True,

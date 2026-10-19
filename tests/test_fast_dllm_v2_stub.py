@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 import torch
 
@@ -117,3 +119,51 @@ def test_spec_matches_the_registry_values():
     assert adapter.spec.mask_id == 151665
     assert adapter.spec.stop_ids == (151645,)
     assert adapter.spec.native_block == 32 and adapter.spec.logit_shift is True
+
+
+def test_misaligned_window_is_refused_before_any_forward():
+    model = StubV2Model(vocab=VOCAB, mask_id=MASK, stop_id=STOP)
+    adapter = FastDLLMv2Adapter(model, mask_id=MASK, stop_id=STOP)
+    state, windows = make_state_with_cache(adapter, 40)  # cache holds 32, block starts at 32
+    calls = model.n_calls
+    shifted = replace(windows[0], block_start=0, block_end=32)
+    with pytest.raises(ValueError, match="must agree"):
+        adapter.forward_window(state, shifted)
+    with pytest.raises(ValueError, match="must agree"):
+        adapter.after_window(state, shifted)
+    assert model.n_calls == calls
+
+
+def test_window_without_cache_must_start_at_zero():
+    model = StubV2Model(vocab=VOCAB, mask_id=MASK, stop_id=STOP)
+    adapter = FastDLLMv2Adapter(model, mask_id=MASK, stop_id=STOP)
+    state, windows = make_state_with_cache(adapter, 20)  # short prompt: cache stays None
+    assert state.cache is None and windows[0].block_start == 0
+    adapter.forward_window(state, windows[0])
+    with pytest.raises(ValueError, match="must agree"):
+        adapter.forward_window(state, replace(windows[0], block_start=32, block_end=64))
+
+
+def test_tokens_on_another_device_than_the_model_are_refused():
+    model = StubV2Model(vocab=VOCAB, mask_id=MASK, stop_id=STOP)
+    model.device = torch.device("meta")  # stands in for a CUDA model while the tokens are on CPU
+    adapter = FastDLLMv2Adapter(model, mask_id=MASK, stop_id=STOP)
+    with pytest.raises(ValueError, match="model is on meta"):
+        adapter.prefill(raw_prompt(40))
+    state, windows = make_state_with_cache(
+        FastDLLMv2Adapter(StubV2Model(vocab=VOCAB, mask_id=MASK, stop_id=STOP), mask_id=MASK), 40
+    )
+    with pytest.raises(ValueError, match="model is on meta"):
+        adapter.forward_window(state, windows[0])
+    with pytest.raises(ValueError, match="model is on meta"):
+        adapter.after_window(state, windows[0])
+
+
+def test_prompt_of_exactly_one_block_keeps_the_official_offset():
+    model = StubV2Model(vocab=VOCAB, mask_id=MASK, stop_id=STOP)
+    adapter = FastDLLMv2Adapter(model, mask_id=MASK, stop_id=STOP)
+    state, windows = make_state_with_cache(adapter, 32)  # no prefill, block starts at 32
+    assert state.cache is None and windows[0].block_start == 32
+    adapter.forward_window(state, windows[0])  # the official quirk: allowed
+    with pytest.raises(ValueError, match="must agree"):
+        adapter.forward_window(state, replace(windows[0], block_start=64, block_end=96))
