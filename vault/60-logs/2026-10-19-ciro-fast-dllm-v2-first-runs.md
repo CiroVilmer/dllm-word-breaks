@@ -92,3 +92,17 @@ Una corrida pensada como bf16 corrió en fp16 porque el script de scratch ignora
 - Repetir con más prompts (español e inglés) y una métrica cuantitativa de calidad.
 - Telemetría por token desde el harness (paso de reveal, co-reveals, pertenencia a la misma palabra).
 - Revisión humana de las interpretaciones.
+
+## Actualización 2026-10-19: velocidad bf16 en la 2060
+
+`[medido]` Generación con threshold=1.0, mismo prompt, script corregido (imprime `dtype=torch.bfloat16`):
+
+| dtype | tokens | tiempo | s/token | NFE (del diagnóstico) | s/forward aprox. |
+|---|---|---|---|---|---|
+| fp16 | 95 | 4.24 s | 0.045 | 96 | 0.044 |
+| bf16 (emulado, Turing) | 185 | 20.35 s | 0.110 | 186 | 0.109 |
+
+- bf16 es ~2.5× más lento por forward que fp16 en la 2060 `[medido]`, n=1, sin warmup separado (el primer forward incluye overhead de inicialización, así que el ratio es aproximado).
+- El texto bf16 coincide con el del diagnóstico bf16: con temperature=0 la salida es reproducible entre corridas `[medido]`.
+- Pico de VRAM igual en ambos dtypes (2.92 GiB) `[medido]`.
+- Aun en bf16 el contenido es físicamente incorrecto (atribuye el color a "absorción de rayos azules", no a dispersión de Rayleigh, e inventa variaciones por estación) `[medido]` sobre esta salida. La calidad en español mejora con bf16 pero el conocimiento del 1.5B sigue siendo débil `[hipótesis]`.
