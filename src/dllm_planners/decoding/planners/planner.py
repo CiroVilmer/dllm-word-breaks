@@ -1,0 +1,77 @@
+"""Planner = grouping rule followed by count rule. Pure: no adapter calls, no state mutation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from dllm_planners.decoding.planners.count import Threshold, TopK
+from dllm_planners.decoding.planners.grouping import CoReveal
+from dllm_planners.decoding.protocols import CountRule, GroupingRule
+from dllm_planners.decoding.types import DecodeState, Selection, StepView
+
+_COUNT_ALIASES = {"topk": "top-k"}
+
+
+@dataclass(frozen=True)
+class Planner:
+    grouping: GroupingRule
+    count: CountRule
+
+    @property
+    def name(self) -> str:
+        return f"{self.count.name} x {self.grouping.name}"
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "count": {"rule": self.count.name, "params": self.count.params()},
+            "grouping": {"rule": self.grouping.name, "params": {}},
+        }
+
+    def select(self, view: StepView, state: DecodeState) -> Selection:
+        if view.pos.numel() == 0:
+            raise ValueError("planner called with no candidates")
+        units = self.grouping.units(view, state)
+        choice = self.count.choose(units, view, state)
+        if not choice.unit_ids:
+            raise ValueError(f"count rule {self.count.name!r} returned no unit")
+        pos = view.pos.tolist()
+        rows = sorted(
+            (pos[i], why)
+            for unit_id, why in zip(choice.unit_ids, choice.why, strict=True)
+            for i in units.members[unit_id]
+        )
+        chosen_units = tuple(
+            tuple(pos[i] for i in units.members[unit_id]) for unit_id in choice.unit_ids
+        )
+        return Selection(
+            positions=tuple(p for p, _ in rows),
+            why=tuple(w for _, w in rows),
+            units=chosen_units,
+            detail=self.describe(),
+        )
+
+
+def build_planner(
+    count: str,
+    grouping: str = "co-reveal",
+    *,
+    tau: float | None = None,
+    k: int | None = None,
+) -> Planner:
+    """Build a planner from names (ADR-0001 names; `topk` is accepted as an alias)."""
+    count = _COUNT_ALIASES.get(count, count)
+    if grouping != "co-reveal":
+        raise ValueError(f"unknown grouping rule {grouping!r}; only 'co-reveal' exists so far")
+    if count == "top-k":
+        if k is None:
+            raise ValueError("count rule 'top-k' needs k")
+        rule: CountRule = TopK(k)
+    elif count == "threshold":
+        if tau is None:
+            raise ValueError("count rule 'threshold' needs tau")
+        rule = Threshold(tau)
+    else:
+        raise ValueError(f"unknown count rule {count!r}; known: top-k, threshold")
+    return Planner(grouping=CoReveal(), count=rule)
