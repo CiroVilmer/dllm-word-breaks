@@ -6,6 +6,7 @@ Usage:
 """
 
 import argparse
+import math
 import random
 import sys
 from pathlib import Path
@@ -47,6 +48,37 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
     return parser
+
+
+def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Reject bad arguments before any model is loaded (parser.error exits with status 2)."""
+    mnt = args.max_new_tokens
+    if mnt < BLOCK_SIZE or mnt % BLOCK_SIZE != 0:
+        parser.error(
+            f"--max-new-tokens must be a multiple of {BLOCK_SIZE} and >= {BLOCK_SIZE} "
+            f"(the v2 loop decodes whole blocks), got {mnt}"
+        )
+    if args.planner == "threshold":
+        if args.k is not None:
+            parser.error("--k does not apply to --planner threshold (use --tau)")
+        if args.tau is not None and not math.isfinite(args.tau):
+            parser.error(f"--tau must be finite, got {args.tau}")
+    else:
+        if args.tau is not None:
+            parser.error("--tau does not apply to --planner topk (use --k)")
+        if args.k is not None and args.k < 1:
+            parser.error(f"--k must be >= 1, got {args.k}")
+    if args.prompt_file is not None and not args.prompt_file.is_file():
+        parser.error(f"--prompt-file not found: {args.prompt_file}")
+
+
+def unique_run_id(runs_dir: Path, run_id: str) -> str:
+    """Return run_id, or run_id-2, run_id-3, ... if that directory already exists."""
+    candidate, n = run_id, 1
+    while (runs_dir / candidate).exists():
+        n += 1
+        candidate = f"{run_id}-{n}"
+    return candidate
 
 
 def resolve_dtype(name: str) -> torch.dtype:
@@ -97,6 +129,7 @@ def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
+    validate_args(parser, args)
     adapter_loader = ADAPTERS.get(args.model)
     if adapter_loader is None:
         parser.error(f"no adapter for {args.model} yet (available: {', '.join(ADAPTERS)})")
@@ -113,6 +146,8 @@ def main(argv: list[str] | None = None) -> None:
     entry = get_entry(args.model)
     adapter, tokenizer = adapter_loader(entry, resolve_dtype(args.dtype))
     ids = encode_prompt(tokenizer, prompt_text, args.chat, adapter.model.device)
+    manifest = make_manifest(args, entry, adapter, tokenizer, planner, ids)
+    manifest = {**manifest, "run_id": unique_run_id(args.runs_dir, manifest["run_id"])}
     run_dir, result = run_and_write(
         adapter=adapter,
         tokenizer=tokenizer,
@@ -122,7 +157,7 @@ def main(argv: list[str] | None = None) -> None:
         prompt_ids=ids,
         prompt_text=prompt_text,
         max_new_tokens=args.max_new_tokens,
-        manifest=make_manifest(args, entry, adapter, tokenizer, planner, ids),
+        manifest=manifest,
         runs_root=args.runs_dir,
     )
     generated = list(result.output_ids[result.prompt_len :])
