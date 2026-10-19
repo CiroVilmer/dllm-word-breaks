@@ -1,6 +1,6 @@
-"""Planned single generation loop.
+"""Decoding: core types, the single decode loop, window and stop policies.
 
-It will own the forward pass, KV cache, block schedule and the real NFE counter, and expose a
-DecodeState with snapshot() and restore() (including RNG) for counterfactual branching.
-Planners plug in here but never call the model.
+`loop.decode` owns every adapter forward call and the NFE counters. Planners live in
+`decoding.planners` and never call the model. Snapshot/restore for counterfactual branching is
+planned, not implemented.
 """

@@ -26,14 +26,20 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    uv run python scripts/check_env.py --forward qwen3-0.6b-mdlm
    ```
 
+5. Decode one prompt and write a trace (loads weights on the GPU):
+
+   ```
+   uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --planner threshold --tau 0.9 --max-new-tokens 64
+   ```
+
 ## Run layout (gitignored `runs/`)
 
 ```
 runs/<run_id>/
-├── config.yaml     # resolved config of the run
-├── manifest.json   # commit SHA, model revision SHA, seeds, versions, timings
-├── trace.*         # per-step trace (versioned, append-only)
-└── results.*       # per-example outputs and metrics
+├── manifest.json                  # schema trace/0: git SHA + dirty, model revision, dtype, planner, versions
+└── samples/<sample_id>/
+    ├── steps.jsonl                # one line per forward (prefill, decode, commit)
+    └── result.json                # per-token table (reveal forward, confidence, word ids) and totals
 ```
 
 Only small aggregates derived from runs are committed, under `results/`.

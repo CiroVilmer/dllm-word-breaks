@@ -1,6 +1,6 @@
 # Architecture
 
-> **Planned design. Nothing implemented yet.** The harness design must go through its own research note (`vault/10-research/investigations/`) before implementation. Treat everything below as intent, not description.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, `scripts/run.py`). Everything else below (other adapters, other grouping rules, snapshot/restore, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 

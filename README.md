@@ -23,7 +23,7 @@ uv run pre-commit install
 uv run pytest
 ```
 
-Status: scaffold only; the decoding harness is not built yet.
+Status: harness core implemented (decode loop, Fast-dLLM v2 adapter, trace v0, scripts/run.py); other models, planners and metrics are planned.
 
 ## Repo map
 

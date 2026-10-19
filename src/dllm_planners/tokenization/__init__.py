@@ -1,5 +1,4 @@
-"""Planned tokenizer utilities.
+"""Tokenizer utilities: `WordMap` (token-to-word mapping; the word definition is provisional).
 
-Token-to-word mapping, fertility measurement and word-piece grouping for Spanish and English,
-validated on hand-checked Spanish examples.
+Planned: fertility measurement and Spanish/English word segmentation.
 """
