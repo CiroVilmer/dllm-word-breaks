@@ -13,6 +13,8 @@ related: []
 
 # ADR-NNNN: {{title}}
 
+<!-- ¿Merece ADR? Solo si las tres: (1) afecta a todo el equipo o a un contrato compartido, (2) es caro de revertir, (3) alguien preguntará "¿por qué?" más adelante. Si no, va en "Decisiones" del log. Un agente propone; una persona aprueba antes de escribirlo. Ver [[conventions]]. -->
+
 > Un ADR `accepted` no se edita. Si cambia la decisión, se crea un ADR nuevo con `supersedes` y el viejo pasa a `superseded`.
 
 ## Contexto

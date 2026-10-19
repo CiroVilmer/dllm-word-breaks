@@ -22,9 +22,13 @@ related: []
 
 -
 
-## Decisiones / hallazgos
+## Decisiones
 
-- (enlazar ADRs y notas: [[ADR-NNNN-slug]], [[H-NNN-slug]])
+- (decisión y motivo en una línea; provisionales y locales van acá, no en un ADR. Solo los contratos de equipo caros de revertir son ADR: [[conventions]])
+
+## Hallazgos
+
+- (enlazar notas: [[ADR-NNNN-slug]] si hubo uno aprobado, [[H-NNN-slug]])
 
 ## Archivos y ramas tocados
 

@@ -40,7 +40,7 @@ Use the cheapest source that settles the question; cite every one.
 
 ## Step 4 - Lasting decisions
 
-- [ ] If the outcome is a lasting decision (library, architecture, naming, metric definition), propose an ADR in `vault/40-decisions/ADR-NNNN-slug.md` with `status: proposed`. Check existing numbers first; collisions are renumbered at PR review. Never edit an accepted ADR; supersede it.
+- [ ] Record the decision in the research note ("decision and why") and in the session log. Most decisions stop there. Only if it is team-wide, costly to reverse and will prompt "why?" later (`vault/_meta/conventions.md`, "Cuándo escribir un ADR"), propose an ADR to the human; write `vault/40-decisions/ADR-NNNN-slug.md` (`status: proposed`) only after they approve. Check existing numbers first. Never edit an accepted ADR; supersede it.
 
 ## Step 5 - PR
 

@@ -73,6 +73,7 @@ Ask first:
 Never:
 - Commit model weights, HF cache, `.env`, secrets, `runs/`, or large data.
 - Edit an accepted ADR (write a new ADR that supersedes it).
+- Create an ADR on your own. ADRs are rare (team-wide, costly to reverse): propose one to the human and write it only if they agree. Everything else goes under "Decisiones" in the session log. Test and details: `vault/_meta/conventions.md`.
 - Commit or push directly to `main`.
 - Change another person's conclusions or note status without leaving a comment.
 

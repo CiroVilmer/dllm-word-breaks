@@ -18,7 +18,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 
 1. Empezá por [[project-overview]] (`50-maps/project-overview.md`): el problema, el mecanismo, las dos etapas, el estado y el próximo paso.
 2. Para el vocabulario: [[glossary]].
-3. Para decisiones tomadas: `40-decisions/`. Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
+3. Para decisiones tomadas: la sección "Decisiones" del log; `40-decisions/` solo para contratos de equipo (ver [[conventions]]). Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
 4. Para preguntas sin resolver: [[open-questions]].
 5. Para comparar los modelos del proyecto lado a lado: [[models-comparison]].
 6. Para usar la GPU compartida (RTX 4090 por SSH): [[runbook-gpu-4090]] (guía sin probar todavía).
@@ -32,7 +32,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 | `10-research/` | Lo que se sabe antes de experimentar, en cuatro subcarpetas: `papers/` (una nota por paper o método, `ref-*` para los documentos internos), `models/` (una nota por modelo), `concepts/` (notas de concepto) e `investigations/` (research before doing, `YYYY-MM-DD-slug.md`). Ver su README. |
 | `20-hypotheses/` | Una nota por hipótesis falsable (`H-NNN-slug.md`). |
 | `30-experiments/` | Una nota por experimento. |
-| `40-decisions/` | ADRs (`ADR-NNNN-slug.md`). Las decisiones de reuniones también van acá. |
+| `40-decisions/` | ADRs (`ADR-NNNN-slug.md`), pocos y aprobados por una persona. Las decisiones de reuniones solo si cumplen el criterio. |
 | `50-maps/` | Mapas de contenido (MOCs); `project-overview.md` es la nota de entrada. |
 | `60-logs/` | Un log por sesión de agente (`YYYY-MM-DD-<author>-<topic>.md`). |
 | `70-prompts/` | Prompts de arranque o relevo entre sesiones (`status: open` / `consumed`). |
