@@ -44,7 +44,7 @@ Use the cheapest source that settles the question; cite every one.
 
 ## Step 5 - PR
 
-- [ ] Link the research note in the PR description and tick the research checkbox in the PR template.
+- [ ] Link the research note in the PR description and tick the research checkbox in the PR template. No PR (small change, see AGENTS.md "Git and concurrency")? Link it in the commit message.
 
 ## Red flags - stop and fix
 
