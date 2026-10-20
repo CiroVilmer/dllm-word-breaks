@@ -8,9 +8,9 @@ Run everything that is CPU-only with `uv run pytest` (the `gpu` marker is exclud
 |---|---|---|
 | `unit/` | One piece in isolation: types, planners, windows and stop policy, word maps, registry, trace I/O, import smoke. | Fast, pinpoints the broken piece. |
 | `integration/` | Pieces together on CPU with the fake adapter: full loop, block loop, `run_and_write`, `scripts/run.py`. | Catches wiring bugs unit tests cannot. |
-| `oracle/` | The Fast-dLLM v2 adapter plus the loop against a verbatim copy of the official `generate()`, on a CPU stub model. | Correctness check without weights. |
-| `gpu/` | Parity with the official loop on the real 1.5B weights (marker `gpu`). | Final proof; needs CUDA and the weights. |
-| `support/` | Shared non-test code: `helpers.py`, `stub_v2_model.py`, `official_v2.py`. | Imported as `tests.support.<module>`. |
+| `oracle/` | The Fast-dLLM v2 and Qwen3 MDLM adapters plus the loop against verbatim copies of the official samplers (`generate()`, `MDLMSampler.sample`), on CPU stub models; plus a guard that the copy of the dLLM code is unchanged. | Correctness check without weights. |
+| `gpu/` | Parity with the official samplers on the real weights (Fast-dLLM v2 1.5B, Qwen3-0.6B MDLM; marker `gpu`). | Final proof; needs CUDA and the weights. |
+| `support/` | Shared non-test code: `helpers.py`, `stub_v2_model.py`, `official_v2.py`, `stub_mdlm_model.py`, `official_mdlm.py`, `ties.py`. | Imported as `tests.support.<module>`. |
 
 `conftest.py` loads `.env` (HF cache location) before torch or transformers are imported.
 
@@ -27,7 +27,7 @@ HF cache: tokenizer-only tests (`unit/test_words_qwen.py`) skip when the tokeniz
 
 ## The oracle idea
 
-`support/official_v2.py` is a verbatim transcription of the official Fast-dLLM v2 `generate()` (greedy, batch 1, no block cache). `oracle/` runs it and our adapter + loop on `support/stub_v2_model.py`, a deterministic stub whose logits depend on the cache contents and the fed tokens. A wrong window or cache length changes the output, so identical ids and identical forward-call counts mean the same algorithm. Never edit `official_v2.py` to make a test pass.
+`support/official_v2.py` is a verbatim transcription of the official Fast-dLLM v2 `generate()` (greedy, batch 1, no block cache). `oracle/` runs it and our adapter + loop on `support/stub_v2_model.py`, a deterministic stub whose logits depend on the cache contents and the fed tokens. A wrong window or cache length changes the output, so identical ids and identical forward-call counts mean the same algorithm. Never edit `official_v2.py` to make a test pass. The same holds for `support/official_mdlm.py`, a verbatim copy (Apache-2.0, dLLM commit `ca17675...`) of `MDLMSampler.sample` and its helpers, with lint and format turned off for that file; `oracle/test_official_mdlm_verbatim.py` checks its hash (and the upstream text when online). Its stub, `support/stub_mdlm_model.py`, computes the logits of every position from the whole sequence, and the oracle runs in fp32, fp16 and bf16 because equal half-precision confidences at the top-k boundary change which positions `torch.topk` keeps: the `top-k-schedule` rule resolves them like the sampler does.
 
 ## Where does a new test go?
 

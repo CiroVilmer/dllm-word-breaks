@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, `scripts/run.py`). Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, Qwen3-0.6B MDLM adapter (CPU oracle only; GPU parity not run), `scripts/run.py`). Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 
@@ -13,7 +13,7 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 ## Codemap
 
 `src/dllm_planners/`
-- `models/`: one adapter per model family (Fast-dLLM v2 and a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
+- `models/`: one adapter per model family (Fast-dLLM v2, Qwen3-0.6B MDLM and a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
 - `decoding/`: the single generation loop, `DecodeState`, window policies (`windows.py`: which positions are candidates and which are fed to the model), stop policy, NFE counter. No cache modes yet: the adapter owns its cache (Fast-dLLM v2: prefix-only).
 - `decoding/planners/`: pure selection policies (count rules, grouping rules, their composition).
 - `tokenization/`: token to word mapping, fertility measurement, Spanish/English word segmentation.
@@ -33,8 +33,8 @@ Top level
 
 1. `scripts/run.py` parses and validates arguments, seeds, loads the adapter and tokenizer, tokenizes the prompt (optionally with the chat template) and builds the manifest and a unique run id.
 2. `runner.run_and_write` refuses an existing run directory, then calls `decode`.
-3. The loop starts from the prompt only; there are no preallocated generation slots. Per block, the window policy opens the block lazily (extends the canvas with masks) and yields its windows. The adapter prefills, then per window: forward pass (counted) -> `StepView` -> `Planner.select` returns positions -> the loop reveals them -> a `StepRecord` is appended. The adapter may force reveals itself (prefill/commit argmax, recorded as `forced:*`).
-4. Stop: a `StopPolicy` ends the run once a stop token has no masked position before it; otherwise the run ends when no masks remain (`stopped_by` = `stop_token` or `length`).
+3. The loop starts from the prompt only. For block models (Fast-dLLM v2) there are no preallocated generation slots: per block, the window policy opens the block lazily (extends the canvas with masks) and yields its windows; full-diffusion models (`SingleWindow`, Qwen3 MDLM) preallocate all `max_new_tokens` masks in one window and feed the whole canvas every step. The adapter prefills, then per window: forward pass (counted) -> `StepView` -> `Planner.select` returns positions -> the loop reveals them -> a `StepRecord` is appended. The adapter may force reveals itself (prefill/commit argmax, recorded as `forced:*`).
+4. Stop: a `StopPolicy` ends the run once a stop token has no masked position before it; otherwise the run ends when no masks remain (`stopped_by` = `stop_token` or `length`). With `early_exit=False` (Qwen3 MDLM, like the official sampler) the loop never exits early; the output is cut after the first stop token and `stopped_by = "stop_token"` only says that one was generated.
 5. `build_result` and `write_sample` write `manifest.json`, `steps.jsonl` and `result.json` under `runs/<run_id>/`.
 
 Counterfactuals (planned, not implemented): `state.snapshot()` before a step, run the branches (reveal together vs serialize), `restore()` for each.

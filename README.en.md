@@ -81,11 +81,12 @@ uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --
 
 | Flag | Meaning |
 |---|---|
-| `--model` | registry key; only `fast-dllm-v2-1.5b` has an adapter |
+| `--model` | registry key; `fast-dllm-v2-1.5b` and `qwen3-0.6b-mdlm` have an adapter |
 | `--prompt TEXT` or `--prompt-file PATH` | exactly one is required |
 | `--chat` | wrap the prompt in the chat template |
-| `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`. The other flag is rejected |
-| `--max-new-tokens N` | multiple of 32, at least 32 (default 128) |
+| `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`; on `qwen3-0.6b-mdlm` it accepts `--steps N` instead of `--k`. The flag that does not apply is rejected |
+| `--steps N` | `qwen3-0.6b-mdlm` with `--planner topk` only: the step schedule of the official dLLM sampler for `--max-new-tokens` masks (`top-k-schedule`; NFE is the number of non-empty steps, at most `N`). Mutually exclusive with `--k` |
+| `--max-new-tokens N` | Fast-dLLM v2: multiple of 32, at least 32; `qwen3-0.6b-mdlm`: at least 1 (default 128) |
 | `--dtype auto\|fp16\|bf16` | default `auto` |
 | `--seed`, `--runs-dir` | default `0` and `runs/` |
 
@@ -103,14 +104,14 @@ Ask the team before `uv run pytest -m gpu` on the shared 4090.
 
 ## Status
 
-The harness core is implemented: one decode loop, a Fast-dLLM v2 adapter, the `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
+The harness core is implemented: one decode loop, adapters for Fast-dLLM v2 (block diffusion) and Qwen3-0.6B MDLM (full diffusion), the `top-k`, `top-k-schedule` (the dLLM sampler schedule) and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
 
 | Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
 |---|---|---|
 | `fast-dllm-v2-1.5b` | yes | **yes** |
-| `qwen3-0.6b-mdlm` | yes (weights download, `check_env.py --forward`) | no: `run.py` exits with "no adapter" |
+| `qwen3-0.6b-mdlm` | yes | **yes** (CPU oracle only; GPU parity not run yet) |
 
-LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human.
+LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human. The Qwen3-0.6B MDLM adapter is only checked against a verbatim transcription of the dLLM sampler on a CPU stub (`tests/oracle/test_qwen3_mdlm_stub.py`); GPU parity on the real weights (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`) has not been run yet.
 
 ## Harness explained
 
@@ -122,9 +123,9 @@ Click a topic to expand. Sources: `ARCHITECTURE.md`, the code in `src/dllm_plann
 ```mermaid
 flowchart LR
     CLI["scripts/run.py"] --> REG["Registry<br/>configs/models.yaml<br/>HF revision SHA pinned"]
-    REG --> AD["Model adapter<br/>models/fast_dllm_v2.py"]
+    REG --> AD["Model adapter<br/>models/fast_dllm_v2.py, qwen3_mdlm.py"]
     CLI --> PL["Planner<br/>grouping rule + count rule"]
-    CLI --> WP["Window policy<br/>AbsoluteAlignedBlocks"]
+    CLI --> WP["Window policy<br/>AbsoluteAlignedBlocks, SingleWindow"]
     AD --> LOOP["Single decode loop<br/>decoding/loop.py"]
     PL --> LOOP
     WP --> LOOP
@@ -188,6 +189,7 @@ flowchart LR
 - At the end of each block that did not stop, a **commit** forward writes the finished block into the cache and forces the first token of the next block. Forced reveals are recorded with `why` = `forced:prefill_argmax` or `forced:commit_argmax`.
 - A prompt of exactly 32 tokens gets no prefill, so it never enters the cache. This quirk of the official code is reproduced on purpose for parity; the `chat-es-medium` parity case has such a prompt.
 - Stop: the run ends when a stop token (`<|im_end|>`) is revealed and nothing before it is still masked (`stopped_by = stop_token`), otherwise after `max_new_tokens // 32` blocks (`length`).
+- On `qwen3-0.6b-mdlm` (full diffusion, `early_exit=False`) the loop never exits early, like the official sampler: NFE is the length of the schedule. `stopped_by = stop_token` means an end marker (`<|im_end|>`) was generated and the output is truncated there, not that decoding stopped early; this differs from Fast-dLLM v2, where it does end the run.
 
 Block size 32 and window size 8 are the constants `BLOCK_SIZE` and `WINDOW_SIZE` in `scripts/run.py`, not command line flags.
 
@@ -208,7 +210,7 @@ A planner is the composition of a grouping rule and a count rule (names per ADR-
 | Kind | Implemented | Planned (not implemented) |
 |---|---|---|
 | Grouping rule | `co-reveal`: one unit per position, nothing looks at words or neighbours | `one-per-word`, `word-serial`, `word-gated`, `random-paced` |
-| Count rule | `top-k` (the `k` best units per step, ties to the lowest index); `threshold` (units with score strictly above `tau`, plus the best unit so a step is never empty) | `factor` |
+| Count rule | `top-k` (the `k` best units per step, ties to the lowest index); `top-k-schedule` (`top-k` with the `k` of each step taken from the dLLM sampler schedule; ties are resolved like `torch.topk` on the canvas vector, not to the lowest index); `threshold` (units with score strictly above `tau`, plus the best unit so a step is never empty) | `factor` |
 
 `scripts/run.py --planner topk --k K` builds `top-k x co-reveal`; `--planner threshold --tau T` builds `threshold x co-reveal`. The code marks as a hypothesis that `co-reveal` matches the native Fast-dLLM v2 rule (ADR-0001 mapping, provisional); the mapping of published planners to grouping families is unverified.
 
@@ -239,10 +241,11 @@ Every row carries the schema version; changes add fields and never reinterpret o
 <details>
 <summary><b>6. Validation and parity</b></summary>
 
-- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/support/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips.
+- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/support/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips. For Qwen3 MDLM: `tests/support/official_mdlm.py` (a verbatim copy of dLLM's `MDLMSampler.sample` at the pinned commit, hash-checked by a test) against the adapter and loop on a stub, in fp32, fp16 and bf16: same ids and same forward count. Measured on CPU, not with the real weights.
+- **Qwen3 MDLM GPU parity** (`uv run pytest -m gpu tests/gpu/test_parity_qwen3_mdlm_gpu.py`, human-run): 6 prompts (chat in Spanish and English, one raw) x 4 `(max_new_tokens, steps)` configurations and 2 cases with the mask token suppressed; compares the whole canvas and the NFE with the official sampler. Status: not run yet.
 - **GPU parity** (`uv run pytest -m gpu tests/gpu`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
 - **Measured result** (draft vault log `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, run by Ciro on 2026-10-20): 14 of 14 cases identical in ids and NFE; greedy, fp16, RTX 2060, Windows, one model revision.
-- **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models. Not yet reviewed by a human.
+- **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models (the Qwen3 MDLM adapter only has the CPU oracle). Not yet reviewed by a human.
 
 </details>
 
@@ -251,7 +254,7 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 1. Add an entry to `configs/models.yaml` (`hf_id`, pinned `revision`, `mask_token_id`, `paradigm`, `loader`, `trust_remote_code`, `default_dtype`, `note`).
 2. Implement the `ModelAdapter` protocol (`decoding/protocols.py`) in `models/`: a `ModelSpec` (mask id, stop ids, native block, logit shift), `prefill`, `forward_window` returning a `StepView`, and `after_window` for any forced forward. Verify mask and stop ids against the tokenizer in the loader, as `load_fast_dllm_v2` does.
-3. Pick a window policy (`AbsoluteAlignedBlocks` for block diffusion, `SingleWindow` for full diffusion) and register the loader in the `ADAPTERS` dict of `scripts/run.py`.
+3. Pick a window policy (`AbsoluteAlignedBlocks` for block diffusion, `SingleWindow` for full diffusion) and add a `ModelProfile` to the `PROFILES` dict of `scripts/run.py` (loader, window policy, stop policy, regime, chat-template kwargs; the full-diffusion example is `qwen3-0.6b-mdlm`, with `StopPolicy(early_exit=False)` and the `top-k-schedule` count rule).
 4. Add a parity test against the reference implementation, and a CPU stub test.
 
 </details>

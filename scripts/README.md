@@ -33,7 +33,10 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    ```
 
    `--planner threshold` takes `--tau`, `--planner topk` takes `--k`; `--prompt-file` replaces
-   `--prompt`; `--max-new-tokens` is a multiple of 32. The run goes to `runs/<run_id>/` (see below);
+   `--prompt`; `--max-new-tokens` is a multiple of 32 for Fast-dLLM v2 and at least 1 for
+   `qwen3-0.6b-mdlm`, which also takes `--planner topk --steps N` (official step schedule, instead of
+   `--k`), for example `--model qwen3-0.6b-mdlm --chat --planner topk --steps 64 --max-new-tokens 64`.
+   The run goes to `runs/<run_id>/` (see below);
    a colliding run id gets a `-2`, `-3`, ... suffix. Needs CUDA.
 
 6. GPU tests (load weights on the GPU; excluded from the default `uv run pytest`). Human-run only,
