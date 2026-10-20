@@ -9,8 +9,13 @@ import torch
 
 @dataclass(frozen=True)
 class StopPolicy:
+    """`early_exit=False` is for full-diffusion samplers that never stop early (the loop runs
+    until no mask is left); `truncate` and `any_stop` still see the stop tokens, so the output is
+    cut after the first one and `stopped_by` reports that an end marker was generated."""
+
     stop_ids: tuple[int, ...]
     mask_id: int
+    early_exit: bool = True
 
     def _first_stop(self, tokens: torch.Tensor, start: int) -> int | None:
         """Index (relative to `start`) of the first stop token in tokens[start:], or None."""
@@ -26,7 +31,10 @@ class StopPolicy:
 
     def settled(self, tokens: torch.Tensor, region_start: int) -> bool:
         """A stop token is revealed in tokens[region_start:] and nothing before it is masked
-        (the in-block check; `region_start` excludes the forced first token of the block)."""
+        (the in-block check; `region_start` excludes the forced first token of the block).
+        Always False when `early_exit` is off."""
+        if not self.early_exit:
+            return False
         first = self._first_stop(tokens, region_start)
         if first is None:
             return False
