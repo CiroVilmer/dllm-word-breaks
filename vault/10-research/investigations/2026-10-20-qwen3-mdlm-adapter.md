@@ -46,9 +46,15 @@ related: ["[[qwen3-0.6b-mdlm]]", "[[2026-10-19-harness-design]]", "[[fast-dllm-v
 
 - Paridad con pesos reales (pendiente), determinismo de `torch.topk` en CUDA con empates, fp16 en Turing, si el modelo predice alguna vez el token de máscara.
 
+## Decisiones (2026-10-20, Ciro)
+
+- `stopped_by = "stop_token"` en Qwen3-mdlm significa "se generó un marcador de fin" (salida truncada en el primer `<|im_end|>`), no "la decodificación paró antes". Se documenta la diferencia con Fast-dLLM v2 en ambos README.
+- La regla de conteo se llama `top-k-schedule` (clase `ScheduledTopK`).
+- Los desempates quedan distintos: cada regla replica su propio oráculo oficial (`top-k`: índice más bajo, como Fast-dLLM v2; `top-k-schedule`: `torch.topk`, como `MDLMSampler` de dLLM). Se documenta en los docstrings.
+- `numpy` se declara como dependencia de desarrollo (`uv add --dev numpy`), porque solo lo importa el oráculo de tests.
+
 ## Preguntas abiertas para el equipo
 
-- `stopped_by = "stop_token"` ahora significa "se generó un EOS", no "paró antes".
-- ¿Encaja el nombre `top-k-schedule` en [[ADR-0001-planner-naming]]?
-- ¿`top-k-schedule` (empates como `torch.topk`) y `top-k` (índice más bajo) deben unificarse?
-- Bloques semi-AR, flag de CLI para suprimir el token de máscara, declarar `numpy` como dependencia de tests, y si el test que compara contra GitHub (se saltea sin red) va en el `pytest` por defecto.
+- Bloques semi-AR (`block_size < max_new_tokens`): fuera de alcance por ahora.
+- ¿Flag de CLI o default distinto para la guarda del logit de máscara (`exclude_mask_logit`)?
+- ¿El test que compara contra GitHub (se saltea sin red) va en el `pytest` por defecto?
