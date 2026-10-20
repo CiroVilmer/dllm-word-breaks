@@ -18,7 +18,7 @@ Full procedure: `.claude/skills/research-first/SKILL.md`. If you cannot load ski
 2. Search the repo for existing code that already does it.
 3. Research outside: official docs, reference implementations (ML-GSAI/LLaDA, NVlabs/Fast-dLLM, HKUNLP/Dream, ZHZisZZ/dllm), papers, package registries.
 4. Write `vault/10-research/investigations/YYYY-MM-DD-<slug>.md` BEFORE code: sources with URLs, what exists, reuse vs build, chosen approach, open questions.
-5. Link that note in the PR.
+5. Link that note in the PR, or in the commit message if there is no PR.
 
 ## Claims and evidence
 
@@ -41,6 +41,8 @@ uv run pytest                 # tests
 uv run ruff check .           # lint
 uv run ruff format .          # format
 uv run pre-commit install     # once per clone
+uv run python scripts/download_models.py <model-id>...   # weights only, ids from configs/models.yaml
+uv run python scripts/check_env.py [--forward <model-id>]   # env report; --forward loads a model on GPU
 ```
 
 ## Where things live
@@ -59,7 +61,7 @@ Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transf
 ## Boundaries
 
 Always:
-- Work on a branch; run `uv run pytest` and `uv run ruff check .` before pushing.
+- Work on a branch when you can; run `uv run pytest` and `uv run ruff check .` before pushing or merging.
 - Search before creating (code and vault); update instead of duplicating.
 - Label every claim measured / sourced / hypothesis (see "Claims and evidence").
 
@@ -71,7 +73,8 @@ Ask first:
 Never:
 - Commit model weights, HF cache, `.env`, secrets, `runs/`, or large data.
 - Edit an accepted ADR (write a new ADR that supersedes it).
-- Commit or push directly to `main`.
+- Create an ADR on your own. ADRs are rare (team-wide, costly to reverse): propose one to the human and write it only if they agree. Everything else goes under "Decisiones" in the session log. Test and details: `vault/_meta/conventions.md`.
+- Force-push or rewrite history on `main`.
 - Change another person's conclusions or note status without leaving a comment.
 
 ## Research-code conventions
@@ -85,7 +88,8 @@ Never:
 ## Git and concurrency
 
 - Branch: `<initials>/<type>-<slug>`; types feat, fix, refactor, docs, test, chore, perf, ci, exp.
-- Conventional Commits (`feat: ...`); small PRs; at least one human review.
+- Conventional Commits (`feat: ...`).
+- PRs only for big changes: a new subsystem, a shared contract (planner interface, trace schema, model registry), changes to these rules or `vault/_meta/`, large refactors. Those get one human review. Everything else: merge your branch into `main` yourself (`git pull --rebase`, tests pass, then push). Several small commits on one branch beat many tiny PRs.
 - No AI attribution: never add `Co-Authored-By: Claude` (or any AI/agent co-author) trailers to commits, nor "Generated with ..." lines to PRs. The human who opens the PR is the author.
 - `git pull` before starting. Do not edit files another open branch is changing.
 - Task coordination mechanism (GitHub Issues vs vault) is TBD by the team.
@@ -101,7 +105,7 @@ Summary: one file per thing, ascii kebab-case names, required frontmatter, dated
 ## Definition of done
 
 - `uv run pytest` and `uv run ruff check .` pass.
-- Research note exists and is linked in the PR (unless trivial).
+- Research note exists and is linked in the PR or commit (unless trivial).
 - Vault updated if knowledge changed (new finding, decision, open question).
 - At session end, write a log in `vault/60-logs/` (and a handoff prompt in `vault/70-prompts/` if work is unfinished). Claude Code: run skill `session-wrapup`. Other agents: follow `vault/60-logs/README.md` and `vault/70-prompts/README.md`.
 - To continue earlier work, start from an `open` prompt in `vault/70-prompts/` and mark it `consumed` when done.

@@ -18,4 +18,6 @@ Una nota por hipótesis falsable. Nombre: `H-NNN-slug.md` (tres dígitos). Plant
 - `status`: `draft`, `active`, `validated`, `refuted`, `obsolete`. No cambiar el estado de la hipótesis de otra persona sin dejar un comentario.
 - Antes de crear una, buscar si ya existe una parecida. Para elegir el número, `git pull` y mirar los archivos existentes ([[conventions]]).
 
-Por ahora no hay hipótesis registradas.
+Hipótesis registradas:
+
+- [[H-001-co-reveal-broken-words]] (draft).

@@ -3,7 +3,7 @@ type: model
 id: fast-dllm-v2
 status: draft
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-19
 author: ciro
 written_by: claude-code
 tags: [model, dllm, block-diffusion, fast-dllm, qwen2-5]
@@ -178,6 +178,7 @@ Todo "reportado por los autores". [fuente: paper v1, 30 sep 2025; solo existe v1
 - `modeling.py` importa a nivel de módulo `torch.nn.attention.flex_attention` (exige torch moderno, ≥2.5 `[hipótesis]`) y `einops`, que el README no lista en su `pip install`. `@torch.compile` solo se dispara al llamar (entrenamiento). Que importe en Windows con torch estable es `[no verificado]` (no hay torch instalado en esta máquina; instalarlo o bajar pesos cae en "preguntar primero" de AGENTS.md).
 - flash-attn: no hace falta en inferencia (sdpa fijo, L237). [fuente: modeling.py]
 - **dtype:** pesos publicados en bf16; los autores evalúan en `torch.bfloat16` (`eval.py` L81). En Turing (RTX 2060, sin bf16 nativo) hay que cargar en fp16. Riesgos `[hipótesis]`: (a) overflow en activaciones al convertir bf16→fp16 (primer chequeo: `isfinite(logits)`); (b) el softmax se calcula en el dtype del modelo sin upcast (L839), así que los cruces de umbral en fp16 (2060) y bf16 (4090) pueden no coincidir exactamente; sugerencia: castear logits a fp32 antes del softmax en el harness y registrar el dtype en el manifest. RMSNorm y RoPE sí operan en fp32 internamente (L267-271, L388-395).
+- 2026-10-19: primeras corridas manuales en la 2060: fp16 corre y bf16 emulado también. En fp16 la salida en español parece peor que en bf16, pero con n = 1 prompt es `[hipótesis]`; si se confirma, la calidad debe medirse en bf16. Detalle en [[2026-10-19-ciro-fast-dllm-v2-first-runs]].
 - **Estimaciones de VRAM `[hipótesis]`** (aritmética sobre config; no medidas):
 
 | | 1.5B | 7B |

@@ -51,7 +51,7 @@ Hay además tres notas de research sin revisión humana: [[2026-10-17-model-hand
 
 ## Próximo paso
 
-Siguiente: la nota de research del esquema del trace (qué se loguea por forward; ver las propuestas de campos en [[2026-10-17-compute-accounting]]). Después, `configs/models.yaml` y `scripts/check_env.py` ([[ADR-0010-model-handling]]). Pendiente también:
+Siguiente: los tests locales primero en la PC de desarrollo (RTX 2060, `uv run python scripts/check_env.py`, luego con `--forward` por modelo, con `configs/models.yaml` y `scripts/download_models.py` ya escritos) y recién después la 4090 ([[ADR-0010-model-handling]], [[ADR-0011-load-pinned-remote-code]]). Luego, la nota de research del esquema del trace (qué se loguea por forward; ver las propuestas de campos en [[2026-10-17-compute-accounting]]). Pendiente también:
 
 Escribir la nota de research del harness en `10-research/investigations/` (con la plantilla `_meta/templates/research.md`, según [[ADR-0004-research-before-doing]]): un wrapper alrededor de los dLLMs con un único loop de generación (bloques, cache, contador de NFE real), planners enchufables, trace por paso y snapshot/restore del estado de decodificación para ramificar contrafactuales. Esa nota debe decidir entre un loop propio y construir sobre ZHZisZZ/dllm (ver [[open-questions]]). Después, recién, se implementa.
 
@@ -66,6 +66,7 @@ Escribir la nota de research del harness en `10-research/investigations/` (con l
 - [[ADR-0007-claims-and-evidence]]
 - [[ADR-0008-model-set]] (propuesto)
 - [[ADR-0010-model-handling]]
+- [[ADR-0011-load-pinned-remote-code]] (reemplaza solo la regla de vendoring de ADR-0010)
 
 ## Preguntas abiertas
 

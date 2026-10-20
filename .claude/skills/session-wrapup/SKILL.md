@@ -17,7 +17,7 @@ Conventions: ADR-0006 (`vault/40-decisions/ADR-0006-vault-structure.md`), `vault
 ## 1. Write the session log
 
 - [ ] Create `vault/60-logs/YYYY-MM-DD-<author>-<topic>.md` from `vault/_meta/templates/log.md`. Replace `{{date}}` and `{{title}}`, fill `author`, `written_by` (`claude-code`), `stage`, `branch`.
-- [ ] Fill every section: Objetivo de la sesión, Qué se hizo, Decisiones / hallazgos (link ADRs and notes with `[[wikilinks]]`), Archivos y ramas tocados (branch, commits, PR), Problemas / bloqueos, Próximos pasos.
+- [ ] Fill every section: Objetivo de la sesión, Qué se hizo, Decisiones (one line each, with reason), Hallazgos (link notes with `[[wikilinks]]`), Archivos y ramas tocados (branch, commits, PR), Problemas / bloqueos, Próximos pasos.
 - [ ] Label claims `[medido]`, `[fuente: ...]` or `[hipótesis]` and list which conclusions no human has reviewed yet (rule: "Claims and evidence" in `AGENTS.md`). Set `status: active` once complete.
 - [ ] Never edit another person's log.
 
@@ -34,7 +34,7 @@ Conventions: ADR-0006 (`vault/40-decisions/ADR-0006-vault-structure.md`), `vault
 ## 4. Update vault notes whose knowledge changed
 
 - [ ] Hypotheses and experiments you own: update `status` and results when the evidence supports it. New findings go in the matching note (search before creating; update, do not duplicate). Papers are summarized only in `vault/10-research/papers/`; link, do not re-summarize.
-- [ ] Decisions: propose a new ADR in `vault/40-decisions/` (accepted ADRs are never edited; supersede them).
+- [ ] Decisions: log them under "Decisiones". Do NOT create an ADR by default. Only if one decision is team-wide, costly to reverse and will prompt "why?" later (`vault/_meta/conventions.md`, "Cuándo escribir un ADR"), propose it to the human in your report and write it only after they approve. Accepted ADRs are never edited; supersede them.
 - [ ] Never change another person's conclusions or note status. Leave a comment in your log instead and tell the human.
 - [ ] Bump `updated` on notes you touched; add new notes to the right map in `vault/50-maps/`.
 

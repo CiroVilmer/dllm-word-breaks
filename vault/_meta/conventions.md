@@ -49,7 +49,24 @@ Cuatro personas pueden tomar el mismo número siguiente al mismo tiempo. Regla:
 
 ## Decisiones de reuniones
 
-No hay carpeta ni tipo de nota para reuniones. Si una reunión toma una decisión, se registra como ADR en `40-decisions/`; los pendientes van a issues o a un log.
+No hay carpeta ni tipo de nota para reuniones. Si una reunión toma una decisión que cumple el criterio de la sección siguiente, se registra como ADR en `40-decisions/`; si no, va en la sección "Decisiones" del log de esa sesión. Los pendientes van a issues o a un log.
+
+## Cuándo escribir un ADR
+
+No toda decisión de una sesión es un ADR: somos cuatro personas y, si todo lo es, `40-decisions/` deja de servir. Un ADR es para decisiones "arquitectónicamente significativas" (Nygard, 2011: afectan estructura, dependencias, interfaces o técnicas de construcción). Acá exigimos las tres condiciones:
+
+1. **Afecta a todo el equipo o a un contrato compartido**: interfaz de planner, esquema de trazas, conjunto de modelos, herramientas o layout del repo, protocolo de evaluación, convenciones del vault.
+2. **Es caro de revertir** (hay que rehacer código, corridas o notas de otras personas).
+3. **Alguien va a preguntar "¿por qué hicimos esto?"** dentro de unos meses y la respuesta no se deduce del código.
+
+Reglas:
+
+- Los agentes **proponen** un ADR (una línea al humano: qué, por qué cumple 1-3) y solo lo escriben si una persona del equipo lo aprueba. Nunca crean uno por iniciativa propia.
+- Todo lo demás (elecciones provisionales, parámetros de un experimento, defaults locales, cosas que todavía se están midiendo, decisiones de una sola persona) va en la sección "Decisiones" del log de la sesión (`60-logs/`), con una línea de motivo. Si está sin resolver, va a [[open-questions]].
+- Se promueve a ADR más adelante solo si pasa a ser un contrato del equipo; el ADR enlaza al log de origen.
+- Los ADR existentes no se tocan por esta regla.
+
+Base externa: Nygard, [Documenting Architecture Decisions](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions) (alcance: decisiones significativas); Spotify, [When should I write an ADR](https://engineering.atspotify.com/2020/04/when-should-i-write-an-architecture-decision-record) ("significativo" lo define cada equipo; Spotify es más permisivo, hasta ADRs livianos para cambios chicos, y acá endurecemos el umbral a propósito por el tamaño del equipo y porque los agentes escriben rápido).
 
 ## Una nota por paper
 

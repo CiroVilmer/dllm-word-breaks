@@ -1,0 +1,22 @@
+# Model registry (ADR-0010, ADR-0011). One entry per model; scripts read this file.
+# Weights and code are pinned to `revision` (HF commit SHA). Details: vault note in `note`.
+models:
+  fast-dllm-v2-1.5b:
+    hf_id: Efficient-Large-Model/Fast_dLLM_v2_1.5B
+    revision: 25093b6f63300adfd57f72145083c8a528fe4f16
+    mask_token_id: 151665
+    paradigm: block-diffusion
+    loader: AutoModelForCausalLM
+    trust_remote_code: true
+    default_dtype: auto  # bf16 if the GPU supports it, else fp16
+    note: vault/10-research/models/fast-dllm-v2.md
+
+  qwen3-0.6b-mdlm:
+    hf_id: dllm-hub/Qwen3-0.6B-diffusion-mdlm-v0.1
+    revision: c8d24a3f4adaeef46881b450e1bf7d1005203bd7
+    mask_token_id: 151669
+    paradigm: full-diffusion
+    loader: AutoModelForMaskedLM  # AutoModelForCausalLM is not in its auto_map
+    trust_remote_code: true
+    default_dtype: auto
+    note: vault/10-research/models/qwen3-0.6b-mdlm.md
