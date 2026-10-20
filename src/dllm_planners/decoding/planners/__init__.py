@@ -1,6 +1,5 @@
-"""Planned pluggable planners.
+"""Pure planners: a grouping rule followed by a count rule (names per ADR-0001, provisional).
 
-A planner is a pure policy, select(state) -> positions, composed of a count rule (top-k,
-threshold, factor) and a grouping rule (co-reveal, one-per-word, word-serial, word-gated,
-random-paced). Naming is provisional, see ADR-0001.
+Implemented: count rules `top-k` and `threshold`, grouping rule `co-reveal`. Planned: `factor`,
+`one-per-word`, `word-serial`, `word-gated`, `random-paced`.
 """

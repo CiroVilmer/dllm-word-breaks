@@ -43,11 +43,13 @@ uv run ruff format .          # format
 uv run pre-commit install     # once per clone
 uv run python scripts/download_models.py <model-id>...   # weights only, ids from configs/models.yaml
 uv run python scripts/check_env.py [--forward <model-id>]   # env report; --forward loads a model on GPU
+uv run python scripts/run.py --model <key> --prompt TEXT [--chat] --planner threshold|topk ...   # decodes on GPU, writes runs/<run_id>/
+uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
 ```
 
 ## Where things live
 
-- `ARCHITECTURE.md`: codemap, invariants, planned harness design.
+- `ARCHITECTURE.md`: codemap, data flow, invariants (the harness core is implemented; the rest is marked planned).
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.

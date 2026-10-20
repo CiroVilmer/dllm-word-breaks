@@ -50,3 +50,7 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# GPU tests load Fast-dLLM weights; they are excluded by default and run by a human with
+# `uv run pytest -m gpu` (a later -m on the command line overrides this one).
+addopts = "-m 'not gpu'"
+markers = ["gpu: loads model weights on CUDA; run by a human with `uv run pytest -m gpu`"]

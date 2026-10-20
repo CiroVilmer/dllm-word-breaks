@@ -1,5 +1,5 @@
-"""Planned model adapters.
+"""Model adapters and the registry reader.
 
-Each adapter will own the model internals of one dLLM family (LLaDA, Dream, Fast-dLLM): mask
-token ids (verified per model), forward pass and cache handling, with HF revisions pinned by SHA.
+Implemented: Fast-dLLM v2 (`use_block_cache=False`). Planned: Qwen3-mdlm, LLaDA, Dream. `fake`
+holds CPU test doubles, not a model.
 """

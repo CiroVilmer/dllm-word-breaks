@@ -1,6 +1,6 @@
 # Architecture
 
-> **Planned design. Nothing implemented yet.** The harness design must go through its own research note (`vault/10-research/investigations/`) before implementation. Treat everything below as intent, not description.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, `scripts/run.py`). Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 
@@ -13,11 +13,11 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 ## Codemap
 
 `src/dllm_planners/`
-- `models/`: one adapter per model family. Owns tokenizer, mask id, forward call, attention/cache internals, pinned HF revision.
-- `decoding/`: the single generation loop, `DecodeState`, block schedule, cache modes, NFE counter.
+- `models/`: one adapter per model family (Fast-dLLM v2 and a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
+- `decoding/`: the single generation loop, `DecodeState`, window policies (`windows.py`: which positions are candidates and which are fed to the model), stop policy, NFE counter. No cache modes yet: the adapter owns its cache (Fast-dLLM v2: prefix-only).
 - `decoding/planners/`: pure selection policies (count rules, grouping rules, their composition).
 - `tokenization/`: token to word mapping, fertility measurement, Spanish/English word segmentation.
-- `trace/`: per-step trace writer and versioned schema, run manifest.
+- `trace/`: trace v0 writer/reader (`io.py`), run manifest and run ids, `result.json` builder (`sample.py`). `runner.py` ties decode and trace together.
 - `data/`: prompt and benchmark loaders.
 - `metrics/`: quality metrics, NFE/FLOP/wall-clock accounting, co-reveal cost diagnostics.
 - `analysis/`: aggregation and plotting from traces; reads `runs/` and `results/`, never runs models.
@@ -31,13 +31,15 @@ Top level
 
 ## Core data flow of a decoding run
 
-1. Config + seed load; manifest written (git SHA, model revision, versions).
-2. Adapter tokenizes the prompt and builds the initial `DecodeState` (all generation slots masked).
-3. Loop, per step: adapter forward pass (counted) -> logits/confidences -> `Planner.select(state)` returns positions -> loop commits tokens -> trace row appended.
-4. Block boundary or cache refresh as the cache mode dictates.
-5. Stop when no masked positions remain; write final text, trace, NFE and cost totals.
+1. `scripts/run.py` parses and validates arguments, seeds, loads the adapter and tokenizer, tokenizes the prompt (optionally with the chat template) and builds the manifest and a unique run id.
+2. `runner.run_and_write` refuses an existing run directory, then calls `decode`.
+3. The loop starts from the prompt only; there are no preallocated generation slots. Per block, the window policy opens the block lazily (extends the canvas with masks) and yields its windows. The adapter prefills, then per window: forward pass (counted) -> `StepView` -> `Planner.select` returns positions -> the loop reveals them -> a `StepRecord` is appended. The adapter may force reveals itself (prefill/commit argmax, recorded as `forced:*`).
+4. Stop: a `StopPolicy` ends the run once a stop token has no masked position before it; otherwise the run ends when no masks remain (`stopped_by` = `stop_token` or `length`).
+5. `build_result` and `write_sample` write `manifest.json`, `steps.jsonl` and `result.json` under `runs/<run_id>/`.
 
-Counterfactuals: `state.snapshot()` before a step, run the branches (reveal together vs serialize), `restore()` for each.
+Counterfactuals (planned, not implemented): `state.snapshot()` before a step, run the branches (reveal together vs serialize), `restore()` for each.
+
+Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Invariants
 
@@ -45,7 +47,7 @@ Counterfactuals: `state.snapshot()` before a step, run the branches (reveal toge
 - `Planner.select(state)` is a pure policy: it never calls the model and never mutates state; it returns a non-empty subset of masked positions.
 - All planners are identical when forced to one token per step.
 - Planners never see model internals; adapters never see planners.
-- `snapshot()`/`restore()` capture everything affecting the future, including RNG state; restored runs are bit-equivalent.
+- (Planned, not implemented.) `snapshot()`/`restore()` capture everything affecting the future, including RNG state; restored runs are bit-equivalent.
 - Mask ids and special tokens differ per model: verified per adapter, never assumed.
 - HF models are pinned by revision SHA.
 - Trace schema is versioned and append-only.
@@ -58,7 +60,7 @@ Counterfactuals: `state.snapshot()` before a step, run the branches (reveal toge
 
 ## Cross-cutting concerns
 
-- **Determinism**: seeds set once at run start; one explicit RNG object lives in `DecodeState`; no global random calls.
+- **Determinism**: seeds set once at run start. Planned (not implemented): one explicit RNG object in `DecodeState`, no global random calls. Today decoding is greedy and uses no RNG.
 - **Compute accounting**: report NFE, and when a KV cache is used also FLOP-weighted and wall-clock cost, because partial forwards are not equal to full ones. How to weight them fairly is an open question.
 - **Memory (24 GB)**: weights in bf16, batch size and sequence length bounded by config; large models loaded one at a time; the GPU is shared.
 - **Trace schema**: every row carries a schema version; changes add fields, never reinterpret old ones.

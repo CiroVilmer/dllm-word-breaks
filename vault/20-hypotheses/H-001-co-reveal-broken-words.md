@@ -2,7 +2,7 @@
 type: hypothesis
 status: draft
 created: 2026-10-19
-updated: 2026-10-19
+updated: 2026-10-20
 author: ciro
 written_by: claude-code
 tags: [hypothesis, co-reveal, threshold, fast-dllm-v2]
@@ -19,6 +19,8 @@ En español, con Fast-dLLM v2 1.5B en bf16, una parte relevante de las palabras 
 ## Por qué lo creemos
 
 Motivación, no evidencia. En 8 corridas manuales (n = 1 prompt, greedy) los thresholds bajos mostraron más reveals multi-token y más palabras rotas ("partícul", "atmósfer", "de de", "del el", "una una") [medido: [[2026-10-19-ciro-fast-dllm-v2-first-runs]]]. Esa corrida no distingue la causa: un threshold más bajo también acepta tokens sueltos menos confiables. La atribución es [hipótesis].
+
+Motivación / datos: el harness ya produjo una primera traza completa (fp16, th=0.9, un prompt en español), en `runs/20261020-010222-fast-dllm-v2-1.5b-threshold-0.9` (local, gitignored), ver [[2026-10-20-ciro-harness-gpu-parity]]. Es un dato disponible para analizar, no evidencia a favor de la hipótesis.
 
 ## Cómo se refuta o valida
 
