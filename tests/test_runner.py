@@ -71,3 +71,14 @@ def test_the_prompt_is_placed_on_the_models_device(tmp_path, monkeypatch):
         )
     assert seen["device"] == torch.device("meta")
     assert not (tmp_path / RUN_ID).exists()
+
+
+def test_a_taken_run_dir_is_refused_before_decoding(tmp_path, monkeypatch):
+    (tmp_path / RUN_ID).mkdir()
+
+    def boom(*args, **kwargs):
+        raise AssertionError("decode must not run when the run dir is taken")
+
+    monkeypatch.setattr("dllm_planners.runner.decode", boom)
+    with pytest.raises(FileExistsError):
+        run(tmp_path)

@@ -24,7 +24,11 @@ from dllm_planners.decoding.windows import AbsoluteAlignedBlocks  # noqa: E402
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runner import run_and_write  # noqa: E402
-from dllm_planners.trace.manifest import build_manifest, make_run_id  # noqa: E402
+from dllm_planners.trace.manifest import (  # noqa: E402
+    build_manifest,
+    make_run_id,
+    unique_run_id,
+)
 
 ADAPTERS = {"fast-dllm-v2-1.5b": load_fast_dllm_v2}
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
@@ -70,15 +74,6 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             parser.error(f"--k must be >= 1, got {args.k}")
     if args.prompt_file is not None and not args.prompt_file.is_file():
         parser.error(f"--prompt-file not found: {args.prompt_file}")
-
-
-def unique_run_id(runs_dir: Path, run_id: str) -> str:
-    """Return run_id, or run_id-2, run_id-3, ... if that directory already exists."""
-    candidate, n = run_id, 1
-    while (runs_dir / candidate).exists():
-        n += 1
-        candidate = f"{run_id}-{n}"
-    return candidate
 
 
 def resolve_dtype(name: str) -> torch.dtype:

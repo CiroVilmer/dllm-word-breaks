@@ -63,4 +63,4 @@ class SingleWindow:
         start = int(state.tokens.numel())
         opened = state.extend(max_new_tokens, mask_id)
         end = start + max_new_tokens
-        return opened, (Window(start, end, 0, end, start),)
+        return opened, (Window(start, end, start, end, start),)

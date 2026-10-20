@@ -15,8 +15,14 @@ import torch
 ROLE_PREFILL = "prefill"
 ROLE_DECODE = "decode"
 ROLE_COMMIT = "commit"
+FORCED_PREFIX = "forced:"
 REASON_COMMIT_ARGMAX = "forced:commit_argmax"
 REASON_PREFILL_ARGMAX = "forced:prefill_argmax"
+
+
+def is_forced(reason: str) -> bool:
+    """True for reveals the adapter made by itself (see the REASON_* constants)."""
+    return reason.startswith(FORCED_PREFIX)
 
 
 @dataclass(frozen=True)

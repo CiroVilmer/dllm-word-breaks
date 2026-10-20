@@ -18,7 +18,12 @@ from dllm_planners.trace.io import (
     write_manifest,
     write_sample,
 )
-from dllm_planners.trace.manifest import SCHEMA_VERSION, build_manifest, make_run_id
+from dllm_planners.trace.manifest import (
+    SCHEMA_VERSION,
+    build_manifest,
+    make_run_id,
+    unique_run_id,
+)
 from dllm_planners.trace.sample import build_result
 from tests.helpers import make_prompt
 
@@ -187,3 +192,30 @@ def test_build_manifest_has_the_design_note_fields():
     assert {"python", "torch", "transformers", "cuda", "harness"} == set(manifest["versions"])
     assert manifest["oracle"] == {"checked": False, "against": None}
     json.dumps(manifest, allow_nan=False)
+
+
+def test_reveal_unit_is_the_index_of_the_chosen_unit_and_forced_are_their_own():
+    result, sample = make_decoded()
+    by_pos = {t["pos"]: t for t in sample["tokens"]}
+    for step in result.steps:
+        for j, pos in enumerate(step.chosen):
+            expected = j if step.units is None else [pos in u for u in step.units].index(True)
+            assert by_pos[pos]["reveal_unit"] == expected
+            assert by_pos[pos]["reveal_group"] == step.group
+    assert any(s.units is not None and len(s.units) > 1 for s in result.steps)
+
+
+def test_nfe_total_equals_the_forward_lines_in_steps_jsonl(tmp_path):
+    result, sample = make_decoded()
+    run_dir = tmp_path / "r"
+    write_manifest(run_dir, {"schema_version": SCHEMA_VERSION, "run_id": "r"})
+    sample_dir = write_sample(run_dir, "s0", result.steps, sample)
+    assert read_result(sample_dir)["totals"]["nfe_total"] == len(read_steps(sample_dir))
+
+
+def test_unique_run_id_suffixes_on_collision(tmp_path):
+    assert unique_run_id(tmp_path, "r") == "r"
+    (tmp_path / "r").mkdir()
+    assert unique_run_id(tmp_path, "r") == "r-2"
+    (tmp_path / "r-2").mkdir()
+    assert unique_run_id(tmp_path, "r") == "r-3"

@@ -56,7 +56,7 @@ def test_single_window_preallocates_everything():
     assert policy.n_blocks(16) == 1
     state, wins = policy.open_block(make_state(5), 0, MASK, 16)
     assert len(state.tokens) == 21 and (state.tokens[5:] == MASK).all()
-    assert wins == (Window(5, 21, 0, 21, 5),)
+    assert wins == (Window(5, 21, 5, 21, 5),)
     with pytest.raises(ValueError):
         policy.n_blocks(0)
 

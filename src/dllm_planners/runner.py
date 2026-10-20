@@ -29,6 +29,9 @@ def run_and_write(
     runs_root: Path,
     sample_id: str = "s0",
 ) -> tuple[Path, DecodeResult]:
+    run_dir = Path(runs_root) / manifest["run_id"]
+    if run_dir.exists():  # refuse before decoding: a finished decode must not be lost
+        raise FileExistsError(f"run directory already exists: {run_dir}")
     # The loop takes its device from the prompt, and adapters refuse tokens on another device.
     model_device = getattr(getattr(adapter, "model", None), "device", None)
     if model_device is not None:
@@ -41,7 +44,6 @@ def run_and_write(
         prompt_text=prompt_text,
         special_ids=frozenset(adapter.spec.stop_ids),
     )
-    run_dir = Path(runs_root) / manifest["run_id"]
     write_manifest(run_dir, manifest)
     write_sample(run_dir, sample_id, result.steps, sample)
     return run_dir, result

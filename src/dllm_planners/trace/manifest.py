@@ -24,6 +24,15 @@ def make_run_id(slug: str, now: datetime | None = None) -> str:
     return f"{now:%Y%m%d-%H%M%S}-{clean}"
 
 
+def unique_run_id(runs_dir: Path, run_id: str) -> str:
+    """Return run_id, or run_id-2, run_id-3, ... if that directory already exists."""
+    candidate, n = run_id, 1
+    while (runs_dir / candidate).exists():
+        n += 1
+        candidate = f"{run_id}-{n}"
+    return candidate
+
+
 def _git(*args: str, root: Path) -> str | None:
     try:
         out = subprocess.run(

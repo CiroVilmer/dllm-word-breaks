@@ -96,7 +96,8 @@ class FakeAdapter:
         conf = torch.gather(probs, -1, tok.unsqueeze(-1)).squeeze(-1)
         entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum(dim=-1)
         top_p, top_ids = torch.topk(probs, self.top_k, dim=-1)
-        q_tokens = window.block_end - window.block_start
+        # Full diffusion has no cache: the model is fed the whole sequence up to block_end.
+        q_tokens = window.block_end - (window.block_start if self.blocks else 0)
         return StepView(
             pos=torch.tensor(positions, dtype=torch.long),
             tok=tok,
