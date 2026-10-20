@@ -3,13 +3,18 @@
 Usage:
     uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat \
         --planner threshold --tau 0.9 --max-new-tokens 128
+    uv run python scripts/run.py --model qwen3-0.6b-mdlm --prompt "Hola" --chat \
+        --planner topk --steps 64 --max-new-tokens 64
 """
 
 import argparse
 import math
 import random
 import sys
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 
@@ -19,8 +24,10 @@ load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
 import torch  # noqa: E402
 
 from dllm_planners.decoding.planners.planner import build_planner  # noqa: E402
+from dllm_planners.decoding.protocols import Planner, WindowPolicy  # noqa: E402
 from dllm_planners.decoding.stop import StopPolicy  # noqa: E402
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks  # noqa: E402
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow  # noqa: E402
+from dllm_planners.models import qwen3_mdlm  # noqa: E402
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runner import run_and_write  # noqa: E402
@@ -30,11 +37,88 @@ from dllm_planners.trace.manifest import (  # noqa: E402
     unique_run_id,
 )
 
-ADAPTERS = {"fast-dllm-v2-1.5b": load_fast_dllm_v2}
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
-BLOCK_SIZE = 32
-WINDOW_SIZE = 8
+BLOCK_SIZE = 32  # Fast-dLLM v2 only
+WINDOW_SIZE = 8  # Fast-dLLM v2 only
+
+
+def check_v2_new_tokens(max_new_tokens: int) -> str | None:
+    if max_new_tokens < BLOCK_SIZE or max_new_tokens % BLOCK_SIZE != 0:
+        return (
+            f"--max-new-tokens must be a multiple of {BLOCK_SIZE} and >= {BLOCK_SIZE} "
+            f"(the v2 loop decodes whole blocks), got {max_new_tokens}"
+        )
+    return None
+
+
+def check_qwen3_new_tokens(max_new_tokens: int) -> str | None:
+    if max_new_tokens < 1:
+        return f"--max-new-tokens must be >= 1, got {max_new_tokens}"
+    return None
+
+
+def v2_regime(args: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "block_size": BLOCK_SIZE,
+        "window_size": WINDOW_SIZE,
+        "cache_mode": "prefix-only (use_block_cache=False)",
+        "steps": None,
+        "max_new_tokens": args.max_new_tokens,
+        "stop_policy": "stop token once nothing before it is masked (v2 official)",
+    }
+
+
+def qwen3_regime(args: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "block_size": args.max_new_tokens,  # one block: full diffusion
+        "window_size": args.max_new_tokens,
+        "cache_mode": "none (the whole sequence is fed at every step)",
+        "steps": args.steps,
+        "max_new_tokens": args.max_new_tokens,
+        "stop_policy": (
+            "no early exit: runs until no mask is left, like the official MDLMSampler; the "
+            "output is cut after the first <|im_end|>"
+        ),
+    }
+
+
+@dataclass(frozen=True)
+class ModelProfile:
+    """Everything `main` needs to know about one model besides its adapter."""
+
+    loader: Callable[..., tuple[Any, Any]]
+    check_new_tokens: Callable[[int], str | None]
+    make_windows: Callable[[], WindowPolicy]
+    make_stop: Callable[[Any], StopPolicy]
+    regime: Callable[[argparse.Namespace], dict[str, Any]]
+    supports_steps: bool  # `--steps`: the library's top-k schedule (full diffusion only)
+    chat_kwargs: Mapping[str, Any] = field(default_factory=dict)
+
+
+PROFILES = {
+    "fast-dllm-v2-1.5b": ModelProfile(
+        loader=load_fast_dllm_v2,
+        check_new_tokens=check_v2_new_tokens,
+        make_windows=lambda: AbsoluteAlignedBlocks(BLOCK_SIZE, WINDOW_SIZE),
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
+        ),
+        regime=v2_regime,
+        supports_steps=False,
+    ),
+    "qwen3-0.6b-mdlm": ModelProfile(
+        loader=qwen3_mdlm.load_qwen3_mdlm,
+        check_new_tokens=check_qwen3_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=qwen3_regime,
+        supports_steps=True,
+        chat_kwargs=qwen3_mdlm.CHAT_TEMPLATE_KWARGS,
+    ),
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +130,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--planner", choices=["threshold", "topk"], default="threshold")
     parser.add_argument("--tau", type=float, help="threshold: strict > tau (plus the best token)")
     parser.add_argument("--k", type=int, help="top-k: tokens per step")
+    parser.add_argument(
+        "--steps",
+        type=int,
+        help="top-k with the official step schedule (qwen3-0.6b-mdlm only): nominal steps",
+    )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--chat", action="store_true", help="wrap the prompt in the chat template")
@@ -54,14 +143,29 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def validate_steps(parser: argparse.ArgumentParser, args: argparse.Namespace, profile) -> None:
+    if args.steps is None:
+        if profile is not None and profile.supports_steps and args.planner == "topk":
+            if args.k is None:
+                parser.error("--planner topk needs --k or --steps")
+        return
+    if profile is None or not profile.supports_steps:
+        parser.error(f"--steps does not apply to {args.model} (it has no step schedule)")
+    if args.planner != "topk":
+        parser.error("--steps only applies to --planner topk")
+    if args.k is not None:
+        parser.error("--steps and --k are mutually exclusive")
+    if args.steps < 1:
+        parser.error(f"--steps must be >= 1, got {args.steps}")
+
+
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Reject bad arguments before any model is loaded (parser.error exits with status 2)."""
-    mnt = args.max_new_tokens
-    if mnt < BLOCK_SIZE or mnt % BLOCK_SIZE != 0:
-        parser.error(
-            f"--max-new-tokens must be a multiple of {BLOCK_SIZE} and >= {BLOCK_SIZE} "
-            f"(the v2 loop decodes whole blocks), got {mnt}"
-        )
+    profile = PROFILES.get(args.model)
+    if profile is not None:
+        problem = profile.check_new_tokens(args.max_new_tokens)
+        if problem:
+            parser.error(problem)
     if args.planner == "threshold":
         if args.k is not None:
             parser.error("--k does not apply to --planner threshold (use --tau)")
@@ -72,8 +176,17 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             parser.error("--tau does not apply to --planner topk (use --k)")
         if args.k is not None and args.k < 1:
             parser.error(f"--k must be >= 1, got {args.k}")
+    validate_steps(parser, args, profile)
     if args.prompt_file is not None and not args.prompt_file.is_file():
         parser.error(f"--prompt-file not found: {args.prompt_file}")
+
+
+def build_cli_planner(args: argparse.Namespace) -> Planner:
+    """The planner the flags ask for. `topk --steps N` is the official schedule of the library
+    sampler for one block of `--max-new-tokens` masks (`top-k-schedule`)."""
+    if args.planner == "topk" and args.steps is not None:
+        return build_planner("top-k-schedule", steps=args.steps, n_masked=args.max_new_tokens)
+    return build_planner(args.planner, tau=args.tau, k=args.k)
 
 
 def resolve_dtype(name: str) -> torch.dtype:
@@ -83,18 +196,32 @@ def resolve_dtype(name: str) -> torch.dtype:
     return torch.bfloat16 if major >= BF16_MIN_COMPUTE_MAJOR else torch.float16
 
 
-def encode_prompt(tokenizer, text: str, chat: bool, device: torch.device) -> torch.Tensor:
+def encode_prompt(
+    tokenizer,
+    text: str,
+    chat: bool,
+    device: torch.device,
+    chat_kwargs: Mapping[str, Any] | None = None,
+) -> torch.Tensor:
     if chat:
         messages = [{"role": "user", "content": text}]
-        text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        text = tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True, **(chat_kwargs or {})
+        )
     ids = tokenizer(text, add_special_tokens=False, return_tensors="pt").input_ids[0]
     return ids.to(device)
 
 
-def make_manifest(args, entry, adapter, tokenizer, planner, ids) -> dict:
+def run_slug(args: argparse.Namespace) -> str:
+    if args.planner == "topk" and args.steps is not None:
+        return f"{args.model}-{args.planner}-steps{args.steps}"
     param = args.tau if args.planner == "threshold" else args.k
+    return f"{args.model}-{args.planner}-{param}"
+
+
+def make_manifest(args, profile, entry, adapter, tokenizer, planner, ids) -> dict:
     return build_manifest(
-        run_id=make_run_id(f"{args.model}-{args.planner}-{param}"),
+        run_id=make_run_id(run_slug(args)),
         model_key=args.model,
         model_entry=entry,
         spec=adapter.spec,
@@ -106,14 +233,7 @@ def make_manifest(args, entry, adapter, tokenizer, planner, ids) -> dict:
             "softmax_dtype": "native",
             "attn_impl": getattr(adapter.model.config, "_attn_implementation", None),
         },
-        regime={
-            "block_size": BLOCK_SIZE,
-            "window_size": WINDOW_SIZE,
-            "cache_mode": "prefix-only (use_block_cache=False)",
-            "steps": None,
-            "max_new_tokens": args.max_new_tokens,
-            "stop_policy": "stop token once nothing before it is masked (v2 official)",
-        },
+        regime=profile.regime(args),
         planner=planner.describe(),
         sampling={"temperature": 0, "top_p": None, "seed": args.seed},
         dataset={"name": "cli", "split": None, "n": 1, "prompt_ids": [ids.tolist()]},
@@ -125,11 +245,11 @@ def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     args = parser.parse_args(argv)
     validate_args(parser, args)
-    adapter_loader = ADAPTERS.get(args.model)
-    if adapter_loader is None:
-        parser.error(f"no adapter for {args.model} yet (available: {', '.join(ADAPTERS)})")
+    profile = PROFILES.get(args.model)
+    if profile is None:
+        parser.error(f"no adapter for {args.model} yet (available: {', '.join(PROFILES)})")
     try:
-        planner = build_planner(args.planner, tau=args.tau, k=args.k)
+        planner = build_cli_planner(args)
     except ValueError as err:
         parser.error(str(err))
     prompt_text = args.prompt_file.read_text(encoding="utf-8") if args.prompt_file else args.prompt
@@ -139,16 +259,18 @@ def main(argv: list[str] | None = None) -> None:
     torch.manual_seed(args.seed)
 
     entry = get_entry(args.model)
-    adapter, tokenizer = adapter_loader(entry, resolve_dtype(args.dtype))
-    ids = encode_prompt(tokenizer, prompt_text, args.chat, adapter.model.device)
-    manifest = make_manifest(args, entry, adapter, tokenizer, planner, ids)
+    adapter, tokenizer = profile.loader(entry, resolve_dtype(args.dtype))
+    ids = encode_prompt(
+        tokenizer, prompt_text, args.chat, adapter.model.device, profile.chat_kwargs
+    )
+    manifest = make_manifest(args, profile, entry, adapter, tokenizer, planner, ids)
     manifest = {**manifest, "run_id": unique_run_id(args.runs_dir, manifest["run_id"])}
     run_dir, result = run_and_write(
         adapter=adapter,
         tokenizer=tokenizer,
         planner=planner,
-        windows=AbsoluteAlignedBlocks(BLOCK_SIZE, WINDOW_SIZE),
-        stop=StopPolicy(stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id),
+        windows=profile.make_windows(),
+        stop=profile.make_stop(adapter),
         prompt_ids=ids,
         prompt_text=prompt_text,
         max_new_tokens=args.max_new_tokens,
