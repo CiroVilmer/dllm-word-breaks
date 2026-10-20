@@ -2,32 +2,258 @@
 
 Research project at Universidad de San Andrés (UDESA): unmasking **planners** for masked diffusion language models (LLaDA, Dream, Fast-dLLM) in high-fertility languages such as Spanish.
 
-When a dLLM reveals several tokens in one step, they are sampled independently, so correlated tokens (for example the pieces of one word) could, theoretically, be revealed inconsistently — how often this happens in practice is unmeasured, and measuring it is the goal of Stage 1. We study which tokens planners reveal together and design better ones.
+When a dLLM reveals several tokens in one step, they are sampled independently, so correlated tokens (for example the pieces of one word) could, theoretically, be revealed inconsistently. How often this happens in practice is unmeasured, and measuring it is the goal of Stage 1. We study which tokens planners reveal together and design better ones.
 
 ## Stages
 
 1. **Investigation**: observe how models and published planners reveal tokens in Spanish vs English; measure; form hypotheses.
 2. **Efficient planners**: compare planners on speed, quality and robustness at matched real compute, and design a better one.
 
-Inference only; one RTX 4090 (24 GB).
+Inference only; one shared RTX 4090 (24 GB).
 
-## Quickstart
+## Status
 
-Clone to a plain local folder such as `C:\dev`. Never clone into OneDrive (git corruption risk).
+The harness core is implemented: one decode loop, a Fast-dLLM v2 adapter, the `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
 
-```
+| Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
+|---|---|---|
+| `fast-dllm-v2-1.5b` | yes | **yes** |
+| `qwen3-0.6b-mdlm` | yes (weights download, `check_env.py --forward`) | no: `run.py` exits with "no adapter" |
+
+LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human.
+
+## Installation
+
+Windows first (the team's setup); Linux differences are noted inline.
+
+**1. Prerequisites**
+
+- `git` and [`uv`](https://docs.astral.sh/uv/) (uv installs the Python version pinned in `.python-version`, 3.11).
+- An NVIDIA GPU and driver. `pyproject.toml` pulls torch from the cu128 index and notes a driver >= 570.65 (Windows) / 570.26 (Linux). `scripts/run.py` requires CUDA.
+- Turing GPUs (for example the RTX 2060) have no native bf16: `--dtype auto` picks fp16 there and bf16 on compute capability 8.0 or newer.
+
+**2. Clone outside OneDrive** (git corruption risk), into a plain local folder:
+
+```powershell
 git clone https://github.com/CiroVilmer/dllm-planners.git C:\dev\dllm-planners
 cd C:\dev\dllm-planners
-uv sync
-uv run pre-commit install
-uv run pytest
 ```
 
-Status: harness core implemented (decode loop, Fast-dLLM v2 adapter, trace v0, scripts/run.py); other models, planners and metrics are planned.
+**3. Install dependencies and the git hook**
+
+```powershell
+uv sync
+uv run pre-commit install
+```
+
+**4. Configure `.env`** (gitignored; the scripts load it themselves)
+
+```powershell
+copy .env.example .env      # Linux/macOS: cp .env.example .env
+```
+
+Set `HF_HOME` to a fast **local** folder, never OneDrive (template default: `C:\hf-cache`). On Linux use an absolute path such as `/home/<you>/hf-cache`. Leave `HF_TOKEN` empty unless a gated model needs it.
+
+**5. Download weights** (no model is loaded; revisions are pinned in `configs/models.yaml`; the script prints the folder and its size when done)
+
+```powershell
+uv run python scripts/download_models.py fast-dllm-v2-1.5b
+```
+
+`AGENTS.md` asks to check with the team before downloading anything larger than 2 GB. The vault estimates the 16-bit weights of Fast-dLLM v2 1.5B at about 3.1 GB (computed from the parameter count, not a measured download size). Registry models use `trust_remote_code: true`; the code that runs is pinned by revision SHA.
+
+**6. Check the environment** (prints OS, torch, GPU, chosen dtype and which snapshots are present; loads no model)
+
+```powershell
+uv run python scripts/check_env.py
+```
+
+`--forward <key>` additionally loads that model on the GPU for one forward pass.
+
+**7. First run** (loads weights on the GPU)
+
+```powershell
+uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --planner threshold --tau 0.9 --max-new-tokens 64
+```
+
+| Flag | Meaning |
+|---|---|
+| `--model` | registry key; only `fast-dllm-v2-1.5b` has an adapter |
+| `--prompt TEXT` or `--prompt-file PATH` | exactly one is required |
+| `--chat` | wrap the prompt in the chat template |
+| `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`. The other flag is rejected |
+| `--max-new-tokens N` | multiple of 32, at least 32 (default 128) |
+| `--dtype auto\|fp16\|bf16` | default `auto` |
+| `--seed`, `--runs-dir` | default `0` and `runs/` |
+
+The command prints the run directory, token counts, NFE by role, the stop reason and the decoded text. Output lands in `runs/<run_id>/` (gitignored); a colliding run id gets a `-2`, `-3`, ... suffix. Layout: topic 5 under [Harness explained](#harness-explained).
+
+**8. Tests**
+
+```powershell
+uv run pytest                # CPU only; tests that need a cached tokenizer skip if it is missing
+uv run ruff check .
+uv run pytest -m gpu         # loads weights on the GPU: human-run only
+```
+
+Ask the team before `uv run pytest -m gpu` on the shared 4090.
+
+## Harness explained
+
+Click a topic to expand. Sources: `ARCHITECTURE.md`, the code in `src/dllm_planners/`, and the design note `vault/10-research/investigations/2026-10-19-harness-design.md`.
+
+<details>
+<summary><b>1. Architecture: who owns what</b></summary>
+
+```mermaid
+flowchart LR
+    CLI["scripts/run.py"] --> REG["Registry<br/>configs/models.yaml<br/>HF revision SHA pinned"]
+    REG --> AD["Model adapter<br/>models/fast_dllm_v2.py"]
+    CLI --> PL["Planner<br/>grouping rule + count rule"]
+    CLI --> WP["Window policy<br/>AbsoluteAlignedBlocks"]
+    AD --> LOOP["Single decode loop<br/>decoding/loop.py"]
+    PL --> LOOP
+    WP --> LOOP
+    LOOP --> RUN["runner.py<br/>run_and_write"]
+    RUN --> TW["Trace writer<br/>trace/io.py"]
+    TW --> OUT["runs/run_id/<br/>manifest.json, steps.jsonl, result.json"]
+```
+
+Invariants (from `ARCHITECTURE.md`):
+
+- One loop owns the forward pass, the cache and the NFE counter. Nothing else calls the model.
+- `Planner.select` is a pure policy: it never calls the model and never mutates state, and it returns a non-empty subset of the masked candidates.
+- Planners never see model internals; adapters never see planners.
+- Mask and stop ids are verified per adapter, never assumed; HF models are pinned by revision SHA.
+- NFE (number of forward passes) is counted in the loop, never by formula.
+
+</details>
+
+<details>
+<summary><b>2. One decode step</b></summary>
+
+```mermaid
+sequenceDiagram
+    participant L as Loop
+    participant A as Adapter
+    participant P as Planner
+    L->>A: forward_window(state, window)
+    A-->>L: StepView (pos, tok, conf, entropy, top_ids, top_p, cost)
+    Note over L: count 1 forward (NFE) and its wall time
+    L->>P: select(view, state)
+    Note over P: pure: grouping rule, then count rule
+    P-->>L: Selection (positions, why, units)
+    Note over L: validate: non-empty, no duplicates, inside candidates
+    Note over L: state.reveal(positions, tokens)
+    Note over L: append StepRecord
+```
+
+A window repeats this until it has no masked position left or the stop rule settles. The `StepView` carries, for each masked position of the window, the argmax token and its probability (`conf`), plus entropy and the top-5 candidates. The loop, not the planner, writes the tokens into the state.
+
+</details>
+
+<details>
+<summary><b>3. Fast-dLLM v2: blocks, windows and forced reveals</b></summary>
+
+```mermaid
+flowchart LR
+    PRE["Prompt<br/>n tokens"] --> PF["Prefill forward<br/>first (n // 32) * 32 tokens<br/>only if n > 32"]
+    PF --> B1
+    subgraph B1["Block 1: 32 positions aligned to the absolute position"]
+        direction LR
+        W1["window 1<br/>8 positions"] --> W2["window 2<br/>8"] --> W3["window 3<br/>8"] --> W4["window 4<br/>8"]
+    end
+    B1 --> C1["Commit forward<br/>whole block, cache updated"]
+    C1 --> F1["Forced first token<br/>argmax, no threshold"]
+    F1 --> B2["Block 2: next 32 positions, same shape"]
+```
+
+- Blocks are 32 positions aligned to the **absolute** position, not to the start of the generation. The first block therefore includes the tail of the prompt (`len(prompt) % 32` positions); windows made only of prompt tokens have no masked candidates and cost no forward.
+- Each block is split into sub-windows of 8 positions, decoded left to right. For every decode forward the model is fed the whole block, but only the masked positions of the current window are candidates.
+- The cache is prefix-only (`use_block_cache=False`). `prefill` forwards the first `(n // 32) * 32` prompt tokens when `n > 32`; if `n` is a multiple of 32 it also reveals one forced token (argmax of the last logit) as the first generated token.
+- At the end of each block that did not stop, a **commit** forward writes the finished block into the cache and forces the first token of the next block. Forced reveals are recorded with `why` = `forced:prefill_argmax` or `forced:commit_argmax`.
+- A prompt of exactly 32 tokens gets no prefill, so it never enters the cache. This quirk of the official code is reproduced on purpose for parity; the `chat-es-medium` parity case has such a prompt.
+- Stop: the run ends when a stop token (`<|im_end|>`) is revealed and nothing before it is still masked (`stopped_by = stop_token`), otherwise after `max_new_tokens // 32` blocks (`length`).
+
+Block size 32 and window size 8 are the constants `BLOCK_SIZE` and `WINDOW_SIZE` in `scripts/run.py`, not command line flags.
+
+</details>
+
+<details>
+<summary><b>4. Planners: grouping rule x count rule</b></summary>
+
+```mermaid
+flowchart LR
+    V["StepView<br/>masked candidates of the window"] --> G["Grouping rule<br/>candidates to units"]
+    G --> C["Count rule<br/>how many units to reveal"]
+    C --> S["Selection<br/>positions to reveal"]
+```
+
+A planner is the composition of a grouping rule and a count rule (names per ADR-0001, provisional). Only combinations of implemented rules can run:
+
+| Kind | Implemented | Planned (not implemented) |
+|---|---|---|
+| Grouping rule | `co-reveal`: one unit per position, nothing looks at words or neighbours | `one-per-word`, `word-serial`, `word-gated`, `random-paced` |
+| Count rule | `top-k` (the `k` best units per step, ties to the lowest index); `threshold` (units with score strictly above `tau`, plus the best unit so a step is never empty) | `factor` |
+
+`scripts/run.py --planner topk --k K` builds `top-k x co-reveal`; `--planner threshold --tau T` builds `threshold x co-reveal`. The code marks as a hypothesis that `co-reveal` matches the native Fast-dLLM v2 rule (ADR-0001 mapping, provisional); the mapping of published planners to grouping families is unverified.
+
+Project rule: with one token per step all planners must be identical.
+
+</details>
+
+<details>
+<summary><b>5. Trace files: what a run writes</b></summary>
+
+```text
+runs/<run_id>/                  # gitignored; run_id = UTC timestamp + model + planner + parameter
+├── manifest.json               # once per run
+└── samples/
+    └── s0/                     # sample id (scripts/run.py writes one sample, "s0")
+        ├── steps.jsonl         # one line per forward
+        └── result.json         # per-token table and totals
+```
+
+- `manifest.json` (`schema_version: "trace/0"`): `run_id`, `created_at`, `git` (SHA, dirty flag, branch), `model` (key, `hf_id`, `revision`, mask and stop ids), `dtype`, `regime` (block and window size, cache mode, `max_new_tokens`, stop policy), `planner` (rules and parameters), `sampling`, `hardware`, `versions`, `dataset`, `oracle`.
+- `steps.jsonl`: one row per forward, with `role` (`prefill`, `decode` or `commit`). Decode rows hold the candidates the planner saw (`cand`, `conf`, `entropy`, `top_ids`, `top_p`) and what it picked (`chosen`, `tok`, `why`, `chosen_conf`, `chosen_rank`, `group`, `units`), plus `cost` (tokens processed, context length, forward and select times, running NFE).
+- `result.json`: prompt and output ids and text, `stopped_by`, a `tokens` table (`pos`, `piece`, `reveal_fwd`, `reveal_group`, `reveal_unit`, `conf`, `rank`, `forced`, `word_id_true`, `is_word_start_true`) and `totals` (`nfe_by_role`, `nfe_total`, `nfe_per_token`, `wall_s`, ...). The word definition is provisional (a run of non-whitespace characters).
+
+Every row carries the schema version; changes add fields and never reinterpret old ones. Only small aggregates derived from runs are committed, under `results/`.
+
+</details>
+
+<details>
+<summary><b>6. Validation and parity</b></summary>
+
+- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips.
+- **GPU parity** (`uv run pytest -m gpu tests/test_parity_gpu.py`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
+- **Measured result** (draft vault log `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, run by Ciro on 2026-10-20): 14 of 14 cases identical in ids and NFE; greedy, fp16, RTX 2060, Windows, one model revision.
+- **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models. Not yet reviewed by a human.
+
+</details>
+
+<details>
+<summary><b>7. Adding a model</b></summary>
+
+1. Add an entry to `configs/models.yaml` (`hf_id`, pinned `revision`, `mask_token_id`, `paradigm`, `loader`, `trust_remote_code`, `default_dtype`, `note`).
+2. Implement the `ModelAdapter` protocol (`decoding/protocols.py`) in `models/`: a `ModelSpec` (mask id, stop ids, native block, logit shift), `prefill`, `forward_window` returning a `StepView`, and `after_window` for any forced forward. Verify mask and stop ids against the tokenizer in the loader, as `load_fast_dllm_v2` does.
+3. Pick a window policy (`AbsoluteAlignedBlocks` for block diffusion, `SingleWindow` for full diffusion) and register the loader in the `ADAPTERS` dict of `scripts/run.py`.
+4. Add a parity test against the reference implementation, and a CPU stub test.
+
+</details>
+
+<details>
+<summary><b>8. Adding a planner</b></summary>
+
+1. Add a new rule class, not a new branch in the loop: a count rule in `decoding/planners/count.py` (`choose`, `params`) or a grouping rule in `decoding/planners/grouping.py` (`units`). Names follow ADR-0001 (never letters).
+2. Wire the name into `build_planner` in `decoding/planners/planner.py`, and into the `--planner` choices of `scripts/run.py` if it should be reachable from the CLI.
+3. Add contract tests in `tests/test_planners.py`: purity (no state mutation), a non-empty subset of the candidates, and the identity at one token per step.
+
+</details>
 
 ## Repo map
 
-See `ARCHITECTURE.md` for the codemap and design intent. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
+`ARCHITECTURE.md` has the codemap and design intent; `scripts/README.md` documents the scripts; `docs/plans/2026-10-19-harness-core.md` records what was built and why. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
 
 ## Vault (Obsidian)
 
