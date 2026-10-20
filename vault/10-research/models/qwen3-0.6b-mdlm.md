@@ -3,7 +3,7 @@ type: model
 id: qwen3-0.6b-mdlm
 status: draft
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-20
 author: ciro
 written_by: claude-code
 tags: [model, dllm, full-diffusion, a2d, debugging-proxy]
@@ -138,7 +138,7 @@ Defaults de `MDLMSamplerConfig` `[fuente: samplers/mdlm.py:MDLMSamplerConfig]`: 
 
 `[fuente: samplers/mdlm.py, commit ca17675, líneas citadas]`. Los commits son irreversibles (no hay remasking de posiciones ya reveladas).
 
-**El conteo `k` por paso** viene de `get_num_transfer_tokens` (`samplers/utils.py:6-69`, llamado en `mdlm.py:150`): un calendario precalculado por bloque a partir de `scheduler.reverse_mask_prob`, con redondeo, que descarta los pasos con 0 transferencias (por eso `effective_steps = num_transfer_tokens.size(1)` puede ser menor que `steps`) `[fuente: utils.py:28-69; mdlm.py:158]`. `[hipótesis]` Con `LinearAlphaScheduler` el calendario equivale a repartir las máscaras restantes del bloque de forma casi uniforme entre los pasos que quedan (derivación nuestra de $1-s/t$, no ejecutada).
+**El conteo `k` por paso** viene de `get_num_transfer_tokens` (`samplers/utils.py:6-69`, llamado en `mdlm.py:150`): un calendario precalculado por bloque a partir de `scheduler.reverse_mask_prob`, con redondeo, que descarta los pasos con 0 transferencias (por eso `effective_steps = num_transfer_tokens.size(1)` puede ser menor que `steps`) `[fuente: utils.py:28-69; mdlm.py:158]`. `[medido ad hoc]` Con `LinearAlphaScheduler` el paso `j` revela `round(m / (steps - j))` máscaras, con `m` las que quedan (redondeo a par en .5, cuentas en float32/float64); el último paso revela todas las que quedan y los pasos con 0 se descartan. No es el reparto base + resto de `generate()` de la model card: 10 máscaras en 4 pasos dan (2, 3, 2, 3) contra (3, 3, 2, 2) (lo segundo leído en el código de la card, no ejecutado). Reimplementación idéntica a la función textual del commit fijado en una grilla de 69 x 79 (máscaras x pasos), medida en CPU sin pesos el 2026-10-20 con un script no guardado en el repo (lo codificará `tests/unit/test_schedules.py` en una tarea posterior); nadie lo revisó. Ver [[2026-10-20-qwen3-mdlm-adapter]].
 
 **Mapeo a nuestro vocabulario `[hipótesis]`:** count rule = `top-k` con k fijo por paso (calendario, no depende de la confianza); grouping rule = ninguna (el score es por posición y no mira límites de palabra). No es una de las cinco reglas de agrupamiento nombradas en ADR-0001; habría que decidir si se registra como "sin agrupamiento" o se la identifica con `co-reveal` según la definición del glosario (línea 77). No es `threshold`: aquí no existe ningún umbral de confianza.
 
