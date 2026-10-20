@@ -1,174 +1,131 @@
 # dllm-planners
 
-## Overview
+**Español** | [English](README.en.md)
 
-Research project at Universidad de San Andrés (UDESA) on **planners** for masked diffusion language models (dLLMs such as LLaDA, Dream and Fast-dLLM). A dLLM fills a sequence by revealing several tokens per denoising step, and a planner decides which positions to reveal at each step.
+## Descripción general
 
-**The question.** Tokens revealed in the same step are sampled independently, so tokens that depend on each other, such as the pieces of one word, could in theory be revealed inconsistently. How often this happens, and what it costs, is unmeasured. Measuring it is the goal of Stage 1. We then ask which planner reveals tokens together in a better way.
+Proyecto de investigación en la Universidad de San Andrés (UDESA) sobre **planners** para modelos de lenguaje de difusión enmascarada (dLLMs como LLaDA, Dream y Fast-dLLM). Un dLLM completa una secuencia revelando varios tokens por paso de denoising, y un planner decide qué posiciones revelar en cada paso.
 
-**Why Spanish.** Spanish is a high-fertility language: a word is more likely to be split into several tokens than in English, so the effect, if it exists, should be larger. The project material reports this for LLaDA's tokenizer, but we have not re-measured it yet (see `vault/50-maps/open-questions.md`).
+**La pregunta.** Los tokens revelados en el mismo paso se muestrean de forma independiente, así que tokens que dependen entre sí, como las piezas de una misma palabra, podrían revelarse de forma inconsistente. No está medido con qué frecuencia ocurre ni cuánto cuesta. Medirlo es el objetivo de la Etapa 1. Después preguntamos qué planner revela los tokens juntos de mejor manera.
 
-**Two stages.**
+**Por qué español.** El español es un idioma de alta fertility: es más probable que una palabra se parta en varios tokens que en inglés, así que el efecto, si existe, debería ser mayor. El material del proyecto reporta esto para el tokenizador de LLaDA, pero todavía no lo volvimos a medir (ver `vault/50-maps/open-questions.md`).
 
-1. **Investigation**: observe how models and published planners reveal tokens in Spanish vs English, measure, and form hypotheses.
-2. **Efficient planners**: compare planners on speed, quality and robustness at matched real compute, and design a better one.
+**Dos etapas.**
 
-Inference only, on one shared RTX 4090 (24 GB).
+1. **Investigación**: observar cómo los modelos y los planners publicados revelan tokens en español vs inglés, medir y formular hipótesis.
+2. **Planners eficientes**: comparar planners en velocidad, calidad y robustez a cómputo real equivalente, y diseñar uno mejor.
 
-**What the repo contains.**
+**Qué contiene el repo.**
 
-- A **harness** (`src/dllm_planners/`): one decode loop, model adapters, pluggable planners and per-step traces.
-- A **vault** (`vault/`): an Obsidian vault with literature, concepts, hypotheses, decisions and logs.
-- A **trace viewer** (`web/`): a Next.js scaffold, planned and not built yet.
+- Un **harness** (`src/dllm_planners/`): un único decode loop, adapters de modelos, planners intercambiables y traces por paso.
+- Un **vault** (`vault/`): un vault de Obsidian con literatura, conceptos, hipótesis, decisiones y logs.
+- Un **trace viewer** (`web/`): un scaffold de Next.js, planificado y todavía no construido.
 
 ## Plan
 
-Proposed workstreams. This is a proposal the team will refine; open questions live in `vault/50-maps/open-questions.md`. `[x]` is done, `[ ]` is to do.
+A definir. El equipo todavía no discutió el plan y lo va a definir en conjunto; las preguntas abiertas están en `vault/50-maps/open-questions.md`.
 
-**Infrastructure**
+## Instalación
 
-- [x] Repo, vault and agent rules
-- [x] Local environment and model registry
-- [x] Harness core (decode loop, trace v0, `scripts/run.py`)
-- [x] Fast-dLLM v2 adapter, with GPU parity on an RTX 2060 (fp16)
-- [x] README and test docs
-- [ ] Batch runner over a prompt set
-- [ ] bf16 parity on the 4090
+Windows primero (el entorno del equipo); las diferencias en Linux se indican en el texto.
 
-**Models**
+**1. Requisitos previos**
 
-- [ ] Qwen3-0.6B-mdlm adapter
-- [ ] LLaDA adapter
-- [ ] Dream adapter
-- [ ] Fast-dLLM v2 7B on the 4090
+- `git` y [`uv`](https://docs.astral.sh/uv/) (uv instala la versión de Python fijada en `.python-version`, 3.11).
+- Una GPU NVIDIA y su driver. `pyproject.toml` trae torch del índice cu128 e indica un driver >= 570.65 (Windows) / 570.26 (Linux). `scripts/run.py` requiere CUDA.
+- Las GPUs Turing (por ejemplo la RTX 2060) no tienen bf16 nativo: `--dtype auto` elige fp16 ahí y bf16 en compute capability 8.0 o superior.
 
-**Planners**
-
-- [x] Count rules `top-k` and `threshold`, grouping rule `co-reveal`
-- [ ] Count rule `factor`
-- [ ] Grouping rules `one-per-word`, `word-serial`, `word-gated`, `random-paced`
-
-**Stage 1 measurements**
-
-- [ ] Tokenizer fertility on FLORES for Qwen, LLaDA and LLaDA-MoE
-- [ ] Analyze the first trace for H-001 (`vault/20-hypotheses/`)
-- [ ] Define the "broken word" metric
-- [ ] Spanish vs English comparison
-- [ ] Measure the impact of the 32-token prompt quirk
-
-**Stage 2**
-
-- [ ] Compute accounting with cache (tokens processed, FLOPs)
-- [ ] Speed-quality Pareto frontier
-- [ ] Block cache and v1 caches
-
-**Visualizer**
-
-- [ ] Design
-- [ ] Trace schema and TypeScript types
-- [ ] Viewer
-
-## Installation
-
-Windows first (the team's setup); Linux differences are noted inline.
-
-**1. Prerequisites**
-
-- `git` and [`uv`](https://docs.astral.sh/uv/) (uv installs the Python version pinned in `.python-version`, 3.11).
-- An NVIDIA GPU and driver. `pyproject.toml` pulls torch from the cu128 index and notes a driver >= 570.65 (Windows) / 570.26 (Linux). `scripts/run.py` requires CUDA.
-- Turing GPUs (for example the RTX 2060) have no native bf16: `--dtype auto` picks fp16 there and bf16 on compute capability 8.0 or newer.
-
-**2. Clone into a local folder outside OneDrive/Dropbox** (synced drives risk git corruption):
+**2. Clonar en una carpeta local fuera de OneDrive/Dropbox** (las unidades sincronizadas arriesgan corromper git):
 
 ```powershell
 git clone https://github.com/CiroVilmer/dllm-planners.git dllm-planners
 cd dllm-planners
 ```
 
-**3. Install dependencies and the git hook**
+**3. Instalar dependencias y el git hook**
 
 ```powershell
 uv sync
 uv run pre-commit install
 ```
 
-**4. Configure `.env`** (gitignored; the scripts load it themselves)
+**4. Configurar `.env`** (ignorado por git; los scripts lo cargan solos)
 
 ```powershell
 copy .env.example .env      # Linux/macOS: cp .env.example .env
 ```
 
-Uncomment `HF_HOME` and set it to a fast local folder outside any synced drive, for example `<drive>:\hf-cache` on Windows or `/home/<user>/hf-cache` on Linux. If it stays unset, Hugging Face uses its default cache in your user folder. Leave `HF_TOKEN` empty unless a gated model needs it.
+Descomentá `HF_HOME` y apuntalo a una carpeta local rápida fuera de cualquier unidad sincronizada, por ejemplo `<drive>:\hf-cache` en Windows o `/home/<user>/hf-cache` en Linux. Si queda sin definir, Hugging Face usa su cache por defecto en la carpeta de usuario. Dejá `HF_TOKEN` vacío salvo que un modelo gated lo necesite.
 
-**5. Download weights** (no model is loaded; revisions are pinned in `configs/models.yaml`; the script prints the folder and its size when done)
+**5. Descargar pesos** (no se carga ningún modelo; las revisiones están fijadas en `configs/models.yaml`; el script imprime la carpeta y su tamaño al terminar)
 
 ```powershell
 uv run python scripts/download_models.py fast-dllm-v2-1.5b
 ```
 
-`AGENTS.md` asks to check with the team before downloading anything larger than 2 GB. The vault estimates the 16-bit weights of Fast-dLLM v2 1.5B at about 3.1 GB (computed from the parameter count, not a measured download size). Registry models use `trust_remote_code: true`; the code that runs is pinned by revision SHA.
+`AGENTS.md` pide consultar al equipo antes de descargar algo de más de 2 GB. El vault estima los pesos en 16 bits de Fast-dLLM v2 1.5B en unos 3,1 GB (calculado a partir de la cantidad de parámetros, no es un tamaño de descarga medido). Los modelos del registro usan `trust_remote_code: true`; el código que se ejecuta está fijado por SHA de revisión.
 
-**6. Check the environment** (prints OS, torch, GPU, chosen dtype and which snapshots are present; loads no model)
+**6. Verificar el entorno** (imprime SO, torch, GPU, dtype elegido y qué snapshots están presentes; no carga ningún modelo)
 
 ```powershell
 uv run python scripts/check_env.py
 ```
 
-`--forward <key>` additionally loads that model on the GPU for one forward pass.
+`--forward <key>` además carga ese modelo en la GPU para un forward pass.
 
-**7. First run** (loads weights on the GPU)
+**7. Primera corrida** (carga pesos en la GPU)
 
 ```powershell
 uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --planner threshold --tau 0.9 --max-new-tokens 64
 ```
 
-| Flag | Meaning |
+| Flag | Significado |
 |---|---|
-| `--model` | registry key; only `fast-dllm-v2-1.5b` has an adapter |
-| `--prompt TEXT` or `--prompt-file PATH` | exactly one is required |
-| `--chat` | wrap the prompt in the chat template |
-| `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`. The other flag is rejected |
-| `--max-new-tokens N` | multiple of 32, at least 32 (default 128) |
-| `--dtype auto\|fp16\|bf16` | default `auto` |
-| `--seed`, `--runs-dir` | default `0` and `runs/` |
+| `--model` | clave del registro; solo `fast-dllm-v2-1.5b` tiene adapter |
+| `--prompt TEXT` o `--prompt-file PATH` | se requiere exactamente uno |
+| `--chat` | envuelve el prompt en el chat template |
+| `--planner threshold\|topk` | por defecto `threshold`, que necesita `--tau` (`>` estricto, más el mejor token). `topk` necesita `--k`. El otro flag se rechaza |
+| `--max-new-tokens N` | múltiplo de 32, al menos 32 (por defecto 128) |
+| `--dtype auto\|fp16\|bf16` | por defecto `auto` |
+| `--seed`, `--runs-dir` | por defecto `0` y `runs/` |
 
-The command prints the run directory, token counts, NFE by role, the stop reason and the decoded text. Output lands in `runs/<run_id>/` (gitignored); a colliding run id gets a `-2`, `-3`, ... suffix. Layout: topic 5 under [Harness explained](#harness-explained).
+El comando imprime el directorio de la corrida, la cantidad de tokens, el NFE por rol, el motivo de parada y el texto decodificado. La salida queda en `runs/<run_id>/` (ignorado por git); si el run id colisiona, se le agrega un sufijo `-2`, `-3`, ... Estructura: tema 5 en [Harness explicado](#harness-explicado).
 
 **8. Tests**
 
 ```powershell
-uv run pytest                # CPU only; tests that need a cached tokenizer skip if it is missing
+uv run pytest                # solo CPU; los tests que necesitan un tokenizador en cache se saltean si falta
 uv run ruff check .
-uv run pytest -m gpu         # loads weights on the GPU: human-run only
+uv run pytest -m gpu         # carga pesos en la GPU: lo corre solo una persona
 ```
 
-Ask the team before `uv run pytest -m gpu` on the shared 4090.
+Consultá al equipo antes de correr `uv run pytest -m gpu` en la 4090 compartida.
 
-## Status
+## Estado
 
-The harness core is implemented: one decode loop, a Fast-dLLM v2 adapter, the `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
+El núcleo del harness está implementado: un decode loop, un adapter de Fast-dLLM v2, las count rules `top-k` y `threshold` con la grouping rule `co-reveal`, trace v0 y `scripts/run.py`.
 
-| Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
+| Clave del modelo (`configs/models.yaml`) | En el registro | Adapter: corre de punta a punta con `scripts/run.py` |
 |---|---|---|
-| `fast-dllm-v2-1.5b` | yes | **yes** |
-| `qwen3-0.6b-mdlm` | yes (weights download, `check_env.py --forward`) | no: `run.py` exits with "no adapter" |
+| `fast-dllm-v2-1.5b` | sí | **sí** |
+| `qwen3-0.6b-mdlm` | sí (descarga de pesos, `check_env.py --forward`) | no: `run.py` termina con "no adapter" |
 
-LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human.
+LLaDA, Dream, otras grouping rules, métricas y análisis están planificados, no implementados. La única verificación medida es la paridad con el `generate()` oficial de Fast-dLLM v2: 14 casos de generación en una RTX 2060, fp16, Windows (ver el tema 6 en [Harness explicado](#harness-explicado)). Esas conclusiones todavía no fueron revisadas por una persona.
 
-## Harness explained
+## Harness explicado
 
-Click a topic to expand. Sources: `ARCHITECTURE.md`, the code in `src/dllm_planners/`, and the design note `vault/10-research/investigations/2026-10-19-harness-design.md`.
+Hacé clic en un tema para expandirlo. Fuentes: `ARCHITECTURE.md`, el código en `src/dllm_planners/` y la nota de diseño `vault/10-research/investigations/2026-10-19-harness-design.md`.
 
 <details>
-<summary><b>1. Architecture: who owns what</b></summary>
+<summary><b>1. Arquitectura: quién es dueño de qué</b></summary>
 
 ```mermaid
 flowchart LR
-    CLI["scripts/run.py"] --> REG["Registry<br/>configs/models.yaml<br/>HF revision SHA pinned"]
-    REG --> AD["Model adapter<br/>models/fast_dllm_v2.py"]
+    CLI["scripts/run.py"] --> REG["Registry<br/>configs/models.yaml<br/>revisión HF fijada por SHA"]
+    REG --> AD["Adapter del modelo<br/>models/fast_dllm_v2.py"]
     CLI --> PL["Planner<br/>grouping rule + count rule"]
     CLI --> WP["Window policy<br/>AbsoluteAlignedBlocks"]
-    AD --> LOOP["Single decode loop<br/>decoding/loop.py"]
+    AD --> LOOP["Decode loop único<br/>decoding/loop.py"]
     PL --> LOOP
     WP --> LOOP
     LOOP --> RUN["runner.py<br/>run_and_write"]
@@ -176,18 +133,18 @@ flowchart LR
     TW --> OUT["runs/run_id/<br/>manifest.json, steps.jsonl, result.json"]
 ```
 
-Invariants (from `ARCHITECTURE.md`):
+Invariantes (de `ARCHITECTURE.md`):
 
-- One loop owns the forward pass, the cache and the NFE counter. Nothing else calls the model.
-- `Planner.select` is a pure policy: it never calls the model and never mutates state, and it returns a non-empty subset of the masked candidates.
-- Planners never see model internals; adapters never see planners.
-- Mask and stop ids are verified per adapter, never assumed; HF models are pinned by revision SHA.
-- NFE (number of forward passes) is counted in the loop, never by formula.
+- Un solo loop es dueño del forward pass, el cache y el contador de NFE. Nada más llama al modelo.
+- `Planner.select` es una política pura: nunca llama al modelo ni muta estado, y devuelve un subconjunto no vacío de los candidatos enmascarados.
+- Los planners nunca ven los internos del modelo; los adapters nunca ven los planners.
+- Los ids de máscara y de stop se verifican por adapter, nunca se asumen; los modelos de HF se fijan por SHA de revisión.
+- El NFE (cantidad de forward passes) se cuenta en el loop, nunca por fórmula.
 
 </details>
 
 <details>
-<summary><b>2. One decode step</b></summary>
+<summary><b>2. Un paso de decodificación</b></summary>
 
 ```mermaid
 sequenceDiagram
@@ -196,43 +153,43 @@ sequenceDiagram
     participant P as Planner
     L->>A: forward_window(state, window)
     A-->>L: StepView (pos, tok, conf, entropy, top_ids, top_p, cost)
-    Note over L: count 1 forward (NFE) and its wall time
+    Note over L: cuenta 1 forward (NFE) y su tiempo de pared
     L->>P: select(view, state)
-    Note over P: pure: grouping rule, then count rule
+    Note over P: pura: grouping rule, luego count rule
     P-->>L: Selection (positions, why, units)
-    Note over L: validate: non-empty, no duplicates, inside candidates
+    Note over L: valida: no vacía, sin duplicados, dentro de los candidatos
     Note over L: state.reveal(positions, tokens)
-    Note over L: append StepRecord
+    Note over L: agrega StepRecord
 ```
 
-A window repeats this until it has no masked position left or the stop rule settles. The `StepView` carries, for each masked position of the window, the argmax token and its probability (`conf`), plus entropy and the top-5 candidates. The loop, not the planner, writes the tokens into the state.
+Una window repite esto hasta que no le quedan posiciones enmascaradas o se cumple la regla de parada. El `StepView` lleva, para cada posición enmascarada de la window, el token argmax y su probabilidad (`conf`), además de la entropía y los 5 mejores candidatos. El loop, no el planner, escribe los tokens en el estado.
 
 </details>
 
 <details>
-<summary><b>3. Fast-dLLM v2: blocks, windows and forced reveals</b></summary>
+<summary><b>3. Fast-dLLM v2: bloques, windows y reveals forzados</b></summary>
 
 ```mermaid
 flowchart LR
-    PRE["Prompt<br/>n tokens"] --> PF["Prefill forward<br/>first (n // 32) * 32 tokens<br/>only if n > 32"]
+    PRE["Prompt<br/>n tokens"] --> PF["Prefill forward<br/>primeros (n // 32) * 32 tokens<br/>solo si n > 32"]
     PF --> B1
-    subgraph B1["Block 1: 32 positions aligned to the absolute position"]
+    subgraph B1["Bloque 1: 32 posiciones alineadas a la posición absoluta"]
         direction LR
-        W1["window 1<br/>8 positions"] --> W2["window 2<br/>8"] --> W3["window 3<br/>8"] --> W4["window 4<br/>8"]
+        W1["window 1<br/>8 posiciones"] --> W2["window 2<br/>8"] --> W3["window 3<br/>8"] --> W4["window 4<br/>8"]
     end
-    B1 --> C1["Commit forward<br/>whole block, cache updated"]
-    C1 --> F1["Forced first token<br/>argmax, no threshold"]
-    F1 --> B2["Block 2: next 32 positions, same shape"]
+    B1 --> C1["Commit forward<br/>bloque completo, cache actualizado"]
+    C1 --> F1["Primer token forzado<br/>argmax, sin threshold"]
+    F1 --> B2["Bloque 2: las siguientes 32 posiciones, misma forma"]
 ```
 
-- Blocks are 32 positions aligned to the **absolute** position, not to the start of the generation. The first block therefore includes the tail of the prompt (`len(prompt) % 32` positions); windows made only of prompt tokens have no masked candidates and cost no forward.
-- Each block is split into sub-windows of 8 positions, decoded left to right. For every decode forward the model is fed the whole block, but only the masked positions of the current window are candidates.
-- The cache is prefix-only (`use_block_cache=False`). `prefill` forwards the first `(n // 32) * 32` prompt tokens when `n > 32`; if `n` is a multiple of 32 it also reveals one forced token (argmax of the last logit) as the first generated token.
-- At the end of each block that did not stop, a **commit** forward writes the finished block into the cache and forces the first token of the next block. Forced reveals are recorded with `why` = `forced:prefill_argmax` or `forced:commit_argmax`.
-- A prompt of exactly 32 tokens gets no prefill, so it never enters the cache. This quirk of the official code is reproduced on purpose for parity; the `chat-es-medium` parity case has such a prompt.
-- Stop: the run ends when a stop token (`<|im_end|>`) is revealed and nothing before it is still masked (`stopped_by = stop_token`), otherwise after `max_new_tokens // 32` blocks (`length`).
+- Los bloques son de 32 posiciones alineadas a la posición **absoluta**, no al inicio de la generación. Por eso el primer bloque incluye la cola del prompt (`len(prompt) % 32` posiciones); las windows formadas solo por tokens del prompt no tienen candidatos enmascarados y no cuestan ningún forward.
+- Cada bloque se divide en sub-windows de 8 posiciones, decodificadas de izquierda a derecha. En cada decode forward se le pasa al modelo el bloque entero, pero solo las posiciones enmascaradas de la window actual son candidatas.
+- El cache es solo de prefijo (`use_block_cache=False`). `prefill` hace forward de los primeros `(n // 32) * 32` tokens del prompt cuando `n > 32`; si `n` es múltiplo de 32 además revela un token forzado (argmax del último logit) como primer token generado.
+- Al final de cada bloque que no terminó en stop, un forward de **commit** escribe el bloque terminado en el cache y fuerza el primer token del siguiente bloque. Los reveals forzados se registran con `why` = `forced:prefill_argmax` o `forced:commit_argmax`.
+- Un prompt de exactamente 32 tokens no tiene prefill, así que nunca entra al cache. Esta rareza del código oficial se reproduce a propósito para tener paridad; el caso de paridad `chat-es-medium` tiene un prompt así.
+- Parada: la corrida termina cuando se revela un stop token (`<|im_end|>`) y nada anterior sigue enmascarado (`stopped_by = stop_token`); si no, después de `max_new_tokens // 32` bloques (`length`).
 
-Block size 32 and window size 8 are the constants `BLOCK_SIZE` and `WINDOW_SIZE` in `scripts/run.py`, not command line flags.
+El tamaño de bloque 32 y el de window 8 son las constantes `BLOCK_SIZE` y `WINDOW_SIZE` de `scripts/run.py`, no flags de la línea de comandos.
 
 </details>
 
@@ -241,88 +198,88 @@ Block size 32 and window size 8 are the constants `BLOCK_SIZE` and `WINDOW_SIZE`
 
 ```mermaid
 flowchart LR
-    V["StepView<br/>masked candidates of the window"] --> G["Grouping rule<br/>candidates to units"]
-    G --> C["Count rule<br/>how many units to reveal"]
-    C --> S["Selection<br/>positions to reveal"]
+    V["StepView<br/>candidatos enmascarados de la window"] --> G["Grouping rule<br/>candidatos a units"]
+    G --> C["Count rule<br/>cuántas units revelar"]
+    C --> S["Selection<br/>posiciones a revelar"]
 ```
 
-A planner is the composition of a grouping rule and a count rule (names per ADR-0001, provisional). Only combinations of implemented rules can run:
+Un planner es la composición de una grouping rule y una count rule (nombres según ADR-0001, provisionales). Solo pueden correr combinaciones de reglas implementadas:
 
-| Kind | Implemented | Planned (not implemented) |
+| Tipo | Implementadas | Planificadas (no implementadas) |
 |---|---|---|
-| Grouping rule | `co-reveal`: one unit per position, nothing looks at words or neighbours | `one-per-word`, `word-serial`, `word-gated`, `random-paced` |
-| Count rule | `top-k` (the `k` best units per step, ties to the lowest index); `threshold` (units with score strictly above `tau`, plus the best unit so a step is never empty) | `factor` |
+| Grouping rule | `co-reveal`: una unit por posición, nada mira palabras ni vecinos | `one-per-word`, `word-serial`, `word-gated`, `random-paced` |
+| Count rule | `top-k` (las `k` mejores units por paso, empates al índice más bajo); `threshold` (units con score estrictamente mayor que `tau`, más la mejor unit para que un paso nunca quede vacío) | `factor` |
 
-`scripts/run.py --planner topk --k K` builds `top-k x co-reveal`; `--planner threshold --tau T` builds `threshold x co-reveal`. The code marks as a hypothesis that `co-reveal` matches the native Fast-dLLM v2 rule (ADR-0001 mapping, provisional); the mapping of published planners to grouping families is unverified.
+`scripts/run.py --planner topk --k K` arma `top-k x co-reveal`; `--planner threshold --tau T` arma `threshold x co-reveal`. El código marca como hipótesis que `co-reveal` coincide con la regla nativa de Fast-dLLM v2 (mapeo de ADR-0001, provisional); el mapeo de los planners publicados a familias de grouping no está verificado.
 
-Project rule: with one token per step all planners must be identical.
+Regla del proyecto: con un token por paso todos los planners deben ser idénticos.
 
 </details>
 
 <details>
-<summary><b>5. Trace files: what a run writes</b></summary>
+<summary><b>5. Archivos de trace: qué escribe una corrida</b></summary>
 
 ```text
-runs/<run_id>/                  # gitignored; run_id = UTC timestamp + model + planner + parameter
-├── manifest.json               # once per run
+runs/<run_id>/                  # ignorado por git; run_id = timestamp UTC + modelo + planner + parámetro
+├── manifest.json               # una vez por corrida
 └── samples/
-    └── s0/                     # sample id (scripts/run.py writes one sample, "s0")
-        ├── steps.jsonl         # one line per forward
-        └── result.json         # per-token table and totals
+    └── s0/                     # id de sample (scripts/run.py escribe un sample, "s0")
+        ├── steps.jsonl         # una línea por forward
+        └── result.json         # tabla por token y totales
 ```
 
-- `manifest.json` (`schema_version: "trace/0"`): `run_id`, `created_at`, `git` (SHA, dirty flag, branch), `model` (key, `hf_id`, `revision`, mask and stop ids), `dtype`, `regime` (block and window size, cache mode, `max_new_tokens`, stop policy), `planner` (rules and parameters), `sampling`, `hardware`, `versions`, `dataset`, `oracle`.
-- `steps.jsonl`: one row per forward, with `role` (`prefill`, `decode` or `commit`). Decode rows hold the candidates the planner saw (`cand`, `conf`, `entropy`, `top_ids`, `top_p`) and what it picked (`chosen`, `tok`, `why`, `chosen_conf`, `chosen_rank`, `group`, `units`), plus `cost` (tokens processed, context length, forward and select times, running NFE).
-- `result.json`: prompt and output ids and text, `stopped_by`, a `tokens` table (`pos`, `piece`, `reveal_fwd`, `reveal_group`, `reveal_unit`, `conf`, `rank`, `forced`, `word_id_true`, `is_word_start_true`) and `totals` (`nfe_by_role`, `nfe_total`, `nfe_per_token`, `wall_s`, ...). The word definition is provisional (a run of non-whitespace characters).
+- `manifest.json` (`schema_version: "trace/0"`): `run_id`, `created_at`, `git` (SHA, flag dirty, branch), `model` (key, `hf_id`, `revision`, ids de máscara y stop), `dtype`, `regime` (tamaño de bloque y de window, modo de cache, `max_new_tokens`, política de stop), `planner` (reglas y parámetros), `sampling`, `hardware`, `versions`, `dataset`, `oracle`.
+- `steps.jsonl`: una fila por forward, con `role` (`prefill`, `decode` o `commit`). Las filas decode tienen los candidatos que vio el planner (`cand`, `conf`, `entropy`, `top_ids`, `top_p`) y lo que eligió (`chosen`, `tok`, `why`, `chosen_conf`, `chosen_rank`, `group`, `units`), más `cost` (tokens procesados, largo de contexto, tiempos de forward y select, NFE acumulado).
+- `result.json`: ids y texto del prompt y de la salida, `stopped_by`, una tabla `tokens` (`pos`, `piece`, `reveal_fwd`, `reveal_group`, `reveal_unit`, `conf`, `rank`, `forced`, `word_id_true`, `is_word_start_true`) y `totals` (`nfe_by_role`, `nfe_total`, `nfe_per_token`, `wall_s`, ...). La definición de palabra es provisional (una secuencia de caracteres que no son espacios en blanco).
 
-Every row carries the schema version; changes add fields and never reinterpret old ones. Only small aggregates derived from runs are committed, under `results/`.
-
-</details>
-
-<details>
-<summary><b>6. Validation and parity</b></summary>
-
-- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/support/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips.
-- **GPU parity** (`uv run pytest -m gpu tests/gpu`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
-- **Measured result** (draft vault log `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, run by Ciro on 2026-10-20): 14 of 14 cases identical in ids and NFE; greedy, fp16, RTX 2060, Windows, one model revision.
-- **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models. Not yet reviewed by a human.
+Cada fila lleva la versión del esquema; los cambios agregan campos y nunca reinterpretan los viejos. Solo se commitean pequeños agregados derivados de las corridas, en `results/`.
 
 </details>
 
 <details>
-<summary><b>7. Adding a model</b></summary>
+<summary><b>6. Validación y paridad</b></summary>
 
-1. Add an entry to `configs/models.yaml` (`hf_id`, pinned `revision`, `mask_token_id`, `paradigm`, `loader`, `trust_remote_code`, `default_dtype`, `note`).
-2. Implement the `ModelAdapter` protocol (`decoding/protocols.py`) in `models/`: a `ModelSpec` (mask id, stop ids, native block, logit shift), `prefill`, `forward_window` returning a `StepView`, and `after_window` for any forced forward. Verify mask and stop ids against the tokenizer in the loader, as `load_fast_dllm_v2` does.
-3. Pick a window policy (`AbsoluteAlignedBlocks` for block diffusion, `SingleWindow` for full diffusion) and register the loader in the `ADAPTERS` dict of `scripts/run.py`.
-4. Add a parity test against the reference implementation, and a CPU stub test.
+- **Tests en CPU** (`uv run pytest`): un stub del modelo v2, `tests/support/official_v2.py` (una transcripción del `generate()` oficial usada como oráculo), tests de contrato de planners, tests de window y de stop, y round-trips de trace.
+- **Paridad en GPU** (`uv run pytest -m gpu tests/gpu`, la corre una persona): compara el harness con el `generate()` oficial del Fast-dLLM v2 1.5B fijado, en 7 prompts (chat en español e inglés, más prompts crudos de 20, 32, 40 y 64 tokens que cubren cada rama de prefill) y 2 valores de `tau` (1.0 y 0.5). Verifica que los ids de salida sean idénticos y que el NFE del harness sea igual a la cantidad de llamadas a `forward` del oficial.
+- **Resultado medido** (borrador del log del vault `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, corrido por Ciro el 2026-10-20): 14 de 14 casos idénticos en ids y NFE; greedy, fp16, RTX 2060, Windows, una revisión del modelo.
+- **No demostrado**: bf16, otras GPUs o kernels, otros planners (solo el `threshold x co-reveal` nativo tiene un oráculo oficial), otros modelos. Todavía no revisado por una persona.
 
 </details>
 
 <details>
-<summary><b>8. Adding a planner</b></summary>
+<summary><b>7. Agregar un modelo</b></summary>
 
-1. Add a new rule class, not a new branch in the loop: a count rule in `decoding/planners/count.py` (`choose`, `params`) or a grouping rule in `decoding/planners/grouping.py` (`units`). Names follow ADR-0001 (never letters).
-2. Wire the name into `build_planner` in `decoding/planners/planner.py`, and into the `--planner` choices of `scripts/run.py` if it should be reachable from the CLI.
-3. Add contract tests in `tests/unit/test_planners.py`: purity (no state mutation), a non-empty subset of the candidates, and the identity at one token per step.
+1. Agregá una entrada a `configs/models.yaml` (`hf_id`, `revision` fijada, `mask_token_id`, `paradigm`, `loader`, `trust_remote_code`, `default_dtype`, `note`).
+2. Implementá el protocolo `ModelAdapter` (`decoding/protocols.py`) en `models/`: un `ModelSpec` (id de máscara, ids de stop, bloque nativo, logit shift), `prefill`, `forward_window` que devuelva un `StepView`, y `after_window` para cualquier forward forzado. Verificá los ids de máscara y de stop contra el tokenizador en el loader, como hace `load_fast_dllm_v2`.
+3. Elegí una window policy (`AbsoluteAlignedBlocks` para block diffusion, `SingleWindow` para full diffusion) y registrá el loader en el dict `ADAPTERS` de `scripts/run.py`.
+4. Agregá un test de paridad contra la implementación de referencia y un test con stub en CPU.
 
 </details>
 
-## Repo map
+<details>
+<summary><b>8. Agregar un planner</b></summary>
 
-`ARCHITECTURE.md` has the codemap and design intent; `scripts/README.md` documents the scripts; `docs/plans/2026-10-19-harness-core.md` records what was built and why. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
+1. Agregá una clase de regla nueva, no una rama nueva en el loop: una count rule en `decoding/planners/count.py` (`choose`, `params`) o una grouping rule en `decoding/planners/grouping.py` (`units`). Los nombres siguen ADR-0001 (nunca letras).
+2. Conectá el nombre en `build_planner` de `decoding/planners/planner.py`, y en las opciones de `--planner` de `scripts/run.py` si debe ser alcanzable desde la CLI.
+3. Agregá tests de contrato en `tests/unit/test_planners.py`: pureza (sin mutar estado), un subconjunto no vacío de los candidatos, y la identidad con un token por paso.
+
+</details>
+
+## Mapa del repo
+
+`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el scaffold del trace viewer en Next.js (ver `web/AGENTS.md`). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
 
 ## Vault (Obsidian)
 
-All project knowledge (literature, concepts, hypotheses, decisions, experiments) lives in `vault/`. In Obsidian choose "Open folder as vault" and select the `vault/` folder (not the repo root). Start at `vault/README.md`. Notes are in Spanish.
+Todo el conocimiento del proyecto (literatura, conceptos, hipótesis, decisiones, experimentos) vive en `vault/`. En Obsidian elegí "Open folder as vault" y seleccioná la carpeta `vault/` (no la raíz del repo). Empezá por `vault/README.md`. Las notas están en español.
 
-## Team
+## Equipo
 
 Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door, Franco Sandri.
 
-## Docs
+## Documentación
 
-- `vault/50-maps/project-overview.md`: project entry point
-- `vault/40-decisions/`: decisions (ADRs)
-- `vault/90-attachments/`: source PDFs
-- `.github/pull_request_template.md`: PR checklist (research note link required)
+- `vault/50-maps/project-overview.md`: punto de entrada del proyecto
+- `vault/40-decisions/`: decisiones (ADRs)
+- `vault/90-attachments/`: PDFs fuente
+- `.github/pull_request_template.md`: checklist de PR (se requiere el link a una nota de investigación)
