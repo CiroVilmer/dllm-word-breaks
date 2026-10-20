@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from dllm_planners.decoding.planners.count import Threshold, TopK
+from dllm_planners.decoding.planners.count import ScheduledTopK, Threshold, TopK
 from dllm_planners.decoding.planners.grouping import CoReveal
 from dllm_planners.decoding.protocols import CountRule, GroupingRule
 from dllm_planners.decoding.types import DecodeState, Selection, StepView
@@ -59,6 +59,8 @@ def build_planner(
     *,
     tau: float | None = None,
     k: int | None = None,
+    steps: int | None = None,
+    n_masked: int | None = None,
 ) -> Planner:
     """Build a planner from names (ADR-0001 names; `topk` is accepted as an alias)."""
     count = _COUNT_ALIASES.get(count, count)
@@ -68,10 +70,14 @@ def build_planner(
         if k is None:
             raise ValueError("count rule 'top-k' needs k")
         rule: CountRule = TopK(k)
+    elif count == "top-k-schedule":
+        if steps is None or n_masked is None:
+            raise ValueError("count rule 'top-k-schedule' needs steps and n_masked")
+        rule = ScheduledTopK(steps, n_masked)
     elif count == "threshold":
         if tau is None:
             raise ValueError("count rule 'threshold' needs tau")
         rule = Threshold(tau)
     else:
-        raise ValueError(f"unknown count rule {count!r}; known: top-k, threshold")
+        raise ValueError(f"unknown count rule {count!r}; known: top-k, top-k-schedule, threshold")
     return Planner(grouping=CoReveal(), count=rule)
