@@ -2,8 +2,9 @@
 
 Source: https://github.com/ZHZisZZ/dllm (Apache-2.0), commit ca176752fbceec49c6b4777a2c18ae88e4eb10ed,
 files dllm/core/samplers/mdlm.py, dllm/core/samplers/utils.py, dllm/core/samplers/base.py and
-dllm/core/schedulers/alpha.py. Copyright the dLLM authors; license text:
-https://github.com/ZHZisZZ/dllm/blob/ca176752fbceec49c6b4777a2c18ae88e4eb10ed/LICENSE
+dllm/core/schedulers/alpha.py. Copyright the dLLM authors. Apache-2.0 section 4: the license text
+is redistributed verbatim next to this file as tests/support/LICENSE-dLLM (upstream LICENSE at the
+same commit).
 
 Only these things differ from upstream (everything else is copied line by line; never edit the
 copied code to make a test pass):
@@ -12,6 +13,8 @@ copied code to make a test pass):
     only what `sample` reaches: the registry, derivatives, `weight`, the cosine scheduler and
     `infill` are dropped;
   * `get_num_transfer_tokens` and `add_gumbel_noise` are pasted here instead of imported.
+  * the module docstring of upstream mdlm.py ("reference: https://github.com/ML-GSAI/LLaDA/blob/
+    main/generate.py") is dropped; it is replaced by this header.
 """
 
 # ruff: noqa
