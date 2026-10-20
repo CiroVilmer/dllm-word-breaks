@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "run.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run.py"
 spec = importlib.util.spec_from_file_location("run_cli", SCRIPT)
 run_cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run_cli)

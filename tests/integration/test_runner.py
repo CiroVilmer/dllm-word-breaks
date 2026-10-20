@@ -10,7 +10,7 @@ from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
 from dllm_planners.runner import run_and_write
 from dllm_planners.trace.io import read_manifest, read_result, read_steps
 from dllm_planners.trace.manifest import SCHEMA_VERSION
-from tests.helpers import make_prompt
+from tests.support.helpers import make_prompt
 
 RUN_ID = "20261019-000000-test"
 

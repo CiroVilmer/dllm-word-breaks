@@ -225,8 +225,8 @@ Every row carries the schema version; changes add fields and never reinterpret o
 <details>
 <summary><b>6. Validation and parity</b></summary>
 
-- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips.
-- **GPU parity** (`uv run pytest -m gpu tests/test_parity_gpu.py`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
+- **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/support/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips.
+- **GPU parity** (`uv run pytest -m gpu tests/gpu`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
 - **Measured result** (draft vault log `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, run by Ciro on 2026-10-20): 14 of 14 cases identical in ids and NFE; greedy, fp16, RTX 2060, Windows, one model revision.
 - **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models. Not yet reviewed by a human.
 
@@ -247,7 +247,7 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 1. Add a new rule class, not a new branch in the loop: a count rule in `decoding/planners/count.py` (`choose`, `params`) or a grouping rule in `decoding/planners/grouping.py` (`units`). Names follow ADR-0001 (never letters).
 2. Wire the name into `build_planner` in `decoding/planners/planner.py`, and into the `--planner` choices of `scripts/run.py` if it should be reachable from the CLI.
-3. Add contract tests in `tests/test_planners.py`: purity (no state mutation), a non-empty subset of the candidates, and the identity at one token per step.
+3. Add contract tests in `tests/unit/test_planners.py`: purity (no state mutation), a non-empty subset of the candidates, and the identity at one token per step.
 
 </details>
 

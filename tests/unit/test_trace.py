@@ -25,7 +25,7 @@ from dllm_planners.trace.manifest import (
     unique_run_id,
 )
 from dllm_planners.trace.sample import build_result
-from tests.helpers import make_prompt
+from tests.support.helpers import make_prompt
 
 STOP = 30
 N_PROMPT = 40

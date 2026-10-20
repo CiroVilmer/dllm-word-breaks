@@ -9,8 +9,8 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import Counters, DecodeState
 from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
-from tests.official_v2 import official_generate
-from tests.stub_v2_model import StubV2Model
+from tests.support.official_v2 import official_generate
+from tests.support.stub_v2_model import StubV2Model
 
 MASK = 63
 STOP = 62

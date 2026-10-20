@@ -10,7 +10,7 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import Selection
 from dllm_planners.decoding.windows import SingleWindow
 from dllm_planners.models.fake import FakeAdapter
-from tests.helpers import make_prompt, reconstruct_canvas
+from tests.support.helpers import make_prompt, reconstruct_canvas
 
 N_PROMPT = 5
 MAX_NEW = 16

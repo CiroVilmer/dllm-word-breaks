@@ -6,7 +6,7 @@ from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
 from dllm_planners.models.fake import FakeAdapter
-from tests.helpers import expected_canvas_len, make_prompt, reconstruct_canvas
+from tests.support.helpers import expected_canvas_len, make_prompt, reconstruct_canvas
 
 STOP = 30
 TOPK1 = build_planner("top-k", k=1)

@@ -23,7 +23,7 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 - `analysis/`: aggregation and plotting from traces; reads `runs/` and `results/`, never runs models.
 
 Top level
-- `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest.
+- `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
 - `web/`: Next.js static-export app, trace visualizer and future project site; reads trace files (planned; scaffold only, ADR-0009).

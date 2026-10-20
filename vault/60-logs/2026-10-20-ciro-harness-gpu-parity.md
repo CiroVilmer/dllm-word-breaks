@@ -23,13 +23,13 @@ Cerrar la implementación del harness core y comprobar, en GPU, que reproduce el
 ## Qué se hizo
 
 - Se implementó el harness core según el plan `docs/plans/2026-10-19-harness-core.md` (10 tareas, rama `cv/feat-harness-core`). Suite de CPU: 278 tests.
-- Ciro corrió en su RTX 2060 (fp16, Windows) el test de paridad `tests/test_parity_gpu.py` y un smoke de `scripts/run.py`.
+- Ciro corrió en su RTX 2060 (fp16, Windows) el test de paridad `tests/gpu/test_parity_gpu.py` y un smoke de `scripts/run.py`.
 
 ## Resultados
 
 ### Test de paridad en GPU
 
-Condiciones: n = 14 casos de generación (7 prompts × 2 valores de tau), greedy, fp16, `Fast_dLLM_v2_1.5B` @ `25093b6f63300adfd57f72145083c8a528fe4f16`. Resultado de pytest: 15 passed in 69.56 s. [medido: `tests/test_parity_gpu.py`, corrida de Ciro 2026-10-20]
+Condiciones: n = 14 casos de generación (7 prompts × 2 valores de tau), greedy, fp16, `Fast_dLLM_v2_1.5B` @ `25093b6f63300adfd57f72145083c8a528fe4f16`. Resultado de pytest: 15 passed in 69.56 s. [medido: `tests/gpu/test_parity_gpu.py`, corrida de Ciro 2026-10-20]
 
 "NFE harness" = forwards del harness por rol (prefill / decode / commit). "Forwards oficial" = llamadas a `forward` durante el `generate()` oficial.
 

@@ -91,7 +91,7 @@ class FastDLLMv2Adapter:
         One official quirk is kept for parity: a prompt of exactly BLOCK tokens gets no prefill
         (modeling.py L684, `n <= BLOCK`) yet its first block starts at BLOCK, so the prompt never
         enters the cache and every later block sits BLOCK positions ahead of it [derived from the
-        oracle transcription tests/official_v2.py, not run on the real model]."""
+        oracle transcription tests/support/official_v2.py, not run on the real model]."""
         n_ctx = self._cache_len(state.cache)
         expected = window.block_start - (BLOCK if state.prompt_len == BLOCK else 0)
         if n_ctx != expected:

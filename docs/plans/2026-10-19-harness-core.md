@@ -82,10 +82,12 @@ src/dllm_planners/
   runner.py             run_and_write (decode + build result + write run dir)
 scripts/run.py          CLI
 tests/
-  __init__.py  conftest.py  helpers.py  official_v2.py  stub_v2_model.py
-  test_types.py  test_planners.py  test_windows_stop.py  test_loop_full.py  test_loop_blocks.py
-  test_words.py  test_words_qwen.py  test_trace.py  test_fast_dllm_v2_stub.py  test_runner.py
-  test_parity_gpu.py   (marker: gpu, HUMAN RUNS)
+  __init__.py  conftest.py
+  support/      helpers.py  official_v2.py  stub_v2_model.py
+  unit/         test_types.py  test_planners.py  test_windows_stop.py  test_words.py  test_words_qwen.py  test_registry.py  test_trace.py  test_smoke.py
+  integration/  test_loop_full.py  test_loop_blocks.py  test_runner.py  test_run_cli.py
+  oracle/       test_fast_dllm_v2_stub.py
+  gpu/          test_parity_gpu.py   (marker: gpu, HUMAN RUNS)
 ```
 
 ---
@@ -94,9 +96,9 @@ tests/
 
 **Files:**
 - Modify: `pyproject.toml` (pytest section)
-- Create: `tests/__init__.py`, `tests/conftest.py`, `tests/helpers.py`
+- Create: `tests/__init__.py`, `tests/conftest.py`, `tests/support/helpers.py`
 - Create: `src/dllm_planners/decoding/types.py`, `src/dllm_planners/decoding/protocols.py`
-- Test: `tests/test_types.py`
+- Test: `tests/unit/test_types.py`
 
 - [ ] **Step 1: Configure pytest (gpu marker excluded by default) and add conftest**
 
@@ -111,7 +113,7 @@ addopts = "-m 'not gpu'"
 markers = ["gpu: loads model weights on CUDA; run by a human with `uv run pytest -m gpu`"]
 ```
 
-Create `tests/__init__.py` (empty file) so test helpers import as `tests.helpers`.
+Create `tests/__init__.py` (empty file) so test helpers import as `tests.support.helpers`.
 
 ```python path=tests/conftest.py
 """Pytest setup: load .env before torch/transformers read HF_HOME."""
@@ -125,7 +127,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 - [ ] **Step 2: Write the failing tests for the core types**
 
-```python path=tests/test_types.py
+```python path=tests/unit/test_types.py
 import pytest
 import torch
 
@@ -202,7 +204,7 @@ def test_counters_record_returns_new_object():
 
 - [ ] **Step 3: Run the tests to verify they fail**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_types.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_types.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.decoding.types'`.
 
 - [ ] **Step 4: Write `types.py`**
@@ -462,7 +464,7 @@ class WindowPolicy(Protocol):
 
 - [ ] **Step 6: Add shared test helpers**
 
-```python path=tests/helpers.py
+```python path=tests/support/helpers.py
 """Helpers shared by loop, trace and adapter tests."""
 
 import torch
@@ -502,9 +504,9 @@ def expected_canvas_len(prompt_len: int, max_new_tokens: int, block: int = 32) -
 
 - [ ] **Step 7: Run the type tests and the gate**
 
-`tests/helpers.py` imports `dllm_planners.decoding.records` which does not exist until Task 4; it is only imported by later tests, so nothing fails now.
+`tests/support/helpers.py` imports `dllm_planners.decoding.records` which does not exist until Task 4; it is only imported by later tests, so nothing fails now.
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_types.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_types.py -v`
 Expected: 7 passed.
 
 Run: `cd /c/dev/dllm-planners && uv run ruff format . && uv run ruff check . && uv run pytest`
@@ -513,7 +515,7 @@ Expected: ruff clean; pytest all passed (smoke tests plus 7 new), no gpu tests s
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add pyproject.toml tests/__init__.py tests/conftest.py tests/helpers.py tests/test_types.py src/dllm_planners/decoding/types.py src/dllm_planners/decoding/protocols.py && git commit -m "feat: add decoding core types and protocols, gpu pytest marker
+cd /c/dev/dllm-planners && git add pyproject.toml tests/__init__.py tests/conftest.py tests/support/helpers.py tests/unit/test_types.py src/dllm_planners/decoding/types.py src/dllm_planners/decoding/protocols.py && git commit -m "feat: add decoding core types and protocols, gpu pytest marker
 
 Frozen dataclasses for DecodeState, StepView, Selection, Counters and friends;
 Protocols for adapters, planners and window policies. Default pytest run now
@@ -528,13 +530,13 @@ Design: vault/10-research/investigations/2026-10-19-harness-design.md"
 
 **Files:**
 - Create: `src/dllm_planners/decoding/planners/grouping.py`, `count.py`, `planner.py`
-- Test: `tests/test_planners.py`
+- Test: `tests/unit/test_planners.py`
 
 Semantics being matched ([sourced: modeling.py L805-815]): `x1_p > threshold` is strict, then the argmax of `x1_p` is forced, so every step reveals at least one position. `torch.argmax` returned the first maximal index in a one-line CPU check made while writing this plan (CUDA tie behaviour not verified here; the official code relies on the same op), and candidates are ascending by position, so ties pick the lowest position. `TopK` uses a stable descending sort, so ties also pick the lowest position and `TopK(1)` equals "forced best".
 
 - [ ] **Step 1: Write the failing tests**
 
-```python path=tests/test_planners.py
+```python path=tests/unit/test_planners.py
 import pytest
 import torch
 
@@ -692,7 +694,7 @@ def test_co_reveal_makes_one_unit_per_position():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_planners.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_planners.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.decoding.planners.count'`.
 
 - [ ] **Step 3: Implement the rules and the planner**
@@ -862,7 +864,7 @@ def build_planner(
 
 - [ ] **Step 4: Run the planner tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_planners.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_planners.py -v`
 Expected: all passed (no failures, no skips).
 
 - [ ] **Step 5: Gate**
@@ -873,7 +875,7 @@ Expected: clean and green.
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/planners/grouping.py src/dllm_planners/decoding/planners/count.py src/dllm_planners/decoding/planners/planner.py tests/test_planners.py && git commit -m "feat: add TopK and Threshold count rules, CoReveal grouping and Planner"
+cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/planners/grouping.py src/dllm_planners/decoding/planners/count.py src/dllm_planners/decoding/planners/planner.py tests/unit/test_planners.py && git commit -m "feat: add TopK and Threshold count rules, CoReveal grouping and Planner"
 ```
 
 ---
@@ -882,13 +884,13 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/planners/grouping.
 
 **Files:**
 - Create: `src/dllm_planners/decoding/windows.py`, `src/dllm_planners/decoding/stop.py`
-- Test: `tests/test_windows_stop.py`
+- Test: `tests/unit/test_windows_stop.py`
 
 `AbsoluteAlignedBlocks` follows modeling.py L706-713 (`block_end = (len // 32 + 1) * 32`, i.e. `32 - len % 32` masks, 32 when `len % 32 == 0`) and L749-754 (4 sub-windows of 8, absolute alignment). The model is fed `tokens[block_start:block_end]` (= `x_t[:, -32:]`).
 
 - [ ] **Step 1: Write the failing tests**
 
-```python path=tests/test_windows_stop.py
+```python path=tests/unit/test_windows_stop.py
 import pytest
 import torch
 
@@ -991,7 +993,7 @@ def test_empty_stop_ids_never_stop():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_windows_stop.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_windows_stop.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.decoding.stop'`.
 
 - [ ] **Step 3: Implement**
@@ -1111,7 +1113,7 @@ class SingleWindow:
 
 - [ ] **Step 4: Run tests and gate**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_windows_stop.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_windows_stop.py -v`
 Expected: all passed.
 
 Run: `cd /c/dev/dllm-planners && uv run ruff format . && uv run ruff check . && uv run pytest`
@@ -1120,7 +1122,7 @@ Expected: clean and green.
 - [ ] **Step 5: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/windows.py src/dllm_planners/decoding/stop.py tests/test_windows_stop.py && git commit -m "feat: add AbsoluteAlignedBlocks and SingleWindow policies and the v2 stop policy"
+cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/windows.py src/dllm_planners/decoding/stop.py tests/unit/test_windows_stop.py && git commit -m "feat: add AbsoluteAlignedBlocks and SingleWindow policies and the v2 stop policy"
 ```
 
 ---
@@ -1128,13 +1130,13 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/windows.py src/dll
 
 **Files:**
 - Create: `src/dllm_planners/decoding/records.py`, `src/dllm_planners/decoding/loop.py`, `src/dllm_planners/models/fake.py`
-- Test: `tests/test_loop_full.py`
+- Test: `tests/integration/test_loop_full.py`
 
 The loop is the only caller of `adapter.prefill`, `forward_window` and `after_window`. It wraps each call with a timer (`cuda.synchronize` before and after when the tensors live on CUDA) and increments the counters. The fake adapter counts its own calls in `self.calls`, independently of the loop, so the NFE test compares two separate counters.
 
 - [ ] **Step 1: Write the failing tests**
 
-```python path=tests/test_loop_full.py
+```python path=tests/integration/test_loop_full.py
 import dataclasses
 import json
 
@@ -1147,7 +1149,7 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import Selection
 from dllm_planners.decoding.windows import SingleWindow
 from dllm_planners.models.fake import FakeAdapter
-from tests.helpers import make_prompt, reconstruct_canvas
+from tests.support.helpers import make_prompt, reconstruct_canvas
 
 N_PROMPT = 5
 MAX_NEW = 16
@@ -1246,7 +1248,7 @@ def test_loop_rejects_a_selection_outside_the_candidates():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_loop_full.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/integration/test_loop_full.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.decoding.loop'`.
 
 - [ ] **Step 3: Write `records.py`**
@@ -1730,7 +1732,7 @@ class FakeTokenizer:
 
 - [ ] **Step 6: Run the loop tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_loop_full.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/integration/test_loop_full.py -v`
 Expected: all passed.
 
 - [ ] **Step 7: Gate**
@@ -1741,7 +1743,7 @@ Expected: clean and green.
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/records.py src/dllm_planners/decoding/loop.py src/dllm_planners/models/fake.py tests/test_loop_full.py && git commit -m "feat: add the single decode loop, step records and a fake adapter"
+cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/records.py src/dllm_planners/decoding/loop.py src/dllm_planners/models/fake.py tests/integration/test_loop_full.py && git commit -m "feat: add the single decode loop, step records and a fake adapter"
 ```
 
 ---
@@ -1749,7 +1751,7 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/decoding/records.py src/dll
 ### Task 5: Block-mode loop behaviour (prefill, commit, forced reveals, stop rules)
 
 **Files:**
-- Test: `tests/test_loop_blocks.py` (no new source unless a test exposes a bug in Task 4 code)
+- Test: `tests/integration/test_loop_blocks.py` (no new source unless a test exposes a bug in Task 4 code)
 
 This task pins the v2-shaped control flow with the fake adapter in `blocks=True` mode, before any real model is involved. Expected NFE numbers were derived by hand from the stop-rule table and the canvas formula; if a test fails, first re-derive by hand, then fix the loop, never the expectation, unless the derivation was wrong (report it).
 
@@ -1757,7 +1759,7 @@ Hand derivation for `(prompt 40, max_new 64, TopK(1))`: prefill over 32 tokens (
 
 - [ ] **Step 1: Write the tests**
 
-```python path=tests/test_loop_blocks.py
+```python path=tests/integration/test_loop_blocks.py
 import pytest
 import torch
 
@@ -1766,7 +1768,7 @@ from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
 from dllm_planners.models.fake import FakeAdapter
-from tests.helpers import expected_canvas_len, make_prompt, reconstruct_canvas
+from tests.support.helpers import expected_canvas_len, make_prompt, reconstruct_canvas
 
 STOP = 30
 TOPK1 = build_planner("top-k", k=1)
@@ -1860,7 +1862,7 @@ def test_k1_identity_holds_with_blocks_and_forced_reveals():
 
 - [ ] **Step 2: Run the tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_loop_blocks.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/integration/test_loop_blocks.py -v`
 Expected: all passed (no skips). If any fail, apply the rule in the task intro.
 
 - [ ] **Step 3: Gate**
@@ -1871,7 +1873,7 @@ Expected: clean and green.
 - [ ] **Step 4: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add tests/test_loop_blocks.py && git commit -m "test: pin block-mode loop behaviour (prefill, commit, forced reveals, stop rules)"
+cd /c/dev/dllm-planners && git add tests/integration/test_loop_blocks.py && git commit -m "test: pin block-mode loop behaviour (prefill, commit, forced reveals, stop rules)"
 ```
 
 ---
@@ -1879,7 +1881,7 @@ cd /c/dev/dllm-planners && git add tests/test_loop_blocks.py && git commit -m "t
 
 **Files:**
 - Create: `src/dllm_planners/models/registry.py`, `src/dllm_planners/tokenization/words.py`
-- Test: `tests/test_registry.py`, `tests/test_words.py`, `tests/test_words_qwen.py`
+- Test: `tests/unit/test_registry.py`, `tests/unit/test_words.py`, `tests/unit/test_words_qwen.py`
 
 `WordMap` definition (PROVISIONAL): a word is a maximal run of non-whitespace characters (`\S+`, Unicode whitespace). Punctuation stays glued to its neighbours: `¿Cómo` is one word and `(hola)` is one word. What counts as a "word" for the project is an open question in the vault; do not treat this as validated.
 
@@ -1891,7 +1893,7 @@ The predicted word start (`is_predicted_word_start`) is the byte-level BPE heuri
 
 - [ ] **Step 1: Write the failing tests (registry and pure-python word cases)**
 
-```python path=tests/test_registry.py
+```python path=tests/unit/test_registry.py
 import pytest
 
 from dllm_planners.models.registry import get_entry, load_registry
@@ -1911,7 +1913,7 @@ def test_unknown_model_lists_the_known_keys():
         get_entry("nope")
 ```
 
-```python path=tests/test_words.py
+```python path=tests/unit/test_words.py
 from dllm_planners.tokenization.words import (
     NO_WORD,
     WordMap,
@@ -2007,7 +2009,7 @@ def test_predicted_word_start_uses_the_byte_level_space_marker():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_registry.py tests/test_words.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_registry.py tests/unit/test_words.py -v`
 Expected: collection errors `ModuleNotFoundError` for `registry` and `words`.
 
 - [ ] **Step 3: Implement the registry reader**
@@ -2132,14 +2134,14 @@ class WordMap:
 
 - [ ] **Step 5: Run the pure-python tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_registry.py tests/test_words.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_registry.py tests/unit/test_words.py -v`
 Expected: all passed.
 
 - [ ] **Step 6: Write the real-tokenizer tests (tokenizer only, no weights)**
 
 These tests load only the tokenizer from the local HF cache (`local_files_only=True`). On machines without the snapshot they skip. On Ciro's machine (snapshot at `C:\hf-cache`, `.env` sets `HF_HOME`) they MUST pass: a skip there means `.env` or the cache is not being picked up and counts as a failure.
 
-```python path=tests/test_words_qwen.py
+```python path=tests/unit/test_words_qwen.py
 import pytest
 
 from dllm_planners.models.registry import get_entry
@@ -2228,7 +2230,7 @@ def test_predicted_word_start_marks_the_first_piece_of_the_second_word(tok):
 
 - [ ] **Step 7: Run them, requiring a real pass**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_words_qwen.py -v -rs`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_words_qwen.py -v -rs`
 Expected: all passed, 0 skipped. If any are skipped, the HF cache was not found: check that `.env` exists and sets `HF_HOME=C:\hf-cache`, then rerun; report if still skipped. If `test_offset_mapping_and_prefix_decoding_agree` fails for a text, STOP and report the printed difference (it means the prefix-decode span trick disagrees with the tokenizer offsets for that text); do not loosen the test.
 
 - [ ] **Step 8: Gate**
@@ -2239,7 +2241,7 @@ Expected: clean and green (the Qwen tests count as passed).
 - [ ] **Step 9: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/models/registry.py src/dllm_planners/tokenization/words.py tests/test_registry.py tests/test_words.py tests/test_words_qwen.py && git commit -m "feat: add model registry reader and WordMap (provisional word definition)"
+cd /c/dev/dllm-planners && git add src/dllm_planners/models/registry.py src/dllm_planners/tokenization/words.py tests/unit/test_registry.py tests/unit/test_words.py tests/unit/test_words_qwen.py && git commit -m "feat: add model registry reader and WordMap (provisional word definition)"
 ```
 
 ---
@@ -2248,7 +2250,7 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/models/registry.py src/dllm
 
 **Files:**
 - Create: `src/dllm_planners/trace/manifest.py`, `src/dllm_planners/trace/sample.py`, `src/dllm_planners/trace/io.py`
-- Test: `tests/test_trace.py`
+- Test: `tests/unit/test_trace.py`
 
 Layout (one level only, always full):
 
@@ -2262,7 +2264,7 @@ The design note's `config.resolved.yaml`, `summary.json`, `candidates.npz` and `
 
 - [ ] **Step 1: Write the failing tests**
 
-```python path=tests/test_trace.py
+```python path=tests/unit/test_trace.py
 import dataclasses
 import json
 from datetime import UTC, datetime
@@ -2285,7 +2287,7 @@ from dllm_planners.trace.io import (
 )
 from dllm_planners.trace.manifest import SCHEMA_VERSION, build_manifest, make_run_id
 from dllm_planners.trace.sample import build_result
-from tests.helpers import make_prompt
+from tests.support.helpers import make_prompt
 
 STOP = 30
 N_PROMPT = 40
@@ -2439,7 +2441,7 @@ def test_build_manifest_has_the_design_note_fields():
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_trace.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_trace.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.trace.io'`.
 
 - [ ] **Step 3: Implement the manifest module**
@@ -2752,7 +2754,7 @@ def read_result(sample_dir: Path) -> dict[str, Any]:
 
 - [ ] **Step 6: Run the trace tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_trace.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_trace.py -v`
 Expected: all passed. Notes for debugging only: `test_writer_refuses_to_overwrite_a_run` expects `FileExistsError` from `mkdir(exist_ok=False)`; `test_writer_refuses_nan` expects `ValueError` from `json.dumps(allow_nan=False)`; the `write_manifest` call creates the directory before dumping, which is fine for the NaN test because it uses a fresh `tmp_path`.
 
 - [ ] **Step 7: Gate**
@@ -2763,7 +2765,7 @@ Expected: clean and green.
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/trace/manifest.py src/dllm_planners/trace/sample.py src/dllm_planners/trace/io.py tests/test_trace.py && git commit -m "feat: add trace v0 manifest, result.json builder, steps.jsonl writer and reader"
+cd /c/dev/dllm-planners && git add src/dllm_planners/trace/manifest.py src/dllm_planners/trace/sample.py src/dllm_planners/trace/io.py tests/unit/test_trace.py && git commit -m "feat: add trace v0 manifest, result.json builder, steps.jsonl writer and reader"
 ```
 
 ---
@@ -2771,10 +2773,10 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/trace/manifest.py src/dllm_
 
 **Files:**
 - Create: `src/dllm_planners/models/fast_dllm_v2.py`
-- Create: `tests/official_v2.py`, `tests/stub_v2_model.py`
-- Test: `tests/test_fast_dllm_v2_stub.py`
+- Create: `tests/support/official_v2.py`, `tests/support/stub_v2_model.py`
+- Test: `tests/oracle/test_fast_dllm_v2_stub.py`
 
-No real weights are loaded in this task. Correctness is checked against a verbatim, batch-1, greedy, `use_block_cache=False` transcription of the official `generate()` (`tests/official_v2.py`, copied from `modeling.py` L653-822 with `self` renamed to `model`), run on a deterministic CPU stub model whose logits depend on the cache contents, the fed tokens and the row, so feeding a wrong window or a wrong cache length changes the output. The harness (adapter + loop) must produce the same ids and the same number of forward calls as the official loop for prompt lengths 5, 31, 32, 33, 40, 63, 64, 70, tau in {1.0, 0.5}, with and without early stop tokens, in fp32 and fp16.
+No real weights are loaded in this task. Correctness is checked against a verbatim, batch-1, greedy, `use_block_cache=False` transcription of the official `generate()` (`tests/support/official_v2.py`, copied from `modeling.py` L653-822 with `self` renamed to `model`), run on a deterministic CPU stub model whose logits depend on the cache contents, the fed tokens and the row, so feeding a wrong window or a wrong cache length changes the output. The harness (adapter + loop) must produce the same ids and the same number of forward calls as the official loop for prompt lengths 5, 31, 32, 33, 40, 63, 64, 70, tau in {1.0, 0.5}, with and without early stop tokens, in fp32 and fp16.
 
 What the adapter does, line by line against the official code (all [sourced: modeling.py]):
 - `prefill`: only when `len > 32` (L684); forward over `ids[: len // 32 * 32]` with `use_cache=True, update_past_key_values=True, block_size=32` (L685-690); if `len % 32 == 0` the argmax of the LAST logit becomes a forced token appended after the prompt (L698-699).
@@ -2785,7 +2787,7 @@ What the adapter does, line by line against the official code (all [sourced: mod
 
 - [ ] **Step 1: Write the stub model and the official-loop transcription**
 
-```python path=tests/stub_v2_model.py
+```python path=tests/support/stub_v2_model.py
 """A deterministic CPU stand-in for Fast_dLLM_QwenForCausalLM.forward (not a real model).
 
 Logits depend on (cache contents, fed tokens, row index), so a wrong window or a wrong cache
@@ -2862,7 +2864,7 @@ class StubV2Model:
         return self.forward(*args, **kwargs)
 ```
 
-```python path=tests/official_v2.py
+```python path=tests/support/official_v2.py
 """Transcription of Fast_dLLM_QwenForCausalLM.generate() for batch size 1, temperature 0,
 use_block_cache=False, no scores or hidden states.
 
@@ -2993,7 +2995,7 @@ def official_generate(
 
 - [ ] **Step 2: Write the failing tests**
 
-```python path=tests/test_fast_dllm_v2_stub.py
+```python path=tests/oracle/test_fast_dllm_v2_stub.py
 import pytest
 import torch
 
@@ -3003,8 +3005,8 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import Counters, DecodeState
 from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
-from tests.official_v2 import official_generate
-from tests.stub_v2_model import StubV2Model
+from tests.support.official_v2 import official_generate
+from tests.support.stub_v2_model import StubV2Model
 
 MASK = 63
 STOP = 62
@@ -3117,7 +3119,7 @@ def test_spec_matches_the_registry_values():
 
 - [ ] **Step 3: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_fast_dllm_v2_stub.py -v -x`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/oracle/test_fast_dllm_v2_stub.py -v -x`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.models.fast_dllm_v2'`.
 
 - [ ] **Step 4: Implement the adapter**
@@ -3301,8 +3303,8 @@ def load_fast_dllm_v2(
 
 - [ ] **Step 5: Run the oracle tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_fast_dllm_v2_stub.py -v`
-Expected: all passed (96 fp32 cases, 12 fp16 cases, plus the 5 others), no skips. If an oracle comparison fails, do NOT edit `tests/official_v2.py`. Diagnose with `superpowers:systematic-debugging`: print the first index where the ids differ and the call counts of both sides. Likely culprits: block alignment arithmetic, the cache threading (`None` until a forward returns one), the logit shift, or the stop rule slices (see the stop-rule table).
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/oracle/test_fast_dllm_v2_stub.py -v`
+Expected: all passed (96 fp32 cases, 12 fp16 cases, plus the 5 others), no skips. If an oracle comparison fails, do NOT edit `tests/support/official_v2.py`. Diagnose with `superpowers:systematic-debugging`: print the first index where the ids differ and the call counts of both sides. Likely culprits: block alignment arithmetic, the cache threading (`None` until a forward returns one), the logit shift, or the stop rule slices (see the stop-rule table).
 
 - [ ] **Step 6: Gate**
 
@@ -3312,7 +3314,7 @@ Expected: clean and green.
 - [ ] **Step 7: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/models/fast_dllm_v2.py tests/official_v2.py tests/stub_v2_model.py tests/test_fast_dllm_v2_stub.py && git commit -m "feat: add Fast-dLLM v2 adapter with a CPU oracle test against the official loop"
+cd /c/dev/dllm-planners && git add src/dllm_planners/models/fast_dllm_v2.py tests/support/official_v2.py tests/support/stub_v2_model.py tests/oracle/test_fast_dllm_v2_stub.py && git commit -m "feat: add Fast-dLLM v2 adapter with a CPU oracle test against the official loop"
 ```
 
 ---
@@ -3322,11 +3324,11 @@ cd /c/dev/dllm-planners && git add src/dllm_planners/models/fast_dllm_v2.py test
 **Files:**
 - Create: `src/dllm_planners/runner.py`, `scripts/run.py`
 - Modify: `scripts/README.md` (run layout section), `README.md` (status line), `ARCHITECTURE.md` (banner line), the five package `__init__.py` docstrings
-- Test: `tests/test_runner.py`
+- Test: `tests/integration/test_runner.py`
 
 - [ ] **Step 1: Write the failing tests**
 
-```python path=tests/test_runner.py
+```python path=tests/integration/test_runner.py
 import pytest
 
 from dllm_planners.decoding.planners.planner import build_planner
@@ -3336,7 +3338,7 @@ from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
 from dllm_planners.runner import run_and_write
 from dllm_planners.trace.io import read_manifest, read_result, read_steps
 from dllm_planners.trace.manifest import SCHEMA_VERSION
-from tests.helpers import make_prompt
+from tests.support.helpers import make_prompt
 
 RUN_ID = "20261019-000000-test"
 
@@ -3374,7 +3376,7 @@ def test_a_second_run_with_the_same_id_is_refused(tmp_path):
 
 - [ ] **Step 2: Run to verify failure**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_runner.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/integration/test_runner.py -v`
 Expected: collection error `ModuleNotFoundError: No module named 'dllm_planners.runner'`.
 
 - [ ] **Step 3: Implement the runner**
@@ -3427,7 +3429,7 @@ def run_and_write(
 
 - [ ] **Step 4: Run the runner tests**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_runner.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/integration/test_runner.py -v`
 Expected: 2 passed.
 
 - [ ] **Step 5: Write the CLI**
@@ -3666,7 +3668,7 @@ Expected: usage text listing `--model {fast-dllm-v2-1.5b,qwen3-0.6b-mdlm}`, `--p
 - [ ] **Step 8: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add src/dllm_planners/runner.py scripts/run.py tests/test_runner.py scripts/README.md README.md ARCHITECTURE.md src/dllm_planners/decoding/__init__.py src/dllm_planners/decoding/planners/__init__.py src/dllm_planners/models/__init__.py src/dllm_planners/tokenization/__init__.py src/dllm_planners/trace/__init__.py && git commit -m "feat: add run_and_write and scripts/run.py; update docs for the implemented harness core"
+cd /c/dev/dllm-planners && git add src/dllm_planners/runner.py scripts/run.py tests/integration/test_runner.py scripts/README.md README.md ARCHITECTURE.md src/dllm_planners/decoding/__init__.py src/dllm_planners/decoding/planners/__init__.py src/dllm_planners/models/__init__.py src/dllm_planners/tokenization/__init__.py src/dllm_planners/trace/__init__.py && git commit -m "feat: add run_and_write and scripts/run.py; update docs for the implemented harness core"
 ```
 
 - [ ] **Step 9: HUMAN RUNS THIS (Ciro): run.py smoke on the GPU**
@@ -3690,16 +3692,16 @@ Expected: the pinned revision `25093b6f63300adfd57f72145083c8a528fe4f16`, the nu
 ### Task 10: GPU parity test (written by the agent, RUN by Ciro) and final checks
 
 **Files:**
-- Create: `tests/test_parity_gpu.py`
+- Create: `tests/gpu/test_parity_gpu.py`
 
 The test compares, on real weights, the harness output ids with `model.generate(...)` (greedy, `use_block_cache=False`, `small_block_size=8`, `block_size=32`) and the harness NFE (prefill + decode + commit) with the number of `model.forward` calls the official run makes (the instance's `forward` is wrapped, restored in `finally`). Prompt lengths are chosen to hit the three prefill cases: `<= 32` (no prefill), `> 32` and not a multiple of 32, and an exact multiple (64, which forces a token after the prompt); `32` itself covers the quirk where no prefill runs and the prompt is not seen by the first block. Thresholds 1.0 and 0.5.
 
 - [ ] **Step 1: Write the test file**
 
-```python path=tests/test_parity_gpu.py
+```python path=tests/gpu/test_parity_gpu.py
 """Parity of the harness with the official Fast-dLLM v2 generate() on real weights.
 
-HUMAN RUNS THIS (Ciro): uv run pytest -m gpu tests/test_parity_gpu.py -v -s -rs
+HUMAN RUNS THIS (Ciro): uv run pytest -m gpu tests/gpu/test_parity_gpu.py -v -s -rs
 Skipped without CUDA or without the pinned snapshot in the local HF cache.
 """
 
@@ -3843,10 +3845,10 @@ def test_harness_matches_official_generate(loaded, name, tau):
 
 - [ ] **Step 2: Verify it is collected but deselected by default (no GPU needed)**
 
-Run: `cd /c/dev/dllm-planners && uv run pytest tests/test_parity_gpu.py -v`
+Run: `cd /c/dev/dllm-planners && uv run pytest tests/gpu/test_parity_gpu.py -v`
 Expected: `no tests ran` with all tests deselected and exit code 5 (the default `-m "not gpu"` excludes the module; exit code 5 is expected here). This only imports the module; it does not load weights.
 
-Run: `cd /c/dev/dllm-planners && uv run pytest --collect-only -m gpu tests/test_parity_gpu.py -q`
+Run: `cd /c/dev/dllm-planners && uv run pytest --collect-only -m gpu tests/gpu/test_parity_gpu.py -q`
 Expected: lists 15 tests (1 length test + 7 cases x 2 thresholds). Collection must not load a model (the fixture is lazy).
 
 - [ ] **Step 3: Full gate**
@@ -3857,7 +3859,7 @@ Expected: clean and green, no gpu tests run.
 - [ ] **Step 4: Commit**
 
 ```bash
-cd /c/dev/dllm-planners && git add tests/test_parity_gpu.py && git commit -m "test: add GPU parity test against the official Fast-dLLM v2 generate (human-run)"
+cd /c/dev/dllm-planners && git add tests/gpu/test_parity_gpu.py && git commit -m "test: add GPU parity test against the official Fast-dLLM v2 generate (human-run)"
 ```
 
 - [ ] **Step 5: HUMAN RUNS THIS (Ciro): GPU parity**
@@ -3865,7 +3867,7 @@ cd /c/dev/dllm-planners && git add tests/test_parity_gpu.py && git commit -m "te
 The executing agent must STOP here, report that Tasks 1-10 are committed, and ask Ciro to run this. Do not run it. It loads the 1.5B weights on the shared GPU.
 
 ```bash
-cd /c/dev/dllm-planners && uv run pytest -m gpu tests/test_parity_gpu.py -v -s -rs
+cd /c/dev/dllm-planners && uv run pytest -m gpu tests/gpu/test_parity_gpu.py -v -s -rs
 ```
 
 Expected: 15 passed. The `-s` output prints one line per case: `n_prompt`, number generated, `stopped_by`, NFE by role, official forward calls. Check that the printed table covers at least one `stopped_by=stop_token` and one `stopped_by=length`; if it does not, add prompts that do (a short chat prompt for stop, a long-story prompt for length) and say so in the PR.

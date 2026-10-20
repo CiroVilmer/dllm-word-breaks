@@ -40,7 +40,7 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    ask first because the GPU is shared:
 
    ```
-   uv run pytest -m gpu
+   uv run pytest -m gpu tests/gpu
    ```
 
 ## Run layout (gitignored `runs/`)

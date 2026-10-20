@@ -1,6 +1,6 @@
 """Parity of the harness with the official Fast-dLLM v2 generate() on real weights.
 
-HUMAN RUNS THIS (Ciro): uv run pytest -m gpu tests/test_parity_gpu.py -v -s -rs
+HUMAN RUNS THIS (Ciro): uv run pytest -m gpu tests/gpu/test_parity_gpu.py -v -s -rs
 Skipped without CUDA or without the pinned snapshot in the local HF cache.
 """
 
