@@ -19,7 +19,7 @@
 3. **Stage explicit files only** (`git add <paths>`). Never `git add -A` or `git add .`: the working tree has an unrelated uncommitted change to `vault/10-research/investigations/2026-10-19-harness-design.md` that is not yours.
 4. **Gate after every task, in this order:** `uv run ruff format .` then `uv run ruff check .` then `uv run pytest` (default run excludes GPU tests). All must pass before the commit. A skipped test that this plan says "must pass, not skip" is a failure.
 5. **GPU steps are marked `HUMAN RUNS THIS (Ciro)`.** Anything that loads Fast-dLLM weights (the parity test, the `run.py` smoke) must NOT be run by you. Stop, report that the step is waiting for Ciro, and continue only with non-GPU work. The lead requires approval before any model run. Loading the tokenizer alone (no weights) is allowed.
-6. **Never read anything under a folder named `research-proyect`.** When using Glob or Grep always pass an explicit `path` inside `C:\dev\dllm-planners`. Start every Bash command with `cd /c/dev/dllm-planners &&`.
+6. **Never read anything under a folder named `research-proyect`.** When using Glob or Grep always pass an explicit `path` inside the repo root. Start every Bash command with a `cd` to the repo root.
 7. **No new dependencies.** If you think one is needed, stop and ask the lead.
 8. **Claims discipline (`AGENTS.md`):** docstrings and comments must not state unmeasured things as facts. Where this plan writes "[sourced: modeling.py Lxxx]" the claim was read in the code; "[hypothesis]" means unverified. Keep those labels in the docstrings you copy.
 9. **Style:** line length 100, `X | None`, sorted imports, `zip(..., strict=True)`, frozen dataclasses, no mutation of shared objects (copy tensors before editing). Comments in English.
@@ -2139,7 +2139,7 @@ Expected: all passed.
 
 - [ ] **Step 6: Write the real-tokenizer tests (tokenizer only, no weights)**
 
-These tests load only the tokenizer from the local HF cache (`local_files_only=True`). On machines without the snapshot they skip. On Ciro's machine (snapshot at `C:\hf-cache`, `.env` sets `HF_HOME`) they MUST pass: a skip there means `.env` or the cache is not being picked up and counts as a failure.
+These tests load only the tokenizer from the local HF cache (`local_files_only=True`). On machines without the snapshot they skip. On a machine where the snapshot is cached (`HF_HOME` set in `.env`, or the default cache) they MUST pass: a skip there means `.env` or the cache is not being picked up and counts as a failure.
 
 ```python path=tests/unit/test_words_qwen.py
 import pytest
@@ -2231,7 +2231,7 @@ def test_predicted_word_start_marks_the_first_piece_of_the_second_word(tok):
 - [ ] **Step 7: Run them, requiring a real pass**
 
 Run: `cd /c/dev/dllm-planners && uv run pytest tests/unit/test_words_qwen.py -v -rs`
-Expected: all passed, 0 skipped. If any are skipped, the HF cache was not found: check that `.env` exists and sets `HF_HOME=C:\hf-cache`, then rerun; report if still skipped. If `test_offset_mapping_and_prefix_decoding_agree` fails for a text, STOP and report the printed difference (it means the prefix-decode span trick disagrees with the tokenizer offsets for that text); do not loosen the test.
+Expected: all passed, 0 skipped. If any are skipped, the HF cache was not found: check that `.env` exists and sets `HF_HOME` to the folder holding the snapshot (or that the snapshot is in the default cache), then rerun; report if still skipped. If `test_offset_mapping_and_prefix_decoding_agree` fails for a text, STOP and report the printed difference (it means the prefix-decode span trick disagrees with the tokenizer offsets for that text); do not loosen the test.
 
 - [ ] **Step 8: Gate**
 

@@ -1,26 +1,72 @@
 # dllm-planners
 
-Research project at Universidad de San Andrés (UDESA): unmasking **planners** for masked diffusion language models (LLaDA, Dream, Fast-dLLM) in high-fertility languages such as Spanish.
+## Overview
 
-When a dLLM reveals several tokens in one step, they are sampled independently, so correlated tokens (for example the pieces of one word) could, theoretically, be revealed inconsistently. How often this happens in practice is unmeasured, and measuring it is the goal of Stage 1. We study which tokens planners reveal together and design better ones.
+Research project at Universidad de San Andrés (UDESA) on **planners** for masked diffusion language models (dLLMs such as LLaDA, Dream and Fast-dLLM). A dLLM fills a sequence by revealing several tokens per denoising step, and a planner decides which positions to reveal at each step.
 
-## Stages
+**The question.** Tokens revealed in the same step are sampled independently, so tokens that depend on each other, such as the pieces of one word, could in theory be revealed inconsistently. How often this happens, and what it costs, is unmeasured. Measuring it is the goal of Stage 1. We then ask which planner reveals tokens together in a better way.
 
-1. **Investigation**: observe how models and published planners reveal tokens in Spanish vs English; measure; form hypotheses.
+**Why Spanish.** Spanish is a high-fertility language: a word is more likely to be split into several tokens than in English, so the effect, if it exists, should be larger. The project material reports this for LLaDA's tokenizer, but we have not re-measured it yet (see `vault/50-maps/open-questions.md`).
+
+**Two stages.**
+
+1. **Investigation**: observe how models and published planners reveal tokens in Spanish vs English, measure, and form hypotheses.
 2. **Efficient planners**: compare planners on speed, quality and robustness at matched real compute, and design a better one.
 
-Inference only; one shared RTX 4090 (24 GB).
+Inference only, on one shared RTX 4090 (24 GB).
 
-## Status
+**What the repo contains.**
 
-The harness core is implemented: one decode loop, a Fast-dLLM v2 adapter, the `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
+- A **harness** (`src/dllm_planners/`): one decode loop, model adapters, pluggable planners and per-step traces.
+- A **vault** (`vault/`): an Obsidian vault with literature, concepts, hypotheses, decisions and logs.
+- A **trace viewer** (`web/`): a Next.js scaffold, planned and not built yet.
 
-| Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
-|---|---|---|
-| `fast-dllm-v2-1.5b` | yes | **yes** |
-| `qwen3-0.6b-mdlm` | yes (weights download, `check_env.py --forward`) | no: `run.py` exits with "no adapter" |
+## Plan
 
-LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human.
+Proposed workstreams. This is a proposal the team will refine; open questions live in `vault/50-maps/open-questions.md`. `[x]` is done, `[ ]` is to do.
+
+**Infrastructure**
+
+- [x] Repo, vault and agent rules
+- [x] Local environment and model registry
+- [x] Harness core (decode loop, trace v0, `scripts/run.py`)
+- [x] Fast-dLLM v2 adapter, with GPU parity on an RTX 2060 (fp16)
+- [x] README and test docs
+- [ ] Batch runner over a prompt set
+- [ ] bf16 parity on the 4090
+
+**Models**
+
+- [ ] Qwen3-0.6B-mdlm adapter
+- [ ] LLaDA adapter
+- [ ] Dream adapter
+- [ ] Fast-dLLM v2 7B on the 4090
+
+**Planners**
+
+- [x] Count rules `top-k` and `threshold`, grouping rule `co-reveal`
+- [ ] Count rule `factor`
+- [ ] Grouping rules `one-per-word`, `word-serial`, `word-gated`, `random-paced`
+
+**Stage 1 measurements**
+
+- [ ] Tokenizer fertility on FLORES for Qwen, LLaDA and LLaDA-MoE
+- [ ] Analyze the first trace for H-001 (`vault/20-hypotheses/`)
+- [ ] Define the "broken word" metric
+- [ ] Spanish vs English comparison
+- [ ] Measure the impact of the 32-token prompt quirk
+
+**Stage 2**
+
+- [ ] Compute accounting with cache (tokens processed, FLOPs)
+- [ ] Speed-quality Pareto frontier
+- [ ] Block cache and v1 caches
+
+**Visualizer**
+
+- [ ] Design
+- [ ] Trace schema and TypeScript types
+- [ ] Viewer
 
 ## Installation
 
@@ -32,11 +78,11 @@ Windows first (the team's setup); Linux differences are noted inline.
 - An NVIDIA GPU and driver. `pyproject.toml` pulls torch from the cu128 index and notes a driver >= 570.65 (Windows) / 570.26 (Linux). `scripts/run.py` requires CUDA.
 - Turing GPUs (for example the RTX 2060) have no native bf16: `--dtype auto` picks fp16 there and bf16 on compute capability 8.0 or newer.
 
-**2. Clone outside OneDrive** (git corruption risk), into a plain local folder:
+**2. Clone into a local folder outside OneDrive/Dropbox** (synced drives risk git corruption):
 
 ```powershell
-git clone https://github.com/CiroVilmer/dllm-planners.git C:\dev\dllm-planners
-cd C:\dev\dllm-planners
+git clone https://github.com/CiroVilmer/dllm-planners.git dllm-planners
+cd dllm-planners
 ```
 
 **3. Install dependencies and the git hook**
@@ -52,7 +98,7 @@ uv run pre-commit install
 copy .env.example .env      # Linux/macOS: cp .env.example .env
 ```
 
-Set `HF_HOME` to a fast **local** folder, never OneDrive (template default: `C:\hf-cache`). On Linux use an absolute path such as `/home/<you>/hf-cache`. Leave `HF_TOKEN` empty unless a gated model needs it.
+Uncomment `HF_HOME` and set it to a fast local folder outside any synced drive, for example `<drive>:\hf-cache` on Windows or `/home/<user>/hf-cache` on Linux. If it stays unset, Hugging Face uses its default cache in your user folder. Leave `HF_TOKEN` empty unless a gated model needs it.
 
 **5. Download weights** (no model is loaded; revisions are pinned in `configs/models.yaml`; the script prints the folder and its size when done)
 
@@ -97,6 +143,17 @@ uv run pytest -m gpu         # loads weights on the GPU: human-run only
 ```
 
 Ask the team before `uv run pytest -m gpu` on the shared 4090.
+
+## Status
+
+The harness core is implemented: one decode loop, a Fast-dLLM v2 adapter, the `top-k` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, and `scripts/run.py`.
+
+| Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
+|---|---|---|
+| `fast-dllm-v2-1.5b` | yes | **yes** |
+| `qwen3-0.6b-mdlm` | yes (weights download, `check_env.py --forward`) | no: `run.py` exits with "no adapter" |
+
+LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human.
 
 ## Harness explained
 
@@ -257,7 +314,7 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 ## Vault (Obsidian)
 
-All project knowledge (literature, concepts, hypotheses, decisions, experiments) lives in `vault/`. In Obsidian choose "Open folder as vault" and select the `vault/` folder (not the repo root). Start at `vault/README.md` and `vault/50-maps/project-overview.md`. Notes are in Spanish.
+All project knowledge (literature, concepts, hypotheses, decisions, experiments) lives in `vault/`. In Obsidian choose "Open folder as vault" and select the `vault/` folder (not the repo root). Start at `vault/README.md`. Notes are in Spanish.
 
 ## Team
 
@@ -267,5 +324,5 @@ Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door, Franco Sandri.
 
 - `vault/50-maps/project-overview.md`: project entry point
 - `vault/40-decisions/`: decisions (ADRs)
-- Source PDFs in `vault/90-attachments/`
+- `vault/90-attachments/`: source PDFs
 - `.github/pull_request_template.md`: PR checklist (research note link required)
