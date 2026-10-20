@@ -32,6 +32,17 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --planner threshold --tau 0.9 --max-new-tokens 64
    ```
 
+   `--planner threshold` takes `--tau`, `--planner topk` takes `--k`; `--prompt-file` replaces
+   `--prompt`; `--max-new-tokens` is a multiple of 32. The run goes to `runs/<run_id>/` (see below);
+   a colliding run id gets a `-2`, `-3`, ... suffix. Needs CUDA.
+
+6. GPU tests (load weights on the GPU; excluded from the default `uv run pytest`). Human-run only,
+   ask first because the GPU is shared:
+
+   ```
+   uv run pytest -m gpu
+   ```
+
 ## Run layout (gitignored `runs/`)
 
 ```
