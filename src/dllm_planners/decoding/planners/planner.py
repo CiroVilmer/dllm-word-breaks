@@ -61,6 +61,7 @@ def build_planner(
     k: int | None = None,
     steps: int | None = None,
     n_masked: int | None = None,
+    block_size: int | None = None,
 ) -> Planner:
     """Build a planner from names (ADR-0001 names; `topk` is accepted as an alias)."""
     count = _COUNT_ALIASES.get(count, count)
@@ -73,7 +74,7 @@ def build_planner(
     elif count == "top-k-schedule":
         if steps is None or n_masked is None:
             raise ValueError("count rule 'top-k-schedule' needs steps and n_masked")
-        rule = ScheduledTopK(steps, n_masked)
+        rule = ScheduledTopK(steps, n_masked, block_size)
     elif count == "threshold":
         if tau is None:
             raise ValueError("count rule 'threshold' needs tau")

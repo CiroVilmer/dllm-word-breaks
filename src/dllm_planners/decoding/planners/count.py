@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -53,6 +54,7 @@ class ScheduledTopK:
 
     steps: int
     n_masked: int
+    block_size: int | None = None
     name: ClassVar[str] = "top-k-schedule"
 
     def __post_init__(self) -> None:
@@ -60,25 +62,63 @@ class ScheduledTopK:
             raise ValueError(f"steps must be >= 1, got {self.steps}")
         if self.n_masked < 1:
             raise ValueError(f"n_masked must be >= 1, got {self.n_masked}")
+        if self.block_size is not None and self.block_size < 1:
+            raise ValueError(f"block_size must be >= 1, got {self.block_size}")
+
+    @property
+    def n_blocks(self) -> int:
+        """Blocks the sampler splits `n_masked` slots into (1 without `block_size`)."""
+        if self.block_size is None:
+            return 1
+        return math.ceil(self.n_masked / self.block_size)
+
+    @property
+    def steps_per_block(self) -> int:
+        """`steps = ceil(steps / num_blocks)` [sourced: mdlm.py L131 of the dLLM commit]."""
+        return math.ceil(self.steps / self.n_blocks)
 
     @property
     def schedule(self) -> tuple[int, ...]:
-        return linear_transfer_schedule(self.n_masked, self.steps)
+        """Reveal counts of the first block (the only block without `block_size`)."""
+        return self.block_schedule(0)
 
-    def k_for(self, n_candidates: int) -> int:
-        remaining = self.n_masked
-        for k in self.schedule:
+    def block_width(self, block_idx: int) -> int:
+        if self.block_size is None:
+            return self.n_masked
+        return min(self.block_size, self.n_masked - block_idx * self.block_size)
+
+    def block_schedule(self, block_idx: int) -> tuple[int, ...]:
+        """The schedule restarts at every block: its width and `steps_per_block` only."""
+        return linear_transfer_schedule(self.block_width(block_idx), self.steps_per_block)
+
+    def _block_of(self, view: StepView, state: DecodeState) -> int:
+        """Block that holds the candidates. Earlier blocks are fully revealed, so the first
+        candidate is in the current block. Needs the canvas opened up front, as the policy
+        `GenerationBlocks` does."""
+        if self.block_size is None:
+            return 0
+        opened = int(state.tokens.numel()) - state.prompt_len
+        if opened != self.n_masked:
+            raise ValueError(
+                f"the canvas has {opened} generated slots but n_masked={self.n_masked}; with "
+                "block_size the whole canvas must be opened up front (GenerationBlocks)"
+            )
+        return (int(view.pos[0]) - state.prompt_len) // self.block_size
+
+    def k_for(self, n_candidates: int, block_idx: int = 0) -> int:
+        remaining = self.block_width(block_idx)
+        for k in self.block_schedule(block_idx):
             if remaining == n_candidates:
                 return k
             remaining -= k
         raise ValueError(
             f"{n_candidates} candidates is not a step of the schedule for n_masked="
-            f"{self.n_masked}, steps={self.steps}; use this rule with one window of exactly "
-            "n_masked masks and no forced reveals"
+            f"{self.block_width(block_idx)}, steps={self.steps_per_block}; use this rule with "
+            "windows of exactly one block of masks and no forced reveals"
         )
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
-        k = self.k_for(int(view.pos.numel()))
+        k = self.k_for(int(view.pos.numel()), self._block_of(view, state))
         first_members = torch.tensor([members[0] for members in units.members], dtype=torch.long)
         at = view.pos[first_members.to(view.pos.device)]
         canvas_scores = torch.full(
@@ -93,7 +133,16 @@ class ScheduledTopK:
         return Choice(unit_ids=tuple(unit_at[pos] for pos in kept), why=("topk",) * k)
 
     def params(self) -> dict[str, Any]:
-        return {"steps": self.steps, "n_masked": self.n_masked, "schedule": list(self.schedule)}
+        params: dict[str, Any] = {
+            "steps": self.steps,
+            "n_masked": self.n_masked,
+            "schedule": list(self.schedule),
+        }
+        if self.block_size is not None:
+            params["block_size"] = self.block_size
+            params["steps_per_block"] = self.steps_per_block
+            params["block_schedules"] = [list(self.block_schedule(b)) for b in range(self.n_blocks)]
+        return params
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@ import torch
 
 from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import Counters, DecodeState, Window
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, GenerationBlocks, SingleWindow
 
 MASK = 99
 STOP = 7
@@ -96,3 +96,31 @@ def test_empty_stop_ids_never_stop():
     assert not stop.any_stop(tokens, 0)
     assert not stop.settled(tokens, 0)
     assert stop.truncate(tokens, 1).tolist() == [1, 2, STOP]
+
+
+def test_generation_blocks_open_the_whole_canvas_once_and_slide_the_window():
+    policy = GenerationBlocks(8)
+    assert policy.n_blocks(20) == 3 and policy.n_blocks(16) == 2 and policy.n_blocks(1) == 1
+    state, first = policy.open_block(make_state(5), 0, MASK, 20)
+    assert len(state.tokens) == 25 and (state.tokens[5:] == MASK).all()
+    assert first == (Window(5, 13, 5, 25, 5),)  # block_end is the canvas end: what the model is fed
+    state2, second = policy.open_block(state, 1, MASK, 20)
+    assert state2 is state  # nothing is allocated again
+    assert second == (Window(13, 21, 13, 25, 5),)
+    _, last = policy.open_block(state, 2, MASK, 20)
+    assert last == (Window(21, 25, 21, 25, 5),)  # partial last block
+
+
+def test_generation_blocks_larger_than_the_canvas_are_one_block():
+    state, wins = GenerationBlocks(64).open_block(make_state(5), 0, MASK, 16)
+    assert GenerationBlocks(64).n_blocks(16) == 1
+    assert wins == (Window(5, 21, 5, 21, 5),)  # same window as SingleWindow
+
+
+def test_generation_blocks_validate_their_input():
+    with pytest.raises(ValueError, match="block_size"):
+        GenerationBlocks(0)
+    with pytest.raises(ValueError, match="max_new_tokens"):
+        GenerationBlocks(8).n_blocks(0)
+    with pytest.raises(ValueError, match="canvas has"):
+        GenerationBlocks(8).open_block(make_state(5), 1, MASK, 20)  # block 1 before block 0

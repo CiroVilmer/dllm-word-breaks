@@ -2,7 +2,9 @@ import pytest
 import torch
 
 from dllm_planners.decoding.planners.count import ScheduledTopK
-from dllm_planners.decoding.planners.planner import build_planner
+from dllm_planners.decoding.planners.grouping import CoReveal
+from dllm_planners.decoding.planners.planner import Planner, build_planner
+from dllm_planners.decoding.types import Counters, DecodeState
 from tests.unit.test_planners import Tripwire, make_state, make_view
 
 
@@ -73,3 +75,50 @@ def test_validation():
         ScheduledTopK(steps=2, n_masked=0)
     with pytest.raises(ValueError, match="needs steps and n_masked"):
         build_planner("top-k-schedule", steps=2)
+
+
+def block_state(prompt_len, n_new):
+    return DecodeState(
+        tokens=torch.zeros(prompt_len + n_new, dtype=torch.long),
+        prompt_len=prompt_len,
+        cache=None,
+        counters=Counters(),
+    )
+
+
+def test_blocks_restart_the_schedule_in_every_block():
+    # 10 slots, blocks of 4 -> widths 4, 4, 2; steps=6 -> ceil(6 / 3) = 2 per block:
+    # schedules (2, 2), (2, 2), (1, 1)
+    rule = ScheduledTopK(steps=6, n_masked=10, block_size=4)
+    assert rule.n_blocks == 3 and rule.steps_per_block == 2
+    assert [rule.block_schedule(b) for b in range(3)] == [(2, 2), (2, 2), (1, 1)]
+    planner = Planner(grouping=CoReveal(), count=rule)
+    state = block_state(prompt_len=10, n_new=10)
+    for first_pos, n_candidates, expected_k in [(10, 4, 2), (12, 2, 2), (14, 4, 2), (18, 2, 1)]:
+        view = make_view([0.1 + 0.01 * i for i in range(n_candidates)], first_pos=first_pos)
+        assert len(planner.select(view, state).positions) == expected_k
+
+
+def test_blocks_derive_the_block_from_the_candidates_not_from_history():
+    rule = ScheduledTopK(steps=8, n_masked=8, block_size=4)  # one token per step in each block
+    state = block_state(prompt_len=10, n_new=8)
+    view = make_view([0.9, 0.1, 0.2], first_pos=15)  # 3 masks left in the second block
+    assert rule.k_for(3, rule._block_of(view, state)) == 1
+    assert Planner(grouping=CoReveal(), count=rule).select(view, state).positions == (15,)
+
+
+def test_blocks_refuse_a_canvas_that_is_not_opened_up_front():
+    rule = ScheduledTopK(steps=8, n_masked=8, block_size=4)
+    with pytest.raises(ValueError, match="opened up front"):
+        Planner(grouping=CoReveal(), count=rule).select(
+            make_view([0.5] * 4), block_state(prompt_len=10, n_new=4)
+        )
+
+
+def test_block_size_is_validated_and_reported():
+    with pytest.raises(ValueError, match="block_size"):
+        ScheduledTopK(steps=4, n_masked=8, block_size=0)
+    params = build_planner("top-k-schedule", steps=6, n_masked=10, block_size=4).count.params()
+    assert params["block_size"] == 4 and params["steps_per_block"] == 2
+    assert params["block_schedules"] == [[2, 2], [2, 2], [1, 1]]
+    assert "block_size" not in ScheduledTopK(steps=4, n_masked=8).params()

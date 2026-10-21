@@ -260,7 +260,8 @@ def decode(
     )
     state = _apply_prefill(adapter, state, run, device)
     for block_idx in range(windows.n_blocks(max_new_tokens)):
-        if stop.any_stop(state.tokens, state.prompt_len):
+        # without early exit (full diffusion) a stop token never ends the run: later blocks decode
+        if stop.early_exit and stop.any_stop(state.tokens, state.prompt_len):
             break
         state, block_windows = windows.open_block(state, block_idx, mask_id, max_new_tokens)
         for window in block_windows:
