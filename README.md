@@ -19,7 +19,7 @@ Proyecto de investigación en la Universidad de San Andrés (UDESA) sobre **plan
 
 - Un **harness** (`src/dllm_planners/`): un único decode loop, adapters de modelos, planners intercambiables y traces por paso.
 - Un **vault** (`vault/`): un vault de Obsidian con literatura, conceptos, hipótesis, decisiones y logs.
-- Un **trace viewer** (`web/`): un scaffold de Next.js, planificado y todavía no construido.
+- Un **trace viewer** (`web/`): una app Next.js que consume una API local en Python (FastAPI, `src/dllm_planners/api/`), según ADR-0012. Planificado y todavía no construido: hoy hay solo el scaffold de Next.js.
 
 ## Plan
 
@@ -279,7 +279,7 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 ## Mapa del repo
 
-`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el scaffold del trace viewer en Next.js (ver `web/AGENTS.md`). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
+`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el scaffold del trace viewer en Next.js (ver `web/AGENTS.md`); la API local que lo alimenta va en `src/dllm_planners/api/` (planificada, ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
 
 ## Vault (Obsidian)
 

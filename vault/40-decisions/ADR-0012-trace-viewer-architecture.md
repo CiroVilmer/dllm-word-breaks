@@ -1,8 +1,8 @@
 ---
 type: decision
-status: proposed
+status: accepted
 created: 2026-10-20
-updated: 2026-10-20
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [adr, web, api, trace, tooling]
@@ -15,7 +15,7 @@ related: ["[[2026-10-20-trace-viewer-design]]", "[[ADR-0009-web-stack]]", "[[202
 
 > Un ADR `accepted` no se edita. Si cambia la decisión, se crea un ADR nuevo con `supersedes` y el viejo pasa a `superseded`.
 
-> Propuesto con el acuerdo de Ciro (2026-10-20), que decidió la arquitectura y pidió este ADR. Sigue `proposed` hasta que Ciro lo acepte. [[ADR-0009-web-stack]] **no se toca** mientras tanto: recién al aceptar este ADR pasa a `status: superseded`. El texto lo redactó un agente.
+> Propuesto con el acuerdo de Ciro (2026-10-20), que decidió la arquitectura y pidió este ADR. Ciro lo aceptó el 2026-10-21; desde entonces [[ADR-0009-web-stack]] está `superseded`. El texto lo redactó un agente.
 
 ## Contexto
 
@@ -54,4 +54,4 @@ Opción **B**, en dos etapas.
 
 ## Estado
 
-`proposed`, 2026-10-20. Al aceptarse: este ADR pasa a `accepted` y [[ADR-0009-web-stack]] a `superseded`.
+`accepted`, 2026-10-21 (aceptado por Ciro; propuesto el 2026-10-20). Reemplaza a [[ADR-0009-web-stack]], que pasa a `superseded`.

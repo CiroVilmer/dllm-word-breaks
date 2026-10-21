@@ -1,8 +1,8 @@
 ---
 type: decision
-status: accepted
+status: superseded
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [adr, web, tooling]

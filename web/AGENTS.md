@@ -1,30 +1,35 @@
 # web/AGENTS.md
 
-Next.js app (static export): trace visualizer now, public project website later. Global rules (research first, claims and evidence, git, language) are in the root `AGENTS.md`. Decision: `vault/40-decisions/ADR-0009-web-stack.md`.
+Next.js app: the trace viewer, backed by a local Python API. Global rules (research first, claims and evidence, git, language) are in the root `AGENTS.md`. Decision: `vault/40-decisions/ADR-0012-trace-viewer-architecture.md` (supersedes ADR-0009; the app is no longer a static export). Requirements and plan: `vault/10-research/investigations/2026-10-20-trace-viewer-design.md`.
 
 ## Commands (run inside `web/`)
 
 ```
 pnpm install      # setup (Node LTS; pnpm pinned in package.json "packageManager")
 pnpm dev          # dev server
-pnpm build        # static export to out/
+pnpm build        # production build
 pnpm lint         # ESLint
+pnpm gen:types    # (planned) regenerate src/lib/api/schema.d.ts from openapi.json
 ```
 
-## Static-export constraints (`output: 'export'`)
+## Dev (planned)
 
-- No server actions, API routes that read the request, cookies, rewrites/redirects/headers, proxy, ISR, draft mode, intercepting routes, default image loader (`images.unoptimized` is set).
-- Dynamic routes need `generateStaticParams()`.
-- Do not enable `cacheComponents` / `partialPrefetching`: the build fails ("PPR cannot be enabled in export mode").
-- Browser APIs only inside `useEffect` of Client Components.
+Two terminals from the repo root: `uv run python scripts/serve.py` (API on 127.0.0.1:8000) and `pnpm --dir web dev`. A one-command launcher may come later.
 
-## Data
+## Architecture
 
-Traces are read from files produced by the Python harness. The schema is TBD and will be an ADR; do not invent one here.
+- Not a static export: do not set `output: 'export'`. Rewrites and route handlers are allowed.
+- The app talks to the local FastAPI app in `src/dllm_planners/api/` (planned) through a Next rewrite `/api/:path*` -> `http://127.0.0.1:8000/api/:path*` (planned). The API is local research tooling (127.0.0.1, no auth), not user-facing serving.
+- Domain logic (token pieces, grouping, derived metrics) lives in Python, behind the API. Do not reimplement it in TypeScript.
+
+## Data and types
+
+- Trace schema source of truth: pydantic models in `src/dllm_planners/trace/schema.py` (planned). Do not invent a schema here.
+- API types come from `web/openapi.json` via `pnpm gen:types` (openapi-typescript) into `src/lib/api/schema.d.ts` (planned). Generated: never hand-edit it; regenerate instead.
 
 ## Design
 
-Not decided. Do not add UI work without a research note and a design decision. Tailwind comes from the scaffold defaults and can be removed.
+Follow the "Dirección visual" section of `vault/10-research/investigations/2026-10-20-trace-viewer-design.md` (being written). Do not add UI work that contradicts it without updating that note first.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

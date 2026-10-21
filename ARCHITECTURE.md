@@ -21,12 +21,13 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 - `data/`: prompt and benchmark loaders.
 - `metrics/`: quality metrics, NFE/FLOP/wall-clock accounting, co-reveal cost diagnostics.
 - `analysis/`: aggregation and plotting from traces; reads `runs/` and `results/`, never runs models.
+- `api/` (planned, ADR-0012): local-only FastAPI app for the trace viewer, launched by `scripts/serve.py`. Reads `runs/`; later runs decodes through the same harness as the CLI, one resident model, GPU jobs serialized.
 
 Top level
 - `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
-- `web/`: Next.js static-export app, trace visualizer and future project site; reads trace files (planned; scaffold only, ADR-0009).
+- `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Scaffold only; the viewer is planned.
 - `paper/`: write-up sources. `vault/`: Obsidian vault, project knowledge (Spanish).
 
 ## Core data flow of a decoding run
@@ -51,7 +52,7 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 - Mask ids and special tokens differ per model: verified per adapter, never assumed.
 - HF models are pinned by revision SHA.
 - Trace schema is versioned and append-only.
-- No training, no serving code anywhere in the package.
+- No training code anywhere in the package. No user-facing serving: the only server is a local-only research API (127.0.0.1, no auth), allowed per ADR-0012.
 
 ## Extension points
 
@@ -67,4 +68,4 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Non-goals
 
-No training or fine-tuning. No serving or API layer. No hosted experiment tracker.
+No training or fine-tuning. No user-facing serving or hosted API: a local-only research API (127.0.0.1, no auth) is allowed per ADR-0012. No hosted experiment tracker.

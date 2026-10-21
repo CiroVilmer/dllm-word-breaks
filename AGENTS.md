@@ -53,7 +53,7 @@ uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
-- `web/`: Next.js static-export app (trace viewer); own rules in `web/AGENTS.md`.
+- `web/`: Next.js app (trace viewer) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; API planned); own rules in `web/AGENTS.md`.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
 ## Stack

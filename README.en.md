@@ -19,7 +19,7 @@ Research project at Universidad de San Andrés (UDESA) on **planners** for maske
 
 - A **harness** (`src/dllm_planners/`): one decode loop, model adapters, pluggable planners and per-step traces.
 - A **vault** (`vault/`): an Obsidian vault with literature, concepts, hypotheses, decisions and logs.
-- A **trace viewer** (`web/`): a Next.js scaffold, planned and not built yet.
+- A **trace viewer** (`web/`): a Next.js app backed by a local Python API (FastAPI, `src/dllm_planners/api/`), per ADR-0012. Planned and not built yet: only the Next.js scaffold exists today.
 
 ## Plan
 
@@ -279,7 +279,7 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 ## Repo map
 
-`ARCHITECTURE.md` has the codemap and design intent; `scripts/README.md` documents the scripts; `docs/plans/2026-10-19-harness-core.md` records what was built and why. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
+`ARCHITECTURE.md` has the codemap and design intent; `scripts/README.md` documents the scripts; `docs/plans/2026-10-19-harness-core.md` records what was built and why. `web/` holds the Next.js trace viewer scaffold (see `web/AGENTS.md`); the local API that feeds it goes in `src/dllm_planners/api/` (planned, ADR-0012). Agent rules are in `AGENTS.md` (Claude Code reads `CLAUDE.md`, which imports it).
 
 ## Vault (Obsidian)
 
