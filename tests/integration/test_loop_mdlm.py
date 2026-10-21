@@ -7,7 +7,7 @@ from dllm_planners.decoding.loop import decode
 from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.planners.schedules import linear_transfer_schedule
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import SingleWindow
+from dllm_planners.decoding.windows import GenerationBlocks, SingleWindow
 from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
 from dllm_planners.runner import run_and_write
 from dllm_planners.trace.io import read_result, read_steps
@@ -77,3 +77,34 @@ def test_trace_v0_holds_only_decode_rows_for_a_full_diffusion_run(tmp_path):
     assert sample["totals"]["nfe_by_role"] == {"decode": result.counters.nfe_total}
     assert sample["stopped_by"] == "stop_token"
     assert torch.equal(result.tokens[:N_PROMPT], make_prompt(N_PROMPT))
+
+
+def test_blocks_decode_left_to_right_and_write_a_v0_trace(tmp_path):
+    fake, stop, _ = make_run(6)
+    planner = build_planner("top-k-schedule", steps=6, n_masked=MAX_NEW, block_size=8)
+    run_dir, result = run_and_write(
+        adapter=fake,
+        tokenizer=FakeTokenizer(),
+        planner=planner,
+        windows=GenerationBlocks(8),
+        stop=stop,
+        prompt_ids=make_prompt(N_PROMPT),
+        prompt_text="prompt",
+        max_new_tokens=MAX_NEW,
+        manifest={"schema_version": SCHEMA_VERSION, "run_id": "20261020-000000-blocks"},
+        runs_root=tmp_path,
+    )
+    rows = read_steps(run_dir / "samples" / "s0")
+    # widths 8, 8, 4 and ceil(6 / 3) = 2 steps per block
+    expected = [*linear_transfer_schedule(8, 2), *linear_transfer_schedule(8, 2)]
+    expected += linear_transfer_schedule(4, 2)
+    assert [len(row["chosen"]) for row in rows] == expected
+    assert result.counters.nfe_total == fake.n_forwards == len(expected)
+    assert [row["block"] for row in rows] == [5] * 2 + [13] * 2 + [21] * 2
+    assert [row["win"] for row in rows[::2]] == [[5, 13], [13, 21], [21, 25]]
+    assert all(row["cost"]["q_tokens"] == N_PROMPT + MAX_NEW for row in rows)
+    for row in rows:  # each block is finished before the next one starts
+        assert all(row["win"][0] <= pos < row["win"][1] for pos in row["chosen"])
+    assert (result.tokens[N_PROMPT:] != fake.spec.mask_id).all()
+    reconstruct_canvas(result, fake.spec.mask_id)
+    assert result.stopped_by == "stop_token" and len(result.output_ids) == EOS_POS + 1

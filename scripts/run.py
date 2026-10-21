@@ -4,7 +4,7 @@ Usage:
     uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat \
         --planner threshold --tau 0.9 --max-new-tokens 128
     uv run python scripts/run.py --model qwen3-0.6b-mdlm --prompt "Hola" --chat \
-        --planner topk --steps 64 --max-new-tokens 64
+        --planner topk --steps 128 --max-new-tokens 128   # 4 blocks of 32 (the default)
 """
 
 import argparse
@@ -26,7 +26,11 @@ import torch  # noqa: E402
 from dllm_planners.decoding.planners.planner import build_planner  # noqa: E402
 from dllm_planners.decoding.protocols import Planner, WindowPolicy  # noqa: E402
 from dllm_planners.decoding.stop import StopPolicy  # noqa: E402
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow  # noqa: E402
+from dllm_planners.decoding.windows import (  # noqa: E402
+    AbsoluteAlignedBlocks,
+    GenerationBlocks,
+    SingleWindow,
+)
 from dllm_planners.models import qwen3_mdlm  # noqa: E402
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
@@ -41,6 +45,7 @@ DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
 WINDOW_SIZE = 8  # Fast-dLLM v2 only
+QWEN3_DEFAULT_BLOCK_SIZE = 32  # the dLLM authors' chat.py recipe (steps=128, new=128, block=32)
 
 
 def check_v2_new_tokens(max_new_tokens: int) -> str | None:
@@ -69,10 +74,17 @@ def v2_regime(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def effective_block_size(args: argparse.Namespace) -> int:
+    """Block size actually used: a block larger than the canvas is one block."""
+    return min(args.block_size, args.max_new_tokens)
+
+
 def qwen3_regime(args: argparse.Namespace) -> dict[str, Any]:
+    block = effective_block_size(args)
     return {
-        "block_size": args.max_new_tokens,  # one block: full diffusion
-        "window_size": args.max_new_tokens,
+        "block_size": block,  # equal to max_new_tokens: one block, full diffusion
+        "window_size": block,
+        "n_blocks": math.ceil(args.max_new_tokens / block),
         "cache_mode": "none (the whole sequence is fed at every step)",
         "steps": args.steps,
         "max_new_tokens": args.max_new_tokens,
@@ -93,6 +105,7 @@ class ModelProfile:
     make_stop: Callable[[Any], StopPolicy]
     regime: Callable[[argparse.Namespace], dict[str, Any]]
     supports_steps: bool  # `--steps`: the library's top-k schedule (full diffusion only)
+    supports_blocks: bool = False  # `--block-size`: semi-autoregressive blocks (full diffusion)
     chat_kwargs: Mapping[str, Any] = field(default_factory=dict)
 
 
@@ -116,6 +129,7 @@ PROFILES = {
         ),
         regime=qwen3_regime,
         supports_steps=True,
+        supports_blocks=True,
         chat_kwargs=qwen3_mdlm.CHAT_TEMPLATE_KWARGS,
     ),
 }
@@ -134,6 +148,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--steps",
         type=int,
         help="top-k with the official step schedule (qwen3-0.6b-mdlm only): nominal steps",
+    )
+    parser.add_argument(
+        "--block-size",
+        type=int,
+        help=(
+            "qwen3-0.6b-mdlm only: decode in semi-autoregressive blocks of this many tokens, "
+            f"left to right (default {QWEN3_DEFAULT_BLOCK_SIZE}; a value >= --max-new-tokens is "
+            "one block, which fills the tail with <|endoftext|>). Needs no divisibility: the last "
+            "block may be partial and --steps is split as ceil(steps / blocks) per block"
+        ),
     )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
     parser.add_argument("--max-new-tokens", type=int, default=128)
@@ -159,6 +183,17 @@ def validate_steps(parser: argparse.ArgumentParser, args: argparse.Namespace, pr
         parser.error(f"--steps must be >= 1, got {args.steps}")
 
 
+def validate_block_size(parser: argparse.ArgumentParser, args: argparse.Namespace, profile) -> None:
+    if args.block_size is None:
+        if profile is not None and profile.supports_blocks:
+            args.block_size = QWEN3_DEFAULT_BLOCK_SIZE
+        return
+    if profile is None or not profile.supports_blocks:
+        parser.error(f"--block-size does not apply to {args.model} (its block size is fixed)")
+    if args.block_size < 1:
+        parser.error(f"--block-size must be >= 1, got {args.block_size}")
+
+
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """Reject bad arguments before any model is loaded (parser.error exits with status 2)."""
     profile = PROFILES.get(args.model)
@@ -177,16 +212,31 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         if args.k is not None and args.k < 1:
             parser.error(f"--k must be >= 1, got {args.k}")
     validate_steps(parser, args, profile)
+    validate_block_size(parser, args, profile)
     if args.prompt_file is not None and not args.prompt_file.is_file():
         parser.error(f"--prompt-file not found: {args.prompt_file}")
 
 
 def build_cli_planner(args: argparse.Namespace) -> Planner:
     """The planner the flags ask for. `topk --steps N` is the official schedule of the library
-    sampler for one block of `--max-new-tokens` masks (`top-k-schedule`)."""
+    sampler for `--max-new-tokens` masks, restarted in every block of `--block-size`
+    (`top-k-schedule`)."""
     if args.planner == "topk" and args.steps is not None:
-        return build_planner("top-k-schedule", steps=args.steps, n_masked=args.max_new_tokens)
+        block = effective_block_size(args)
+        return build_planner(
+            "top-k-schedule",
+            steps=args.steps,
+            n_masked=args.max_new_tokens,
+            block_size=None if block == args.max_new_tokens else block,
+        )
     return build_planner(args.planner, tau=args.tau, k=args.k)
+
+
+def build_windows(profile: ModelProfile, args: argparse.Namespace) -> WindowPolicy:
+    """The model's window policy; Qwen3 uses blocks unless one block covers the whole canvas."""
+    if profile.supports_blocks and effective_block_size(args) < args.max_new_tokens:
+        return GenerationBlocks(args.block_size)
+    return profile.make_windows()
 
 
 def resolve_dtype(name: str) -> torch.dtype:
@@ -269,7 +319,7 @@ def main(argv: list[str] | None = None) -> None:
         adapter=adapter,
         tokenizer=tokenizer,
         planner=planner,
-        windows=profile.make_windows(),
+        windows=build_windows(profile, args),
         stop=profile.make_stop(adapter),
         prompt_ids=ids,
         prompt_text=prompt_text,

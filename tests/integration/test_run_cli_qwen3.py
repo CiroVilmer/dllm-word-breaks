@@ -5,7 +5,7 @@ import pytest
 import torch
 
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, GenerationBlocks, SingleWindow
 from dllm_planners.models.fake import FakeAdapter
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run.py"
@@ -130,3 +130,73 @@ def test_run_slug_names_the_steps():
     args = parse("--planner", "topk", "--steps", "64")
     assert run_cli.run_slug(args) == "qwen3-0.6b-mdlm-topk-steps64"
     assert run_cli.run_slug(parse("--tau", "0.9")) == "qwen3-0.6b-mdlm-threshold-0.9"
+
+
+def test_block_size_defaults_to_32_for_qwen3_only():
+    assert parse("--tau", "0.9").block_size == 32
+    assert parse("--tau", "0.9", "--block-size", "64").block_size == 64
+    assert parse("--tau", "0.9", base=V2).block_size is None
+
+
+def test_default_blocks_split_the_canvas_by_32():
+    args = parse("--planner", "topk", "--steps", "128", "--max-new-tokens", "128")
+    qwen = run_cli.PROFILES["qwen3-0.6b-mdlm"]
+    assert run_cli.build_windows(qwen, args) == GenerationBlocks(32)
+    params = run_cli.build_cli_planner(args).describe()["count"]["params"]
+    assert params["block_size"] == 32 and params["steps_per_block"] == 32
+    regime = qwen.regime(args)
+    assert (regime["block_size"], regime["window_size"], regime["n_blocks"]) == (32, 32, 4)
+    assert regime["steps"] == 128 and regime["max_new_tokens"] == 128
+
+
+@pytest.mark.parametrize("block", ["128", "256"])
+def test_block_size_covering_the_canvas_is_the_old_single_block(block):
+    args = parse(
+        "--planner", "topk", "--steps", "8", "--max-new-tokens", "128", "--block-size", block
+    )
+    qwen = run_cli.PROFILES["qwen3-0.6b-mdlm"]
+    assert isinstance(run_cli.build_windows(qwen, args), SingleWindow)
+    assert "block_size" not in run_cli.build_cli_planner(args).describe()["count"]["params"]
+    regime = qwen.regime(args)
+    assert regime["block_size"] == regime["window_size"] == 128 and regime["n_blocks"] == 1
+
+
+def test_a_short_canvas_with_the_default_block_is_one_block():
+    args = parse("--planner", "topk", "--steps", "8", "--max-new-tokens", "16")
+    qwen = run_cli.PROFILES["qwen3-0.6b-mdlm"]
+    assert isinstance(run_cli.build_windows(qwen, args), SingleWindow)
+    assert qwen.regime(args)["block_size"] == 16
+
+
+def test_block_size_needs_no_divisibility():
+    args = parse(
+        "--planner", "topk", "--steps", "50", "--max-new-tokens", "100", "--block-size", "30"
+    )
+    assert run_cli.build_windows(run_cli.PROFILES["qwen3-0.6b-mdlm"], args) == GenerationBlocks(30)
+    params = run_cli.build_cli_planner(args).describe()["count"]["params"]
+    assert params["steps_per_block"] == 13 and len(params["block_schedules"]) == 4
+
+
+def test_block_size_works_with_the_other_planners():
+    for extra in (["--tau", "0.9"], ["--planner", "topk", "--k", "2"]):
+        args = parse(*extra, "--block-size", "16", "--max-new-tokens", "64")
+        qwen = run_cli.PROFILES["qwen3-0.6b-mdlm"]
+        assert run_cli.build_windows(qwen, args) == GenerationBlocks(16)
+        run_cli.build_cli_planner(args)
+
+
+@pytest.mark.parametrize("n", ["0", "-4"])
+def test_block_size_must_be_positive(capsys, n):
+    assert "--block-size must be >= 1" in rejects(capsys, "--tau", "0.9", "--block-size", n)
+
+
+def test_block_size_does_not_apply_to_fast_dllm_v2(capsys):
+    err = rejects(capsys, "--tau", "0.9", "--block-size", "16", base=V2)
+    assert "--block-size does not apply to fast-dllm-v2-1.5b" in err
+
+
+def test_fast_dllm_v2_windows_are_untouched_by_the_block_flag_logic():
+    v2 = run_cli.PROFILES["fast-dllm-v2-1.5b"]
+    assert isinstance(
+        run_cli.build_windows(v2, parse("--tau", "0.9", base=V2)), AbsoluteAlignedBlocks
+    )
