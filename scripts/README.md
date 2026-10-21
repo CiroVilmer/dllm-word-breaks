@@ -39,7 +39,8 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    `qwen3-0.6b-mdlm` also takes `--block-size N` (default 32, the dLLM authors' chat recipe): blocks of
    `N` tokens decoded left to right, the `--steps` schedule restarting in each block
    (`ceil(steps / blocks)` per block, no divisibility needed). A single block (`N >= --max-new-tokens`)
-   fills the tail with `<|endoftext|>`.
+   fills the tail with `<|endoftext|>`. With `--planner threshold` or `--planner topk --k` the blocks
+   only restrict the candidates to the current block; `--tau` and `--k` apply per step unchanged.
    The run goes to `runs/<run_id>/` (see below);
    a colliding run id gets a `-2`, `-3`, ... suffix. Needs CUDA.
 

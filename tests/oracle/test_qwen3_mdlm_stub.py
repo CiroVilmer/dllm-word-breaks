@@ -118,6 +118,7 @@ BLOCK_CASES = [  # (n_prompt, max_new, block, steps)
     (4, 20, 1, 20),  # one slot per block
     (6, 24, 64, 8),  # block larger than max_new_tokens: a single block
     (30, 128, 32, 128),  # the authors' chat.py shape
+    (4, 20, 4, 3),  # fewer steps than blocks: ceil(3 / 5) = 1 step reveals each whole block
 ]
 
 

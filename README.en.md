@@ -86,7 +86,7 @@ uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --
 | `--chat` | wrap the prompt in the chat template |
 | `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`; on `qwen3-0.6b-mdlm` it accepts `--steps N` instead of `--k`. The flag that does not apply is rejected |
 | `--steps N` | `qwen3-0.6b-mdlm` with `--planner topk` only: the step schedule of the official dLLM sampler for `--max-new-tokens` masks (`top-k-schedule`; NFE is the number of non-empty steps, at most `N`). Mutually exclusive with `--k` |
-| `--block-size N` | `qwen3-0.6b-mdlm` only (default **32**, the dLLM authors' `chat.py` recipe): decode in semi-autoregressive blocks of `N` tokens, left to right, with the `--steps` schedule restarted in every block (`ceil(steps / blocks)` steps per block). A single block (`N >= --max-new-tokens`) fills the tail with `<\|endoftext\|>` and the answers stay a few words long. No divisibility is required: the last block may be partial |
+| `--block-size N` | `qwen3-0.6b-mdlm` only (default **32**, the dLLM authors' `chat.py` recipe): decode in semi-autoregressive blocks of `N` tokens, left to right, with the `--steps` schedule restarted in every block (`ceil(steps / blocks)` steps per block). A single block (`N >= --max-new-tokens`) fills the tail with `<\|endoftext\|>` and the answers stay a few words long. No divisibility is required: the last block may be partial. It also applies to `--planner threshold` and `--planner topk --k` (blocks of 32 by default), but only restricts the candidates to the current block: `--tau` and `--k` are unchanged and apply per step inside the block. That combination has no official oracle (the dLLM sampler only has the `--steps` schedule) |
 | `--max-new-tokens N` | Fast-dLLM v2: multiple of 32, at least 32; `qwen3-0.6b-mdlm`: at least 1 (default 128) |
 | `--dtype auto\|fp16\|bf16` | default `auto` |
 | `--seed`, `--runs-dir` | default `0` and `runs/` |
@@ -97,7 +97,7 @@ Qwen3-0.6B MDLM with the default recipe (blocks of 32, 128 steps in total):
 uv run python scripts/run.py --model qwen3-0.6b-mdlm --prompt "Why is the sky blue?" --chat --planner topk --steps 128 --max-new-tokens 128
 ```
 
-Without `--block-size` the model decodes a single block and fills the tail with `<|endoftext|>` before writing content (with the official sampler: 10 content tokens on average against 111 with blocks of 32). `--block-size` equal to `--max-new-tokens` reproduces that single-block behaviour.
+With a single block the model fills the tail with `<|endoftext|>` before writing content (with the official sampler: 10 content tokens on average against 111 with blocks of 32). `--block-size` equal to `--max-new-tokens` reproduces that single-block behaviour.
 
 The command prints the run directory, token counts, NFE by role, the stop reason and the decoded text. Output lands in `runs/<run_id>/` (gitignored); a colliding run id gets a `-2`, `-3`, ... suffix. Layout: topic 5 under [Harness explained](#harness-explained).
 

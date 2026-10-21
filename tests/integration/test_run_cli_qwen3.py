@@ -200,3 +200,23 @@ def test_fast_dllm_v2_windows_are_untouched_by_the_block_flag_logic():
     assert isinstance(
         run_cli.build_windows(v2, parse("--tau", "0.9", base=V2)), AbsoluteAlignedBlocks
     )
+
+
+def test_threshold_with_block_size_only_changes_the_windows():
+    # threshold under blocks is Fast-dLLM-v1-style: tau per step, candidates from the current block
+    qwen = run_cli.PROFILES["qwen3-0.6b-mdlm"]
+    blocks = parse("--tau", "0.9", "--block-size", "16", "--max-new-tokens", "64")
+    single = parse("--tau", "0.9", "--block-size", "64", "--max-new-tokens", "64")
+    assert run_cli.build_windows(qwen, blocks) == GenerationBlocks(16)
+    assert isinstance(run_cli.build_windows(qwen, single), SingleWindow)
+    count = run_cli.build_cli_planner(blocks).describe()["count"]
+    assert count == run_cli.build_cli_planner(single).describe()["count"]
+    assert count == {"rule": "threshold", "params": {"tau": 0.9}}
+    assert qwen.regime(blocks)["n_blocks"] == 4
+
+
+def test_block_size_help_says_what_it_does_with_threshold(capsys):
+    with pytest.raises(SystemExit):
+        run_cli.build_parser().parse_args(["--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "--planner threshold" in help_text and "current block" in help_text

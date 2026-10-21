@@ -156,7 +156,9 @@ def build_parser() -> argparse.ArgumentParser:
             "qwen3-0.6b-mdlm only: decode in semi-autoregressive blocks of this many tokens, "
             f"left to right (default {QWEN3_DEFAULT_BLOCK_SIZE}; a value >= --max-new-tokens is "
             "one block, which fills the tail with <|endoftext|>). Needs no divisibility: the last "
-            "block may be partial and --steps is split as ceil(steps / blocks) per block"
+            "block may be partial and --steps is split as ceil(steps / blocks) per block. With "
+            "--planner threshold or --planner topk --k it only restricts the candidates to the "
+            "current block: --tau and --k are unchanged and apply per step inside it"
         ),
     )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
