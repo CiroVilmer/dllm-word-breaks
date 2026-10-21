@@ -6,7 +6,8 @@ Skipped without CUDA or without the pinned snapshot in the local HF cache.
 
 The oracle is tests/support/official_mdlm.py (verbatim copy of MDLMSampler.sample at dLLM commit
 ca176752fbceec49c6b4777a2c18ae88e4eb10ed) driving the same model object as the harness, with
-temperature 0, remasking="low_confidence" and one block (block_size == max_new_tokens). Each case
+temperature 0, remasking="low_confidence" and either one block (block_size == max_new_tokens) or
+semi-autoregressive blocks (the authors' chat.py recipe and the model card recipe). Each case
 compares the whole canvas (prompt, content and the tail after the first <|im_end|>), the harness
 NFE with the number of model forward calls of the sampler, and both with the nominal `steps`.
 
@@ -31,9 +32,8 @@ import torch
 
 from dllm_planners.decoding.loop import decode
 from dllm_planners.decoding.planners.planner import build_planner
-from dllm_planners.decoding.planners.schedules import linear_transfer_schedule
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import SingleWindow
+from dllm_planners.decoding.windows import GenerationBlocks, SingleWindow
 from dllm_planners.models.qwen3_mdlm import (
     CHAT_TEMPLATE_KWARGS,
     Qwen3MDLMAdapter,
@@ -62,6 +62,10 @@ CHAT_PROMPTS = {
 PROMPTS = [*CHAT_PROMPTS, "raw-es"]
 # (max_new_tokens, steps): one token per step, an even split, an uneven split, the library default
 CONFIGS = [(64, 64), (64, 24), (96, 40), (128, 128)]
+# (max_new_tokens, block_size, steps), a few chat prompts each to keep the GPU time modest:
+# chat.py recipe, the same with half the steps, and the model card recipe
+BLOCK_CONFIGS = [(128, 32, 128), (128, 32, 64), (256, 64, 256)]
+BLOCK_PROMPTS = ["chat-es-short", "chat-es-medium", "chat-en-short", "chat-en-math"]
 
 
 def prompt_ids(tok, name):
@@ -124,11 +128,11 @@ def count_forward(model):
         del model.forward  # drop the instance attribute; the class method is used again
 
 
-def official_sample(model, tok, ids, max_new, steps, **extra):
+def official_sample(model, tok, ids, max_new, steps, block=None, **extra):
     sampler = MDLMSampler(model=model, tokenizer=tok)
     config = MDLMSamplerConfig(
         max_new_tokens=max_new,
-        block_size=max_new,  # one block: full diffusion
+        block_size=max_new if block is None else block,  # default: one block
         steps=steps,
         temperature=0.0,
         remasking="low_confidence",
@@ -144,19 +148,23 @@ def first_difference(ours, theirs):
     )
 
 
-def run_case(adapter, tok, name, max_new, steps, *, suppress):
+def run_case(adapter, tok, name, max_new, steps, *, suppress, block=None):
     model = adapter.model
     ids = prompt_ids(tok, name).to(model.device)
     extra = {"suppress_tokens": [adapter.spec.mask_id]} if suppress else {}
     with count_forward(model) as official_count:
-        official = official_sample(model, tok, ids, max_new, steps, **extra)
+        official = official_sample(model, tok, ids, max_new, steps, block, **extra)
     stop = StopPolicy(
         stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
     )
-    planner = build_planner("top-k-schedule", steps=steps, n_masked=max_new)
+    one_block = block is None or block >= max_new
+    planner = build_planner(
+        "top-k-schedule", steps=steps, n_masked=max_new, block_size=None if one_block else block
+    )
+    windows = SingleWindow() if one_block else GenerationBlocks(block)
     with count_forward(model) as harness_count:
         try:
-            result = decode(adapter, planner, SingleWindow(), stop, ids, max_new)
+            result = decode(adapter, planner, windows, stop, ids, max_new)
         except ValueError as error:
             if "mask id" not in str(error):
                 raise
@@ -165,17 +173,22 @@ def run_case(adapter, tok, name, max_new, steps, *, suppress):
     if result.tokens.tolist() == official:
         again = official
     else:  # a second official run tells a bug from non-deterministic kernels
-        again = official_sample(model, tok, ids, max_new, steps, **extra)
-    return ids, official, again, official_count, result, harness_count
+        again = official_sample(model, tok, ids, max_new, steps, block, **extra)
+    return ids, official, again, official_count, result, harness_count, planner
 
 
-def check_case(name, max_new, steps, case):
-    ids, official, official_again, official_count, result, harness_count = case
+def expected_forwards(planner):
+    """Forwards of the sampler: one per nonzero entry of every block's schedule."""
+    count = planner.count
+    return sum(len(count.block_schedule(b)) for b in range(count.n_blocks))
+
+
+def check_case(name, max_new, steps, case, block=None):
+    ids, official, official_again, official_count, result, harness_count, planner = case
     official_calls, harness_calls = official_count["calls"], harness_count["calls"]
-    schedule = linear_transfer_schedule(max_new, steps)
     ties = boundary_ties(result)
     print(
-        f"\n{name} max_new={max_new} steps={steps}: n_prompt={len(ids)} "
+        f"\n{name} max_new={max_new} block={block or max_new} steps={steps}: n_prompt={len(ids)} "
         f"content={result.n_generated} stopped_by={result.stopped_by} "
         f"official_forwards={official_calls} harness_nfe={result.counters.nfe_total} "
         f"nominal_steps={steps} boundary_ties={ties} "
@@ -196,7 +209,9 @@ def check_case(name, max_new, steps, case):
         if official_again != official:
             pytest.xfail(f"INCONCLUSIVE, the official sampler is not self-consistent: {detail}")
         pytest.fail(f"BUG, the official sampler is self-consistent: {detail}")
-    assert result.counters.nfe_total == official_calls == harness_calls == len(schedule)
+    assert (
+        result.counters.nfe_total == official_calls == harness_calls == expected_forwards(planner)
+    )
     assert official_calls <= steps  # steps is nominal: empty steps are skipped
     if steps == max_new:
         assert official_calls == steps  # one token per step
@@ -207,6 +222,18 @@ def check_case(name, max_new, steps, case):
 def test_harness_matches_the_official_sampler(loaded, name, max_new, steps):
     adapter, tok = loaded
     check_case(name, max_new, steps, run_case(adapter, tok, name, max_new, steps, suppress=False))
+
+
+@pytest.mark.parametrize(
+    "max_new,block,steps",
+    BLOCK_CONFIGS,
+    ids=[f"new{m}-block{b}-steps{s}" for m, b, s in BLOCK_CONFIGS],
+)
+@pytest.mark.parametrize("name", BLOCK_PROMPTS)
+def test_blocks_match_the_official_sampler(loaded, name, max_new, block, steps):
+    adapter, tok = loaded
+    case = run_case(adapter, tok, name, max_new, steps, suppress=False, block=block)
+    check_case(name, max_new, steps, case, block)
 
 
 @pytest.mark.parametrize("name", ["chat-es-short", "chat-en-short"])
