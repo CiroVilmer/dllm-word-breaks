@@ -35,7 +35,11 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    `--planner threshold` takes `--tau`, `--planner topk` takes `--k`; `--prompt-file` replaces
    `--prompt`; `--max-new-tokens` is a multiple of 32 for Fast-dLLM v2 and at least 1 for
    `qwen3-0.6b-mdlm`, which also takes `--planner topk --steps N` (official step schedule, instead of
-   `--k`), for example `--model qwen3-0.6b-mdlm --chat --planner topk --steps 64 --max-new-tokens 64`.
+   `--k`), for example `--model qwen3-0.6b-mdlm --chat --planner topk --steps 128 --max-new-tokens 128`.
+   `qwen3-0.6b-mdlm` also takes `--block-size N` (default 32, the dLLM authors' chat recipe): blocks of
+   `N` tokens decoded left to right, the `--steps` schedule restarting in each block
+   (`ceil(steps / blocks)` per block, no divisibility needed). A single block (`N >= --max-new-tokens`)
+   fills the tail with `<|endoftext|>`.
    The run goes to `runs/<run_id>/` (see below);
    a colliding run id gets a `-2`, `-3`, ... suffix. Needs CUDA.
 
