@@ -29,7 +29,7 @@ Two terminals from the repo root: `uv run python scripts/serve.py` (API on 127.0
 
 ## Design
 
-Follow the "Dirección visual" section of `vault/10-research/investigations/2026-10-20-trace-viewer-design.md` (being written). Do not add UI work that contradicts it without updating that note first.
+Follow the "Dirección visual" section of `vault/10-research/investigations/2026-10-20-trace-viewer-design.md`. Do not add UI work that contradicts it without updating that note first.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
