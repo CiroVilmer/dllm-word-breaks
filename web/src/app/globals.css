@@ -349,8 +349,29 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+.viewer-id {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The page h1 is the planner name: present for the outline, quiet next to the canvas. */
+.viewer-title {
+  font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .chips {
@@ -359,22 +380,38 @@ body {
   gap: 8px;
 }
 
+/* The prompt as mono running text. A thin tick separates tokens; only added tokens are pills. */
 .prompt-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   max-height: 7.5rem;
   overflow-y: auto;
-  padding: 2px;
+  padding: 4px 6px;
   border-radius: 14px;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
+  line-height: 1.75;
   color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Fade at the cut while there is more below (marked by PromptStrip). */
+.prompt-strip[data-scrollable="true"][data-at-end="false"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.25rem), transparent);
 }
 
 .prompt-strip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.prompt-token {
+  padding: 0 0.1em 0 0.2em;
+  background: linear-gradient(oklch(80% 0.06 300 / 0.4), oklch(80% 0.06 300 / 0.4)) left center /
+    1px 0.95em no-repeat;
+}
+
+.prompt-token:first-child {
+  background: none;
 }
 
 .token-pill {
@@ -388,6 +425,9 @@ body {
 }
 
 .token-pill-special {
+  display: inline-block;
+  margin: 0 0.15em;
+  line-height: 1.4;
   color: var(--text);
   border-color: oklch(72% 0.2 295 / 0.55);
   background: oklch(60% 0.2 295 / 0.18);
@@ -449,9 +489,39 @@ body {
   text-underline-offset: 0.22em;
 }
 
-/* Defrost: blur to sharp with a brief violet glow. filter and opacity only; the glow is a
-   drop-shadow inside the filter list, so no text-shadow is animated. */
+/* A token revealed at the selected forward keeps a violet tint and a thin underline for as long
+   as that forward is selected, also while scrubbing: state, not motion. */
 .cell-fresh {
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) bottom / 100% 2px no-repeat,
+    oklch(72% 0.2 295 / 0.16);
+}
+
+/* A stop token: a special-token pill inside the answer. */
+.cell-special {
+  display: inline-block;
+  margin: 0 0.2em;
+  padding: 0 0.5em;
+  border-radius: var(--radius-pill);
+  border: 1px solid oklch(72% 0.2 295 / 0.45);
+  background: oklch(60% 0.2 295 / 0.14);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.5em;
+  line-height: 2;
+  vertical-align: 0.25em;
+  white-space: nowrap;
+}
+
+.cell-special.cell-fresh {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Defrost: blur to sharp with a brief violet glow, on top of the lasting mark. filter and
+   opacity only; the glow is a drop-shadow inside the filter list. Only steps play it. */
+.canvas[data-animate="true"] .cell-fresh {
   animation: defrost 180ms var(--ease-out-quint) both;
 }
 
@@ -475,11 +545,6 @@ body {
   to {
     opacity: 1;
   }
-}
-
-/* Scrubbing the timeline (or the first paint) is state, not motion. */
-.canvas[data-animate="false"] .cell-fresh {
-  animation: none;
 }
 
 .timeline {
@@ -580,7 +645,7 @@ body {
   cursor: grab;
 }
 
-.slider-thumb:focus-within {
+.slider-thumb:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -606,9 +671,31 @@ body {
   }
 }
 
+/* Phones: the timeline is the last item of the viewer and sticks to the bottom of the viewport,
+   so it stays reachable while the canvas and the decision panel scroll. Glass already comes from
+   .timeline; the safe-area inset keeps it clear of the home indicator. */
+@media (max-width: 760px) {
+  .viewer > .timeline {
+    order: 1;
+    position: sticky;
+    z-index: 5;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -14px 40px oklch(10% 0.05 300 / 0.6);
+  }
+
+  /* The thumb stays 6px wide to look; its hit area reaches 24px. */
+  .slider-thumb::after {
+    content: "";
+    position: absolute;
+    inset: 0 -9px;
+  }
+}
+
 .decision-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 14px;
 }
 
@@ -644,6 +731,15 @@ body {
   gap: 6px;
 }
 
+/* Long candidate lists scroll inside the card; the buttons inside keep it keyboard reachable. */
+.cand-list {
+  max-height: 22rem;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: oklch(80% 0.06 300 / 0.35) transparent;
+}
+
 .cand-button {
   all: unset;
   box-sizing: border-box;
@@ -669,6 +765,13 @@ body {
   color: var(--text);
 }
 
+.cand-check {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -1px;
+  color: var(--accent);
+}
+
 .cand-text {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -686,12 +789,17 @@ body {
   background: oklch(100% 0 0 / 0.07);
 }
 
+/* Not chosen: a quiet, desaturated bar. Chosen: the violet one (and a check before the token). */
 .cand-bar-fill {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
   border-radius: 3px;
+  background: oklch(62% 0.04 295 / 0.45);
+}
+
+.cand-chosen .cand-bar-fill {
   background: linear-gradient(90deg, oklch(55% 0.2 295), oklch(82% 0.14 295));
 }
 
@@ -714,12 +822,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.reason-tag .num {
+  white-space: nowrap;
+}
+
 .reason-tag {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   padding: 3px 9px;
-  border-radius: var(--radius-pill);
+  border-radius: 14px;
   border: 1px solid var(--hairline);
   font-size: 0.8125rem;
   justify-self: start;
@@ -746,7 +858,7 @@ body {
 
 /* Reduced motion: the reveal keeps opacity only; the play button stays still. */
 @media (prefers-reduced-motion: reduce) {
-  .cell-fresh {
+  .canvas[data-animate="true"] .cell-fresh {
     animation-name: reveal-fade;
   }
 

@@ -3,7 +3,7 @@ import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { RunViewer } from "@/components/viewer/RunViewer";
 import { apiForServer, load } from "@/lib/api/client";
-import { decodeSegment } from "@/lib/routes";
+import { compareHrefForGroup, decodeSegment } from "@/lib/routes";
 import { revealIndex } from "@/lib/trace/canvas";
 
 export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]">) {
@@ -31,5 +31,11 @@ export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]
       </div>
     );
   }
-  return <RunViewer bundle={bundle.data} />;
+  // The comparator link is a convenience: when the groups cannot be read, the viewer still opens.
+  const groups = await load(() => apiForServer().listGroups());
+  const group = groups.ok
+    ? groups.data.find((candidate) => candidate.runs.some((run) => run.run_id === runId))
+    : undefined;
+  const compareHref = group ? compareHrefForGroup(group.runs.map((run) => run.run_id)) : null;
+  return <RunViewer bundle={bundle.data} compareHref={compareHref} />;
 }

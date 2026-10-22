@@ -10,3 +10,23 @@ export function decodeSegment(segment: string): string {
     return segment;
   }
 }
+
+/** The viewer page of one sample. Ids are encoded here; the page decodes them once. */
+export function runHref(runId: string, sampleId: string): string {
+  return `/runs/${encodeURIComponent(runId)}/${encodeURIComponent(sampleId)}`;
+}
+
+/** The comparator page for these runs (`/compare?runs=id1,id2`). */
+export function compareHref(runIds: readonly string[]): string {
+  return `/compare?${new URLSearchParams({ runs: runIds.join(",") }).toString()}`;
+}
+
+export const MIN_COMPARE_RUNS = 2;
+export const MAX_COMPARE_RUNS = 4;
+
+/** The comparator link for a whole group, or null when the group cannot be compared (the
+ * comparator takes two to four runs). */
+export function compareHrefForGroup(runIds: readonly string[]): string | null {
+  if (runIds.length < MIN_COMPARE_RUNS || runIds.length > MAX_COMPARE_RUNS) return null;
+  return compareHref(runIds);
+}
