@@ -120,10 +120,12 @@ class FakeAdapter:
 
 
 class FakeTokenizer:
-    """Byte-level-looking pieces: 'Ġw<i>' starts a word, 's<i>' continues one (i % 3 == 0)."""
+    """Byte-level-looking pieces: 'Ġw<i>' starts a word, 's<i>' continues one (i % 3 == 0).
+    `added_ids` are reported as added tokens, the way `<think>` is in the Qwen3 tokenizer."""
 
-    def __init__(self, vocab_size: int = 32) -> None:
+    def __init__(self, vocab_size: int = 32, added_ids: Sequence[int] = ()) -> None:
         self.pieces = [f"s{i}" if i % 3 == 0 else f"Ġw{i}" for i in range(vocab_size)]
+        self.added_tokens_decoder = {int(i): None for i in added_ids}
 
     def convert_ids_to_tokens(self, ids: Sequence[int]) -> list[str]:
         return [self.pieces[i] for i in ids]
