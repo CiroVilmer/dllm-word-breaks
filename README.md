@@ -19,7 +19,7 @@ Proyecto de investigación en la Universidad de San Andrés (UDESA) sobre **plan
 
 - Un **harness** (`src/dllm_planners/`): un único decode loop, adapters de modelos, planners intercambiables y traces por paso.
 - Un **vault** (`vault/`): un vault de Obsidian con literatura, conceptos, hipótesis, decisiones y logs.
-- Un **trace viewer** (`web/`): una app Next.js que consume una API local de solo lectura en Python (FastAPI, `src/dllm_planners/api/`), según ADR-0012. La API y la lógica de traces están construidas; las páginas del viewer están en curso. La etapa 2 (chat con pedidos) está planificada.
+- Un **trace viewer** (`web/`): una app Next.js que consume una API local de solo lectura en Python (FastAPI, `src/dllm_planners/api/`), según ADR-0012. La API, la lógica de traces y las páginas del viewer (lista de corridas, visor de una corrida, comparador) están construidas (etapa 1), pendientes de revisión humana. La etapa 2 (chat con pedidos) está planificada.
 
 ## Plan
 

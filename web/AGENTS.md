@@ -16,7 +16,7 @@ pnpm check:types  # fails when src/lib/api/schema.d.ts differs from openapi.json
 
 ## Status
 
-Built: the API client and types, the pure trace logic (`src/lib/trace/`, `src/lib/compare/`), the design tokens and the shell. The viewer pages (runs, single run, compare) are in progress.
+Built: the API client and types, the pure trace logic (`src/lib/trace/`, `src/lib/compare/`), the design tokens and the shell. The viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review.
 
 ## Dev
 

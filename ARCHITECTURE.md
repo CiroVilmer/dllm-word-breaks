@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, Qwen3-0.6B MDLM adapter (CPU oracle only; GPU parity not run), `scripts/run.py`), the trace schema and presentation fields (`trace/schema.py`, `trace/pieces.py`) and the read-only trace API (`api/`, stage 1 of ADR-0012). The viewer pages in `web/` are in progress. Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, Qwen3-0.6B MDLM adapter (CPU oracle plus GPU parity, 38 of 38 cases equal in tokens and NFE on an RTX 2060, fp16, reported in the README and `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md`; not yet reviewed by a human), `scripts/run.py`), the trace schema and presentation fields (`trace/schema.py`, `trace/pieces.py`) and the read-only trace API (`api/`, stage 1 of ADR-0012). The viewer pages in `web/` (runs list, single run viewer, comparator) are built (stage 1), pending human review. Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 
@@ -27,7 +27,7 @@ Top level
 - `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
-- `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Shell, API client and pure trace logic are built; the viewer pages are in progress.
+- `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Shell, API client, pure trace logic and the viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review.
 - `paper/`: write-up sources. `vault/`: Obsidian vault, project knowledge (Spanish).
 
 ## Core data flow of a decoding run

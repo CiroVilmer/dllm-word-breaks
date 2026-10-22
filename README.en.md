@@ -19,7 +19,7 @@ Research project at Universidad de San Andrés (UDESA) on **planners** for maske
 
 - A **harness** (`src/dllm_planners/`): one decode loop, model adapters, pluggable planners and per-step traces.
 - A **vault** (`vault/`): an Obsidian vault with literature, concepts, hypotheses, decisions and logs.
-- A **trace viewer** (`web/`): a Next.js app backed by a read-only local Python API (FastAPI, `src/dllm_planners/api/`), per ADR-0012. The API and the trace logic are built; the viewer pages are in progress. Stage 2 (chat that launches requests) is planned.
+- A **trace viewer** (`web/`): a Next.js app backed by a read-only local Python API (FastAPI, `src/dllm_planners/api/`), per ADR-0012. The API, the trace logic and the viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review. Stage 2 (chat that launches requests) is planned.
 
 ## Plan
 

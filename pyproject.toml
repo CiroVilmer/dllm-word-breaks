@@ -52,8 +52,8 @@ explicit = true   # only packages pinned via [tool.uv.sources] use this index
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# Vault notes quote source code verbatim; never reformat them.
-extend-exclude = ["vault"]
+# Vault notes quote source code verbatim; never reformat them. docs/plans are historical docs.
+extend-exclude = ["vault", "docs/plans"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
