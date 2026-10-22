@@ -1,0 +1,84 @@
+import type { components } from "./schema";
+
+export type RunSummary = components["schemas"]["RunSummary"];
+export type GroupSummary = components["schemas"]["GroupSummary"];
+export type CompareResponse = components["schemas"]["CompareResponse"];
+export type CompareRow = components["schemas"]["CompareRow"];
+export type Manifest = components["schemas"]["Manifest"];
+export type SampleBundle = components["schemas"]["SampleBundle"];
+export type SampleResult = components["schemas"]["SampleResult"];
+export type StepRow = components["schemas"]["StepRow"];
+export type TokenRow = components["schemas"]["TokenRow"];
+export type Totals = components["schemas"]["Totals"];
+export type Summary = components["schemas"]["Summary"];
+
+// Same default as next.config.ts (API_ORIGIN). Used only by Server Components.
+export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8000";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+export function createApiClient(
+  baseUrl: string,
+  fetchImpl: FetchLike = (url, init) => fetch(url, init),
+) {
+  async function get<T>(path: string): Promise<T> {
+    const response = await fetchImpl(`${baseUrl}${path}`, { cache: "no-store" });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new ApiError(response.status, `${path}: HTTP ${response.status} ${detail}`);
+    }
+    return (await response.json()) as T;
+  }
+
+  return {
+    listRuns: () => get<RunSummary[]>("/api/runs"),
+    listGroups: () => get<GroupSummary[]>("/api/groups"),
+    getSample: (runId: string, sampleId: string) =>
+      get<SampleBundle>(
+        `/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}`,
+      ),
+    compare: (runIds: readonly string[]) =>
+      get<CompareResponse>(
+        `/api/compare?${new URLSearchParams({ run_ids: runIds.join(",") }).toString()}`,
+      ),
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+/** For Server Components: absolute URL, because a relative URL has no origin on the server. */
+export function apiForServer(): ApiClient {
+  return createApiClient(process.env.DLLM_API_URL ?? DEFAULT_API_ORIGIN);
+}
+
+/** For browser code: relative URLs, which the Next.js rewrite sends to the API. */
+export function apiForBrowser(): ApiClient {
+  return createApiClient("");
+}
+
+export type Loaded<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number | null; message: string };
+
+/** Runs a request and returns a result instead of throwing. `status` is null when the API was
+ * not reachable at all. */
+export async function load<T>(request: () => Promise<T>): Promise<Loaded<T>> {
+  try {
+    return { ok: true, data: await request() };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { ok: false, status: error.status, message: error.message };
+    }
+    return { ok: false, status: null, message: error instanceof Error ? error.message : String(error) };
+  }
+}
