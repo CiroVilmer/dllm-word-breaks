@@ -45,9 +45,11 @@ function contrast(foreground: Oklch, background: Oklch): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-test("body text and muted text meet WCAG AA (4.5:1) on both grounds", () => {
-  for (const text of ["text", "text-muted"]) {
-    for (const ground of ["ground", "ground-deep"]) {
+test("body, muted and subtle text meet WCAG AA (4.5:1) on the ground and the stage", () => {
+  // ground: the sidebar; ground-deep: the phone drawer; stage: the main panel (solid base, before
+  // its translucent nebula).
+  for (const text of ["text", "text-muted", "text-subtle"]) {
+    for (const ground of ["ground", "ground-deep", "stage"]) {
       const ratio = contrast(token(text), token(ground));
       assert.ok(ratio >= 4.5, `--${text} on --${ground} is ${ratio.toFixed(2)}:1`);
     }
