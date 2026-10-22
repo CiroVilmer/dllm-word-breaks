@@ -15,7 +15,7 @@ export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]
   const bundle = await load(() => apiForServer().getSample(runId, sampleId));
   if (!bundle.ok) {
     if (bundle.status === 404) notFound();
-    return <LoadFailure failure={bundle} />;
+    return <LoadFailure failure={bundle} level={1} />;
   }
   try {
     revealIndex(bundle.data.steps);
@@ -23,6 +23,7 @@ export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]
     return (
       <div className="page">
         <Notice
+          level={1}
           title="La traza es inconsistente"
           detail={error instanceof Error ? error.message : String(error)}
         >
