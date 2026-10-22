@@ -73,8 +73,12 @@ class TokenizerCache:
             if failure is None or self._clock() >= failure.retry_at:
                 try:
                     tokenizer = self._loader(hf_id, revision, trust_remote_code)
-                except OSError as err:
-                    failure = _Failure(str(err), self._clock() + self._failure_ttl)
+                except (
+                    Exception
+                ) as err:  # any loader failure: missing cache, bad files, remote code
+                    failure = _Failure(
+                        str(err) or type(err).__name__, self._clock() + self._failure_ttl
+                    )
                     self._failures[key] = failure
                 else:
                     self._failures.pop(key, None)

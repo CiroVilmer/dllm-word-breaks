@@ -34,6 +34,20 @@ def test_an_unavailable_tokenizer_becomes_an_api_error():
         TokenizerCache(loader).get(HF_ID, "a" * 40, False)
 
 
+def test_any_loader_exception_is_a_tokenizer_failure_and_is_remembered():
+    calls = []
+
+    def loader(hf_id, revision, trust_remote_code):
+        calls.append(revision)
+        raise ValueError("bad tokenizer files")
+
+    cache = TokenizerCache(loader, failure_ttl=60.0, clock=lambda: 1000.0)
+    for _ in range(2):
+        with pytest.raises(TokenizerUnavailable, match="bad tokenizer files"):
+            cache.get(HF_ID, "a" * 40, False)
+    assert len(calls) == 1
+
+
 class FakeClock:
     def __init__(self) -> None:
         self.now = 1000.0
