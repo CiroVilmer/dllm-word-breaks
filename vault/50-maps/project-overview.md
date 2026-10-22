@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-21
+updated: 2026-10-22
 author: ciro
 written_by: claude-code
 tags: [overview, entry-point]
 stage: both
-related: ["[[stage-1-investigation]]", "[[stage-2-efficient-planners]]", "[[open-questions]]", "[[ref-extension-fastdllm]]", "[[ADR-0001-planner-naming]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[runbook-gpu-4090]]", "[[runbook-trace-viewer]]"]
+related: ["[[stage-1-investigation]]", "[[stage-2-efficient-planners]]", "[[open-questions]]", "[[ref-extension-fastdllm]]", "[[ADR-0001-planner-naming]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[runbook-gpu-4090]]", "[[runbook-trace-viewer]]", "[[runbook-gcp-l4]]"]
 ---
 
 # Visión general del proyecto
@@ -83,4 +83,4 @@ Conceptos: [[planner]], [[count-rule]], [[grouping-rule]], [[fertility]], [[nfe]
 
 Modelos (borradores sin revisión humana): [[models-comparison]], [[fast-dllm-v2]], [[llada-8b]], [[dream-7b]], [[qwen3-0.6b-mdlm]], [[sdar]], [[llada-moe-7b-a1b]]; método: [[fast-dllm-v1]].
 
-Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]]. Guía de uso de la 4090: [[runbook-gpu-4090]]. Cómo levantar el trace viewer: [[runbook-trace-viewer]].
+Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]]. Guía de uso de la 4090: [[runbook-gpu-4090]]. GPU L4 en Google Cloud con los créditos de la materia: [[runbook-gcp-l4]]. Cómo levantar el trace viewer: [[runbook-trace-viewer]].

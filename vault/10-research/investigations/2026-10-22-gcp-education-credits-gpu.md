@@ -7,7 +7,7 @@ author: ciro
 written_by: claude-code
 tags: [research, compute, gpu, cloud, budget, gcp]
 stage: both
-related: ["[[2026-10-17-cloud-gpu-options]]", "[[models-comparison]]", "[[runbook-gpu-4090]]", "[[open-questions]]", "[[ADR-0010-model-handling]]"]
+related: ["[[2026-10-17-cloud-gpu-options]]", "[[models-comparison]]", "[[runbook-gpu-4090]]", "[[open-questions]]", "[[ADR-0010-model-handling]]", "[[runbook-gcp-l4]]"]
 ---
 
 # Créditos educativos de Google Cloud para GPUs en Compute Engine
@@ -105,3 +105,7 @@ Uso previsto según Ciro: pruebas con modelos grandes y benchmarks de comparaci�
 - ¿Precios oficiales de IP externa, disco y egreso? Verificar en la calculadora.
 - ¿Coinciden tokens y NFE entre la 4090 y una L4 en bf16 con el mismo código? Requiere una corrida de referencia.
 - ¿Los créditos vencen al año del canje o a los 12 meses del inicio del curso? Las dos páginas oficiales no coinciden.
+
+## Runbook
+
+Pasos de consola, VM y entorno: [[runbook-gcp-l4]].
