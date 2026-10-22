@@ -1,3 +1,4 @@
+import { Mascot } from "@/components/brand/Mascot";
 import { formatDecimal, formatInt } from "@/lib/format";
 import type { RunsSummary as Summary } from "@/lib/runs/summary";
 import styles from "./RunsSummary.module.css";
@@ -38,25 +39,30 @@ export function RunsSummary({ summary }: { summary: Summary }) {
             : "Ninguna corrida comparable todavía"}
         </p>
       </div>
-      <div className={`${styles.tile} ${styles.strip}`}>
-        <div className={styles.stripHead}>
-          <p className={styles.label}>NFE por token, por corrida</p>
-          <p className={styles.note}>Máx. {formatDecimal(maxNfePerToken)}</p>
+      <div className={styles.stripColumn}>
+        <div className={styles.perch}>
+          <Mascot size={96} decorative />
         </div>
-        <ol className={styles.bars} aria-hidden="true">
-          {bars.map((bar) => (
-            <li
-              key={bar.runId}
-              className={styles.slot}
-              title={`${bar.planner} · ${bar.model} · ${formatDecimal(bar.nfePerToken)}`}
-            >
-              <span
-                className={styles.bar}
-                style={{ height: `${Math.max(bar.share * 100, 3)}%`, background: `var(--run-${bar.hue})` }}
-              />
-            </li>
-          ))}
-        </ol>
+        <div className={`${styles.tile} ${styles.strip}`}>
+          <div className={styles.stripHead}>
+            <p className={styles.label}>NFE por token, por corrida</p>
+            <p className={styles.note}>Máx. {formatDecimal(maxNfePerToken)}</p>
+          </div>
+          <ol className={styles.bars} aria-hidden="true">
+            {bars.map((bar) => (
+              <li
+                key={bar.runId}
+                className={styles.slot}
+                title={`${bar.planner} · ${bar.model} · ${formatDecimal(bar.nfePerToken)}`}
+              >
+                <span
+                  className={styles.bar}
+                  style={{ height: `${Math.max(bar.share * 100, 3)}%`, background: `var(--run-${bar.hue})` }}
+                />
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </section>
   );

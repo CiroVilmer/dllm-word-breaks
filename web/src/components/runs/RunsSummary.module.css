@@ -66,6 +66,21 @@
   border-radius: 50%;
 }
 
+/* The chart card's grid cell. The mascot stands outside the card, feet on its top hairline,
+   nudged in from the right. */
+.stripColumn {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.perch {
+  position: absolute;
+  right: 28px;
+  bottom: calc(100% - 1px);
+  line-height: 0;
+}
+
 .strip {
   grid-template-rows: auto 1fr;
   gap: 10px;
@@ -118,8 +133,13 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .strip {
+  .stripColumn {
     grid-column: 1 / -1;
+  }
+
+  /* Wrapped under the other tiles there is no free space above the card. */
+  .perch {
+    display: none;
   }
 }
 
