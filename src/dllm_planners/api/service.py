@@ -1,0 +1,226 @@
+"""Read service of the trace API: runs, groups, manifests, sample bundles and comparisons.
+
+Reads runs/ only. Loads a tokenizer only for a trace that lacks the presentation fields, and
+then only the tokenizer, never weights (api/tokenizers.py)."""
+
+import json
+import logging
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from dllm_planners.api.errors import ApiError, Conflict, InvalidRequest, NotFound, UnknownModel
+from dllm_planners.api.models import (
+    CompareResponse,
+    CompareRow,
+    GroupSummary,
+    PromptView,
+    RunSummary,
+    SampleBundle,
+)
+from dllm_planners.api.paths import RUN_ID_PATTERN, run_dir_of, sample_dir_of
+from dllm_planners.api.summary import derive_summary
+from dllm_planners.api.tokenizers import TokenizerCache
+from dllm_planners.models.registry import get_entry
+from dllm_planners.trace import io as trace_io
+from dllm_planners.trace.pieces import fill_missing, is_complete, prompt_sha256
+from dllm_planners.trace.schema import Manifest, SampleResult, StepRow, Totals
+
+logger = logging.getLogger(__name__)
+
+PREVIEW_CHARS = 80
+MIN_COMPARE_RUNS = 2
+MAX_COMPARE_RUNS = 4
+CONFIG_FIELDS = (
+    "model.key",
+    "model.revision",
+    "dtype.effective",
+    "planner.name",
+    "planner.count",
+    "planner.grouping",
+    "regime",
+    "sampling",
+)
+
+
+def group_key(model_key: str, revision: str, sha: str) -> str:
+    return f"{model_key}@{revision}#{sha}"
+
+
+def load_manifest(run_dir: Path) -> Manifest:
+    return Manifest.model_validate(trace_io.read_manifest(run_dir))
+
+
+def sample_ids(run_dir: Path) -> list[str]:
+    samples = run_dir / "samples"
+    if not samples.is_dir():
+        return []
+    return sorted(
+        path.name
+        for path in samples.iterdir()
+        if path.is_dir() and (path / "result.json").is_file()  # noqa: E501
+    )
+
+
+def first_sample_id(run_dir: Path) -> str:
+    ids = sample_ids(run_dir)
+    if not ids:
+        raise NotFound(f"run {run_dir.name!r} has no samples")
+    return ids[0]
+
+
+def _preview(text: str) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= PREVIEW_CHARS else flat[:PREVIEW_CHARS] + "…"
+
+
+def read_run_summary(run_dir: Path) -> RunSummary:
+    """Listing fields of one run. Reads the manifest and the first sample's result.json; no
+    tokenizer. Raises ApiError, OSError, KeyError or ValueError for an unreadable run."""
+    manifest = load_manifest(run_dir)
+    sample_id = first_sample_id(run_dir)
+    raw = trace_io.read_result(sample_dir_of(run_dir, sample_id))
+    sha = raw.get("prompt_sha256") or prompt_sha256(raw["prompt_ids"])
+    return RunSummary(
+        run_id=run_dir.name,
+        created_at=manifest.created_at,
+        model_key=manifest.model.key,
+        revision=manifest.model.revision,
+        planner_name=manifest.planner.name,
+        planner_params=manifest.planner.count.params,
+        regime=manifest.regime,
+        prompt_preview=_preview(raw["prompt_text"]),
+        group_key=group_key(manifest.model.key, manifest.model.revision, sha),
+        sample_ids=sample_ids(run_dir),
+        totals=Totals.model_validate(raw["totals"]),
+        git_dirty=manifest.git.dirty,
+    )
+
+
+def list_runs(runs_dir: Path) -> list[RunSummary]:
+    """Every readable run under runs_dir. An unreadable run is logged and skipped, not fatal."""
+    if not runs_dir.is_dir():
+        return []
+    found: list[RunSummary] = []
+    for path in sorted(runs_dir.iterdir()):
+        if not path.is_dir() or not RUN_ID_PATTERN.fullmatch(path.name):
+            continue
+        if not (path / "manifest.json").is_file():
+            continue
+        try:
+            found.append(read_run_summary(path))
+        except (ApiError, OSError, KeyError, ValueError) as err:
+            logger.warning("skipping run %s: %s", path.name, err)
+    return found
+
+
+def list_groups(runs: Sequence[RunSummary]) -> list[GroupSummary]:
+    """Runs by group key. Runs newest first inside a group; groups newest first."""
+    members: dict[str, list[RunSummary]] = {}
+    for run in runs:
+        members.setdefault(run.group_key, []).append(run)
+    groups: list[GroupSummary] = []
+    for key, in_group in members.items():
+        newest_first = sorted(in_group, key=lambda run: run.created_at, reverse=True)
+        head = newest_first[0]
+        groups.append(
+            GroupSummary(
+                group_key=key,
+                model_key=head.model_key,
+                revision=head.revision,
+                prompt_sha256=key.rsplit("#", 1)[1],
+                prompt_preview=head.prompt_preview,
+                runs=newest_first,
+            )
+        )
+    return sorted(groups, key=lambda group: group.runs[0].created_at, reverse=True)
+
+
+def _tokenizer_for(manifest: Manifest, tokenizers: TokenizerCache) -> Any:
+    try:
+        entry = get_entry(manifest.model.key)
+    except KeyError as err:
+        raise UnknownModel(
+            f"trace of model {manifest.model.key!r} lacks presentation fields and the model "
+            "is not in configs/models.yaml"
+        ) from err
+    return tokenizers.get(entry, manifest.model.revision)
+
+
+def load_sample(
+    run_dir: Path, sample_id: str, manifest: Manifest, tokenizers: TokenizerCache
+) -> SampleBundle:
+    sample_dir = sample_dir_of(run_dir, sample_id)
+    rows = trace_io.read_steps(sample_dir)
+    raw = trace_io.read_result(sample_dir)
+    if not is_complete(raw):
+        tokenizer = _tokenizer_for(manifest, tokenizers)
+        raw = fill_missing(raw, rows, tokenizer, frozenset(manifest.model.stop_ids))
+    result = SampleResult.model_validate(raw)
+    prompt = PromptView(
+        ids=result.prompt_ids,
+        pieces=result.prompt_pieces,
+        display=[result.id_display[str(i)] for i in result.prompt_ids],
+        is_special=result.prompt_is_special,
+        rendered=result.prompt_rendered,
+    )
+    return SampleBundle(
+        manifest=manifest,
+        result=result,
+        steps=[StepRow.model_validate(row) for row in rows],
+        prompt=prompt,
+        summary=derive_summary(raw["tokens"], rows, manifest.model.stop_ids),
+    )
+
+
+def _dotted(data: Mapping[str, Any], path: str) -> Any:
+    value: Any = data
+    for part in path.split("."):
+        value = value[part]
+    return value
+
+
+def _differs(manifests: Sequence[Mapping[str, Any]], field: str) -> bool:
+    return len({json.dumps(_dotted(m, field), sort_keys=True) for m in manifests}) > 1
+
+
+def compare(runs_dir: Path, run_ids: Sequence[str]) -> CompareResponse:
+    """Totals and derived summary of the first sample of each run, plus the config fields that
+    differ. All runs must share one group key (same prompt, model and revision)."""
+    ids = list(run_ids)
+    if not MIN_COMPARE_RUNS <= len(ids) <= MAX_COMPARE_RUNS:
+        raise InvalidRequest(
+            f"compare takes {MIN_COMPARE_RUNS} to {MAX_COMPARE_RUNS} run ids, got {len(ids)}"
+        )
+    if len(set(ids)) != len(ids):
+        raise InvalidRequest("run ids must be distinct")
+    run_dirs = [run_dir_of(runs_dir, run_id) for run_id in ids]
+    summaries = [read_run_summary(run_dir) for run_dir in run_dirs]
+    if len({summary.group_key for summary in summaries}) > 1:
+        raise Conflict("the runs belong to different prompts or models; compare runs of one group")
+    rows: list[CompareRow] = []
+    manifests: list[dict[str, Any]] = []
+    for run_dir, summary in zip(run_dirs, summaries, strict=True):
+        manifest = load_manifest(run_dir)
+        sample_id = first_sample_id(run_dir)
+        sample_dir = sample_dir_of(run_dir, sample_id)
+        raw = trace_io.read_result(sample_dir)
+        rows.append(
+            CompareRow(
+                run_id=run_dir.name,
+                sample_id=sample_id,
+                group_key=summary.group_key,
+                planner_name=manifest.planner.name,
+                planner_params=manifest.planner.count.params,
+                regime=manifest.regime,
+                totals=Totals.model_validate(raw["totals"]),
+                summary=derive_summary(
+                    raw["tokens"], trace_io.read_steps(sample_dir), manifest.model.stop_ids
+                ),
+            )
+        )
+        manifests.append(manifest.model_dump(mode="json"))
+    return CompareResponse(
+        runs=rows,
+        differing=[field for field in CONFIG_FIELDS if _differs(manifests, field)],
+    )
