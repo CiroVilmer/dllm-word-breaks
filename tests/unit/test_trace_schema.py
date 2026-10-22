@@ -66,3 +66,9 @@ def test_char_span_is_optional_and_must_be_a_pair():
     assert TokenRow.model_validate(token_row(char_span=[0, 2])).char_span == [0, 2]
     with pytest.raises(ValidationError):
         TokenRow.model_validate(token_row(char_span=[0, 2, 4]))
+
+
+def test_a_token_without_reveal_unit_is_valid_early_trace_0_runs():
+    row = token_row()
+    del row["reveal_unit"]
+    assert TokenRow.model_validate(row).reveal_unit is None

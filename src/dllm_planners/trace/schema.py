@@ -150,7 +150,7 @@ class TokenRow(TraceModel):
     piece: str
     reveal_fwd: int
     reveal_group: int | None
-    reveal_unit: int
+    reveal_unit: int | None = Field(default=None, description="absent in early trace/0 runs")
     conf: float
     rank: int
     forced: bool
