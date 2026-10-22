@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Mascot } from "@/components/brand/Mascot";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { IconMenu } from "./icons";
@@ -69,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
           <Link href="/" className="brand" aria-label="dllm-planners, inicio">
             <span className="brand-mark brand-mark-small" aria-hidden="true">
-              <span className="orb" />
+              <Mascot size={22} decorative />
             </span>
             <span className="brand-name">dllm-planners</span>
           </Link>

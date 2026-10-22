@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Mascot } from "@/components/brand/Mascot";
 import type { Ref } from "react";
 import {
   IconClose,
@@ -29,9 +30,8 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
     <aside id={SIDEBAR_ID} ref={ref} className="sidebar" aria-label="Navegación principal">
       <div className="sidebar-brand-row">
         <Link href="/" className="brand" aria-label="dllm-planners, inicio">
-          {/* The brand slot: the mascot replaces the orb inside this 28px box. */}
           <span className="brand-mark" aria-hidden="true">
-            <span className="orb" />
+            <Mascot size={28} decorative />
           </span>
           <span className="brand-name">dllm-planners</span>
         </Link>
