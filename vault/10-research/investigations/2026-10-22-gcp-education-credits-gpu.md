@@ -59,6 +59,8 @@ related: ["[[2026-10-17-cloud-gpu-options]]", "[[models-comparison]]", "[[runboo
 
 ### Cuota de GPU (el riesgo principal)
 
+- **Actualización 2026-10-22, resultado:** en el proyecto `dllm-planners` de Ciro (billing account educativo), `GPUS_ALL_REGIONS` estaba en 0 y las cuotas regionales `NVIDIA L4 GPUs` y `Preemptible NVIDIA L4 GPUs` en `us-central1` ya estaban en 1 por defecto. Se pidió `GPUS_ALL_REGIONS` = 1 desde la consola (Cuotas → filtrar → Editar cuotas) y **se aprobó por mail el mismo día** [medido: n = 1 cuenta]. No sabemos si a las otras tres cuentas les pasa lo mismo. Todavía no se creó ninguna VM.
+
 - Las cuentas nuevas tienen una cuota global de GPU `[fuente: resource-usage]`; en la práctica arranca en 0 según los foros `(terceros)`. Hay que pedir `GPUs (all regions)` y la cuota del modelo en la región.
 - Hay reportes recientes de **rechazos automáticos** en cuentas con grant educativo y en cuentas nuevas, derivados a Sales sin resolución (foros, 2025-09 y 2026-07). No hay declaración oficial de que las cuentas educativas se rechacen siempre. `[hipótesis]` que nos pase a nosotros; se resuelve pidiendo.
 
@@ -98,7 +100,7 @@ Uso previsto según Ciro: pruebas con modelos grandes y benchmarks de comparaci�
 
 ## Preguntas abiertas
 
-- ¿Nos aprueban la cuota de 1 L4 con un billing account educativo? (Agregada a [[open-questions]].)
+- ~~¿Nos aprueban la cuota de 1 L4 con un billing account educativo?~~ Aprobada en la cuenta de Ciro (n = 1), ver arriba. Falta confirmar en las otras tres.
 - ¿Precio real de Spot de g2-standard-4 hoy? Verificar en la consola.
 - ¿Precios oficiales de IP externa, disco y egreso? Verificar en la calculadora.
 - ¿Coinciden tokens y NFE entre la 4090 y una L4 en bf16 con el mismo código? Requiere una corrida de referencia.
