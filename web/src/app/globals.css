@@ -754,3 +754,93 @@ body {
     transition: none;
   }
 }
+
+/* Comparator */
+.compare {
+  display: grid;
+  gap: 22px;
+}
+
+.compare-canvases {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+}
+
+.compare-run {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.compare-run-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--run-color);
+  box-shadow: 0 0 12px var(--run-color);
+}
+
+/* Up to four canvases plus the timeline: only the timeline keeps a backdrop blur. The compact
+   canvases use a translucent fill so the page stays at one blur pass. */
+.compare-run .canvas {
+  border-color: color-mix(in oklch, var(--run-color) 45%, transparent);
+  background: var(--surface-strong);
+  backdrop-filter: none;
+}
+
+/* No backdrop-filter here: a nested blur only blurs the panel itself and costs a pass. A
+   translucent OKLCH fill with a hairline border carries the glass look. */
+.glass-table {
+  overflow-x: auto;
+  border-radius: 22px;
+  background: oklch(24% 0.05 300 / 0.55);
+  border: 1px solid var(--hairline);
+}
+
+.telemetry {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.telemetry th,
+.telemetry td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+}
+
+.telemetry tbody tr:last-child th,
+.telemetry tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.telemetry thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.telemetry tbody th {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.telemetry td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry td.best {
+  color: var(--accent);
+  font-weight: 600;
+}
