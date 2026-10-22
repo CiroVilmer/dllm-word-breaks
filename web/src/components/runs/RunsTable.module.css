@@ -1,0 +1,332 @@
+/* Dense runs table: 13px body, 34px rows, hairline separators, sticky header, tabular numbers. */
+
+.root {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Wide screens: no scroll container, so the sticky header follows the page scroll. Narrow
+   screens scroll the table sideways inside this box instead of the page. */
+.scroller {
+  min-width: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  height: 34px;
+  padding: 0 10px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 32px;
+  padding: 0;
+  background: var(--surface-strong);
+  backdrop-filter: blur(16px);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: var(--radius-cell);
+}
+
+.table thead th:last-child {
+  border-top-right-radius: var(--radius-cell);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.numeric {
+  text-align: right;
+}
+
+.table th.numeric,
+.table td.numeric {
+  text-align: right;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.colSelect {
+  width: 36px;
+}
+
+.table th.colSelect,
+.table td.colSelect {
+  padding: 0 4px 0 12px;
+}
+
+.colDate {
+  width: 1%;
+}
+
+.colModel {
+  max-width: 11rem;
+}
+
+.colPlanner {
+  max-width: 16rem;
+}
+
+/* The prompt takes whatever width is left and truncates. */
+.colPrompt {
+  width: 100%;
+  max-width: 0;
+}
+
+.truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.numeric .sortButton {
+  justify-content: flex-end;
+}
+
+.sortButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.table th[aria-sort="ascending"],
+.table th[aria-sort="descending"] {
+  color: var(--text);
+}
+
+.sortIcon {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  opacity: 0;
+  transition:
+    opacity 160ms var(--ease-out-quint),
+    transform 200ms var(--ease-out-quint);
+}
+
+.sortIcon[data-active="true"] {
+  opacity: 1;
+}
+
+.sortIcon[data-direction="ascending"] {
+  transform: rotate(180deg);
+}
+
+.row {
+  transition: background-color 120ms var(--ease-out-quint);
+}
+
+.row[data-link="true"] {
+  cursor: pointer;
+}
+
+.row[data-selected="true"] {
+  background: oklch(100% 0 0 / 0.055);
+}
+
+/* Rows outside the selected group fade: they cannot join this comparison. */
+.row[data-dimmed="true"] td {
+  opacity: 0.5;
+  transition: opacity 160ms var(--ease-out-quint);
+}
+
+.row:focus-within {
+  background: oklch(100% 0 0 / 0.045);
+}
+
+.primaryLink {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.primaryLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.check {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid oklch(80% 0.06 300 / 0.4);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease-out-quint),
+    border-color 120ms var(--ease-out-quint);
+}
+
+.check::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--ground-deep);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  transform: scale(0);
+  transition: transform 140ms var(--ease-out-quint);
+}
+
+.check:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.check:checked::after {
+  transform: scale(1);
+}
+
+.check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.bar {
+  position: relative;
+  width: 44px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: oklch(100% 0 0 / 0.07);
+}
+
+.barFill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: oklch(80% 0.06 300 / 0.7);
+  transform-origin: left center;
+}
+
+.noMatch {
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.table td.noMatch {
+  height: 72px;
+  text-align: center;
+}
+
+.inlineAction {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--hairline);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.inlineAction:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: oklch(100% 0 0 / 0.04);
+  }
+
+  .row[data-selected="true"]:hover {
+    background: oklch(100% 0 0 / 0.07);
+  }
+
+  .row:hover .primaryLink {
+    text-decoration: underline;
+    text-decoration-color: var(--hairline);
+    text-underline-offset: 3px;
+  }
+
+  .sortButton:hover {
+    color: var(--text);
+  }
+
+  .sortButton:hover .sortIcon[data-active="false"] {
+    opacity: 0.5;
+  }
+
+  .check:hover:not(:checked) {
+    border-color: oklch(80% 0.06 300 / 0.7);
+  }
+}
+
+@media (max-width: 960px) {
+  .scroller {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .table {
+    min-width: 820px;
+  }
+
+  .table thead th {
+    position: static;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row,
+  .row[data-dimmed="true"] td,
+  .sortIcon,
+  .check,
+  .check::after {
+    transition: none;
+  }
+}

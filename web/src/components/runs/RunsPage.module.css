@@ -1,0 +1,28 @@
+/* Empty states of the runs pages. */
+
+.empty {
+  display: grid;
+  gap: 6px;
+  padding: 28px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.8125rem;
+}
+
+.emptyTitle {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.emptyBody {
+  color: var(--text-muted);
+}
+
+.emptyBody code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.emptyBody a {
+  color: var(--text);
+  text-underline-offset: 3px;
+}
