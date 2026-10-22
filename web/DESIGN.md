@@ -380,3 +380,13 @@ The build has no motion section of its own, so these rules are recorded with the
 - **Don't** add drop shadows to cards, cells or chips. They are flat.
 - **Don't** rely on hover for anything a touch user needs.
 - **Don't** read violet in the comparator as a run identity by itself. Run 0 and the best value share it, so the label and the position carry the identity.
+
+## Mascot
+
+`components/brand/Mascot.tsx` is the brand mark: an original creature on an 8x7 cell grid, echoing the token cells of the viewer. It is not derived from any Anthropic artwork.
+
+- **Build:** inline SVG, motion in CSS keyframes (no JS state, no new dependency). WAAPI or `motion` would add hydration and cleanup work for loops that CSS already covers; Lottie or Rive would add a runtime for a 40-rect shape. Geometry and the seeded reveal order live in `lib/brand/mascot.ts` (pure, tested).
+- **Props:** `size` (default 28; height follows the 8:7 ratio, so no layout shift), `state` (`idle` or `busy`), `className`, `aria-label` (default "dllm-planners") or `decorative` for `aria-hidden`.
+- **Motion:** on mount the cells resolve from faint to solid in a seeded, non-sequential order. Idle: the eyes blink every 5.6s and the body breathes (scale 1 to 1.025, 6s). Hover or focus on the svg: a ripple from the centre outwards (fine pointer only). `busy`: a looping shimmer in the same diffusion order. Only opacity and transform are animated.
+- **Reduced motion:** all animation is removed; the final pose is shown.
+- **Colour:** `accent`, `accent-deep`, a lighter violet cell and `text` for the eyes. Checked by eye on `ground` at 28, 48 and 96px; not contrast-tested.

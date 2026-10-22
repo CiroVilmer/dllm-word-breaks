@@ -1,0 +1,105 @@
+/* Motion: transform and opacity only. Reduced motion shows the final pose. */
+.root {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+.body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: breathe 6s ease-in-out 1.6s infinite;
+}
+.cell,
+.eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.cell {
+  animation: resolve 420ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms) backwards;
+}
+.tone-a {
+  fill: var(--accent);
+}
+.tone-b {
+  fill: var(--accent-deep);
+}
+.tone-c {
+  fill: oklch(84% 0.12 295);
+}
+.eye {
+  fill: var(--text, #f4eef8);
+  animation:
+    resolve 420ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms) backwards,
+    blink 5.6s ease-in-out 2.4s infinite;
+}
+
+.busy .cell {
+  animation: shimmer 1.8s ease-in-out var(--d, 0ms) infinite;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .root:hover .cell,
+  .root:focus-visible .cell {
+    animation: ripple 520ms ease-out var(--rd, 0ms);
+  }
+}
+
+@keyframes resolve {
+  from {
+    opacity: 0.1;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+@keyframes shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.28;
+  }
+}
+@keyframes ripple {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .cell,
+  .eye,
+  .busy .cell,
+  .root:hover .cell {
+    animation: none;
+  }
+}
