@@ -51,6 +51,21 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    uv run pytest -m gpu tests/gpu
    ```
 
+7. Read-only trace API for the viewer in `web/`: bound to `127.0.0.1`, one process, reads `runs/`,
+   loads no model and needs no GPU. The web app reaches it through the Next.js rewrite `/api/:path*`.
+   Options: `--runs-dir PATH`, `--port N` (default 8000).
+
+   ```
+   uv run python scripts/serve.py
+   ```
+
+8. After any change to an API route or to a response model, regenerate the OpenAPI document
+   (`web/openapi.json`; no server, no GPU), then the web types with `pnpm --dir web gen:types`:
+
+   ```
+   uv run python scripts/export_openapi.py
+   ```
+
 ## Run layout (gitignored `runs/`)
 
 ```

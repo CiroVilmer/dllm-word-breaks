@@ -5,27 +5,33 @@ Next.js app: the trace viewer, backed by a local Python API. Global rules (resea
 ## Commands (run inside `web/`)
 
 ```
-pnpm install      # setup (Node LTS; pnpm pinned in package.json "packageManager")
+pnpm install      # setup (Node >= 22.18, see package.json "engines"; pnpm pinned in "packageManager")
 pnpm dev          # dev server
 pnpm build        # production build
 pnpm lint         # ESLint
-pnpm gen:types    # (planned) regenerate src/lib/api/schema.d.ts from openapi.json
+pnpm gen:types    # regenerate src/lib/api/schema.d.ts from openapi.json
+pnpm test         # node --test over the pure modules (src/**/*.test.ts); needs Node >= 22.18 (type stripping)
+pnpm check:types  # fails when src/lib/api/schema.d.ts differs from openapi.json
 ```
 
-## Dev (planned)
+## Status
+
+Built: the API client and types, the pure trace logic (`src/lib/trace/`, `src/lib/compare/`), the design tokens and the shell. The viewer pages (runs, single run, compare) are in progress.
+
+## Dev
 
 Two terminals from the repo root: `uv run python scripts/serve.py` (API on 127.0.0.1:8000) and `pnpm --dir web dev`. A one-command launcher may come later.
 
 ## Architecture
 
 - Not a static export: do not set `output: 'export'`. Rewrites and route handlers are allowed.
-- The app talks to the local FastAPI app in `src/dllm_planners/api/` (planned) through a Next rewrite `/api/:path*` -> `http://127.0.0.1:8000/api/:path*` (planned). The API is local research tooling (127.0.0.1, no auth), not user-facing serving.
+- The app talks to the local FastAPI app in `src/dllm_planners/api/` through a Next rewrite `/api/:path*` -> `http://127.0.0.1:8000/api/:path*` (`next.config.ts`; the `DLLM_API_URL` variable overrides the origin). The API is local research tooling (127.0.0.1, no auth), not user-facing serving.
 - Domain logic (token pieces, grouping, derived metrics) lives in Python, behind the API. Do not reimplement it in TypeScript.
 
 ## Data and types
 
-- Trace schema source of truth: pydantic models in `src/dllm_planners/trace/schema.py` (planned). Do not invent a schema here.
-- API types come from `web/openapi.json` via `pnpm gen:types` (openapi-typescript) into `src/lib/api/schema.d.ts` (planned). Generated: never hand-edit it; regenerate instead.
+- Trace schema source of truth: pydantic models in `src/dllm_planners/trace/schema.py`. Do not invent a schema here.
+- API types come from `web/openapi.json` via `pnpm gen:types` (openapi-typescript) into `src/lib/api/schema.d.ts`. Generated: never hand-edit it; regenerate instead. After an API change run `uv run python scripts/export_openapi.py`, then `pnpm gen:types`; `pnpm check:types` fails on drift.
 
 ## Design
 

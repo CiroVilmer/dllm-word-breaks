@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, Qwen3-0.6B MDLM adapter (CPU oracle only; GPU parity not run), `scripts/run.py`). Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache, Qwen3-0.6B MDLM adapter (CPU oracle only; GPU parity not run), `scripts/run.py`), the trace schema and presentation fields (`trace/schema.py`, `trace/pieces.py`) and the read-only trace API (`api/`, stage 1 of ADR-0012). The viewer pages in `web/` are in progress. Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 
@@ -17,17 +17,17 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 - `decoding/`: the single generation loop, `DecodeState`, window policies (`windows.py`: which positions are candidates and which are fed to the model), stop policy, NFE counter. No cache modes yet: the adapter owns its cache (Fast-dLLM v2: prefix-only).
 - `decoding/planners/`: pure selection policies (count rules, grouping rules, their composition).
 - `tokenization/`: token to word mapping, fertility measurement, Spanish/English word segmentation.
-- `trace/`: trace v0 writer/reader (`io.py`), run manifest and run ids, `result.json` builder (`sample.py`). `runner.py` ties decode and trace together.
+- `trace/`: trace v0 writer/reader (`io.py`), run manifest and run ids, `result.json` builder (`sample.py`), pydantic models of the shape (`schema.py`, the source of the API types), presentation fields filled by both the writer and the API (`pieces.py`). `runner.py` ties decode and trace together.
 - `data/`: prompt and benchmark loaders.
 - `metrics/`: quality metrics, NFE/FLOP/wall-clock accounting, co-reveal cost diagnostics.
 - `analysis/`: aggregation and plotting from traces; reads `runs/` and `results/`, never runs models.
-- `api/` (planned, ADR-0012): local-only FastAPI app for the trace viewer, launched by `scripts/serve.py`. Reads `runs/`; later runs decodes through the same harness as the CLI, one resident model, GPU jobs serialized.
+- `api/` (ADR-0012): local-only FastAPI app for the trace viewer, launched by `scripts/serve.py`. Stage 1 (built) is read-only over `runs/`: `routes.py` (GET routes under `/api/`), `service.py` (runs, groups, sample bundles, comparisons), `summary.py` (derived metrics, computed on read), `paths.py` (id validation, paths kept inside `runs/`), `models.py` (response models), `openapi.py` (writes `web/openapi.json`, run by `scripts/export_openapi.py`). Traces written before the presentation fields are refilled by `tokenizers.py`, which loads only the tokenizer at the trace's revision (no weights), from the HF cache; it goes online only when a file is missing from the cache. Stage 2 (planned) runs decodes through the same harness as the CLI, one resident model, GPU jobs serialized.
 
 Top level
 - `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
-- `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Scaffold only; the viewer is planned.
+- `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Shell, API client and pure trace logic are built; the viewer pages are in progress.
 - `paper/`: write-up sources. `vault/`: Obsidian vault, project knowledge (Spanish).
 
 ## Core data flow of a decoding run
