@@ -2,14 +2,17 @@ import json
 
 import pytest
 
-from dllm_planners.api.errors import Conflict, InvalidRequest, UnknownModel
+from dllm_planners.api.errors import Conflict, InvalidRequest, TokenizerUnavailable, UnknownModel
 from dllm_planners.api.service import compare, list_groups, list_runs, load_manifest, load_sample
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.models.fake import FakeTokenizer
+from dllm_planners.models.registry import get_entry
 from dllm_planners.trace.io import read_result
 from dllm_planners.trace.pieces import PRESENTATION_KEYS
 from tests.support.links import make_directory_link
 from tests.support.traces import make_fake_run
+
+REGISTRY_ENTRY = get_entry("qwen3-0.6b-mdlm")
 
 
 def fake_loader(hf_id, revision, trust_remote_code):
@@ -77,7 +80,7 @@ def test_a_complete_trace_needs_no_tokenizer(tmp_path):
 
 
 def test_an_old_trace_is_refilled_with_the_injected_tokenizer(tmp_path):
-    run_dir = make_fake_run(tmp_path, "20261021-000006-old")
+    run_dir = make_fake_run(tmp_path, "20261021-000006-old", hf_id=REGISTRY_ENTRY["hf_id"])
     original = strip_presentation(run_dir)
     bundle = load_sample(run_dir, "s0", load_manifest(run_dir), TokenizerCache(fake_loader))
     assert bundle.result.id_display == original["id_display"]
@@ -88,8 +91,8 @@ def test_an_old_trace_is_refilled_with_the_injected_tokenizer(tmp_path):
     assert bundle.result.totals.words_out == original["totals"]["words_out"]
 
 
-def test_the_tokenizer_is_loaded_from_the_manifest_hf_id_and_revision(tmp_path):
-    run_dir = make_fake_run(tmp_path, "20261021-000012-manifest-id")
+def test_the_tokenizer_is_loaded_from_the_manifest_revision_with_registry_trust(tmp_path):
+    run_dir = make_fake_run(tmp_path, "20261021-000012-manifest-id", hf_id=REGISTRY_ENTRY["hf_id"])
     strip_presentation(run_dir)
     manifest = load_manifest(run_dir)
     calls = []
@@ -99,11 +102,25 @@ def test_the_tokenizer_is_loaded_from_the_manifest_hf_id_and_revision(tmp_path):
         return FakeTokenizer()
 
     load_sample(run_dir, "s0", manifest, TokenizerCache(loader))
-    # The fake run's manifest says fake/fake-model; the registry says otherwise. Only
-    # trust_remote_code may come from the registry.
-    assert calls == [(manifest.model.hf_id, manifest.model.revision, calls[0][2])]
-    assert calls[0][0] == "fake/fake-model"
-    assert isinstance(calls[0][2], bool)
+    # The manifest revision is pinned at write time; trust_remote_code comes from the registry.
+    assert manifest.model.revision != REGISTRY_ENTRY["revision"]
+    assert calls == [
+        (
+            REGISTRY_ENTRY["hf_id"],
+            manifest.model.revision,
+            bool(REGISTRY_ENTRY["trust_remote_code"]),
+        )
+    ]
+
+
+def test_remote_code_is_not_trusted_for_an_id_the_registry_did_not_vet(tmp_path):
+    # The fake run's manifest says fake/fake-model; the registry entry of its key says otherwise.
+    run_dir = make_fake_run(tmp_path, "20261021-000015-unvetted")
+    strip_presentation(run_dir)
+    assert REGISTRY_ENTRY["trust_remote_code"] is True
+
+    with pytest.raises(TokenizerUnavailable, match="remote code"):
+        load_sample(run_dir, "s0", load_manifest(run_dir), TokenizerCache(refuse_loader))
 
 
 def test_an_old_trace_of_an_unregistered_model_is_rejected(tmp_path):

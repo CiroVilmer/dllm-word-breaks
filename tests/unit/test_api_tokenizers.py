@@ -34,18 +34,78 @@ def test_an_unavailable_tokenizer_becomes_an_api_error():
         TokenizerCache(loader).get(HF_ID, "a" * 40, False)
 
 
-def test_a_failed_load_is_cached_and_not_retried():
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_failed_load_is_remembered_within_the_ttl_and_retried_after_it():
+    calls = []
+    outcomes = [OSError("offline"), FakeTokenizer()]
+
+    def loader(hf_id, revision, trust_remote_code):
+        calls.append(revision)
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    clock = FakeClock()
+    cache = TokenizerCache(loader, failure_ttl=60.0, clock=clock)
+    with pytest.raises(TokenizerUnavailable, match="offline"):
+        cache.get(HF_ID, "a" * 40, False)
+    clock.now += 59.0
+    with pytest.raises(TokenizerUnavailable, match="offline"):
+        cache.get(HF_ID, "a" * 40, False)
+    assert calls == ["a" * 40]
+    clock.now += 2.0  # past the ttl: the next request retries and now succeeds
+    assert cache.get(HF_ID, "a" * 40, False) is not None
+    assert calls == ["a" * 40, "a" * 40]
+    cache.get(HF_ID, "a" * 40, False)  # a success is cached for good
+    assert len(calls) == 2
+
+
+def test_a_second_failure_after_the_ttl_starts_a_new_ttl():
     calls = []
 
     def loader(hf_id, revision, trust_remote_code):
         calls.append(revision)
-        raise OSError("offline")
+        raise OSError("still offline")
+
+    clock = FakeClock()
+    cache = TokenizerCache(loader, failure_ttl=60.0, clock=clock)
+    for step in (0.0, 61.0, 30.0):
+        clock.now += step
+        with pytest.raises(TokenizerUnavailable, match="still offline"):
+            cache.get(HF_ID, "a" * 40, False)
+    assert len(calls) == 2
+
+
+def test_a_slow_load_of_one_model_does_not_block_another():
+    started, release = threading.Event(), threading.Event()
+
+    def loader(hf_id, revision, trust_remote_code):
+        if hf_id == "slow/model":
+            started.set()
+            assert release.wait(timeout=5)
+        return FakeTokenizer()
 
     cache = TokenizerCache(loader)
-    for _ in range(3):
-        with pytest.raises(TokenizerUnavailable, match="offline"):
-            cache.get(HF_ID, "a" * 40, False)
-    assert calls == ["a" * 40]
+    slow = threading.Thread(target=lambda: cache.get("slow/model", "a" * 40, False))
+    slow.start()
+    try:
+        assert started.wait(timeout=5)
+        done = threading.Event()
+        quick = threading.Thread(target=lambda: (cache.get(HF_ID, "a" * 40, False), done.set()))
+        quick.start()
+        assert done.wait(timeout=2), "loading model B was blocked by the slow load of model A"
+        quick.join()
+    finally:
+        release.set()
+        slow.join()
 
 
 def test_concurrent_first_use_loads_the_tokenizer_once():

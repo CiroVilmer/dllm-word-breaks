@@ -35,6 +35,7 @@ def make_fake_run(
     k: int = 2,
     max_new_tokens: int = 64,
     model_key: str = "qwen3-0.6b-mdlm",
+    hf_id: str | None = None,
     stop: bool = True,
     tokenizer: FakeTokenizer | None = None,
 ) -> Path:
@@ -51,7 +52,7 @@ def make_fake_run(
     manifest = build_manifest(
         run_id=run_id,
         model_key=model_key,
-        model_entry=FAKE_ENTRY,
+        model_entry={**FAKE_ENTRY, "hf_id": hf_id} if hf_id else FAKE_ENTRY,
         spec=fake.spec,
         vocab_size=fake.vocab,
         mask_token=tok.convert_ids_to_tokens([fake.spec.mask_id])[0],

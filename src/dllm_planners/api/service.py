@@ -9,7 +9,14 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from dllm_planners.api.errors import ApiError, Conflict, InvalidRequest, NotFound, UnknownModel
+from dllm_planners.api.errors import (
+    ApiError,
+    Conflict,
+    InvalidRequest,
+    NotFound,
+    TokenizerUnavailable,
+    UnknownModel,
+)
 from dllm_planners.api.models import (
     CompareResponse,
     CompareRow,
@@ -147,10 +154,16 @@ def _tokenizer_for(manifest: Manifest, tokenizers: TokenizerCache) -> Any:
             "is not in configs/models.yaml"
         ) from err
     # The manifest says which tokenizer wrote the trace; the registry only says whether its
-    # remote code is trusted.
-    return tokenizers.get(
-        manifest.model.hf_id, manifest.model.revision, bool(entry["trust_remote_code"])
-    )
+    # remote code is trusted. That trust was granted to the registry's hf_id, not to whatever
+    # id a trace file names, so a different id never gets to run remote code.
+    trust_remote_code = bool(entry["trust_remote_code"])
+    if trust_remote_code and manifest.model.hf_id != entry["hf_id"]:
+        raise TokenizerUnavailable(
+            f"refusing to run remote code for tokenizer {manifest.model.hf_id!r}: the trace "
+            f"names an id other than the registry's {entry['hf_id']!r} for model "
+            f"{manifest.model.key!r}"
+        )
+    return tokenizers.get(manifest.model.hf_id, manifest.model.revision, trust_remote_code)
 
 
 def load_sample(
