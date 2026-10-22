@@ -1,0 +1,76 @@
+"""Shared test helper: a complete run directory written by the real writer with the fake adapter."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from dllm_planners.decoding.planners.planner import build_planner
+from dllm_planners.decoding.stop import StopPolicy
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
+from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
+from dllm_planners.runner import run_and_write
+from dllm_planners.trace.manifest import build_manifest
+from tests.support.helpers import make_prompt
+
+STOP_ID = 30
+FAKE_ENTRY = {
+    "hf_id": "fake/fake-model",
+    "revision": "0" * 40,
+    "paradigm": "full-diffusion",
+    "trust_remote_code": False,
+}
+DTYPE = {
+    "requested": "fp16",
+    "effective": "float16",
+    "softmax_dtype": "native",
+    "attn_impl": "sdpa",
+}
+
+
+def make_fake_run(
+    runs_root: Path,
+    run_id: str,
+    *,
+    prompt_len: int = 40,
+    k: int = 2,
+    max_new_tokens: int = 64,
+    model_key: str = "qwen3-0.6b-mdlm",
+    stop: bool = True,
+    tokenizer: FakeTokenizer | None = None,
+) -> Path:
+    """Decode with the fake adapter and write the run. A stop token is forced at prompt_len + 10
+    when `stop` is true. Returns the run directory. No model, no network."""
+    fake = FakeAdapter(
+        blocks=True,
+        stop_ids=(STOP_ID,) if stop else (),
+        overrides={prompt_len + 10: STOP_ID} if stop else None,
+    )
+    tok = tokenizer or FakeTokenizer()
+    planner = build_planner("top-k", k=k)
+    prompt = make_prompt(prompt_len)
+    manifest = build_manifest(
+        run_id=run_id,
+        model_key=model_key,
+        model_entry=FAKE_ENTRY,
+        spec=fake.spec,
+        vocab_size=fake.vocab,
+        mask_token=tok.convert_ids_to_tokens([fake.spec.mask_id])[0],
+        dtype=DTYPE,
+        regime={"block_size": 32, "max_new_tokens": max_new_tokens},
+        planner=planner.describe(),
+        sampling={"temperature": 0, "top_p": None, "seed": 0},
+        dataset={"name": "test", "split": None, "n": 1, "prompt_ids": [prompt.tolist()]},
+    )
+    run_dir, _ = run_and_write(
+        adapter=fake,
+        tokenizer=tok,
+        planner=planner,
+        windows=AbsoluteAlignedBlocks(),
+        stop=StopPolicy(stop_ids=fake.spec.stop_ids, mask_id=fake.spec.mask_id),
+        prompt_ids=prompt,
+        prompt_text="prompt",
+        max_new_tokens=max_new_tokens,
+        manifest=manifest,
+        runs_root=runs_root,
+    )
+    return run_dir
