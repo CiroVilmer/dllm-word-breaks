@@ -1,0 +1,481 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-22T01:45:07.096Z",
+  "title": "Design System: dllm-planners trace viewer",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Aubergine Ground",
+        "canonical": "oklch(12% 0.035 300)",
+        "tonalRamp": [
+          "oklch(15% 0.035 300)",
+          "oklch(26% 0.035 300)",
+          "oklch(38% 0.035 300)",
+          "oklch(49% 0.035 300)",
+          "oklch(61% 0.035 300)",
+          "oklch(72% 0.035 300)",
+          "oklch(84% 0.035 300)",
+          "oklch(95% 0.035 300)"
+        ]
+      },
+      "ground-deep": {
+        "role": "neutral",
+        "displayName": "Night Aubergine",
+        "canonical": "oklch(9% 0.03 300)",
+        "tonalRamp": [
+          "oklch(15% 0.03 300)",
+          "oklch(26% 0.03 300)",
+          "oklch(38% 0.03 300)",
+          "oklch(49% 0.03 300)",
+          "oklch(61% 0.03 300)",
+          "oklch(72% 0.03 300)",
+          "oklch(84% 0.03 300)",
+          "oklch(95% 0.03 300)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Violet Glass",
+        "canonical": "oklch(20% 0.045 300 / 0.5)",
+        "tonalRamp": [
+          "oklch(15% 0.045 300)",
+          "oklch(26% 0.045 300)",
+          "oklch(38% 0.045 300)",
+          "oklch(49% 0.045 300)",
+          "oklch(61% 0.045 300)",
+          "oklch(72% 0.045 300)",
+          "oklch(84% 0.045 300)",
+          "oklch(95% 0.045 300)"
+        ]
+      },
+      "surface-strong": {
+        "role": "neutral",
+        "displayName": "Deep Violet Glass",
+        "canonical": "oklch(24% 0.05 300 / 0.82)",
+        "tonalRamp": [
+          "oklch(15% 0.05 300)",
+          "oklch(26% 0.05 300)",
+          "oklch(38% 0.05 300)",
+          "oklch(49% 0.05 300)",
+          "oklch(61% 0.05 300)",
+          "oklch(72% 0.05 300)",
+          "oklch(84% 0.05 300)",
+          "oklch(95% 0.05 300)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Violet Hairline",
+        "canonical": "oklch(80% 0.06 300 / 0.16)",
+        "tonalRamp": [
+          "oklch(15% 0.06 300)",
+          "oklch(26% 0.06 300)",
+          "oklch(38% 0.06 300)",
+          "oklch(49% 0.06 300)",
+          "oklch(61% 0.06 300)",
+          "oklch(72% 0.06 300)",
+          "oklch(84% 0.06 300)",
+          "oklch(95% 0.06 300)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Violet-White Text",
+        "canonical": "oklch(95% 0.012 300)",
+        "tonalRamp": [
+          "oklch(15% 0.012 300)",
+          "oklch(26% 0.012 300)",
+          "oklch(38% 0.012 300)",
+          "oklch(49% 0.012 300)",
+          "oklch(61% 0.012 300)",
+          "oklch(72% 0.012 300)",
+          "oklch(84% 0.012 300)",
+          "oklch(95% 0.012 300)"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Lilac Muted Text",
+        "canonical": "oklch(80% 0.035 300)",
+        "tonalRamp": [
+          "oklch(15% 0.035 300)",
+          "oklch(26% 0.035 300)",
+          "oklch(38% 0.035 300)",
+          "oklch(49% 0.035 300)",
+          "oklch(61% 0.035 300)",
+          "oklch(72% 0.035 300)",
+          "oklch(84% 0.035 300)",
+          "oklch(95% 0.035 300)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Electric Violet",
+        "canonical": "oklch(72% 0.2 295)",
+        "tonalRamp": [
+          "oklch(15% 0.2 295)",
+          "oklch(26% 0.2 295)",
+          "oklch(38% 0.2 295)",
+          "oklch(49% 0.2 295)",
+          "oklch(61% 0.2 295)",
+          "oklch(72% 0.2 295)",
+          "oklch(84% 0.2 295)",
+          "oklch(95% 0.2 295)"
+        ]
+      },
+      "accent-deep": {
+        "role": "primary",
+        "displayName": "Deep Violet",
+        "canonical": "oklch(60% 0.24 292)",
+        "tonalRamp": [
+          "oklch(15% 0.24 292)",
+          "oklch(26% 0.24 292)",
+          "oklch(38% 0.24 292)",
+          "oklch(49% 0.24 292)",
+          "oklch(61% 0.24 292)",
+          "oklch(72% 0.24 292)",
+          "oklch(84% 0.24 292)",
+          "oklch(95% 0.24 292)"
+        ]
+      },
+      "amber": {
+        "role": "tertiary",
+        "displayName": "Signal Amber",
+        "canonical": "oklch(84% 0.16 80)",
+        "tonalRamp": [
+          "oklch(15% 0.16 80)",
+          "oklch(26% 0.16 80)",
+          "oklch(38% 0.16 80)",
+          "oklch(49% 0.16 80)",
+          "oklch(61% 0.16 80)",
+          "oklch(72% 0.16 80)",
+          "oklch(84% 0.16 80)",
+          "oklch(95% 0.16 80)"
+        ]
+      },
+      "run-0": {
+        "role": "secondary",
+        "displayName": "Run Violet",
+        "canonical": "oklch(72% 0.2 295)",
+        "tonalRamp": [
+          "oklch(15% 0.2 295)",
+          "oklch(26% 0.2 295)",
+          "oklch(38% 0.2 295)",
+          "oklch(49% 0.2 295)",
+          "oklch(61% 0.2 295)",
+          "oklch(72% 0.2 295)",
+          "oklch(84% 0.2 295)",
+          "oklch(95% 0.2 295)"
+        ]
+      },
+      "run-1": {
+        "role": "secondary",
+        "displayName": "Run Azure",
+        "canonical": "oklch(72% 0.2 215)",
+        "tonalRamp": [
+          "oklch(15% 0.2 215)",
+          "oklch(26% 0.2 215)",
+          "oklch(38% 0.2 215)",
+          "oklch(49% 0.2 215)",
+          "oklch(61% 0.2 215)",
+          "oklch(72% 0.2 215)",
+          "oklch(84% 0.2 215)",
+          "oklch(95% 0.2 215)"
+        ]
+      },
+      "run-2": {
+        "role": "secondary",
+        "displayName": "Run Rose",
+        "canonical": "oklch(72% 0.2 10)",
+        "tonalRamp": [
+          "oklch(15% 0.2 10)",
+          "oklch(26% 0.2 10)",
+          "oklch(38% 0.2 10)",
+          "oklch(49% 0.2 10)",
+          "oklch(61% 0.2 10)",
+          "oklch(72% 0.2 10)",
+          "oklch(84% 0.2 10)",
+          "oklch(95% 0.2 10)"
+        ]
+      },
+      "run-3": {
+        "role": "secondary",
+        "displayName": "Run Lime",
+        "canonical": "oklch(72% 0.2 130)",
+        "tonalRamp": [
+          "oklch(15% 0.2 130)",
+          "oklch(26% 0.2 130)",
+          "oklch(38% 0.2 130)",
+          "oklch(49% 0.2 130)",
+          "oklch(61% 0.2 130)",
+          "oklch(72% 0.2 130)",
+          "oklch(84% 0.2 130)",
+          "oklch(95% 0.2 130)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles (Corridas, Comparación) and the not-found heading."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Planner name in the viewer header; quiet next to the canvas on purpose."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Group titles (prompt preview) with a hairline above."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text and notices. No maximum line length is set."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Chips, pills, side links, reason tags, readouts."
+      },
+      "canvas": {
+        "displayName": "Canvas",
+        "purpose": "The answer at the chosen forward. Compact comparator canvases use 0.9375rem."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Identifiers, prompt and candidate tokens, planner names, timeline readout."
+      }
+    },
+    "shadows": [
+      {
+        "name": "canvas-lift",
+        "value": "0 30px 80px oklch(10% 0.05 300 / 0.55), inset 0 1px 0 oklch(100% 0 0 / 0.06)",
+        "purpose": "Viewer and page canvas only."
+      },
+      {
+        "name": "timeline-rise",
+        "value": "0 -14px 40px oklch(10% 0.05 300 / 0.6)",
+        "purpose": "Sticky timeline at 760px and below."
+      },
+      {
+        "name": "play-glow",
+        "value": "0 8px 28px oklch(62% 0.24 292 / 0.55)",
+        "purpose": "The 44px play orb."
+      },
+      {
+        "name": "orb-glow-small",
+        "value": "0 6px 20px oklch(62% 0.24 292 / 0.6), inset 0 -3px 6px oklch(40% 0.2 292 / 0.5)",
+        "purpose": "The 22px brand orb."
+      },
+      {
+        "name": "orb-glow-large",
+        "value": "0 22px 60px oklch(62% 0.24 292 / 0.6), inset 0 -10px 20px oklch(40% 0.2 292 / 0.5)",
+        "purpose": "The 88px orb on the not-found page."
+      },
+      {
+        "name": "thumb-glow",
+        "value": "0 0 14px oklch(72% 0.2 295 / 0.8)",
+        "purpose": "Timeline thumb."
+      },
+      {
+        "name": "mask-highlight",
+        "value": "inset 0 1px 0 oklch(100% 0 0 / 0.08)",
+        "purpose": "Masked cell top highlight; inset only, no outer shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-quint",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Every transition and animation; repeated in JS in DecisionPanel."
+      },
+      {
+        "name": "duration-state",
+        "value": "160ms",
+        "purpose": "Side link colours, run row colours and borders, play orb transform."
+      },
+      {
+        "name": "duration-control",
+        "value": "180ms",
+        "purpose": "Pill background, chevron, defrost, end badge entrance, decision swap, playback step interval."
+      },
+      {
+        "name": "duration-sidebar",
+        "value": "200ms",
+        "purpose": "Mobile sidebar opening (opacity, translateY -6px to 0)."
+      },
+      {
+        "name": "defrost",
+        "value": "180ms ease-out-quint: opacity 0.25 to 1, filter blur(6px) drop-shadow(0 0 10px accent) to blur(0)",
+        "purpose": "Fresh tokens on steps only. Animates filter, a divergence from the opacity and transform rule."
+      },
+      {
+        "name": "reveal-fade",
+        "value": "opacity 0.25 to 1",
+        "purpose": "Defrost replacement under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "timeline-wrap",
+        "value": "640px"
+      },
+      {
+        "name": "phone",
+        "value": "760px"
+      },
+      {
+        "name": "decision-stack",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Pill",
+      "kind": "button",
+      "refersTo": "pill",
+      "description": "Secondary action or link in a header (Comparar, Manifiesto).",
+      "html": "<button class=\"ds-pill\" type=\"button\">Comparar</button>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid oklch(80% 0.06 300 / 0.16); background: oklch(100% 0 0 / 0.04); color: var(--text, oklch(95% 0.012 300)); font-size: 0.875rem; cursor: pointer; transition: background-color 180ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-pill:hover:not(:disabled) { background: oklch(100% 0 0 / 0.08); } .ds-pill:focus-visible { outline: 2px solid var(--accent, oklch(72% 0.2 295)); outline-offset: 2px; } .ds-pill:disabled { color: var(--text-muted, oklch(80% 0.035 300)); cursor: not-allowed; }"
+    },
+    {
+      "name": "Play orb",
+      "kind": "button",
+      "refersTo": "play-orb",
+      "description": "Play and pause on the timeline. The one luminous control; disabled when there are no forwards.",
+      "html": "<button class=\"ds-play-orb\" type=\"button\" aria-label=\"Reproducir\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M8 5l11 7-11 7z\" fill=\"currentColor\"/></svg></button>",
+      "css": ".ds-play-orb { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; color: oklch(99% 0 0); background: radial-gradient(circle at 35% 30%, oklch(88% 0.1 295), oklch(72% 0.2 295) 50%, oklch(60% 0.24 292)); box-shadow: 0 8px 28px oklch(62% 0.24 292 / 0.55); cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-play-orb:hover { transform: scale(1.06); } .ds-play-orb:active { transform: scale(0.94); } .ds-play-orb:focus-visible { outline: 2px solid oklch(95% 0.012 300); outline-offset: 3px; }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Run facts: model, planner, regime, run id. Mono for identifiers.",
+      "html": "<span class=\"ds-chip\">qwen3-0.6b-mdlm</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid oklch(80% 0.06 300 / 0.16); background: oklch(100% 0 0 / 0.03); color: oklch(80% 0.035 300); font-size: 0.8125rem; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Translucent decision card: no blur, no shadow, hairline border.",
+      "html": "<article class=\"ds-card\"><h3 class=\"ds-card-title\">Motivo</h3><p class=\"ds-card-empty\">Ningún reveal en este forward.</p></article>",
+      "css": ".ds-card { display: grid; gap: 10px; align-content: start; padding: 18px; border-radius: 22px; background: oklch(100% 0 0 / 0.035); border: 1px solid oklch(80% 0.06 300 / 0.16); } .ds-card-title { margin: 0; font-size: 0.875rem; font-weight: 500; color: oklch(80% 0.035 300); } .ds-card-empty { margin: 0; font-size: 0.875rem; color: oklch(80% 0.035 300); }"
+    },
+    {
+      "name": "Timeline",
+      "kind": "custom",
+      "refersTo": "timeline",
+      "description": "Glass pill with one tick per forward. The only other element with backdrop blur; do not nest it in a blurred panel.",
+      "html": "<div class=\"ds-timeline\"><span class=\"ds-track\"><span class=\"ds-tick\" style=\"left: 10%; height: 40%\"></span><span class=\"ds-tick\" data-current=\"true\" style=\"left: 50%; height: 100%\"></span><span class=\"ds-tick\" style=\"left: 90%; height: 60%\"></span><span class=\"ds-thumb\" style=\"left: 50%\"></span></span><span class=\"ds-readout\">fwd 12 / 24</span></div>",
+      "css": ".ds-timeline { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border-radius: 999px; background: oklch(24% 0.05 300 / 0.82); border: 1px solid oklch(80% 0.06 300 / 0.16); backdrop-filter: blur(24px) saturate(140%); } .ds-track { position: relative; flex: 1; height: 36px; border-radius: 12px; background: oklch(100% 0 0 / 0.05); } .ds-tick { position: absolute; bottom: 0; width: 6px; max-width: 6px; translate: -50% 0; border-radius: 2px; background: oklch(80% 0.1 295 / 0.45); } .ds-tick[data-current=\"true\"] { background: oklch(95% 0.012 300); } .ds-thumb { position: absolute; top: 0; bottom: 0; width: 6px; translate: -50% 0; border-radius: 3px; background: oklch(95% 0.012 300); box-shadow: 0 0 14px oklch(72% 0.2 295 / 0.8); } .ds-readout { white-space: nowrap; font-family: ui-monospace, monospace; font-size: 0.8125rem; color: oklch(80% 0.035 300); font-variant-numeric: tabular-nums; } .ds-timeline:focus-within .ds-thumb { outline: 2px solid oklch(72% 0.2 295); outline-offset: 3px; }"
+    },
+    {
+      "name": "Token canvas",
+      "kind": "custom",
+      "refersTo": "canvas",
+      "description": "The answer at one forward: masked cells, a fresh mark, and a special-token pill. The pill size copies the built 0.5em, which is too small (see DESIGN.md).",
+      "html": "<article class=\"ds-canvas\"><p class=\"ds-canvas-text\">The <span class=\"ds-fresh\">quick</span> <span class=\"ds-mask\"></span> fox <span class=\"ds-special\">&lt;eos&gt;</span></p></article>",
+      "css": ".ds-canvas { padding: clamp(20px, 3vw, 40px); border-radius: 28px; background: oklch(20% 0.045 300 / 0.5); border: 1px solid oklch(72% 0.2 295 / 0.28); backdrop-filter: blur(24px) saturate(140%); box-shadow: 0 30px 80px oklch(10% 0.05 300 / 0.55), inset 0 1px 0 oklch(100% 0 0 / 0.06); } .ds-canvas-text { margin: 0; font-size: clamp(1.25rem, 1rem + 1.4vw, 2.25rem); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; } .ds-mask { display: inline-block; min-width: 2.4ch; height: 1em; margin: 0 2px; vertical-align: -0.12em; border-radius: 10px; background: linear-gradient(135deg, oklch(100% 0 0 / 0.11), oklch(100% 0 0 / 0.04)); border: 1px solid oklch(100% 0 0 / 0.1); box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08); } .ds-fresh { border-radius: 6px; background: linear-gradient(oklch(72% 0.2 295), oklch(72% 0.2 295)) bottom / 100% 2px no-repeat, oklch(72% 0.2 295 / 0.16); } .ds-special { display: inline-block; margin: 0 0.2em; padding: 0 0.5em; border-radius: 999px; border: 1px solid oklch(72% 0.2 295 / 0.45); background: oklch(60% 0.2 295 / 0.14); color: oklch(80% 0.035 300); font-family: ui-monospace, monospace; font-size: 0.5em; line-height: 2; vertical-align: 0.25em; white-space: nowrap; }"
+    },
+    {
+      "name": "Side link",
+      "kind": "nav",
+      "refersTo": "side-link",
+      "description": "Sidebar run link. The current page is marked with aria-current and a violet fill.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-side-link\" href=\"#\">run-0 · topk</a><a class=\"ds-side-link\" href=\"#\" aria-current=\"page\">run-1 · threshold</a></nav>",
+      "css": ".ds-nav { display: grid; gap: 2px; } .ds-side-link { display: block; padding: 6px 10px; border-radius: 12px; color: oklch(80% 0.035 300); text-decoration: none; transition: background-color 160ms cubic-bezier(0.23, 1, 0.32, 1), color 160ms cubic-bezier(0.23, 1, 0.32, 1); } .ds-side-link:hover { background: oklch(100% 0 0 / 0.05); color: oklch(95% 0.012 300); } .ds-side-link[aria-current=\"page\"] { color: oklch(95% 0.012 300); background: oklch(72% 0.2 295 / 0.16); box-shadow: inset 0 0 0 1px oklch(72% 0.2 295 / 0.35); } .ds-side-link:focus-visible { outline: 2px solid oklch(72% 0.2 295); outline-offset: 2px; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "notice",
+      "description": "Error notice (red-hued, role alert). The info tone is a separate variant on data-tone=info.",
+      "html": "<section class=\"ds-notice\" role=\"alert\"><h2 class=\"ds-notice-title\">No hay conexión con la API local</h2><p class=\"ds-notice-detail\">127.0.0.1:8000</p></section>",
+      "css": ".ds-notice { display: grid; gap: 8px; padding: 20px; border-radius: 20px; border: 1px solid oklch(72% 0.16 25 / 0.5); background: oklch(30% 0.06 25 / 0.35); } .ds-notice[data-tone=\"info\"] { border-color: oklch(80% 0.06 300 / 0.16); background: oklch(100% 0 0 / 0.035); } .ds-notice-title { margin: 0; font-size: 1.125rem; font-weight: 600; } .ds-notice-detail { margin: 0; font-family: ui-monospace, monospace; font-size: 0.8125rem; color: oklch(80% 0.035 300); overflow-wrap: anywhere; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "not named.",
+    "overview": "The viewer is a dark, violet, read-only instrument for one job: show the decision behind every forward pass of a masked diffusion language model, not only the final text. The canvas of revealed tokens is the hero, a large frosted surface at the centre of the viewer. The timeline, the decision cards and the numbers sit around it and never cover it. The density is operational: four researchers use it daily. A possible conference demo would show it to people outside the project; PRODUCT.md leaves that undecided.\n\nThe ground is a dark aubergine with a fixed violet nebula and a faint grain. Depth comes from translucent violet fills, hairline borders and blur on three large surfaces, not from shadows on cards. The glow is reserved for a few luminous objects: the brand orb, the play orb, the timeline thumb and the run swatches. Cards and cells do not glow. Violet is the only saturated colour used for actions and for the current state. Amber and the four run hues appear only as data.\n\nThe motion is quiet and state-driven. A token revealed by a step defrosts from blur to sharp. Scrubbing the timeline never animates, and under reduced motion the reveal becomes an opacity fade. The interface copy is Spanish; code and identifiers are English.",
+    "keyCharacteristics": [
+      "Dark only: one theme, color-scheme: dark. No light theme exists.",
+      "Violet-tinted neutrals (hue 300) that differ in lightness and alpha, not in hue.",
+      "The canvas is the largest surface; numbers and reasons sit beside it.",
+      "Translucent fills with 1px hairlines; blur on three surfaces only.",
+      "Pill controls, one luminous orb, soft radii from 2px to 999px.",
+      "Geist for text, Geist Mono for data."
+    ],
+    "rules": [
+      {
+        "name": "The Violet Means State Rule",
+        "body": "Violet marks what is selected, revealed or best at the current forward: the play orb, the current link, the chosen candidate, fresh tokens, co-reveal underlines and the best telemetry value. Violet is also the color of run 0, so in the comparator a violet swatch and a violet \"best\" value share one hue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Data-Only Hue Rule",
+        "body": "Amber and the four run hues encode data: a threshold, a forced reveal, or a run's identity in the comparator. Nothing decorative takes them.",
+        "section": "colors"
+      },
+      {
+        "name": "The Mono Is For Data Rule",
+        "body": "Mono marks identifiers, planner names, prompt and candidate tokens, and the timeline readout. Running text and titles stay in the sans. Numbers in tables use the sans with tabular figures (.num).",
+        "section": "typography"
+      },
+      {
+        "name": "The Canvas Leads Rule",
+        "body": "The canvas is the widest surface in the viewer and sits above the timeline and the decision cards. Numbers and reasons go beside it or below it, never on top of it.",
+        "section": "layout"
+      },
+      {
+        "name": "The Timeline Anchor Rule",
+        "body": "In the single-run viewer, at 760px and below, the timeline is the last item and sticks to the bottom of the viewport, with an 8px inset plus the safe-area inset. Scrubbing stays reachable while the canvas and the cards scroll. Gap: the comparator's timeline does not stick (its wrapper is .compare-timeline, outside .viewer), so this rule is not in the comparator.",
+        "section": "layout"
+      },
+      {
+        "name": "The Glass Budget Rule",
+        "body": "backdrop-filter: blur(24px) saturate(140%) appears on three selectors only:",
+        "section": "elevation"
+      },
+      {
+        "name": "The Flat Cells Rule",
+        "body": "Cards, token cells, chips and pills carry no outer shadow. Their depth comes from a translucent fill and a hairline.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Luminous Object Rule",
+        "body": "A glow belongs to a luminous object (the orbs, the play button, the timeline thumb, the run swatches) or to the canvas. The one other glow is the defrost drop-shadow, which lasts one reveal.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Still Scrub Rule",
+        "body": "Scrubbing the timeline (drag or press on the track) never animates; the state changes at once. Only steps (arrow keys, play, Home and End) animate. The flag is animate in usePlayback.",
+        "section": "components"
+      },
+      {
+        "name": "The State Stays Rule",
+        "body": "The fresh mark stays for as long as its forward is selected. The defrost plays once on top of it.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do show the number, the state and the reason next to the canvas. No panel may hide a token, a number or a state (product principle 1).",
+      "Do take surfaces and text from the :root tokens. A new colour becomes a token and gets its pair added to contrast.test.ts.",
+      "Do mark a state with a violet fill or a 2px accent line, and mark data with amber or a run hue.",
+      "Do give every new interactive element a 2px accent focus ring with a 2px offset.",
+      "Do make new steppers go through the same moveTo and animate flag as the timeline.",
+      "Do keep reduced motion to opacity."
+    ],
+    "donts": [
+      "Don't add backdrop-filter outside .page, .canvas and .timeline, and never inside one of them.",
+      "Don't set backdrop-filter on the compact comparator canvases; they keep none.",
+      "Don't animate width, height or position for a state change.",
+      "Don't animate while scrubbing. The state wins.",
+      "Don't signal an error in violet. Errors use the red-hued Notice tone. Violet is the info tone.",
+      "Don't use amber or the run hues decoratively.",
+      "Don't add drop shadows to cards, cells or chips. They are flat.",
+      "Don't rely on hover for anything a touch user needs.",
+      "Don't read violet in the comparator as a run identity by itself. Run 0 and the best value share it, so the label and the position carry the identity."
+    ]
+  }
+}
