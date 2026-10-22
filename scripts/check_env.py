@@ -22,6 +22,8 @@ import torch  # noqa: E402
 import transformers  # noqa: E402
 from huggingface_hub import snapshot_download  # noqa: E402
 
+from dllm_planners.models.qwen3_mdlm import ignoring_remote_imports  # noqa: E402
+
 PROMPT = "La capital de Argentina es"
 NUM_MASKS = 8
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing (7.5) has no native bf16
@@ -62,9 +64,12 @@ def report_environment(models: dict) -> None:
 def run_forward(model_id: str, entry: dict) -> None:
     dtype = choose_dtype()
     kwargs = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
-    tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **kwargs)
     loader = getattr(transformers, entry["loader"])
-    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **kwargs).to("cuda").eval()
+    # Same scan filter as the adapters: qwen3-0.6b-mdlm's remote code imports `dllm` only in its
+    # `__main__` block; models without that import load unchanged.
+    with ignoring_remote_imports():
+        tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **kwargs)
+        model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **kwargs).to("cuda").eval()
 
     prompt_ids = tokenizer(PROMPT, return_tensors="pt").input_ids
     masks = torch.full((1, NUM_MASKS), entry["mask_token_id"], dtype=prompt_ids.dtype)
