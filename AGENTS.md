@@ -44,16 +44,19 @@ uv run pre-commit install     # once per clone
 uv run python scripts/download_models.py <model-id>...   # weights only, ids from configs/models.yaml
 uv run python scripts/check_env.py [--forward <model-id>]   # env report; --forward loads a model on GPU
 uv run python scripts/run.py --model <key> --prompt TEXT [--chat] --planner threshold|topk ...   # decodes on GPU, writes runs/<run_id>/
+uv run python scripts/serve.py [--runs-dir PATH] [--port 8000]   # read-only trace API on 127.0.0.1; loads no model
+uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
+pnpm --dir web test   # web pure-module tests (Node >= 22.18)
 uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
 ```
 
 ## Where things live
 
-- `ARCHITECTURE.md`: codemap, data flow, invariants (the harness core is implemented; the rest is marked planned).
+- `ARCHITECTURE.md`: codemap, data flow, invariants (the harness core and the read-only trace API are implemented; the rest is marked planned).
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
-- `web/`: Next.js static-export app (trace viewer); own rules in `web/AGENTS.md`.
+- `web/`: Next.js app (trace viewer) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; read-only API built in stage 1, viewer pages built (stage 1), pending human review); own rules in `web/AGENTS.md`.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
 ## Stack

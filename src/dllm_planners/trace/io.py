@@ -18,7 +18,9 @@ def _dumps(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, allow_nan=False)
 
 
-def _check_schema(data: dict[str, Any], where: str) -> None:
+def _check_schema(data: Any, where: str) -> None:
+    if not isinstance(data, dict):
+        raise ValueError(f"{where}: expected a JSON object, got {type(data).__name__}")
     version = str(data.get("schema_version", ""))
     if not version.startswith(SCHEMA_PREFIX):
         raise ValueError(f"{where}: unsupported schema_version {version!r}")

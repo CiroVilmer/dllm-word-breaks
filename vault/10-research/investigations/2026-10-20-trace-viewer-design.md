@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-10-20
-updated: 2026-10-20
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [research, web, trace, api, viewer]
@@ -171,9 +171,48 @@ Por qué no las otras: un JSON Schema escrito a mano + `json-schema-to-typescrip
 9. Lanzador único: `scripts/dev.py` con stdlib (default) vs `concurrently`.
 10. Build estático para la conferencia: después, como subconjunto curado de trazas exportadas a JSON (fuera de alcance).
 
-## Dirección visual: PENDIENTE — Ciro trae una referencia visual al inicio de la próxima sesión
+## Dirección visual (2026-10-21)
 
-Esta nota no toma ninguna decisión de diseño visual (tipografía, color, layout, componentes, librerías de UI). La próxima sesión empieza por la referencia de Ciro y acuerda la dirección antes de escribir código de UI.
+Referencia elegida por Ciro: captura de una UI de chat de IA oscura ("Zyricon", estilo Dribbble) con acentos violetas. Ciro pidió "visuales bien sofisticadas, con acentos violetas" y extrapolarla a los componentes del viewer. La referencia **fija el mundo visual**; lo que sigue es la extrapolación que propuso un agente, **sin revisión humana todavía**.
+
+**Cómo está construida la referencia** (lectura de la imagen, no medición):
+
+- Fondo casi negro berenjena con una nebulosa violeta difusa arriba a la izquierda y en el centro; los bordes se oscurecen.
+- La barra lateral se apoya directo sobre el fondo. El área principal es un lienzo flotante con radio grande, relleno violeta translúcido y un borde de un pixel con luz baja.
+- Jerarquía extrema: un solo objeto focal (el orbe brillante) y un titular grande; todo lo demás es texto chico y apagado.
+- Controles: botones píldora "ghost" (borde fino, relleno translúcido, texto e ícono a la derecha). El único elemento saturado es la acción primaria (botón circular con gradiente violeta).
+- Compositor grande con borde de acento violeta y un ícono de destello; barra de herramientas abajo con separadores.
+- Tarjetas oscuras de muy bajo contraste: chip de ícono arriba a la izquierda, píldora de etiqueta arriba a la derecha, título y descripción en dos líneas.
+- Tipografía grotesca geométrica limpia. Geist, que ya está en el scaffold, encaja; Geist Mono para ids, piezas y números.
+
+**Modo:** Operate (el equipo de 4 lo usa a diario para investigar), con una vista apta para demo en la conferencia. La expresión nunca tapa el dato.
+
+**Estrategia de color:** contenida. Neutros teñidos de violeta (mismo tono, distinta luminosidad en OKLCH) más un violeta de acento. Colores semánticos solo en datos: rampa de confianza en luminosidad del violeta, ámbar para reveals forzados, y hasta cuatro colores de corrida con igual L/C (violeta, cian, rosa, lima) para el comparador.
+
+**Extrapolación por vista:**
+
+| Referencia | Viewer |
+|---|---|
+| Barra lateral (Features / Workspaces) | Marca con orbe; "Nuevo pedido" (etapa 2); grupos de corridas (prompt + modelo) y sus corridas |
+| Píldora de modelo arriba a la izquierda; Configuration / Export arriba a la derecha | Chips de la corrida: modelo, planner, régimen; a la derecha "Comparar" y "Manifest" |
+| Orbe y titular (objeto focal) | **El canvas de tokens es el héroe**: la respuesta en la iteración elegida, en tipografía grande |
+| Chips sobre el compositor | Prompt completo en mono, con tokens especiales como píldoras |
+| Compositor (barra grande con borde de acento) | **Timeline**: pista de vidrio con un tick por forward (altura = cantidad revelada), botón play circular violeta como acción primaria, teclado ←/→ |
+| Tres tarjetas abajo | Panel de decisión del forward: candidatas con barra de confianza y la línea del umbral, top-5 con piezas, `why` como etiqueta |
+| — | Comparador: 2-4 canvases compactos sincronizados por índice de forward y una tabla de telemetría de vidrio con `tabular-nums`, mejor valor por fila en violeta |
+| Pantalla de inicio del chat | Etapa 2, literal: orbe, titular, chips de planners (multi-selección) sobre el compositor; modelo y parámetros en popovers; tarjetas de corridas recientes abajo |
+
+**Interacción firma: "desempañar".** Las posiciones enmascaradas son celdas de vidrio esmerilado vacías. Al avanzar el timeline, los tokens revelados en ese forward pasan de desenfocados a nítidos con un brillo violeta breve: la difusión como desempañado. Las piezas co-reveladas de una misma palabra se unen con un subrayado común (dato para [[H-001-co-reveal-broken-words]]). Al arrastrar el timeline no hay animación (el estado manda); se anima solo al dar un paso o en play. Con `prefers-reduced-motion`, solo opacidad.
+
+**Material y rendimiento** [fuente: research de esta sesión, ver abajo]:
+- Nebulosa con `radial-gradient` apilados en un pseudo-elemento fijo, no con blobs desenfocados.
+- Grano con un SVG `feTurbulence` chico.
+- `backdrop-filter` solo en pocas superficies grandes (lienzo, timeline, popovers); las celdas y tarjetas usan relleno OKLCH translúcido y borde de un pixel.
+- Fuentes: Josh Comeau, "backdrop-filter" (https://joshwcomeau.com/css/backdrop-filter); web.dev, "backdrop-filter" (https://web.dev/articles/backdrop-filter); Perfetto UI (https://perfetto.dev/docs/visualization/perfetto-ui), como modelo de timeline con teclado y panel de selección fijo.
+
+**Dependencias aprobadas por Ciro (2026-10-21):** `fastapi`, `uvicorn`, `openapi-typescript`, `motion`, `@base-ui/react` ("todo lo que haga falta para un buen UX/UI").
+
+**Riesgo:** un proyector lava los oscuros de bajo contraste. El texto debe pasar WCAG AA aunque el cromo sea tenue. [hipótesis: no probado en proyector]
 
 ## Preguntas abiertas
 

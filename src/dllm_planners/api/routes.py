@@ -1,0 +1,89 @@
+"""Route table of the trace API. Handlers are thin: they validate ids, call the service, and
+return models. Every route is GET."""
+
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter
+
+from dllm_planners.api.models import (
+    API_VERSION,
+    CompareResponse,
+    ErrorBody,
+    GroupSummary,
+    Health,
+    RunSummary,
+    SampleBundle,
+)
+from dllm_planners.api.paths import run_dir_of
+from dllm_planners.api.service import compare, list_groups, list_runs, load_manifest, load_sample
+from dllm_planners.api.tokenizers import TokenizerCache
+from dllm_planners.trace.manifest import SCHEMA_VERSION
+from dllm_planners.trace.schema import Manifest
+
+
+def _gpu_available() -> bool:
+    import torch
+
+    return bool(torch.cuda.is_available())
+
+
+def _errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI `responses` for the JSON error bodies a route can return."""
+    return {status: {"model": ErrorBody} for status in statuses}
+
+
+BAD_REQUEST, NOT_FOUND, CONFLICT, CORRUPT, UNAVAILABLE = 400, 404, 409, 500, 503
+
+
+def build_router(runs_dir: Path, tokenizers: TokenizerCache) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/api/health", response_model=Health)
+    def health() -> Health:
+        return Health(
+            api_version=API_VERSION,
+            schema_version=SCHEMA_VERSION,
+            gpu_available=_gpu_available(),
+            loaded_model=None,
+        )
+
+    @router.get("/api/runs", response_model=list[RunSummary])
+    def runs(model: str | None = None, group: str | None = None) -> list[RunSummary]:
+        return [
+            run
+            for run in list_runs(runs_dir)
+            if (model is None or run.model_key == model)
+            and (group is None or run.group_key == group)
+        ]
+
+    @router.get("/api/groups", response_model=list[GroupSummary])
+    def groups() -> list[GroupSummary]:
+        return list_groups(list_runs(runs_dir))
+
+    @router.get(
+        "/api/runs/{run_id}",
+        response_model=Manifest,
+        responses=_errors(BAD_REQUEST, NOT_FOUND, CORRUPT),
+    )
+    def run_manifest(run_id: str) -> Manifest:
+        return load_manifest(run_dir_of(runs_dir, run_id))
+
+    @router.get(
+        "/api/runs/{run_id}/samples/{sample_id}",
+        response_model=SampleBundle,
+        responses=_errors(BAD_REQUEST, NOT_FOUND, CONFLICT, CORRUPT, UNAVAILABLE),
+    )
+    def sample(run_id: str, sample_id: str) -> SampleBundle:
+        run_dir = run_dir_of(runs_dir, run_id)
+        return load_sample(run_dir, sample_id, load_manifest(run_dir), tokenizers)
+
+    @router.get(
+        "/api/compare",
+        response_model=CompareResponse,
+        responses=_errors(BAD_REQUEST, NOT_FOUND, CONFLICT, CORRUPT),
+    )
+    def compare_runs(run_ids: str) -> CompareResponse:
+        return compare(runs_dir, [part.strip() for part in run_ids.split(",") if part.strip()])
+
+    return router

@@ -1,0 +1,32 @@
+/**
+ * Next hands dynamic route params still percent-encoded [measured: next start, Next 16.4.2,
+ * `/runs/a%23b%401/s0` gave runId "a%23b%401", n = 1]. The API client encodes ids itself, so the
+ * page decodes once first. A malformed sequence is returned unchanged (the API will answer 404).
+ */
+export function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** The viewer page of one sample. Ids are encoded here; the page decodes them once. */
+export function runHref(runId: string, sampleId: string): string {
+  return `/runs/${encodeURIComponent(runId)}/${encodeURIComponent(sampleId)}`;
+}
+
+/** The comparator page for these runs (`/compare?runs=id1,id2`). */
+export function compareHref(runIds: readonly string[]): string {
+  return `/compare?${new URLSearchParams({ runs: runIds.join(",") }).toString()}`;
+}
+
+export const MIN_COMPARE_RUNS = 2;
+export const MAX_COMPARE_RUNS = 4;
+
+/** The comparator link for a whole group, or null when the group cannot be compared (the
+ * comparator takes two to four runs). */
+export function compareHrefForGroup(runIds: readonly string[]): string | null {
+  if (runIds.length < MIN_COMPARE_RUNS || runIds.length > MAX_COMPARE_RUNS) return null;
+  return compareHref(runIds);
+}

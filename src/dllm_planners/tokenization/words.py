@@ -22,6 +22,13 @@ def is_predicted_word_start(piece: str) -> bool:
     return piece.startswith(BYTE_LEVEL_SPACE)
 
 
+def prefix_char_ends(decode: Callable[[Sequence[int]], str], ids: Sequence[int]) -> list[int]:
+    """End offset, in decode(ids), of each token: len(decode(ids[: i + 1])). A token that ends
+    inside a multi-byte character decodes to U+FFFD, so the offsets are approximate there
+    [sourced: behaviour of prefix decoding, as used by WordMap.from_token_ids]."""
+    return [len(decode(ids[: i + 1])) for i in range(len(ids))]
+
+
 @dataclass(frozen=True)
 class WordMap:
     word_id: tuple[int, ...]  # per token; NO_WORD for whitespace-only and special tokens
@@ -70,7 +77,7 @@ class WordMap:
         if not body:
             return cls((NO_WORD,) * len(ids), (False,) * len(ids), ())
         text = decode(body)
-        ends = [len(decode(body[: i + 1])) for i in range(len(body))]
+        ends = prefix_char_ends(decode, body)
         starts = [0, *ends[:-1]]
         inner = cls.from_offsets(text, list(zip(starts, ends, strict=True)))
         word_id: list[int] = []

@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-20
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -76,6 +76,9 @@ Salen de [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]] y [[202
 - **Chequeos del servidor de la 4090** (nadie los corrió; ver [[runbook-gpu-4090]]): versión de driver (decide `cu128` o `cu130`; cu128 pide >= 570.26), salida a internet (HF, PyPI, `download.pytorch.org`, descarga de Python de uv), disco, cuota y número de GPU. Quien tenga acceso los corre y corrige el runbook.
 - **Convención de reservas de la 4090.** Calendario, mensaje, archivo o lock en el servidor, cola de jobs, issue o nota. **Decisión del equipo.** Lo mismo para una caché de HF compartida de solo lectura frente a `HF_HOME` por persona (la decisión vigente es por persona).
 - **Fallback de GPU en la nube e impuestos.** Qué proveedor usar cuando la 4090 no está (la nota ordena opciones; la más comparable es alquilar una 4090) y qué factor de impuestos aplica a pagos en USD con tarjeta argentina (los blogs se contradicen sobre la percepción). **Decisión del equipo, con consulta al banco o a un contador.** Precios y cuotas de la nota son del 2026-10-17 y de terceros en buena parte.
+
+- **Trace viewer: tokens de contenido.** `content_tokens` (tabla del comparador) excluye solo `manifest.model.stop_ids` y no `<|endoftext|>` (151643); en las 5 corridas medidas no apareció [medido: n = 5 corridas, 207 tokens]. Decidir si se excluye. **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
+- **Trace viewer: descarga del tokenizer.** Para abrir trazas viejas la API carga el tokenizer y, si falta en la caché de HF, lo descarga. ¿Se permite o se fuerza `local_files_only`? **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
 
 ## Datos a re-medir
 

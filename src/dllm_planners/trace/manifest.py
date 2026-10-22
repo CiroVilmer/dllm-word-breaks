@@ -118,6 +118,7 @@ def build_manifest(
     planner: dict[str, Any],
     sampling: dict[str, Any],
     dataset: dict[str, Any],
+    prompt: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     return {
@@ -144,5 +145,6 @@ def build_manifest(
         "hardware": hardware_info(),
         "versions": version_info(),
         "dataset": dataset,
+        "prompt": prompt,
         "oracle": {"checked": False, "against": None},
     }

@@ -19,7 +19,16 @@ dev = [
     "ruff",
     "pre-commit",
     "numpy>=2.4.6",
+    "httpx>=0.28.1",
 ]
+api = [
+    "fastapi",
+    "uvicorn",
+]
+
+[tool.uv]
+# `uv run` and `uv sync` install the api group: the trace API is part of the repo (ADR-0012).
+default-groups = ["dev", "api"]
 
 [build-system]
 requires = ["uv_build>=0.11.7,<0.12.0"]
@@ -43,8 +52,8 @@ explicit = true   # only packages pinned via [tool.uv.sources] use this index
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# Vault notes quote source code verbatim; never reformat them.
-extend-exclude = ["vault"]
+# Vault notes quote source code verbatim; never reformat them. docs/plans are historical docs.
+extend-exclude = ["vault", "docs/plans"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
