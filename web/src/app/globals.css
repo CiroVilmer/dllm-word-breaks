@@ -36,6 +36,8 @@
   --text-base: 0.875rem;
   --text-lg: 1rem;
   --text-h1: clamp(1.25rem, 1.12rem + 0.35vw, 1.5rem);
+  /* The home title: the one page that opens on a table and needs a stronger entry. */
+  --text-h1-lg: clamp(1.625rem, 1.5rem + 0.25vw, 1.875rem);
   --text-canvas: clamp(1.0625rem, 0.96rem + 0.45vw, 1.25rem);
 
   /* Spacing (4px base) and control sizes. */
@@ -130,7 +132,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 36px;
+  min-height: 40px;
   padding: 0 2px 0 4px;
   margin-bottom: var(--space-4);
 }
@@ -141,9 +143,10 @@ body {
   gap: 10px;
   min-width: 0;
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: 1.0625rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  line-height: 1.2;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -154,18 +157,18 @@ body {
   border-radius: var(--radius-control);
 }
 
-/* The brand slot: a 28px square that holds the mark (the orb today, the mascot later). */
+/* The brand slot: a 40px square that holds the mascot, centred on the brand name. */
 .brand-mark {
   flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
 }
 
 .brand-mark-small {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 
 .brand-mark .orb {
@@ -420,9 +423,37 @@ body {
   padding-top: var(--space-6);
 }
 
-.compare,
-.page-wide {
+.compare {
   --content-max: 1200px;
+}
+
+/* The home: a wider, centred column (the grid's side tracks are 1fr each, so it is centred in the
+   stage at every width) with more air above it and between its bands. */
+.page-wide {
+  --content-max: 1320px;
+  row-gap: var(--space-6);
+  padding-top: clamp(var(--space-6), 5vh, 56px);
+}
+
+.page-wide .page-title {
+  font-size: var(--text-h1-lg);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.page-wide .page-head {
+  gap: var(--space-2);
+}
+
+.page-wide .page-sub {
+  max-width: 64ch;
+  font-size: var(--text-base);
+}
+
+.page-wide .page-sub code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--text);
 }
 
 /* Top bar: the way back and where you are at the left, page actions at the right. */
@@ -647,6 +678,16 @@ body {
     flex-direction: column;
     gap: 10px;
     padding: 0;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar .brand-mark {
+    width: 36px;
+    height: 32px;
+  }
+
+  html[data-sidebar="collapsed"] .sidebar .brand-mark svg {
+    width: 32px;
+    height: auto;
   }
 
   html[data-sidebar="collapsed"] .sidebar-collapse {

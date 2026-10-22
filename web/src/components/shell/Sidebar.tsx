@@ -31,7 +31,7 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
       <div className="sidebar-brand-row">
         <Link href="/" className="brand" aria-label="dllm-planners, inicio">
           <span className="brand-mark" aria-hidden="true">
-            <Mascot size={28} decorative />
+            <Mascot size={40} decorative />
           </span>
           <span className="brand-name">dllm-planners</span>
         </Link>

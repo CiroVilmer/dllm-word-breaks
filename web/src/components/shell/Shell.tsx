@@ -70,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </button>
           <Link href="/" className="brand" aria-label="dllm-planners, inicio">
             <span className="brand-mark brand-mark-small" aria-hidden="true">
-              <Mascot size={22} decorative />
+              <Mascot size={28} decorative />
             </span>
             <span className="brand-name">dllm-planners</span>
           </Link>

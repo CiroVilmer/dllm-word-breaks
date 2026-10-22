@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type MouseEvent } from "react";
 import { formatDecimal, formatInt, formatSeconds, shortRevision } from "@/lib/format";
 import { runHref } from "@/lib/routes";
+import { modelHues } from "@/lib/runs/summary";
 import { compareState, toggleSelection } from "@/lib/runs/selection";
 import {
   DEFAULT_SORT,
@@ -50,6 +51,7 @@ export function RunsTable({ rows }: { rows: readonly RunRow[] }) {
     () => new Map(rows.map((row, index) => [row.runId, costShare[index]])),
     [rows, costShare],
   );
+  const hues = useMemo(() => modelHues(rows), [rows]);
   const selectedRows = useMemo(
     () => rows.filter((row) => selection.includes(row.runId)),
     [rows, selection],
@@ -95,6 +97,7 @@ export function RunsTable({ rows }: { rows: readonly RunRow[] }) {
                 key={row.runId}
                 row={row}
                 share={shareById.get(row.runId) ?? 0}
+                hue={hues.get(row.model) ?? 0}
                 selected={selection.includes(row.runId)}
                 dimmed={selectedGroup !== null && row.groupKey !== selectedGroup}
                 onToggle={() => setSelection((current) => toggleSelection(current, row.runId))}
@@ -146,6 +149,7 @@ function SortHeader({ column, sort, onSort }: { column: Column; sort: Sort; onSo
 type RowProps = {
   row: RunRow;
   share: number;
+  hue: number;
   selected: boolean;
   dimmed: boolean;
   onToggle: () => void;
@@ -153,7 +157,7 @@ type RowProps = {
 
 const INTERACTIVE = "a, button, input, label, select";
 
-function Row({ row, share, selected, dimmed, onToggle }: RowProps) {
+function Row({ row, share, hue, selected, dimmed, onToggle }: RowProps) {
   const router = useRouter();
   const href = row.sampleId === null ? null : runHref(row.runId, row.sampleId);
 
@@ -191,7 +195,10 @@ function Row({ row, share, selected, dimmed, onToggle }: RowProps) {
         <time dateTime={row.createdAt}>{row.when}</time>
       </td>
       <td className={styles.muted} title={`${row.model} · revisión ${shortRevision(row.revision)}`}>
-        <span className={styles.truncate}>{row.model}</span>
+        <span className={styles.modelName}>
+          <span className={styles.modelDot} style={{ background: `var(--run-${hue})` }} aria-hidden="true" />
+          <span className={styles.truncate}>{row.model}</span>
+        </span>
       </td>
       <td className={styles.colPlanner}>
         {href === null ? (

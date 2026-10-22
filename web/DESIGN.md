@@ -137,6 +137,8 @@ The motion is quiet and state-driven. A token revealed by a step defrosts from b
 
 **Shell redesign (2026-10-21, commits ffc50aa and a76bf98, after Ciro's feedback on the first shell):** the sidebar is navigation on the darkest ground, the main area is one floating panel (the stage) with the nebula inside, a TopBar carries the way back, and the type scale, spacing and radii are denser. The sections Colors (neutrals), Typography, Layout, Shapes and the Sidebar, TopBar, Pill and Side link components describe the redesign; other component values were scaled down with it and are listed where they changed. Not reviewed by a human yet.
 
+**Home pass (2026-10-21, after Ciro's feedback on the home):** the home column is 1320px (`.page-wide`), centred by the stage grid's `1fr` side tracks; the title is `--text-h1-lg` (28-30px, 600); a summary band (counts, model legend, an NFE/token strip) sits above the table; the table is 14px with 44px rows in a flat card; the sidebar mascot is 40px (32px in the rail), 28px in the phone bar. Not reviewed by a human yet.
+
 **Status:** Scan mode, read from the built code at commit 8abe07b on branch cv/feat-trace-viewer. Commits up to 02ec3d5 change component labels and the 1-based forward numbering only: no styles, tokens or PRODUCT.md changes. The Creative North Star, the descriptive colour names and the synthesized tonal ramps in `.impeccable/design.json` are the documenter's wording and have not been reviewed by a human.
 
 ## Colors
@@ -187,14 +189,14 @@ Depth from the back: ground (sidebar) < stage (main panel) < surfaces on the sta
 **Character:** One grotesque carries the titles, prose and labels. Its mono marks identifiers, prompt pieces, candidate tokens and the timeline readout. There is no display face: the largest type is the answer on the canvas. The vault's reference note found Geist a good fit.
 
 ### Hierarchy
-Small and quiet, after the reference: hierarchy comes from contrast, weight and space, not size. Tokens: `--text-2xs` 11px, `--text-xs` 12px, `--text-sm` 13px, `--text-base` 14px, `--text-lg` 16px, `--text-h1`, `--text-canvas`.
+Small and quiet, after the reference: hierarchy comes from contrast, weight and space, not size. Tokens: `--text-2xs` 11px, `--text-xs` 12px, `--text-sm` 13px, `--text-base` 14px, `--text-lg` 16px, `--text-h1`, `--text-h1-lg` (the home title only: clamp(1.625rem, 1.5rem + 0.25vw, 1.875rem)), `--text-canvas`.
 - **Headline** (500, `--text-h1` = clamp(1.25rem, 1.12rem + 0.35vw, 1.5rem), line-height 1.25, letter-spacing -0.015em): page titles ("Comparación", not-found) and the planner name in the viewer header. Not bold.
 - **Title** (500, 1rem): group titles and notice titles (600).
 - **Canvas** (400, `--text-canvas` = clamp(1.0625rem, 0.96rem + 0.45vw, 1.25rem), line-height 1.75): the answer at the chosen forward. Still the largest running text on the page, but cut from up to 36px to at most 20px. Compact comparator canvases use 13px at line-height 1.6.
 - **Body** (400, 14px, line-height 1.5, set on `body`): running text, sidebar nav labels.
 - **Label** (400, 12-13px): pills and breadcrumbs 13px; chips, card titles, reason tags, the timeline readout, sidebar section labels 12px; the "pronto" tag, end badges and the sidebar card copy 11px.
 - **Mono** (400, 12px): the prompt strip (line-height 1.75), candidate tokens, notice detail, the timeline readout. Run ids in chips are 12px mono.
-- **Brand** (600, 15px, letter-spacing -0.01em).
+- **Brand** (600, 17px, letter-spacing -0.01em; 15px in the phone bar).
 
 ### Named Rules
 **The Mono Is For Data Rule.** Mono marks identifiers, planner names, prompt and candidate tokens, and the timeline readout. Running text and titles stay in the sans. Numbers in tables use the sans with tabular figures (`.num`).
@@ -203,7 +205,7 @@ Small and quiet, after the reference: hierarchy comes from contrast, weight and 
 
 **Spatial model.** One shell grid: the sidebar (`--sidebar-w` 240px, or `--rail-w` 56px folded) beside a `minmax(0, 1fr)` stage. The sidebar has no panel: it sits on the ground, sticky at full viewport height, padding 14px 12px. The stage is a floating panel inset 8px from the top, right and bottom (none on the sidebar side), radius 22px, hairline border, an inner top highlight (white 7%) and a soft drop shadow. Its fill is `stage-fill` with two fixed-size radial glows (900 by 560px at 20% -10%, 720 by 480px at 64% 0%) so the nebula keeps its shape however tall the page is. The page scrolls as a document; the stage grows with it.
 
-**Stage columns.** `.page`, `.viewer` and `.compare` use one grid: `[full] 1fr [content] minmax(0, --content-max) 1fr [full]`, row gap 20px. The TopBar spans `full`; everything else sits in `content`. `--content-max` is 960px for the viewer, 1200px for the comparator and for `.page-wide` (the runs table on the home page) and 760px for a plain `.page`. The home header is the h1 plus one muted line ("N corridas · M modelos · K prompts"); the table's Prompt column flexes (min 220px, ellipsis) and the others stay narrow. `.page` is no longer a glass panel: it is a plain column inside the stage (no fill, border or blur), so nothing nests a panel inside the stage.
+**Stage columns.** `.page`, `.viewer` and `.compare` use one grid: `[full] 1fr [content] minmax(0, --content-max) 1fr [full]`, row gap 20px. The TopBar spans `full`; everything else sits in `content`. `--content-max` is 960px for the viewer, 1200px for the comparator, 1320px for `.page-wide` (the home) and 760px for a plain `.page`. Both side tracks are `1fr`, so the column is centred in the stage at every width; the stage padding (`clamp(16px, 2.4vw, 32px)`) is the side gutter the TopBar shares. The home has no TopBar. Its rhythm: top padding `clamp(24px, 5vh, 56px)`, 24px between bands. Order: header (h1 at 28-30px/600, one 14px guidance line), summary band, toolbar, table. The table's Prompt column flexes (min 220px, ellipsis) and the others stay narrow. Inside a table card narrower than 1060px (a 1280px window) the inline cost bar is hidden, cell padding drops to 10px and the Prompt minimum to 150px, so the table fits without a sideways scroll and keeps its sticky header. `.page` is no longer a glass panel: it is a plain column inside the stage (no fill, border or blur), so nothing nests a panel inside the stage.
 
 **Viewer.** The header is a grid (h1, then chips, 10px gap). The decision cards use the columns `minmax(0, 1.4fr) repeat(2, minmax(0, 1fr))` with a 14px gap. The comparator canvases use `repeat(auto-fit, minmax(min(100%, 340px), 1fr))` with a `10px 14px` gap. Each run spans a title row and a canvas row through subgrid, so titles line up across runs.
 
@@ -329,7 +331,7 @@ Quiet controls around one luminous object, and content in translucent cells.
 
 ### Sidebar (navigation)
 - **Places, not runs.** The sidebar lists where to go; the run list lives on the home page. Brand row, then the sections "Explorar" (Corridas `/`, current also on `/runs/*`; Comparar `/compare`) and "Laboratorio" (Nuevo pedido, disabled with a "pronto" tag: stage 2), a hairline divider between sections, and a small card pinned at the bottom ("Etapa 1 · solo lectura").
-- **Brand row:** the `.brand-mark` slot (a 28px square that holds the orb today and the mascot later), "dllm-planners" at 15px/600, and the collapse icon button (28px, 16px icon, `text-subtle`) at the right.
+- **Brand row:** the `.brand-mark` slot (a 40px square holding the 40px mascot, centred on the name), "dllm-planners" at 17px/600, and the collapse icon button (28px, 16px icon, `text-subtle`) at the right. In the rail the mascot is 32px. The phone bar uses a 28px mark.
 - **Section label** (`.side-section`): 12px, `text-subtle`, 24px above and 6px below.
 - **Nav row** (`.side-link`): 32px tall, 0 10px padding, radius 10px, a 16px line icon (`text-subtle`) and a 14px label (`text-muted`). Hover (fine pointer): `fill-1`, text colour. **Current** (`aria-current="page"`): text colour, `fill-2`, a 1px inset hairline ring, and the icon in accent (the Violet Means State rule). Disabled rows (`aria-disabled`) are spans, not links, in `text-subtle`.
 - **Bottom card:** radius 14px, `fill-1`, hairline; a 28px round icon, a 13px/500 title and 11px `text-subtle` copy. No button: there is no action to offer in stage 1.
@@ -351,8 +353,16 @@ Quiet controls around one luminous object, and content in translucent cells.
 - **Detail:** mono 0.8125rem, muted, may break anywhere.
 - **API failures** go through `LoadFailure`: "No hay conexión con la API local" with the start command, or "La API respondió N".
 
+### Runs summary band (home)
+- **Four flat cards** (`RunsSummary`): 14px radius, white 3.5% fill, hairline, 16px by 18px padding, no blur and no shadow. Columns `repeat(3, 1fr) 2.2fr`; at 1100px and below the strip takes its own row.
+- **Count tiles:** label 12px/500 uppercase with tracking, value 32px/500 tabular. Corridas (note: age of the newest), Modelos (legend: a dot per model plus its name), Prompts (note: the largest group that can be compared, same model, revision and prompt).
+- **Strip:** the NFE/token of every run, oldest first, one bar per run on a baseline hairline, coloured by model (`run-0` to `run-3`, by position in the sorted model list; a fifth model reuses a hue and the legend names every model). Bars share the width up to 44px each; height is the share of the largest value (min 2px). The strip is `aria-hidden`: the table carries the same numbers. Each bar has a title with planner, model and value.
+- **Derived data only:** everything comes from the rows the page already has (`lib/runs/summary.ts`, tested). Nothing is invented or fetched.
+- **Model dot:** the table's Modelo cell shows the same hue as an 8px dot, so a model keeps one colour on the page.
+- **Divergences, recorded as built:** the Data-Only Hue rule said run hues appear in the comparator; the home now uses them as model identity. The "no panel inside the stage" rule is read as "no nested panels": these cards sit directly on the stage.
+
 ### Run groups and rows
-Removed from `globals.css` in the shell redesign: the home page is a runs table built separately (its own CSS module, documented with that work).
+Removed from `globals.css` in the shell redesign: the home page is a runs table built separately (its own CSS module, documented with that work). Home table: 14px body, 44px rows, 40px header at 12px/500 uppercase with 0.05em tracking, 14px cell padding, hairline row dividers, in a flat card (14px radius, white 3% fill, hairline). Toolbar: pills 32px, search 34px (280px wide), 14px text.
 
 ### Motion
 The build has no motion section of its own, so these rules are recorded with the components they affect. The library is CSS transitions and keyframes, plus `motion/react` (`useAnimate`) for the decision panel swap only.
@@ -393,7 +403,7 @@ The build has no motion section of its own, so these rules are recorded with the
 
 ### Don't:
 - **Don't** add `backdrop-filter` outside `.canvas` and `.timeline`, and never inside one of them.
-- **Don't** put a panel inside the stage: content sits directly on it (no nested cards).
+- **Don't** nest panels inside the stage: content and flat cards sit directly on it, never a card in a card.
 - **Don't** grow the type back: new UI takes the type tokens (`--text-*`); hierarchy comes from contrast and space.
 - **Don't** set `backdrop-filter` on the compact comparator canvases; they keep `none`.
 - **Don't** animate width, height or position for a state change.
