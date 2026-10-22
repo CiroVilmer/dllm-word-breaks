@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Sidebar } from "@/components/shell/Sidebar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,17 +14,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "dllm-planners — trace viewer",
-  description: "Trace viewer for dllm-planners (work in progress)",
+  title: "dllm-planners · visor de trazas",
+  description: "Visor de trazas de dllm-planners (etapa 1, solo lectura)",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">
+      <body className="app-ground">
         {/*
         THESIS: The trace viewer shows the decision behind every forward pass of a dLLM, not only the final text. The canvas of revealed tokens is the hero; numbers never hide behind expression.
 
@@ -37,7 +38,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
         */}
-        {children}
+        <div className="shell">
+          <Sidebar />
+          <main className="stage">{children}</main>
+        </div>
       </body>
     </html>
   );
