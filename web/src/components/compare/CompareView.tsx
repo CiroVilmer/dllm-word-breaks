@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { useMemo, useRef } from "react";
+import { TopBar } from "@/components/shell/TopBar";
 import type { CompareRow, SampleBundle } from "@/lib/api/client";
 import { differingLabel } from "@/lib/compare/metrics";
 import { clampFwd, forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
@@ -31,6 +32,10 @@ export function CompareView({ entries, differing }: Props) {
 
   return (
     <section className="compare" aria-label="Comparación de corridas">
+      <TopBar
+        back={{ href: "/", label: "Corridas" }}
+        crumbs={[{ label: "Comparar" }, { label: `${entries.length} corridas` }]}
+      />
       <header className="viewer-head">
         <h1 className="page-title">Comparación</h1>
         <p className="chip">

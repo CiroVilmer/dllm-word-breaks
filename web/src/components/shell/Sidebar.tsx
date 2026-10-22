@@ -1,67 +1,98 @@
-import type { GroupSummary, Loaded } from "@/lib/api/client";
-import { apiForServer, load } from "@/lib/api/client";
-import { runHref } from "@/lib/routes";
-import { runLabels } from "@/lib/trace/planner";
+"use client";
+
+import Link from "next/link";
+import type { Ref } from "react";
+import {
+  IconClose,
+  IconCompare,
+  IconEye,
+  IconNewRequest,
+  IconRuns,
+  IconSidebar,
+} from "./icons";
 import { NavLink } from "./NavLink";
-import { SidebarFrame } from "./SidebarFrame";
 
-export async function Sidebar() {
-  const groups = await load(() => apiForServer().listGroups());
-  return (
-    <SidebarFrame>
-      <button type="button" className="pill" disabled>
-        Nuevo pedido · etapa 2
-      </button>
-      {groups.ok ? <GroupNav groups={groups.data} /> : <SidebarFailure failure={groups} />}
-    </SidebarFrame>
-  );
-}
+export const SIDEBAR_ID = "app-sidebar";
 
-function SidebarFailure({ failure }: { failure: Extract<Loaded<unknown>, { ok: false }> }) {
-  return (
-    <p className="sidebar-note" role="status">
-      {failure.status === null
-        ? "Sin conexión con la API local."
-        : `La API respondió ${failure.status}.`}
-    </p>
-  );
-}
+type Props = {
+  ref?: Ref<HTMLElement>;
+  isCollapsed: boolean;
+  onToggleCollapsed: () => void;
+  /** Closes the drawer (phones only; the button is hidden on wide screens). */
+  onClose: () => void;
+};
 
-function GroupNav({ groups }: { groups: GroupSummary[] }) {
-  if (groups.length === 0) {
-    return <p className="sidebar-note">Todavía no hay corridas.</p>;
-  }
+/** The places of the app, on the dark ground: brand, sections with line icons, and a note on what
+ * this stage can do. Wide screens can fold it into an icon rail; phones open it as a drawer. */
+export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props) {
   return (
-    <nav aria-label="Corridas por grupo">
-      <ul>
-        {groups.map((group, index) => (
-          <li key={group.group_key}>
-            <span id={`side-group-${index}`} className="side-group" title={group.prompt_preview}>
-              {group.prompt_preview}
-            </span>
-            <GroupRuns group={group} labelId={`side-group-${index}`} />
+    <aside id={SIDEBAR_ID} ref={ref} className="sidebar" aria-label="Navegación principal">
+      <div className="sidebar-brand-row">
+        <Link href="/" className="brand" aria-label="dllm-planners, inicio">
+          {/* The brand slot: the mascot replaces the orb inside this 28px box. */}
+          <span className="brand-mark" aria-hidden="true">
+            <span className="orb" />
+          </span>
+          <span className="brand-name">dllm-planners</span>
+        </Link>
+        <button
+          type="button"
+          className="icon-button sidebar-collapse"
+          aria-controls={SIDEBAR_ID}
+          aria-expanded={!isCollapsed}
+          aria-label={isCollapsed ? "Expandir la barra lateral" : "Contraer la barra lateral"}
+          data-tip={isCollapsed ? "Expandir" : undefined}
+          onClick={onToggleCollapsed}
+        >
+          <IconSidebar />
+        </button>
+        <button
+          type="button"
+          className="icon-button drawer-close"
+          aria-label="Cerrar el menú"
+          onClick={onClose}
+        >
+          <IconClose />
+        </button>
+      </div>
+
+      <nav className="sidebar-nav" aria-label="Secciones">
+        <p className="side-section" id="side-section-explore">
+          Explorar
+        </p>
+        <ul aria-labelledby="side-section-explore">
+          <li>
+            <NavLink href="/" label="Corridas" icon={<IconRuns />} activePrefixes={["/runs/"]} />
           </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
+          <li>
+            <NavLink href="/compare" label="Comparar" icon={<IconCompare />} />
+          </li>
+        </ul>
+        <hr className="side-divider" />
+        <p className="side-section" id="side-section-lab">
+          Laboratorio
+        </p>
+        <ul aria-labelledby="side-section-lab">
+          <li>
+            {/* Stage 2: launching a request is not built yet. Not a link, not focusable. */}
+            <span className="side-link" aria-disabled="true" data-tip="Nuevo pedido · pronto">
+              <IconNewRequest />
+              <span className="side-label">Nuevo pedido</span>
+              <span className="soon-tag">pronto</span>
+            </span>
+          </li>
+        </ul>
+      </nav>
 
-function GroupRuns({ group, labelId }: { group: GroupSummary; labelId: string }) {
-  const labels = runLabels(group.runs);
-  return (
-    <ul aria-labelledby={labelId}>
-      {group.runs.map((run, index) => (
-        <li key={run.run_id}>
-          {run.sample_ids.length > 0 ? (
-            <NavLink href={runHref(run.run_id, run.sample_ids[0])} activePrefix={runHref(run.run_id, "")}>
-              {labels[index]}
-            </NavLink>
-          ) : (
-            <span className="side-link">{labels[index]}</span>
-          )}
-        </li>
-      ))}
-    </ul>
+      <div className="sidebar-card">
+        <span className="sidebar-card-icon">
+          <IconEye />
+        </span>
+        <p className="sidebar-card-title">Etapa 1 · solo lectura</p>
+        <p className="sidebar-card-text">
+          Lee las corridas de <code>runs/</code> a través de la API local.
+        </p>
+      </div>
+    </aside>
   );
 }

@@ -6,23 +6,29 @@ import type { ReactNode } from "react";
 
 type Props = {
   href: string;
-  /** The link is current on every path that starts with this prefix (other samples of a run). */
-  activePrefix?: string;
-  children: ReactNode;
+  label: string;
+  icon: ReactNode;
+  /** The link is also current on every path that starts with one of these prefixes (a run page
+   * belongs to "Corridas"). */
+  activePrefixes?: readonly string[];
 };
 
-/** A sidebar link that marks the current page (aria-current + style). */
-export function NavLink({ href, activePrefix, children }: Props) {
+/** A sidebar row: a line icon and a label. It marks the current place (aria-current + style), and
+ * `data-tip` feeds the tooltip shown when the sidebar is a rail. */
+export function NavLink({ href, label, icon, activePrefixes = [] }: Props) {
   const pathname = usePathname();
-  const isCurrent = pathname === href || (activePrefix ? pathname.startsWith(activePrefix) : false);
+  const isCurrent =
+    pathname === href || activePrefixes.some((prefix) => pathname.startsWith(prefix));
   return (
     <Link
       href={href}
       prefetch={false}
       className="side-link"
+      data-tip={label}
       aria-current={isCurrent ? "page" : undefined}
     >
-      {children}
+      {icon}
+      <span className="side-label">{label}</span>
     </Link>
   );
 }

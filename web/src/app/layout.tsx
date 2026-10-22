@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { Sidebar } from "@/components/shell/Sidebar";
+import { Shell } from "@/components/shell/Shell";
+import { SIDEBAR_BOOT_SCRIPT } from "@/components/shell/sidebarState";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -23,7 +24,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      // The boot script below may set data-sidebar before hydration (a remembered collapsed rail).
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOT_SCRIPT }} />
+      </head>
       <body className="app-ground">
         {/*
         THESIS: The trace viewer shows the decision behind every forward pass of a dLLM, not only the final text. The canvas of revealed tokens is the hero; numbers never hide behind expression.
@@ -32,16 +38,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
         STORY: Open a run, read the prompt in mono with special tokens as pills, then scrub the timeline. Each revealed token defrosts from blur to sharp with a brief violet glow. Pieces revealed together inside one word share an underline. The decision panel shows what the planner saw.
 
-        FIRST VIEWPORT: A sidebar with run groups on the ground. A large floating canvas with the answer at the chosen forward. A glass timeline with one tick per forward below it. Three cards with candidates, top-5 and the reason tags.
+        FIRST VIEWPORT: A navigation sidebar on the darkest ground, beside one floating main panel (lighter, more opaque, the nebula inside) with a top bar for the way back and the page actions. In the viewer: a floating canvas with the answer at the chosen forward. A glass timeline with one tick per forward below it. Three cards with candidates, top-5 and the reason tags.
 
         FORM: brief-pinned by Ciro's reference, no roll. Glass for the canvas and the timeline only; cells and cards use translucent fills. Motion moves opacity and transform only; reduced motion keeps opacity.
 
         FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
         */}
-        <div className="shell">
-          <Sidebar />
-          <main className="stage">{children}</main>
-        </div>
+        <Shell>{children}</Shell>
       </body>
     </html>
   );

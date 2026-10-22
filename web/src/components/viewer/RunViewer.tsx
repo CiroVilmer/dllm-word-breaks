@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import { IconCompare, IconExternal } from "@/components/shell/icons";
+import { TopBar } from "@/components/shell/TopBar";
 import type { SampleBundle } from "@/lib/api/client";
 import { forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
 import { describeRegime, thresholdOf } from "@/lib/trace/planner";
@@ -46,29 +48,33 @@ export function RunViewer({ bundle, compareHref }: Props) {
 
   return (
     <section className="viewer" aria-label="Visor de corrida">
+      <TopBar
+        back={{ href: "/", label: "Corridas" }}
+        crumbs={[{ label: manifest.model.key }, { label: manifest.planner.name }]}
+      >
+        {compareHref !== null ? (
+          <Link className="pill" href={compareHref}>
+            Comparar
+            <IconCompare />
+          </Link>
+        ) : null}
+        <a
+          className="pill"
+          href={`/api/runs/${encodeURIComponent(manifest.run_id)}`}
+          target="_blank"
+          rel="noopener"
+        >
+          Manifiesto
+          <IconExternal />
+          <span className="sr-only">(abre en una pestaña nueva)</span>
+        </a>
+      </TopBar>
       <header className="viewer-head">
-        <div className="viewer-id">
-          <h1 className="viewer-title">{manifest.planner.name}</h1>
-          <div className="chips">
-            <span className="chip">{manifest.model.key}</span>
-            <span className="chip">{describeRegime(manifest.regime)}</span>
-            <span className="chip chip-mono">{manifest.run_id}</span>
-          </div>
-        </div>
-        <div className="viewer-actions">
-          {compareHref !== null ? (
-            <Link className="pill" href={compareHref}>
-              Comparar
-            </Link>
-          ) : null}
-          <a
-            className="pill"
-            href={`/api/runs/${encodeURIComponent(manifest.run_id)}`}
-            target="_blank"
-            rel="noopener"
-          >
-            Manifiesto
-          </a>
+        <h1 className="viewer-title">{manifest.planner.name}</h1>
+        <div className="chips">
+          <span className="chip">{manifest.model.key}</span>
+          <span className="chip">{describeRegime(manifest.regime)}</span>
+          <span className="chip chip-mono">{manifest.run_id}</span>
         </div>
       </header>
       <PromptStrip prompt={bundle.prompt} />
