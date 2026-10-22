@@ -41,7 +41,7 @@ export function RunsSummary({ summary }: { summary: Summary }) {
       </div>
       <div className={styles.stripColumn}>
         <div className={styles.perch}>
-          <Mascot size={96} decorative />
+          <Mascot size={128} decorative />
         </div>
         <div className={`${styles.tile} ${styles.strip}`}>
           <div className={styles.stripHead}>

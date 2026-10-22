@@ -67,7 +67,7 @@
 }
 
 /* The chart card's grid cell. The mascot stands outside the card, feet on its top hairline,
-   nudged in from the right. */
+   set in from the left. */
 .stripColumn {
   position: relative;
   display: grid;
@@ -76,7 +76,7 @@
 
 .perch {
   position: absolute;
-  right: 28px;
+  left: 24px;
   bottom: calc(100% - 1px);
   line-height: 0;
 }
