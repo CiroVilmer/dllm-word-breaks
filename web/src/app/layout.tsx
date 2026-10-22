@@ -23,7 +23,22 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/*
+        THESIS: The trace viewer shows the decision behind every forward pass of a dLLM, not only the final text. The canvas of revealed tokens is the hero; numbers never hide behind expression.
+
+        OWN-WORLD: A dark aubergine ground with a soft violet nebula. Frosted panels with hairline borders, pill controls and one glowing orb as the focal object. Neutrals carry the violet hue at different lightness (OKLCH). Violet is the only saturated primary action.
+
+        STORY: Open a run, read the prompt in mono with special tokens as pills, then scrub the timeline. Each revealed token defrosts from blur to sharp with a brief violet glow. Pieces revealed together inside one word share an underline. The decision panel shows what the planner saw.
+
+        FIRST VIEWPORT: A sidebar with run groups on the ground. A large floating canvas with the answer at the chosen forward. A glass timeline with one tick per forward below it. Three cards with candidates, top-5 and the reason tags.
+
+        FORM: brief-pinned by Ciro's reference, no roll. Glass for the canvas and the timeline only; cells and cards use translucent fills. Motion moves opacity and transform only; reduced motion keeps opacity.
+
+        FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+        */}
+        {children}
+      </body>
     </html>
   );
 }
