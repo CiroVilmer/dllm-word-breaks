@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMPARE_ROWS, bestIndices, canCompareRuns, differingLabel, formatMetric } from "./metrics.ts";
+import { COMPARE_ROWS, bestIndices, differingLabel, formatMetric } from "./metrics.ts";
 import { formatDecimal, formatInt } from "../format.ts";
 
 test("the best value is the smallest for lower-is-better rows", () => {
@@ -47,8 +47,4 @@ test("differing config fields read as human labels, unknown ones stay as they ar
   assert.equal(differingLabel("planner.count"), "regla de conteo");
   assert.equal(differingLabel("model.revision"), "revisión del modelo");
   assert.equal(differingLabel("something.new"), "something.new");
-});
-
-test("only two to four runs can be compared (the API rejects other counts)", () => {
-  assert.deepEqual([1, 2, 3, 4, 5].map(canCompareRuns), [false, true, true, true, false]);
 });

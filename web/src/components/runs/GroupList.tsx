@@ -1,9 +1,8 @@
 import Link from "next/link";
 import type { GroupSummary, RunSummary } from "@/lib/api/client";
-import { MAX_COMPARE_RUNS, canCompareRuns } from "@/lib/compare/metrics";
 import { formatInt, shortRevision } from "@/lib/format";
+import { MAX_COMPARE_RUNS, compareHrefForGroup, runHref } from "@/lib/routes";
 import { describeRegime, runLabels } from "@/lib/trace/planner";
-import { compareHref, runHref } from "./links";
 
 /** Runs grouped by prompt, model and revision. A group of two to four runs links to the
  * comparator (the API rejects other counts). Runs are rows, not cards: the hierarchy comes from
@@ -28,6 +27,7 @@ export function GroupList({ groups }: { groups: GroupSummary[] }) {
 function GroupSection({ group }: { group: GroupSummary }) {
   const labels = runLabels(group.runs);
   const count = group.runs.length;
+  const compareLink = compareHrefForGroup(group.runs.map((run) => run.run_id));
   return (
     <section className="group" aria-label={group.prompt_preview}>
       <header className="group-head">
@@ -36,8 +36,8 @@ function GroupSection({ group }: { group: GroupSummary }) {
           {group.model_key} · revisión {shortRevision(group.revision)} · {count}{" "}
           {count === 1 ? "corrida" : "corridas"}
         </p>
-        {canCompareRuns(count) ? (
-          <Link className="pill" href={compareHref(group.runs)} prefetch={false}>
+        {compareLink ? (
+          <Link className="pill" href={compareLink} prefetch={false}>
             Comparar grupo
           </Link>
         ) : count > MAX_COMPARE_RUNS ? (

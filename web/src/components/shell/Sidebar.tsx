@@ -1,6 +1,6 @@
-import { runHref, runPrefix } from "@/components/runs/links";
 import type { GroupSummary, Loaded } from "@/lib/api/client";
 import { apiForServer, load } from "@/lib/api/client";
+import { runHref } from "@/lib/routes";
 import { runLabels } from "@/lib/trace/planner";
 import { NavLink } from "./NavLink";
 import { SidebarFrame } from "./SidebarFrame";
@@ -54,7 +54,7 @@ function GroupRuns({ group, labelId }: { group: GroupSummary; labelId: string })
       {group.runs.map((run, index) => (
         <li key={run.run_id}>
           {run.sample_ids.length > 0 ? (
-            <NavLink href={runHref(run.run_id, run.sample_ids[0])} activePrefix={runPrefix(run.run_id)}>
+            <NavLink href={runHref(run.run_id, run.sample_ids[0])} activePrefix={runHref(run.run_id, "")}>
               {labels[index]}
             </NavLink>
           ) : (

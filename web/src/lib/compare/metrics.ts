@@ -52,14 +52,6 @@ export const COMPARE_ROWS: readonly MetricRow[] = [
   },
 ];
 
-// Mirrors api.service MIN_COMPARE_RUNS / MAX_COMPARE_RUNS: the API rejects other counts.
-export const MIN_COMPARE_RUNS = 2;
-export const MAX_COMPARE_RUNS = 4;
-
-export function canCompareRuns(count: number): boolean {
-  return count >= MIN_COMPARE_RUNS && count <= MAX_COMPARE_RUNS;
-}
-
 // The fields the API reports as differing (service.CONFIG_FIELDS), in the team's words.
 const DIFFERING_LABELS: Readonly<Record<string, string>> = {
   "model.key": "modelo",

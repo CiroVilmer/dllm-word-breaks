@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { useMemo, useRef } from "react";
 import type { CompareRow, SampleBundle } from "@/lib/api/client";
 import { differingLabel } from "@/lib/compare/metrics";
-import { clampFwd, lastFwd, normalizedHeights, revealIndex } from "@/lib/trace/canvas";
+import { clampFwd, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
 import { describeRegime, runLabels } from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { Timeline } from "@/components/viewer/Timeline";
@@ -25,10 +25,7 @@ export function CompareView({ entries, differing }: Props) {
   const { fwd, animate, seek, playing, togglePlay } = usePlayback(last);
   const timelineRef = useRef<HTMLDivElement>(null);
   const longest = entries[ends.indexOf(last)] ?? entries[0];
-  const ticks = useMemo(
-    () => normalizedHeights(longest.bundle.steps.map((step) => step.chosen.length)),
-    [longest],
-  );
+  const ticks = useMemo(() => tickHeights(longest.bundle.steps, last), [longest, last]);
   const labels = runLabels(entries.map((entry) => entry.row));
   const markers: EndMarker[] = ends.flatMap((end, color) => (end < last ? [{ end, color }] : []));
 
@@ -94,6 +91,7 @@ function CompareCanvas({ entry, label, fwd, end, hasEnded, animate, color }: Can
         fwd,
         outputText: bundle.result.output_text,
         idDisplay,
+        stopIds: bundle.manifest.model.stop_ids,
       }),
     [bundle, reveals, fwd, idDisplay],
   );
