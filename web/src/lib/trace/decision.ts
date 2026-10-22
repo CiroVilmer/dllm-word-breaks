@@ -62,3 +62,10 @@ export function chosenReasons(step: Pick<StepRow, "chosen" | "why">): ChosenReas
     return { pos, reason, label: whyLabel(reason), forced: isForcedReason(reason) };
   });
 }
+
+const TAU = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+/** The threshold as shown in a card title, for example "τ 0,30". */
+export function thresholdLabel(tau: number): string {
+  return `τ ${TAU.format(tau)}`;
+}

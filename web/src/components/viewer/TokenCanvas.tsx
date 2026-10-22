@@ -2,14 +2,16 @@ import type { Segment } from "@/lib/trace/segments";
 
 type Props = {
   segments: Segment[];
-  /** False while the forward came from scrubbing: the reveal animation is off (state wins). */
+  /** False while the forward came from scrubbing: the defrost animation is off (state wins). */
   animate: boolean;
   label: string;
   compact?: boolean;
 };
 
-/** The canvas of revealed tokens at one forward. Masked positions are frosted cells; tokens
- * revealed at this forward defrost from blur to sharp (CSS, `.cell-fresh`). */
+/** The canvas of revealed tokens at one forward. Masked positions are frosted cells. Tokens
+ * revealed at this forward carry `.cell-fresh`, a lasting violet mark that stays while that
+ * forward is selected (also when scrubbing); the defrost animation (blur to sharp) plays on top of
+ * it only when `animate` is true. Stop tokens are special-token pills. */
 export function TokenCanvas({ segments, animate, label, compact = false }: Props) {
   return (
     <article
@@ -22,8 +24,8 @@ export function TokenCanvas({ segments, animate, label, compact = false }: Props
   );
 }
 
-function cellClass(fresh: boolean): string {
-  return fresh ? "cell-text cell-fresh" : "cell-text";
+function cellClass(fresh: boolean, base = "cell-text"): string {
+  return fresh ? `${base} cell-fresh` : base;
 }
 
 function renderSegment(segment: Segment) {
@@ -33,6 +35,12 @@ function renderSegment(segment: Segment) {
     case "text":
       return (
         <span key={`text-${segment.pos}`} className={cellClass(segment.fresh)}>
+          {segment.text}
+        </span>
+      );
+    case "special":
+      return (
+        <span key={`special-${segment.pos}`} className={cellClass(segment.fresh, "cell-special")}>
           {segment.text}
         </span>
       );

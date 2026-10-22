@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidateRows, chosenReasons, topChoices, whyLabel } from "./decision.ts";
+import { candidateRows, chosenReasons, thresholdLabel, topChoices, whyLabel } from "./decision.ts";
 
 const step = {
   cand: [7, 9, 4],
@@ -51,4 +51,10 @@ test("reasons carry their Spanish labels and the forced flag", () => {
 
 test("a reason the labels do not know is shown as it is", () => {
   assert.equal(whyLabel("new_rule"), "new_rule");
+});
+
+test("the threshold label is tau with a Spanish decimal comma, two to three digits", () => {
+  assert.equal(thresholdLabel(0.3), "τ 0,30");
+  assert.equal(thresholdLabel(0.9), "τ 0,90");
+  assert.equal(thresholdLabel(0.875), "τ 0,875");
 });
