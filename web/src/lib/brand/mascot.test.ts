@@ -16,10 +16,27 @@ test("reveal order is a permutation and not left-to-right", () => {
   assert.ok(cells.some((c, i) => i > 0 && c.order < cells[i - 1]!.order));
 });
 
-test("cells stay inside the grid and there are two eyes", () => {
+test("cells stay inside the grid, eye slots span two rows", () => {
   const cells = buildMascotCells();
   assert.ok(
-    cells.every((c) => c.x >= 0 && c.x < GRID_W && c.y >= 0 && c.y < GRID_H),
+    cells.every(
+      (c) =>
+        c.x >= 0 &&
+        c.x < GRID_W &&
+        c.y >= 0 &&
+        c.y + (c.kind === "eye" ? 1 : 0) < GRID_H,
+    ),
   );
-  assert.equal(cells.filter((c) => c.eye).length, 2);
+});
+
+test("two eyes and two masked cells, wider than tall", () => {
+  const cells = buildMascotCells();
+  assert.equal(cells.filter((c) => c.kind === "eye").length, 2);
+  assert.equal(cells.filter((c) => c.kind === "masked").length, 2);
+  assert.ok(GRID_W > GRID_H);
+});
+
+test("no two body cells share a position", () => {
+  const body = buildMascotCells().filter((c) => c.kind !== "eye");
+  assert.equal(new Set(body.map((c) => `${c.x},${c.y}`)).size, body.length);
 });

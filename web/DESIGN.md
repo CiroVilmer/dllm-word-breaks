@@ -383,10 +383,12 @@ The build has no motion section of its own, so these rules are recorded with the
 
 ## Mascot
 
-`components/brand/Mascot.tsx` is the brand mark: an original creature on an 8x7 cell grid, echoing the token cells of the viewer. It is not derived from any Anthropic artwork.
+`components/brand/Mascot.tsx` is the brand mark: an original squat creature on an 11x7 cell grid, echoing the token cells of the viewer. It is not derived from any Anthropic artwork.
 
-- **Build:** inline SVG, motion in CSS keyframes (no JS state, no new dependency). WAAPI or `motion` would add hydration and cleanup work for loops that CSS already covers; Lottie or Rive would add a runtime for a 40-rect shape. Geometry and the seeded reveal order live in `lib/brand/mascot.ts` (pure, tested).
-- **Props:** `size` (default 28; height follows the 8:7 ratio, so no layout shift), `state` (`idle` or `busy`), `className`, `aria-label` (default "dllm-planners") or `decorative` for `aria-hidden`.
-- **Motion:** on mount the cells resolve from faint to solid in a seeded, non-sequential order. Idle: the eyes blink every 5.6s and the body breathes (scale 1 to 1.025, 6s). Hover or focus on the svg: a ripple from the centre outwards (fine pointer only). `busy`: a looping shimmer in the same diffusion order. Only opacity and transform are animated.
+- **Drawing:** wider than tall, flat top, two small antenna nubs, two stubby feet, eyes as dark two-cell-tall slots (negative space). Cell gap is 8% so it reads as a solid shape at 28px. Two body tones only: `accent` and a lighter top-light row (`oklch(88% 0.1 295)`, also the nubs).
+- **Signature:** two cells (forehead and right cheek) stay "masked" (frosted outline, faint fill) and are revealed now and then, nodding to masked diffusion. Each unmasks for about 0.9s every 7.2s, staggered. Reduced motion: they stay masked.
+- **Build:** inline SVG, motion in CSS keyframes (no JS state, no new dependency). WAAPI or `motion` would add hydration and cleanup work for loops that CSS already covers; Lottie or Rive would add a runtime for a 50-rect shape. Geometry and the seeded reveal order live in `lib/brand/mascot.ts` (pure, tested).
+- **Props:** `size` (default 28; height follows the 11:7 ratio, so no layout shift), `state` (`idle` or `busy`), `className`, `aria-label` (default "dllm-planners") or `decorative` for `aria-hidden`.
+- **Motion:** on mount the cells resolve from faint to solid in a seeded, non-sequential order. Idle: the eyes blink every 5.6s (scaleY) and the body breathes (scale 1 to 1.025, 6s). Hover or focus on the svg: a ripple from the centre outwards (fine pointer only). `busy`: a looping shimmer in the same diffusion order. Only opacity and transform are animated.
 - **Reduced motion:** all animation is removed; the final pose is shown.
-- **Colour:** `accent`, `accent-deep`, a lighter violet cell and `text` for the eyes. Checked by eye on `ground` at 28, 48 and 96px; not contrast-tested.
+- **Colour:** `accent`, the lighter violet, and `ground-deep` for the eye slots. Checked by eye on `ground` at 28, 48 and 96px; not contrast-tested.

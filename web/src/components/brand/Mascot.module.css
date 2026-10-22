@@ -17,17 +17,26 @@
 .cell {
   animation: resolve 420ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms) backwards;
 }
-.tone-a {
+.tone-base {
   fill: var(--accent);
 }
-.tone-b {
-  fill: var(--accent-deep);
+.tone-light {
+  fill: oklch(88% 0.1 295);
 }
-.tone-c {
-  fill: oklch(84% 0.12 295);
+/* Masked cell: frosted outline that is briefly revealed, then masks again. */
+.maskBase {
+  fill: var(--accent);
+  fill-opacity: 0.3;
+  stroke: var(--accent);
+  stroke-opacity: 0.9;
 }
+.maskFill {
+  opacity: 0;
+  animation: unmask 7.2s ease-in-out var(--ud, 3200ms) infinite;
+}
+/* Eyes are dark negative-space slots. */
 .eye {
-  fill: var(--text, #f4eef8);
+  fill: var(--ground-deep, #0b0710);
   animation:
     resolve 420ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms) backwards,
     blink 5.6s ease-in-out 2.4s infinite;
@@ -52,6 +61,17 @@
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+@keyframes unmask {
+  0%,
+  66%,
+  100% {
+    opacity: 0;
+  }
+  74%,
+  86% {
+    opacity: 1;
   }
 }
 @keyframes blink {
@@ -99,6 +119,7 @@
   .cell,
   .eye,
   .busy .cell,
+  .maskFill,
   .root:hover .cell {
     animation: none;
   }
