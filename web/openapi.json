@@ -1,6 +1,369 @@
 {
   "components": {
     "schemas": {
+      "CompareResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "differing": {
+            "description": "Dotted config fields whose values differ between the runs.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Differing",
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/CompareRow"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "differing"
+        ],
+        "title": "CompareResponse",
+        "type": "object"
+      },
+      "CompareRow": {
+        "additionalProperties": false,
+        "properties": {
+          "group_key": {
+            "title": "Group Key",
+            "type": "string"
+          },
+          "planner_name": {
+            "title": "Planner Name",
+            "type": "string"
+          },
+          "planner_params": {
+            "additionalProperties": true,
+            "title": "Planner Params",
+            "type": "object"
+          },
+          "regime": {
+            "additionalProperties": true,
+            "title": "Regime",
+            "type": "object"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sample_id": {
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        },
+        "required": [
+          "run_id",
+          "sample_id",
+          "group_key",
+          "planner_name",
+          "planner_params",
+          "regime",
+          "totals",
+          "summary"
+        ],
+        "title": "CompareRow",
+        "type": "object"
+      },
+      "CountRule": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "params"
+        ],
+        "title": "CountRule",
+        "type": "object"
+      },
+      "DatasetInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "prompt_ids": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Prompt Ids",
+            "type": "array"
+          },
+          "split": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split"
+          }
+        },
+        "required": [
+          "name",
+          "split",
+          "n",
+          "prompt_ids"
+        ],
+        "title": "DatasetInfo",
+        "type": "object"
+      },
+      "DtypeInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "attn_impl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attn Impl"
+          },
+          "effective": {
+            "title": "Effective",
+            "type": "string"
+          },
+          "requested": {
+            "title": "Requested",
+            "type": "string"
+          },
+          "softmax_dtype": {
+            "title": "Softmax Dtype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested",
+          "effective",
+          "softmax_dtype",
+          "attn_impl"
+        ],
+        "title": "DtypeInfo",
+        "type": "object"
+      },
+      "GitInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dirty"
+          },
+          "sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha"
+          }
+        },
+        "required": [
+          "sha",
+          "dirty",
+          "branch"
+        ],
+        "title": "GitInfo",
+        "type": "object"
+      },
+      "GroupSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "group_key": {
+            "title": "Group Key",
+            "type": "string"
+          },
+          "model_key": {
+            "title": "Model Key",
+            "type": "string"
+          },
+          "prompt_preview": {
+            "title": "Prompt Preview",
+            "type": "string"
+          },
+          "prompt_sha256": {
+            "title": "Prompt Sha256",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "runs": {
+            "description": "Newest first.",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_key",
+          "model_key",
+          "revision",
+          "prompt_sha256",
+          "prompt_preview",
+          "runs"
+        ],
+        "title": "GroupSummary",
+        "type": "object"
+      },
+      "GroupingRule": {
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "rule": {
+            "title": "Rule",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "params"
+        ],
+        "title": "GroupingRule",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HardwareInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "compute_capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compute Capability"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          },
+          "gpu_exclusive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Exclusive"
+          },
+          "vram_gib": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vram Gib"
+          }
+        },
+        "required": [
+          "gpu",
+          "vram_gib",
+          "compute_capability",
+          "driver",
+          "gpu_exclusive"
+        ],
+        "title": "HardwareInfo",
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -36,6 +399,1042 @@
         ],
         "title": "Health",
         "type": "object"
+      },
+      "Manifest": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/DatasetInfo"
+          },
+          "dtype": {
+            "$ref": "#/components/schemas/DtypeInfo"
+          },
+          "git": {
+            "$ref": "#/components/schemas/GitInfo"
+          },
+          "hardware": {
+            "$ref": "#/components/schemas/HardwareInfo"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelInfo"
+          },
+          "oracle": {
+            "$ref": "#/components/schemas/OracleInfo"
+          },
+          "planner": {
+            "$ref": "#/components/schemas/PlannerInfo"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the prompt was built: chat template on or off, and its kwargs (optional; absent in older runs)."
+          },
+          "regime": {
+            "additionalProperties": true,
+            "title": "Regime",
+            "type": "object"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sampling": {
+            "$ref": "#/components/schemas/SamplingInfo"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "topk": {
+            "title": "Topk",
+            "type": "integer"
+          },
+          "trace_level": {
+            "title": "Trace Level",
+            "type": "integer"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/VersionInfo"
+          }
+        },
+        "required": [
+          "schema_version",
+          "run_id",
+          "created_at",
+          "git",
+          "model",
+          "dtype",
+          "regime",
+          "planner",
+          "sampling",
+          "trace_level",
+          "topk",
+          "hardware",
+          "versions",
+          "dataset",
+          "oracle"
+        ],
+        "title": "Manifest",
+        "type": "object"
+      },
+      "ModelInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "hf_id": {
+            "title": "Hf Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "mask_id": {
+            "title": "Mask Id",
+            "type": "integer"
+          },
+          "mask_token": {
+            "title": "Mask Token",
+            "type": "string"
+          },
+          "paradigm": {
+            "title": "Paradigm",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "stop_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stop Ids",
+            "type": "array"
+          },
+          "vocab_size": {
+            "title": "Vocab Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "hf_id",
+          "revision",
+          "paradigm",
+          "mask_id",
+          "mask_token",
+          "stop_ids",
+          "vocab_size"
+        ],
+        "title": "ModelInfo",
+        "type": "object"
+      },
+      "OracleInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "against": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checked",
+          "against"
+        ],
+        "title": "OracleInfo",
+        "type": "object"
+      },
+      "PlannerInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "$ref": "#/components/schemas/CountRule"
+          },
+          "grouping": {
+            "$ref": "#/components/schemas/GroupingRule"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "grouping"
+        ],
+        "title": "PlannerInfo",
+        "type": "object"
+      },
+      "PromptInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "title": "Chat",
+            "type": "boolean"
+          },
+          "chat_template_kwargs": {
+            "additionalProperties": true,
+            "title": "Chat Template Kwargs",
+            "type": "object"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          }
+        },
+        "required": [
+          "chat",
+          "chat_template_kwargs",
+          "system"
+        ],
+        "title": "PromptInfo",
+        "type": "object"
+      },
+      "PromptView": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Display",
+            "type": "array"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Ids",
+            "type": "array"
+          },
+          "is_special": {
+            "items": {
+              "type": "boolean"
+            },
+            "title": "Is Special",
+            "type": "array"
+          },
+          "pieces": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pieces",
+            "type": "array"
+          },
+          "rendered": {
+            "title": "Rendered",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ids",
+          "pieces",
+          "display",
+          "is_special",
+          "rendered"
+        ],
+        "title": "PromptView",
+        "type": "object"
+      },
+      "RunSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "git_dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Dirty"
+          },
+          "group_key": {
+            "description": "model_key@revision#prompt_sha256: same key means same prompt and weights.",
+            "title": "Group Key",
+            "type": "string"
+          },
+          "model_key": {
+            "title": "Model Key",
+            "type": "string"
+          },
+          "planner_name": {
+            "title": "Planner Name",
+            "type": "string"
+          },
+          "planner_params": {
+            "additionalProperties": true,
+            "description": "Parameters of the count rule (for example k, tau, steps).",
+            "title": "Planner Params",
+            "type": "object"
+          },
+          "prompt_preview": {
+            "title": "Prompt Preview",
+            "type": "string"
+          },
+          "regime": {
+            "additionalProperties": true,
+            "title": "Regime",
+            "type": "object"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "sample_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample Ids",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals",
+            "description": "Totals of the first sample."
+          }
+        },
+        "required": [
+          "run_id",
+          "created_at",
+          "model_key",
+          "revision",
+          "planner_name",
+          "planner_params",
+          "regime",
+          "prompt_preview",
+          "group_key",
+          "sample_ids",
+          "totals",
+          "git_dirty"
+        ],
+        "title": "RunSummary",
+        "type": "object"
+      },
+      "SampleBundle": {
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "$ref": "#/components/schemas/Manifest"
+          },
+          "prompt": {
+            "$ref": "#/components/schemas/PromptView"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SampleResult",
+            "description": "Includes id_pieces and id_display, filled for traces written before those fields existed."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepRow"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "required": [
+          "manifest",
+          "result",
+          "steps",
+          "prompt",
+          "summary"
+        ],
+        "title": "SampleBundle",
+        "type": "object"
+      },
+      "SampleResult": {
+        "additionalProperties": false,
+        "properties": {
+          "id_display": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "decode([id]) for every id in the sample, keyed by str(id): the text to show (optional).",
+            "title": "Id Display"
+          },
+          "id_pieces": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Raw piece of every id in the sample, keyed by str(id) (optional).",
+            "title": "Id Pieces"
+          },
+          "output_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Output Ids",
+            "type": "array"
+          },
+          "output_text": {
+            "title": "Output Text",
+            "type": "string"
+          },
+          "prompt_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Prompt Ids",
+            "type": "array"
+          },
+          "prompt_is_special": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "boolean"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when the prompt id is an added token, special or not (for example <think>) (optional).",
+            "title": "Prompt Is Special"
+          },
+          "prompt_pieces": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Raw piece of each prompt id (optional).",
+            "title": "Prompt Pieces"
+          },
+          "prompt_rendered": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prompt_ids decoded with special tokens kept (optional).",
+            "title": "Prompt Rendered"
+          },
+          "prompt_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sha256 of the compact JSON of prompt_ids; the prompt part of the group key (optional).",
+            "title": "Prompt Sha256"
+          },
+          "prompt_text": {
+            "title": "Prompt Text",
+            "type": "string"
+          },
+          "sample_id": {
+            "title": "Sample Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "stopped_by": {
+            "title": "Stopped By",
+            "type": "string"
+          },
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/TokenRow"
+            },
+            "title": "Tokens",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        },
+        "required": [
+          "schema_version",
+          "sample_id",
+          "prompt_ids",
+          "prompt_text",
+          "output_ids",
+          "output_text",
+          "stopped_by",
+          "tokens",
+          "totals"
+        ],
+        "title": "SampleResult",
+        "type": "object"
+      },
+      "SamplingInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "temperature": {
+            "title": "Temperature",
+            "type": "number"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "required": [
+          "temperature",
+          "top_p",
+          "seed"
+        ],
+        "title": "SamplingInfo",
+        "type": "object"
+      },
+      "StepRow": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absolute start position of the block, not an index",
+            "title": "Block"
+          },
+          "cand": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Cand",
+            "type": "array"
+          },
+          "chosen": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Chosen",
+            "type": "array"
+          },
+          "chosen_conf": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Chosen Conf",
+            "type": "array"
+          },
+          "chosen_rank": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Chosen Rank",
+            "type": "array"
+          },
+          "conf": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Conf",
+            "type": "array"
+          },
+          "cost": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Cost",
+            "type": "object"
+          },
+          "entropy": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Entropy",
+            "type": "array"
+          },
+          "fwd": {
+            "title": "Fwd",
+            "type": "integer"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group"
+          },
+          "n_masked_total": {
+            "title": "N Masked Total",
+            "type": "integer"
+          },
+          "n_masked_win": {
+            "title": "N Masked Win",
+            "type": "integer"
+          },
+          "role": {
+            "description": "prefill, decode or commit",
+            "title": "Role",
+            "type": "string"
+          },
+          "schema_version": {
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "tok": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Tok",
+            "type": "array"
+          },
+          "top_ids": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Top Ids",
+            "type": "array"
+          },
+          "top_p": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Top P",
+            "type": "array"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "items": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          },
+          "why": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Why",
+            "type": "array"
+          },
+          "win": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win"
+          }
+        },
+        "required": [
+          "schema_version",
+          "fwd",
+          "role",
+          "block",
+          "win",
+          "n_masked_total",
+          "n_masked_win",
+          "cand",
+          "conf",
+          "entropy",
+          "top_ids",
+          "top_p",
+          "chosen",
+          "tok",
+          "why",
+          "chosen_conf",
+          "chosen_rank",
+          "group",
+          "units",
+          "cost"
+        ],
+        "title": "StepRow",
+        "type": "object"
+      },
+      "Summary": {
+        "additionalProperties": false,
+        "properties": {
+          "content_tokens": {
+            "description": "Output tokens whose id is not a stop id (manifest.model.stop_ids).",
+            "title": "Content Tokens",
+            "type": "integer"
+          },
+          "forced_reveals": {
+            "description": "Reveals the adapter forced (why starts with 'forced:'), counted over every forward of the decode, including positions past the first stop. Planner reasons such as forced_min are not counted.",
+            "title": "Forced Reveals",
+            "type": "integer"
+          },
+          "mean_chosen_conf": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean confidence of the content tokens (output tokens minus stop ids). Null when there are no content tokens.",
+            "title": "Mean Chosen Conf"
+          }
+        },
+        "required": [
+          "forced_reveals",
+          "mean_chosen_conf",
+          "content_tokens"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
+      "TokenRow": {
+        "additionalProperties": false,
+        "properties": {
+          "char_span": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "[start, end) of this token's text inside output_text (optional).",
+            "title": "Char Span"
+          },
+          "conf": {
+            "title": "Conf",
+            "type": "number"
+          },
+          "forced": {
+            "title": "Forced",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_word_start_true": {
+            "title": "Is Word Start True",
+            "type": "boolean"
+          },
+          "piece": {
+            "title": "Piece",
+            "type": "string"
+          },
+          "pos": {
+            "title": "Pos",
+            "type": "integer"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reveal_fwd": {
+            "title": "Reveal Fwd",
+            "type": "integer"
+          },
+          "reveal_group": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reveal Group"
+          },
+          "reveal_unit": {
+            "title": "Reveal Unit",
+            "type": "integer"
+          },
+          "word_id_true": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Id True"
+          }
+        },
+        "required": [
+          "pos",
+          "id",
+          "piece",
+          "reveal_fwd",
+          "reveal_group",
+          "reveal_unit",
+          "conf",
+          "rank",
+          "forced",
+          "word_id_true",
+          "is_word_start_true"
+        ],
+        "title": "TokenRow",
+        "type": "object"
+      },
+      "Totals": {
+        "additionalProperties": false,
+        "properties": {
+          "n_generated": {
+            "title": "N Generated",
+            "type": "integer"
+          },
+          "nfe_by_role": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Nfe By Role",
+            "type": "object"
+          },
+          "nfe_decode": {
+            "title": "Nfe Decode",
+            "type": "integer"
+          },
+          "nfe_per_token": {
+            "title": "Nfe Per Token",
+            "type": "number"
+          },
+          "nfe_total": {
+            "title": "Nfe Total",
+            "type": "integer"
+          },
+          "t_forward_s": {
+            "title": "T Forward S",
+            "type": "number"
+          },
+          "tokens_processed_per_token": {
+            "title": "Tokens Processed Per Token",
+            "type": "number"
+          },
+          "wall_s": {
+            "title": "Wall S",
+            "type": "number"
+          },
+          "words_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Words of output_text (optional).",
+            "title": "Words Out"
+          }
+        },
+        "required": [
+          "n_generated",
+          "nfe_decode",
+          "nfe_total",
+          "nfe_by_role",
+          "nfe_per_token",
+          "tokens_processed_per_token",
+          "t_forward_s",
+          "wall_s"
+        ],
+        "title": "Totals",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VersionInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "cuda": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuda"
+          },
+          "harness": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Harness"
+          },
+          "python": {
+            "title": "Python",
+            "type": "string"
+          },
+          "torch": {
+            "title": "Torch",
+            "type": "string"
+          },
+          "transformers": {
+            "title": "Transformers",
+            "type": "string"
+          }
+        },
+        "required": [
+          "python",
+          "torch",
+          "transformers",
+          "cuda",
+          "harness"
+        ],
+        "title": "VersionInfo",
+        "type": "object"
       }
     }
   },
@@ -46,6 +1445,67 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/compare": {
+      "get": {
+        "operationId": "compare_runs_api_compare_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run_ids",
+            "required": true,
+            "schema": {
+              "title": "Run Ids",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Runs"
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "operationId": "groups_api_groups_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupSummary"
+                  },
+                  "title": "Response Groups Api Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Groups"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -62,6 +1522,159 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "operationId": "runs_api_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "title": "Response Runs Api Runs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Runs"
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "operationId": "run_manifest_api_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Manifest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Manifest"
+      }
+    },
+    "/api/runs/{run_id}/samples/{sample_id}": {
+      "get": {
+        "operationId": "sample_api_runs__run_id__samples__sample_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sample_id",
+            "required": true,
+            "schema": {
+              "title": "Sample Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleBundle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sample"
       }
     }
   }
