@@ -338,3 +338,419 @@ body {
     transition: none;
   }
 }
+
+/* Viewer */
+.viewer {
+  display: grid;
+  gap: 22px;
+}
+
+.viewer-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 7.5rem;
+  overflow-y: auto;
+  padding: 2px;
+  border-radius: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.prompt-strip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.token-pill {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: oklch(100% 0 0 / 0.03);
+  white-space: pre-wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.token-pill-special {
+  color: var(--text);
+  border-color: oklch(72% 0.2 295 / 0.55);
+  background: oklch(60% 0.2 295 / 0.18);
+}
+
+.canvas {
+  position: relative;
+  padding: clamp(20px, 3vw, 40px);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  border: 1px solid oklch(72% 0.2 295 / 0.28);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow:
+    0 30px 80px oklch(10% 0.05 300 / 0.55),
+    inset 0 1px 0 oklch(100% 0 0 / 0.06);
+}
+
+.canvas-compact {
+  padding: 16px 18px;
+  border-radius: 22px;
+}
+
+.canvas-text {
+  margin: 0;
+  font-size: clamp(1.25rem, 1rem + 1.4vw, 2.25rem);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.canvas-compact .canvas-text {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* A masked position: an empty frosted cell. Translucent fill and hairline, no backdrop-filter
+   (there can be hundreds of them). */
+.mask-cell {
+  display: inline-block;
+  min-width: 2.4ch;
+  height: 1em;
+  margin: 0 2px;
+  vertical-align: -0.12em;
+  border-radius: var(--radius-cell);
+  background: linear-gradient(135deg, oklch(100% 0 0 / 0.11), oklch(100% 0 0 / 0.04));
+  border: 1px solid oklch(100% 0 0 / 0.1);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08);
+}
+
+.cell-text {
+  white-space: pre-wrap;
+}
+
+/* Pieces revealed together inside one word share one underline. */
+.co-run {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.22em;
+}
+
+/* Defrost: blur to sharp with a brief violet glow. filter and opacity only; the glow is a
+   drop-shadow inside the filter list, so no text-shadow is animated. */
+.cell-fresh {
+  animation: defrost 180ms var(--ease-out-quint) both;
+}
+
+@keyframes defrost {
+  from {
+    opacity: 0.25;
+    filter: blur(6px) drop-shadow(0 0 10px var(--accent));
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0) drop-shadow(0 0 0 transparent);
+  }
+}
+
+@keyframes reveal-fade {
+  from {
+    opacity: 0.25;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* Scrubbing the timeline (or the first paint) is state, not motion. */
+.canvas[data-animate="false"] .cell-fresh {
+  animation: none;
+}
+
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-strong);
+  border: 1px solid var(--hairline);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+.play-orb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: oklch(99% 0 0);
+  background: radial-gradient(
+    circle at 35% 30%,
+    oklch(88% 0.1 295),
+    var(--accent) 50%,
+    var(--accent-deep)
+  );
+  box-shadow: 0 8px 28px oklch(62% 0.24 292 / 0.55);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out-quint);
+}
+
+.play-orb:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.play-orb:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+.play-orb:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.timeline-track {
+  flex: 1;
+  min-width: 0;
+}
+
+.slider-control {
+  display: block;
+  padding: 10px 0;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.slider-track {
+  height: 36px;
+  border-radius: 12px;
+  background: oklch(100% 0 0 / 0.05);
+}
+
+/* Ticks sit at the same x as the thumb centre (edge alignment, thumb 6px wide). */
+.ticks {
+  position: absolute;
+  inset: 4px 3px;
+  pointer-events: none;
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: max(1.5px, calc(100% / var(--tick-count) - 2px));
+  max-width: 6px;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: oklch(80% 0.1 295 / 0.45);
+}
+
+.tick[data-current="true"] {
+  background: var(--text);
+}
+
+.slider-indicator {
+  border-radius: 12px;
+  background: oklch(72% 0.2 295 / 0.18);
+}
+
+.slider-thumb {
+  width: 6px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--text);
+  box-shadow: 0 0 14px oklch(72% 0.2 295 / 0.8);
+  cursor: grab;
+}
+
+.slider-thumb:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.timeline-readout {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .timeline {
+    flex-wrap: wrap;
+    border-radius: 28px;
+    gap: 10px 14px;
+  }
+
+  .timeline-track {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 960px) {
+  .decision-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 18px;
+  border-radius: 22px;
+  background: oklch(100% 0 0 / 0.035);
+  border: 1px solid var(--hairline);
+}
+
+.card-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.cand-list,
+.top-list,
+.reason-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cand-button {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.cand-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cand-button[aria-pressed="true"] {
+  background: oklch(72% 0.2 295 / 0.14);
+}
+
+.cand-chosen .cand-text {
+  color: var(--text);
+}
+
+.cand-text {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cand-bar {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: oklch(100% 0 0 / 0.07);
+}
+
+.cand-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, oklch(55% 0.2 295), oklch(82% 0.14 295));
+}
+
+.cand-bar-threshold {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--amber);
+}
+
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.reason-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  font-size: 0.8125rem;
+  justify-self: start;
+}
+
+.reason-forced {
+  border-color: oklch(84% 0.16 80 / 0.6);
+  color: var(--amber);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .play-orb:hover:not(:disabled) {
+    transform: scale(1.06);
+  }
+
+  .cand-button:hover {
+    background: oklch(100% 0 0 / 0.05);
+  }
+
+  .cand-button[aria-pressed="true"]:hover {
+    background: oklch(72% 0.2 295 / 0.2);
+  }
+}
+
+/* Reduced motion: the reveal keeps opacity only; the play button stays still. */
+@media (prefers-reduced-motion: reduce) {
+  .cell-fresh {
+    animation-name: reveal-fade;
+  }
+
+  .play-orb {
+    transition: none;
+  }
+}

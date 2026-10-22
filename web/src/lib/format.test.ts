@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatDecimal, formatInt, formatPercent, formatSeconds, shortRevision } from "./format.ts";
+import {
+  formatDecimal,
+  formatInt,
+  formatPercent,
+  formatSeconds,
+  shortRevision,
+  showWhitespace,
+} from "./format.ts";
 
 test("integers print without decimals", () => {
   assert.equal(formatInt(0), "0");
@@ -22,4 +29,12 @@ test("decimals print with three places", () => {
 
 test("a revision shows its first eight characters", () => {
   assert.equal(shortRevision("c8d24a3f4adaeef46881b450e1bf7d1005203bd7"), "c8d24a3f");
+});
+
+test("whitespace in a token is made visible in pills and lists", () => {
+  assert.equal(showWhitespace("\n"), "↵");
+  assert.equal(showWhitespace("a\n\nb"), "a↵↵b");
+  assert.equal(showWhitespace("\t"), "⇥");
+  assert.equal(showWhitespace(" hola"), " hola");
+  assert.equal(showWhitespace(""), "");
 });

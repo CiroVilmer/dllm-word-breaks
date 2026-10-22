@@ -28,3 +28,9 @@ export function formatDecimal(value: number): string {
 export function shortRevision(revision: string): string {
   return revision.slice(0, 8);
 }
+
+/** Newlines and tabs inside a token text, shown as glyphs where the text sits in a pill or a
+ * one-line list. The canvas keeps real whitespace (it is the answer itself). */
+export function showWhitespace(text: string): string {
+  return text.replace(/\n/g, "↵").replace(/\t/g, "⇥");
+}
