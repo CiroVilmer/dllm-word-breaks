@@ -6,7 +6,9 @@ class ApiError(Exception):
 
 
 class InvalidRequest(ApiError):
-    status_code = 422
+    """A malformed id or query. 400, so that 422 stays FastAPI's own validation shape."""
+
+    status_code = 400
 
 
 class NotFound(ApiError):
@@ -18,7 +20,9 @@ class Conflict(ApiError):
 
 
 class UnknownModel(ApiError):
-    status_code = 422
+    """The trace needs a model that configs/models.yaml does not list: a state conflict."""
+
+    status_code = 409
 
 
 class TokenizerUnavailable(ApiError):

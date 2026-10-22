@@ -18,7 +18,7 @@ from dllm_planners.api.models import (
     RunSummary,
     SampleBundle,
 )
-from dllm_planners.api.paths import RUN_ID_PATTERN, run_dir_of, sample_dir_of
+from dllm_planners.api.paths import RUN_ID_PATTERN, is_inside, run_dir_of, sample_dir_of
 from dllm_planners.api.summary import derive_summary
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.models.registry import get_entry
@@ -58,7 +58,7 @@ def sample_ids(run_dir: Path) -> list[str]:
     return sorted(
         path.name
         for path in samples.iterdir()
-        if path.is_dir() and (path / "result.json").is_file()  # noqa: E501
+        if path.is_dir() and is_inside(run_dir, path) and (path / "result.json").is_file()
     )
 
 
@@ -105,6 +105,8 @@ def list_runs(runs_dir: Path) -> list[RunSummary]:
     for path in sorted(runs_dir.iterdir()):
         if not path.is_dir() or not RUN_ID_PATTERN.fullmatch(path.name):
             continue
+        if not is_inside(runs_dir, path):  # a link pointing outside runs/
+            continue
         if not (path / "manifest.json").is_file():
             continue
         try:
@@ -144,7 +146,11 @@ def _tokenizer_for(manifest: Manifest, tokenizers: TokenizerCache) -> Any:
             f"trace of model {manifest.model.key!r} lacks presentation fields and the model "
             "is not in configs/models.yaml"
         ) from err
-    return tokenizers.get(entry, manifest.model.revision)
+    # The manifest says which tokenizer wrote the trace; the registry only says whether its
+    # remote code is trusted.
+    return tokenizers.get(
+        manifest.model.hf_id, manifest.model.revision, bool(entry["trust_remote_code"])
+    )
 
 
 def load_sample(

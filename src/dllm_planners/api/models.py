@@ -13,6 +13,12 @@ class ApiModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ErrorBody(ApiModel):
+    """Body of every error the API itself raises (not FastAPI's 422 validation shape)."""
+
+    detail: str
+
+
 class Health(ApiModel):
     api_version: str
     schema_version: str
@@ -98,7 +104,10 @@ class PromptView(ApiModel):
 class SampleBundle(ApiModel):
     manifest: Manifest
     result: SampleResult = Field(
-        description="Includes id_pieces and id_display, filled for traces written before those fields existed."  # noqa: E501
+        description=(
+            "Includes id_pieces and id_display, filled for traces written before those fields "
+            "existed."
+        )
     )
     steps: list[StepRow]
     prompt: PromptView
