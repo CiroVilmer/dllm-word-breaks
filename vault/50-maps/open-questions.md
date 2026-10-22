@@ -79,6 +79,7 @@ Salen de [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]] y [[202
 
 - **Trace viewer: tokens de contenido.** `content_tokens` (tabla del comparador) excluye solo `manifest.model.stop_ids` y no `<|endoftext|>` (151643); en las 5 corridas medidas no apareció [medido: n = 5 corridas, 207 tokens]. Decidir si se excluye. **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
 - **Trace viewer: descarga del tokenizer.** Para abrir trazas viejas la API carga el tokenizer y, si falta en la caché de HF, lo descarga. ¿Se permite o se fuerza `local_files_only`? **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
+- **Corridas top-k-schedule de 64 pasos con 5 tokens.** Las tres corridas `qwen3-0.6b-mdlm` con 64 pasos tienen 5 tokens de salida (NFE/token 12,8), contra 97 de la de 128 pasos [medido: n = 5 corridas locales de Ciro]. ¿Parada temprana en el stop token por el calendario de 64 pasos, o un bug? Mirar `stopped_by` y el canvas en el viewer. ([[2026-10-21-ciro-trace-viewer-stage1]])
 
 ## Datos a re-medir
 

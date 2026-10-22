@@ -19,7 +19,7 @@ Proyecto de investigación en la Universidad de San Andrés (UDESA) sobre **plan
 
 - Un **harness** (`src/dllm_planners/`): un único decode loop, adapters de modelos, planners intercambiables y traces por paso.
 - Un **vault** (`vault/`): un vault de Obsidian con literatura, conceptos, hipótesis, decisiones y logs.
-- Un **trace viewer** (`web/`): una app Next.js que consume una API local de solo lectura en Python (FastAPI, `src/dllm_planners/api/`), según ADR-0012. La API, la lógica de traces y las páginas del viewer (lista de corridas, visor de una corrida, comparador) están construidas (etapa 1), pendientes de revisión humana. La etapa 2 (chat con pedidos) está planificada.
+- Un **trace viewer** (`web/`): una app Next.js que consume una API local de solo lectura en Python (FastAPI, `src/dllm_planners/api/`), según ADR-0012. La API, la lógica de traces y las páginas del viewer (lista de corridas, visor de una corrida, comparador) están construidas (etapa 1, en `main` desde el 2026-10-21). Para levantarlo: `uv run python scripts/serve.py` y `pnpm --dir web dev`, y abrir http://localhost:3000 (detalle en `web/README.md`). La etapa 2 (chat con pedidos) está planificada.
 
 ## Plan
 
@@ -281,7 +281,7 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 ## Mapa del repo
 
-`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el trace viewer en Next.js (ver `web/AGENTS.md`); la API local de solo lectura que lo alimenta está en `src/dllm_planners/api/` (ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
+`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el trace viewer en Next.js (ver `web/README.md` y `web/AGENTS.md`); la API local de solo lectura que lo alimenta está en `src/dllm_planners/api/` (ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
 
 ## Vault (Obsidian)
 
