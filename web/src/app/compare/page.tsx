@@ -1,4 +1,5 @@
 import { CompareView, type CompareEntry } from "@/components/compare/CompareView";
+import { GroupChooser } from "@/components/runs/GroupChooser";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
@@ -11,14 +12,12 @@ export default async function ComparePage(props: PageProps<"/compare">) {
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
   if (ids.length < 2) {
+    // No (or a single) run id: offer the groups that can be compared instead of an error.
+    const groups = await load(() => apiForServer().listGroups());
     return (
       <div className="page">
-        <Notice level={1} tone="info" title="Faltan corridas">
-          <p>
-            Abrí el comparador desde un grupo, o usá <code>/compare?runs=id1,id2</code> con dos a
-            cuatro corridas del mismo grupo.
-          </p>
-        </Notice>
+        <h1 className="page-title">Comparar</h1>
+        {groups.ok ? <GroupChooser groups={groups.data} /> : <LoadFailure failure={groups} />}
       </div>
     );
   }
