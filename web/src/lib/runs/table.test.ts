@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { RunSummary } from "../api/client.ts";
 import {
   DEFAULT_SORT,
+  describeRows,
   NO_FILTERS,
   filterOptions,
   filterRows,
@@ -145,4 +146,15 @@ test("share of max scales to the largest value and is zero when nothing is posit
   assert.deepEqual(shareOfMax([0, 0]), [0, 0]);
   assert.deepEqual(shareOfMax([]), []);
   assert.deepEqual(shareOfMax([Number.NaN, 2]), [0, 1]);
+});
+
+test("the context line counts runs, distinct models and distinct prompts", () => {
+  const rows = [
+    row({ groupKey: "a@1#p1", model: "a" }),
+    row({ groupKey: "a@1#p1", model: "a" }),
+    row({ groupKey: "b@2#p1", model: "b" }),
+    row({ groupKey: "b@2#p2", model: "b" }),
+  ];
+  assert.equal(describeRows(rows), "4 corridas · 2 modelos · 2 prompts");
+  assert.equal(describeRows(rows.slice(0, 1)), "1 corrida · 1 modelo · 1 prompt");
 });

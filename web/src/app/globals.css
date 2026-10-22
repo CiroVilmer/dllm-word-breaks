@@ -420,7 +420,8 @@ body {
   padding-top: var(--space-6);
 }
 
-.compare {
+.compare,
+.page-wide {
   --content-max: 1200px;
 }
 
@@ -555,6 +556,16 @@ body {
   letter-spacing: -0.015em;
   line-height: 1.25;
   text-wrap: balance;
+}
+
+.page-head {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.page-sub {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 .empty {

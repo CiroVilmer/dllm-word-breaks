@@ -6,7 +6,7 @@ import { IconCompare, IconExternal } from "@/components/shell/icons";
 import { TopBar } from "@/components/shell/TopBar";
 import type { SampleBundle } from "@/lib/api/client";
 import { forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
-import { describeRegime, thresholdOf } from "@/lib/trace/planner";
+import { describePlanner, describeRegime, thresholdOf } from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { DecisionPanel } from "./DecisionPanel";
 import { PromptStrip } from "./PromptStrip";
@@ -45,12 +45,13 @@ export function RunViewer({ bundle, compareHref }: Props) {
     [result, reveals, fwd, idDisplay, manifest.model.stop_ids],
   );
   const step = steps.find((candidate) => candidate.fwd === fwd);
+  const plannerLabel = describePlanner(manifest.planner.name, manifest.planner.count.params);
 
   return (
     <section className="viewer" aria-label="Visor de corrida">
       <TopBar
         back={{ href: "/", label: "Corridas" }}
-        crumbs={[{ label: manifest.model.key }, { label: manifest.planner.name }]}
+        crumbs={[{ label: manifest.model.key }, { label: plannerLabel }]}
       >
         {compareHref !== null ? (
           <Link className="pill" href={compareHref}>
@@ -70,7 +71,7 @@ export function RunViewer({ bundle, compareHref }: Props) {
         </a>
       </TopBar>
       <header className="viewer-head">
-        <h1 className="viewer-title">{manifest.planner.name}</h1>
+        <h1 className="viewer-title">{plannerLabel}</h1>
         <div className="chips">
           <span className="chip">{manifest.model.key}</span>
           <span className="chip">{describeRegime(manifest.regime)}</span>

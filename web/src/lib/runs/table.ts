@@ -139,3 +139,19 @@ export function shareOfMax(values: readonly number[]): number[] {
   const max = Math.max(0, ...values.filter((value) => Number.isFinite(value)));
   return values.map((value) => (max > 0 && Number.isFinite(value) ? Math.max(0, value) / max : 0));
 }
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** The context line under the page title: "5 corridas · 2 modelos · 3 prompts". Prompts are told
+ * apart by the hash that ends each group key (model_key@revision#prompt_sha256). */
+export function describeRows(rows: readonly RunRow[]): string {
+  const models = new Set(rows.map((row) => row.model));
+  const prompts = new Set(rows.map((row) => row.groupKey.slice(row.groupKey.indexOf("#") + 1)));
+  return [
+    plural(rows.length, "corrida", "corridas"),
+    plural(models.size, "modelo", "modelos"),
+    plural(prompts.size, "prompt", "prompts"),
+  ].join(" · ");
+}

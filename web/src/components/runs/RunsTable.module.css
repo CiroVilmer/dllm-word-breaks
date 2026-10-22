@@ -90,9 +90,10 @@
   max-width: 16rem;
 }
 
-/* The prompt takes whatever width is left and truncates. */
+/* The prompt takes whatever width is left and truncates; the other columns stay narrow. */
 .colPrompt {
   width: 100%;
+  min-width: 220px;
   max-width: 0;
 }
 
