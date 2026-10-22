@@ -13,7 +13,7 @@ export default async function ComparePage(props: PageProps<"/compare">) {
   if (ids.length < 2) {
     return (
       <div className="page">
-        <Notice title="Faltan corridas">
+        <Notice level={1} tone="info" title="Faltan corridas">
           <p>
             Abrí el comparador desde un grupo, o usá <code>/compare?runs=id1,id2</code> con dos a
             cuatro corridas del mismo grupo.
@@ -24,10 +24,16 @@ export default async function ComparePage(props: PageProps<"/compare">) {
   }
   const comparison = await load(() => apiForServer().compare(ids));
   if (!comparison.ok) {
-    if (comparison.status === null) return <LoadFailure failure={comparison} />;
+    if (comparison.status === null) {
+      return (
+        <div className="page">
+          <LoadFailure level={1} failure={comparison} />
+        </div>
+      );
+    }
     return (
       <div className="page">
-        <Notice title="No se puede comparar" detail={comparison.message} />
+        <Notice level={1} title="No se puede comparar" detail={comparison.message} />
       </div>
     );
   }
@@ -37,7 +43,13 @@ export default async function ComparePage(props: PageProps<"/compare">) {
     ),
   );
   const failure = bundles.find((item) => !item.ok);
-  if (failure && !failure.ok) return <LoadFailure failure={failure} />;
+  if (failure && !failure.ok) {
+    return (
+      <div className="page">
+        <LoadFailure level={1} failure={failure} />
+      </div>
+    );
+  }
   const entries: CompareEntry[] = comparison.data.runs.flatMap((row, index) => {
     const bundle = bundles[index];
     return bundle.ok ? [{ row, bundle: bundle.data }] : [];
@@ -49,6 +61,7 @@ export default async function ComparePage(props: PageProps<"/compare">) {
       return (
         <div className="page">
           <Notice
+            level={1}
             title="Una traza es inconsistente"
             detail={error instanceof Error ? error.message : String(error)}
           >

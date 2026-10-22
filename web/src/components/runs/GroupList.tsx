@@ -1,19 +1,13 @@
 import Link from "next/link";
 import type { GroupSummary, RunSummary } from "@/lib/api/client";
+import { MAX_COMPARE_RUNS, canCompareRuns } from "@/lib/compare/metrics";
 import { formatInt, shortRevision } from "@/lib/format";
-import { describeRegime } from "@/lib/trace/planner";
+import { describeRegime, runLabels } from "@/lib/trace/planner";
+import { compareHref, runHref } from "./links";
 
-// Run and sample ids can contain "#" and "@" (group keys do), so they are encoded in URLs.
-function runHref(runId: string, sampleId: string): string {
-  return `/runs/${encodeURIComponent(runId)}/${encodeURIComponent(sampleId)}`;
-}
-
-function compareHref(runs: readonly RunSummary[]): string {
-  return `/compare?runs=${runs.map((run) => encodeURIComponent(run.run_id)).join(",")}`;
-}
-
-/** Runs grouped by prompt, model and revision. A group with two or more runs links to the
- * comparator. Runs are rows, not cards: the hierarchy comes from the group heading. */
+/** Runs grouped by prompt, model and revision. A group of two to four runs links to the
+ * comparator (the API rejects other counts). Runs are rows, not cards: the hierarchy comes from
+ * the group heading. */
 export function GroupList({ groups }: { groups: GroupSummary[] }) {
   if (groups.length === 0) {
     return (
@@ -25,36 +19,46 @@ export function GroupList({ groups }: { groups: GroupSummary[] }) {
   return (
     <div className="group-list">
       {groups.map((group) => (
-        <section key={group.group_key} className="group" aria-label={group.prompt_preview}>
-          <header className="group-head">
-            <h2 className="group-title">{group.prompt_preview}</h2>
-            <p className="group-meta">
-              {group.model_key} · revisión {shortRevision(group.revision)} · {group.runs.length}{" "}
-              {group.runs.length === 1 ? "corrida" : "corridas"}
-            </p>
-            {group.runs.length >= 2 ? (
-              <Link className="pill" href={compareHref(group.runs)} prefetch={false}>
-                Comparar grupo
-              </Link>
-            ) : null}
-          </header>
-          <ul className="run-rows">
-            {group.runs.map((run) => (
-              <li key={run.run_id}>
-                <RunRow run={run} />
-              </li>
-            ))}
-          </ul>
-        </section>
+        <GroupSection key={group.group_key} group={group} />
       ))}
     </div>
   );
 }
 
-function RunRow({ run }: { run: RunSummary }) {
+function GroupSection({ group }: { group: GroupSummary }) {
+  const labels = runLabels(group.runs);
+  const count = group.runs.length;
+  return (
+    <section className="group" aria-label={group.prompt_preview}>
+      <header className="group-head">
+        <h2 className="group-title">{group.prompt_preview}</h2>
+        <p className="group-meta">
+          {group.model_key} · revisión {shortRevision(group.revision)} · {count}{" "}
+          {count === 1 ? "corrida" : "corridas"}
+        </p>
+        {canCompareRuns(count) ? (
+          <Link className="pill" href={compareHref(group.runs)} prefetch={false}>
+            Comparar grupo
+          </Link>
+        ) : count > MAX_COMPARE_RUNS ? (
+          <p className="group-meta">El comparador admite hasta {MAX_COMPARE_RUNS} corridas.</p>
+        ) : null}
+      </header>
+      <ul className="run-rows">
+        {group.runs.map((run, index) => (
+          <li key={run.run_id}>
+            <RunRow run={run} label={labels[index]} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RunRow({ run, label }: { run: RunSummary; label: string }) {
   const content = (
     <>
-      <span className="run-planner">{run.planner_name}</span>
+      <span className="run-planner">{label}</span>
       <span className="run-regime">{describeRegime(run.regime)}</span>
       <span className="run-numbers">
         {run.totals

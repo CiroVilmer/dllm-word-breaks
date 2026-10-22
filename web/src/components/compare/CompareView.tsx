@@ -1,39 +1,45 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { CompareRow, SampleBundle } from "@/lib/api/client";
+import { differingLabel } from "@/lib/compare/metrics";
 import { clampFwd, lastFwd, normalizedHeights, revealIndex } from "@/lib/trace/canvas";
-import { describeRegime } from "@/lib/trace/planner";
+import { describeRegime, runLabels } from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { Timeline } from "@/components/viewer/Timeline";
 import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import { usePlayback } from "@/components/viewer/usePlayback";
+import { EndMarkers, type EndMarker } from "./EndMarkers";
 import { TelemetryTable } from "./TelemetryTable";
 
 export type CompareEntry = { row: CompareRow; bundle: SampleBundle };
 type Props = { entries: CompareEntry[]; differing: string[] };
 
 /** The runs side by side on one forward index. Each run is clamped to its own last forward, so a
- * shorter run stops at its end while the others keep playing. The page checks every run's steps
- * (revealIndex) before rendering this. */
+ * shorter run stops at its end (with a badge and a mark on the timeline) while the others keep
+ * playing. The page checks every run's steps (revealIndex) before rendering this. */
 export function CompareView({ entries, differing }: Props) {
-  const last = Math.max(0, ...entries.map((entry) => lastFwd(entry.bundle.steps)));
+  const ends = entries.map((entry) => lastFwd(entry.bundle.steps));
+  const last = Math.max(0, ...ends);
   const { fwd, animate, seek, playing, togglePlay } = usePlayback(last);
-  const longest = entries.reduce((best, entry) =>
-    lastFwd(entry.bundle.steps) > lastFwd(best.bundle.steps) ? entry : best,
-  );
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const longest = entries[ends.indexOf(last)] ?? entries[0];
   const ticks = useMemo(
     () => normalizedHeights(longest.bundle.steps.map((step) => step.chosen.length)),
     [longest],
   );
+  const labels = runLabels(entries.map((entry) => entry.row));
+  const markers: EndMarker[] = ends.flatMap((end, color) => (end < last ? [{ end, color }] : []));
 
   return (
     <section className="compare" aria-label="Comparación de corridas">
       <header className="viewer-head">
         <h1 className="page-title">Comparación</h1>
         <p className="chip">
-          {differing.length > 0 ? `Difiere: ${differing.join(", ")}` : "Misma configuración"}
+          {differing.length > 0
+            ? `Difiere: ${differing.map(differingLabel).join(", ")}`
+            : "Misma configuración"}
         </p>
       </header>
       <div className="compare-canvases">
@@ -41,28 +47,42 @@ export function CompareView({ entries, differing }: Props) {
           <CompareCanvas
             key={entry.row.run_id}
             entry={entry}
-            fwd={clampFwd(fwd, lastFwd(entry.bundle.steps))}
-            animate={animate}
+            label={labels[index]}
+            fwd={clampFwd(fwd, ends[index])}
+            end={ends[index]}
+            hasEnded={fwd > ends[index]}
+            animate={animate && fwd <= ends[index]}
             color={index}
           />
         ))}
       </div>
-      <Timeline
-        fwd={fwd}
-        last={last}
-        ticks={ticks}
-        playing={playing}
-        onSeek={seek}
-        onPlayToggle={togglePlay}
-      />
+      <div className="compare-timeline" ref={timelineRef}>
+        <Timeline
+          fwd={fwd}
+          last={last}
+          ticks={ticks}
+          playing={playing}
+          onSeek={seek}
+          onPlayToggle={togglePlay}
+        />
+        <EndMarkers containerRef={timelineRef} last={last} markers={markers} />
+      </div>
       <TelemetryTable rows={entries.map((entry) => entry.row)} />
     </section>
   );
 }
 
-type CanvasProps = { entry: CompareEntry; fwd: number; animate: boolean; color: number };
+type CanvasProps = {
+  entry: CompareEntry;
+  label: string;
+  fwd: number;
+  end: number;
+  hasEnded: boolean;
+  animate: boolean;
+  color: number;
+};
 
-function CompareCanvas({ entry, fwd, animate, color }: CanvasProps) {
+function CompareCanvas({ entry, label, fwd, end, hasEnded, animate, color }: CanvasProps) {
   const { bundle, row } = entry;
   const reveals = useMemo(() => revealIndex(bundle.steps), [bundle]);
   const idDisplay = useMemo(() => bundle.result.id_display ?? {}, [bundle]);
@@ -78,17 +98,21 @@ function CompareCanvas({ entry, fwd, animate, color }: CanvasProps) {
     [bundle, reveals, fwd, idDisplay],
   );
   const style = { "--run-color": `var(--run-${color})` } as CSSProperties;
+  const title = `${label} · ${describeRegime(row.regime)}`;
   return (
     <div className="compare-run" style={style}>
-      <p className="compare-run-title">
-        <span className="swatch" aria-hidden="true" />
-        {row.planner_name} · {describeRegime(row.regime)}
-      </p>
+      <div className="compare-run-head">
+        <p className="compare-run-title" title={title}>
+          <span className="swatch" aria-hidden="true" />
+          <span className="compare-run-name">{title}</span>
+        </p>
+        {hasEnded ? <span className="end-badge">terminó en forward {end}</span> : null}
+      </div>
       <TokenCanvas
         segments={segments}
         animate={animate}
         compact
-        label={`${row.planner_name} en el forward ${fwd}`}
+        label={`${label} en el forward ${fwd}`}
       />
     </div>
   );
