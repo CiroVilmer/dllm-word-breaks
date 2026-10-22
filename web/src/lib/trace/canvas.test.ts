@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   clampFwd,
   forwardLabel,
+  forwardNumber,
   lastFwd,
   moveTo,
   normalizedHeights,
@@ -69,6 +70,11 @@ test("the forward label is 1-based and counts forwards, not indices", () => {
   assert.equal(forwardLabel(0, 34), "forward 1 de 35");
   assert.equal(forwardLabel(34, 34), "forward 35 de 35");
   assert.equal(forwardLabel(0, 0), "forward 1 de 1");
+});
+
+test("the forward number is the 1-based form of a forward index", () => {
+  assert.equal(forwardNumber(0), 1);
+  assert.equal(forwardNumber(34), 35);
 });
 
 test("tick heights are placed by step.fwd, so a missing forward is a flat tick", () => {

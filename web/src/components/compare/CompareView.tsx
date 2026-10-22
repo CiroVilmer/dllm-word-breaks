@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { useMemo, useRef } from "react";
 import type { CompareRow, SampleBundle } from "@/lib/api/client";
 import { differingLabel } from "@/lib/compare/metrics";
-import { clampFwd, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
+import { clampFwd, forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
 import { describeRegime, runLabels } from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { Timeline } from "@/components/viewer/Timeline";
@@ -104,13 +104,13 @@ function CompareCanvas({ entry, label, fwd, end, hasEnded, animate, color }: Can
           <span className="swatch" aria-hidden="true" />
           <span className="compare-run-name">{title}</span>
         </p>
-        {hasEnded ? <span className="end-badge">terminó en forward {end}</span> : null}
+        {hasEnded ? <span className="end-badge">terminó en forward {forwardNumber(end)}</span> : null}
       </div>
       <TokenCanvas
         segments={segments}
         animate={animate}
         compact
-        label={`${label} en el forward ${fwd}`}
+        label={`${label} en el forward ${forwardNumber(fwd)}`}
       />
     </div>
   );

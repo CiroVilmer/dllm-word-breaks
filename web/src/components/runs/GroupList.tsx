@@ -61,9 +61,7 @@ function RunRow({ run, label }: { run: RunSummary; label: string }) {
       <span className="run-planner">{label}</span>
       <span className="run-regime">{describeRegime(run.regime)}</span>
       <span className="run-numbers">
-        {run.totals
-          ? `${formatInt(run.totals.nfe_total)} forwards · ${formatInt(run.totals.n_generated)} tokens`
-          : "sin totales"}
+        {`${formatInt(run.totals.nfe_total)} forwards · ${formatInt(run.totals.n_generated)} tokens`}
       </span>
       <span className="run-date">{run.created_at.slice(0, 16).replace("T", " ")}</span>
     </>

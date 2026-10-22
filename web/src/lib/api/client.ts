@@ -25,6 +25,21 @@ export class ApiError extends Error {
   }
 }
 
+/** The `detail` of the documented ErrorBody (`{detail: string}`); the raw text when the body is
+ * not that JSON (FastAPI's 422 list shape, a proxy's HTML page, an empty body). */
+async function errorDetail(response: Response): Promise<string> {
+  const text = await response.text();
+  try {
+    const body: unknown = JSON.parse(text);
+    if (body && typeof body === "object" && "detail" in body && typeof body.detail === "string") {
+      return body.detail;
+    }
+  } catch {
+    // not JSON: fall through to the raw text
+  }
+  return text;
+}
+
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export function createApiClient(
@@ -34,7 +49,7 @@ export function createApiClient(
   async function get<T>(path: string): Promise<T> {
     const response = await fetchImpl(`${baseUrl}${path}`, { cache: "no-store" });
     if (!response.ok) {
-      const detail = await response.text();
+      const detail = await errorDetail(response);
       throw new ApiError(response.status, `${path}: HTTP ${response.status} ${detail}`);
     }
     return (await response.json()) as T;

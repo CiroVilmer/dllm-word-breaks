@@ -45,6 +45,24 @@ test("a non-2xx response throws an ApiError with its status", async () => {
   });
 });
 
+test("the error message uses the ErrorBody detail, not the raw JSON", async () => {
+  const { fetchImpl } = fakeFetch(404, { detail: "run not found" });
+  await assert.rejects(createApiClient(BASE, fetchImpl).listRuns(), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, "/api/runs: HTTP 404 run not found");
+    return true;
+  });
+});
+
+test("the error message falls back to the raw text when the body is not an ErrorBody", async () => {
+  const fetchImpl = async () => new Response("<html>bad gateway</html>", { status: 502 });
+  await assert.rejects(createApiClient(BASE, fetchImpl).listRuns(), (error: unknown) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.message, "/api/runs: HTTP 502 <html>bad gateway</html>");
+    return true;
+  });
+});
+
 test("load() turns an ApiError into a failed result that keeps the status", async () => {
   const { fetchImpl } = fakeFetch(404, { detail: "not found" });
   const client = createApiClient(BASE, fetchImpl);

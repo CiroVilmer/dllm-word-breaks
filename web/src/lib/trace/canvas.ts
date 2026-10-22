@@ -46,9 +46,14 @@ export function moveTo(current: Position, target: number, last: number, animate:
   return fwd === current.fwd ? current : { fwd, animate };
 }
 
+/** The 1-based number shown for forward index `fwd`. */
+export function forwardNumber(fwd: number): number {
+  return fwd + 1;
+}
+
 /** "forward N de TOTAL", 1-based: TOTAL is the number of forwards (last + 1), as elsewhere. */
 export function forwardLabel(fwd: number, last: number): string {
-  return `forward ${fwd + 1} de ${Math.max(0, last) + 1}`;
+  return `forward ${forwardNumber(fwd)} de ${Math.max(0, last) + 1}`;
 }
 
 /** Tick heights in [0, 1], one per forward 0..last and placed by `step.fwd` (not by array index),

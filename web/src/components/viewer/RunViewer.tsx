@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import type { SampleBundle } from "@/lib/api/client";
-import { lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
+import { forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
 import { describeRegime, thresholdOf } from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { DecisionPanel } from "./DecisionPanel";
@@ -75,7 +75,7 @@ export function RunViewer({ bundle, compareHref }: Props) {
       <TokenCanvas
         segments={segments}
         animate={animate}
-        label={`Respuesta en el forward ${fwd}`}
+        label={`Respuesta en el forward ${forwardNumber(fwd)}`}
       />
       <Timeline
         fwd={fwd}
