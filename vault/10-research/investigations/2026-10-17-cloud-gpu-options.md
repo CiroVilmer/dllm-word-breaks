@@ -2,12 +2,12 @@
 type: research
 status: draft
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-22
 author: ciro
 written_by: claude-code
 tags: [research, compute, gpu, cloud, budget]
 stage: both
-related: ["[[models-comparison]]", "[[ADR-0008-model-set]]", "[[open-questions]]", "[[project-overview]]"]
+related: ["[[models-comparison]]", "[[ADR-0008-model-set]]", "[[open-questions]]", "[[project-overview]]", "[[2026-10-22-gcp-education-credits-gpu]]"]
 ---
 
 # Opciones de GPU en la nube cuando la RTX 4090 de la universidad no está
@@ -103,7 +103,7 @@ Capacidad bf16: compute capability >= 8.0 (T4 = 7.5 no, P100 = 6.0 no; L4 = 8.9,
 | Lambda | A100 40 GB | 40 GB | sí | 1.99 USD/h (oficial) | idem | todos | sí (NFE y calidad) |
 | Lambda | H100 PCIe / SXM | 80 GB | sí | 3.29 / 4.29 USD/h (oficial) | idem | todos | sí (NFE y calidad) |
 | Lambda | GH200 | 96 GB | sí | 2.29 USD/h (oficial) | CPU ARM (aarch64): wheels de PyTorch/`flash-attn` pueden faltar `[no verificado]` | todos los de SDPA | `[no verificado]` |
-| Hyperscalers (GCP, AWS, Azure) | varias | - | - | no relevado en precio; ver sección de créditos | cuota de GPU no habilitada por defecto en cuentas nuevas (terceros) | - | - |
+| Hyperscalers (GCP, AWS, Azure) | varias | - | - | no relevado en precio; ver sección de créditos. GCP con créditos educativos: ver [[2026-10-22-gcp-education-credits-gpu]] | cuota de GPU no habilitada por defecto en cuentas nuevas (terceros) | - | - |
 
 Advertencia sobre RunPod: la tabla visible de la página oficial coincide con Secure Cloud (4090 a 0.89); los valores de Community vienen de datos estructurados de la misma página. Otro tercero cita 0.74 para la 4090 en octubre de 2026. Confirmar en la consola antes de presupuestar.
 

@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-21
+updated: 2026-10-22
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -75,6 +75,7 @@ Salen de [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]] y [[202
 - **`generate()` de Fast-dLLM v2 no excluye `mask_id` del argmax.** Con pesos aleatorios el `while True` no terminaba `[medido ad hoc]`; nuestro loop debe poner `-inf` al logit del token de máscara antes de elegir (como ya se anota para [[sdar]] en [[models-comparison]]). Con pesos reales no se probó.
 - **Chequeos del servidor de la 4090** (nadie los corrió; ver [[runbook-gpu-4090]]): versión de driver (decide `cu128` o `cu130`; cu128 pide >= 570.26), salida a internet (HF, PyPI, `download.pytorch.org`, descarga de Python de uv), disco, cuota y número de GPU. Quien tenga acceso los corre y corrige el runbook.
 - **Convención de reservas de la 4090.** Calendario, mensaje, archivo o lock en el servidor, cola de jobs, issue o nota. **Decisión del equipo.** Lo mismo para una caché de HF compartida de solo lectura frente a `HF_HOME` por persona (la decisión vigente es por persona).
+- **Cuota de GPU con créditos educativos de GCP.** Tenemos 4 × 50 USD de créditos de la materia. ¿Google aprueba 1 L4 (g2-standard-4, us-central1, ~0.71 USD/h on-demand según terceros) en un billing account educativo? Hay reportes de rechazos automáticos en cuentas con grant educativo (foros, sin declaración oficial). Cada integrante pide la cuota en su proyecto; si todos son rechazados, se descarta GCP. **Todo el equipo.** Ver [[2026-10-22-gcp-education-credits-gpu]].
 - **Fallback de GPU en la nube e impuestos.** Qué proveedor usar cuando la 4090 no está (la nota ordena opciones; la más comparable es alquilar una 4090) y qué factor de impuestos aplica a pagos en USD con tarjeta argentina (los blogs se contradicen sobre la percepción). **Decisión del equipo, con consulta al banco o a un contador.** Precios y cuotas de la nota son del 2026-10-17 y de terceros en buena parte.
 
 - **Trace viewer: tokens de contenido.** `content_tokens` (tabla del comparador) excluye solo `manifest.model.stop_ids` y no `<|endoftext|>` (151643); en las 5 corridas medidas no apareció [medido: n = 5 corridas, 207 tokens]. Decidir si se excluye. **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
