@@ -2,13 +2,15 @@
 name: dllm-planners trace viewer
 description: Dark violet, read-only viewer for dLLM decode traces. The canvas of revealed tokens is the hero, with the decision behind each forward pass beside it.
 colors:
-  ground: "oklch(12% 0.035 300)"
-  ground-deep: "oklch(9% 0.03 300)"
-  surface: "oklch(20% 0.045 300 / 0.5)"
-  surface-strong: "oklch(24% 0.05 300 / 0.82)"
-  hairline: "oklch(80% 0.06 300 / 0.16)"
+  ground: "oklch(15% 0.03 300)"
+  ground-deep: "oklch(11% 0.028 300)"
+  stage: "oklch(22% 0.045 300)"
+  surface: "oklch(27% 0.05 300 / 0.5)"
+  surface-strong: "oklch(26% 0.05 300 / 0.86)"
+  hairline: "oklch(80% 0.06 300 / 0.14)"
   text: "oklch(95% 0.012 300)"
   text-muted: "oklch(80% 0.035 300)"
+  text-subtle: "oklch(70% 0.035 300)"
   accent: "oklch(72% 0.2 295)"
   accent-deep: "oklch(60% 0.24 292)"
   amber: "oklch(84% 0.16 80)"
@@ -17,47 +19,48 @@ colors:
   run-2: "oklch(72% 0.2 10)"
   run-3: "oklch(72% 0.2 130)"
 typography:
-  display:
-    fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "clamp(1.75rem, 1.3rem + 1.6vw, 2.75rem)"
-    fontWeight: 600
-    letterSpacing: "-0.02em"
   headline:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem)"
-    fontWeight: 600
-    lineHeight: 1.2
+    fontSize: "clamp(1.25rem, 1.12rem + 0.35vw, 1.5rem)"
+    fontWeight: 500
+    lineHeight: 1.25
     letterSpacing: "-0.015em"
   title:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "clamp(1.25rem, 1rem + 0.8vw, 1.75rem)"
+    fontSize: "1rem"
     fontWeight: 500
-    lineHeight: 1.3
+    lineHeight: 1.35
   body:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    lineHeight: 1.5
   label:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.75rem"
   canvas:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "clamp(1.25rem, 1rem + 1.4vw, 2.25rem)"
-    lineHeight: 1.7
+    fontSize: "clamp(1.0625rem, 0.96rem + 0.45vw, 1.25rem)"
+    lineHeight: 1.75
   mono:
     fontFamily: "Geist Mono, ui-monospace, monospace"
-    fontSize: "0.8125rem"
+    fontSize: "0.75rem"
     lineHeight: 1.75
 rounded:
-  panel: "28px"
-  cell: "10px"
+  stage: "22px"
+  panel: "18px"
+  card: "14px"
+  control: "10px"
+  cell: "6px"
   pill: "999px"
 components:
   pill:
     backgroundColor: "oklch(100% 0 0 / 0.04)"
     textColor: "{colors.text}"
     rounded: "{rounded.pill}"
-    padding: "8px 14px"
+    height: "30px"
+    padding: "0 12px"
   pill-hover:
-    backgroundColor: "oklch(100% 0 0 / 0.08)"
+    backgroundColor: "oklch(100% 0 0 / 0.07)"
   pill-disabled:
     textColor: "{colors.text-muted}"
   chip:
@@ -65,41 +68,47 @@ components:
     textColor: "{colors.text-muted}"
     typography: "{typography.label}"
     rounded: "{rounded.pill}"
-    padding: "4px 10px"
+    height: "22px"
+    padding: "0 8px"
   card:
     backgroundColor: "oklch(100% 0 0 / 0.035)"
     textColor: "{colors.text}"
-    rounded: "22px"
-    padding: "18px"
+    rounded: "{rounded.card}"
+    padding: "14px"
   timeline:
     backgroundColor: "{colors.surface-strong}"
     textColor: "{colors.text}"
     rounded: "{rounded.pill}"
-    padding: "14px 18px"
+    padding: "6px 16px 6px 6px"
   canvas:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
     typography: "{typography.canvas}"
     rounded: "{rounded.panel}"
-    padding: "clamp(20px, 3vw, 40px)"
+    padding: "clamp(18px, 2.4vw, 32px)"
   play-orb:
     backgroundColor: "{colors.accent}"
     textColor: "oklch(99% 0 0)"
     rounded: "50%"
-    width: "44px"
-    height: "44px"
+    width: "34px"
+    height: "34px"
+  stage:
+    backgroundColor: "{colors.stage}"
+    rounded: "{rounded.stage}"
+    padding: "12px clamp(16px, 2.4vw, 32px) 56px"
   side-link:
     textColor: "{colors.text-muted}"
-    rounded: "12px"
-    padding: "6px 10px"
+    rounded: "{rounded.control}"
+    height: "32px"
+    padding: "0 10px"
   side-link-current:
-    backgroundColor: "oklch(72% 0.2 295 / 0.16)"
+    backgroundColor: "oklch(100% 0 0 / 0.07)"
     textColor: "{colors.text}"
   notice:
     backgroundColor: "oklch(30% 0.06 25 / 0.35)"
     textColor: "{colors.text}"
-    rounded: "20px"
-    padding: "20px"
+    rounded: "{rounded.card}"
+    padding: "16px 18px"
   token-pill:
     backgroundColor: "oklch(100% 0 0 / 0.03)"
     rounded: "{rounded.pill}"
@@ -126,6 +135,8 @@ The motion is quiet and state-driven. A token revealed by a step defrosts from b
 - Pill controls, one luminous orb, soft radii from 2px to 999px.
 - Geist for text, Geist Mono for data.
 
+**Shell redesign (2026-10-21, commits ffc50aa and a76bf98, after Ciro's feedback on the first shell):** the sidebar is navigation on the darkest ground, the main area is one floating panel (the stage) with the nebula inside, a TopBar carries the way back, and the type scale, spacing and radii are denser. The sections Colors (neutrals), Typography, Layout, Shapes and the Sidebar, TopBar, Pill and Side link components describe the redesign; other component values were scaled down with it and are listed where they changed. Not reviewed by a human yet.
+
 **Status:** Scan mode, read from the built code at commit 8abe07b on branch cv/feat-trace-viewer. Commits up to 02ec3d5 change component labels and the 1-based forward numbering only: no styles, tokens or PRODUCT.md changes. The Creative North Star, the descriptive colour names and the synthesized tonal ramps in `.impeccable/design.json` are the documenter's wording and have not been reviewed by a human.
 
 ## Colors
@@ -145,19 +156,22 @@ Values are the `:root` tokens in `web/src/app/globals.css`, written as OKLCH and
 - **Signal Amber** (`amber`, oklch(84% 0.16 80)): the threshold line on candidate bars (1px, overhanging the bar by 3px) and forced-reveal reason tags (60% border, amber text). Never a fill.
 
 ### Neutral
-- **Aubergine Ground** (`ground`, oklch(12% 0.035 300)): the base under the nebula.
-- **Night Aubergine** (`ground-deep`, oklch(9% 0.03 300)): the body background.
-- **Violet Glass** (`surface`, oklch(20% 0.045 300 / 0.5)): fill of the page panel and the viewer canvas.
-- **Deep Violet Glass** (`surface-strong`, oklch(24% 0.05 300 / 0.82)): fill of the timeline, the compact comparator canvases and the mobile sidebar body.
-- **Violet Hairline** (`hairline`, oklch(80% 0.06 300 / 0.16)): default 1px borders and dividers.
+Depth from the back: ground (sidebar) < stage (main panel) < surfaces on the stage (canvas, timeline).
+- **Aubergine Ground** (`ground`, oklch(15% 0.03 300)): the near-black ground the sidebar sits on, with only a faint glow at the left edge.
+- **Night Aubergine** (`ground-deep`, oklch(11% 0.028 300)): the body background and the phone drawer.
+- **Stage** (`stage`, oklch(22% 0.045 300); painted as `stage-fill` at 94% alpha): the main panel, lighter and more opaque than the ground. The violet nebula lives inside it.
+- **Violet Glass** (`surface`, oklch(27% 0.05 300 / 0.5)): the viewer canvas.
+- **Deep Violet Glass** (`surface-strong`, oklch(26% 0.05 300 / 0.86)): the timeline and the compact comparator canvases.
+- **Violet Hairline** (`hairline`, oklch(80% 0.06 300 / 0.14)): default 1px borders and dividers, including the stage border.
 - **Violet-White Text** (`text`, oklch(95% 0.012 300)): primary text, the current tick and the thumb.
-- **Lilac Muted Text** (`text-muted`, oklch(80% 0.035 300)): secondary text, labels and inactive links.
+- **Lilac Muted Text** (`text-muted`, oklch(80% 0.035 300)): secondary text, inactive nav labels, the current breadcrumb.
+- **Lilac Subtle Text** (`text-subtle`, oklch(70% 0.035 300)): the quietest text: sidebar section labels, nav icons, breadcrumb ancestors, the "pronto" tag, the sidebar card copy.
 
-**Literal fills (not tokens):** white at 3% (chips, token pills), 3.5% (cards), 4% (pills), 5% (timeline track, hover on candidates and side links), 7% (candidate bar track), 8% (pill hover), 4% to 11% (masked cell gradient). Gap: this translucent white ladder has no tokens.
+**Fill ladder (tokens):** `fill-1` white 4% (pills, nav hover, sidebar card), `fill-2` 7% (current nav row, pill hover, icon-button hover, candidate bar track), `fill-3` 10% (hover on the current nav row). Literals remain for chips and token pills (3%), cards and info notices (3.5%) and the masked cell gradient.
 
 **Off-token colours (gaps):** the error notice uses a red hue, oklch(72% 0.16 25 / 0.5) for the border and oklch(30% 0.06 25 / 0.35) for the fill, and neither is in `:root`. The accent tints at 14%, 16%, 18%, 20% and 22% are literals. So is the telemetry table fill, oklch(24% 0.05 300 / 0.55).
 
-**Contrast.** `web/src/lib/theme/contrast.test.ts` asserts that `text` and `text-muted` reach 4.5:1 on `ground` and `ground-deep`. That is the only pair in the suite. The documenter computed the other pairs with the same formula on the two solid grounds, and these are not in the suite: `text` 17.6 and 17.9; `text-muted` 10.8 and 11.0; `accent` 7.4 and 7.5; `amber` 12.2 and 12.4; `run-1` 9.5 and 9.7; `run-2` 7.2 and 7.3; `run-3` 8.7 and 8.8; `accent-deep` 4.6 and 4.7; the error red 7.7 and 7.8. Composited surfaces (translucent fills over the nebula) and the projector are not measured.
+**Contrast.** `web/src/lib/theme/contrast.test.ts` asserts that `text`, `text-muted` and `text-subtle` reach 4.5:1 on `ground`, `ground-deep` and `stage` (the stage's solid base, before the translucent nebula). The ratios below were computed for the previous ground values and were not recomputed. The documenter computed the other pairs with the same formula on the two solid grounds, and these are not in the suite: `text` 17.6 and 17.9; `text-muted` 10.8 and 11.0; `accent` 7.4 and 7.5; `amber` 12.2 and 12.4; `run-1` 9.5 and 9.7; `run-2` 7.2 and 7.3; `run-3` 8.7 and 8.8; `accent-deep` 4.6 and 4.7; the error red 7.7 and 7.8. Composited surfaces (translucent fills over the nebula) and the projector are not measured.
 
 ### Named Rules
 **The Violet Means State Rule.** Violet marks what is selected, revealed or best at the current forward: the play orb, the current link, the chosen candidate, fresh tokens, co-reveal underlines and the best telemetry value. Violet is also the color of run 0, so in the comparator a violet swatch and a violet "best" value share one hue.
@@ -173,35 +187,37 @@ Values are the `:root` tokens in `web/src/app/globals.css`, written as OKLCH and
 **Character:** One grotesque carries the titles, prose and labels. Its mono marks identifiers, prompt pieces, candidate tokens and the timeline readout. There is no display face: the largest type is the answer on the canvas. The vault's reference note found Geist a good fit.
 
 ### Hierarchy
-- **Display** (600, clamp(1.75rem, 1.3rem + 1.6vw, 2.75rem), letter-spacing -0.02em): page titles "Corridas" and "Comparación", and the not-found heading.
-- **Headline** (600, clamp(1.25rem, 1.05rem + 0.8vw, 1.75rem), line-height 1.2, letter-spacing -0.015em): the planner name in the viewer header. It stays quiet next to the canvas on purpose.
-- **Title** (500, clamp(1.25rem, 1rem + 0.8vw, 1.75rem), line-height 1.3, balanced wrapping): group titles (the prompt preview).
-- **Canvas** (400, clamp(1.25rem, 1rem + 1.4vw, 2.25rem), line-height 1.7, pre-wrap): the answer at the chosen forward. Compact comparator canvases use 0.9375rem at line-height 1.6.
-- **Body** (400, inherited 16px): running text and notices. The build sets no maximum line length; only the not-found copy has one (52ch).
-- **Label** (400, 0.8125rem to 0.875rem): chips, pills, side links, table headers, reason tags and readouts. Card titles are 0.875rem at weight 500. End badges are 0.75rem.
-- **Mono** (400, 0.8125rem, line-height 1.75 in the prompt): the prompt strip, candidate tokens, run ids, notice detail and the timeline readout. Planner names in run rows are 0.9375rem.
-
-Weights in use: 400 by default, 500 for titles and table headers, 600 for the brand, display, headline, notice titles and the best value.
+Small and quiet, after the reference: hierarchy comes from contrast, weight and space, not size. Tokens: `--text-2xs` 11px, `--text-xs` 12px, `--text-sm` 13px, `--text-base` 14px, `--text-lg` 16px, `--text-h1`, `--text-canvas`.
+- **Headline** (500, `--text-h1` = clamp(1.25rem, 1.12rem + 0.35vw, 1.5rem), line-height 1.25, letter-spacing -0.015em): page titles ("Comparación", not-found) and the planner name in the viewer header. Not bold.
+- **Title** (500, 1rem): group titles and notice titles (600).
+- **Canvas** (400, `--text-canvas` = clamp(1.0625rem, 0.96rem + 0.45vw, 1.25rem), line-height 1.75): the answer at the chosen forward. Still the largest running text on the page, but cut from up to 36px to at most 20px. Compact comparator canvases use 13px at line-height 1.6.
+- **Body** (400, 14px, line-height 1.5, set on `body`): running text, sidebar nav labels.
+- **Label** (400, 12-13px): pills and breadcrumbs 13px; chips, card titles, reason tags, the timeline readout, sidebar section labels 12px; the "pronto" tag, end badges and the sidebar card copy 11px.
+- **Mono** (400, 12px): the prompt strip (line-height 1.75), candidate tokens, notice detail, the timeline readout. Run ids in chips are 12px mono.
+- **Brand** (600, 15px, letter-spacing -0.01em).
 
 ### Named Rules
 **The Mono Is For Data Rule.** Mono marks identifiers, planner names, prompt and candidate tokens, and the timeline readout. Running text and titles stay in the sans. Numbers in tables use the sans with tabular figures (`.num`).
 
 ## Layout
 
-**Spatial model.** One shell grid: a sidebar of `minmax(220px, 280px)` beside a `minmax(0, 1fr)` stage. The gap and padding are 20px, and the shell is at least `100dvh` tall. The sidebar is sticky (top 20px, `max-height: calc(100dvh - 40px)`). The stage has `min-width: 0`.
+**Spatial model.** One shell grid: the sidebar (`--sidebar-w` 240px, or `--rail-w` 56px folded) beside a `minmax(0, 1fr)` stage. The sidebar has no panel: it sits on the ground, sticky at full viewport height, padding 14px 12px. The stage is a floating panel inset 8px from the top, right and bottom (none on the sidebar side), radius 22px, hairline border, an inner top highlight (white 7%) and a soft drop shadow. Its fill is `stage-fill` with two fixed-size radial glows (900 by 560px at 20% -10%, 720 by 480px at 64% 0%) so the nebula keeps its shape however tall the page is. The page scrolls as a document; the stage grows with it.
 
-**Page and viewer.** A page is one panel with a 24px gap and 28px padding. The viewer is a column with a 22px gap; its header wraps with 12px and 16px gaps. The decision cards use the columns `minmax(0, 1.4fr) repeat(2, minmax(0, 1fr))` with a 14px gap. The comparator canvases use `repeat(auto-fit, minmax(min(100%, 340px), 1fr))` with a `10px 14px` gap. Each run spans a title row and a canvas row through subgrid, so titles line up across runs.
+**Stage columns.** `.page`, `.viewer` and `.compare` use one grid: `[full] 1fr [content] minmax(0, --content-max) 1fr [full]`, row gap 20px. The TopBar spans `full`; everything else sits in `content`. `--content-max` is 960px for the viewer, 1200px for the comparator and 760px for `.page`. `.page` is no longer a glass panel: it is a plain column inside the stage (no fill, border or blur), so nothing nests a panel inside the stage.
+
+**Viewer.** The header is a grid (h1, then chips, 10px gap). The decision cards use the columns `minmax(0, 1.4fr) repeat(2, minmax(0, 1fr))` with a 14px gap. The comparator canvases use `repeat(auto-fit, minmax(min(100%, 340px), 1fr))` with a `10px 14px` gap. Each run spans a title row and a canvas row through subgrid, so titles line up across runs.
 
 **Responsive behaviour.**
 - At 960px and below, the decision cards stack into one column.
-- At 760px and below, the shell becomes one column with a 12px gap and 12px padding. The sidebar becomes static and folds into a "Corridas" pill whose body opens below it (max-height 60dvh, 20px radius, surface-strong fill). The page padding drops to 20px and run rows become one column.
+- At 760px and below, the shell is one column and the stage is inset 6px (radius 18px). A 40px bar at the top of the stage holds the menu button and the brand; the sidebar becomes an off-canvas drawer (min(280px, 86vw), `ground-deep`, a scrim at 60%) that slides in from the left over 200ms.
+- At 520px and below, the breadcrumb is hidden; the back pill and the actions stay.
 - At 640px and below, the timeline wraps and its track takes a full row.
 
 **The Canvas Leads Rule.** The canvas is the widest surface in the viewer and sits above the timeline and the decision cards. Numbers and reasons go beside it or below it, never on top of it.
 
 **The Timeline Anchor Rule.** In the single-run viewer, at 760px and below, the timeline is the last item and sticks to the bottom of the viewport, with an 8px inset plus the safe-area inset. Scrubbing stays reachable while the canvas and the cards scroll. Gap: the comparator's timeline does not stick (its wrapper is `.compare-timeline`, outside `.viewer`), so this rule is not in the comparator.
 
-**Spacing rhythm (observed, not tokenized).** Values in use: 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28 and 40px. Inside controls and lists the rhythm is 6 to 10px; inside cards and the timeline it is 14 to 18px; between regions it is 20 to 28px. Gap: the build has no spacing tokens.
+**Spacing rhythm.** Tokens on a 4px base: `--space-1` 4 to `--space-8` 32px, plus `--control-h` 30px (pills) and `--row-h` 32px (nav rows). Inside controls and lists the rhythm is 4 to 10px; inside cards and the timeline 6 to 14px; between regions 20px; above a sidebar section label 24px. Some component values remain literals.
 
 ## Elevation & Depth
 
@@ -214,9 +230,9 @@ The system is hybrid. Tonal layering (translucent violet fills and hairlines) ca
 - Content: the shell and everything in it.
 
 **The Glass Budget Rule.** `backdrop-filter: blur(24px) saturate(140%)` appears on three selectors only:
-- `.page`: 28px radius, `surface` fill, hairline border.
-- `.canvas`: 28px radius, `surface` fill, accent border at 28%.
+- `.canvas`: 18px radius, `surface` fill, accent border at 26%.
 - `.timeline`: pill radius, `surface-strong` fill, hairline border.
+- (`.page` lost its blur in the shell redesign; the stage itself does not blur either. The budget is now two selectors.)
 
 Blur is never nested. `RunViewer` and `CompareView` are not rendered inside `.page`, and the comparator's compact canvases set `backdrop-filter: none` and use `surface-strong`. Cards, cells, chips, pills, the telemetry table and the mobile sidebar body are translucent fills with a hairline and no blur. The cards are not glass.
 
@@ -239,9 +255,7 @@ Divergence: the direction contract in `web/src/app/layout.tsx` says glass for "t
 
 ## Shapes
 
-Soft and round. Controls are pills (999px). Large surfaces use 28px. Cards and the telemetry table use 22px, notices and the mobile sidebar body 20px, run rows 16px, the prompt strip, candidate buttons and reason tags 14px, side links 12px, masked cells 10px, fresh marks 6px, bars 3px, ticks 2px.
-
-Only 28px, 10px and 999px are tokens (`--radius-panel`, `--radius-cell`, `--radius-pill`). The other radii are literals. Gap: the radius scale is three tokens and about eight literal values.
+Soft and round, tighter than before. Tokens: `--radius-stage` 22px (the main panel), `--radius-panel` 18px (the canvas), `--radius-card` 14px (cards, the telemetry table, notices, compact canvases, the sidebar card), `--radius-control` 10px (nav rows, the prompt strip), `--radius-cell` 6px (masked cells), `--radius-pill` 999px (pills, chips, the timeline). Literals: icon buttons, candidate buttons, reason tags and tooltips 8px, the slider track 8px, fresh marks 6px, bars 2-3px, ticks 2px.
 
 **Borders** are 1px throughout. The default is the hairline. Other border colours carry meaning: accent at 28% on the canvas; accent at 55% on prompt special tokens; accent at 45% on in-answer special tokens; amber at 60% on forced reasons; the red error tone at 50% on error notices; the run colour at 45% on comparator canvases and 55% on end badges. A masked cell uses white at 10%.
 
@@ -252,15 +266,15 @@ Only 28px, 10px and 999px are tokens (`--radius-panel`, `--radius-cell`, `--radi
 Quiet controls around one luminous object, and content in translucent cells.
 
 ### Pill (button and link)
-- **Shape:** pill radius (999px), padding 8px 14px, 1px hairline border, 0.875rem text.
-- **Fill:** white at 4%. On hover (fine pointer only) white at 8%.
+- **Shape:** pill radius (999px), height 30px, padding 0 12px, 1px hairline border, 13px text, no wrap. An optional 14px line icon sits after the label in `text-muted` (before it on the back pill).
+- **Fill:** `fill-1`. On hover (fine pointer only) `fill-2`.
 - **Focus:** 2px accent outline, 2px offset.
 - **Disabled:** muted text, `cursor: not-allowed`, no hover change.
 - **Transition:** background-color 180ms ease-out-quint.
-- **Used for:** Comparar, Manifiesto, Comparar grupo, "Volver a las corridas", the mobile "Corridas" toggle, and the disabled "Nuevo pedido · etapa 2" placeholder.
+- **Used for:** the TopBar back pill and actions (Comparar, Manifiesto), Comparar grupo, "Volver a las corridas".
 
 ### Play orb
-- **Shape:** 44px circle, with an 18px SVG play or pause glyph in white (99%).
+- **Shape:** 34px circle, with an 18px SVG play or pause glyph in white (99%).
 - **Fill:** radial gradient at 35% 30%: oklch(88% 0.1 295), then accent at 50%, then accent-deep.
 - **Shadow:** play glow.
 - **Hover (fine pointer):** scale 1.06. **Active:** scale 0.94. Transition on transform, 160ms.
@@ -313,34 +327,41 @@ Quiet controls around one luminous object, and content in translucent cells.
 - **Best value:** accent, weight 600, only on ranked rows. No value is highlighted when the metric has no agreed direction.
 - **Column header:** a 10px run swatch and the run label. Missing values show an em dash.
 
-### Side link (sidebar navigation)
-- **Shape:** 12px radius, 6px by 10px padding, muted text.
-- **Hover (fine pointer):** white at 5%, text colour.
-- **Current** (`aria-current="page"`): text colour, accent at 16% fill, 1px inset accent ring at 35%. Hover on the current link raises the fill to 22%.
-- **Focus:** 2px accent outline, 2px offset.
-- **Group heading** (`.side-group`): 0.875rem, two-line clamp, text colour, not a link.
-- **Brand:** a 22px orb and "dllm-planners" at weight 600.
-- **Transition:** background-color and colour, 160ms.
+### Sidebar (navigation)
+- **Places, not runs.** The sidebar lists where to go; the run list lives on the home page. Brand row, then the sections "Explorar" (Corridas `/`, current also on `/runs/*`; Comparar `/compare`) and "Laboratorio" (Nuevo pedido, disabled with a "pronto" tag: stage 2), a hairline divider between sections, and a small card pinned at the bottom ("Etapa 1 · solo lectura").
+- **Brand row:** the `.brand-mark` slot (a 28px square that holds the orb today and the mascot later), "dllm-planners" at 15px/600, and the collapse icon button (28px, 16px icon, `text-subtle`) at the right.
+- **Section label** (`.side-section`): 12px, `text-subtle`, 24px above and 6px below.
+- **Nav row** (`.side-link`): 32px tall, 0 10px padding, radius 10px, a 16px line icon (`text-subtle`) and a 14px label (`text-muted`). Hover (fine pointer): `fill-1`, text colour. **Current** (`aria-current="page"`): text colour, `fill-2`, a 1px inset hairline ring, and the icon in accent (the Violet Means State rule). Disabled rows (`aria-disabled`) are spans, not links, in `text-subtle`.
+- **Bottom card:** radius 14px, `fill-1`, hairline; a 28px round icon, a 13px/500 title and 11px `text-subtle` copy. No button: there is no action to offer in stage 1.
+- **Rail** (wide screens): the collapse button folds the sidebar to 56px. Labels, section labels, the tag and the card hide; labels stay in the DOM as accessible names and show as a tooltip (12px, radius 8px) on hover and on keyboard focus. The column width transitions over 180ms (the one layout property animated, by request); the tooltip moves 4px and fades in 140ms. The state is `data-sidebar="collapsed"` on `<html>`, set before paint by an inline script from localStorage (`dllm-planners.sidebar`, read and written in try/catch) and kept in React with `useSyncExternalStore`.
+- **Drawer** (760px and below): opened from the menu button in the stage bar; closes with Escape, the scrim, the close button or a navigation. Focus goes to the first link on open and back to the menu button on close. Off screen it is `visibility: hidden`, so its links leave the tab order.
+- **Icons:** authored inline SVG on a 20-unit grid drawn at 16px with a 1.5 stroke (about 1.2px), round caps (`components/shell/icons.tsx`). No icon library.
+
+### TopBar
+- **Place:** the first row of the stage on the viewer and the comparator, spanning the panel (`full` column). Min height 30px, 12px below it.
+- **Left:** a back pill (arrow and "Corridas", href `/`, accessible name "Volver a Corridas"), then a breadcrumb (`nav` "Ubicación", 13px, `text-subtle` ancestors, `text-muted` current with `aria-current="page"`, "/" separators at 35% that screen readers skip). Viewer: model / planner. Comparator: Comparar / N corridas. Home shows no back pill.
+- **Right:** page actions as children (pills): Comparar and Manifiesto in the viewer (Manifiesto says it opens a new tab).
+- **Narrow:** wraps at 760px; the breadcrumb hides at 520px.
 
 ### Notice
-- **Shape:** 20px radius, 20px padding, 8px gap, 1px border.
+- **Shape:** 14px radius, 16px by 18px padding, 8px gap, 1px border.
 - **Error tone** (default): red-hued border and fill (see Colors). `role="alert"`, announced at once. Blocks the page.
 - **Info tone** (`data-tone="info"`): hairline border, white at 3.5% fill. `role="status"`, announced politely. For a page that waits on the reader, not one that is broken.
-- **Title:** 1.125rem, weight 600. The page sets the heading level, and uses level 1 only when the notice is the page's only h1.
+- **Title:** 1rem, weight 600. The page sets the heading level, and uses level 1 only when the notice is the page's only h1.
 - **Detail:** mono 0.8125rem, muted, may break anywhere.
 - **API failures** go through `LoadFailure`: "No hay conexión con la API local" with the start command, or "La API respondió N".
 
 ### Run groups and rows
-- **Group:** a block with an 18px top padding and a 1px hairline top border. It holds a title (Title role), a muted 0.875rem meta line, an optional "Comparar grupo" pill, and the rows. Groups are separated by 28px.
-- **Run row:** a 16px radius, 12px by 14px padding, a transparent 1px border, and a four-column grid (planner in mono, regime, numbers, and a muted date). Hover (fine pointer) gives a hairline border and white at 4%. Focus gives the accent outline.
+Removed from `globals.css` in the shell redesign: the home page is a runs table built separately (its own CSS module, documented with that work).
 
 ### Motion
 The build has no motion section of its own, so these rules are recorded with the components they affect. The library is CSS transitions and keyframes, plus `motion/react` (`useAnimate`) for the decision panel swap only.
 
 - **Curve:** `cubic-bezier(0.23, 1, 0.32, 1)` (ease-out-quint) for every transition and animation. The same curve is repeated in JavaScript in `DecisionPanel`. There is no token.
-- **160ms:** side link colours, run row colours and borders, and the play orb transform.
+- **160ms:** side link colours and the play orb transform.
 - **180ms:** pill background, the sidebar chevron rotation, the defrost, the end badge entrance (opacity, y 2px), and the decision swap. The playback step interval (`PLAY_INTERVAL_MS`) is also 180ms, so at play speed each defrost ends as the next forward starts. This is observed, not documented as intent.
-- **200ms:** the mobile sidebar opening (opacity, y -6px to 0).
+- **200ms:** the phone drawer (transform x -100% to 0) and its scrim (opacity).
+- **180ms / 140ms:** the rail (grid column width) and its tooltips (opacity, x -4px to 0).
 - Durations and curves are literals. Gap: there are no duration or easing tokens.
 
 **The Still Scrub Rule.** Scrubbing the timeline (drag or press on the track) never animates; the state changes at once. Only steps (arrow keys, play, Home and End) animate. The flag is `animate` in `usePlayback`.
@@ -349,7 +370,7 @@ The build has no motion section of its own, so these rules are recorded with the
 
 **Motion moves opacity and transform, with one exception.** The defrost also animates `filter` (blur and drop-shadow). The direction contract in `layout.tsx` says "opacity and transform only", so the defrost is a divergence, recorded as built. Width and position are not animated: candidate bars and the timeline indicator change instantly.
 
-**Reduced motion** (`prefers-reduced-motion: reduce`): transitions are removed for side links, pills, run rows, the play orb and the chevron. The defrost, the end badge and the sidebar opening become opacity fades. The decision swap keeps only the opacity. The play orb's hover scale is not disabled under reduced motion, but without a transition it jumps.
+**Reduced motion** (`prefers-reduced-motion: reduce`): transitions are removed for side links, icon buttons, pills, the play orb, the rail and the drawer (it appears without sliding); rail tooltips keep only a linear opacity fade. The defrost and the end badge become opacity fades. The decision swap keeps only the opacity. The play orb's hover scale is not disabled under reduced motion, but without a transition it jumps.
 
 ### Accessibility
 - **Contrast:** `text` and `text-muted` are tested at 4.5:1 on both grounds. Other pairs are computed, not tested. Composited surfaces are not measured (see Colors).
@@ -371,7 +392,9 @@ The build has no motion section of its own, so these rules are recorded with the
 - **Do** keep reduced motion to opacity.
 
 ### Don't:
-- **Don't** add `backdrop-filter` outside `.page`, `.canvas` and `.timeline`, and never inside one of them.
+- **Don't** add `backdrop-filter` outside `.canvas` and `.timeline`, and never inside one of them.
+- **Don't** put a panel inside the stage: content sits directly on it (no nested cards).
+- **Don't** grow the type back: new UI takes the type tokens (`--text-*`); hierarchy comes from contrast and space.
 - **Don't** set `backdrop-filter` on the compact comparator canvases; they keep `none`.
 - **Don't** animate width, height or position for a state change.
 - **Don't** animate while scrubbing. The state wins.
