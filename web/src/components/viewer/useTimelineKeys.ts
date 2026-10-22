@@ -25,10 +25,18 @@ function leavesKeyToTheTarget(target: EventTarget | null, key: string): boolean 
   return key === " " && target instanceof HTMLButtonElement;
 }
 
+/** Text-entry targets keep their keys: typing a space in a field must not start playback. */
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return target.matches("textarea, select, input:not([type='range'], [type='button'], [type='checkbox'], [type='radio'])");
+}
+
 export function useTimelineKeys({ onStep, onJump, onPlayToggle }: Handlers): void {
   useEffect(() => {
     function handle(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (isEditable(event.target)) return;
       if (leavesKeyToTheTarget(event.target, event.key)) return;
       switch (event.key) {
         case "ArrowRight":
@@ -49,7 +57,8 @@ export function useTimelineKeys({ onStep, onJump, onPlayToggle }: Handlers): voi
           return;
         case " ":
           event.preventDefault();
-          onPlayToggle();
+          // A held Space repeats keydown: one press is one toggle.
+          if (!event.repeat) onPlayToggle();
           return;
         default:
           return;

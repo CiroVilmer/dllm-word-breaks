@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampFwd, lastFwd, normalizedHeights, revealIndex } from "./canvas.ts";
+import {
+  clampFwd,
+  forwardLabel,
+  lastFwd,
+  moveTo,
+  normalizedHeights,
+  revealIndex,
+  tickHeights,
+} from "./canvas.ts";
 
 // Fixture: position 11 is not revealed until a later forward (a lazily opened block); position 13
 // is a forced reveal at a commit forward; position 40 lies past the stop and is not in the output.
@@ -43,4 +51,35 @@ test("a shorter run is clamped to its last forward", () => {
 test("tick heights are relative to the largest count", () => {
   assert.deepEqual(normalizedHeights([2, 4, 0]), [0.5, 1, 0]);
   assert.deepEqual(normalizedHeights([0, 0]), [0, 0]);
+});
+
+test("a move that lands on the same forward returns the very same position", () => {
+  const current = { fwd: 3, animate: false };
+  assert.equal(moveTo(current, 3, 3, true), current);
+  assert.equal(moveTo(current, 9, 3, true), current, "a step past the end is clamped to no move");
+  assert.equal(moveTo({ fwd: 0, animate: true }, -1, 3, true).fwd, 0);
+});
+
+test("a move to another forward records whether it animates", () => {
+  assert.deepEqual(moveTo({ fwd: 1, animate: false }, 2, 3, true), { fwd: 2, animate: true });
+  assert.deepEqual(moveTo({ fwd: 1, animate: true }, 0, 3, false), { fwd: 0, animate: false });
+});
+
+test("the forward label is 1-based and counts forwards, not indices", () => {
+  assert.equal(forwardLabel(0, 34), "forward 1 de 35");
+  assert.equal(forwardLabel(34, 34), "forward 35 de 35");
+  assert.equal(forwardLabel(0, 0), "forward 1 de 1");
+});
+
+test("tick heights are placed by step.fwd, so a missing forward is a flat tick", () => {
+  const sparse = [
+    { fwd: 0, chosen: [1, 2] },
+    { fwd: 2, chosen: [3, 4, 5, 6] },
+  ];
+  assert.deepEqual(tickHeights(sparse, 3), [0.5, 0, 1, 0]);
+  assert.deepEqual(tickHeights([], 0), [0]);
+});
+
+test("a step beyond the last forward does not stretch the ticks", () => {
+  assert.deepEqual(tickHeights([{ fwd: 5, chosen: [1] }], 2), [0, 0, 0]);
 });

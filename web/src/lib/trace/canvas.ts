@@ -34,3 +34,29 @@ export function normalizedHeights(counts: readonly number[]): number[] {
   const max = Math.max(0, ...counts);
   return counts.map((count) => (max === 0 ? 0 : count / max));
 }
+
+/** The shared forward index of a viewer, and whether the last change was a step (animates) or a
+ * scrub (state only). */
+export type Position = { fwd: number; animate: boolean };
+
+/** The position after moving to `target`. When the clamped forward is the one already shown, the
+ * very same object comes back, so a clamped step neither re-renders nor replays the reveal. */
+export function moveTo(current: Position, target: number, last: number, animate: boolean): Position {
+  const fwd = clampFwd(target, last);
+  return fwd === current.fwd ? current : { fwd, animate };
+}
+
+/** "forward N de TOTAL", 1-based: TOTAL is the number of forwards (last + 1), as elsewhere. */
+export function forwardLabel(fwd: number, last: number): string {
+  return `forward ${fwd + 1} de ${Math.max(0, last) + 1}`;
+}
+
+/** Tick heights in [0, 1], one per forward 0..last and placed by `step.fwd` (not by array index),
+ * so a forward without a step row is a flat tick instead of shifting the ones after it. */
+export function tickHeights(steps: readonly Pick<StepRow, "fwd" | "chosen">[], last: number): number[] {
+  const counts = new Array<number>(Math.max(0, last) + 1).fill(0);
+  for (const step of steps) {
+    if (step.fwd >= 0 && step.fwd < counts.length) counts[step.fwd] = step.chosen.length;
+  }
+  return normalizedHeights(counts);
+}
