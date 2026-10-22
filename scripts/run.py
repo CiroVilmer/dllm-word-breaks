@@ -271,6 +271,16 @@ def run_slug(args: argparse.Namespace) -> str:
     return f"{args.model}-{args.planner}-{param}"
 
 
+def prompt_manifest(args: argparse.Namespace, chat_kwargs: Mapping[str, Any] | None) -> dict:
+    """How the prompt was built (manifest.prompt). The template kwargs apply only with --chat,
+    as in encode_prompt."""
+    return {
+        "chat": bool(args.chat),
+        "chat_template_kwargs": dict(chat_kwargs or {}) if args.chat else {},
+        "system": None,
+    }
+
+
 def make_manifest(args, profile, entry, adapter, tokenizer, planner, ids) -> dict:
     return build_manifest(
         run_id=make_run_id(run_slug(args)),
@@ -289,6 +299,7 @@ def make_manifest(args, profile, entry, adapter, tokenizer, planner, ids) -> dic
         planner=planner.describe(),
         sampling={"temperature": 0, "top_p": None, "seed": args.seed},
         dataset={"name": "cli", "split": None, "n": 1, "prompt_ids": [ids.tolist()]},
+        prompt=prompt_manifest(args, profile.chat_kwargs),
     )
 
 

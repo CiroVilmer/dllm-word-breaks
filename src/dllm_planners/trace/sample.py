@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Collection, Sequence
 from typing import Any, Protocol
 
@@ -9,6 +10,7 @@ from dllm_planners.decoding.records import DecodeResult, StepRecord
 from dllm_planners.decoding.types import is_forced
 from dllm_planners.tokenization.words import NO_WORD, WordMap
 from dllm_planners.trace.manifest import SCHEMA_VERSION
+from dllm_planners.trace.pieces import PRESENTATION_KEYS, ids_in_steps, presentation_fields
 
 
 class TokenizerLike(Protocol):
@@ -56,6 +58,7 @@ def build_result(
     special_ids: Collection[int] = frozenset(),
 ) -> dict[str, Any]:
     prompt_len = result.prompt_len
+    prompt_ids = list(result.output_ids[:prompt_len])
     generated = list(result.output_ids[prompt_len:])
     reveals = _reveal_table(result)
     pieces = tokenizer.convert_ids_to_tokens(generated) if generated else []
@@ -64,6 +67,14 @@ def build_result(
         generated,
         special_ids,
     )
+    fields = presentation_fields(
+        tokenizer,
+        prompt_ids=prompt_ids,
+        output_ids=generated,
+        step_ids=ids_in_steps(dataclasses.asdict(s) for s in result.steps),
+        special_ids=special_ids,
+    )
+    spans = fields["char_spans"]
     tokens = []
     for i, tok in enumerate(generated):
         pos = prompt_len + i
@@ -83,6 +94,7 @@ def build_result(
                 "forced": forced,
                 "word_id_true": None if words.word_id[i] == NO_WORD else words.word_id[i],
                 "is_word_start_true": words.is_word_start[i],
+                "char_span": spans[i],
             }
         )
     n = max(len(generated), 1)
@@ -90,7 +102,7 @@ def build_result(
     return {
         "schema_version": SCHEMA_VERSION,
         "sample_id": sample_id,
-        "prompt_ids": list(result.output_ids[:prompt_len]),
+        "prompt_ids": prompt_ids,
         "prompt_text": prompt_text,
         "output_ids": generated,
         "output_text": tokenizer.decode(generated, clean_up_tokenization_spaces=False),
@@ -105,5 +117,7 @@ def build_result(
             "tokens_processed_per_token": counters.tokens_processed / n,
             "t_forward_s": counters.t_forward_s,
             "wall_s": result.wall_s,
+            "words_out": fields["words_out"],
         },
+        **{key: fields[key] for key in PRESENTATION_KEYS},
     }
