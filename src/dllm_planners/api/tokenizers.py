@@ -3,45 +3,53 @@ loaded, never weights, at the revision the trace was written with [sourced: the 
 models/qwen3_mdlm.py and models/fast_dllm_v2.py, which use the same call with weights added].
 Tests inject a loader and never touch the network."""
 
-from collections.abc import Callable, Mapping
-from typing import Any
+import threading
+from collections.abc import Callable
 
 from dllm_planners.api.errors import TokenizerUnavailable
 from dllm_planners.trace.pieces import PieceTokenizer
 
-TokenizerLoader = Callable[[Mapping[str, Any], str], PieceTokenizer]
+TokenizerLoader = Callable[[str, str, bool], PieceTokenizer]
+"""(hf_id, revision, trust_remote_code) -> tokenizer."""
 
 
-def load_registry_tokenizer(entry: Mapping[str, Any], revision: str) -> PieceTokenizer:
-    """Tokenizer of a registry entry at `revision`. Reads the HF cache first and goes online only
-    when the file is missing. The remote-code import filter is the one the adapters use."""
+def load_registry_tokenizer(hf_id: str, revision: str, trust_remote_code: bool) -> PieceTokenizer:
+    """Tokenizer of `hf_id` at `revision`. Reads the HF cache first and goes online only when the
+    file is missing. The remote-code import filter is the one the adapters use."""
     import transformers
 
     from dllm_planners.models.qwen3_mdlm import ignoring_remote_imports
 
     with ignoring_remote_imports():
         return transformers.AutoTokenizer.from_pretrained(
-            str(entry["hf_id"]),
-            revision=revision,
-            trust_remote_code=bool(entry["trust_remote_code"]),
+            hf_id, revision=revision, trust_remote_code=trust_remote_code
         )
 
 
 class TokenizerCache:
     """One tokenizer per (hf_id, revision), loaded on first use. Constructing the cache loads
-    nothing."""
+    nothing. Thread-safe (FastAPI runs sync routes in a thread pool): one lock, so a tokenizer
+    is never loaded twice. A failed load is remembered for the life of the process: a missing
+    snapshot does not appear by asking again, and retries would hammer the Hub."""
 
     def __init__(self, loader: TokenizerLoader) -> None:
         self._loader = loader
+        self._lock = threading.Lock()
         self._tokenizers: dict[tuple[str, str], PieceTokenizer] = {}
+        self._failures: dict[tuple[str, str], str] = {}
 
-    def get(self, entry: Mapping[str, Any], revision: str) -> PieceTokenizer:
-        key = (str(entry["hf_id"]), revision)
-        if key not in self._tokenizers:
-            try:
-                self._tokenizers[key] = self._loader(entry, revision)
-            except OSError as err:
-                raise TokenizerUnavailable(
-                    f"tokenizer {key[0]} at {revision[:12]} is neither cached nor reachable: {err}"
-                ) from err
-        return self._tokenizers[key]
+    def get(self, hf_id: str, revision: str, trust_remote_code: bool) -> PieceTokenizer:
+        key = (hf_id, revision)
+        with self._lock:
+            if key in self._tokenizers:
+                return self._tokenizers[key]
+            if key not in self._failures:
+                try:
+                    self._tokenizers[key] = self._loader(hf_id, revision, trust_remote_code)
+                    return self._tokenizers[key]
+                except OSError as err:
+                    self._failures[key] = str(err)
+            raise TokenizerUnavailable(
+                f"tokenizer {hf_id} at {revision[:12]} is neither cached nor reachable: "
+                f"{self._failures[key]}"
+            )

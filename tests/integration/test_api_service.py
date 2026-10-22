@@ -8,14 +8,15 @@ from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.models.fake import FakeTokenizer
 from dllm_planners.trace.io import read_result
 from dllm_planners.trace.pieces import PRESENTATION_KEYS
+from tests.support.links import make_directory_link
 from tests.support.traces import make_fake_run
 
 
-def fake_loader(entry, revision):
+def fake_loader(hf_id, revision, trust_remote_code):
     return FakeTokenizer()
 
 
-def refuse_loader(entry, revision):
+def refuse_loader(hf_id, revision, trust_remote_code):
     raise AssertionError("no tokenizer may be loaded for a complete trace")
 
 
@@ -47,6 +48,16 @@ def test_runs_of_one_prompt_form_one_group(tmp_path):
     assert {run.run_id for run in pair.runs} == {"20261021-000000-a", "20261021-000001-b"}
 
 
+def test_a_run_directory_outside_runs_is_not_listed(tmp_path):
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    make_fake_run(runs_dir, "20261021-000013-inside")
+    outside = make_fake_run(tmp_path / "elsewhere", "20261021-000014-outside")
+    link = runs_dir / "20261021-000014-outside"
+    make_directory_link(link, outside)
+    assert [run.run_id for run in list_runs(runs_dir)] == ["20261021-000013-inside"]
+
+
 def test_a_broken_run_is_skipped_not_fatal(tmp_path):
     make_fake_run(tmp_path, "20261021-000003-ok")
     broken = tmp_path / "20261021-000004-broken"
@@ -75,6 +86,24 @@ def test_an_old_trace_is_refilled_with_the_injected_tokenizer(tmp_path):
         t["char_span"] for t in original["tokens"]
     ]
     assert bundle.result.totals.words_out == original["totals"]["words_out"]
+
+
+def test_the_tokenizer_is_loaded_from_the_manifest_hf_id_and_revision(tmp_path):
+    run_dir = make_fake_run(tmp_path, "20261021-000012-manifest-id")
+    strip_presentation(run_dir)
+    manifest = load_manifest(run_dir)
+    calls = []
+
+    def loader(hf_id, revision, trust_remote_code):
+        calls.append((hf_id, revision, trust_remote_code))
+        return FakeTokenizer()
+
+    load_sample(run_dir, "s0", manifest, TokenizerCache(loader))
+    # The fake run's manifest says fake/fake-model; the registry says otherwise. Only
+    # trust_remote_code may come from the registry.
+    assert calls == [(manifest.model.hf_id, manifest.model.revision, calls[0][2])]
+    assert calls[0][0] == "fake/fake-model"
+    assert isinstance(calls[0][2], bool)
 
 
 def test_an_old_trace_of_an_unregistered_model_is_rejected(tmp_path):
