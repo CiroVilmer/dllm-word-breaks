@@ -19,7 +19,16 @@ dev = [
     "ruff",
     "pre-commit",
     "numpy>=2.4.6",
+    "httpx>=0.28.1",
 ]
+api = [
+    "fastapi",
+    "uvicorn",
+]
+
+[tool.uv]
+# `uv run` and `uv sync` install the api group: the trace API is part of the repo (ADR-0012).
+default-groups = ["dev", "api"]
 
 [build-system]
 requires = ["uv_build>=0.11.7,<0.12.0"]
