@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-10-20
-updated: 2026-10-20
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [prompt, web, api, trace, viewer]
 stage: both
 log: "[[2026-10-20-ciro-session-harness-qwen3-viewer]]"
-consumed_by: ""
+consumed_by: "[[2026-10-21-ciro-trace-viewer-stage1]]"
 related: ["[[2026-10-20-trace-viewer-design]]", "[[ADR-0012-trace-viewer-architecture]]", "[[ADR-0009-web-stack]]"]
 ---
 

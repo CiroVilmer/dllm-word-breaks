@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-10-20
-updated: 2026-10-20
+updated: 2026-10-21
 author: ciro
 written_by: claude-code
 tags: [research, web, trace, api, viewer]
