@@ -2,7 +2,7 @@
 
 The logits of every position depend on the whole input sequence (like a bidirectional model), so
 feeding a wrong canvas changes the output. The mask id is never predicted unless `mask_logit` says
-so; the stop id is predicted on a fraction `stop_rate` of the rows.
+so; the stop id (and each of `extra_stop_ids`) is predicted on a fraction `stop_rate` of the rows.
 """
 
 from types import SimpleNamespace
@@ -21,6 +21,7 @@ class StubMDLMModel:
         seed: int = 0,
         stop_rate: float = 0.0,
         mask_logit: float = -1e4,
+        extra_stop_ids: tuple[int, ...] = (),
     ) -> None:
         self.vocab = vocab
         self.mask_id = mask_id
@@ -29,6 +30,7 @@ class StubMDLMModel:
         self.seed = seed
         self.stop_rate = stop_rate
         self.mask_logit = mask_logit
+        self.extra_stop_ids = extra_stop_ids
         self.device = torch.device("cpu")
         self.n_calls = 0
 
@@ -49,6 +51,9 @@ class StubMDLMModel:
         logits[:, self.stop_id] = torch.where(
             stop_hit, logits.max(dim=-1).values + 2.0, torch.tensor(-1e4)
         )
+        for extra in self.extra_stop_ids:  # drawn after the rest: the default stream is unchanged
+            hit = torch.rand(len(ids), generator=gen) < self.stop_rate
+            logits[:, extra] = torch.where(hit, logits.max(dim=-1).values + 1.0, torch.tensor(-1e4))
         return SimpleNamespace(logits=logits.unsqueeze(0).to(self.dtype))
 
     def __call__(self, *args, **kwargs):
