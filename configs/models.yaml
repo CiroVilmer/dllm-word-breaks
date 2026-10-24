@@ -40,3 +40,13 @@ models:
     trust_remote_code: true
     default_dtype: auto
     note: vault/10-research/models/llada-8b.md
+
+  dream-7b-instruct:
+    hf_id: Dream-org/Dream-v0-Instruct-7B
+    revision: 05334cb9faaf763692dcf9d8737c642be2b2a6ae
+    mask_token_id: 151666
+    paradigm: full-diffusion
+    loader: AutoModel
+    trust_remote_code: true
+    default_dtype: auto
+    note: vault/10-research/models/dream-7b.md

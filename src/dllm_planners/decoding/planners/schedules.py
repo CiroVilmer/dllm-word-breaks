@@ -45,3 +45,30 @@ def linear_transfer_schedule(n_masked: int, steps: int) -> tuple[int, ...]:
         if remaining == 0:
             break
     return tuple(counts)
+
+
+def dream_transfer_count(
+    n_masked_now: int,
+    step: int,
+    steps: int,
+    eps: float = 1e-3,
+    device: torch.device | str = "cpu",
+) -> int:
+    """How many positions Dream's official sampler reveals at forward `step` (0-based) of `steps`,
+    with `n_masked_now` masks left. It may be 0: those forwards reveal nothing; the last step
+    reveals everything left.
+
+    The official expression for batch size 1 [sourced: generation_utils.py L405, L436-L437 of
+    Dream-org/Dream-v0-Instruct-7B at revision 05334cb9faaf763692dcf9d8737c642be2b2a6ae,
+    Apache-2.0]: `timesteps = torch.linspace(1, eps, steps + 1)`,
+    `num_mask_token = mask_index.sum() / 1` (a float32 tensor), then
+    `int(num_mask_token * (1 - s / t))` with `t, s = timesteps[i], timesteps[i+1]`.
+    The tensor ops and dtypes are kept, on the sampler's device, so the truncation is the same."""
+    if not 0 <= step < steps:
+        raise ValueError(f"step must be in [0, {steps}), got {step}")
+    if step == steps - 1:
+        return n_masked_now
+    timesteps = torch.linspace(1, eps, steps + 1, device=device)
+    t, s = timesteps[step], timesteps[step + 1]
+    num_mask_token = torch.tensor(n_masked_now, dtype=torch.int64, device=device) / 1
+    return int(num_mask_token * (1 - s / t))
