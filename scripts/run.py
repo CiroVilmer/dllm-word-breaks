@@ -109,17 +109,22 @@ class ModelProfile:
     chat_kwargs: Mapping[str, Any] = field(default_factory=dict)
 
 
-PROFILES = {
-    "fast-dllm-v2-1.5b": ModelProfile(
-        loader=load_fast_dllm_v2,
-        check_new_tokens=check_v2_new_tokens,
-        make_windows=lambda: AbsoluteAlignedBlocks(BLOCK_SIZE, WINDOW_SIZE),
-        make_stop=lambda adapter: StopPolicy(
-            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
-        ),
-        regime=v2_regime,
-        supports_steps=False,
+# The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
+# (vault/10-research/investigations/2026-10-24-large-model-adapters.md), so one profile serves both.
+V2_PROFILE = ModelProfile(
+    loader=load_fast_dllm_v2,
+    check_new_tokens=check_v2_new_tokens,
+    make_windows=lambda: AbsoluteAlignedBlocks(BLOCK_SIZE, WINDOW_SIZE),
+    make_stop=lambda adapter: StopPolicy(
+        stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
     ),
+    regime=v2_regime,
+    supports_steps=False,
+)
+
+PROFILES = {
+    "fast-dllm-v2-1.5b": V2_PROFILE,
+    "fast-dllm-v2-7b": V2_PROFILE,
     "qwen3-0.6b-mdlm": ModelProfile(
         loader=qwen3_mdlm.load_qwen3_mdlm,
         check_new_tokens=check_qwen3_new_tokens,

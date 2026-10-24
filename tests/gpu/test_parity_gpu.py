@@ -1,9 +1,13 @@
 """Parity of the harness with the official Fast-dLLM v2 generate() on real weights.
 
 HUMAN RUNS THIS (Ciro): uv run pytest -m gpu tests/gpu/test_parity_gpu.py -v -s -rs
-Skipped without CUDA or without the pinned snapshot in the local HF cache.
+The 7B (same remote code as the 1.5B; bf16 on the L4 or the 4090):
+    DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py -v -s -rs
+Skipped without CUDA or without the pinned snapshot in the local HF cache. With -s it prints the
+model, dtype and peak GPU memory once.
 """
 
+import os
 from contextlib import contextmanager
 
 import pytest
@@ -18,7 +22,11 @@ from dllm_planners.models.registry import get_entry
 
 pytestmark = pytest.mark.gpu
 
-ENTRY = get_entry("fast-dllm-v2-1.5b")
+V2_MODELS = ("fast-dllm-v2-1.5b", "fast-dllm-v2-7b")
+MODEL_KEY = os.environ.get("DLLM_PARITY_MODEL", "fast-dllm-v2-1.5b")
+if MODEL_KEY not in V2_MODELS:
+    raise ValueError(f"DLLM_PARITY_MODEL must be one of {V2_MODELS}, got {MODEL_KEY!r}")
+ENTRY = get_entry(MODEL_KEY)
 BF16_MIN_COMPUTE_MAJOR = 8
 SPANISH_SENTENCE = "La capital de Argentina es Buenos Aires y su río es el Río de la Plata. "
 
@@ -69,7 +77,11 @@ def loaded():
         pytest.skip("Fast-dLLM v2 snapshot not in the local HF cache")
     major, _minor = torch.cuda.get_device_capability()
     dtype = torch.bfloat16 if major >= BF16_MIN_COMPUTE_MAJOR else torch.float16
-    return load_fast_dllm_v2(ENTRY, dtype)
+    torch.cuda.reset_peak_memory_stats()
+    loaded = load_fast_dllm_v2(ENTRY, dtype)
+    yield loaded
+    peak_gib = torch.cuda.max_memory_allocated() / 2**30
+    print(f"\n{MODEL_KEY} dtype={dtype} peak_allocated={peak_gib:.2f} GiB")
 
 
 @contextmanager

@@ -68,3 +68,11 @@ def test_run_id_gets_a_suffix_on_collision(tmp_path):
     assert run_cli.unique_run_id(tmp_path, "r") == "r-2"
     (tmp_path / "r-2").mkdir()
     assert run_cli.unique_run_id(tmp_path, "r") == "r-3"
+
+
+def test_every_registry_model_has_a_profile():
+    assert set(run_cli.load_registry()) == set(run_cli.PROFILES)
+
+
+def test_fast_dllm_v2_sizes_share_one_profile():
+    assert run_cli.PROFILES["fast-dllm-v2-7b"] is run_cli.PROFILES["fast-dllm-v2-1.5b"]

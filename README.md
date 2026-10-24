@@ -83,7 +83,7 @@ uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --
 
 | Flag | Significado |
 |---|---|
-| `--model` | clave del registro; `fast-dllm-v2-1.5b` y `qwen3-0.6b-mdlm` tienen adapter |
+| `--model` | clave del registro; `fast-dllm-v2-1.5b`, `fast-dllm-v2-7b` y `qwen3-0.6b-mdlm` tienen adapter |
 | `--prompt TEXT` o `--prompt-file PATH` | se requiere exactamente uno |
 | `--chat` | envuelve el prompt en el chat template |
 | `--planner threshold\|topk` | por defecto `threshold`, que necesita `--tau` (`>` estricto, más el mejor token). `topk` necesita `--k`; en `qwen3-0.6b-mdlm` acepta `--steps N` en lugar de `--k`. El flag que no corresponde se rechaza |
@@ -120,6 +120,7 @@ El núcleo del harness está implementado: un decode loop, adapters de Fast-dLLM
 | Clave del modelo (`configs/models.yaml`) | En el registro | Adapter: corre de punta a punta con `scripts/run.py` |
 |---|---|---|
 | `fast-dllm-v2-1.5b` | sí | **sí** |
+| `fast-dllm-v2-7b` | sí | **sí** (mismo código que el 1.5B; la paridad en GPU, en bf16, todavía no se corrió) |
 | `qwen3-0.6b-mdlm` | sí | **sí** (oráculo en CPU y paridad en GPU: 38 casos en una RTX 2060, fp16) |
 
 LLaDA, Dream, otras grouping rules, métricas y análisis están planificados, no implementados. La única verificación medida es la paridad con el `generate()` oficial de Fast-dLLM v2: 14 casos de generación en una RTX 2060, fp16, Windows (ver el tema 6 en [Harness explicado](#harness-explicado)). Esas conclusiones todavía no fueron revisadas por una persona. El adapter de Qwen3-0.6B MDLM se verificó contra una transcripción textual del sampler de dLLM sobre un stub en CPU (`tests/oracle/test_qwen3_mdlm_stub.py`), y en GPU con los pesos reales (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`): 38 de 38 casos iguales en tokens y NFE, en una RTX 2060, fp16, Windows (ver `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md` y `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-blocks.md`).
@@ -254,7 +255,7 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 - **Tests en CPU** (`uv run pytest`): un stub del modelo v2, `tests/support/official_v2.py` (una transcripción del `generate()` oficial usada como oráculo), tests de contrato de planners, tests de window y de stop, y round-trips de trace. Para Qwen3 MDLM: `tests/support/official_mdlm.py` (copia textual de `MDLMSampler.sample` de dLLM en el commit fijado, con su hash verificado por un test) contra el adapter y el loop sobre un stub, en fp32, fp16 y bf16: mismos ids y misma cantidad de forwards. Medido en CPU, no con los pesos reales.
 - **Paridad en GPU de Qwen3 MDLM** (`uv run pytest -m gpu tests/gpu/test_parity_qwen3_mdlm_gpu.py`, la corre una persona): 6 prompts (chat en español e inglés, uno crudo) x 4 configuraciones de `(max_new_tokens, steps)` en un solo bloque, 4 prompts de chat x 3 recetas con bloques `(max_new_tokens, block_size, steps)` = (128, 32, 128), (128, 32, 64) y (256, 64, 256) (la del `chat.py` de los autores, la misma con la mitad de pasos y la de la model card) y 2 casos con el token de máscara suprimido; compara el canvas completo y el NFE con el sampler oficial. Estado: 38 de 38 en una RTX 2060, fp16 (26 en un solo bloque, 12 con bloques).
-- **Paridad en GPU** (`uv run pytest -m gpu tests/gpu`, la corre una persona): compara el harness con el `generate()` oficial del Fast-dLLM v2 1.5B fijado, en 7 prompts (chat en español e inglés, más prompts crudos de 20, 32, 40 y 64 tokens que cubren cada rama de prefill) y 2 valores de `tau` (1.0 y 0.5). Verifica que los ids de salida sean idénticos y que el NFE del harness sea igual a la cantidad de llamadas a `forward` del oficial.
+- **Paridad en GPU** (`uv run pytest -m gpu tests/gpu`, la corre una persona): compara el harness con el `generate()` oficial del Fast-dLLM v2 1.5B fijado (o del 7B con `DLLM_PARITY_MODEL=fast-dllm-v2-7b`), en 7 prompts (chat en español e inglés, más prompts crudos de 20, 32, 40 y 64 tokens que cubren cada rama de prefill) y 2 valores de `tau` (1.0 y 0.5). Verifica que los ids de salida sean idénticos y que el NFE del harness sea igual a la cantidad de llamadas a `forward` del oficial.
 - **Resultado medido** (borrador del log del vault `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, corrido por Ciro el 2026-10-20): 14 de 14 casos idénticos en ids y NFE; greedy, fp16, RTX 2060, Windows, una revisión del modelo.
 - **No demostrado**: bf16, otras GPUs o kernels, otros planners (solo el `threshold x co-reveal` nativo tiene un oráculo oficial), otros modelos. Todavía no revisado por una persona.
 

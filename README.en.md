@@ -83,7 +83,7 @@ uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --
 
 | Flag | Meaning |
 |---|---|
-| `--model` | registry key; `fast-dllm-v2-1.5b` and `qwen3-0.6b-mdlm` have an adapter |
+| `--model` | registry key; `fast-dllm-v2-1.5b`, `fast-dllm-v2-7b` and `qwen3-0.6b-mdlm` have an adapter |
 | `--prompt TEXT` or `--prompt-file PATH` | exactly one is required |
 | `--chat` | wrap the prompt in the chat template |
 | `--planner threshold\|topk` | default `threshold`, which needs `--tau` (strict `>`, plus the best token). `topk` needs `--k`; on `qwen3-0.6b-mdlm` it accepts `--steps N` instead of `--k`. The flag that does not apply is rejected |
@@ -120,6 +120,7 @@ The harness core is implemented: one decode loop, adapters for Fast-dLLM v2 (blo
 | Model key (`configs/models.yaml`) | In the registry | Adapter: runs end to end with `scripts/run.py` |
 |---|---|---|
 | `fast-dllm-v2-1.5b` | yes | **yes** |
+| `fast-dllm-v2-7b` | yes | **yes** (same code as the 1.5B; GPU parity, in bf16, not run yet) |
 | `qwen3-0.6b-mdlm` | yes | **yes** (CPU oracle and GPU parity: 38 cases on an RTX 2060, fp16) |
 
 LLaDA, Dream, other grouping rules, metrics and analysis are planned, not implemented. The only measured check is parity with the official Fast-dLLM v2 `generate()`: 14 generation cases on an RTX 2060, fp16, Windows (see topic 6 under [Harness explained](#harness-explained)). Those conclusions are not yet reviewed by a human. The Qwen3-0.6B MDLM adapter is checked against a verbatim transcription of the dLLM sampler on a CPU stub (`tests/oracle/test_qwen3_mdlm_stub.py`), and on GPU with the real weights (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`): 38 of 38 cases identical in tokens and NFE, on an RTX 2060, fp16, Windows (see `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md` and `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-blocks.md`).
@@ -254,7 +255,7 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 - **CPU tests** (`uv run pytest`): a stub of the v2 model, `tests/support/official_v2.py` (a transcription of the official `generate()` used as an oracle), planner contract tests, window and stop tests, and trace round-trips. For Qwen3 MDLM: `tests/support/official_mdlm.py` (a verbatim copy of dLLM's `MDLMSampler.sample` at the pinned commit, hash-checked by a test) against the adapter and loop on a stub, in fp32, fp16 and bf16: same ids and same forward count. Measured on CPU, not with the real weights.
 - **Qwen3 MDLM GPU parity** (`uv run pytest -m gpu tests/gpu/test_parity_qwen3_mdlm_gpu.py`, human-run): 6 prompts (chat in Spanish and English, one raw) x 4 `(max_new_tokens, steps)` single-block configurations, 4 chat prompts x 3 block recipes `(max_new_tokens, block_size, steps)` = (128, 32, 128), (128, 32, 64) and (256, 64, 256) (the authors' `chat.py`, the same with half the steps, and the model card), and 2 cases with the mask token suppressed; compares the whole canvas and the NFE with the official sampler. Status: 38 of 38 on an RTX 2060, fp16 (26 single-block, 12 with blocks).
-- **GPU parity** (`uv run pytest -m gpu tests/gpu`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
+- **GPU parity** (`uv run pytest -m gpu tests/gpu`, human-run): compares the harness with the official `generate()` of the pinned Fast-dLLM v2 1.5B (or the 7B with `DLLM_PARITY_MODEL=fast-dllm-v2-7b`) on 7 prompts (chat in Spanish and English, plus raw prompts of 20, 32, 40 and 64 tokens that cover each prefill branch) and 2 values of `tau` (1.0 and 0.5). It checks that the output ids are identical and that the harness NFE equals the number of official `forward` calls.
 - **Measured result** (draft vault log `vault/60-logs/2026-10-20-ciro-harness-gpu-parity.md`, run by Ciro on 2026-10-20): 14 of 14 cases identical in ids and NFE; greedy, fp16, RTX 2060, Windows, one model revision.
 - **Not shown**: bf16, other GPUs or kernels, other planners (only the native `threshold x co-reveal` has an official oracle), other models. Not yet reviewed by a human.
 
