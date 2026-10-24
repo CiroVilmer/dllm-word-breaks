@@ -1,7 +1,8 @@
 """Interfaces between the loop, adapters, planners and window policies.
 
 Invariants (ARCHITECTURE.md): only the loop calls an adapter; planners never see the adapter;
-`Planner.select` is pure and returns a non-empty subset of the candidate positions.
+`Planner.select` is pure and returns a subset of the candidate positions, empty only for count
+rules that declare `allows_empty_steps` (the forward still counts).
 """
 
 from __future__ import annotations
