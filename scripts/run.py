@@ -131,7 +131,9 @@ def validate_llada(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         )
 
 
-DREAM_DEFAULTS = {"alg": "entropy", "temperature": 0.1, "top_p": 0.9}  # eval_instruct/eval.sh
+# eval_instruct/eval.sh passes these three; which top_k that script ends up with is not checked
+# [hypothesis: the same implicit 50 as the README call]
+DREAM_DEFAULTS = {"alg": "entropy", "temperature": 0.1, "top_p": 0.9}
 DREAM_EPS = 1e-3  # DreamGenerationConfig default
 # what the official diffusion_generate applies when top_k is not passed (see models/dream.py)
 DREAM_TOP_K = dream.OFFICIAL_DEFAULT_TOP_K
@@ -178,8 +180,8 @@ def validate_dream(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     for name, default in DREAM_DEFAULTS.items():
         if getattr(args, name) is None:
             setattr(args, name, default)
-    if args.temperature < 0:
-        parser.error(f"--temperature must be >= 0, got {args.temperature}")
+    if not math.isfinite(args.temperature) or args.temperature < 0:
+        parser.error(f"--temperature must be finite and >= 0, got {args.temperature}")
     if not 0 < args.top_p <= 1:
         parser.error(f"--top-p must be in (0, 1], got {args.top_p}")
 

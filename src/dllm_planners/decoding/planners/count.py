@@ -212,6 +212,11 @@ class Threshold:
     name: ClassVar[str] = "threshold"
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        if view.score is not None:
+            raise ValueError(
+                "threshold compares token probabilities with tau, but this model ranks by another "
+                "score (StepView.score, e.g. Dream's negative entropy); use a top-k rule"
+            )
         score = units.score
         above = score > self.tau
         best = int(torch.argmax(score))  # first maximal index

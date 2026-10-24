@@ -4,7 +4,6 @@ import json
 import pytest
 import torch
 
-from dllm_planners.decoding import loop
 from dllm_planners.decoding.loop import decode
 from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.stop import StopPolicy
@@ -133,14 +132,12 @@ class ScriptedPlanner:
         return {}
 
 
-def test_loop_stops_a_planner_that_keeps_selecting_nothing(monkeypatch):
-    # Empty steps are allowed (Dream's schedule has them), so the loop caps how many come in a row
-    # instead of spinning forever; `Planner` already refuses empty choices from ordinary rules.
-    monkeypatch.setattr(loop, "MAX_EMPTY_STREAK", 2)
-    monkeypatch.setattr(ScriptedPlanner, "MAX_CALLS", 5)
+def test_loop_rejects_an_empty_selection_instead_of_spinning():
+    # Empty steps are allowed only when the Selection says so (count rules with
+    # `allows_empty_steps`); a planner that merely returns nothing is rejected at once.
     fake = FakeAdapter()
     stop = StopPolicy(stop_ids=(), mask_id=fake.spec.mask_id)
-    with pytest.raises(ValueError, match="empty selections in a row"):
+    with pytest.raises(ValueError, match="empty"):
         decode(fake, ScriptedPlanner(()), SingleWindow(), stop, make_prompt(N_PROMPT), 4)
 
 

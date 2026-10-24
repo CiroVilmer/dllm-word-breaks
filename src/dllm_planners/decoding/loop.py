@@ -30,11 +30,6 @@ from dllm_planners.decoding.types import (
     Window,
 )
 
-# Empty decode steps in a row after which the loop gives up: a planner that keeps choosing nothing
-# would never end. Dream's schedule has long runs of empty steps (256 in a row with 512 steps for
-# 256 tokens), so this only catches a broken planner.
-MAX_EMPTY_STREAK = 100_000
-
 
 def _sync(device: torch.device) -> None:
     if device.type == "cuda":
@@ -173,7 +168,9 @@ def _decode_record(
 ) -> StepRecord:
     cand = view.pos.tolist()
     conf = view.conf.float().tolist()
-    order = sorted(range(len(conf)), key=lambda i: (-conf[i], i))
+    score = None if view.score is None else view.score.float().tolist()
+    ranked_by = conf if score is None else score
+    order = sorted(range(len(conf)), key=lambda i: (-ranked_by[i], i))
     rank_of = {cand[i]: rank for rank, i in enumerate(order)}
     index_of = {pos: i for i, pos in enumerate(cand)}
     tok_list = view.tok.tolist()
@@ -197,6 +194,7 @@ def _decode_record(
         group=group,
         units=sel.units,
         cost=_cost_dict(view.cost, times[0], times[1], counters),
+        score=None if score is None else tuple(score),
     )
 
 
@@ -210,7 +208,6 @@ def _run_window(
     device: torch.device,
 ) -> DecodeState:
     mask_id = adapter.spec.mask_id
-    empty_streak = 0
     while True:
         cand = state.masked_in(window.start, window.end, mask_id)
         if not cand or stop.settled(state.tokens, window.region_start):
@@ -220,11 +217,8 @@ def _run_window(
         if view.pos.tolist() != cand:
             raise ValueError("adapter candidates differ from the masked positions of the window")
         sel, t_select = _timed(device, planner.select, view, state)
-        empty_streak = 0 if sel.positions else empty_streak + 1
-        if empty_streak > MAX_EMPTY_STREAK:
-            raise ValueError(
-                f"{empty_streak} empty selections in a row; the planner never reveals anything"
-            )
+        if not sel.positions and not sel.allows_empty:
+            raise ValueError("planner returned an empty selection; the loop would never end")
         if len(set(sel.positions)) != len(sel.positions):
             raise ValueError(f"selection {sel.positions} has duplicate positions")
         if not set(sel.positions) <= set(cand):
@@ -259,8 +253,9 @@ def decode(
     """Decode one prompt (batch size 1). `prompt_ids` is a 1-D tensor. `rng` goes to
     `DecodeState.rng` (None: the device's global generator).
 
-    A decode step may reveal nothing when the count rule allows empty steps; its forward is still
-    counted, because the official sampler runs it too."""
+    A decode step may reveal nothing when the count rule allows empty steps (the rule then bounds
+    the run itself, e.g. Dream's schedule ends at its last step); its forward is still counted,
+    because the official sampler runs it too."""
     if prompt_ids.dim() != 1:
         raise ValueError("prompt_ids must be 1-D (batch size is always 1)")
     mask_id = adapter.spec.mask_id

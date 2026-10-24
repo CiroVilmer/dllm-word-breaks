@@ -14,7 +14,9 @@ logit at i-1 predicts position i). On the masked rows the official `sample_token
 temperature, top-p, top-k, softmax, then a `Categorical` sample (argmax at temperature 0, and the
 official fallback to the argmax if sampling raises), then the `alg` confidence. `tok` is the chosen
 token, `conf` its probability, `score` the `alg` confidence in the logits dtype (the official
-`full_confidence`), which co-reveal ranks by.
+`full_confidence`), which co-reveal ranks by. `conf`, `entropy` and `top_p` are taken from the
+distribution after temperature, top-p and top-k (what the official sampler sees), so they are not
+comparable with the other adapters' untruncated probabilities.
 
 Randomness: with `DecodeState.rng` None the sample uses the global generator, exactly like the
 official code (seed both with `torch.manual_seed`); with a generator it draws the same way
@@ -78,12 +80,10 @@ def top_k_logits(logits: torch.Tensor, top_k: int) -> torch.Tensor:
     return logits.masked_fill(indices_to_remove, torch.finfo(logits.dtype).min)
 
 
-def categorical_sample(probs: torch.Tensor, rng: torch.Generator | None) -> torch.Tensor:
-    """`Categorical(probs=probs).sample()`, from `rng` when given (same draws as the global
-    generator seeded alike)."""
-    dist = dists.Categorical(probs=probs)
-    if rng is None:
-        return dist.sample()
+def multinomial_from(dist: dists.Categorical, rng: torch.Generator) -> torch.Tensor:
+    """`dist.sample()` drawn from `rng` (`Categorical.sample` is `torch.multinomial` on the
+    normalised probabilities). Same draws as the global generator seeded alike [measured: CPU
+    only, tests/oracle/test_dream_stub.py]."""
     samples_2d = torch.multinomial(
         dist.probs.reshape(-1, dist._num_events), 1, True, generator=rng
     ).T
@@ -109,11 +109,20 @@ def sample_tokens(
         logits = top_k_logits(logits, top_k)
     probs = torch.softmax(logits, dim=-1)
     if temperature > 0:
+        # The official code wraps building and sampling in a bare `except:` that falls back to the
+        # argmax. With an explicit generator only building the distribution is wrapped, so a bad
+        # generator (e.g. a CPU one for a CUDA model) raises instead of silently going greedy.
         try:
-            x0 = categorical_sample(probs, rng)
-            confidence = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
-        except Exception:  # the official code has a bare `except:` that falls back to the argmax
+            dist = dists.Categorical(probs=probs)
+            x0 = dist.sample() if rng is None else None
+        except Exception:
+            dist, x0 = None, None
+        if dist is not None and x0 is None:
+            x0 = multinomial_from(dist, rng)
+        if x0 is None:
             confidence, x0 = probs.max(dim=-1)
+        else:
+            confidence = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
     else:
         confidence, x0 = probs.max(dim=-1)
     if alg == "topk_margin":
@@ -136,15 +145,15 @@ class DreamAdapter:
         alg: str = "entropy",
         temperature: float = 0.0,
         top_p: float | None = None,
-        top_k: int | None = None,
+        top_k: int | None = OFFICIAL_DEFAULT_TOP_K,
         top_k_view: int = 5,
     ) -> None:
         if alg == "origin":
             raise NotImplementedError("alg='origin' reveals at random; not supported")
         if alg not in ALGS:
             raise ValueError(f"unknown alg {alg!r}; known: {', '.join(ALGS)}")
-        if temperature < 0:
-            raise ValueError(f"temperature must be >= 0, got {temperature}")
+        if not temperature >= 0 or temperature == float("inf"):
+            raise ValueError(f"temperature must be finite and >= 0, got {temperature}")
         self.model = model
         self.alg = alg
         self.temperature = temperature
@@ -247,4 +256,16 @@ def load_dream(
     check_tokenizer(tokenizer, mask_id)
     loader = getattr(transformers, entry["loader"])
     model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device).eval()
+    check_official_top_k(model)
     return DreamAdapter(model, mask_id=mask_id, **adapter_kwargs), tokenizer
+
+
+def check_official_top_k(model: Any) -> None:
+    """Raise if the official sampler's implicit top_k is no longer OFFICIAL_DEFAULT_TOP_K (e.g.
+    after a transformers upgrade), so the harness default does not drift from it silently."""
+    implicit = model._prepare_generation_config(None).top_k
+    if implicit != OFFICIAL_DEFAULT_TOP_K:
+        raise ValueError(
+            f"the official diffusion_generate now defaults to top_k={implicit}, not "
+            f"{OFFICIAL_DEFAULT_TOP_K}; update OFFICIAL_DEFAULT_TOP_K and re-run the parity tests"
+        )

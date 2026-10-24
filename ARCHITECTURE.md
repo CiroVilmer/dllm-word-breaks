@@ -45,7 +45,7 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 ## Invariants
 
 - One loop owns the forward pass, the cache and the NFE counter. Nothing else calls the model.
-- `Planner.select(state)` is a pure policy: it never calls the model and never mutates state; it returns a subset of masked positions, empty only for count rules that declare `allows_empty_steps` (an empty step's forward is still counted, as in the official sampler). The loop gives up after `MAX_EMPTY_STREAK` empty steps in a row.
+- `Planner.select(state)` is a pure policy: it never calls the model and never mutates state; it returns a subset of masked positions, empty only for count rules that declare `allows_empty_steps` (the `Selection` carries that flag; the loop rejects any other empty selection at once, and an empty step's forward is still counted, as in the official sampler). `threshold` refuses a model-specific `StepView.score`: it compares probabilities.
 - All planners are identical when forced to one token per step.
 - Planners never see model internals; adapters never see planners.
 - (Planned, not implemented.) `snapshot()`/`restore()` capture everything affecting the future, including RNG state; restored runs are bit-equivalent.

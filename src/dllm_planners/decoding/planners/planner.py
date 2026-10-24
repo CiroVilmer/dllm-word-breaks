@@ -41,7 +41,8 @@ class Planner:
         choice = self.count.choose(units, view, state)
         # A rule may skip a forward only if it says so (Dream's schedule has steps that reveal
         # nothing); otherwise an empty choice is a bug that would never end the loop.
-        if not choice.unit_ids and not getattr(self.count, "allows_empty_steps", False):
+        allows_empty = bool(getattr(self.count, "allows_empty_steps", False))
+        if not choice.unit_ids and not allows_empty:
             raise ValueError(f"count rule {self.count.name!r} returned no unit")
         pos = view.pos.tolist()
         rows = sorted(
@@ -57,6 +58,7 @@ class Planner:
             why=tuple(w for _, w in rows),
             units=chosen_units,
             detail=self.describe(),
+            allows_empty=allows_empty,
         )
 
 

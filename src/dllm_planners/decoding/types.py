@@ -170,6 +170,9 @@ class Selection:
     why: tuple[str, ...]  # aligned with positions
     units: tuple[tuple[int, ...], ...]  # chosen units as absolute positions
     detail: dict[str, Any]  # rule names and parameters, goes to the trace
+    # True only when the count rule declares `allows_empty_steps`; the loop rejects any other
+    # empty selection at once (it would never end)
+    allows_empty: bool = False
 
 
 @dataclass(frozen=True)
