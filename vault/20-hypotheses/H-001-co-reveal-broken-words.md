@@ -2,7 +2,7 @@
 type: hypothesis
 status: draft
 created: 2026-10-19
-updated: 2026-10-20
+updated: 2026-10-24
 author: ciro
 written_by: claude-code
 tags: [hypothesis, co-reveal, threshold, fast-dllm-v2]
@@ -29,6 +29,14 @@ Con telemetría por token del harness (paso de reveal, tokens co-revelados, si s
 - Comparar la tasa de palabras rotas entre palabras con piezas co-reveladas y palabras con piezas reveladas en pasos distintos, a igual threshold.
 - Control: el mismo threshold con una regla de agrupamiento que no co-revela piezas de una palabra (por ejemplo `one-per-word`, ver [[grouping-rule]]).
 - Se refuta si la tasa de palabras rotas no difiere entre los dos grupos. El umbral numérico de decisión y la métrica de "palabra rota" están por definir.
+
+## Observaciones nuevas (2026-10-24, modelos grandes en la L4)
+
+Datos para analizar, **no evidencia** de la causa (n = 2 prompts por modelo, bf16, una corrida cada uno, sin métrica de palabra rota) [medido: corridas de Ciro en la VM `dllm-research-l4`, NVIDIA L4, bf16]:
+
+- **Fast-dLLM v2 7B, `threshold` 0.9 (co-reveal, varios tokens por paso):** responde en español fluido, pero con palabras rotas o deformadas y duplicaciones: "separamiza", "posesación", "Posación" (por "posición", varias veces), "golaro", "goleroo", "embargo embargo", "equipo equipo", "estar estar". Corridas `runs/20261024-202359-fast-dllm-v2-7b-threshold-0.9` (prompt "¿Por qué el cielo es azul?", 100 tokens, NFE decode 86 + commit 4) y `runs/20261024-202533-fast-dllm-v2-7b-threshold-0.9` (offside, 293 tokens, NFE decode 247 + commit 10); locales a la VM. Que estas roturas vengan de co-revelar piezas de una misma palabra es [hipótesis]: falta mirar en la traza si las piezas de esas palabras se revelaron en el mismo paso.
+- **LLaDA-8B-Instruct, `top-k-schedule` con 128 pasos para 128 tokens (un token por paso, sin co-reveal):** errores de otro tipo: palabras no españolas o mezcladas ("composto", "bandes", "nitreo") y contenido incorrecto o repetitivo. Como revela de a un token, estos errores **no** pueden venir de co-revelar; sirven de contraste. Corridas `runs/20261024-204923-llada-8b-instruct-topk-steps128` y `runs/20261024-205340-llada-8b-instruct-topk-steps128`.
+- Siguiente paso concreto: abrir las dos trazas del 7B en el viewer y ver, para cada palabra rota, si sus piezas se revelaron juntas; y repetir el prompt del offside con `--tau 1.0` (un token por paso) como control.
 
 ## Experimentos
 

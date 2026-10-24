@@ -96,8 +96,8 @@ Alternativas descartadas: usar el `generate()` de cada modelo sin harness (no cu
 - **Pasos sin reveal:** ¿el loop los soporta (forward sin reveal, NFE nominal igual al oficial) o se saltan con T = 0 y se documenta la diferencia de NFE? Afecta qué significa NFE en los tres modelos full-diffusion; candidata a decisión de equipo.
 - **Dream y temperatura:** ¿T = 0 como primera versión (determinística, degradada según los autores) o implementar ya el RNG en `DecodeState` para la receta oficial (T 0.1, top_p 0.9, entropy)?
 - **LLaDA y EOS:** ¿flags de EOS de Instruct (`confidence_eos_eot_inf`) activados por defecto?
-- **Stop ids reales** de LLaDA y Dream con pesos reales (EOT vs EOS): se mide en GPU.
+- **Stop ids reales** de LLaDA y Dream con pesos reales (EOT vs EOS): se mide en GPU. 2026-10-24: en las dos corridas de LLaDA la respuesta termina en `<|eot_id|>` [medido: n = 2, smoke de `run.py`].
 - **Memoria real** de cada modelo en la L4 (pico con prompt + 256-512): se mide en GPU.
-- **Paridad bf16** de Fast-dLLM v2: nunca medida.
+- ~~**Paridad bf16** de Fast-dLLM v2: nunca medida.~~ 2026-10-24: el test de paridad del 7B pasó entero en bf16 en la L4 (15 de 15) y el de LLaDA también (14 de 14) [medido: corridas de Ciro, `test_parity_gpu.py` con `DLLM_PARITY_MODEL=fast-dllm-v2-7b` y `test_parity_llada_gpu.py`]. Faltan los números por caso (empates, memoria pico).
 - Español: ninguno de los tres reporta datos en español (Fast-dLLM v2 model card: `language: en`; LLaDA App. B.1: ~61 % inglés, 11 % chino, 28 % código; Dream: Dolma, OpenCoder, DCLM) `[fuente: cada card/paper; leído por los subagentes]`. Se observa con generaciones, no es un requisito de los adapters.
 - Anexo pendiente (cortado a pedido de Ciro): datos en español para evaluar (MGSM es/en, 250 problemas paralelos, CC BY 4.0 según el repo de Google `[fuente: url-nlp/mgsm/LICENSE, reporte del subagente]`); retomar cuando se diseñe la evaluación.
