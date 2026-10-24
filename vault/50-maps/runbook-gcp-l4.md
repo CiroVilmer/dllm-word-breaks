@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-10-22
+updated: 2026-10-24
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -12,7 +12,7 @@ related: ["[[2026-10-22-gcp-education-credits-gpu]]", "[[2026-10-17-cloud-gpu-op
 
 # Runbook: GPU L4 en Google Cloud con los créditos de la materia
 
-> Guía práctica para usar una NVIDIA L4 (24 GB) en Compute Engine con los créditos educativos (50 USD por persona). Investigación y fuentes: [[2026-10-22-gcp-education-credits-gpu]]. **Probado solo hasta la cuota**: los pasos 1 a 5 los hizo Ciro el 2026-10-22 en su proyecto `dllm-planners` [medido: n = 1 cuenta]. Desde el paso 6 (crear la VM, entorno, corridas) nada se probó todavía: está en `[hipótesis]` hasta que alguien lo corra y corrija acá. Los nombres de menú están como los muestra la consola en español. Sin revisión humana.
+> Guía práctica para usar una NVIDIA L4 (24 GB) en Compute Engine con los créditos educativos (50 USD por persona). Investigación y fuentes: [[2026-10-22-gcp-education-credits-gpu]]. **Probado hasta `check_env.py`**: los pasos 1 a 5 los hizo Ciro el 2026-10-22 y la Parte B y la Parte C hasta la puerta 6 el 2026-10-24, en su proyecto `dllm-planners` (VM `dllm-research-l4`) [medido: n = 1 cuenta, 1 VM]. Lo que sigue (descargar pesos, corridas, scp, costos reales) no se probó: está en `[hipótesis]` hasta que alguien lo corra y corrija acá. Los nombres de menú están como los muestra la consola en español. Sin revisión humana.
 
 ## Cómo nos ayuda
 
@@ -100,9 +100,9 @@ Si el campo de valor no deja pasar de 0, o la respuesta es un rechazo o "contact
 
 - **Nombre**: `<iniciales>-l4`.
 - **Región / zona**: `us-central1`, zona `a`, `b` o `c` (las tres tienen G2 `[fuente: GPU regions and zones]`). São Paulo no tiene L4. Si una zona dice "sin recursos" (stockout), probar otra.
-- **Configuración de la máquina** → pestaña **GPUs** → tipo **NVIDIA L4**, cantidad 1 → tipo de máquina **`g2-standard-4`**. Si la carga de un modelo grande se queda sin RAM de CPU, la siguiente es `g2-standard-8` `[hipótesis]`.
+- **Configuración de la máquina** → pestaña **GPUs** → tipo **NVIDIA L4**, cantidad 1 → tipo de máquina **`g2-standard-8`** (32 GB de RAM) para modelos de 7-8B, porque cargar ~16 GB de pesos con 16 GB de RAM de CPU puede quedar justo `[hipótesis]`; `g2-standard-4` alcanza para los modelos chicos.
 - **Modelo de aprovisionamiento**: *Spot* para pruebas (más barato; Google la puede cortar en cualquier momento), *Estándar* para corridas que no se pueden cortar. En Spot, acción al cortar = **Detener** (no borrar).
-- **Disco de arranque** → **Cambiar** → una imagen **Deep Learning VM** (trae drivers NVIDIA y CUDA) con CUDA 12.8 o mayor. Tipo **pd-balanced**, tamaño **100 GB**: alcanza para el entorno (torch ocupa varios GB) y dos o tres modelos de 15-16 GB en el caché de HF `[hipótesis]`. El nombre exacto de la imagen no se verificó: elegir una de "Deep Learning on Linux" con CUDA 12.x y anotar en el log cuál se usó.
+- **Disco de arranque** → **Cambiar** → sistema operativo **Deep Learning on Linux** → versión **"Deep Learning VM with CUDA M132 — Ubuntu 24.04, CUDA 12.9, Python 3.12"** (la variante **sin** PyTorch: el repo instala su propio torch con `uv sync`; Ubuntu 24.04 como el servidor de la 4090). La imagen resultante fue `common-cu129-ubuntu-2404-nvidia-580` [medido: VM de Ciro, 2026-10-24]. Tipo **pd-balanced**, tamaño **150 GB** si se van a bajar los tres modelos grandes (~48 GB de pesos según [[models-comparison]], `[hipótesis]`); la imagen ocupa ~17 GB de 144 GB utilizables [medido: ídem, antes de `uv sync`].
 - **Firewall**: no marcar HTTP ni HTTPS (solo SSH, que viene abierto por defecto en la red `default`).
 - No reservar IP estática.
 - **Crear**. Desde ese momento cobra por segundo.
@@ -124,8 +124,8 @@ gcloud compute instances create <iniciales>-l4 \
 
 Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[runbook-gpu-4090]] (sección 2), en una máquina propia sin cuotas de disco ni otros usuarios.
 
-1. **Entrar**: `gcloud compute ssh <iniciales>-l4`. La primera vez la imagen puede ofrecer instalar el driver NVIDIA: aceptar.
-2. **Driver**: `nvidia-smi`. Tiene que mostrar la L4 y un driver >= 570.26, que es lo que pide la wheel `cu128` de torch del repo (ver [[runbook-gpu-4090]], puerta 3). Anotar la versión del driver en el log.
+1. **Entrar**: `gcloud compute ssh <iniciales>-l4`. La primera vez la imagen puede ofrecer instalar el driver NVIDIA: aceptar. **Pegar los comandos de a uno**: el instalador de uv termina con `exec $SHELL` si se lo encadena así, y eso descarta el resto de lo pegado [medido: 2026-10-24]. Trabajar en `~`, no en `/home`.
+2. **Driver**: `nvidia-smi`. Tiene que mostrar la L4 y un driver >= 570.26, que es lo que pide la wheel `cu128` de torch del repo (ver [[runbook-gpu-4090]], puerta 3). Con la imagen de arriba: driver 580.178.04, L4 con 23034 MiB [medido: 2026-10-24].
 3. **uv**: `curl -LsSf https://astral.sh/uv/install.sh | sh` y reabrir la sesión. El repo usa Python 3.11 (`.python-version`); uv lo baja solo.
 4. **Clonar el repo.** Es privado: hace falta autenticarse en GitHub desde la VM, por ejemplo con `gh auth login` o un token personal de solo lectura. **No dejar tokens en el disco al borrar la VM.**
    ```
@@ -173,9 +173,9 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 
 ## Qué no se probó (checklist para quien lo corra primero)
 
-- [ ] Crear la VM `g2-standard-4` con L4 en `us-central1` (Spot y Estándar).
-- [ ] Nombre exacto de la imagen Deep Learning VM y versión de driver.
-- [ ] `uv sync --locked` y `check_env.py` en la VM.
+- [x] Crear la VM con L4 en `us-central1`, Spot (2026-10-24, Ciro, `g2-standard-8`, 150 GB). Falta probar Estándar.
+- [x] Imagen `common-cu129-ubuntu-2404-nvidia-580`, driver 580.178.04.
+- [x] `uv sync --locked` (Python 3.11.17, torch 2.9.1+cu128, transformers 4.57.6; ~3 min) y `check_env.py`: CUDA disponible, L4, 22.0 GiB, cc 8.9, bf16 nativo [medido: 2026-10-24, n = 1 VM].
 - [ ] Forward y una corrida de `run.py` en bf16; tiempo de reloj y memoria pico.
 - [ ] Precio real de Spot en la factura y costo de disco e IP del primer día.
 - [ ] Que los otros tres integrantes obtengan la cuota.
