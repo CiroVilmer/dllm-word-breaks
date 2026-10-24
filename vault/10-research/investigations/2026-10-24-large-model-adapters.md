@@ -84,6 +84,13 @@ Orden por costo y riesgo, una rama por modelo, cada uno con oráculo de CPU y te
 
 Alternativas descartadas: usar el `generate()` de cada modelo sin harness (no cuenta NFE ni deja traza, AGENTS.md); copiar `generate.py` de LLaDA (sin licencia); vendorear el `modeling_llada.py` parcheado de Fast-dLLM v1 ahora (otra decisión, régimen con cache).
 
+## Decisiones de Ciro (2026-10-24)
+
+1. **Orden:** Fast-dLLM v2 7B → LLaDA-8B-Instruct → Dream-7B-Instruct.
+2. **Pasos sin reveal:** el loop los soporta (forward contado sin reveal); el NFE queda igual al oficial y la paridad es exacta. Toca el loop, que es un contrato compartido: va por PR con revisión humana (AGENTS.md).
+3. **Dream:** implementar el RNG del harness ya, para correr la receta oficial (T 0.1, top_p 0.9, `entropy`) con paridad por semilla. También es un cambio de contrato (`DecodeState`): PR.
+4. **LLaDA:** supresión de EOS de Instruct (`confidence_eos_eot_inf`, y `logits_eos_inf` según la tarea) activada por defecto, desactivable.
+
 ## Preguntas abiertas (para Ciro / el equipo)
 
 - **Pasos sin reveal:** ¿el loop los soporta (forward sin reveal, NFE nominal igual al oficial) o se saltan con T = 0 y se documenta la diferencia de NFE? Afecta qué significa NFE en los tres modelos full-diffusion; candidata a decisión de equipo.
