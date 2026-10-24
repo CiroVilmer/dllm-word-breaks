@@ -91,6 +91,11 @@ Alternativas descartadas: usar el `generate()` de cada modelo sin harness (no cu
 3. **Dream:** implementar el RNG del harness ya, para correr la receta oficial (T 0.1, top_p 0.9, `entropy`) con paridad por semilla. También es un cambio de contrato (`DecodeState`): PR.
 4. **LLaDA:** supresión de EOS de Instruct (`confidence_eos_eot_inf`, y `logits_eos_inf` según la tarea) activada por defecto, desactivable.
 
+## Hallazgo al implementar Dream (2026-10-24)
+
+- Llamado como en el README (argumentos sueltos, sin `generation_config`), `diffusion_generate` arma la configuración con `DreamGenerationConfig.from_model_config(config)` [fuente: generation_utils.py L218-L236 @05334cb9], que con transformers 4.57.6 hereda de `PretrainedConfig` los defaults viejos `top_k=50` y `top_p=1.0`. O sea, **el sampler oficial trunca a los 50 tokens más probables aunque la temperatura sea 0**, salvo que se pase `top_k` [medido: config real de Dream en la revisión fijada, `_prepare_generation_config` imprime `top_k=50, top_p=1.0`; y el test `tests/oracle/test_dream_tiny_real_code.py`, código remoto real con pesos aleatorios en una config diminuta, solo da paridad con `top_k=50`]. Por eso el harness usa `top_k=50` por defecto con Dream (queda en el `regime` del manifest). Que los autores lo hayan querido así, o que dependa de la versión de transformers, es `[hipótesis]`.
+- Con el código real de Dream y modelos diminutos, las confianzas quedan casi empatadas (diferencias del orden de 1e-6 en la entropía), así que cualquier diferencia de procesamiento cambia la posición elegida; el test lo detectó en el paso 2. Es un recordatorio de que la paridad depende de reproducir cada operación del sampler oficial.
+
 ## Preguntas abiertas (para Ciro / el equipo)
 
 - **Pasos sin reveal:** ¿el loop los soporta (forward sin reveal, NFE nominal igual al oficial) o se saltan con T = 0 y se documenta la diferencia de NFE? Afecta qué significa NFE en los tres modelos full-diffusion; candidata a decisión de equipo.
