@@ -30,3 +30,13 @@ models:
     trust_remote_code: true
     default_dtype: auto
     note: vault/10-research/models/qwen3-0.6b-mdlm.md
+
+  llada-8b-instruct:
+    hf_id: GSAI-ML/LLaDA-8B-Instruct
+    revision: 08b83a6feb34df1a6011b80c3c00c7563e963b07
+    mask_token_id: 126336
+    paradigm: full-diffusion
+    loader: AutoModel
+    trust_remote_code: true
+    default_dtype: auto
+    note: vault/10-research/models/llada-8b.md

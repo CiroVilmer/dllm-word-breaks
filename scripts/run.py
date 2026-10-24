@@ -2,9 +2,11 @@
 
 Usage:
     uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat \
-        --planner threshold --tau 0.9 --max-new-tokens 128
+        --planner threshold --tau 0.9 --max-new-tokens 128   # or --model fast-dllm-v2-7b
     uv run python scripts/run.py --model qwen3-0.6b-mdlm --prompt "Hola" --chat \
         --planner topk --steps 128 --max-new-tokens 128   # 4 blocks of 32 (the default)
+    uv run python scripts/run.py --model llada-8b-instruct --prompt "Hola" --chat \
+        --planner topk --steps 128 --max-new-tokens 128   # the authors' chat.py recipe
 """
 
 import argparse
@@ -31,7 +33,7 @@ from dllm_planners.decoding.windows import (  # noqa: E402
     GenerationBlocks,
     SingleWindow,
 )
-from dllm_planners.models import qwen3_mdlm  # noqa: E402
+from dllm_planners.models import llada, qwen3_mdlm  # noqa: E402
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runner import run_and_write  # noqa: E402
@@ -46,6 +48,7 @@ BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
 WINDOW_SIZE = 8  # Fast-dLLM v2 only
 QWEN3_DEFAULT_BLOCK_SIZE = 32  # the dLLM authors' chat.py recipe (steps=128, new=128, block=32)
+DEFAULT_BLOCK_SIZE = QWEN3_DEFAULT_BLOCK_SIZE  # full-diffusion models; also LLaDA's chat.py
 
 
 def check_v2_new_tokens(max_new_tokens: int) -> str | None:
@@ -95,6 +98,39 @@ def qwen3_regime(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def llada_regime(args: argparse.Namespace) -> dict[str, Any]:
+    suppress = [] if args.no_eos_suppress else list(llada.DEFAULT_BEGIN_SUPPRESS)
+    return {
+        **qwen3_regime(args),
+        "stop_policy": (
+            "no early exit: runs until no mask is left, like LLaDA's generate(); the output is "
+            "cut after the first <|eot_id|> or <|endoftext|>"
+        ),
+        "begin_suppress_ids": suppress,  # confidence 0 after the argmax (confidence_eos_eot_inf)
+    }
+
+
+def validate_llada(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """LLaDA's generate() asserts these, and only with them does the dLLM schedule (the oracle and
+    `top-k-schedule`) equal LLaDA's: every block gets the same number of steps and every step
+    reveals the same count, with no empty step
+    [vault/10-research/investigations/2026-10-24-large-model-adapters.md]."""
+    if args.steps is None:
+        return
+    block = effective_block_size(args)
+    if args.max_new_tokens % block != 0:
+        parser.error(f"--max-new-tokens must be a multiple of --block-size ({block}) for LLaDA")
+    n_blocks = args.max_new_tokens // block
+    if args.steps % n_blocks != 0:
+        parser.error(f"--steps must be a multiple of the number of blocks ({n_blocks}) for LLaDA")
+    per_block = args.steps // n_blocks
+    if per_block > block or block % per_block != 0:
+        parser.error(
+            f"--steps must split each block evenly for LLaDA: {per_block} steps per block of "
+            f"{block} tokens"
+        )
+
+
 @dataclass(frozen=True)
 class ModelProfile:
     """Everything `main` needs to know about one model besides its adapter."""
@@ -107,6 +143,9 @@ class ModelProfile:
     supports_steps: bool  # `--steps`: the library's top-k schedule (full diffusion only)
     supports_blocks: bool = False  # `--block-size`: semi-autoregressive blocks (full diffusion)
     chat_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    loader_kwargs: Callable[[argparse.Namespace], dict[str, Any]] = lambda _args: {}
+    validate: Callable[[argparse.ArgumentParser, argparse.Namespace], None] | None = None
+    supports_eos_suppress: bool = False  # `--no-eos-suppress` (LLaDA only)
 
 
 # The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
@@ -137,6 +176,20 @@ PROFILES = {
         supports_blocks=True,
         chat_kwargs=qwen3_mdlm.CHAT_TEMPLATE_KWARGS,
     ),
+    "llada-8b-instruct": ModelProfile(
+        loader=llada.load_llada,
+        check_new_tokens=check_qwen3_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=llada_regime,
+        supports_steps=True,
+        supports_blocks=True,
+        loader_kwargs=lambda args: {"eos_suppress": not args.no_eos_suppress},
+        validate=validate_llada,
+        supports_eos_suppress=True,
+    ),
 }
 
 
@@ -152,18 +205,30 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--steps",
         type=int,
-        help="top-k with the official step schedule (qwen3-0.6b-mdlm only): nominal steps",
+        help=(
+            "top-k with the official step schedule (full-diffusion models: qwen3-0.6b-mdlm, "
+            "llada-8b-instruct): nominal steps"
+        ),
     )
     parser.add_argument(
         "--block-size",
         type=int,
         help=(
-            "qwen3-0.6b-mdlm only: decode in semi-autoregressive blocks of this many tokens, "
-            f"left to right (default {QWEN3_DEFAULT_BLOCK_SIZE}; a value >= --max-new-tokens is "
-            "one block, which fills the tail with <|endoftext|>). Needs no divisibility: the last "
-            "block may be partial and --steps is split as ceil(steps / blocks) per block. With "
+            "full-diffusion models only: decode in semi-autoregressive blocks of this many tokens, "
+            f"left to right (default {DEFAULT_BLOCK_SIZE}; a value >= --max-new-tokens is one "
+            "block, which for qwen3-0.6b-mdlm fills the tail with <|endoftext|>). For qwen3 it "
+            "needs no divisibility: the last block may be partial and --steps is split as "
+            "ceil(steps / blocks) per block; llada-8b-instruct needs even splits. With "
             "--planner threshold or --planner topk --k it only restricts the candidates to the "
             "current block: --tau and --k are unchanged and apply per step inside it"
+        ),
+    )
+    parser.add_argument(
+        "--no-eos-suppress",
+        action="store_true",
+        help=(
+            "llada-8b-instruct only: do not give <|endoftext|> and <|eot_id|> confidence 0 "
+            "(the authors' confidence_eos_eot_inf, on by default)"
         ),
     )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
@@ -193,7 +258,7 @@ def validate_steps(parser: argparse.ArgumentParser, args: argparse.Namespace, pr
 def validate_block_size(parser: argparse.ArgumentParser, args: argparse.Namespace, profile) -> None:
     if args.block_size is None:
         if profile is not None and profile.supports_blocks:
-            args.block_size = QWEN3_DEFAULT_BLOCK_SIZE
+            args.block_size = DEFAULT_BLOCK_SIZE
         return
     if profile is None or not profile.supports_blocks:
         parser.error(f"--block-size does not apply to {args.model} (its block size is fixed)")
@@ -220,6 +285,10 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
             parser.error(f"--k must be >= 1, got {args.k}")
     validate_steps(parser, args, profile)
     validate_block_size(parser, args, profile)
+    if args.no_eos_suppress and (profile is None or not profile.supports_eos_suppress):
+        parser.error(f"--no-eos-suppress does not apply to {args.model}")
+    if profile is not None and profile.validate is not None:
+        profile.validate(parser, args)
     if args.prompt_file is not None and not args.prompt_file.is_file():
         parser.error(f"--prompt-file not found: {args.prompt_file}")
 
@@ -240,7 +309,8 @@ def build_cli_planner(args: argparse.Namespace) -> Planner:
 
 
 def build_windows(profile: ModelProfile, args: argparse.Namespace) -> WindowPolicy:
-    """The model's window policy; Qwen3 uses blocks unless one block covers the whole canvas."""
+    """The model's window policy; full-diffusion models use blocks unless one block covers the
+    whole canvas."""
     if profile.supports_blocks and effective_block_size(args) < args.max_new_tokens:
         return GenerationBlocks(args.block_size)
     return profile.make_windows()
@@ -327,7 +397,9 @@ def main(argv: list[str] | None = None) -> None:
     torch.manual_seed(args.seed)
 
     entry = get_entry(args.model)
-    adapter, tokenizer = profile.loader(entry, resolve_dtype(args.dtype))
+    adapter, tokenizer = profile.loader(
+        entry, resolve_dtype(args.dtype), **profile.loader_kwargs(args)
+    )
     ids = encode_prompt(
         tokenizer, prompt_text, args.chat, adapter.model.device, profile.chat_kwargs
     )
