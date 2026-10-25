@@ -1,9 +1,10 @@
 """Run a spec: one model load per group of cells, resumable per sample.
 
-Order: `plan` first (any problem aborts before a model loads); then, per group of cells that load
-the model the same way (model, dtype, loader kwargs), load once, encode every dataset item, check
-each prompt against the model's context (aborting before the first decode), decode the missing
-samples cell by cell, and free the model.
+Order: `plan` first (any problem aborts before a model loads); then the prompts still to decode
+are checked against their model's context with the tokenizer alone (`plan.prompt_problems`, no
+weights), again before any model loads; then, per group of cells that load the model the same way
+(model, dtype, loader kwargs), load once, encode every dataset item, decode the missing samples
+cell by cell, and free the model.
 
 Seeding: the seed of a sample is derived from the cell seed and the item id,
 `int.from_bytes(sha256(f"{cell_seed}:{item_id}")[:4], "big")` (not Python's salted `hash`), and
@@ -30,7 +31,15 @@ from typing import Any
 
 import torch
 
-from dllm_planners.bench.plan import DEFAULT_RUNS_DIR, Plan, PlannedCell, done_ids, plan
+from dllm_planners.bench.plan import (
+    DEFAULT_RUNS_DIR,
+    Plan,
+    PlannedCell,
+    TokenizerLoader,
+    done_ids,
+    plan,
+    prompt_problems,
+)
 from dllm_planners.bench.spec import ExperimentSpec
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import RunWriter, decode_one
@@ -103,19 +112,6 @@ def _encode_all(spec: ExperimentSpec, cell: PlannedCell, adapter, tokenizer) -> 
     }
 
 
-def _context_problems(cells: list[PlannedCell], ids: dict, limit: int | None) -> list[str]:
-    problems = []
-    for cell in cells:
-        check = PROFILES[cell.model].check_context
-        if check is None:
-            continue
-        for item in _todo(cell, limit):
-            problem = check(int(ids[item.id].numel()), cell.cell.config.max_new_tokens)
-            if problem:
-                problems.append(f"{cell.run_id} item {item.id}: {problem}")
-    return problems
-
-
 def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer, ids: dict):
     cfg = cell.cell.run_config
     profile = PROFILES[cell.model]
@@ -148,6 +144,7 @@ def run(
     max_hours: float | None = None,
     limit: int | None = None,
     loader: Loader | None = None,
+    tokenizer_loader: TokenizerLoader | None = None,
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = lambda _msg: None,
 ) -> RunReport:
@@ -161,13 +158,14 @@ def run(
         cells = [c for c in cells if c.model == only_model]
         if not cells:
             raise BenchError(f"no cell of {spec.name} uses model {only_model!r}")
+    todo = {c.run_id: {i.id for i in _todo(c, limit)} - done_ids(c.run_dir) for c in cells}
+    problems = prompt_problems(spec, [c.cell for c in cells], tokenizer_loader, item_ids=todo)
+    if problems:
+        raise BenchError("prompts do not fit the context:\n" + "\n".join(problems))
     start = clock()
     decoded = loads = 0
     for group in _groups(cells):
-        todo_ids = {
-            cell.run_id: {i.id for i in _todo(cell, limit)} - done_ids(cell.run_dir)
-            for cell in group
-        }
+        todo_ids = {cell.run_id: todo[cell.run_id] for cell in group}
         if not any(todo_ids.values()):
             continue
         first = group[0]
@@ -177,9 +175,6 @@ def run(
         loads += 1
         try:
             ids = _encode_all(spec, first, adapter, tokenizer)
-            problems = _context_problems(group, ids, limit)
-            if problems:
-                raise BenchError("prompts do not fit the context:\n" + "\n".join(problems))
             for cell in group:
                 if not todo_ids[cell.run_id]:
                     continue

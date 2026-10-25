@@ -2,21 +2,37 @@
 
 Read-only: it never creates, cleans or writes a run directory. A sample is done iff
 `samples/<item id>/result.json` exists (the rule `RunWriter` and the trace API use).
+
+Prompt lengths against a model's context (Dream: prompt + max_new <= 2048) need the tokenizer:
+`prompt_problems` loads only the tokenizer at the pinned revision (no weights). `run` always calls
+it before the first model load; `plan` does it only with `check_prompts=True`
+(`bench.py plan --check-prompts`), since it may read the HF cache or the network.
+
+Time estimates pool the finished samples of every run under `runs_dir` (any spec, and CLI runs)
+with the same setting: model key, planner description, max_new_tokens, block size and Dream alg.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
 from dllm_planners.bench.spec import Cell, ExperimentSpec, expand
 from dllm_planners.data.schema import DatasetItem
+from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
-from dllm_planners.runs import PROFILES, validate_config
+from dllm_planners.runs import PROFILES, build_planner_for, encode_prompt, validate_config
+from dllm_planners.runs.config import DTYPES
+
+TokenizerLoader = Callable[[str, dict[str, Any]], Any]
+"""(model key, registry entry) -> tokenizer (no weights)."""
 
 # Seconds per sample at 256 new tokens with one token per step. [hypothesis: rough linear
 # extrapolations from a few measured wall times in runs/ (only Dream at 256 tokens is measured,
@@ -102,6 +118,110 @@ def _wall_times(run_dir: Path, ids: set[str]) -> list[float]:
     return times
 
 
+def default_tokenizer_loader(model_key: str, entry: dict[str, Any]) -> Any:
+    from dllm_planners.api.tokenizers import load_registry_tokenizer
+
+    return load_registry_tokenizer(entry["hf_id"], entry["revision"], entry["trust_remote_code"])
+
+
+def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
+    """What sets the cost of a sample, read the same way from a cell and from a manifest."""
+    return json.dumps(
+        [
+            model_key,
+            planner,
+            regime.get("max_new_tokens"),
+            regime.get("block_size"),
+            regime.get("alg"),
+        ],
+        sort_keys=True,
+    )
+
+
+def cell_setting_key(cell: Cell) -> str | None:
+    """None when the cell is invalid (it gets no estimate from measured runs)."""
+    cfg = cell.run_config
+    try:
+        if _sampling_problems(cell) or validate_config(cfg):
+            return None
+        regime = PROFILES[cell.model].regime(cfg)
+        return setting_key(cell.model, build_planner_for(cfg).describe(), regime)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def measured_wall_times(runs_dir: Path) -> dict[str, list[float]]:
+    """{setting key: wall_s of every finished sample} over all runs under `runs_dir`."""
+    pooled: dict[str, list[float]] = {}
+    if not runs_dir.is_dir():
+        return pooled
+    for run_dir in sorted(runs_dir.iterdir()):
+        try:
+            manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+            key = setting_key(manifest["model"]["key"], manifest["planner"], manifest["regime"])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        pooled.setdefault(key, []).extend(_wall_times(run_dir, done_ids(run_dir)))
+    return pooled
+
+
+def prompt_problems(
+    spec: ExperimentSpec,
+    cells: list[Cell],
+    tokenizer_loader: TokenizerLoader | None = None,
+    item_ids: dict[str, set[str]] | None = None,
+) -> list[str]:
+    """Prompts that do not fit the context of their model, checked with the tokenizer only.
+    `item_ids` ({run_id: ids}) restricts each cell to the items still to decode."""
+    loader = tokenizer_loader or default_tokenizer_loader
+    registry = load_registry()
+    problems: list[str] = []
+    tokenizers: dict[str, Any] = {}
+    for cell in cells:
+        profile = PROFILES.get(cell.model)
+        if profile is None or profile.check_context is None:
+            continue
+        items = spec.items[: cell.limit] if cell.limit is not None else spec.items
+        if item_ids is not None:
+            items = tuple(i for i in items if i.id in item_ids.get(cell.run_id, set()))
+        if not items:
+            continue
+        if cell.model not in tokenizers:
+            try:
+                tokenizers[cell.model] = loader(cell.model, registry[cell.model])
+            except Exception as err:  # missing cache, no network, remote code
+                problems.append(f"{cell.model}: cannot load the tokenizer to check prompts: {err}")
+                tokenizers[cell.model] = None
+        tokenizer = tokenizers[cell.model]
+        if tokenizer is None:
+            continue
+        for item in items:
+            ids = encode_prompt(tokenizer, item.text, item.chat, "cpu", profile.chat_kwargs)
+            problem = profile.check_context(int(ids.numel()), cell.config.max_new_tokens)
+            if problem:
+                problems.append(f"{cell.run_id} item {item.id}: {problem}")
+    return problems
+
+
+def _number_problem(name: str, value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        flag = "--" + name.replace("_", "-")
+        return f"{flag} must be a finite number, got {value!r}"
+    return None
+
+
+def _sampling_problems(cell: Cell) -> list[str]:
+    """Checks argparse does for the CLI (types, `--alg` choices) and `validate_config` cannot."""
+    cfg = cell.config
+    numbers = (_number_problem("temperature", cfg.temperature), _number_problem("top_p", cfg.top_p))
+    problems = [p for p in numbers if p]
+    if cfg.alg is not None and cfg.alg not in dream.ALGS:
+        problems.append(f"--alg must be one of {', '.join(dream.ALGS)}, got {cfg.alg!r}")
+    return problems
+
+
 def fallback_s_per_sample(cell: Cell) -> float:
     cfg = cell.config
     base = FALLBACK_S_PER_SAMPLE.get(cell.model, UNKNOWN_MODEL_S_PER_SAMPLE)
@@ -143,7 +263,9 @@ def _existing_run_problem(cell: Cell, run_dir: Path) -> str | None:
 
 
 def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> list[str]:
-    problems = [f"{cell.run_id}: {p}" for p in validate_config(cell.run_config)]
+    # validate_config compares numbers, so it runs only once the types are right.
+    found = _sampling_problems(cell) or validate_config(cell.run_config)
+    problems = [f"{cell.run_id}: {p}" for p in found]
     if cell.model not in registry:
         problems.append(f"{cell.run_id}: model {cell.model!r} is not in configs/models.yaml")
     if not RUN_ID_PATTERN.fullmatch(cell.run_id) or ".." in cell.run_id:
@@ -156,11 +278,19 @@ def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> l
     return problems
 
 
-def plan(spec: ExperimentSpec, *, runs_dir: Path = DEFAULT_RUNS_DIR) -> Plan:
+def plan(
+    spec: ExperimentSpec,
+    *,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
+    check_prompts: bool = False,
+    tokenizer_loader: TokenizerLoader | None = None,
+) -> Plan:
     runs_dir = Path(runs_dir)
     registry = load_registry()
     cells = expand(spec)
     problems = _dataset_problems(spec)
+    if spec.dtype != "auto" and spec.dtype not in DTYPES:
+        problems.append(f"dtype must be auto or one of {', '.join(DTYPES)}, got {spec.dtype!r}")
     for run_id, count in Counter(c.run_id for c in cells).items():
         if count > 1:
             problems.append(f"{run_id}: {count} cells share this run id (add a `tag`)")
@@ -173,13 +303,14 @@ def plan(spec: ExperimentSpec, *, runs_dir: Path = DEFAULT_RUNS_DIR) -> Plan:
         done = (done_ids(run_dir) & {i.id for i in items}) if ok else set()
         staged.append((cell, run_dir, items, done))
 
-    measured: dict[tuple[str, str], list[float]] = {}
-    for cell, run_dir, _items, done in staged:
-        measured.setdefault((cell.model, cell.slug), []).extend(_wall_times(run_dir, done))
+    if check_prompts and not problems:
+        problems += prompt_problems(spec, cells, tokenizer_loader)
 
+    measured = measured_wall_times(runs_dir)
     planned = []
     for cell, run_dir, items, done in staged:
-        times = measured[(cell.model, cell.slug)]
+        key = cell_setting_key(cell)
+        times = measured.get(key, []) if key is not None else []
         planned.append(
             PlannedCell(
                 cell=cell,

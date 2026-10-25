@@ -2,6 +2,7 @@
 
 Usage:
     uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml     # no GPU, no model
+        [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
         [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5]           # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
@@ -38,6 +39,15 @@ def build_parser() -> argparse.ArgumentParser:
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
         cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name == "plan":
+            cmd.add_argument(
+                "--check-prompts",
+                action="store_true",
+                help=(
+                    "also check every prompt against the model context (Dream: 2048), loading "
+                    "only the tokenizer, from the HF cache or the network; `run` always does this"
+                ),
+            )
         if name == "run":
             cmd.add_argument("--only-model", help="run only the cells of this model key")
             cmd.add_argument(
@@ -62,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, SpecError, ValueError) as err:
         parser.error(str(err))
     if args.command == "plan":
-        p = plan(spec, runs_dir=args.runs_dir)
+        p = plan(spec, runs_dir=args.runs_dir, check_prompts=args.check_prompts)
         print("\n".join(plan_lines(p)))
         return 1 if p.problems else 0
     if args.command == "status":

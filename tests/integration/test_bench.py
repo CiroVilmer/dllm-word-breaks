@@ -15,10 +15,23 @@ from dllm_planners.bench.plan import plan, status_lines
 from dllm_planners.bench.spec import SpecError, expand, load_spec
 from dllm_planners.trace.io import read_manifest, read_result, read_steps
 from dllm_planners.trace.schema import Manifest
-from tests.support.bench_fakes import CountingLoader, write_dataset
+from tests.support.bench_fakes import BenchTokenizer, CountingLoader, write_dataset
 
 ROOT = Path(__file__).resolve().parents[2]
 IDS = ["it-a", "it-b", "it-c"]
+
+
+@pytest.fixture(autouse=True)
+def tokenizer_loads(monkeypatch):
+    """The prompt-length check loads only a tokenizer; here a fake one, never the network."""
+    calls = []
+
+    def fake(model_key, _entry):
+        calls.append(model_key)
+        return BenchTokenizer()
+
+    monkeypatch.setattr("dllm_planners.bench.plan.default_tokenizer_loader", fake)
+    return calls
 
 
 def make_spec(tmp_path, cells, *, max_new=64, seeds=(0,), ids=IDS, name="t", dataset=None):
@@ -79,24 +92,77 @@ def test_plan_rejects_invalid_cells_before_loading(tmp_path):
         "dream" in p and "2048" in p for p in plan(spec2, runs_dir=tmp_path / "runs").problems
     )
 
+    # LLaDA needs steps to split evenly over its blocks: 256 / 64 = 4 steps over 8 blocks
+    llada = {
+        "model": "llada-8b-instruct",
+        "block_size": 32,
+        "rate": {"kind": "steps_fraction", "values": [64]},
+    }
+    spec3 = make_spec(tmp_path, [llada], max_new=256, name="bad3")
+    assert any(
+        "llada" in p and "multiple of the number of blocks" in p
+        for p in plan(spec3, runs_dir=tmp_path / "runs").problems
+    )
+
     loader = CountingLoader()
-    for bad in (spec, spec2):
+    for bad in (spec, spec2, spec3):
         with pytest.raises(BenchError):
             run(bad, runs_dir=tmp_path / "runs", loader=loader)
     assert loader.calls == []
     assert not (tmp_path / "runs").exists()
 
 
-def test_dream_prompt_over_its_context_fails_before_any_decode(tmp_path):
+def test_dream_prompt_over_its_context_fails_before_any_model_loads(tmp_path, tokenizer_loads):
     dataset = tmp_path / "long.jsonl"
     write_dataset(dataset, ["long"], text="x" * 2000)
     dream = {"model": "dream-7b-instruct", "rate": {"kind": "steps_fraction", "values": [1]}}
-    spec = make_spec(tmp_path, [dream], max_new=64, dataset=dataset)
+    # a valid group first: it must not run either
+    spec = make_spec(tmp_path, [V2, dream], max_new=64, dataset=dataset)
+    assert plan(spec, runs_dir=tmp_path / "runs").problems == []  # needs the tokenizer
+    checked = plan(spec, runs_dir=tmp_path / "runs", check_prompts=True).problems
+    assert len(checked) == 1 and "long" in checked[0] and "context" in checked[0]
     loader = CountingLoader()
     with pytest.raises(BenchError, match="context"):
         run(spec, runs_dir=tmp_path / "runs", loader=loader)
-    assert loader.adapters[0].n_calls == 0
+    assert loader.calls == []
+    assert tokenizer_loads == ["dream-7b-instruct", "dream-7b-instruct"]  # tokenizer only
     assert not (tmp_path / "runs").exists()
+
+
+@pytest.mark.parametrize(
+    "sampling, match",
+    [
+        ({"alg": "origin"}, "--alg must be one of"),
+        ({"alg": "entropyy"}, "--alg must be one of"),
+        ({"temperature": "0.1"}, "--temperature must be a finite number"),
+        ({"top_p": "0.9"}, "--top-p must be a finite number"),
+        ({"temperature": True}, "--temperature must be a finite number"),
+    ],
+)
+def test_bad_dream_sampling_is_a_plan_problem(tmp_path, sampling, match):
+    dream = {
+        "model": "dream-7b-instruct",
+        "rate": {"kind": "steps_fraction", "values": [1]},
+        "sampling": sampling,
+    }
+    spec = make_spec(tmp_path, [dream])
+    problems = plan(spec, runs_dir=tmp_path / "runs").problems
+    assert any(match in p for p in problems), problems
+    loader = CountingLoader()
+    with pytest.raises(BenchError):
+        run(spec, runs_dir=tmp_path / "runs", loader=loader)
+    assert loader.calls == []
+
+
+def test_unknown_dtype_is_a_plan_problem(tmp_path):
+    spec = make_spec(tmp_path, [V2])
+    bad = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
+    spec.path.write_text(yaml.safe_dump({**bad, "dtype": "bf61"}), encoding="utf-8")
+    problems = plan(load_spec(spec.path), runs_dir=tmp_path / "runs").problems
+    assert any("dtype must be auto or one of fp16, bf16" in p for p in problems)
+    for good in ("auto", "fp16", "bf16"):
+        spec.path.write_text(yaml.safe_dump({**bad, "dtype": good}), encoding="utf-8")
+        assert plan(load_spec(spec.path), runs_dir=tmp_path / "runs").problems == []
 
 
 def test_resume_after_crash_matches_clean_run(tmp_path):
@@ -300,6 +366,22 @@ def test_estimate_prefers_measured_wall_time(tmp_path):
     shutil.rmtree(runs)
 
 
+def test_estimates_pool_runs_of_other_specs_with_the_same_setting(tmp_path):
+    runs = tmp_path / "runs"
+    smoke = make_spec(tmp_path, [V2], name="smoke")
+    run(smoke, runs_dir=runs, loader=CountingLoader(), limit=1)
+    times = [
+        read_result(runs / c.run_id / "samples" / "it-a")["totals"]["wall_s"] for c in expand(smoke)
+    ]
+    ds = tmp_path / "pilot.jsonl"
+    write_dataset(ds, ["it-x", "it-y"])  # another dataset: other cells, same settings
+    other_v2 = {"model": "fast-dllm-v2-1.5b", "rate": {"kind": "threshold", "tau": [1.0, 0.5]}}
+    pilot = plan(make_spec(tmp_path, [other_v2], dataset=ds, name="pilot"), runs_dir=runs)
+    same, new = pilot.cells
+    assert same.estimate_source == "measured" and same.s_per_sample == times[0]
+    assert new.estimate_source == "fallback"  # tau 0.5 never ran
+
+
 def load_bench_cli():
     import importlib.util
 
@@ -318,6 +400,8 @@ def test_cli_plan_and_status(tmp_path, capsys):
     assert "no problems" in out and "h001-smoke-qwen3-0.6b-mdlm-steps256-s0" in out
     assert cli.main(["status", smoke, "--runs-dir", str(tmp_path)]) == 0
     assert "0/10" in capsys.readouterr().out
+    assert cli.main(["plan", smoke, "--runs-dir", str(tmp_path), "--check-prompts"]) == 0
+    assert "no problems" in capsys.readouterr().out
     bad = make_spec(tmp_path, [V2], max_new=48, name="bad")
     assert cli.main(["plan", str(bad.path), "--runs-dir", str(tmp_path)]) == 1
     assert "multiple of 32" in capsys.readouterr().out
