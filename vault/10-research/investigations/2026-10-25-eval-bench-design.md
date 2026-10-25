@@ -56,6 +56,14 @@ Ninguna sabe de trazas por paso, NFE o planners propios, así que conviene una c
 3. Manifest: bloque opcional `experiment` (nombre, `cell_id`) y `dataset.sha256`. Es el contrato de la traza: va por PR con revisión humana y regenera el OpenAPI.
 4. El puntuador de palabras rotas necesita un diccionario español (`pyspellchecker` MIT, `wordfreq` Apache-2.0 o hunspell): dependencia nueva, pide aprobación.
 
+## Decisiones de Ciro (2026-10-25)
+
+1. El diseño de arriba, tal cual. Plan: `docs/plans/2026-10-25-eval-bench.md`.
+2. Diccionario: `pyspellchecker` + `wordfreq` (dependencias aprobadas).
+3. Cada modelo con su decodificación propuesta, no top-k exacto: Fast-dLLM v2 con `threshold` (τ 1,0 como referencia de un token por paso; 0,9 y 0,7 co-revelan); Qwen3, LLaDA y Dream con su calendario oficial (`steps` = max_new, /2, /4). Se buscan configuraciones que co-revelen, con la referencia de un token por paso como piso.
+4. Dream con la receta de los autores y 2 semillas, más un chequeo greedy chico; diseño A+B para el piloto; el agente redacta un borrador de 50 prompts para que el equipo lo revise.
+5. Antes de correr todos los modelos, validar la métrica y el test con los modelos chicos (Qwen3-0.6B, Fast-dLLM v2 1.5B), en la laptop o en la L4.
+
 ## Preguntas abiertas
 
 - Si el viewer permite elegir entre las muestras de una corrida (hoy la API muestra la primera).
