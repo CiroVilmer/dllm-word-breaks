@@ -6,7 +6,12 @@ import { IconCompare, IconExternal } from "@/components/shell/icons";
 import { TopBar } from "@/components/shell/TopBar";
 import type { SampleBundle } from "@/lib/api/client";
 import { forwardNumber, lastFwd, revealIndex, tickHeights } from "@/lib/trace/canvas";
-import { describePlanner, describeRegime, thresholdOf } from "@/lib/trace/planner";
+import {
+  describePlanner,
+  describeRegime,
+  describeSampling,
+  thresholdOf,
+} from "@/lib/trace/planner";
 import { renderSegments } from "@/lib/trace/segments";
 import { DecisionPanel } from "./DecisionPanel";
 import { PromptStrip } from "./PromptStrip";
@@ -46,6 +51,7 @@ export function RunViewer({ bundle, compareHref }: Props) {
   );
   const step = steps.find((candidate) => candidate.fwd === fwd);
   const plannerLabel = describePlanner(manifest.planner.name, manifest.planner.count.params);
+  const sampling = describeSampling(manifest.sampling, manifest.regime);
 
   return (
     <section className="viewer" aria-label="Visor de corrida">
@@ -75,6 +81,7 @@ export function RunViewer({ bundle, compareHref }: Props) {
         <div className="chips">
           <span className="chip">{manifest.model.key}</span>
           <span className="chip">{describeRegime(manifest.regime)}</span>
+          {sampling !== null ? <span className="chip">{sampling}</span> : null}
           <span className="chip chip-mono">{manifest.run_id}</span>
         </div>
       </header>

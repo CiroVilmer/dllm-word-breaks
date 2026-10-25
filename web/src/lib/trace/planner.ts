@@ -15,9 +15,42 @@ export function describeRegime(regime: Readonly<Record<string, unknown>>): strin
   return parts.length > 0 ? parts.join(" · ") : "régimen sin datos";
 }
 
+type Sampling = { temperature: number; top_p: number | null };
+
+/** Spanish decimal comma for a plain JSON number (no exponent at these magnitudes). */
+function decimalComma(value: number): string {
+  return String(value).replace(".", ",");
+}
+
+/** One line for how tokens were sampled, or null for a greedy run (temperature 0) whose regime
+ * names no ranking `alg`. With temperature > 0: "T 0,1 · top-p 0,9 · alg entropy · top-k 50"
+ * (top-p only when it truncates, below 1; `alg` and `top_k` when the regime records them). With
+ * temperature 0 only the `alg` is named, since top-p and top-k do not change an argmax. */
+export function describeSampling(
+  sampling: Sampling | null | undefined,
+  regime: Readonly<Record<string, unknown>>,
+): string | null {
+  const parts: string[] = [];
+  const sampled = sampling !== null && sampling !== undefined && sampling.temperature > 0;
+  if (sampled) {
+    parts.push(`T ${decimalComma(sampling.temperature)}`);
+    if (sampling.top_p !== null && sampling.top_p < 1) {
+      parts.push(`top-p ${decimalComma(sampling.top_p)}`);
+    }
+  }
+  if (typeof regime.alg === "string") parts.push(`alg ${regime.alg}`);
+  if (sampled && typeof regime.top_k === "number") parts.push(`top-k ${regime.top_k}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 const DEFAULT_GROUPING = "co-reveal";
 // Params that are derived or already shown by the regime line (block size, canvas length).
 const HIDDEN_PARAMS = new Set(["n_masked", "block_size", "steps_per_block"]);
+// Params hidden for one count rule only: Dream's schedule epsilon is a fixed constant of the
+// official schedule, not something that tells runs apart.
+const RULE_HIDDEN_PARAMS: Readonly<Record<string, ReadonlySet<string>>> = {
+  "top-k-schedule-dream": new Set(["eps"]),
+};
 const PARAM_ORDER: Readonly<Record<string, number>> = { k: 0, tau: 1, steps: 2 };
 
 type Scalar = number | string | boolean;
@@ -29,7 +62,7 @@ function isScalar(value: unknown): value is Scalar {
 function paramText(rule: string, key: string, value: Scalar): string {
   // Spanish decimal comma. Params are plain JSON numbers, so String() has no exponent for the
   // magnitudes a planner uses.
-  const text = typeof value === "number" ? String(value).replace(".", ",") : String(value);
+  const text = typeof value === "number" ? decimalComma(value) : String(value);
   if (key === "tau") return `τ ${text}`;
   if (key === "steps") return `${text} pasos`;
   if (key === rule) return text;
@@ -40,11 +73,15 @@ function paramText(rule: string, key: string, value: Scalar): string {
  * grouping rule when it is not the default co-reveal. `name` is the manifest's planner name
  * ("<count rule> x <grouping rule>"), `params` those of the count rule. Arrays and objects
  * (schedules) are left out. Examples: "top-k k=2", "threshold τ 0,3", "top-k-schedule 128
- * pasos". */
+ * pasos", "top-k-schedule-dream 128 pasos" (its eps is hidden). */
 export function describePlanner(name: string, params: Readonly<Record<string, unknown>>): string {
   const [rule, grouping] = name.split(" x ").map((part) => part.trim());
+  const ruleHidden = RULE_HIDDEN_PARAMS[rule];
   const parts = Object.entries(params)
-    .filter((entry): entry is [string, Scalar] => isScalar(entry[1]) && !HIDDEN_PARAMS.has(entry[0]))
+    .filter(
+      (entry): entry is [string, Scalar] =>
+        isScalar(entry[1]) && !HIDDEN_PARAMS.has(entry[0]) && !ruleHidden?.has(entry[0]),
+    )
     .sort((a, b) => (PARAM_ORDER[a[0]] ?? 3) - (PARAM_ORDER[b[0]] ?? 3))
     .map(([key, value]) => paramText(rule, key, value));
   const label = [rule, ...parts].join(" ");

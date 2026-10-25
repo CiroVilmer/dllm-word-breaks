@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describePlanner, describeRegime, runLabels, runTime, thresholdOf } from "./planner.ts";
+import {
+  describePlanner,
+  describeRegime,
+  describeSampling,
+  runLabels,
+  runTime,
+  thresholdOf,
+} from "./planner.ts";
 
 test("the threshold of a threshold planner is its tau, and null for other planners", () => {
   assert.equal(thresholdOf({ tau: 0.9 }), 0.9);
@@ -78,4 +85,34 @@ test("runs with the same label and the same second fall back to the run id", () 
     { run_id: "20261020-235413-b", ...same },
   ]);
   assert.deepEqual(labels, ["top-k k=1 · 20261020-235413-a", "top-k k=1 · 20261020-235413-b"]);
+});
+
+// Dream's planner params and regime keys as count.py and scripts/run.py write them.
+test("Dream's schedule hides its eps; other rules still print an eps param", () => {
+  assert.equal(
+    describePlanner("top-k-schedule-dream x co-reveal", { steps: 128, n_masked: 128, eps: 0.001 }),
+    "top-k-schedule-dream 128 pasos",
+  );
+  assert.equal(describePlanner("custom", { eps: 0.001 }), "custom eps=0,001");
+});
+
+test("the sampling line names temperature, truncating top-p, alg and top-k", () => {
+  const regime = { steps: 128, alg: "entropy", top_k: 50, eps: 0.001 };
+  assert.equal(
+    describeSampling({ temperature: 0.1, top_p: 0.9 }, regime),
+    "T 0,1 · top-p 0,9 · alg entropy · top-k 50",
+  );
+  assert.equal(
+    describeSampling({ temperature: 0.2, top_p: 1 }, { alg: "topk_margin" }),
+    "T 0,2 · alg topk_margin",
+  );
+});
+
+test("a greedy run shows only its alg, and nothing when the regime names none", () => {
+  assert.equal(
+    describeSampling({ temperature: 0, top_p: 0.9 }, { alg: "entropy", top_k: 50 }),
+    "alg entropy",
+  );
+  assert.equal(describeSampling({ temperature: 0, top_p: null }, { steps: 64 }), null);
+  assert.equal(describeSampling(undefined, {}), null);
 });
