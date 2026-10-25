@@ -3,10 +3,12 @@
 import { useAnimate, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import type { StepRow } from "@/lib/api/client";
-import { formatPercent, showWhitespace } from "@/lib/format";
+import { formatDecimal, formatPercent, showWhitespace } from "@/lib/format";
 import {
   candidateRows,
   chosenReasons,
+  emptyStepText,
+  ranksByScore,
   thresholdLabel,
   topChoices,
 } from "@/lib/trace/decision";
@@ -54,6 +56,8 @@ export function DecisionPanel({ step, threshold, idDisplay, animate }: Props) {
   const current = rows[selected] ?? rows[0];
   const tops = current ? topChoices(step, current.index, idDisplay) : [];
   const reasons = chosenReasons(step);
+  const byScore = ranksByScore(step);
+  const buttonClass = byScore ? "cand-button cand-scored" : "cand-button";
 
   return (
     <div ref={scope} className="decision-grid">
@@ -61,6 +65,7 @@ export function DecisionPanel({ step, threshold, idDisplay, animate }: Props) {
         <h2 id="card-candidates" className="card-title">
           Candidatas · {rows.length}
           {threshold !== null ? ` · ${thresholdLabel(threshold)}` : ""}
+          {byScore ? " · orden por puntaje" : ""}
         </h2>
         {rows.length === 0 ? (
           <p className="empty">Este forward no tuvo candidatas.</p>
@@ -70,16 +75,32 @@ export function DecisionPanel({ step, threshold, idDisplay, animate }: Props) {
               <li key={row.pos}>
                 <button
                   type="button"
-                  className={row.chosen ? "cand-button cand-chosen" : "cand-button"}
+                  className={row.chosen ? `${buttonClass} cand-chosen` : buttonClass}
                   aria-pressed={position === selected}
                   onClick={() => setSelected(position)}
                 >
                   <span className="cand-text">
                     {row.chosen ? <ChosenMark /> : null}
-                    {tokenLabel(idDisplay[String(row.topId)], row.topId)}
+                    {tokenLabel(idDisplay[String(row.tokenId)], row.tokenId)}
                   </span>
                   <span className="num">pos {row.pos}</span>
-                  <span className="num">{formatPercent(row.conf)}</span>
+                  {row.score !== null ? (
+                    <>
+                      <span className="num">prob. {formatPercent(row.conf)}</span>
+                      <span className="num">puntaje {formatDecimal(row.score)}</span>
+                    </>
+                  ) : (
+                    <span className="num">{formatPercent(row.conf)}</span>
+                  )}
+                  {row.sampled ? (
+                    <span className="cand-sampled">
+                      <span className="cand-sampled-tag">muestreado</span>
+                      argmax{" "}
+                      <span className="cand-sampled-argmax">
+                        {tokenLabel(idDisplay[String(row.topId)], row.topId)}
+                      </span>
+                    </span>
+                  ) : null}
                   <span className="cand-bar" aria-hidden="true">
                     <span className="cand-bar-fill" style={{ width: `${row.conf * 100}%` }} />
                     {threshold !== null ? (
@@ -117,7 +138,7 @@ export function DecisionPanel({ step, threshold, idDisplay, animate }: Props) {
           Motivo
         </h2>
         {reasons.length === 0 ? (
-          <p className="empty">Ningún reveal en este forward.</p>
+          <p className="empty">{emptyStepText(step) ?? "Ningún reveal en este forward."}</p>
         ) : (
           <ul className="reason-list">
             {reasons.map((reason) => (

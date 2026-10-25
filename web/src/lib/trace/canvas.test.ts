@@ -89,3 +89,16 @@ test("tick heights are placed by step.fwd, so a missing forward is a flat tick",
 test("a step beyond the last forward does not stretch the ticks", () => {
   assert.deepEqual(tickHeights([{ fwd: 5, chosen: [1] }], 2), [0, 0, 0]);
 });
+
+test("an empty decode step (chosen: []) reveals nothing and is a flat tick", () => {
+  const withEmpty = [
+    { fwd: 0, chosen: [10], tok: [1] },
+    { fwd: 1, chosen: [], tok: [] },
+    { fwd: 2, chosen: [11, 12], tok: [2, 3] },
+  ];
+  const index = revealIndex(withEmpty);
+  assert.equal(index.size, 3);
+  assert.deepEqual(index.get(11), { fwd: 2, id: 2 });
+  assert.equal(lastFwd(withEmpty), 2);
+  assert.deepEqual(tickHeights(withEmpty, 2), [0.5, 0, 1]);
+});
