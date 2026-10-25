@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import pydantic
 import torch
 
 from dllm_planners.decoding.loop import decode
@@ -21,6 +22,7 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.trace import io as trace_io
 from dllm_planners.trace.sample import TokenizerLike, build_result
+from dllm_planners.trace.schema import Manifest
 
 TMP_SUFFIX = ".tmp"
 
@@ -110,10 +112,16 @@ class RunWriter:
     @classmethod
     def open(cls, run_dir: Path, manifest: dict[str, Any]) -> RunWriter:
         """Create the run (writing the manifest) or reopen it to resume. Reopening requires the
-        existing manifest to belong to the same cell; leftover partial samples are removed."""
+        existing manifest to belong to the same cell; leftover partial samples are removed. A new
+        manifest is validated against the trace schema first, so a malformed one fails before any
+        decode instead of leaving a run the API cannot read."""
         run_dir = Path(run_dir)
         cell_id = _cell_id(manifest, "the given manifest")
         if not run_dir.exists():
+            try:
+                Manifest.model_validate(manifest)
+            except pydantic.ValidationError as err:
+                raise ValueError(f"invalid manifest for {run_dir}: {err}") from err
             trace_io.write_manifest(run_dir, manifest)
             return cls(run_dir)
         if not (run_dir / "manifest.json").is_file():

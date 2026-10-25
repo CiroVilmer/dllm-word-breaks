@@ -159,3 +159,12 @@ def test_a_bench_run_validates_against_the_models(tmp_path):
         for row in read_steps(sample_dir):
             StepRow.model_validate(row)
         assert SampleResult.model_validate(read_result(sample_dir)).sample_id == sid
+
+
+def test_a_malformed_manifest_is_refused_before_anything_is_written(tmp_path):
+    run_dir = tmp_path / RUN_ID
+    bad = bench_manifest()
+    del bad["sampling"]["seed"]
+    with pytest.raises(ValueError, match="manifest"):
+        RunWriter.open(run_dir, bad)
+    assert not run_dir.exists()
