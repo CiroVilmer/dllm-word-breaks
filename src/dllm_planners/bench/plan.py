@@ -15,7 +15,7 @@ from pathlib import Path
 from dllm_planners.api.paths import RUN_ID_PATTERN
 from dllm_planners.bench.spec import Cell, ExperimentSpec, expand
 from dllm_planners.data.schema import DatasetItem
-from dllm_planners.models.registry import load_registry
+from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import PROFILES, validate_config
 
 # Seconds per sample at 256 new tokens with one token per step. [hypothesis: rough linear
@@ -30,6 +30,7 @@ FALLBACK_S_PER_SAMPLE = {
     "qwen3-0.6b-mdlm": 15.0,
 }
 FALLBACK_REFERENCE_TOKENS = 256
+DEFAULT_RUNS_DIR = ROOT / "runs"
 UNKNOWN_MODEL_S_PER_SAMPLE = 60.0  # [hypothesis: a pessimistic guess for a model not listed]
 
 
@@ -155,7 +156,7 @@ def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> l
     return problems
 
 
-def plan(spec: ExperimentSpec, *, runs_dir: Path) -> Plan:
+def plan(spec: ExperimentSpec, *, runs_dir: Path = DEFAULT_RUNS_DIR) -> Plan:
     runs_dir = Path(runs_dir)
     registry = load_registry()
     cells = expand(spec)

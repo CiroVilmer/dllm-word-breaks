@@ -1,6 +1,7 @@
 """Bench: experiment spec -> grid cells -> plan -> resumable run, with the fake adapter injected
 through the loader hook. No model, no GPU."""
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -162,7 +163,18 @@ def test_seed_per_item_order_independent(tmp_path):
     per_item = next(iter(a.values()))
     assert len({tuple(v[0]) for v in per_item.values()}) == len(IDS)  # seeds differ per item
 
-    assert sample_seed(0, "it-a") == sample_seed(0, "it-a")
+    # an item decoded first in another dataset matches the same item decoded third here
+    only_c = tmp_path / "only_c.jsonl"
+    write_dataset(only_c, ["it-c"])
+    run(
+        make_spec(tmp_path, [dream], dataset=only_c, name="f"),
+        runs_dir=tmp_path / "c",
+        loader=CountingLoader(),
+    )
+    assert next(iter(outputs(tmp_path / "c").values()))["it-c"] == per_item["it-c"]
+
+    # sha256, not Python's salted hash: stable across processes
+    assert sample_seed(0, "it-a") == int.from_bytes(hashlib.sha256(b"0:it-a").digest()[:4], "big")
     assert len({sample_seed(s, i) for s in (0, 1) for i in IDS}) == 2 * len(IDS)
 
 

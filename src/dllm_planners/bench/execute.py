@@ -30,7 +30,7 @@ from typing import Any
 
 import torch
 
-from dllm_planners.bench.plan import Plan, PlannedCell, done_ids, plan
+from dllm_planners.bench.plan import DEFAULT_RUNS_DIR, Plan, PlannedCell, done_ids, plan
 from dllm_planners.bench.spec import ExperimentSpec
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import RunWriter, decode_one
@@ -143,7 +143,7 @@ def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer
 def run(
     spec: ExperimentSpec,
     *,
-    runs_dir: Path,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
     only_model: str | None = None,
     max_hours: float | None = None,
     limit: int | None = None,
