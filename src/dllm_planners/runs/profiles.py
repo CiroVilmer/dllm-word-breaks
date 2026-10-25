@@ -1,0 +1,247 @@
+"""Per-model run profiles: loader, window and stop policies, regime, and model-specific checks.
+
+The profile callables read run settings by attribute (`cfg.max_new_tokens`, `cfg.steps`, ...), so
+they accept a `RunConfig` or an argparse namespace with the same names.
+"""
+
+import math
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from dllm_planners.decoding.protocols import WindowPolicy
+from dllm_planners.decoding.stop import StopPolicy
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
+from dllm_planners.models import dream, llada, qwen3_mdlm
+from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
+
+BLOCK_SIZE = 32  # Fast-dLLM v2 only
+WINDOW_SIZE = 8  # Fast-dLLM v2 only
+QWEN3_DEFAULT_BLOCK_SIZE = 32  # the dLLM authors' chat.py recipe (steps=128, new=128, block=32)
+DEFAULT_BLOCK_SIZE = QWEN3_DEFAULT_BLOCK_SIZE  # full-diffusion models; also LLaDA's chat.py
+
+
+def check_v2_new_tokens(max_new_tokens: int) -> str | None:
+    if max_new_tokens < BLOCK_SIZE or max_new_tokens % BLOCK_SIZE != 0:
+        return (
+            f"--max-new-tokens must be a multiple of {BLOCK_SIZE} and >= {BLOCK_SIZE} "
+            f"(the v2 loop decodes whole blocks), got {max_new_tokens}"
+        )
+    return None
+
+
+def check_qwen3_new_tokens(max_new_tokens: int) -> str | None:
+    if max_new_tokens < 1:
+        return f"--max-new-tokens must be >= 1, got {max_new_tokens}"
+    return None
+
+
+def v2_regime(cfg) -> dict[str, Any]:
+    return {
+        "block_size": BLOCK_SIZE,
+        "window_size": WINDOW_SIZE,
+        "cache_mode": "prefix-only (use_block_cache=False)",
+        "steps": None,
+        "max_new_tokens": cfg.max_new_tokens,
+        "stop_policy": "stop token once nothing before it is masked (v2 official)",
+    }
+
+
+def effective_block_size(cfg) -> int:
+    """Block size actually used: a block larger than the canvas is one block."""
+    return min(cfg.block_size, cfg.max_new_tokens)
+
+
+def qwen3_regime(cfg) -> dict[str, Any]:
+    block = effective_block_size(cfg)
+    return {
+        "block_size": block,  # equal to max_new_tokens: one block, full diffusion
+        "window_size": block,
+        "n_blocks": math.ceil(cfg.max_new_tokens / block),
+        "cache_mode": "none (the whole sequence is fed at every step)",
+        "steps": cfg.steps,
+        "max_new_tokens": cfg.max_new_tokens,
+        "stop_policy": (
+            "no early exit: runs until no mask is left, like the official MDLMSampler; the "
+            "output is cut after the first <|im_end|>"
+        ),
+    }
+
+
+def llada_regime(cfg) -> dict[str, Any]:
+    suppress = [] if cfg.no_eos_suppress else list(llada.DEFAULT_BEGIN_SUPPRESS)
+    return {
+        **qwen3_regime(cfg),
+        "stop_policy": (
+            "no early exit: runs until no mask is left, like LLaDA's generate(); the output is "
+            "cut after the first <|eot_id|> or <|endoftext|>"
+        ),
+        "begin_suppress_ids": suppress,  # confidence 0 after the argmax (confidence_eos_eot_inf)
+    }
+
+
+def validate_llada(cfg) -> list[str]:
+    """LLaDA's generate() asserts these, and only with them does the dLLM schedule (the oracle and
+    `top-k-schedule`) equal LLaDA's: every block gets the same number of steps and every step
+    reveals the same count, with no empty step
+    [vault/10-research/investigations/2026-10-24-large-model-adapters.md]."""
+    if cfg.steps is None:
+        return []
+    block = effective_block_size(cfg)
+    if cfg.max_new_tokens % block != 0:
+        return [f"--max-new-tokens must be a multiple of --block-size ({block}) for LLaDA"]
+    n_blocks = cfg.max_new_tokens // block
+    if cfg.steps % n_blocks != 0:
+        return [f"--steps must be a multiple of the number of blocks ({n_blocks}) for LLaDA"]
+    per_block = cfg.steps // n_blocks
+    if per_block > block or block % per_block != 0:
+        return [
+            f"--steps must split each block evenly for LLaDA: {per_block} steps per block of "
+            f"{block} tokens"
+        ]
+    return []
+
+
+# eval_instruct/eval.sh passes these three; which top_k that script ends up with is not checked
+# [hypothesis: the same implicit 50 as the README call]
+DREAM_DEFAULTS = {"alg": "entropy", "temperature": 0.1, "top_p": 0.9}
+DREAM_EPS = 1e-3  # DreamGenerationConfig default
+# what the official diffusion_generate applies when top_k is not passed (see models/dream.py)
+DREAM_TOP_K = dream.OFFICIAL_DEFAULT_TOP_K
+
+
+def check_dream_new_tokens(max_new_tokens: int) -> str | None:
+    if not 1 <= max_new_tokens <= dream.MAX_CONTEXT:
+        return f"--max-new-tokens must be in [1, {dream.MAX_CONTEXT}], got {max_new_tokens}"
+    return None
+
+
+def check_dream_context(n_prompt: int, max_new_tokens: int) -> str | None:
+    """The released Dream models have a total context of 2048 (README)."""
+    if n_prompt + max_new_tokens > dream.MAX_CONTEXT:
+        return (
+            f"prompt ({n_prompt} tokens) plus --max-new-tokens ({max_new_tokens}) exceeds Dream's "
+            f"context of {dream.MAX_CONTEXT}"
+        )
+    return None
+
+
+def dream_regime(cfg) -> dict[str, Any]:
+    return {
+        "block_size": cfg.max_new_tokens,  # one window over the whole canvas
+        "window_size": cfg.max_new_tokens,
+        "n_blocks": 1,
+        "cache_mode": "none (the whole sequence is fed at every step)",
+        "steps": cfg.steps,
+        "max_new_tokens": cfg.max_new_tokens,
+        "alg": cfg.alg,
+        "top_k": DREAM_TOP_K,
+        "eps": DREAM_EPS,
+        "stop_policy": (
+            "no early exit: exactly --steps forwards, like the official diffusion_generate; the "
+            "output is cut after the first <|endoftext|> or <|im_end|>"
+        ),
+    }
+
+
+def validate_dream(cfg) -> list[str]:
+    """Dream runs its official schedule only: `--planner topk --steps N`. Expects the sampling
+    defaults already resolved (`resolve_defaults`)."""
+    if cfg.planner != "topk" or cfg.steps is None or cfg.k is not None:
+        return ["Dream needs --planner topk --steps N (its official schedule)"]
+    if not math.isfinite(cfg.temperature) or cfg.temperature < 0:
+        return [f"--temperature must be finite and >= 0, got {cfg.temperature}"]
+    if not 0 < cfg.top_p <= 1:
+        return [f"--top-p must be in (0, 1], got {cfg.top_p}"]
+    return []
+
+
+@dataclass(frozen=True)
+class ModelProfile:
+    """Everything a run needs to know about one model besides its adapter."""
+
+    loader: Callable[..., tuple[Any, Any]]
+    check_new_tokens: Callable[[int], str | None]
+    make_windows: Callable[[], WindowPolicy]
+    make_stop: Callable[[Any], StopPolicy]
+    regime: Callable[[Any], dict[str, Any]]
+    supports_steps: bool  # `--steps`: the library's top-k schedule (full diffusion only)
+    supports_blocks: bool = False  # `--block-size`: semi-autoregressive blocks (full diffusion)
+    chat_kwargs: Mapping[str, Any] = field(default_factory=dict)
+    loader_kwargs: Callable[[Any], dict[str, Any]] = lambda _cfg: {}
+    validate: Callable[[Any], list[str]] | None = None  # after the generic checks and defaults
+    supports_eos_suppress: bool = False  # `--no-eos-suppress` (LLaDA only)
+    supports_sampling: bool = False  # `--alg`, `--temperature`, `--top-p` (Dream only)
+    schedule_rule: str = "top-k-schedule"  # count rule behind `--planner topk --steps`
+    sampling: Callable[[Any], dict[str, Any]] | None = None  # manifest.sampling
+    check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
+
+
+# The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
+# (vault/10-research/investigations/2026-10-24-large-model-adapters.md), so one profile serves both.
+V2_PROFILE = ModelProfile(
+    loader=load_fast_dllm_v2,
+    check_new_tokens=check_v2_new_tokens,
+    make_windows=lambda: AbsoluteAlignedBlocks(BLOCK_SIZE, WINDOW_SIZE),
+    make_stop=lambda adapter: StopPolicy(
+        stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
+    ),
+    regime=v2_regime,
+    supports_steps=False,
+)
+
+PROFILES = {
+    "fast-dllm-v2-1.5b": V2_PROFILE,
+    "fast-dllm-v2-7b": V2_PROFILE,
+    "qwen3-0.6b-mdlm": ModelProfile(
+        loader=qwen3_mdlm.load_qwen3_mdlm,
+        check_new_tokens=check_qwen3_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=qwen3_regime,
+        supports_steps=True,
+        supports_blocks=True,
+        chat_kwargs=qwen3_mdlm.CHAT_TEMPLATE_KWARGS,
+    ),
+    "llada-8b-instruct": ModelProfile(
+        loader=llada.load_llada,
+        check_new_tokens=check_qwen3_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=llada_regime,
+        supports_steps=True,
+        supports_blocks=True,
+        loader_kwargs=lambda cfg: {"eos_suppress": not cfg.no_eos_suppress},
+        validate=validate_llada,
+        supports_eos_suppress=True,
+    ),
+    "dream-7b-instruct": ModelProfile(
+        loader=dream.load_dream,
+        check_new_tokens=check_dream_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=dream_regime,
+        supports_steps=True,
+        loader_kwargs=lambda cfg: {
+            "alg": cfg.alg,
+            "temperature": cfg.temperature,
+            "top_p": cfg.top_p,
+            "top_k": DREAM_TOP_K,
+        },
+        validate=validate_dream,
+        supports_sampling=True,
+        schedule_rule="top-k-schedule-dream",
+        sampling=lambda cfg: {
+            "temperature": cfg.temperature,
+            "top_p": cfg.top_p,
+            "seed": cfg.seed,
+        },
+        check_context=check_dream_context,
+    ),
+}

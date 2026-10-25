@@ -205,7 +205,8 @@ def load_fast_dllm_v2(
     """Load tokenizer and weights pinned by the registry entry and wrap them in the adapter.
 
     Verifies the mask and stop ids against the tokenizer instead of assuming them. `dtype` is
-    chosen by the caller (the registry's `default_dtype: auto` is resolved in scripts/run.py)."""
+    chosen by the caller (the registry's `default_dtype: auto` is resolved by
+    `dllm_planners.runs.resolve_dtype`)."""
     import transformers
 
     common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}

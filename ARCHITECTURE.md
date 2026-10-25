@@ -16,6 +16,7 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 - `models/`: one adapter per model family (Fast-dLLM v2 in `fast_dllm_v2.py`; the generic MDLM adapter in `mdlm.py`, used by Qwen3-0.6B MDLM and LLaDA through their loaders `qwen3_mdlm.py` and `llada.py`; Dream in `dream.py`; a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
 - `decoding/`: the single generation loop, `DecodeState`, window policies (`windows.py`: which positions are candidates and which are fed to the model), stop policy, NFE counter. No cache modes yet: the adapter owns its cache (Fast-dLLM v2: prefix-only).
 - `decoding/planners/`: pure selection policies (count rules, grouping rules, their composition).
+- `runs/`: run setup shared by `scripts/run.py` and the bench: per-model profiles (`profiles.py`: loader, windows, stop, regime, model checks) and `RunConfig` with its validation, defaults and the planner, windows, prompt ids and manifest built from it (`config.py`).
 - `tokenization/`: token to word mapping, fertility measurement, Spanish/English word segmentation.
 - `trace/`: trace v0 writer/reader (`io.py`), run manifest and run ids, `result.json` builder (`sample.py`), pydantic models of the shape (`schema.py`, the source of the API types), presentation fields filled by both the writer and the API (`pieces.py`). `runner.py` ties decode and trace together.
 - `data/`: prompt and benchmark loaders.
@@ -32,7 +33,7 @@ Top level
 
 ## Core data flow of a decoding run
 
-1. `scripts/run.py` parses and validates arguments, seeds, loads the adapter and tokenizer, tokenizes the prompt (optionally with the chat template) and builds the manifest and a unique run id.
+1. `scripts/run.py` parses arguments into a `RunConfig` and validates it (`runs/`), seeds, loads the adapter and tokenizer, tokenizes the prompt (optionally with the chat template) and builds the manifest and a unique run id.
 2. `runner.run_and_write` refuses an existing run directory, then calls `decode`.
 3. The loop starts from the prompt only. For block models (Fast-dLLM v2) there are no preallocated generation slots: per block, the window policy opens the block lazily (extends the canvas with masks) and yields its windows; full-diffusion models (`SingleWindow` or `GenerationBlocks`, Qwen3 MDLM and LLaDA) preallocate all `max_new_tokens` masks in one window and feed the whole canvas every step. The adapter prefills, then per window: forward pass (counted) -> `StepView` -> `Planner.select` returns positions -> the loop reveals them -> a `StepRecord` is appended. The adapter may force reveals itself (prefill/commit argmax, recorded as `forced:*`).
 4. Stop: a `StopPolicy` ends the run once a stop token has no masked position before it; otherwise the run ends when no masks remain (`stopped_by` = `stop_token` or `length`). With `early_exit=False` (Qwen3 MDLM and LLaDA, like the official samplers) the loop never exits early; the output is cut after the first stop token and `stopped_by = "stop_token"` only says that one was generated.
