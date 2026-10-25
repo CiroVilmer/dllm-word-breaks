@@ -1,0 +1,311 @@
+"""Bench: experiment spec -> grid cells -> plan -> resumable run, with the fake adapter injected
+through the loader hook. No model, no GPU."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from dllm_planners.api.paths import RUN_ID_PATTERN
+from dllm_planners.bench.execute import BenchError, run, sample_seed
+from dllm_planners.bench.plan import plan, status_lines
+from dllm_planners.bench.spec import SpecError, expand, load_spec
+from dllm_planners.trace.io import read_manifest, read_result, read_steps
+from dllm_planners.trace.schema import Manifest
+from tests.support.bench_fakes import CountingLoader, write_dataset
+
+ROOT = Path(__file__).resolve().parents[2]
+IDS = ["it-a", "it-b", "it-c"]
+
+
+def make_spec(tmp_path, cells, *, max_new=64, seeds=(0,), ids=IDS, name="t", dataset=None):
+    if dataset is None:
+        dataset = tmp_path / "data.jsonl"
+        if not dataset.exists():
+            write_dataset(dataset, ids)
+    path = tmp_path / f"{name}.yaml"
+    body = {
+        "name": name,
+        "dataset": str(dataset),
+        "max_new_tokens": max_new,
+        "seeds": list(seeds),
+        "cells": cells,
+    }
+    path.write_text(yaml.safe_dump(body), encoding="utf-8")
+    return load_spec(path)
+
+
+QWEN = {
+    "model": "qwen3-0.6b-mdlm",
+    "block_size": 32,
+    "rate": {"kind": "steps_fraction", "values": [1, 2]},
+}
+V2 = {"model": "fast-dllm-v2-1.5b", "rate": {"kind": "threshold", "tau": [1.0, 0.7]}}
+
+
+def outputs(runs_dir):
+    """{run_id: {sample_id: (output_ids, [(chosen, tok) per step])}} of every finished sample."""
+    out = {}
+    for run_dir in sorted(p for p in Path(runs_dir).iterdir() if p.is_dir()):
+        samples = {}
+        for sdir in sorted((run_dir / "samples").iterdir()):
+            result = read_result(sdir)
+            steps = [(s["chosen"], s["tok"]) for s in read_steps(sdir)]
+            samples[sdir.name] = (result["output_ids"], steps)
+        out[run_dir.name] = samples
+    return out
+
+
+def test_plan_rejects_invalid_cells_before_loading(tmp_path):
+    cells = [
+        {
+            "model": "llada-8b-instruct",
+            "block_size": 32,
+            "rate": {"kind": "steps_fraction", "values": [1]},
+        },
+        {"model": "fast-dllm-v2-1.5b", "rate": {"kind": "threshold", "tau": [0.9]}},
+    ]
+    spec = make_spec(tmp_path, cells, max_new=48, name="bad1")
+    problems = plan(spec, runs_dir=tmp_path / "runs").problems
+    assert any("llada" in p and "multiple of --block-size" in p for p in problems)
+    assert any("fast-dllm-v2-1.5b" in p and "multiple of 32" in p for p in problems)
+
+    dream = {"model": "dream-7b-instruct", "rate": {"kind": "steps_fraction", "values": [1]}}
+    spec2 = make_spec(tmp_path, [dream], max_new=4096, name="bad2")
+    assert any(
+        "dream" in p and "2048" in p for p in plan(spec2, runs_dir=tmp_path / "runs").problems
+    )
+
+    loader = CountingLoader()
+    for bad in (spec, spec2):
+        with pytest.raises(BenchError):
+            run(bad, runs_dir=tmp_path / "runs", loader=loader)
+    assert loader.calls == []
+    assert not (tmp_path / "runs").exists()
+
+
+def test_dream_prompt_over_its_context_fails_before_any_decode(tmp_path):
+    dataset = tmp_path / "long.jsonl"
+    write_dataset(dataset, ["long"], text="x" * 2000)
+    dream = {"model": "dream-7b-instruct", "rate": {"kind": "steps_fraction", "values": [1]}}
+    spec = make_spec(tmp_path, [dream], max_new=64, dataset=dataset)
+    loader = CountingLoader()
+    with pytest.raises(BenchError, match="context"):
+        run(spec, runs_dir=tmp_path / "runs", loader=loader)
+    assert loader.adapters[0].n_calls == 0
+    assert not (tmp_path / "runs").exists()
+
+
+def test_resume_after_crash_matches_clean_run(tmp_path):
+    spec = make_spec(tmp_path, [QWEN])
+    run(spec, runs_dir=tmp_path / "clean", loader=CountingLoader())
+
+    crashed = tmp_path / "crashed"
+    # 64 + 40 forwards: the first cell's first sample (steps 64) plus part of the second.
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        run(spec, runs_dir=crashed, loader=CountingLoader(crash_after=104))
+    first = crashed / expand(spec)[0].run_id
+    assert sorted(p.name for p in (first / "samples").iterdir()) == ["it-a"]
+    (first / "samples" / "it-b.tmp").mkdir()  # a write interrupted before its rename
+    (first / "samples" / "it-c").mkdir()  # a sample dir without result.json
+
+    loader = CountingLoader()
+    report = run(spec, runs_dir=crashed, loader=loader)
+    assert report.decoded == 2 * len(IDS) - 1
+    assert outputs(crashed) == outputs(tmp_path / "clean")
+
+
+def test_one_load_per_model_group(tmp_path):
+    dream = {"model": "dream-7b-instruct", "rate": {"kind": "steps_fraction", "values": [1, 2]}}
+    greedy = {
+        **dream,
+        "tag": "greedy",
+        "sampling": {"alg": "maskgit_plus", "temperature": 0.0},
+        "limit": 1,
+    }
+    spec = make_spec(tmp_path, [QWEN, V2, dream, greedy], ids=IDS[:2])
+    loader = CountingLoader()
+    report = run(spec, runs_dir=tmp_path / "runs", loader=loader)
+    assert loader.calls == [
+        "qwen3-0.6b-mdlm",
+        "fast-dllm-v2-1.5b",
+        "dream-7b-instruct",
+        "dream-7b-instruct",
+    ]
+    assert report.loads == 4
+    assert report.decoded == 2 * 2 + 2 * 2 + 2 * 2 + 2 * 1
+    # all done: nothing to load
+    again = CountingLoader()
+    assert run(spec, runs_dir=tmp_path / "runs", loader=again).decoded == 0
+    assert again.calls == []
+
+
+def test_seed_per_item_order_independent(tmp_path):
+    dream = {"model": "dream-7b-instruct", "rate": {"kind": "steps_fraction", "values": [4]}}
+    fwd, rev = tmp_path / "fwd.jsonl", tmp_path / "rev.jsonl"
+    write_dataset(fwd, IDS)
+    write_dataset(rev, list(reversed(IDS)))
+    spec_f = make_spec(tmp_path, [dream], dataset=fwd, name="f")
+    spec_r = make_spec(tmp_path, [dream], dataset=rev, name="f")
+    assert expand(spec_f)[0].cell_id == expand(spec_r)[0].cell_id  # same canonical dataset
+
+    run(spec_f, runs_dir=tmp_path / "a", loader=CountingLoader())
+    # the reversed file decoded in a fresh process state, after an unrelated RNG draw
+    import torch
+
+    torch.rand(5)
+    run(spec_r, runs_dir=tmp_path / "b", loader=CountingLoader())
+    a, b = outputs(tmp_path / "a"), outputs(tmp_path / "b")
+    assert a == b
+    per_item = next(iter(a.values()))
+    assert len({tuple(v[0]) for v in per_item.values()}) == len(IDS)  # seeds differ per item
+
+    assert sample_seed(0, "it-a") == sample_seed(0, "it-a")
+    assert len({sample_seed(s, i) for s in (0, 1) for i in IDS}) == 2 * len(IDS)
+
+
+def test_limit_and_max_hours_stop_cleanly(tmp_path):
+    spec = make_spec(tmp_path, [QWEN])
+    runs = tmp_path / "runs"
+    first = run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    assert first.decoded == 2 and first.stopped_by == "done"
+    for cell in expand(spec):
+        assert [p.name for p in (runs / cell.run_id / "samples").iterdir()] == ["it-a"]
+
+    ticks = iter(range(0, 10_000, 3600))  # every clock read advances one hour
+    second = run(
+        spec, runs_dir=runs, loader=CountingLoader(), max_hours=0.5, clock=lambda: next(ticks)
+    )
+    assert second.decoded == 1 and second.stopped_by == "max_hours"
+    leftovers = [p for p in runs.rglob("*.tmp")]
+    assert leftovers == []
+
+    p = plan(spec, runs_dir=runs)
+    assert p.remaining == 2 * len(IDS) - 3
+    rest = run(spec, runs_dir=runs, loader=CountingLoader())
+    assert rest.decoded == 2 * len(IDS) - 3
+    assert plan(spec, runs_dir=runs).remaining == 0
+
+
+def test_cell_id_changes_with_dataset_and_config(tmp_path):
+    base = expand(make_spec(tmp_path, [V2]))[0].cell_id
+    other_cfg = expand(make_spec(tmp_path, [V2], max_new=96, name="o"))[0].cell_id
+    other_seed = expand(make_spec(tmp_path, [V2], seeds=(1,), name="s"))[0].cell_id
+    ds = tmp_path / "other.jsonl"
+    write_dataset(ds, ["it-z"])
+    other_data = expand(make_spec(tmp_path, [V2], dataset=ds, name="d"))[0].cell_id
+    assert len({base, other_cfg, other_seed, other_data}) == 4
+    assert len(base) == 12 and int(base, 16) >= 0
+
+
+def test_existing_run_of_another_cell_is_a_plan_problem(tmp_path):
+    spec = make_spec(tmp_path, [V2])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    write_dataset(tmp_path / "data.jsonl", ["it-x", "it-y"])  # same run ids, new dataset
+    changed = make_spec(tmp_path, [V2])
+    problems = plan(changed, runs_dir=runs).problems
+    assert problems and all("another cell" in p for p in problems)
+    loader = CountingLoader()
+    with pytest.raises(BenchError):
+        run(changed, runs_dir=runs, loader=loader)
+    assert loader.calls == []
+
+
+def test_cells_write_valid_bench_manifests(tmp_path):
+    spec = make_spec(tmp_path, [QWEN, V2])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    for cell in expand(spec):
+        assert RUN_ID_PATTERN.fullmatch(cell.run_id)
+        manifest = read_manifest(runs / cell.run_id)
+        Manifest.model_validate(manifest)
+        assert manifest["run_id"] == cell.run_id
+        assert manifest["experiment"]["cell_id"] == cell.cell_id
+        assert manifest["experiment"]["spec_sha"] == spec.spec_sha
+        assert manifest["dataset"]["n"] == len(IDS) and len(manifest["dataset"]["prompt_ids"]) == 3
+        assert manifest["dataset"]["sha256"] == spec.dataset_sha
+        assert manifest["sampling"]["seed"] == cell.seed
+    assert [c.run_id for c in expand(spec)] == [
+        "t-qwen3-0.6b-mdlm-steps64-s0",
+        "t-qwen3-0.6b-mdlm-steps32-s0",
+        "t-fast-dllm-v2-1.5b-tau1.0-s0",
+        "t-fast-dllm-v2-1.5b-tau0.7-s0",
+    ]
+
+
+def test_status_lists_done_and_total_per_cell(tmp_path):
+    spec = make_spec(tmp_path, [V2])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=2)
+    lines = status_lines(plan(spec, runs_dir=runs))
+    assert any("2/3" in line and "t-fast-dllm-v2-1.5b-tau1.0-s0" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    "cell, match",
+    [
+        ({**V2, "tua": 0.9}, "unknown"),
+        ({"model": "qwen3-0.6b-mdlm", "rate": {"kind": "steps_fraction", "values": [3]}}, "divide"),
+        ({"model": "qwen3-0.6b-mdlm", "rate": {"kind": "speed", "values": [1]}}, "kind"),
+    ],
+)
+def test_spec_rejects_bad_cells(tmp_path, cell, match):
+    with pytest.raises(SpecError, match=match):
+        make_spec(tmp_path, [cell])
+
+
+def test_items_with_a_system_prompt_are_a_plan_problem(tmp_path):
+    dataset = tmp_path / "sys.jsonl"
+    write_dataset(dataset, ["it-a"])
+    obj = json.loads(dataset.read_text(encoding="utf-8"))
+    dataset.write_text(json.dumps({**obj, "system": "Eres útil."}) + "\n", encoding="utf-8")
+    spec = make_spec(tmp_path, [V2], dataset=dataset)
+    assert any("system" in p for p in plan(spec, runs_dir=tmp_path / "runs").problems)
+
+
+@pytest.mark.parametrize("name, n_cells, n_loads", [("h001-smoke", 6, 2), ("h001-pilot", 21, 6)])
+def test_shipped_experiments_plan_without_problems(tmp_path, name, n_cells, n_loads):
+    spec = load_spec(ROOT / "configs" / "experiments" / f"{name}.yaml")
+    p = plan(spec, runs_dir=tmp_path)
+    assert p.problems == []
+    assert len(p.cells) == n_cells
+    assert len({c.group_key for c in p.cells}) == n_loads
+    assert p.hours > 0
+    assert all(RUN_ID_PATTERN.fullmatch(c.run_id) for c in p.cells)
+
+
+def test_estimate_prefers_measured_wall_time(tmp_path):
+    spec = make_spec(tmp_path, [V2])
+    runs = tmp_path / "runs"
+    before = plan(spec, runs_dir=runs).cells[0].s_per_sample
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    after = plan(spec, runs_dir=runs).cells[0]
+    assert after.s_per_sample != before and after.s_per_sample < 5  # the fake is fast
+    assert after.estimate_source == "measured"
+    shutil.rmtree(runs)
+
+
+def load_bench_cli():
+    import importlib.util
+
+    script = ROOT / "scripts" / "bench.py"
+    module_spec = importlib.util.spec_from_file_location("bench_cli", script)
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+def test_cli_plan_and_status(tmp_path, capsys):
+    cli = load_bench_cli()
+    smoke = str(ROOT / "configs" / "experiments" / "h001-smoke.yaml")
+    assert cli.main(["plan", smoke, "--runs-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "no problems" in out and "h001-smoke-qwen3-0.6b-mdlm-steps256-s0" in out
+    assert cli.main(["status", smoke, "--runs-dir", str(tmp_path)]) == 0
+    assert "0/10" in capsys.readouterr().out
+    bad = make_spec(tmp_path, [V2], max_new=48, name="bad")
+    assert cli.main(["plan", str(bad.path), "--runs-dir", str(tmp_path)]) == 1
+    assert "multiple of 32" in capsys.readouterr().out

@@ -100,7 +100,12 @@ class PromptInfo(TraceModel):
 
 class ExperimentInfo(TraceModel):
     name: str = Field(description="Experiment spec name.")
-    cell_id: str = Field(description="Grid cell (model x planner config x seed) of this run.")
+    cell_id: str = Field(
+        description=(
+            "Grid cell of this run: the first 12 hex chars of the sha256 of the dataset sha256, "
+            "the model key and revision, the resolved run config and the seed."
+        )
+    )
     spec_sha: str = Field(description="sha256 of the experiment spec file.")
 
 
