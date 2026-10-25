@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-22
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [overview, entry-point]
@@ -43,17 +43,25 @@ Cuatro estudiantes de la Universidad de San Andrés (UDESA), materia de Procesam
 
 ## Estado actual
 
-Solo el andamiaje (scaffold) del repo y del vault. **No se corrió nada todavía.** No hay código de harness, ni mediciones propias, ni hipótesis registradas. Las cifras de este vault vienen de los documentos de `90-attachments/` (reportadas por ellos, sin cotejar con los papers originales) y están marcadas `[fuente]`; la excepción es la cifra de Gloaguen et al. de [[ADR-0005-agent-instruction-files]], tomada de una especificación del proyecto que no está en el repo.
+Al 2026-10-25 (detalle en [[2026-10-25-ciro-gcp-l4-large-model-adapters]]; nada de esto lo revisó todavía el resto del equipo):
 
-Están escritas las notas de los seis modelos del set (`10-research/models/`), la del método Fast-dLLM v1 ([[fast-dllm-v1]]) y la tabla comparativa [[models-comparison]]. Son borradores de un agente a partir de paper, código, config y model card: **ningún humano los revisó** y no tienen ninguna medición propia. Qué modelos usar y bajo qué reglas está propuesto en [[ADR-0008-model-set]] (`proposed`, pendiente de revisión del equipo).
-
-Hay además tres notas de research sin revisión humana: [[2026-10-17-model-handling]] (vendoring, entorno único, torch y GPU remota; pruebas ad hoc en CPU, nada con pesos reales ni CUDA), [[2026-10-17-cloud-gpu-options]] (GPU en la nube cuando la 4090 no está; precios de terceros del 2026-10-17, nada probado) y [[2026-10-17-compute-accounting]] (cómo contar y comparar cómputo entre planners; solo lectura de papers). El equipo decidió el manejo de modelos en [[ADR-0010-model-handling]] (`accepted`: vendorear el código de los modelos, un solo entorno si se puede, la 4090 por SSH) y hay una guía práctica sin probar en [[runbook-gpu-4090]]. Los pins de transformers y torch siguen sin verificar ([[open-questions]]).
+- **Harness** (`src/dllm_planners/`): un solo loop de decodificación con contador de NFE, planners enchufables (`top-k`, `top-k-schedule`, `top-k-schedule-dream`, `threshold`, todos con `co-reveal`), traza por paso y `scripts/run.py`. Ver `ARCHITECTURE.md`.
+- **Modelos con adapter y paridad exacta** (tokens y NFE iguales al sampler oficial) [medido]:
+  - Fast-dLLM v2 1.5B: 14 de 14, fp16, RTX 2060 ([[2026-10-20-ciro-harness-gpu-parity]]).
+  - Qwen3-0.6B MDLM: 38 de 38, fp16, RTX 2060 ([[2026-10-20-ciro-qwen3-mdlm-gpu-parity]], [[2026-10-20-ciro-qwen3-mdlm-blocks]]).
+  - Fast-dLLM v2 7B (15 de 15), LLaDA-8B-Instruct (14 de 14) y Dream-7B-Instruct (14 de 14, con muestreo): bf16, NVIDIA L4 en Google Cloud ([[2026-10-24-large-model-adapters]]).
+- **GPU en la nube:** cada integrante tiene 50 USD de créditos de GCP; una L4 de 24 GB rinde unas 65-70 h por persona `[hipótesis: aritmética con precios de terceros]`. Cuota aprobada en la cuenta de Ciro; guía en [[runbook-gcp-l4]].
+- **Trace viewer** (`web/` + API local): tabla de corridas, viewer de una corrida y comparador; muestra el puntaje y el muestreo de Dream. Guía en [[runbook-trace-viewer]].
+- **Observaciones en español** (n = 2 prompts por modelo, sin métrica): los tres modelos grandes responden en español; el 7B con τ 0,9 deforma palabras ("posesación", "golaro"), LLaDA y Dream (un token por paso) fallan de otra manera. Datos para [[H-001-co-reveal-broken-words]], no evidencia.
+- Las notas de modelo (`10-research/models/`) son borradores de agente; tienen una sección "Estado en el harness" con lo medido.
 
 ## Próximo paso
 
-Siguiente: los tests locales primero en la PC de desarrollo (RTX 2060, `uv run python scripts/check_env.py`, luego con `--forward` por modelo, con `configs/models.yaml` y `scripts/download_models.py` ya escritos) y recién después la 4090 ([[ADR-0010-model-handling]], [[ADR-0011-load-pinned-remote-code]]). Luego, la nota de research del esquema del trace (qué se loguea por forward; ver las propuestas de campos en [[2026-10-17-compute-accounting]]). Pendiente también:
+A charlar con el equipo (sesión 2026-10-25). Lo más directo para la Etapa 1:
 
-Escribir la nota de research del harness en `10-research/investigations/` (con la plantilla `_meta/templates/research.md`, según [[ADR-0004-research-before-doing]]): un wrapper alrededor de los dLLMs con un único loop de generación (bloques, cache, contador de NFE real), planners enchufables, trace por paso y snapshot/restore del estado de decodificación para ramificar contrafactuales. Esa nota debe decidir entre un loop propio y construir sobre ZHZisZZ/dllm (ver [[open-questions]]). Después, recién, se implementa.
+- Control de H-001: el mismo prompt con un token por paso (`--tau 1.0` en el 7B) y mirar en el viewer si las piezas de las palabras rotas se revelaron juntas.
+- Una métrica de palabra rota y un set chico de prompts en español e inglés, para pasar de observaciones a mediciones (ver [[open-questions]]).
+- Grouping rules distintas de `co-reveal` (`one-per-word`, `word-serial`), que necesitan el mapeo token-palabra por tokenizer.
 
 ## Decisiones
 
@@ -83,4 +91,4 @@ Conceptos: [[planner]], [[count-rule]], [[grouping-rule]], [[fertility]], [[nfe]
 
 Modelos (borradores sin revisión humana): [[models-comparison]], [[fast-dllm-v2]], [[llada-8b]], [[dream-7b]], [[qwen3-0.6b-mdlm]], [[sdar]], [[llada-moe-7b-a1b]]; método: [[fast-dllm-v1]].
 
-Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]]. Guía de uso de la 4090: [[runbook-gpu-4090]]. GPU L4 en Google Cloud con los créditos de la materia: [[runbook-gcp-l4]]. Cómo levantar el trace viewer: [[runbook-trace-viewer]].
+Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]], [[2026-10-22-gcp-education-credits-gpu]], [[2026-10-24-large-model-adapters]]. Runbooks (`55-runbooks/`): [[runbook-gpu-4090]], [[runbook-gcp-l4]], [[runbook-trace-viewer]].

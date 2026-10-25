@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-10-24
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -145,10 +145,16 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
   uv run --locked python scripts/run.py --model fast-dllm-v2-1.5b --prompt "..." --chat --planner threshold --tau 0.9 --dtype bf16
   # desacoplar: Ctrl-b, luego d; volver: tmux attach -t <iniciales>-<run>
   ```
-- **Traer los resultados** a la laptop (`runs/` no se commitea; el clon local fuera de OneDrive, [[ADR-0002-repo-and-environment]]):
+- **Traer los resultados** a la laptop (`runs/` no se commitea; el clon local fuera de OneDrive, [[ADR-0002-repo-and-environment]]). Lo que funcionó [medido: 2026-10-25, Windows]: empaquetar en la VM y copiar un solo archivo.
   ```
-  gcloud compute scp --recurse <iniciales>-l4:~/dllm-planners/runs/<run_id> runs/
+  # en la VM
+  cd ~/dllm-planners && tar czf ~/runs.tgz runs
+  # en la laptop (PowerShell, raíz del repo)
+  gcloud compute scp --zone us-central1-a <usuario-vm>@<iniciales>-l4:/home/<usuario-vm>/runs.tgz .
+  tar xzf runs.tgz
+  del runs.tgz
   ```
+  Ojo en Windows: `gcloud` entra con el usuario de Windows (otro home en la VM) y `pscp` no expande `~`. Hay que poner el usuario con el que se trabajó en la VM (el del SSH del navegador; el de Ciro es `cvilmer`) y la ruta completa. La primera vez `gcloud compute scp` genera las claves SSH y pregunta si confía en el host. Si `gcloud` no está instalado: `winget install Google.CloudSDK`, reabrir PowerShell y `gcloud init` (elige cuenta, proyecto y zona). Alternativa sin `gcloud`: el botón "Descargar archivo" de la ventana SSH del navegador.
   Después se abren con el trace viewer ([[runbook-trace-viewer]]).
 - **Apagar al terminar**: **Instancias de VM → ⋮ → Detener**, o `gcloud compute instances stop <iniciales>-l4`. Detenida no cobra GPU ni CPU, pero el disco sí (~10 USD/mes por 100 GB).
 - **Si no se va a usar por semanas**: borrar la VM y su disco (**Borrar**, o `gcloud compute instances delete <iniciales>-l4`). Se pierden el entorno y los pesos; se rearma con la Parte C.
@@ -176,7 +182,8 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 - [x] Crear la VM con L4 en `us-central1`, Spot (2026-10-24, Ciro, `g2-standard-8`, 150 GB). Falta probar Estándar.
 - [x] Imagen `common-cu129-ubuntu-2404-nvidia-580`, driver 580.178.04.
 - [x] `uv sync --locked` (Python 3.11.17, torch 2.9.1+cu128, transformers 4.57.6; ~3 min) y `check_env.py`: CUDA disponible, L4, 22.0 GiB, cc 8.9, bf16 nativo [medido: 2026-10-24, n = 1 VM].
-- [ ] Forward y una corrida de `run.py` en bf16; tiempo de reloj y memoria pico.
+- [x] Corridas de `run.py` en bf16 con los tres modelos grandes y paridad 15/15 (Fast-dLLM v2 7B), 14/14 (LLaDA), 14/14 (Dream, 585 s) [medido: 2026-10-24 y 25, Ciro]. Falta anotar la memoria pico.
+- [x] Traer corridas a la laptop con `gcloud compute scp` (ver Parte D) [medido: 2026-10-25].
 - [ ] Precio real de Spot en la factura y costo de disco e IP del primer día.
 - [ ] Que los otros tres integrantes obtengan la cuota.
 - [ ] Corrida de referencia L4 vs 4090 (tokens y NFE iguales o no).

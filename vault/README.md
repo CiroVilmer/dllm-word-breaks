@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [meta, readme, entry-point]
@@ -21,7 +21,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 3. Para decisiones tomadas: la sección "Decisiones" del log; `40-decisions/` solo para contratos de equipo (ver [[conventions]]). Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
 4. Para preguntas sin resolver: [[open-questions]].
 5. Para comparar los modelos del proyecto lado a lado: [[models-comparison]].
-6. Para usar la GPU compartida (RTX 4090 por SSH): [[runbook-gpu-4090]] (guía sin probar todavía).
+6. Para operar algo (GPU de la nube, la 4090, el trace viewer): las guías paso a paso de `55-runbooks/` ([[runbook-gcp-l4]], [[runbook-gpu-4090]], [[runbook-trace-viewer]]).
 
 ## Mapa de carpetas
 
@@ -33,7 +33,8 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 | `20-hypotheses/` | Una nota por hipótesis falsable (`H-NNN-slug.md`). |
 | `30-experiments/` | Una nota por experimento. |
 | `40-decisions/` | ADRs (`ADR-NNNN-slug.md`), pocos y aprobados por una persona. Las decisiones de reuniones solo si cumplen el criterio. |
-| `50-maps/` | Mapas de contenido (MOCs); `project-overview.md` es la nota de entrada. |
+| `50-maps/` | Mapas de contenido (MOCs): notas que no tienen contenido propio sino que ordenan y enlazan las demás por tema (`project-overview.md` es la nota de entrada; `stage-1-investigation`, `stage-2-efficient-planners`, `open-questions`, `models-comparison`). |
+| `55-runbooks/` | Guías prácticas paso a paso (`runbook-<slug>.md`): qué comandos correr y en qué orden. |
 | `60-logs/` | Un log por sesión de agente (`YYYY-MM-DD-<author>-<topic>.md`). |
 | `70-prompts/` | Prompts de arranque o relevo entre sesiones (`status: open` / `consumed`). |
 | `90-attachments/` | Archivos chicos (hoy, los 4 PDFs del proyecto). |

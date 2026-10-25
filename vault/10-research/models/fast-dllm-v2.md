@@ -3,7 +3,7 @@ type: model
 id: fast-dllm-v2
 status: draft
 created: 2026-10-17
-updated: 2026-10-19
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [model, dllm, block-diffusion, fast-dllm, qwen2-5]
@@ -205,6 +205,13 @@ Todo "reportado por los autores". [fuente: paper v1, 30 sep 2025; solo existe v1
 - Issue #81 (abierto, sin respuesta): con 1.5B, τ=0.9 y salidas de 20-30 tokens, el usuario no ve speedup frente al Qwen base; coherente con la explicación del propio usuario de que cada paso cuesta un forward de ventana de bloque y el paralelismo se degrada a ~1 token/paso, pero no está confirmado.
 - Issue #38 (cerrado): cambiar `threshold` en MMLU no cambia el resultado; la respuesta en el issue dice que MMLU predice una sola letra por confianza. El comentario del issue #36 (de usuarios, no de los autores) discute que el cache de sub-bloque congela K/V de sub-bloques posteriores.
 - Issue #55 (cerrado): fine-tuning con `block_size` 32 falla; el `block_size` del script de entrenamiento es el largo de contexto del empaquetado (2048 en el paper), no el bloque de difusión.
+
+## Estado en el harness (2026-10-25)
+
+- Adapter `src/dllm_planners/models/fast_dllm_v2.py`, claves `fast-dllm-v2-1.5b` y `fast-dllm-v2-7b` en `configs/models.yaml`. El 7B usa el mismo `modeling.py`, `configuration.py`, tokenizer y plantilla de chat que el 1.5B (byte-idénticos) [fuente: API de HF en ambas revisiones, comparado por un subagente, [[2026-10-24-large-model-adapters]]].
+- Paridad con el `generate()` oficial: 1.5B 14 de 14 en fp16 (RTX 2060) [medido: [[2026-10-20-ciro-harness-gpu-parity]]]; 7B 15 de 15 en bf16 (NVIDIA L4) [medido: 2026-10-24, [[2026-10-25-ciro-gcp-l4-large-model-adapters]]].
+- 7B en español (n = 2 prompts, τ 0,9): fluido, con palabras deformadas y duplicadas; ver [[H-001-co-reveal-broken-words]].
+- Pesos del 7B: 15,23 GB en bf16 [fuente: `model.safetensors.index.json` @0661abf5]; memoria pico en la L4 sin medir todavía.
 
 ## Relevancia para nuestro proyecto
 

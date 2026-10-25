@@ -3,7 +3,7 @@ type: model
 id: llada-8b
 status: draft
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [model, dllm, llada, full-diffusion]
@@ -209,6 +209,13 @@ Todo "reportado por los autores" (Nie et al., 2025, arXiv v3), sin reproducir. I
 - **`get_log_likelihood.py`** es solo para el Base y likelihood (Monte Carlo, `mc_num=128`); `forward_process` usa un `k` único por batch y reparte `x` de forma estratificada, no iid. No lo necesitamos para generación. [fuente: get_log_likelihood.py; paper B.6 p.27]
 - **Algorithm 5 del paper**: reporte de posible typo en la condición de remasking (issue #129); el código oficial revela top-k sobre posiciones enmascaradas, que es lo que se documenta arriba. [fuente: issue #129; paper Alg. 5 p.21]
 - **Seed**: `torch.rand_like` del ruido de Gumbel y `random` remasking dependen de la seed global; con `temperature=0` y `low_confidence` el camino es determinista salvo no determinismo numérico. `[hipótesis]`
+
+## Estado en el harness (2026-10-25)
+
+- Clave `llada-8b-instruct`: el adapter MDLM genérico (`models/mdlm.py`) con el loader `models/llada.py`. Bloques de 32 por defecto; `run.py` exige que `steps` reparta parejo los bloques (lo que pide el `generate()` oficial y donde coincide con el sampler de dLLM). Supresión de EOS/EOT de Instruct (`confidence_eos_eot_inf`) activada por defecto, desactivable con `--no-eos-suppress`.
+- El tokenizer no define `mask_token_id`: el loader verifica `<|mdm_mask|>` = 126336 por su texto [medido: tokenizer real]. Es rápido, con `offset_mapping` y prefijo `Ġ` [medido: subagente, tokenizer real].
+- Paridad con el sampler de dLLM (que porta el `generate()` de LLaDA; el código de LLaDA no tiene licencia y no se copia): 14 de 14 en bf16 en una NVIDIA L4 [medido: 2026-10-24, [[2026-10-25-ciro-gcp-l4-large-model-adapters]]].
+- Las respuestas terminan en `<|eot_id|>` [medido: n = 2]. En español (n = 2, un token por paso) aparecen palabras no españolas y contenido incorrecto.
 
 ## Relevancia para nuestro proyecto
 

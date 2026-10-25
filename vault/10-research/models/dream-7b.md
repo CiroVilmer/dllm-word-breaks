@@ -3,7 +3,7 @@ type: model
 id: dream-7b
 status: draft
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [model, dllm, full-diffusion, ar-initialized, qwen2-5]
@@ -193,6 +193,14 @@ Todo "reportado por los autores" (arXiv v1, 21 ago 2025; el PDF imprime "April 2
 - **Ids sin token.** Ver "Tokenizer" (issue #54).
 - **Versiones.** Con otra versión de transformers hay reportes de fallas de carga y de respuestas vacías (#26, #61, #83).
 - **Dos repos con el mismo código.** Base e Instruct tienen archivos de código idénticos hoy, pero cada repo se versiona aparte: fijar `revision` de cada uno.
+
+## Estado en el harness (2026-10-25)
+
+- Clave `dream-7b-instruct`, adapter `models/dream.py`, regla de cantidad `top-k-schedule-dream` (el calendario oficial, con pasos que no revelan nada). `run.py` exige `--planner topk --steps N`; por defecto usa la receta de evaluación de los autores (`alg=entropy`, T 0,1, top-p 0,9) y `top_k=50`.
+- `top_k=50`: llamado como en el README, `diffusion_generate` hereda ese valor de la config del modelo con transformers 4.57.6 y trunca a 50 tokens incluso con temperatura 0 [medido: código remoto real con una config diminuta, [[2026-10-24-large-model-adapters]]]. `load_dream` verifica que siga siendo 50.
+- Tokenizer lento, sin `offset_mapping` [medido: tokenizer real].
+- Paridad con el `diffusion_generate` oficial: 14 de 14 en bf16 en una NVIDIA L4, con muestreo y dos semillas [medido: 2026-10-25, [[2026-10-25-ciro-gcp-l4-large-model-adapters]]].
+- Las respuestas terminan en `<|endoftext|>` [medido: n = 2]. En español (n = 2, casi un token por paso): fluido, con mezcla de idiomas ("carbono dioxide") y palabras inventadas ("refiriado").
 
 ## Relevancia para nuestro proyecto
 

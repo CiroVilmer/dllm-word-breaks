@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [stage-1, moc]
@@ -37,6 +37,10 @@ Notas de modelo (borradores sin revisión humana; la selección está propuesta 
 - Cómo se cargan y se entornan (código vendoreado, un solo entorno; borradores sin revisión humana): [[ADR-0010-model-handling]] y [[2026-10-17-model-handling]]. Dónde correr: [[runbook-gpu-4090]]; si la 4090 no está, [[2026-10-17-cloud-gpu-options]] (solo desarrollo y humo en gratis; nada de comparaciones fuera de bf16).
 - Para el trace de la Etapa 1: [[2026-10-17-compute-accounting]] propone campos por forward (rol del forward, tokens procesados, forwards sin reveals) que sirven también para observar.
 - Antes de sacar conclusiones en español: ninguno de los seis modelos reporta datos ni benchmarks en español ([[open-questions]]).
+
+## Estado de los modelos en el harness
+
+Los tres grandes (Fast-dLLM v2 7B, LLaDA-8B-Instruct, Dream-7B-Instruct) corren en el harness con paridad exacta en bf16 en una L4 de Google Cloud [medido: [[2026-10-25-ciro-gcp-l4-large-model-adapters]]]; diseño en [[2026-10-24-large-model-adapters]], cómo correrlos en [[runbook-gcp-l4]]. Primeras observaciones en español en [[H-001-co-reveal-broken-words]].
 
 ## Se va a enlazar acá (todavía no existe)
 

@@ -14,7 +14,7 @@
 
 - Revisions (ADR-0008): Fast-dLLM v2 7B `0661abf5f9f0ee338970d091052a26c8efa51974`; LLaDA-8B-Instruct `08b83a6feb34df1a6011b80c3c00c7563e963b07`; Dream-v0-Instruct-7B `05334cb9faaf763692dcf9d8737c642be2b2a6ae`. Load with `trust_remote_code` pinned to the revision (ADR-0011); never vendor model code.
 - Never copy code from `ML-GSAI/LLaDA` (no LICENSE). Dream's `generation_utils.py` is Apache-2.0: copy verbatim with the license file next to it. dLLM's copy already exists (`tests/support/official_mdlm.py`, `LICENSE-dLLM`).
-- Agents never run `-m gpu` tests nor download weights; Ciro runs them on the L4 (`vault/50-maps/runbook-gcp-l4.md`).
+- Agents never run `-m gpu` tests nor download weights; Ciro runs them on the L4 (`vault/55-runbooks/runbook-gcp-l4.md`).
 - The trace schema stays `trace/0`, append-only; new fields optional with defaults.
 - Tasks 3 and 4 change shared contracts (loop, `DecodeState`, `StepView`): they go to a PR with one human review. Tasks 1 and 2 merge to `main` directly after `uv run pytest` and `uv run ruff check .` pass.
 - Code comments and docstrings cite sources as the existing adapters do (`[sourced: file Lx-Ly @rev]`).

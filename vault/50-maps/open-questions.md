@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-22
+updated: 2026-10-25
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -51,7 +51,7 @@ Salen de las notas de cada modelo ([[models-comparison]]); todo está sin ejecut
 - **fp16 en Turing.** Actualizado 2026-10-19 ([[2026-10-19-ciro-fast-dllm-v2-first-runs]]): [[fast-dllm-v2]] 1.5B corre en fp16 en la 2060 sin fallar `[medido: corrida manual, n=1 prompt]` (no se verificó `isfinite(logits)` forward por forward `[no verificado]`); la calidad en fp16 es sospechosa (pregunta siguiente). Sigue abierto para [[qwen3-0.6b-mdlm]] y cuánto difieren los cruces de umbral de bf16 en la 4090. El softmax de la confianza corre en el dtype del modelo sin upcast en tres de los códigos oficiales; Fast-dLLM v1 lo calcula en float64.
 - **¿fp16 degrada Fast-dLLM v2 respecto de bf16?** En una corrida manual (n = 1 prompt en español, greedy, th=1.0) fp16 mostró más palabras rotas que bf16 `[medido]`; que fp16 degrade el modelo es `[hipótesis]`. La política de dtype de desarrollo depende de esto: si se confirma, las mediciones de calidad deben ser bf16 (emulado en Turing, velocidad sin medir; nativo en la 4090) y fp16 en la 2060 no es proxy fiel. Falta: más prompts (español e inglés), una métrica cuantitativa y la velocidad de bf16 en la 2060. Ver [[2026-10-19-ciro-fast-dllm-v2-first-runs]].
 - **¿Las palabras rotas con threshold bajo se deben a co-revelar piezas de una misma palabra?** Observado: más reveals multi-token y más palabras rotas a threshold bajo `[medido, n=1]`; la causa es `[hipótesis]` ([[H-001-co-reveal-broken-words]]), porque bajar el threshold también compromete tokens sueltos menos confiables. Atribuirlo requiere telemetría por token del harness (paso de reveal, co-reveals, misma palabra) en el esquema de trace.
-- **Estrategia de frontera de palabra.** El prefijo `Ġ` falla tras `¿`, `¡`, `(`, comillas, saltos de línea y al inicio de secuencia. ¿Offsets de caracteres sobre texto reconstruido? Dream no tiene tokenizer rápido (sin `offset_mapping`). Fast-dLLM v2, Dream, Qwen3-mdlm y SDAR comparten vocabulario, merges y regex; LLaDA-8B y LLaDA-MoE tienen cada uno el suyo. En una posición aún enmascarada solo hay predicción, no token final. Relacionado con la pregunta de arriba sobre [[ref-main-idea]] (§2.3).
+- **Estrategia de frontera de palabra.** El prefijo `Ġ` falla tras `¿`, `¡`, `(`, comillas, saltos de línea y al inicio de secuencia. ¿Offsets de caracteres sobre texto reconstruido? Dream no tiene tokenizer rápido (sin `offset_mapping`; confirmado el 2026-10-25 con el tokenizer real, `return_offsets_mapping` lanza `NotImplementedError`). LLaDA sí tiene tokenizer rápido con offsets. Fast-dLLM v2, Dream, Qwen3-mdlm y SDAR comparten vocabulario, merges y regex; LLaDA-8B y LLaDA-MoE tienen cada uno el suyo. En una posición aún enmascarada solo hay predicción, no token final. Relacionado con la pregunta de arriba sobre [[ref-main-idea]] (§2.3).
 - **Defaults de threshold y semántica.** Los defaults de los códigos oficiales no coinciden (Fast-dLLM v2: 1 / 0.95 / 0.9; SDAR: 0.85 / 0.9; dInfer: 0.9 / 0.8; Fast-dLLM v1: 0.9), con `>` o `>=`, y con piso de uno o de `num_transfer_tokens`. ¿Qué τ, qué piso y qué comparación usamos? En [[fast-dllm-v2]] los resultados de calidad del paper son con τ = 1 (un token por forward) y el speedup con 0.9.
 - **Un prompt de exactamente 32 tokens no entra al contexto en `generate()` de [[fast-dllm-v2]].** Leyendo `generate()` (revisión 25093b6f) `[fuente: modeling.py L684-710]`: el prefill solo corre si el prompt tiene más de 32 tokens (`> block_size`), así que con exactamente 32 no hay prefill y el primer bloque alimenta solo `x_t[:, -32:]`, que son las 32 máscaras; el prompt nunca entra al contexto, y los bloques siguientes solo ven lo generado. Que esto empeore la calidad de la salida es `[hipótesis]` (no medido). Nuestro harness lo reproduce a propósito por paridad con el código oficial. Abierto: ¿pasa con prompts reales (con chat template, que casi siempre superan 32 tokens)? ¿Vale la pena reportarlo a los autores?
   - 2026-10-20: ocurre con un prompt de chat real: `chat-es-medium` (con chat template) tiene `n_prompt = 32` y el harness y el oficial no hacen forward de prefill. [medido: [[2026-10-20-ciro-harness-gpu-parity]], n = 1 prompt, fp16, greedy] Sigue sin medirse el efecto sobre la calidad `[hipótesis]`.
@@ -82,6 +82,16 @@ Salen de [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]] y [[202
 - **Trace viewer: tokens de contenido.** `content_tokens` (tabla del comparador) excluye solo `manifest.model.stop_ids` y no `<|endoftext|>` (151643); en las 5 corridas medidas no apareció [medido: n = 5 corridas, 207 tokens]. Decidir si se excluye. **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
 - **Trace viewer: descarga del tokenizer.** Para abrir trazas viejas la API carga el tokenizer y, si falta en la caché de HF, lo descarga. ¿Se permite o se fuerza `local_files_only`? **Ciro.** ([[2026-10-21-ciro-trace-viewer-stage1]])
 - **Corridas top-k-schedule de 64 pasos con 5 tokens.** Las tres corridas `qwen3-0.6b-mdlm` con 64 pasos tienen 5 tokens de salida (NFE/token 12,8), contra 97 de la de 128 pasos [medido: n = 5 corridas locales de Ciro]. ¿Parada temprana en el stop token por el calendario de 64 pasos, o un bug? Mirar `stopped_by` y el canvas en el viewer. ([[2026-10-21-ciro-trace-viewer-stage1]])
+
+## Modelos grandes en el harness (2026-10-25)
+
+Salen de [[2026-10-24-large-model-adapters]] y [[2026-10-25-ciro-gcp-l4-large-model-adapters]].
+
+- **Dream y `top_k=50`.** El sampler oficial, llamado como en el README, trunca a 50 tokens incluso con temperatura 0 (default heredado de la config con transformers 4.57.6). ¿Lo quisieron así los autores? ¿Qué `top_k` usa su harness de evaluación? Afecta qué es "la receta oficial" al comparar planners con Dream.
+- **Dream puede muestrear `<|mask|>`?** El oficial lo reescribe y sigue; el harness falla con error. No pasó en los 14 casos de paridad ni en 2 smokes; no se contó.
+- **Memoria pico real** de los tres modelos en la L4 (con prompt + 256-512): no se copió de los tests.
+- **Qué temperatura usar para comparar planners con Dream.** La receta oficial muestrea (T 0,1); con T 0 el Instruct se degrada según los autores (issues #56 y #84). Muestrear agrega varianza entre semillas: ¿cuántas semillas por prompt?
+- **Viewer y Dream:** la vista con puntaje y "muestreado" solo la vio Ciro; sin capturas ni revisión del equipo.
 
 ## Datos a re-medir
 
