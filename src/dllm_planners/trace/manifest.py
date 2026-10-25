@@ -119,9 +119,12 @@ def build_manifest(
     sampling: dict[str, Any],
     dataset: dict[str, Any],
     prompt: dict[str, Any] | None = None,
+    experiment: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    return {
+    """`dataset` may carry an optional `sha256`. `experiment` ({name, cell_id, spec_sha}) marks a
+    bench cell; it is emitted only when given, so CLI manifests keep their key set."""
+    manifest = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
         "created_at": (now or datetime.now(UTC)).isoformat(),
@@ -148,3 +151,6 @@ def build_manifest(
         "prompt": prompt,
         "oracle": {"checked": False, "against": None},
     }
+    if experiment is not None:
+        manifest["experiment"] = experiment
+    return manifest

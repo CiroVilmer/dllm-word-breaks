@@ -204,10 +204,10 @@ def make_manifest(
     dataset: dict[str, Any] | None = None,
     experiment: dict[str, Any] | None = None,
 ) -> dict:
-    """The run manifest. `dataset` replaces the one-prompt CLI dataset; `experiment` is added as a
-    top-level key (the trace schema does not have it yet, so the CLI never passes it)."""
+    """The run manifest. `dataset` replaces the one-prompt CLI dataset; `experiment` (a bench
+    cell: name, cell_id, spec_sha) is added as a top-level key. The CLI passes neither."""
     cfg = resolve_defaults(cfg)
-    manifest = build_manifest(
+    return build_manifest(
         run_id=make_run_id(run_slug(cfg)),
         model_key=cfg.model,
         model_entry=entry,
@@ -233,7 +233,5 @@ def make_manifest(
             else {"name": "cli", "split": None, "n": 1, "prompt_ids": [ids.tolist()]}
         ),
         prompt=prompt_manifest(cfg, profile.chat_kwargs),
+        experiment=experiment,
     )
-    if experiment is not None:
-        manifest["experiment"] = experiment
-    return manifest

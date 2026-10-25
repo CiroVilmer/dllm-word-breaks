@@ -34,7 +34,8 @@ Top level
 ## Core data flow of a decoding run
 
 1. `scripts/run.py` parses arguments into a `RunConfig` and validates it (`runs/`), seeds, loads the adapter and tokenizer, tokenizes the prompt (optionally with the chat template) and builds the manifest and a unique run id.
-2. `runner.run_and_write` refuses an existing run directory, then calls `decode`.
+2. `runner.run_and_write` refuses an existing run directory, then calls `decode_one` (which calls `decode`). The bench path instead opens one run directory per grid cell with `runner.RunWriter` (manifest carries an `experiment` block; reopening checks its `cell_id` and drops partial samples) and writes each sample to `samples/<sid>.tmp/` before renaming it to `samples/<sid>/`.
+
 3. The loop starts from the prompt only. For block models (Fast-dLLM v2) there are no preallocated generation slots: per block, the window policy opens the block lazily (extends the canvas with masks) and yields its windows; full-diffusion models (`SingleWindow` or `GenerationBlocks`, Qwen3 MDLM and LLaDA) preallocate all `max_new_tokens` masks in one window and feed the whole canvas every step. The adapter prefills, then per window: forward pass (counted) -> `StepView` -> `Planner.select` returns positions -> the loop reveals them -> a `StepRecord` is appended. The adapter may force reveals itself (prefill/commit argmax, recorded as `forced:*`).
 4. Stop: a `StopPolicy` ends the run once a stop token has no masked position before it; otherwise the run ends when no masks remain (`stopped_by` = `stop_token` or `length`). With `early_exit=False` (Qwen3 MDLM and LLaDA, like the official samplers) the loop never exits early; the output is cut after the first stop token and `stopped_by = "stop_token"` only says that one was generated.
 5. `build_result` and `write_sample` write `manifest.json`, `steps.jsonl` and `result.json` under `runs/<run_id>/`.

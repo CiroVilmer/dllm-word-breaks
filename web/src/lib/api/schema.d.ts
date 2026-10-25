@@ -158,6 +158,11 @@ export interface components {
             name: string;
             /** Prompt Ids */
             prompt_ids: number[][];
+            /**
+             * Sha256
+             * @description sha256 of the dataset file the prompts came from (optional; bench runs).
+             */
+            sha256?: string | null;
             /** Split */
             split: string | null;
         };
@@ -179,6 +184,24 @@ export interface components {
         ErrorBody: {
             /** Detail */
             detail: string;
+        };
+        /** ExperimentInfo */
+        ExperimentInfo: {
+            /**
+             * Cell Id
+             * @description Grid cell (model x planner config x seed) of this run.
+             */
+            cell_id: string;
+            /**
+             * Name
+             * @description Experiment spec name.
+             */
+            name: string;
+            /**
+             * Spec Sha
+             * @description sha256 of the experiment spec file.
+             */
+            spec_sha: string;
         };
         /** GitInfo */
         GitInfo: {
@@ -254,6 +277,8 @@ export interface components {
             created_at: string;
             dataset: components["schemas"]["DatasetInfo"];
             dtype: components["schemas"]["DtypeInfo"];
+            /** @description Bench cell this run belongs to (optional; absent in CLI runs). */
+            experiment?: components["schemas"]["ExperimentInfo"] | null;
             git: components["schemas"]["GitInfo"];
             hardware: components["schemas"]["HardwareInfo"];
             model: components["schemas"]["ModelInfo"];

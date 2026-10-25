@@ -86,12 +86,22 @@ class DatasetInfo(TraceModel):
     split: str | None
     n: int
     prompt_ids: list[list[int]]
+    sha256: str | None = Field(
+        default=None,
+        description="sha256 of the dataset file the prompts came from (optional; bench runs).",
+    )
 
 
 class PromptInfo(TraceModel):
     chat: bool
     chat_template_kwargs: dict[str, Any]
     system: str | None
+
+
+class ExperimentInfo(TraceModel):
+    name: str = Field(description="Experiment spec name.")
+    cell_id: str = Field(description="Grid cell (model x planner config x seed) of this run.")
+    spec_sha: str = Field(description="sha256 of the experiment spec file.")
 
 
 class OracleInfo(TraceModel):
@@ -118,6 +128,10 @@ class Manifest(TraceModel):
     prompt: PromptInfo | None = Field(
         default=None,
         description="How the prompt was built: chat template on or off, and its kwargs (optional; absent in older runs).",  # noqa: E501
+    )
+    experiment: ExperimentInfo | None = Field(
+        default=None,
+        description="Bench cell this run belongs to (optional; absent in CLI runs).",
     )
 
 

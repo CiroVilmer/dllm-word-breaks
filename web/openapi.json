@@ -117,6 +117,18 @@
             "title": "Prompt Ids",
             "type": "array"
           },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "sha256 of the dataset file the prompts came from (optional; bench runs).",
+            "title": "Sha256"
+          },
           "split": {
             "anyOf": [
               {
@@ -187,6 +199,33 @@
           "detail"
         ],
         "title": "ErrorBody",
+        "type": "object"
+      },
+      "ExperimentInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "cell_id": {
+            "description": "Grid cell (model x planner config x seed) of this run.",
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Experiment spec name.",
+            "title": "Name",
+            "type": "string"
+          },
+          "spec_sha": {
+            "description": "sha256 of the experiment spec file.",
+            "title": "Spec Sha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cell_id",
+          "spec_sha"
+        ],
+        "title": "ExperimentInfo",
         "type": "object"
       },
       "GitInfo": {
@@ -427,6 +466,17 @@
           },
           "dtype": {
             "$ref": "#/components/schemas/DtypeInfo"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bench cell this run belongs to (optional; absent in CLI runs)."
           },
           "git": {
             "$ref": "#/components/schemas/GitInfo"
