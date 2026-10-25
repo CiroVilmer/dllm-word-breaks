@@ -53,3 +53,7 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Agent scratch (subagent-driven development workspaces, agent worktrees)
+.superpowers/
+.claude/worktrees/
