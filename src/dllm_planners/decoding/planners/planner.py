@@ -5,7 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from dllm_planners.decoding.planners.count import ScheduledTopK, Threshold, TopK
+from dllm_planners.decoding.planners.count import (
+    DreamScheduledTopK,
+    ScheduledTopK,
+    Threshold,
+    TopK,
+)
 from dllm_planners.decoding.planners.grouping import CoReveal
 from dllm_planners.decoding.protocols import CountRule, GroupingRule
 from dllm_planners.decoding.types import DecodeState, Selection, StepView
@@ -34,7 +39,10 @@ class Planner:
             raise ValueError("planner called with no candidates")
         units = self.grouping.units(view, state)
         choice = self.count.choose(units, view, state)
-        if not choice.unit_ids:
+        # A rule may skip a forward only if it says so (Dream's schedule has steps that reveal
+        # nothing); otherwise an empty choice is a bug that would never end the loop.
+        allows_empty = bool(getattr(self.count, "allows_empty_steps", False))
+        if not choice.unit_ids and not allows_empty:
             raise ValueError(f"count rule {self.count.name!r} returned no unit")
         pos = view.pos.tolist()
         rows = sorted(
@@ -50,6 +58,7 @@ class Planner:
             why=tuple(w for _, w in rows),
             units=chosen_units,
             detail=self.describe(),
+            allows_empty=allows_empty,
         )
 
 
@@ -75,10 +84,17 @@ def build_planner(
         if steps is None or n_masked is None:
             raise ValueError("count rule 'top-k-schedule' needs steps and n_masked")
         rule = ScheduledTopK(steps, n_masked, block_size)
+    elif count == "top-k-schedule-dream":
+        if steps is None or n_masked is None:
+            raise ValueError("count rule 'top-k-schedule-dream' needs steps and n_masked")
+        rule = DreamScheduledTopK(steps, n_masked)
     elif count == "threshold":
         if tau is None:
             raise ValueError("count rule 'threshold' needs tau")
         rule = Threshold(tau)
     else:
-        raise ValueError(f"unknown count rule {count!r}; known: top-k, top-k-schedule, threshold")
+        raise ValueError(
+            f"unknown count rule {count!r}; known: top-k, top-k-schedule, "
+            "top-k-schedule-dream, threshold"
+        )
     return Planner(grouping=CoReveal(), count=rule)

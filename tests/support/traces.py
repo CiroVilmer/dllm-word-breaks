@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dllm_planners.decoding.planners.planner import build_planner
+from dllm_planners.decoding.planners.planner import Planner, build_planner
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
 from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
 from dllm_planners.runner import run_and_write
 from dllm_planners.trace.manifest import build_manifest
@@ -38,16 +38,19 @@ def make_fake_run(
     hf_id: str | None = None,
     stop: bool = True,
     tokenizer: FakeTokenizer | None = None,
+    planner: Planner | None = None,
+    blocks: bool = True,
 ) -> Path:
     """Decode with the fake adapter and write the run. A stop token is forced at prompt_len + 10
-    when `stop` is true. Returns the run directory. No model, no network."""
+    when `stop` is true. `blocks=False` decodes like a full-diffusion model (one window, no early
+    exit). Returns the run directory. No model, no network."""
     fake = FakeAdapter(
-        blocks=True,
+        blocks=blocks,
         stop_ids=(STOP_ID,) if stop else (),
         overrides={prompt_len + 10: STOP_ID} if stop else None,
     )
     tok = tokenizer or FakeTokenizer()
-    planner = build_planner("top-k", k=k)
+    planner = planner or build_planner("top-k", k=k)
     prompt = make_prompt(prompt_len)
     manifest = build_manifest(
         run_id=run_id,
@@ -66,8 +69,8 @@ def make_fake_run(
         adapter=fake,
         tokenizer=tok,
         planner=planner,
-        windows=AbsoluteAlignedBlocks(),
-        stop=StopPolicy(stop_ids=fake.spec.stop_ids, mask_id=fake.spec.mask_id),
+        windows=AbsoluteAlignedBlocks() if blocks else SingleWindow(),
+        stop=StopPolicy(stop_ids=fake.spec.stop_ids, mask_id=fake.spec.mask_id, early_exit=blocks),
         prompt_ids=prompt,
         prompt_text="prompt",
         max_new_tokens=max_new_tokens,

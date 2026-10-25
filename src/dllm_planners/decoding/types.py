@@ -80,12 +80,17 @@ class Counters:
 @dataclass(frozen=True)
 class DecodeState:
     """Decoding state. Frozen does not prevent in-place edits of `tokens`: consumers must not
-    mutate it (use `reveal` / `extend`, which return a new state)."""
+    mutate it (use `reveal` / `extend`, which return a new state).
+
+    `rng` is the generator a sampling adapter draws from. `None` means the device's global
+    generator, which is what the official samplers use (seed it with `torch.manual_seed`); it is
+    shared by reference, so drawing from it advances it for every later state."""
 
     tokens: torch.Tensor  # [L] int64; mask_id where not revealed yet
     prompt_len: int
     cache: Any  # opaque; only the adapter reads or writes it
     counters: Counters
+    rng: torch.Generator | None = None
 
     def masked_in(self, start: int, end: int, mask_id: int) -> list[int]:
         window = self.tokens[start:end]
@@ -135,6 +140,10 @@ class StepView:
     top_ids: torch.Tensor  # [n, K]
     top_p: torch.Tensor  # [n, K] float32
     cost: ForwardCost
+    # [n] ranking score when the model's official rule is not the token probability (Dream's
+    # `alg`: negative entropy, top-1 margin), in the dtype the official code computes it in.
+    # None: grouping rules rank by `conf`.
+    score: torch.Tensor | None = None
 
 
 @dataclass(frozen=True)
@@ -156,10 +165,14 @@ class Choice:
 
 @dataclass(frozen=True)
 class Selection:
-    positions: tuple[int, ...]  # ascending absolute positions, never empty
+    # ascending absolute positions; empty only for count rules with `allows_empty_steps`
+    positions: tuple[int, ...]
     why: tuple[str, ...]  # aligned with positions
     units: tuple[tuple[int, ...], ...]  # chosen units as absolute positions
     detail: dict[str, Any]  # rule names and parameters, goes to the trace
+    # True only when the count rule declares `allows_empty_steps`; the loop rejects any other
+    # empty selection at once (it would never end)
+    allows_empty: bool = False
 
 
 @dataclass(frozen=True)

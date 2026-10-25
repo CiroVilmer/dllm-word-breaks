@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache (1.5B and 7B, which share the remote code; 7B GPU parity not run yet), Qwen3-0.6B MDLM adapter (CPU oracle plus GPU parity, 38 of 38 cases equal in tokens and NFE on an RTX 2060, fp16, reported in the README and `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md`; not yet reviewed by a human), LLaDA-8B-Instruct through the same generic MDLM adapter (`models/mdlm.py`; CPU oracle against the dLLM sampler, GPU parity not run yet), `scripts/run.py`), the trace schema and presentation fields (`trace/schema.py`, `trace/pieces.py`) and the read-only trace API (`api/`, stage 1 of ADR-0012). The viewer pages in `web/` (runs list, single run viewer, comparator) are built (stage 1), pending human review. Everything else below (other adapters, other grouping rules, snapshot/restore, RNG in `DecodeState`, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
+> **Status:** the harness core is implemented (single decode loop, adapter protocol, `top-k`, `top-k-schedule` and `threshold` count rules with the `co-reveal` grouping rule, trace v0, Fast-dLLM v2 adapter without block cache (1.5B and 7B, which share the remote code), Qwen3-0.6B MDLM adapter (CPU oracle plus GPU parity, 38 of 38 cases equal in tokens and NFE on an RTX 2060, fp16, reported in the README and `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md`; not yet reviewed by a human), LLaDA-8B-Instruct through the same generic MDLM adapter (`models/mdlm.py`; CPU oracle against the dLLM sampler), Dream-7B-Instruct (`models/dream.py`, with sampling and the `top-k-schedule-dream` count rule; CPU oracles, GPU parity not run yet), `scripts/run.py`), the trace schema and presentation fields (`trace/schema.py`, `trace/pieces.py`) and the read-only trace API (`api/`, stage 1 of ADR-0012). The viewer pages in `web/` (runs list, single run viewer, comparator) are built (stage 1), pending human review. `DecodeState.rng`, `StepView.score` and empty decode steps exist for samplers that need them (Dream). Everything else below (other adapters, other grouping rules, snapshot/restore, cache modes, metrics, analysis) is still planned intent. Design note: `vault/10-research/investigations/2026-10-19-harness-design.md`; plan: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Problem and scope
 
@@ -13,7 +13,7 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 ## Codemap
 
 `src/dllm_planners/`
-- `models/`: one adapter per model family (Fast-dLLM v2 in `fast_dllm_v2.py`; the generic MDLM adapter in `mdlm.py`, used by Qwen3-0.6B MDLM and LLaDA through their loaders `qwen3_mdlm.py` and `llada.py`; a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
+- `models/`: one adapter per model family (Fast-dLLM v2 in `fast_dllm_v2.py`; the generic MDLM adapter in `mdlm.py`, used by Qwen3-0.6B MDLM and LLaDA through their loaders `qwen3_mdlm.py` and `llada.py`; Dream in `dream.py`; a fake one for tests) plus the registry. Owns mask/stop ids, forward call, attention/cache internals, pinned HF revision. The loader returns the adapter together with its tokenizer.
 - `decoding/`: the single generation loop, `DecodeState`, window policies (`windows.py`: which positions are candidates and which are fed to the model), stop policy, NFE counter. No cache modes yet: the adapter owns its cache (Fast-dLLM v2: prefix-only).
 - `decoding/planners/`: pure selection policies (count rules, grouping rules, their composition).
 - `tokenization/`: token to word mapping, fertility measurement, Spanish/English word segmentation.
@@ -45,7 +45,7 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 ## Invariants
 
 - One loop owns the forward pass, the cache and the NFE counter. Nothing else calls the model.
-- `Planner.select(state)` is a pure policy: it never calls the model and never mutates state; it returns a non-empty subset of masked positions.
+- `Planner.select(state)` is a pure policy: it never calls the model and never mutates state; it returns a subset of masked positions, empty only for count rules that declare `allows_empty_steps` (the `Selection` carries that flag; the loop rejects any other empty selection at once, and an empty step's forward is still counted, as in the official sampler). `threshold` refuses a model-specific `StepView.score`: it compares probabilities.
 - All planners are identical when forced to one token per step.
 - Planners never see model internals; adapters never see planners.
 - (Planned, not implemented.) `snapshot()`/`restore()` capture everything affecting the future, including RNG state; restored runs are bit-equivalent.
@@ -61,7 +61,7 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Cross-cutting concerns
 
-- **Determinism**: seeds set once at run start. Planned (not implemented): one explicit RNG object in `DecodeState`, no global random calls. Today decoding is greedy and uses no RNG.
+- **Determinism**: seeds set once at run start. `DecodeState.rng` is the generator a sampling adapter draws from; `None` (the default) is the device's global generator, which is what the official samplers use, so parity tests seed it with `torch.manual_seed` before each run. Greedy adapters use no RNG.
 - **Compute accounting**: report NFE, and when a KV cache is used also FLOP-weighted and wall-clock cost, because partial forwards are not equal to full ones. How to weight them fairly is an open question.
 - **Memory (24 GB)**: weights in bf16, batch size and sequence length bounded by config; large models loaded one at a time; the GPU is shared.
 - **Trace schema**: every row carries a schema version; changes add fields, never reinterpret old ones.

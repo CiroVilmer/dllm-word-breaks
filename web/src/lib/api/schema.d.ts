@@ -481,6 +481,11 @@ export interface components {
             role: string;
             /** Schema Version */
             schema_version: string;
+            /**
+             * Score
+             * @description Ranking score per candidate when it is not conf (Dream's alg confidence); chosen_rank ranks by it. Absent for the other models.
+             */
+            score?: number[] | null;
             /** Tok */
             tok: number[];
             /** Top Ids */

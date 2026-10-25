@@ -17,4 +17,5 @@ class CoReveal:
 
     def units(self, view: StepView, state: DecodeState) -> Units:
         n = int(view.pos.numel())
-        return Units(members=tuple((i,) for i in range(n)), score=view.conf)
+        score = view.conf if view.score is None else view.score
+        return Units(members=tuple((i,) for i in range(n)), score=score)

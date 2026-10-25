@@ -168,7 +168,9 @@ def _decode_record(
 ) -> StepRecord:
     cand = view.pos.tolist()
     conf = view.conf.float().tolist()
-    order = sorted(range(len(conf)), key=lambda i: (-conf[i], i))
+    score = None if view.score is None else view.score.float().tolist()
+    ranked_by = conf if score is None else score
+    order = sorted(range(len(conf)), key=lambda i: (-ranked_by[i], i))
     rank_of = {cand[i]: rank for rank, i in enumerate(order)}
     index_of = {pos: i for i, pos in enumerate(cand)}
     tok_list = view.tok.tolist()
@@ -192,6 +194,7 @@ def _decode_record(
         group=group,
         units=sel.units,
         cost=_cost_dict(view.cost, times[0], times[1], counters),
+        score=None if score is None else tuple(score),
     )
 
 
@@ -214,7 +217,7 @@ def _run_window(
         if view.pos.tolist() != cand:
             raise ValueError("adapter candidates differ from the masked positions of the window")
         sel, t_select = _timed(device, planner.select, view, state)
-        if not sel.positions:
+        if not sel.positions and not sel.allows_empty:
             raise ValueError("planner returned an empty selection; the loop would never end")
         if len(set(sel.positions)) != len(sel.positions):
             raise ValueError(f"selection {sel.positions} has duplicate positions")
@@ -244,8 +247,15 @@ def decode(
     stop: StopPolicy,
     prompt_ids: torch.Tensor,
     max_new_tokens: int,
+    *,
+    rng: torch.Generator | None = None,
 ) -> DecodeResult:
-    """Decode one prompt (batch size 1). `prompt_ids` is a 1-D tensor."""
+    """Decode one prompt (batch size 1). `prompt_ids` is a 1-D tensor. `rng` goes to
+    `DecodeState.rng` (None: the device's global generator).
+
+    A decode step may reveal nothing when the count rule allows empty steps (the rule then bounds
+    the run itself, e.g. Dream's schedule ends at its last step); its forward is still counted,
+    because the official sampler runs it too."""
     if prompt_ids.dim() != 1:
         raise ValueError("prompt_ids must be 1-D (batch size is always 1)")
     mask_id = adapter.spec.mask_id
@@ -257,6 +267,7 @@ def decode(
         prompt_len=int(prompt_ids.numel()),
         cache=None,
         counters=Counters(),
+        rng=rng,
     )
     state = _apply_prefill(adapter, state, run, device)
     for block_idx in range(windows.n_blocks(max_new_tokens)):

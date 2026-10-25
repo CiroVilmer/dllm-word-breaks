@@ -33,7 +33,7 @@ from dllm_planners.decoding.windows import (  # noqa: E402
     GenerationBlocks,
     SingleWindow,
 )
-from dllm_planners.models import llada, qwen3_mdlm  # noqa: E402
+from dllm_planners.models import dream, llada, qwen3_mdlm  # noqa: E402
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runner import run_and_write  # noqa: E402
@@ -131,6 +131,61 @@ def validate_llada(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
         )
 
 
+# eval_instruct/eval.sh passes these three; which top_k that script ends up with is not checked
+# [hypothesis: the same implicit 50 as the README call]
+DREAM_DEFAULTS = {"alg": "entropy", "temperature": 0.1, "top_p": 0.9}
+DREAM_EPS = 1e-3  # DreamGenerationConfig default
+# what the official diffusion_generate applies when top_k is not passed (see models/dream.py)
+DREAM_TOP_K = dream.OFFICIAL_DEFAULT_TOP_K
+
+
+def check_dream_new_tokens(max_new_tokens: int) -> str | None:
+    if not 1 <= max_new_tokens <= dream.MAX_CONTEXT:
+        return f"--max-new-tokens must be in [1, {dream.MAX_CONTEXT}], got {max_new_tokens}"
+    return None
+
+
+def check_dream_context(n_prompt: int, max_new_tokens: int) -> str | None:
+    """The released Dream models have a total context of 2048 (README)."""
+    if n_prompt + max_new_tokens > dream.MAX_CONTEXT:
+        return (
+            f"prompt ({n_prompt} tokens) plus --max-new-tokens ({max_new_tokens}) exceeds Dream's "
+            f"context of {dream.MAX_CONTEXT}"
+        )
+    return None
+
+
+def dream_regime(args: argparse.Namespace) -> dict[str, Any]:
+    return {
+        "block_size": args.max_new_tokens,  # one window over the whole canvas
+        "window_size": args.max_new_tokens,
+        "n_blocks": 1,
+        "cache_mode": "none (the whole sequence is fed at every step)",
+        "steps": args.steps,
+        "max_new_tokens": args.max_new_tokens,
+        "alg": args.alg,
+        "top_k": DREAM_TOP_K,
+        "eps": DREAM_EPS,
+        "stop_policy": (
+            "no early exit: exactly --steps forwards, like the official diffusion_generate; the "
+            "output is cut after the first <|endoftext|> or <|im_end|>"
+        ),
+    }
+
+
+def validate_dream(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Dream runs its official schedule only: `--planner topk --steps N`."""
+    if args.planner != "topk" or args.steps is None or args.k is not None:
+        parser.error("Dream needs --planner topk --steps N (its official schedule)")
+    for name, default in DREAM_DEFAULTS.items():
+        if getattr(args, name) is None:
+            setattr(args, name, default)
+    if not math.isfinite(args.temperature) or args.temperature < 0:
+        parser.error(f"--temperature must be finite and >= 0, got {args.temperature}")
+    if not 0 < args.top_p <= 1:
+        parser.error(f"--top-p must be in (0, 1], got {args.top_p}")
+
+
 @dataclass(frozen=True)
 class ModelProfile:
     """Everything `main` needs to know about one model besides its adapter."""
@@ -146,6 +201,10 @@ class ModelProfile:
     loader_kwargs: Callable[[argparse.Namespace], dict[str, Any]] = lambda _args: {}
     validate: Callable[[argparse.ArgumentParser, argparse.Namespace], None] | None = None
     supports_eos_suppress: bool = False  # `--no-eos-suppress` (LLaDA only)
+    supports_sampling: bool = False  # `--alg`, `--temperature`, `--top-p` (Dream only)
+    schedule_rule: str = "top-k-schedule"  # count rule behind `--planner topk --steps`
+    sampling: Callable[[argparse.Namespace], dict[str, Any]] | None = None  # manifest.sampling
+    check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
 
 
 # The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
@@ -190,6 +249,31 @@ PROFILES = {
         validate=validate_llada,
         supports_eos_suppress=True,
     ),
+    "dream-7b-instruct": ModelProfile(
+        loader=dream.load_dream,
+        check_new_tokens=check_dream_new_tokens,
+        make_windows=SingleWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=False
+        ),
+        regime=dream_regime,
+        supports_steps=True,
+        loader_kwargs=lambda args: {
+            "alg": args.alg,
+            "temperature": args.temperature,
+            "top_p": args.top_p,
+            "top_k": DREAM_TOP_K,
+        },
+        validate=validate_dream,
+        supports_sampling=True,
+        schedule_rule="top-k-schedule-dream",
+        sampling=lambda args: {
+            "temperature": args.temperature,
+            "top_p": args.top_p,
+            "seed": args.seed,
+        },
+        check_context=check_dream_context,
+    ),
 }
 
 
@@ -230,6 +314,24 @@ def build_parser() -> argparse.ArgumentParser:
             "llada-8b-instruct only: do not give <|endoftext|> and <|eot_id|> confidence 0 "
             "(the authors' confidence_eos_eot_inf, on by default)"
         ),
+    )
+    parser.add_argument(
+        "--alg",
+        choices=dream.ALGS,
+        help=f"dream-7b-instruct only: confidence rule (default {DREAM_DEFAULTS['alg']})",
+    )
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        help=(
+            "dream-7b-instruct only: sampling temperature (default "
+            f"{DREAM_DEFAULTS['temperature']}, the authors' eval recipe; 0 is argmax)"
+        ),
+    )
+    parser.add_argument(
+        "--top-p",
+        type=float,
+        help=f"dream-7b-instruct only: nucleus sampling (default {DREAM_DEFAULTS['top_p']})",
     )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
     parser.add_argument("--max-new-tokens", type=int, default=128)
@@ -287,6 +389,11 @@ def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
     validate_block_size(parser, args, profile)
     if args.no_eos_suppress and (profile is None or not profile.supports_eos_suppress):
         parser.error(f"--no-eos-suppress does not apply to {args.model}")
+    if profile is None or not profile.supports_sampling:
+        flags = (("--alg", args.alg), ("--temperature", args.temperature), ("--top-p", args.top_p))
+        for flag, value in flags:
+            if value is not None:
+                parser.error(f"{flag} does not apply to {args.model}")
     if profile is not None and profile.validate is not None:
         profile.validate(parser, args)
     if args.prompt_file is not None and not args.prompt_file.is_file():
@@ -298,6 +405,11 @@ def build_cli_planner(args: argparse.Namespace) -> Planner:
     sampler for `--max-new-tokens` masks, restarted in every block of `--block-size`
     (`top-k-schedule`)."""
     if args.planner == "topk" and args.steps is not None:
+        profile = PROFILES.get(args.model)
+        if profile is not None and profile.schedule_rule != "top-k-schedule":
+            return build_planner(
+                profile.schedule_rule, steps=args.steps, n_masked=args.max_new_tokens
+            )
         block = effective_block_size(args)
         return build_planner(
             "top-k-schedule",
@@ -372,7 +484,11 @@ def make_manifest(args, profile, entry, adapter, tokenizer, planner, ids) -> dic
         },
         regime=profile.regime(args),
         planner=planner.describe(),
-        sampling={"temperature": 0, "top_p": None, "seed": args.seed},
+        sampling=(
+            profile.sampling(args)
+            if profile.sampling is not None
+            else {"temperature": 0, "top_p": None, "seed": args.seed}
+        ),
         dataset={"name": "cli", "split": None, "n": 1, "prompt_ids": [ids.tolist()]},
         prompt=prompt_manifest(args, profile.chat_kwargs),
     )
@@ -393,7 +509,9 @@ def main(argv: list[str] | None = None) -> None:
     prompt_text = args.prompt_file.read_text(encoding="utf-8") if args.prompt_file else args.prompt
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
-    random.seed(args.seed)  # numpy is not a direct dependency; decoding is greedy (no RNG used)
+    random.seed(args.seed)  # numpy is not a direct dependency
+    # Sampling adapters (Dream with temperature > 0) draw from the global torch generator, as the
+    # official samplers do; the greedy ones use no RNG.
     torch.manual_seed(args.seed)
 
     entry = get_entry(args.model)
@@ -403,6 +521,10 @@ def main(argv: list[str] | None = None) -> None:
     ids = encode_prompt(
         tokenizer, prompt_text, args.chat, adapter.model.device, profile.chat_kwargs
     )
+    if profile.check_context is not None:
+        problem = profile.check_context(int(ids.numel()), args.max_new_tokens)
+        if problem:
+            parser.error(problem)
     manifest = make_manifest(args, profile, entry, adapter, tokenizer, planner, ids)
     manifest = {**manifest, "run_id": unique_run_id(args.runs_dir, manifest["run_id"])}
     run_dir, result = run_and_write(

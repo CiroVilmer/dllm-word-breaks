@@ -1077,6 +1077,21 @@
             "title": "Schema Version",
             "type": "string"
           },
+          "score": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ranking score per candidate when it is not conf (Dream's alg confidence); chosen_rank ranks by it. Absent for the other models.",
+            "title": "Score"
+          },
           "tok": {
             "items": {
               "type": "integer"

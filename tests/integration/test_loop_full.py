@@ -133,6 +133,8 @@ class ScriptedPlanner:
 
 
 def test_loop_rejects_an_empty_selection_instead_of_spinning():
+    # Empty steps are allowed only when the Selection says so (count rules with
+    # `allows_empty_steps`); a planner that merely returns nothing is rejected at once.
     fake = FakeAdapter()
     stop = StopPolicy(stop_ids=(), mask_id=fake.spec.mask_id)
     with pytest.raises(ValueError, match="empty"):

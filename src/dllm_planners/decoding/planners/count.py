@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 import torch
 
-from dllm_planners.decoding.planners.schedules import linear_transfer_schedule
+from dllm_planners.decoding.planners.schedules import dream_transfer_count, linear_transfer_schedule
 from dllm_planners.decoding.types import Choice, DecodeState, StepView, Units
 
 
@@ -146,6 +146,61 @@ class ScheduledTopK:
 
 
 @dataclass(frozen=True)
+class DreamScheduledTopK:
+    """Top-k whose k follows Dream's official schedule (`dream_transfer_count`): with `steps`
+    forwards over one window of `n_masked` masks, forward j reveals
+    `int(n_left * (1 - s_j / t_j))` positions, which is 0 for some forwards (the forward still
+    counts) and everything left at the last one.
+
+    The step index is the number of decode forwards before this one (`state.counters.nfe_decode`):
+    Dream has no prefill or commit forward and decodes one window, so that is the official loop
+    index. Ties: the official code calls `torch.topk` on a `[1, L]` vector in the logits dtype with
+    `-inf` off the masks [sourced: generation_utils.py L438-L442 @ 05334cb9]; this rule builds the
+    same vector."""
+
+    steps: int
+    n_masked: int
+    eps: float = 1e-3
+    name: ClassVar[str] = "top-k-schedule-dream"
+    allows_empty_steps: ClassVar[bool] = True
+
+    def __post_init__(self) -> None:
+        if self.steps < 1:
+            raise ValueError(f"steps must be >= 1, got {self.steps}")
+        if self.n_masked < 1:
+            raise ValueError(f"n_masked must be >= 1, got {self.n_masked}")
+
+    def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        opened = int(state.tokens.numel()) - state.prompt_len
+        if opened != self.n_masked:
+            raise ValueError(
+                f"the canvas has {opened} generated slots but n_masked={self.n_masked}; this rule "
+                "needs one window over the whole canvas (SingleWindow)"
+            )
+        step = state.counters.nfe_decode
+        if step >= self.steps:
+            raise ValueError(f"forward {step} is past its last step ({self.steps} steps)")
+        k = dream_transfer_count(int(view.pos.numel()), step, self.steps, self.eps, view.pos.device)
+        if k == 0:
+            return Choice(unit_ids=(), why=())
+        first_members = torch.tensor([members[0] for members in units.members], dtype=torch.long)
+        at = view.pos[first_members.to(view.pos.device)]
+        canvas_scores = torch.full(
+            (1, int(state.tokens.numel())),
+            -torch.inf,
+            dtype=units.score.dtype,
+            device=units.score.device,
+        )
+        canvas_scores[0, at] = units.score
+        kept = torch.topk(canvas_scores, k).indices[0].tolist()
+        unit_at = {pos: unit_id for unit_id, pos in enumerate(at.tolist())}
+        return Choice(unit_ids=tuple(unit_at[pos] for pos in kept), why=("topk",) * k)
+
+    def params(self) -> dict[str, Any]:
+        return {"steps": self.steps, "n_masked": self.n_masked, "eps": self.eps}
+
+
+@dataclass(frozen=True)
 class Threshold:
     """Units with score strictly above tau, plus the best unit (never an empty step).
 
@@ -157,6 +212,11 @@ class Threshold:
     name: ClassVar[str] = "threshold"
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        if view.score is not None:
+            raise ValueError(
+                "threshold compares token probabilities with tau, but this model ranks by another "
+                "score (StepView.score, e.g. Dream's negative entropy); use a top-k rule"
+            )
         score = units.score
         above = score > self.tau
         best = int(torch.argmax(score))  # first maximal index

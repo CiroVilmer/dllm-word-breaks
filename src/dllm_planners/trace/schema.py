@@ -142,6 +142,13 @@ class StepRow(TraceModel):
     group: int | None
     units: list[list[int]] | None
     cost: dict[str, float | int]
+    score: list[float] | None = Field(
+        default=None,
+        description=(
+            "Ranking score per candidate when it is not conf (Dream's alg confidence); "
+            "chosen_rank ranks by it. Absent for the other models."
+        ),
+    )
 
 
 class TokenRow(TraceModel):
