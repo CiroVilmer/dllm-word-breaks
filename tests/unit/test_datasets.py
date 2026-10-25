@@ -1,3 +1,4 @@
+import codecs
 import json
 import re
 from pathlib import Path
@@ -8,6 +9,7 @@ from dllm_planners.data.io import read_dataset
 from dllm_planners.data.schema import DatasetItem
 
 REPO = Path(__file__).resolve().parents[2]
+CLOSING = "Escribe un texto en prosa de unas doscientas palabras."
 TOPICS = {"science", "health", "sport", "history", "technology", "law", "geography", "cooking"}
 
 
@@ -67,6 +69,17 @@ def test_sha_stable_under_resave(tmp_path):
     assert {i.id: i.text for i in items}["b"] == "Descripción única."
 
 
+def test_sha_stable_with_utf8_bom(tmp_path):
+    rows = [row("b", "Descripción única."), row("a")]
+    items1, sha1 = read_dataset(write(tmp_path / "1.jsonl", rows))
+    plain = (tmp_path / "1.jsonl").read_bytes()
+    bom = tmp_path / "bom.jsonl"
+    bom.write_bytes(codecs.BOM_UTF8 + plain)
+    items2, sha2 = read_dataset(bom)
+    assert items1 == items2
+    assert sha1 == sha2
+
+
 def test_non_string_text_rejected_with_line(tmp_path):
     r = row("a")
     r["text"] = None
@@ -111,6 +124,7 @@ def test_shipped_spanish_draft_is_valid():
         )
         assert len(it.tags) == 1 and it.tags[0] in TOPICS
         assert not re.search(r"\d", it.text), it.id
+        assert it.text.endswith(CLOSING), it.id
         assert len(it.text.split()) <= 40, it.id
         counts[it.tags[0]] = counts.get(it.tags[0], 0) + 1
     assert set(counts) == TOPICS and all(6 <= c <= 7 for c in counts.values())
