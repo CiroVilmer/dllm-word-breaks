@@ -1,12 +1,14 @@
 """Per-model run profiles: loader, window and stop policies, regime, and model-specific checks.
 
 The profile callables read run settings by attribute (`cfg.max_new_tokens`, `cfg.steps`, ...), so
-they accept a `RunConfig` or an argparse namespace with the same names.
+they accept a `RunConfig` or an argparse namespace with the same names. A `RunConfig` gets its
+model defaults resolved first (`resolve_defaults`); a namespace is read as given (the CLI writes
+the resolved values onto it).
 """
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, is_dataclass, replace
 from typing import Any
 
 from dllm_planners.decoding.protocols import WindowPolicy
@@ -53,6 +55,7 @@ def effective_block_size(cfg) -> int:
 
 
 def qwen3_regime(cfg) -> dict[str, Any]:
+    cfg = resolve_defaults(cfg)
     block = effective_block_size(cfg)
     return {
         "block_size": block,  # equal to max_new_tokens: one block, full diffusion
@@ -69,6 +72,7 @@ def qwen3_regime(cfg) -> dict[str, Any]:
 
 
 def llada_regime(cfg) -> dict[str, Any]:
+    cfg = resolve_defaults(cfg)
     suppress = [] if cfg.no_eos_suppress else list(llada.DEFAULT_BEGIN_SUPPRESS)
     return {
         **qwen3_regime(cfg),
@@ -85,6 +89,7 @@ def validate_llada(cfg) -> list[str]:
     `top-k-schedule`) equal LLaDA's: every block gets the same number of steps and every step
     reveals the same count, with no empty step
     [vault/10-research/investigations/2026-10-24-large-model-adapters.md]."""
+    cfg = resolve_defaults(cfg)
     if cfg.steps is None:
         return []
     block = effective_block_size(cfg)
@@ -127,6 +132,7 @@ def check_dream_context(n_prompt: int, max_new_tokens: int) -> str | None:
 
 
 def dream_regime(cfg) -> dict[str, Any]:
+    cfg = resolve_defaults(cfg)
     return {
         "block_size": cfg.max_new_tokens,  # one window over the whole canvas
         "window_size": cfg.max_new_tokens,
@@ -145,8 +151,8 @@ def dream_regime(cfg) -> dict[str, Any]:
 
 
 def validate_dream(cfg) -> list[str]:
-    """Dream runs its official schedule only: `--planner topk --steps N`. Expects the sampling
-    defaults already resolved (`resolve_defaults`)."""
+    """Dream runs its official schedule only: `--planner topk --steps N`."""
+    cfg = resolve_defaults(cfg)
     if cfg.planner != "topk" or cfg.steps is None or cfg.k is not None:
         return ["Dream needs --planner topk --steps N (its official schedule)"]
     if not math.isfinite(cfg.temperature) or cfg.temperature < 0:
@@ -154,6 +160,21 @@ def validate_dream(cfg) -> list[str]:
     if not 0 < cfg.top_p <= 1:
         return [f"--top-p must be in (0, 1], got {cfg.top_p}"]
     return []
+
+
+def dream_loader_kwargs(cfg) -> dict[str, Any]:
+    cfg = resolve_defaults(cfg)
+    return {
+        "alg": cfg.alg,
+        "temperature": cfg.temperature,
+        "top_p": cfg.top_p,
+        "top_k": DREAM_TOP_K,
+    }
+
+
+def dream_sampling(cfg) -> dict[str, Any]:
+    cfg = resolve_defaults(cfg)
+    return {"temperature": cfg.temperature, "top_p": cfg.top_p, "seed": cfg.seed}
 
 
 @dataclass(frozen=True)
@@ -228,20 +249,28 @@ PROFILES = {
         ),
         regime=dream_regime,
         supports_steps=True,
-        loader_kwargs=lambda cfg: {
-            "alg": cfg.alg,
-            "temperature": cfg.temperature,
-            "top_p": cfg.top_p,
-            "top_k": DREAM_TOP_K,
-        },
+        loader_kwargs=dream_loader_kwargs,
         validate=validate_dream,
         supports_sampling=True,
         schedule_rule="top-k-schedule-dream",
-        sampling=lambda cfg: {
-            "temperature": cfg.temperature,
-            "top_p": cfg.top_p,
-            "seed": cfg.seed,
-        },
+        sampling=dream_sampling,
         check_context=check_dream_context,
     ),
 }
+
+
+def resolve_defaults(cfg):
+    """Fill the model defaults the flags leave open: the block size of full-diffusion models and
+    Dream's sampling recipe; other models keep None. Idempotent. Returns a new `RunConfig`; any
+    other object (an argparse namespace) is returned as given."""
+    profile = PROFILES.get(cfg.model)
+    if profile is None or not is_dataclass(cfg):
+        return cfg
+    changes: dict[str, Any] = {}
+    if profile.supports_blocks and cfg.block_size is None:
+        changes["block_size"] = DEFAULT_BLOCK_SIZE
+    if profile.supports_sampling:
+        for name, default in DREAM_DEFAULTS.items():
+            if getattr(cfg, name) is None:
+                changes[name] = default
+    return replace(cfg, **changes) if changes else cfg

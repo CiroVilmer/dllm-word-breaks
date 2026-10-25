@@ -4,7 +4,7 @@ and record a run the same way."""
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import torch
@@ -13,16 +13,16 @@ from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.protocols import Planner, WindowPolicy
 from dllm_planners.decoding.windows import GenerationBlocks
 from dllm_planners.runs.profiles import (
-    DEFAULT_BLOCK_SIZE,
-    DREAM_DEFAULTS,
     PROFILES,
     ModelProfile,
     effective_block_size,
+    resolve_defaults,
 )
 from dllm_planners.trace.manifest import build_manifest, make_run_id
 
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
+PLANNERS = ("threshold", "topk")
 
 
 @dataclass(frozen=True)
@@ -44,22 +44,6 @@ class RunConfig:
     temperature: float | None = None
     top_p: float | None = None
     no_eos_suppress: bool = False
-
-
-def resolve_defaults(cfg: RunConfig) -> RunConfig:
-    """Fill the model defaults the flags leave open: the block size of full-diffusion models and
-    Dream's sampling recipe. Other models keep None."""
-    profile = PROFILES.get(cfg.model)
-    if profile is None:
-        return cfg
-    changes: dict[str, Any] = {}
-    if profile.supports_blocks and cfg.block_size is None:
-        changes["block_size"] = DEFAULT_BLOCK_SIZE
-    if profile.supports_sampling:
-        for name, default in DREAM_DEFAULTS.items():
-            if getattr(cfg, name) is None:
-                changes[name] = default
-    return replace(cfg, **changes)
 
 
 def _steps_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -119,20 +103,26 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
 
 def validate_config(cfg: RunConfig) -> list[str]:
     """Problems with `cfg` before any model is loaded (empty means valid), worded as the CLI flags.
-    Stops at the first problem, as the CLI does: later checks assume the earlier ones passed."""
+    Stops at the first problem, as the CLI does: later checks assume the earlier ones passed. The
+    model and planner names come after the flag checks (argparse checks them for the CLI)."""
     profile = PROFILES.get(cfg.model)
     problem = _generic_problem(cfg, profile)
     if problem:
         return [problem]
-    if profile is not None and profile.validate is not None:
-        return profile.validate(resolve_defaults(cfg))
+    if profile is None:
+        return [f"no adapter for {cfg.model} yet (available: {', '.join(PROFILES)})"]
+    if cfg.planner not in PLANNERS:
+        return [f"--planner must be one of {', '.join(PLANNERS)}, got {cfg.planner!r}"]
+    if profile.validate is not None:
+        return profile.validate(cfg)
     return []
 
 
 def build_planner_for(cfg) -> Planner:
     """The planner the config asks for. `topk` with `steps` is the official schedule of the
     library sampler for `max_new_tokens` masks, restarted in every block of `block_size`
-    (`top-k-schedule`). Expects resolved defaults."""
+    (`top-k-schedule`)."""
+    cfg = resolve_defaults(cfg)
     if cfg.planner == "topk" and cfg.steps is not None:
         profile = PROFILES.get(cfg.model)
         if profile is not None and profile.schedule_rule != "top-k-schedule":
@@ -152,6 +142,7 @@ def build_planner_for(cfg) -> Planner:
 def build_windows(profile: ModelProfile, cfg) -> WindowPolicy:
     """The model's window policy; full-diffusion models use blocks unless one block covers the
     whole canvas."""
+    cfg = resolve_defaults(cfg)
     if profile.supports_blocks and effective_block_size(cfg) < cfg.max_new_tokens:
         return GenerationBlocks(cfg.block_size)
     return profile.make_windows()
@@ -215,6 +206,7 @@ def make_manifest(
 ) -> dict:
     """The run manifest. `dataset` replaces the one-prompt CLI dataset; `experiment` is added as a
     top-level key (the trace schema does not have it yet, so the CLI never passes it)."""
+    cfg = resolve_defaults(cfg)
     manifest = build_manifest(
         run_id=make_run_id(run_slug(cfg)),
         model_key=cfg.model,

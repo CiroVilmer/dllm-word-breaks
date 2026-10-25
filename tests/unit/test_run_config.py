@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from dllm_planners.runs import RunConfig, resolve_defaults, validate_config
+from dllm_planners.decoding.windows import GenerationBlocks
+from dllm_planners.runs import (
+    PROFILES,
+    RunConfig,
+    build_planner_for,
+    build_windows_for,
+    resolve_defaults,
+    validate_config,
+)
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "run.py"
 spec = importlib.util.spec_from_file_location("run_cli_config", SCRIPT)
@@ -190,3 +198,46 @@ def test_run_config_is_frozen():
     cfg = RunConfig(model=QWEN)
     with pytest.raises(FrozenInstanceError):
         cfg.steps = 4  # type: ignore[misc]
+
+
+def test_unknown_model_and_planner_are_problems():
+    assert validate_config(RunConfig(model="typo", tau=0.9)) == [
+        f"no adapter for typo yet (available: {', '.join(PROFILES)})"
+    ]
+    # after the flag checks, as the ruling asks: a lone bad planner name is reported
+    problems = validate_config(RunConfig(model=QWEN, planner="foo"))
+    assert problems == ["--planner must be one of threshold, topk, got 'foo'"]
+
+
+def test_builders_resolve_defaults_on_an_unresolved_config():
+    qwen = RunConfig(model=QWEN, planner="topk", steps=4)
+    assert validate_config(qwen) == []
+    assert build_planner_for(qwen).describe()["count"]["params"]["block_size"] == 32
+    assert build_windows_for(qwen) == GenerationBlocks(32)
+    assert PROFILES[QWEN].regime(qwen)["block_size"] == 32
+
+    llada = RunConfig(model=LLADA, planner="topk", steps=128)
+    assert validate_config(llada) == []
+    assert build_windows_for(llada) == GenerationBlocks(32)
+    regime = PROFILES[LLADA].regime(llada)
+    assert regime["n_blocks"] == 4 and regime["block_size"] == 32
+    assert PROFILES[LLADA].loader_kwargs(llada) == {"eos_suppress": True}
+    assert build_planner_for(llada).describe()["count"]["params"]["block_size"] == 32
+
+    dream = RunConfig(model=DREAM, planner="topk", steps=8)
+    assert validate_config(dream) == []
+    profile = PROFILES[DREAM]
+    assert profile.loader_kwargs(dream) == {
+        "alg": "entropy",
+        "temperature": 0.1,
+        "top_p": 0.9,
+        "top_k": 50,
+    }
+    assert profile.sampling(dream) == {"temperature": 0.1, "top_p": 0.9, "seed": 0}
+    assert profile.regime(dream)["alg"] == "entropy"
+    assert build_planner_for(dream).describe()["name"] == "top-k-schedule-dream x co-reveal"
+
+
+def test_resolve_defaults_is_idempotent():
+    once = resolve_defaults(RunConfig(model=DREAM, planner="topk", steps=8))
+    assert resolve_defaults(once) == once
