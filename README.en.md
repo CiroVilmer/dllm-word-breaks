@@ -123,7 +123,7 @@ The harness core is implemented: one decode loop, adapters for Fast-dLLM v2 (blo
 | `fast-dllm-v2-7b` | yes | **yes** (same code as the 1.5B; GPU parity: 15 of 15 on an L4, bf16) |
 | `qwen3-0.6b-mdlm` | yes | **yes** (CPU oracle and GPU parity: 38 cases on an RTX 2060, fp16) |
 | `llada-8b-instruct` | yes | **yes** (generalised MDLM adapter; CPU oracle against the dLLM sampler; GPU parity: 14 of 14 on an L4, bf16) |
-| `dream-7b-instruct` | yes | **yes** (own adapter with sampling; needs `--planner topk --steps N`; CPU oracles against the official `generate`; GPU parity not run yet) |
+| `dream-7b-instruct` | yes | **yes** (own adapter with sampling; needs `--planner topk --steps N`; CPU oracles against the official `generate`; GPU parity: 14 of 14 on an L4, bf16) |
 
 Other grouping rules, metrics and analysis are planned, not implemented. Measured checks: parity with the official `generate()` of Fast-dLLM v2 1.5B (14 generation cases on an RTX 2060, fp16, Windows; see topic 6 under [Harness explained](#harness-explained)) and, on 2026-10-24 on an NVIDIA L4 in bf16, of Fast-dLLM v2 7B (15 of 15) and LLaDA-8B-Instruct (14 of 14), run by Ciro (`vault/10-research/investigations/2026-10-24-large-model-adapters.md`). Those conclusions are not yet reviewed by another team member. The Qwen3-0.6B MDLM adapter is checked against a verbatim transcription of the dLLM sampler on a CPU stub (`tests/oracle/test_qwen3_mdlm_stub.py`), and on GPU with the real weights (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`): 38 of 38 cases identical in tokens and NFE, on an RTX 2060, fp16, Windows (see `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md` and `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-blocks.md`).
 
