@@ -1,4 +1,4 @@
-"""Planned dataset loading and prompt preparation.
+"""Dataset loading: item schema and JSONL reading with a canonical-form sha256.
 
-Evaluation sets for Spanish versus English comparisons. Large data is never committed.
+Large data is never committed.
 """

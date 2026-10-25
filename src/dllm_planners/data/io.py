@@ -33,7 +33,7 @@ def read_dataset(path: str | Path) -> tuple[list[DatasetItem], str]:
     fields = {f.name for f in dataclasses.fields(DatasetItem)}
     items: list[DatasetItem] = []
     seen: set[str] = set()
-    with Path(path).open(encoding="utf-8") as fh:
+    with Path(path).open(encoding="utf-8-sig") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
                 continue

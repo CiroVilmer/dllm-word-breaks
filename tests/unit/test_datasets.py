@@ -67,6 +67,25 @@ def test_sha_stable_under_resave(tmp_path):
     assert {i.id: i.text for i in items}["b"] == "Descripción única."
 
 
+def test_non_string_text_rejected_with_line(tmp_path):
+    r = row("a")
+    r["text"] = None
+    with pytest.raises(ValueError, match=r"d\.jsonl:1"):
+        read_dataset(write(tmp_path / "d.jsonl", [r]))
+
+
+def test_string_tags_rejected(tmp_path):
+    r = row("a")
+    r["tags"] = "science"
+    with pytest.raises(ValueError, match="tags"):
+        read_dataset(write(tmp_path / "d.jsonl", [r]))
+
+
+def test_positional_construction_rejected():
+    with pytest.raises(TypeError):
+        DatasetItem("a", "es", "x")  # type: ignore[misc]
+
+
 def test_sha_changes_with_content(tmp_path):
     _, a = read_dataset(write(tmp_path / "1.jsonl", [row("a", "uno")]))
     _, b = read_dataset(write(tmp_path / "2.jsonl", [row("a", "dos")]))

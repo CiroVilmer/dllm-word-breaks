@@ -21,6 +21,12 @@ denoising step break words in Spanish?). Design and rationale:
 - No numbers to compute, no code, no lists, no translations; proper-noun-heavy prompts avoided.
 - `source: hand-written`, `license: CC-BY-4.0` (the team's own text).
 
+### Scope note
+
+All prompts share one expository register (Explica / Describe / ¿Por qué ... plus the same closing
+sentence). This is a deliberate control, and also a limit on generality: results do not cover
+dialogue, instructions, creative writing or other registers.
+
 ### Schema (one JSON object per line)
 
 | field | type | notes |
