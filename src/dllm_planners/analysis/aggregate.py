@@ -352,24 +352,59 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def per_sample_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One dict per scored sample (all cells, sorted by run id then sample id): its kept-token
+    counts and the per-sample rates of `sample_rates` (None when undefined). Same definitions
+    as summary.csv, just not pooled: the data behind a per-prompt plot."""
+    units, meta, samples = cell_units(rows)
+    out = []
+    for key in sorted(units, key=lambda k: tuple(str(x) for x in k)):
+        for sid in sorted(units[key]):
+            unit = units[key][sid]
+            out.append(
+                {
+                    "run_id": meta[key]["run_id"],
+                    "sample_id": sid,
+                    "n_kept": int(unit["n_kept"]),
+                    "n_kept_fwds": int(unit["n_kept_fwds"]),
+                    "n_words": samples.get(key, {}).get(sid, {}).get("n_words"),
+                    **sample_rates(unit),
+                    "kept_tokens_per_reveal_fwd": POINT_STATS["kept_tokens_per_reveal_fwd"](unit),
+                }
+            )
+    return sorted(out, key=lambda r: (str(r["run_id"]), r["sample_id"]))
+
+
 def aggregate(
     exp: str,
     *,
     results_root: Path = DEFAULT_RESULTS_ROOT,
     cells: Mapping[str, str] | None = None,
     log: Callable[[str], None] | None = None,
+    spec: Any = None,
+    runs_dir: Path | None = None,
 ) -> Path:
     """Write results/<exp>/summary.csv and results/<exp>/paired.csv from
     results/<exp>/metrics/*.jsonl; returns the summary path. Pass `cells` ({run_id: cell_id},
     `metrics.broken_words.spec_cells(spec)`) to read only the spec's current cells (the CLI
-    always does). `log` gets one line per paired.csv row that is not paired (status != ok)."""
-    from dllm_planners.analysis.paired import write_paired  # paired imports this module
+    always does). `log` gets one line per paired.csv row that is not paired (status != ok).
+    With the experiment `spec` (and its `runs_dir`, default runs/), also writes
+    results/<exp>/report.json (`analysis/report.py`), the same rows plus the per-sample rates,
+    the cell status and the provenance."""
+    from dllm_planners.analysis.paired import paired_rows, write_paired_rows  # imports this
 
     rows = list(read_rows(exp, results_root, cells))
     out = experiment_dir(exp, results_root)
+    summary = summary_rows(rows)
     # summary first: a pairing error must not cost the summary
-    path = _write_csv(out / "summary.csv", SUMMARY_COLUMNS, summary_rows(rows))
-    write_paired(out / "paired.csv", rows, log=log)
+    path = _write_csv(out / "summary.csv", SUMMARY_COLUMNS, summary)
+    paired = paired_rows(rows)
+    write_paired_rows(out / "paired.csv", paired, log=log)
+    if spec is not None:
+        from dllm_planners.analysis.report import build_report, write_report
+
+        report = build_report(spec, rows, summary=summary, paired=paired, runs_dir=runs_dir)
+        write_report(out, report)
     return path
 
 

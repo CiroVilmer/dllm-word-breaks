@@ -77,6 +77,7 @@ class ExperimentSpec:
     seeds: tuple[int, ...]
     dtype: str
     groups: tuple[CellGroup, ...]
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -212,6 +213,7 @@ def load_spec(path: str | Path) -> ExperimentSpec:
         seeds=_int_list(raw["seeds"], f"{where}: seeds"),
         dtype=str(raw.get("dtype", "auto")),
         groups=tuple(_parse_group(c, i, max_new) for i, c in enumerate(cells)),
+        description=None if raw.get("description") is None else str(raw["description"]),
     )
 
 

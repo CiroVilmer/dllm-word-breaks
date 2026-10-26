@@ -1,0 +1,186 @@
+"""results/<exp>/report.json: the one file the benchmark viewer reads, and finalize-on-run.
+Hand-built experiment as in test_score.py; no model, no tokenizer, no network."""
+
+import csv
+import json
+import math
+
+import pytest
+
+from dllm_planners.analysis.aggregate import aggregate
+from dllm_planners.bench import execute
+from dllm_planners.bench.execute import run
+from dllm_planners.bench.spec import expand
+from dllm_planners.metrics.broken_words import SCORER, score_experiment, spec_cells
+from tests.integration.test_bench import QWEN, load_bench_cli
+from tests.integration.test_bench import make_spec as make_run_spec
+from tests.integration.test_score import IDS, make_spec, sample
+from tests.support.bench_fakes import CountingLoader
+from tests.support.word_traces import make_manifest, write_run
+
+
+@pytest.fixture
+def experiment(tmp_path):
+    spec = make_spec(tmp_path)
+    runs = tmp_path / "runs"
+    ref, fast = expand(spec)
+    for cell, broken, steps in ((ref, False, 64), (fast, True, 32)):
+        manifest = make_manifest(
+            cell.run_id,
+            experiment={"name": spec.name, "cell_id": cell.cell_id, "spec_sha": spec.spec_sha},
+            count={"rule": "top-k-schedule", "params": {"steps": steps}},
+            regime={"block_size": 32, "max_new_tokens": 64, "steps": steps},
+        )
+        write_run(runs / cell.run_id, manifest, [sample(i, broken) for i in IDS[:2]])
+    return spec, runs, tmp_path / "results", ref, fast
+
+
+def build(spec, runs, results):
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    return finalize_aggregate(spec, runs, results)
+
+
+def finalize_aggregate(spec, runs, results):
+    aggregate("sc", results_root=results, cells=spec_cells(spec), spec=spec, runs_dir=runs)
+    return json.loads((results / "sc" / "report.json").read_text("utf-8"))
+
+
+def read_csv(path):
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def same(csv_value, json_value):
+    if csv_value == "":
+        return json_value is None
+    try:
+        return math.isclose(float(csv_value), json_value, rel_tol=1e-5, abs_tol=1e-12)
+    except (TypeError, ValueError):
+        return str(json_value) == csv_value
+
+
+def test_report_matches_csv_rows(experiment):
+    spec, runs, results, ref, fast = experiment
+    report = build(spec, runs, results)
+    assert report["report_version"] == 1
+    for name, rows in (("summary", report["summary"]), ("paired", report["paired"])):
+        csv_rows = read_csv(results / "sc" / f"{name}.csv")
+        assert len(rows) == len(csv_rows) > 0
+        for c, j in zip(csv_rows, rows, strict=True):
+            assert list(c) == list(j)
+            for column in c:
+                assert same(c[column], j[column]), (name, column, c[column], j[column])
+    summary = {r["setting"]: r for r in report["summary"]}
+    assert isinstance(summary[fast.slug]["oov_rate"], float)
+    assert summary[ref.slug]["oov_rate_co"] is None  # undefined: null, not 0 or ""
+    exp = report["experiment"]
+    assert exp["name"] == "sc" and exp["spec_sha"] == spec.spec_sha
+    assert exp["dataset_sha"] == spec.dataset_sha and exp["n_items"] == 3
+    assert exp["max_new_tokens"] == 64 and exp["dataset_name"] == "data"
+    prov = report["provenance"]
+    assert prov["scorer"] == SCORER and prov["generated_at"]
+    assert {c["run_id"]: c["git_sha"] for c in prov["cells"]} == {
+        ref.run_id: "a" * 40,
+        fast.run_id: "a" * 40,
+    }
+    assert report["provisional"]["reviewed"] is False and report["provisional"]["notes"]
+    assert report["provisional"]["metric"] == SCORER
+    json.dumps(report, allow_nan=False)  # strict JSON
+
+
+def test_report_has_per_sample_rates(experiment):
+    spec, runs, results, ref, fast = experiment
+    report = build(spec, runs, results)
+    rows = report["per_sample"]
+    assert len(rows) == 4 and {r["run_id"] for r in rows} == {ref.run_id, fast.run_id}
+    one = next(r for r in rows if r["run_id"] == fast.run_id and r["sample_id"] == "it-a")
+    assert set(one) == {
+        "run_id",
+        "sample_id",
+        "n_kept",
+        "n_kept_fwds",
+        "n_words",
+        "oov_rate",
+        "oov_type_rate",
+        "dup_rate",
+        "combined_rate",
+        "combined_type_rate",
+        "kept_tokens_per_reveal_fwd",
+    }
+    # fast sample: 6 words, golaro OOV of 4 scored multi-token words, 2 broken of 6
+    assert one["n_words"] == 6 and one["oov_rate"] == pytest.approx(1 / 4)
+    assert one["combined_rate"] == pytest.approx(2 / 6)
+    assert one["n_kept"] == 10 and one["n_kept_fwds"] == 6
+    assert one["kept_tokens_per_reveal_fwd"] == pytest.approx(10 / 6)
+
+
+def test_report_marks_partial_cells(experiment):
+    spec, runs, results, ref, fast = experiment
+    (runs / fast.run_id / "samples" / "it-b" / "result.json").unlink()
+    report = build(spec, runs, results)
+    cells = {c["run_id"]: c for c in report["cells"]}
+    assert cells[ref.run_id]["done"] == 2 and cells[ref.run_id]["total"] == 3
+    assert cells[fast.run_id]["done"] == 1 and cells[fast.run_id]["scored"] is True
+    assert cells[fast.run_id]["cell_id"] == fast.cell_id and cells[fast.run_id]["seed"] == 0
+    assert cells[fast.run_id]["model"] == "qwen3-0.6b-mdlm" and cells[fast.run_id]["setting"]
+    # a cell whose metrics file is missing is not scored; a cell with no run directory is not done
+    (results / "sc" / "metrics" / f"{ref.run_id}.jsonl").unlink()
+    for path in sorted((runs / fast.run_id).rglob("*"), reverse=True):
+        path.unlink() if path.is_file() else path.rmdir()
+    (runs / fast.run_id).rmdir()
+    report = finalize_aggregate(spec, runs, results)
+    cells = {c["run_id"]: c for c in report["cells"]}
+    assert cells[ref.run_id]["done"] == 2 and cells[ref.run_id]["scored"] is False
+    assert cells[fast.run_id]["done"] == 0
+    prov = {c["run_id"]: c for c in report["provenance"]["cells"]}
+    assert prov[fast.run_id]["git_sha"] is None
+
+
+def test_run_finalizes_and_swallows_scorer_errors(tmp_path, monkeypatch, capsys):
+    spec = make_run_spec(tmp_path, [QWEN], ids=["it-a", "it-b"], name="fin")
+    results = tmp_path / "results"
+    kwargs = {"runs_dir": tmp_path / "runs", "loader": CountingLoader(), "results_root": results}
+    report = run(spec, **kwargs)
+    assert report.decoded == 4 and (results / "fin" / "report.json").is_file()
+    assert (results / "fin" / "summary.csv").is_file()
+    data = json.loads((results / "fin" / "report.json").read_text("utf-8"))
+    assert {c["done"] for c in data["cells"]} == {2}
+    # a scorer failure is printed, never raised
+    (results / "fin" / "report.json").unlink()
+
+    def boom(*_a, **_k):
+        raise RuntimeError("scorer exploded")
+
+    monkeypatch.setattr(execute, "score_experiment", boom)
+    report = run(spec, **kwargs)
+    assert report.stopped_by == "done"
+    assert "scorer exploded" in capsys.readouterr().err
+    assert not (results / "fin" / "report.json").exists()
+    # a --max-hours stop also finalizes
+    monkeypatch.undo()
+    stopped = run(
+        make_run_spec(tmp_path, [QWEN], ids=["it-a", "it-b"], name="fin2"),
+        runs_dir=tmp_path / "runs",
+        loader=CountingLoader(),
+        results_root=results,
+        max_hours=0,
+    )
+    assert stopped.stopped_by == "max_hours" and (results / "fin2" / "report.json").is_file()
+
+
+def test_run_without_results_root_does_not_finalize(tmp_path):
+    spec = make_run_spec(tmp_path, [QWEN], ids=["it-a"], name="nofin")
+    run(spec, runs_dir=tmp_path / "runs", loader=CountingLoader())
+    assert not (tmp_path / "results").exists()
+
+
+def test_cli_report_and_no_report_flag(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    cli = load_bench_cli()
+    args = ["report", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    assert cli.main(args) == 0
+    assert (results / "sc" / "report.json").is_file()
+    assert "report.json" in capsys.readouterr().out
+    parser = cli.build_parser()
+    assert parser.parse_args(["run", str(spec.path)]).no_report is False
+    assert parser.parse_args(["run", str(spec.path), "--no-report"]).no_report is True

@@ -230,7 +230,16 @@ def write_paired(
     log: Callable[[str], None] | None = None,
 ) -> Path:
     """Write paired.csv; `log` gets one line per row that is not paired."""
-    out = paired_rows(rows)
+    return write_paired_rows(path, paired_rows(rows), log=log)
+
+
+def write_paired_rows(
+    path: Path,
+    out: Sequence[Mapping[str, Any]],
+    *,
+    log: Callable[[str], None] | None = None,
+) -> Path:
+    """Write already computed `paired_rows` (so a caller that also needs them computes once)."""
     if log is not None:
         for row in out:
             if row["status"] != STATUS_OK:

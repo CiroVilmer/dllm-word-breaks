@@ -9,6 +9,7 @@ Usage:
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
     uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
     uv run python scripts/bench.py aggregate configs/experiments/h001-smoke.yaml
+    uv run python scripts/bench.py report configs/experiments/h001-smoke.yaml    # score + aggregate
     uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
         --flagged 100 --random 100
 
@@ -22,11 +23,15 @@ continues. --limit N keeps a topic-stratified subset (round-robin over the datas
 
 `score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
 (`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
-results/<exp>/summary.csv and results/<exp>/paired.csv (each cell against its group's
+results/<exp>/summary.csv, results/<exp>/paired.csv and results/<exp>/report.json (the one
+file the benchmark viewer reads: `dllm_planners.analysis.report`; every metric in it is
+provisional and unreviewed) (each cell against its group's
 one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`; for Dream the
 reference, steps == max_new_tokens, is only the lowest-parallelism cell, not exactly one token
 per step), and
-`export-annotation` a blinded results/<exp>/annotation.csv plus its key
+`report` runs `score` then `aggregate`. `run` does the same after the decode (also after a
+--max-hours stop; a scoring error is printed and does not change the exit status; --no-report
+skips it). `export-annotation` a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
 """
@@ -56,12 +61,13 @@ def build_parser() -> argparse.ArgumentParser:
         ("run", "decode the missing samples (GPU)"),
         ("status", "done / total samples per cell"),
         ("score", "broken-word rows of every finished sample (no GPU, no model)"),
-        ("aggregate", "results/<exp>/summary.csv and paired.csv from the scored rows"),
+        ("aggregate", "results/<exp>/summary.csv, paired.csv and report.json from the scored rows"),
+        ("report", "score, then aggregate: summary.csv, paired.csv and report.json (no GPU)"),
         ("export-annotation", "blinded annotation sheet of flagged and random words"),
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
-        if name in ("score", "aggregate", "export-annotation"):
+        if name in ("score", "aggregate", "report", "export-annotation", "run"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
         if name not in ("aggregate", "export-annotation"):
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
@@ -78,6 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
                 ),
             )
         if name == "run":
+            cmd.add_argument(
+                "--no-report",
+                action="store_true",
+                help="do not score and aggregate (summary.csv, paired.csv, report.json) after",
+            )
             cmd.add_argument("--only-model", help="run only the cells of this model key")
             cmd.add_argument(
                 "--max-hours",
@@ -103,29 +114,44 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def score(args: argparse.Namespace, spec) -> int:
+    from dllm_planners.api.errors import TokenizerUnavailable
+    from dllm_planners.metrics.broken_words import score_experiment
+
+    try:
+        report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+    except (ValueError, OSError, TokenizerUnavailable) as err:
+        print(f"score failed: {err}", file=sys.stderr)
+        return 1
+    print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
+    for run_id in report.missing:
+        print(f"  no run directory yet: {run_id}")
+    for run_id in report.mismatched:
+        print(f"  NOT scored, belongs to another cell: {run_id}")
+    return 1 if report.mismatched else 0
+
+
 def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
     from dllm_planners.analysis.aggregate import aggregate, export_annotation
-    from dllm_planners.api.errors import TokenizerUnavailable
-    from dllm_planners.metrics.broken_words import score_experiment, spec_cells
+    from dllm_planners.metrics.broken_words import spec_cells
 
-    if args.command == "score":
-        try:
-            report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
-        except (ValueError, OSError, TokenizerUnavailable) as err:
-            print(f"score failed: {err}", file=sys.stderr)
-            return 1
-        print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
-        for run_id in report.missing:
-            print(f"  no run directory yet: {run_id}")
-        for run_id in report.mismatched:
-            print(f"  NOT scored, belongs to another cell: {run_id}")
-        return 1 if report.mismatched else 0
+    if args.command in ("score", "report"):
+        status = score(args, spec)
+        if args.command == "score" or status:
+            return status
     try:
-        if args.command == "aggregate":
+        if args.command in ("aggregate", "report"):
             path = aggregate(
-                spec.name, results_root=args.results_dir, cells=spec_cells(spec), log=print
+                spec.name,
+                results_root=args.results_dir,
+                cells=spec_cells(spec),
+                log=print,
+                spec=spec,
+                runs_dir=args.runs_dir if args.command == "report" else ROOT / "runs",
             )
-            print(f"wrote {path} and {path.with_name('paired.csv')}")
+            print(
+                f"wrote {path}, {path.with_name('paired.csv')} and {path.with_name('report.json')}"
+            )
             return 0
         if args.flagged < 0 or args.random < 0:
             parser.error("--flagged and --random must be >= 0")
@@ -161,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         print("\n".join(status_lines(plan(spec, runs_dir=args.runs_dir))))
         return 0
-    if args.command in ("score", "aggregate", "export-annotation"):
+    if args.command in ("score", "aggregate", "report", "export-annotation"):
         return analyse(args, spec, parser)
     if args.limit is not None and args.limit < 1:
         parser.error(f"--limit must be >= 1, got {args.limit}")
@@ -177,6 +203,7 @@ def main(argv: list[str] | None = None) -> int:
             max_hours=args.max_hours,
             limit=args.limit,
             allow_provenance_change=args.allow_provenance_change,
+            results_root=None if args.no_report else args.results_dir,
             log=lambda msg: print(msg, flush=True),
         )
     except BenchError as err:

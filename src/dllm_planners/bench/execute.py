@@ -16,6 +16,11 @@ That the OUTPUT is then identical on a real model on GPU is a hypothesis: GPU ke
 `manifest.sampling.seed` holds the cell seed; each sample's own seed is written to its
 result.json (`seed`) and can also be recomputed from the cell seed with `sample_seed`.
 
+Finalize: with `results_root`, `run` ends (also after a `--max-hours` stop) by scoring and
+aggregating the experiment (`finalize`: `score_experiment`, then `analysis.aggregate.aggregate`,
+which writes summary.csv, paired.csv and report.json). Any error there is printed to stderr and
+never raised, so the outcome of `run` is the decode's.
+
 `limit` (per session) decodes only N items of each cell, a tag-stratified subset
 (`spec.select_items`, the same rule as a cell's `limit`); it does not change the cell, so a later
 run without it continues. `max_hours` stops after the sample in progress once the
@@ -27,6 +32,7 @@ from __future__ import annotations
 import gc
 import hashlib
 import random
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -45,6 +51,8 @@ from dllm_planners.bench.plan import (
     prompt_problems,
 )
 from dllm_planners.bench.spec import ExperimentSpec, select_items
+from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
+from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one
 from dllm_planners.runs import (
@@ -140,6 +148,37 @@ def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer
     return {**manifest, "run_id": cell.run_id}
 
 
+def finalize(
+    spec: ExperimentSpec,
+    *,
+    runs_dir: Path = DEFAULT_RUNS_DIR,
+    results_root: Path = DEFAULT_RESULTS_ROOT,
+    log: Callable[[str], None] = print,
+) -> Path | None:
+    """Score every cell, then aggregate (summary.csv, paired.csv, report.json). Returns the
+    report path, or None when anything failed: the error goes to stderr, never up to the caller
+    (a decode that finished must not look failed because of its scoring)."""
+    from dllm_planners.analysis.aggregate import aggregate
+
+    try:
+        scored = score_experiment(spec, runs_dir=runs_dir, results_root=results_root)
+        log(f"scored {len(scored.scored)} run(s), {scored.n_samples} sample(s)")
+        aggregate(
+            spec.name,
+            results_root=results_root,
+            cells=spec_cells(spec),
+            log=log,
+            spec=spec,
+            runs_dir=runs_dir,
+        )
+    except Exception as err:  # noqa: BLE001 - see the docstring
+        print(f"finalize failed ({type(err).__name__}): {err}", file=sys.stderr)
+        return None
+    path = Path(results_root) / spec.name / "report.json"
+    log(f"wrote {path}")
+    return path
+
+
 def run(
     spec: ExperimentSpec,
     *,
@@ -152,8 +191,40 @@ def run(
     tokenizer_loader: TokenizerLoader | None = None,
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = lambda _msg: None,
+    results_root: Path | None = None,
 ) -> RunReport:
-    runs_dir = Path(runs_dir)
+    """Decode the missing samples. With `results_root`, finalize afterwards (see the module doc);
+    without it nothing is scored or written outside `runs_dir`."""
+    report = _run(
+        spec,
+        runs_dir=Path(runs_dir),
+        only_model=only_model,
+        max_hours=max_hours,
+        limit=limit,
+        allow_provenance_change=allow_provenance_change,
+        loader=loader,
+        tokenizer_loader=tokenizer_loader,
+        clock=clock,
+        log=log,
+    )
+    if results_root is not None:
+        finalize(spec, runs_dir=Path(runs_dir), results_root=Path(results_root), log=log)
+    return report
+
+
+def _run(
+    spec: ExperimentSpec,
+    *,
+    runs_dir: Path,
+    only_model: str | None,
+    max_hours: float | None,
+    limit: int | None,
+    allow_provenance_change: bool,
+    loader: Loader | None,
+    tokenizer_loader: TokenizerLoader | None,
+    clock: Callable[[], float],
+    log: Callable[[str], None],
+) -> RunReport:
     loader = loader or default_loader
     p: Plan = plan(spec, runs_dir=runs_dir)
     if p.problems:
