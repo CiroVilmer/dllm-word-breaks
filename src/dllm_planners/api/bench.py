@@ -769,9 +769,13 @@ class ExperimentStore:
         if not fields["done"]:
             return PromptCell(**fields)
         run_dir = self.roots.runs / cell.run_id  # _run_progress checked the id and containment
+        sample_dir = run_dir / "samples" / item.id
+        if not is_inside(run_dir, sample_dir):  # a link pointing outside the run: never read
+            fields["error"] = f"sample {item.id!r} resolves outside run {cell.run_id!r}"
+            return PromptCell(**fields)
         try:
             manifest = trace_io.read_manifest(run_dir)
-            result = trace_io.read_result(run_dir / "samples" / item.id)
+            result = trace_io.read_result(sample_dir)
             tokens, text = cut_at_stop(result, set(manifest["model"]["stop_ids"]))
             fwds = len({int(t["reveal_fwd"]) for t in tokens})
             totals = PromptCellTotals(

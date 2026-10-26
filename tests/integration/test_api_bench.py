@@ -26,6 +26,7 @@ from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.registry import REGISTRY_PATH, load_registry
 from tests.integration.test_score import IDS, sample
 from tests.support.bench_fakes import write_dataset
+from tests.support.links import make_directory_link
 from tests.support.word_traces import make_manifest, make_result, toks, write_run
 
 QWEN = "qwen3-0.6b-mdlm"
@@ -607,6 +608,20 @@ def test_prompt_cell_with_a_corrupt_result_carries_an_error(layout, scored):
     cells = cells_by_run(response.json())
     assert cells[ref.run_id]["error"] and cells[ref.run_id]["kept_text"] is None
     assert cells[fast.run_id]["error"] is None and cells[fast.run_id]["words"]
+
+
+def test_prompt_sample_dir_linked_outside_the_run_is_not_read(layout, scored):
+    spec, ref, fast, _ = scored
+    outside = layout.root / "elsewhere"
+    shutil.copytree(layout.runs / ref.run_id / "samples" / "it-a", outside)
+    target = layout.runs / ref.run_id / "samples" / "it-a"
+    shutil.rmtree(target)
+    make_directory_link(target, outside)
+    response = layout.client().get("/api/experiments/sc/prompts/it-a")
+    assert response.status_code == 200
+    cell = cells_by_run(response.json())[ref.run_id]
+    assert cell["kept_text"] is None and cell["words"] is None
+    assert "outside" in cell["error"]
 
 
 def test_prompt_words_stale_when_rows_name_another_cell(layout, scored):
