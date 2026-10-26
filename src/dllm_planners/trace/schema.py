@@ -78,7 +78,12 @@ class PlannerInfo(TraceModel):
 class SamplingInfo(TraceModel):
     temperature: float
     top_p: float | None
-    seed: int
+    seed: int = Field(
+        description=(
+            "Seed of the run. In a bench run it is the cell seed; each sample is decoded with its "
+            "own seed derived from it and the item id, recorded in result.json (`seed`)."
+        )
+    )
 
 
 class DatasetInfo(TraceModel):
@@ -86,6 +91,10 @@ class DatasetInfo(TraceModel):
     split: str | None
     n: int
     prompt_ids: list[list[int]]
+    sha256: str | None = Field(
+        default=None,
+        description="sha256 of the dataset file the prompts came from (optional; bench runs).",
+    )
 
 
 class PromptInfo(TraceModel):
@@ -94,9 +103,31 @@ class PromptInfo(TraceModel):
     system: str | None
 
 
+class ExperimentInfo(TraceModel):
+    name: str = Field(description="Experiment spec name.")
+    cell_id: str = Field(
+        description=(
+            "Grid cell of this run: the first 12 hex chars of the sha256 of the dataset sha256, "
+            "the model key and revision, the resolved run config and the seed."
+        )
+    )
+    spec_sha: str = Field(description="sha256 of the experiment spec file.")
+
+
 class OracleInfo(TraceModel):
     checked: bool
     against: str | None
+
+
+class SessionInfo(TraceModel):
+    started_at: str = Field(
+        description="ISO time the session started (run creation for the first)."
+    )
+    git_sha: str | None
+    dirty: bool | None
+    dtype: str = Field(description="Effective dtype of the session.")
+    gpu: str | None
+    versions: VersionInfo
 
 
 class Manifest(TraceModel):
@@ -118,6 +149,20 @@ class Manifest(TraceModel):
     prompt: PromptInfo | None = Field(
         default=None,
         description="How the prompt was built: chat template on or off, and its kwargs (optional; absent in older runs).",  # noqa: E501
+    )
+    experiment: ExperimentInfo | None = Field(
+        default=None,
+        description="Bench cell this run belongs to (optional; absent in CLI runs).",
+    )
+    sessions: list[SessionInfo] | None = Field(
+        default=None,
+        description=(
+            "Provenance of each bench session, in order (optional; absent in CLI runs). The "
+            "top-level git, dtype, hardware and versions are those of the run start, the first "
+            "session; a session is appended when a resume changes git sha, dirty flag, "
+            "effective dtype, GPU name, torch or transformers version and the change was "
+            "allowed on purpose."
+        ),
     )
 
 
@@ -191,6 +236,13 @@ class SampleResult(TraceModel):
     stopped_by: str
     tokens: list[TokenRow]
     totals: Totals
+    seed: int | None = Field(
+        default=None,
+        description=(
+            "Seed this sample was decoded with (optional; bench runs: derived from the cell seed "
+            "and the item id, see `bench.execute.sample_seed`; absent in CLI runs)."
+        ),
+    )
     prompt_rendered: str | None = Field(
         default=None, description="prompt_ids decoded with special tokens kept (optional)."
     )

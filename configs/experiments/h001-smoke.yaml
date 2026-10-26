@@ -1,0 +1,19 @@
+# H-001 smoke test: the two small models on 10 prompts (`limit: 10` keeps a topic-stratified
+# subset: round-robin over the topics in id order), to validate the metric and the
+# test before the pilot (decision 5 in vault/10-research/investigations/2026-10-25-eval-bench-design.md).
+# Run: uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml
+name: h001-smoke
+description: Qwen3-0.6B MDLM and Fast-dLLM v2 1.5B, 10 Spanish prompts, one reference cell each.
+dataset: datasets/es-handwritten-v1.jsonl
+max_new_tokens: 256
+seeds: [0]
+cells:
+  # official schedule: steps = 256 / v (256 is the reference: the lowest parallelism of the grid)
+  - model: qwen3-0.6b-mdlm
+    block_size: 32
+    rate: {kind: steps_fraction, values: [1, 2, 4]}
+    limit: 10
+  # threshold: tau 1.0 is the reference (lowest parallelism); 0.9 and 0.7 co-reveal
+  - model: fast-dllm-v2-1.5b
+    rate: {kind: threshold, tau: [1.0, 0.9, 0.7]}
+    limit: 10

@@ -28,6 +28,7 @@ from dllm_planners.api.models import (
 from dllm_planners.api.paths import RUN_ID_PATTERN, is_inside, run_dir_of, sample_dir_of
 from dllm_planners.api.summary import derive_summary
 from dllm_planners.api.tokenizers import TokenizerCache
+from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models.registry import get_entry
 from dllm_planners.trace import io as trace_io
 from dllm_planners.trace.pieces import fill_missing, is_complete, prompt_sha256
@@ -65,7 +66,11 @@ def sample_ids(run_dir: Path) -> list[str]:
     return sorted(
         path.name
         for path in samples.iterdir()
-        if path.is_dir() and is_inside(run_dir, path) and (path / "result.json").is_file()
+        # The id check also skips a writer's in-flight `<sid>.tmp` directory.
+        if SAMPLE_ID_PATTERN.fullmatch(path.name)
+        and path.is_dir()
+        and is_inside(run_dir, path)
+        and (path / "result.json").is_file()
     )
 
 

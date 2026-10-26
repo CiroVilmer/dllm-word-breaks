@@ -1,0 +1,309 @@
+"""Experiment specs (`configs/experiments/<exp>.yaml`) and their expansion into grid cells.
+
+A spec names a dataset, `max_new_tokens`, default seeds and a list of cell groups. Each group is a
+model with a `rate` (how fast it reveals) that expands into one cell per rate value and seed:
+
+- `{kind: threshold, tau: [...]}`: `--planner threshold --tau t` (Fast-dLLM v2).
+- `{kind: steps_fraction, values: [...]}`: `--planner topk --steps max_new / v`, the official
+  step schedule (Qwen3, LLaDA, Dream); `v` must divide `max_new_tokens`.
+
+Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
+(replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
+`select_items`) and `tag` (appended to the run id slug, to tell apart cells that differ only in
+sampling).
+
+Cell identity: `cell_id` is the first 12 hex chars of the sha256 of a canonical JSON of the
+dataset sha256, the model key and its registry revision, the resolved `RunConfig` without the
+seed (planner, rate, block size, loader-affecting fields, `max_new_tokens`, chat, dtype) and the
+seed. A changed dataset or config therefore always yields a different `cell_id`. `limit` is left
+out on purpose: raising it resumes the same cell. The run id is
+`<exp>-<model>-<slug>-s<seed>`; it does not hash the cell, so `plan` refuses an existing run
+directory that belongs to another cell.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from dllm_planners.api.paths import RUN_ID_PATTERN
+from dllm_planners.data.io import read_dataset
+from dllm_planners.data.schema import DatasetItem
+from dllm_planners.models.registry import ROOT, load_registry
+from dllm_planners.runs import RunConfig, resolve_defaults
+
+TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
+REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
+CELL_KEYS = {"model", "rate", "block_size", "sampling", "seeds", "limit", "tag"}
+SAMPLING_KEYS = {"alg", "temperature", "top_p"}
+RATE_KEYS = {"threshold": {"kind", "tau"}, "steps_fraction": {"kind", "values"}}
+CELL_ID_LEN = 12
+
+
+class SpecError(ValueError):
+    """The spec file is malformed (structure, unknown keys, impossible rates)."""
+
+
+@dataclass(frozen=True)
+class CellGroup:
+    """One entry of `cells:` in the spec, before expansion."""
+
+    model: str
+    rate_kind: str
+    rate_values: tuple[float, ...]
+    block_size: int | None = None
+    sampling: dict[str, Any] = field(default_factory=dict)
+    seeds: tuple[int, ...] | None = None
+    limit: int | None = None
+    tag: str | None = None
+
+
+@dataclass(frozen=True)
+class ExperimentSpec:
+    name: str
+    path: Path
+    spec_sha: str  # sha256 of the spec file bytes
+    dataset_path: Path
+    dataset_name: str
+    items: tuple[DatasetItem, ...]  # sorted by id
+    dataset_sha: str
+    max_new_tokens: int
+    seeds: tuple[int, ...]
+    dtype: str
+    groups: tuple[CellGroup, ...]
+
+
+@dataclass(frozen=True)
+class Cell:
+    """One run directory: a model, a `RunConfig` (its seed normalised to 0) and a seed."""
+
+    model: str
+    config: RunConfig
+    seed: int
+    cell_id: str
+    run_id: str
+    slug: str
+    limit: int | None
+
+    @property
+    def run_config(self) -> RunConfig:
+        return replace(self.config, seed=self.seed)
+
+
+def _require(cond: bool, where: str, message: str) -> None:
+    if not cond:
+        raise SpecError(f"{where}: {message}")
+
+
+def _check_keys(obj: Any, allowed: set[str], where: str) -> None:
+    _require(isinstance(obj, dict), where, f"expected a mapping, got {type(obj).__name__}")
+    unknown = set(obj) - allowed
+    _require(not unknown, where, f"unknown keys {sorted(unknown)} (allowed: {sorted(allowed)})")
+
+
+def _int_list(value: Any, where: str) -> tuple[int, ...]:
+    ok = isinstance(value, list) and value and all(type(v) is int for v in value)
+    _require(bool(ok), where, f"expected a non-empty list of integers, got {value!r}")
+    return tuple(value)
+
+
+def _parse_group(raw: Any, index: int, max_new: int) -> CellGroup:
+    where = f"cells[{index}]"
+    _check_keys(raw, CELL_KEYS, where)
+    _require("model" in raw and "rate" in raw, where, "needs `model` and `rate`")
+    rate = raw["rate"]
+    _require(
+        isinstance(rate, dict) and rate.get("kind") in RATE_KEYS,
+        where,
+        f"rate kind must be one of {sorted(RATE_KEYS)}, got {rate!r}",
+    )
+    kind = rate["kind"]
+    _check_keys(rate, RATE_KEYS[kind], f"{where}.rate")
+    if kind == "threshold":
+        taus = rate.get("tau")
+        ok = (
+            isinstance(taus, list)
+            and taus
+            and all(isinstance(t, int | float) and not isinstance(t, bool) for t in taus)
+        )
+        _require(bool(ok), f"{where}.rate", f"tau must be a non-empty list of numbers: {taus!r}")
+        values = tuple(float(t) for t in taus)
+    else:
+        values = _int_list(rate.get("values"), f"{where}.rate.values")
+        for v in values:
+            _require(
+                v >= 1 and max_new % v == 0,
+                f"{where}.rate",
+                f"steps_fraction {v} must be >= 1 and divide max_new_tokens {max_new}",
+            )
+    sampling = raw.get("sampling") or {}
+    _check_keys(sampling, SAMPLING_KEYS, f"{where}.sampling")
+    limit = raw.get("limit")
+    _require(
+        limit is None or (type(limit) is int and limit >= 1),
+        where,
+        f"limit must be an integer >= 1, got {limit!r}",
+    )
+    tag = raw.get("tag")
+    _require(
+        tag is None or (isinstance(tag, str) and tag.isascii() and tag.replace("-", "").isalnum()),
+        where,
+        f"tag must be ascii letters, digits and dashes, got {tag!r}",
+    )
+    block = raw.get("block_size")
+    _require(block is None or type(block) is int, where, f"block_size must be an int: {block!r}")
+    return CellGroup(
+        model=str(raw["model"]),
+        rate_kind=kind,
+        rate_values=values,
+        block_size=block,
+        sampling=dict(sampling),
+        seeds=_int_list(raw["seeds"], f"{where}.seeds") if "seeds" in raw else None,
+        limit=limit,
+        tag=tag,
+    )
+
+
+def _resolve(path: str | Path) -> Path:
+    path = Path(path)
+    return path if path.is_absolute() else ROOT / path
+
+
+def load_spec(path: str | Path) -> ExperimentSpec:
+    """Read and structurally check a spec, and read its dataset. Config validity (per model) is
+    checked by `plan`."""
+    path = Path(path)
+    data = path.read_bytes()
+    raw = yaml.safe_load(data.decode("utf-8"))
+    where = str(path)
+    _check_keys(raw, TOP_KEYS, where)
+    missing = REQUIRED_TOP_KEYS - set(raw)
+    _require(not missing, where, f"missing keys {sorted(missing)}")
+    name = raw["name"]
+    _require(isinstance(name, str) and bool(name), where, "name must be a non-empty string")
+    # The name is a path under results/ and the start of every run id: same rule as a run id.
+    _require(
+        RUN_ID_PATTERN.fullmatch(name) is not None and ".." not in name,
+        where,
+        "name must be a run-id-safe string (letters, digits, . _ -; starts with a letter or "
+        f"digit; no '..'), got {name!r}",
+    )
+    max_new = raw["max_new_tokens"]
+    _require(type(max_new) is int and max_new >= 1, where, "max_new_tokens must be an int >= 1")
+    cells = raw["cells"]
+    _require(isinstance(cells, list) and bool(cells), where, "cells must be a non-empty list")
+    dataset_path = _resolve(raw["dataset"])
+    items, dataset_sha = read_dataset(dataset_path)
+    return ExperimentSpec(
+        name=name,
+        path=path,
+        spec_sha=hashlib.sha256(data).hexdigest(),
+        dataset_path=dataset_path,
+        dataset_name=dataset_path.stem,
+        items=tuple(sorted(items, key=lambda i: i.id)),
+        dataset_sha=dataset_sha,
+        max_new_tokens=max_new,
+        seeds=_int_list(raw["seeds"], f"{where}: seeds"),
+        dtype=str(raw.get("dtype", "auto")),
+        groups=tuple(_parse_group(c, i, max_new) for i, c in enumerate(cells)),
+    )
+
+
+def select_items(items: Sequence[DatasetItem], limit: int | None) -> tuple[DatasetItem, ...]:
+    """The items a `limit: N` keeps: round-robin over the items' first tag (tags sorted; an item
+    without tags is in the group ""), taking the items of each tag in id order, until N items.
+    Deterministic, returned in id order, and the subset of N is contained in the subset of N + 1,
+    so raising a limit resumes the same run. With no limit, or a limit above the item count, all
+    items. [Rationale: the dataset's tags are its topics, so a small limit still covers them.]"""
+    ordered = tuple(sorted(items, key=lambda i: i.id))
+    if limit is None or limit >= len(ordered):
+        return ordered
+    by_tag: dict[str, list[DatasetItem]] = {}
+    for item in ordered:
+        by_tag.setdefault(item.tags[0] if item.tags else "", []).append(item)
+    queues = [by_tag[tag] for tag in sorted(by_tag)]
+    chosen: list[DatasetItem] = []
+    depth = 0
+    while len(chosen) < limit:
+        for queue in queues:
+            if depth < len(queue) and len(chosen) < limit:
+                chosen.append(queue[depth])
+        depth += 1
+    return tuple(sorted(chosen, key=lambda i: i.id))
+
+
+def dataset_chat(spec: ExperimentSpec) -> bool:
+    """The chat flag of the dataset's items (`plan` reports a mixed dataset as a problem)."""
+    return spec.items[0].chat
+
+
+def _slug(group: CellGroup, value: float, max_new: int) -> str:
+    if group.rate_kind == "threshold":
+        slug = f"tau{float(value)}"
+    else:
+        slug = f"steps{max_new // int(value)}"
+    return f"{slug}-{group.tag}" if group.tag else slug
+
+
+def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
+    rate: dict[str, Any]
+    if group.rate_kind == "threshold":
+        rate = {"planner": "threshold", "tau": float(value)}
+    else:
+        rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
+    return RunConfig(
+        model=group.model,
+        **rate,
+        block_size=group.block_size,
+        max_new_tokens=spec.max_new_tokens,
+        chat=dataset_chat(spec),
+        seed=0,
+        dtype=spec.dtype,
+        **group.sampling,
+    )
+
+
+def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunConfig) -> str:
+    resolved = asdict(resolve_defaults(cfg))
+    seed = resolved.pop("seed")
+    payload = {
+        "dataset_sha256": dataset_sha,
+        "model": model,
+        "revision": revision,
+        "config": resolved,
+        "seed": seed,
+    }
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
+
+
+def expand(spec: ExperimentSpec) -> list[Cell]:
+    """Every cell of the spec, in spec order (group, then rate value, then seed)."""
+    registry = load_registry()
+    cells = []
+    for group in spec.groups:
+        revision = registry.get(group.model, {}).get("revision")
+        for value in group.rate_values:
+            cfg = _config(spec, group, value)
+            slug = _slug(group, value, spec.max_new_tokens)
+            for seed in group.seeds or spec.seeds:
+                cells.append(
+                    Cell(
+                        model=group.model,
+                        config=cfg,
+                        seed=seed,
+                        cell_id=make_cell_id(
+                            spec.dataset_sha, group.model, revision, replace(cfg, seed=seed)
+                        ),
+                        run_id=f"{spec.name}-{group.model}-{slug}-s{seed}",
+                        slug=slug,
+                        limit=group.limit,
+                    )
+                )
+    return cells

@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 
 from dllm_planners.api.errors import InvalidRequest, NotFound
+from dllm_planners.ids import SAMPLE_ID_PATTERN
 
 # Starts alphanumeric and never ends with a dot (Windows strips trailing dots, so "a." would
 # name the directory "a").
 RUN_ID_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9_-])?")
-SAMPLE_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def check_run_id(run_id: str) -> str:

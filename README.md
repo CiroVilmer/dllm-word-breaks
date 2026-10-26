@@ -205,7 +205,7 @@ flowchart LR
 - Parada: la corrida termina cuando se revela un stop token (`<|im_end|>`) y nada anterior sigue enmascarado (`stopped_by = stop_token`); si no, después de `max_new_tokens // 32` bloques (`length`).
 - En `qwen3-0.6b-mdlm` (full diffusion, `early_exit=False`) el loop nunca termina antes de tiempo, como el sampler oficial: el NFE es el largo del calendario (con bloques, la suma de los calendarios de cada bloque; un stop token en un bloque temprano no saltea los siguientes). `stopped_by = stop_token` significa que se generó un marcador de fin (`<|im_end|>`) y que la salida se corta ahí, no que la decodificación se haya detenido antes; es distinto de Fast-dLLM v2, donde sí corta la corrida.
 
-El tamaño de bloque 32 y el de window 8 son las constantes `BLOCK_SIZE` y `WINDOW_SIZE` de `scripts/run.py`, no flags de la línea de comandos.
+El tamaño de bloque 32 y el de window 8 son las constantes `BLOCK_SIZE` y `WINDOW_SIZE` de `src/dllm_planners/runs/profiles.py`, no flags de la línea de comandos.
 
 </details>
 
@@ -268,7 +268,7 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 1. Agregá una entrada a `configs/models.yaml` (`hf_id`, `revision` fijada, `mask_token_id`, `paradigm`, `loader`, `trust_remote_code`, `default_dtype`, `note`).
 2. Implementá el protocolo `ModelAdapter` (`decoding/protocols.py`) en `models/`: un `ModelSpec` (id de máscara, ids de stop, bloque nativo, logit shift), `prefill`, `forward_window` que devuelva un `StepView`, y `after_window` para cualquier forward forzado. Verificá los ids de máscara y de stop contra el tokenizador en el loader, como hace `load_fast_dllm_v2`.
-3. Elegí una window policy (`AbsoluteAlignedBlocks` para block diffusion, `SingleWindow` o `GenerationBlocks` para full diffusion) y agregá un `ModelProfile` al dict `PROFILES` de `scripts/run.py` (loader, window policy, stop policy, regime, kwargs del chat template; el ejemplo full diffusion es `qwen3-0.6b-mdlm`, con `StopPolicy(early_exit=False)` y la count rule `top-k-schedule`).
+3. Elegí una window policy (`AbsoluteAlignedBlocks` para block diffusion, `SingleWindow` o `GenerationBlocks` para full diffusion) y agregá un `ModelProfile` al dict `PROFILES` de `src/dllm_planners/runs/profiles.py` (loader, window policy, stop policy, regime, kwargs del chat template; el ejemplo full diffusion es `qwen3-0.6b-mdlm`, con `StopPolicy(early_exit=False)` y la count rule `top-k-schedule`).
 4. Agregá un test de paridad contra la implementación de referencia y un test con stub en CPU.
 
 </details>

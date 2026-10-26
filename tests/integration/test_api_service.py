@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -67,6 +68,14 @@ def test_a_broken_run_is_skipped_not_fatal(tmp_path):
     broken.mkdir()
     (broken / "manifest.json").write_text("{not json", encoding="utf-8")
     assert [run.run_id for run in list_runs(tmp_path)] == ["20261021-000003-ok"]
+
+
+def test_an_in_flight_tmp_sample_is_not_listed(tmp_path):
+    run_dir = make_fake_run(tmp_path, "20261025-000000-tmp")
+    tmp_sample = run_dir / "samples" / "s1.tmp"
+    shutil.copytree(run_dir / "samples" / "s0", tmp_sample)  # has result.json, mid-rename
+    [run] = list_runs(tmp_path)
+    assert run.sample_ids == ["s0"]
 
 
 def test_a_complete_trace_needs_no_tokenizer(tmp_path):

@@ -1,0 +1,184 @@
+"""Run a prompt dataset through a grid of models x planner settings x seeds (an experiment spec).
+
+Usage:
+    uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml     # no GPU, no model
+        [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
+    uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
+        [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5] \
+        [--allow-provenance-change]                                           # decodes on GPU
+    uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
+    uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
+    uv run python scripts/bench.py aggregate configs/experiments/h001-smoke.yaml
+    uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
+        --flagged 100 --random 100
+
+`plan` validates every cell before any model loads and estimates the hours; `run` is resumable
+(rerun the same command after a crash); `status` prints done / total samples per cell. One run
+directory per cell under --runs-dir (default runs/). Code: `dllm_planners.bench`.
+A resume refuses to continue a run if the git sha, the dirty flag, the effective dtype, the
+GPU name or the torch / transformers version changed since its last session (samples would
+mix conditions); --allow-provenance-change records a new session in the manifest and
+continues. --limit N keeps a topic-stratified subset (round-robin over the dataset tags).
+
+`score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
+(`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
+results/<exp>/summary.csv and `export-annotation` a blinded results/<exp>/annotation.csv plus its
+key (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
+results/.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
+
+import torch  # noqa: E402
+
+from dllm_planners.bench.execute import BenchError, run  # noqa: E402
+from dllm_planners.bench.plan import plan, plan_lines, status_lines  # noqa: E402
+from dllm_planners.bench.spec import SpecError, load_spec  # noqa: E402
+from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT  # noqa: E402
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in (
+        ("plan", "validate the spec and estimate the remaining hours (no model is loaded)"),
+        ("run", "decode the missing samples (GPU)"),
+        ("status", "done / total samples per cell"),
+        ("score", "broken-word rows of every finished sample (no GPU, no model)"),
+        ("aggregate", "results/<exp>/summary.csv from the scored rows"),
+        ("export-annotation", "blinded annotation sheet of flagged and random words"),
+    ):
+        cmd = sub.add_parser(name, help=help_text)
+        cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
+        if name in ("score", "aggregate", "export-annotation"):
+            cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
+        if name not in ("aggregate", "export-annotation"):
+            cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name == "export-annotation":
+            cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
+            cmd.add_argument("--random", type=int, required=True, help="other multi-token words")
+        if name == "plan":
+            cmd.add_argument(
+                "--check-prompts",
+                action="store_true",
+                help=(
+                    "also check every prompt against the model context (Dream: 2048), loading "
+                    "only the tokenizer, from the HF cache or the network; `run` always does this"
+                ),
+            )
+        if name == "run":
+            cmd.add_argument("--only-model", help="run only the cells of this model key")
+            cmd.add_argument(
+                "--max-hours",
+                type=float,
+                help="stop after the sample in progress once this session has run this long",
+            )
+            cmd.add_argument(
+                "--limit",
+                type=int,
+                help=(
+                    "this session only: decode at most N items of each cell, a topic-stratified "
+                    "subset (round-robin over the item tags, in id order)"
+                ),
+            )
+            cmd.add_argument(
+                "--allow-provenance-change",
+                action="store_true",
+                help=(
+                    "resume a run even if the git sha, dirty flag, dtype, GPU or torch / "
+                    "transformers version changed; the change is recorded in manifest.sessions"
+                ),
+            )
+    return parser
+
+
+def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
+    from dllm_planners.analysis.aggregate import aggregate, export_annotation
+    from dllm_planners.api.errors import TokenizerUnavailable
+    from dllm_planners.metrics.broken_words import score_experiment, spec_cells
+
+    if args.command == "score":
+        try:
+            report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        except (ValueError, OSError, TokenizerUnavailable) as err:
+            print(f"score failed: {err}", file=sys.stderr)
+            return 1
+        print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
+        for run_id in report.missing:
+            print(f"  no run directory yet: {run_id}")
+        for run_id in report.mismatched:
+            print(f"  NOT scored, belongs to another cell: {run_id}")
+        return 1 if report.mismatched else 0
+    try:
+        if args.command == "aggregate":
+            path = aggregate(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+            print(f"wrote {path}")
+            return 0
+        if args.flagged < 0 or args.random < 0:
+            parser.error("--flagged and --random must be >= 0")
+        path = export_annotation(
+            spec.name,
+            args.flagged,
+            args.random,
+            results_root=args.results_dir,
+            cells=spec_cells(spec),
+        )
+    except FileNotFoundError as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(
+        f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv; "
+        "pool sizes: annotation_pools.csv)"
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        spec = load_spec(args.spec)
+    except (OSError, SpecError, ValueError) as err:
+        parser.error(str(err))
+    if args.command == "plan":
+        p = plan(spec, runs_dir=args.runs_dir, check_prompts=args.check_prompts)
+        print("\n".join(plan_lines(p)))
+        return 1 if p.problems else 0
+    if args.command == "status":
+        print("\n".join(status_lines(plan(spec, runs_dir=args.runs_dir))))
+        return 0
+    if args.command in ("score", "aggregate", "export-annotation"):
+        return analyse(args, spec, parser)
+    if args.limit is not None and args.limit < 1:
+        parser.error(f"--limit must be >= 1, got {args.limit}")
+    if args.max_hours is not None and args.max_hours < 0:
+        parser.error(f"--max-hours must be >= 0, got {args.max_hours}")
+    if not torch.cuda.is_available():
+        parser.error("CUDA is required")
+    try:
+        report = run(
+            spec,
+            runs_dir=args.runs_dir,
+            only_model=args.only_model,
+            max_hours=args.max_hours,
+            limit=args.limit,
+            allow_provenance_change=args.allow_provenance_change,
+            log=lambda msg: print(msg, flush=True),
+        )
+    except BenchError as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"decoded {report.decoded} sample(s), {report.loads} model load(s), {report.stopped_by}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

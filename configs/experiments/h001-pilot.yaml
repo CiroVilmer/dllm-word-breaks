@@ -1,0 +1,37 @@
+# H-001 pilot: all five models on the full Spanish prompt set (docs/plans/2026-10-25-eval-bench.md,
+# Global Constraints). Each model keeps its proposed decoding, with one reference cell (tau 1.0, or
+# steps = max_new_tokens) plus co-revealing cells. The reference is the lowest-parallelism cell of
+# each grid, not exactly one token per step: Dream's official schedule at 256 masks and 256 steps
+# has one forward that reveals 0 tokens and one that reveals 2 [measured: dream_transfer_count,
+# 254 x 1, 1 x 0, 1 x 2, 2026-10-25], and full-diffusion models keep stepping after the stop. The
+# realized parallelism is measured per cell (summary.csv: kept_tokens_per_reveal_fwd).
+# Run: uv run python scripts/bench.py plan configs/experiments/h001-pilot.yaml
+name: h001-pilot
+description: Five dLLMs x three rates on es-handwritten-v1; Dream with the authors' recipe and 2 seeds plus a 10-prompt greedy check.
+dataset: datasets/es-handwritten-v1.jsonl
+max_new_tokens: 256
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-1.5b
+    rate: {kind: threshold, tau: [1.0, 0.9, 0.7]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold, tau: [1.0, 0.9, 0.7]}
+  - model: qwen3-0.6b-mdlm
+    block_size: 32
+    rate: {kind: steps_fraction, values: [1, 2, 4]}
+  # 8 blocks of 32: steps 256/128/64 split as 32/16/8 per block (LLaDA needs even splits)
+  - model: llada-8b-instruct
+    block_size: 32
+    rate: {kind: steps_fraction, values: [1, 2, 4]}
+  # the authors' eval recipe
+  - model: dream-7b-instruct
+    rate: {kind: steps_fraction, values: [1, 2, 4]}
+    sampling: {alg: entropy, temperature: 0.1, top_p: 0.9}
+    seeds: [0, 1]
+  # greedy check on 10 prompts (a topic-stratified subset: round-robin over the topics)
+  - model: dream-7b-instruct
+    tag: greedy
+    rate: {kind: steps_fraction, values: [1, 2, 4]}
+    sampling: {alg: maskgit_plus, temperature: 0.0}
+    seeds: [0]
+    limit: 10
