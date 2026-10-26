@@ -11,6 +11,21 @@ export type StepRow = components["schemas"]["StepRow"];
 export type TokenRow = components["schemas"]["TokenRow"];
 export type Totals = components["schemas"]["Totals"];
 export type Summary = components["schemas"]["Summary"];
+export type ExperimentSummary = components["schemas"]["ExperimentSummary"];
+export type ExperimentReport = components["schemas"]["ExperimentReport"];
+export type CellProgress = components["schemas"]["CellProgress"];
+export type ReportCell = components["schemas"]["ReportCell"];
+export type SummaryRow = components["schemas"]["SummaryRow"];
+export type PairedRow = components["schemas"]["PairedRow"];
+export type PerSampleRow = components["schemas"]["PerSampleRow"];
+export type RateDefinitions = components["schemas"]["RateDefinitions"];
+export type RateDefinition = components["schemas"]["RateDefinition"];
+export type Provisional = components["schemas"]["Provisional"];
+export type PromptEntry = components["schemas"]["PromptEntry"];
+export type PromptCompare = components["schemas"]["PromptCompare"];
+export type PromptCell = components["schemas"]["PromptCell"];
+export type PromptCellTotals = components["schemas"]["PromptCellTotals"];
+export type PromptWord = components["schemas"]["PromptWord"];
 
 // Same default as next.config.ts (API_ORIGIN). Used only by Server Components.
 export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8000";
@@ -65,6 +80,15 @@ export function createApiClient(
     compare: (runIds: readonly string[]) =>
       get<CompareResponse>(
         `/api/compare?${new URLSearchParams({ run_ids: runIds.join(",") }).toString()}`,
+      ),
+    listExperiments: () => get<ExperimentSummary[]>("/api/experiments"),
+    getExperiment: (exp: string) =>
+      get<ExperimentReport>(`/api/experiments/${encodeURIComponent(exp)}`),
+    listExperimentPrompts: (exp: string) =>
+      get<PromptEntry[]>(`/api/experiments/${encodeURIComponent(exp)}/prompts`),
+    getExperimentPrompt: (exp: string, sampleId: string) =>
+      get<PromptCompare>(
+        `/api/experiments/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`,
       ),
   };
 }
