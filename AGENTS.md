@@ -47,7 +47,7 @@ uv run python scripts/run.py --model <key> --prompt TEXT [--chat] --planner thre
 uv run python scripts/bench.py plan <spec.yaml> [--check-prompts]   # validate a configs/experiments spec, estimate hours; loads no model
 uv run python scripts/bench.py run <spec.yaml> [--only-model KEY] [--limit N] [--max-hours H] [--allow-provenance-change]   # decodes on GPU: human-run, ask first
 uv run python scripts/bench.py status <spec.yaml>   # done / total samples per cell
-uv run python scripts/bench.py score|aggregate <spec.yaml>   # metric rows, then results/<exp>/summary.csv; no GPU
+uv run python scripts/bench.py score|aggregate <spec.yaml>   # metric rows, then results/<exp>/summary.csv and paired.csv; no GPU
 uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --random N   # blinded sheet + key; no GPU
 uv run python scripts/serve.py [--runs-dir PATH] [--port 8000]   # read-only trace API on 127.0.0.1; loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
