@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-10-26
 author: ciro
 written_by: claude-code
 tags: [meta, readme]
@@ -18,4 +18,4 @@ Una nota por experimento: qué se corrió, con qué, y qué salió. Nombre: `YYY
 - Los datos crudos de la corrida viven en `runs/<run_id>/` del repo (no se commitean); los agregados chicos van a `results/`.
 - Reportar NFE real, no solo pasos nominales ([[nfe]]). Etiquetar lo medido como `[medido]` ([[conventions]]).
 
-Por ahora no hay experimentos: no se corrió nada todavía.
+Experimentos: [[2026-10-26-h001-smoke]] (validación del banco y de la métrica de palabras rotas con los modelos chicos).

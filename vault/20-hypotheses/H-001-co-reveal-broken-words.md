@@ -2,7 +2,7 @@
 type: hypothesis
 status: draft
 created: 2026-10-19
-updated: 2026-10-24
+updated: 2026-10-26
 author: ciro
 written_by: claude-code
 tags: [hypothesis, co-reveal, threshold, fast-dllm-v2]
@@ -39,9 +39,26 @@ Datos para analizar, **no evidencia** de la causa (n = 2 prompts por modelo, bf1
 - **Dream-7B-Instruct, `top-k-schedule-dream` con `steps = max_new_tokens` (casi siempre un token por paso; el primer paso no revela nada y el último revela dos), receta de los autores (T 0,1, top-p 0,9, `entropy`), 2026-10-25:** español mayormente fluido; errores: "carbono dioxide" (mezcla con inglés), "refiriado" (palabra inventada, por "árbitro"), un corte raro "llamar\n  un offside", oraciones repetidas y datos dudosos. Corridas `runs/20261025-203212-dream-7b-instruct-topk-steps128` y `runs/20261025-203340-dream-7b-instruct-topk-steps256`. Con casi un token por paso, estos errores tampoco vienen de co-revelar piezas de una palabra: segundo contraste, junto con LLaDA [medido: n = 2 prompts; la clasificación de errores es de Ciro y de este agente, sin métrica].
 - Siguiente paso concreto: abrir las dos trazas del 7B en el viewer y ver, para cada palabra rota, si sus piezas se revelaron juntas; y repetir el prompt del offside con `--tau 1.0` (un token por paso) como control.
 
+## Preregistración (borrador, 2026-10-26; la regla de decisión espera la aprobación de Ciro)
+
+Se fija antes de correr el piloto (`configs/experiments/h001-pilot.yaml`) y de mirar sus datos. Diseño y motivos: [[2026-10-25-h001-test-design]]; validación previa: [[2026-10-26-h001-smoke]].
+
+- **Enunciado operativo.** En cada modelo, revelar varios tokens por paso (co-reveal) aumenta la tasa de palabras rotas en español respecto de revelar uno por paso, con el mismo modelo, prompt y semilla. [hipótesis]
+- **Datos.** `datasets/es-handwritten-v1.jsonl` revisado por el equipo y congelado (50 prompts). Cinco modelos con su decodificación propuesta: Fast-dLLM v2 1.5B y 7B con `threshold` τ ∈ {1,0; 0,9; 0,7}; Qwen3-0.6B, LLaDA-8B y Dream-7B con su calendario oficial, `steps` ∈ {256, 128, 64}; Dream con la receta de los autores y semillas {0, 1}, más un chequeo greedy de 10 prompts. `max_new_tokens` = 256, bf16, una L4.
+- **Métrica.** Puntuador `broken_words` (versión fijada al correr). Palabra rota = palabra multi-token fuera de diccionario (`pyspellchecker` es y frecuencia Zipf < 1,5) o repetición adyacente. Exclusiones: texto después del token de fin; la última palabra si la corrida se cortó por largo; palabras sin letras, con dígitos, siglas y mayúsculas fuera del inicio de oración; piezas que son solo puntuación. Todas son definiciones provisionales.
+- **Validación de la métrica (condición previa).** Precisión ≥ 0,80 sobre la anotación humana del smoke. Si no se cumple, se corrige la métrica (solo se vuelve a puntuar) antes de mirar el piloto.
+- **Contraste principal.** Para cada modelo y cada celda que co-revela, la diferencia pareada por prompt de la **tasa combinada por tipos** (palabras rotas distintas / palabras distintas, por muestra) entre esa celda y la referencia, con su IC 95 % por bootstrap pareado sobre prompts (2.000 remuestreos, semilla 0). En Dream se promedian las dos semillas por prompt antes de parear. La referencia de Dream (`steps` = 256) es la de menor paralelismo, no exactamente un token por paso.
+- **Verificación de la exposición.** Los tokens por paso reales de la celda paralela tienen que ser mayores que los de la referencia; si no, el contraste no prueba nada para esa celda.
+- **Regla de decisión, por modelo (propuesta, pendiente de Ciro).** Se evalúa en la celda de mayor paralelismo (τ 0,7 o 64 pasos).
+  - **Apoya H-001:** la diferencia media es mayor que 0 con el IC excluyendo el 0, tras corregir por Holm entre los cinco modelos, y las estimaciones crecen de forma monótona con el paralelismo.
+  - **Refuta H-001:** el IC queda entero por debajo de +1 punto porcentual.
+  - **No concluyente:** cualquier otro caso.
+- **Análisis secundarios (sin valor de decisión).** Las diferencias pareadas por tipo de rotura (fuera de diccionario, repetición). La comparación co-reveladas contra resto dentro de cada corrida, reportada como no ajustada. Una regresión logística exploratoria con las piezas, la posición y las piezas forzadas. Zipf no entra como covariable, porque es parte de la definición de rotura, y `min_conf` queda casi determinado por la exposición con `threshold`.
+- **Límites conocidos.** Un modelo con un piso alto en la referencia (Fast-dLLM v2 1.5B: 31 % en el smoke) puede no mostrar efecto por saturación. El pareado mide el efecto del paralelismo; no prueba por sí solo que el mecanismo sea juntar piezas de una misma palabra. Para eso hace falta el diseño intervencional (`one-per-word` contra `random-paced`).
+
 ## Experimentos
 
-- Ninguno todavía. Requiere el harness y su esquema de trace.
+- [[2026-10-26-h001-smoke]]: validación del banco y de la métrica con los modelos chicos (no es un test de la hipótesis).
 
 ## Estado y evidencia
 
