@@ -1,0 +1,116 @@
+// Series of the rate chart: one per (model, tag, seed), x = definitions.chart_x_axis (realized
+// tokens per revealing forward), y = one rate of summary.csv with its CI. Seeds are separate
+// series and are never averaged here (decision of the Benchmarks plan).
+import type { ExperimentReport, SummaryRow } from "../api/client.ts";
+import { hueSlots } from "../theme/hues.ts";
+import { compareGroup, compareText, finiteOrNull, groupKey, type RateKey } from "./rates.ts";
+import { extent, includeValue, type Domain } from "./scale.ts";
+
+export type RatePoint = {
+  x: number;
+  y: number;
+  /** Both CI bounds, or both null (no whisker) when either is undefined. */
+  lo: number | null;
+  hi: number | null;
+  setting: string | null;
+  cellId: string | null;
+  runId: string | null;
+  nSamples: number | null;
+};
+
+export type RateSeries = {
+  key: string;
+  model: string | null;
+  tag: string | null;
+  seed: number | null;
+  /** Hue slot of the model (`--run-N`). */
+  hue: number;
+  /** Sorted by x, then by setting. */
+  points: RatePoint[];
+};
+
+export type RateChart = {
+  series: RateSeries[];
+  /** Summary rows left out because their x or their rate is undefined (null). */
+  skipped: number;
+  xDomain: Domain | null;
+  /** Covers every point and whisker, and 0 (a rate starts at zero). Null without points. */
+  yDomain: Domain | null;
+};
+
+export type RateChartInput = Pick<ExperimentReport, "summary" | "progress" | "cells" | "definitions">;
+
+/** Tag of every cell id. summary.csv has no tag column, so it comes from the live progress, else
+ * from the cells report.json recorded. */
+function tagsByCell(input: RateChartInput): Map<string, string | null> {
+  const tags = new Map<string, string | null>();
+  for (const cell of [...input.progress, ...input.cells]) {
+    if (!tags.has(cell.cell_id)) tags.set(cell.cell_id, cell.tag);
+  }
+  return tags;
+}
+
+export function buildRateChart(
+  input: RateChartInput,
+  rate: RateKey,
+  hues?: ReadonlyMap<string, number>,
+): RateChart {
+  const xKey = input.definitions.chart_x_axis;
+  const tags = tagsByCell(input);
+  const groups = new Map<string, RateSeries>();
+  let skipped = 0;
+
+  for (const row of input.summary) {
+    const x = finiteOrNull((row as Record<string, unknown>)[xKey]);
+    const y = finiteOrNull(row[rate]);
+    if (x === null || y === null) {
+      skipped += 1;
+      continue;
+    }
+    const lo = finiteOrNull(row[`${rate}_lo` as keyof SummaryRow]);
+    const hi = finiteOrNull(row[`${rate}_hi` as keyof SummaryRow]);
+    const tag = row.cell_id !== null ? (tags.get(row.cell_id) ?? null) : null;
+    const key = groupKey(row.model, tag, row.seed);
+    let series = groups.get(key);
+    if (!series) {
+      series = { key, model: row.model, tag, seed: row.seed, hue: 0, points: [] };
+      groups.set(key, series);
+    }
+    const whisker = lo !== null && hi !== null;
+    series.points.push({
+      x,
+      y,
+      lo: whisker ? lo : null,
+      hi: whisker ? hi : null,
+      setting: row.setting,
+      cellId: row.cell_id,
+      runId: row.run_id,
+      nSamples: row.n_samples,
+    });
+  }
+
+  const series = [...groups.values()].sort(compareGroup);
+  const slots = hues ?? hueSlots(series.flatMap((entry) => (entry.model === null ? [] : [entry.model])));
+  for (const entry of series) {
+    entry.hue = entry.model === null ? 0 : (slots.get(entry.model) ?? 0);
+    entry.points.sort((a, b) => a.x - b.x || compareText(a.setting, b.setting));
+  }
+
+  const points = series.flatMap((entry) => entry.points);
+  const xDomain = extent(points.map((point) => point.x));
+  const yExtent = extent(points.flatMap((point) => [point.y, point.lo, point.hi]));
+  return {
+    series,
+    skipped,
+    xDomain,
+    yDomain: yExtent ? includeValue(yExtent, 0) : null,
+  };
+}
+
+/** Spanish legend label of a series: model, tag when present, seed. */
+export function seriesLabel(series: Pick<RateSeries, "model" | "tag" | "seed">): string {
+  const parts = [series.model ?? "sin modelo"];
+  if (series.tag !== null) parts.push(series.tag);
+  parts.push(series.seed === null ? "semilla ?" : `semilla ${series.seed}`);
+  return parts.join(" · ");
+}
