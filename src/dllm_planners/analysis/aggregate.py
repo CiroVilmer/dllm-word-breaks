@@ -352,6 +352,17 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+PER_SAMPLE_COLUMNS = (
+    "run_id",
+    "sample_id",
+    "n_kept",
+    "n_kept_fwds",
+    "n_words",
+    *PAIRED_RATES,
+    "kept_tokens_per_reveal_fwd",
+)
+
+
 def per_sample_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """One dict per scored sample (all cells, sorted by run id then sample id): its kept-token
     counts and the per-sample rates of `sample_rates` (None when undefined). Same definitions

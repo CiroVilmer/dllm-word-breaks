@@ -81,7 +81,12 @@ _RATES: dict[str, tuple[str, str, str, bool]] = {
         "OOV-scored not-co-revealed multi-token words",
         True,
     ),
-    "oov_diff": (_POOLED, "oov_rate_co - oov_rate_not (a difference of two rates)", "n/a", True),
+    "oov_diff": (
+        "difference of two pooled rates (oov_rate_co - oov_rate_not)",
+        "oov_rate_co - oov_rate_not (a difference of two rates)",
+        "n/a",
+        True,
+    ),
     "dup_rate": (_POOLED, "adjacent duplicate pairs", "adjacent pairs with a duplicate flag", True),
     "dup_rate_co": (
         _POOLED,
@@ -141,6 +146,8 @@ def rate_definitions() -> dict[str, Any]:
     paired: dict[str, dict[str, str]] = {}
     for name, (agg, num, den, has_ci) in _RATES.items():
         summary[name] = _def(agg, num, den, _BOOT if has_ci else "none")
+        if not has_ci:
+            continue  # no `_lo`/`_hi` columns exist for these
         for suffix, side in (("_lo", "lower"), ("_hi", "upper")):
             summary[name + suffix] = _def(f"{side} bound of the CI of {name}", "n/a", "n/a", _BOOT)
     for name in ("oov_rate", "oov_type_rate", "dup_rate", "combined_rate", "combined_type_rate"):

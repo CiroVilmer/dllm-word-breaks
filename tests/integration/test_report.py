@@ -8,7 +8,12 @@ import shutil
 
 import pytest
 
-from dllm_planners.analysis.aggregate import aggregate
+from dllm_planners.analysis.aggregate import (
+    PER_SAMPLE_COLUMNS,
+    SUMMARY_COLUMNS,
+    aggregate,
+)
+from dllm_planners.analysis.paired import PAIRED_COLUMNS
 from dllm_planners.bench import execute
 from dllm_planners.bench.execute import run
 from dllm_planners.bench.spec import expand
@@ -248,24 +253,37 @@ def test_cli_aggregate_takes_runs_dir(experiment):
     assert data["provenance"]["cells"][0]["git_sha"] == "a" * 40
 
 
-def test_every_rate_column_has_a_definition(experiment):
+def is_rate_column(name):
+    """A column that holds a rate or a ratio (not an id, a count or a decoding setting)."""
+    if name.endswith("_n") or name.startswith("n_"):
+        return False
+    return "rate" in name or name.startswith(("kept_tokens", "generated_tokens"))
+
+
+def test_definitions_match_the_column_lists_both_ways(experiment):
     spec, runs, results, ref, fast = experiment
     report = build(spec, runs, results)
     defs = report["definitions"]
     assert defs["chart_x_axis"] == "kept_tokens_per_reveal_fwd"
-    assert (
-        "realized" in defs["chart_x_axis_note"]
-        and "generated_tokens_per_decode_nfe" in (defs["chart_x_axis_note"])
-    )
-    for table in ("summary", "paired", "per_sample"):
-        rows = report[table]
-        assert rows
-        floats = {c for r in rows for c, v in r.items() if isinstance(v, float)} - {
-            "temperature",
-            "top_p",
-        }  # decoding settings
-        columns = defs["columns"][table]
-        assert floats <= set(columns), sorted(floats - set(columns))
-        for column, d in columns.items():
+    assert "realized" in defs["chart_x_axis_note"]
+    assert "generated_tokens_per_decode_nfe" in defs["chart_x_axis_note"]
+    tables = {
+        "summary": SUMMARY_COLUMNS,
+        "paired": PAIRED_COLUMNS,
+        "per_sample": PER_SAMPLE_COLUMNS,
+    }
+    for table, columns in tables.items():
+        assert all(list(r) == list(columns) for r in report[table]), table
+        defined = defs["columns"][table]
+        # every rate column has a definition, and every definition is an actual column
+        assert {c for c in columns if is_rate_column(c)} <= set(defined), table
+        assert set(defined) <= set(columns), sorted(set(defined) - set(columns))
+        for column, d in defined.items():
             assert set(d) == {"aggregation", "numerator", "denominator", "ci"}, column
             assert all(isinstance(v, str) and v for v in d.values()), column
+    summary = defs["columns"]["summary"]
+    assert (
+        "kept_tokens_per_reveal_fwd_lo" not in summary
+        and summary["kept_tokens_per_reveal_fwd"]["ci"] == "none"
+    )
+    assert "pooled rates" in summary["oov_diff"]["aggregation"]
