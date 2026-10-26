@@ -1,0 +1,7 @@
+Allowed values of the `label` column of annotation.csv:
+- ok: a correct word of the language in this context
+- broken: a deformed, truncated or invented word
+- duplicated: a word wrongly repeated from the previous word
+- foreign: a word of another language (e.g. English) where Spanish is expected
+- name_or_number: a proper name, number, code or symbol (not judged)
+- unclear: cannot decide
