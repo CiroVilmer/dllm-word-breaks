@@ -254,9 +254,16 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def aggregate(exp: str, *, results_root: Path = DEFAULT_RESULTS_ROOT) -> Path:
-    """Write results/<exp>/summary.csv from results/<exp>/metrics/*.jsonl."""
-    rows = list(read_rows(exp, results_root))
+def aggregate(
+    exp: str,
+    *,
+    results_root: Path = DEFAULT_RESULTS_ROOT,
+    cells: Mapping[str, str] | None = None,
+) -> Path:
+    """Write results/<exp>/summary.csv from results/<exp>/metrics/*.jsonl. Pass `cells`
+    ({run_id: cell_id}, `metrics.broken_words.spec_cells(spec)`) to read only the spec's current
+    cells (the CLI always does)."""
+    rows = list(read_rows(exp, results_root, cells))
     path = experiment_dir(exp, results_root) / "summary.csv"
     return _write_csv(path, SUMMARY_COLUMNS, summary_rows(rows))
 
@@ -305,12 +312,14 @@ def export_annotation(
     *,
     results_root: Path = DEFAULT_RESULTS_ROOT,
     seed: int = 0,
+    cells: Mapping[str, str] | None = None,
 ) -> Path:
     """Write a blinded annotation sheet and its key.
 
     Strata: `flagged` (OOV or duplicate words) and `random` (scored multi-token words that are
     neither; the two pools do not overlap). Each stratum is spread evenly over conditions; then
-    both are shuffled together, so the sheet hides the condition AND the stratum. Keys are opaque
+    both are shuffled together, so the sheet does not show the condition and does not label the
+    stratum (flagged words can still look broken to the annotator). Keys are opaque
     (seeded random hex); `annotation_key.csv` joins them back to the run, sample, word and
     stratum. Columns of annotation.csv: key, word, context (the sentence from output_text, the
     word marked [[like this]]), label (empty). Allowed labels: ok, broken, duplicated, foreign,
@@ -318,7 +327,7 @@ def export_annotation(
     pool is smaller than asked."""
     if n_flagged < 0 or n_random < 0:
         raise ValueError("n_flagged and n_random must be >= 0")
-    words = [r for r in read_rows(exp, results_root) if r["kind"] == "word"]
+    words = [r for r in read_rows(exp, results_root, cells) if r["kind"] == "word"]
     flagged = [r for r in words if r["oov"] is True or r["dup"] is True]
     clean = [
         r

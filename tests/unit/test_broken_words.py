@@ -50,19 +50,20 @@ def test_co_revealed_requires_same_fwd():
 def test_oov_normalises_punctuation_and_skips_names_numbers():
     rows = score(
         toks(
-            (["¿", "Cómo"], [1, 1]),  # sentence start, punctuation stripped: a word, in dict
-            (["est", "ás?"], [2, 2]),
-            (["Hola", "."], [3, 4]),
+            (["¿", "Có", "mo"], [1, 1, 1]),  # sentence start, punctuation stripped, in dict
+            (["est", "ás?"], [2, 2]),  # a mixed token ("ás?") is a piece
+            (["Ho", "la", "."], [3, 3, 4]),
             (["Mart", "ínez"], [5, 5]),  # sentence start after "." : scored
             "habló",
             "con",
             (["Gonz", "ález"], [6, 6]),  # capitalised mid-sentence: proper noun, skipped
             (["sob", "re"], [7, 7]),
-            (["12", "34"], [8, 8]),  # digits: skipped
+            (["3", "er"], [8, 8]),  # digits: skipped
+            (["12", "34"], [8, 8]),  # no letter at all: excluded
             (["ON", "U"], [9, 9]),  # acronym: skipped
-            (["«", "posesación", "»,"], [10, 10, 10]),  # broken word in quotes
+            (["«", "pose", "sación", "»,"], [10, 10, 10, 10]),  # broken word in quotes
             (["—"], [11]),  # empty after normalisation: not a word
-            (["golaro", "."], [12, 12]),
+            (["gol", "aro", "."], [12, 12, 12]),
         )
     )
     w = by_word(rows)
@@ -72,10 +73,15 @@ def test_oov_normalises_punctuation_and_skips_names_numbers():
     assert w["Hola."]["oov"] is False
     assert w["Martínez"]["skip"] is None  # sentence start: scored (and Martínez is in wordfreq)
     assert w["González"]["skip"] == "proper_noun" and w["González"]["oov"] is None
-    assert w["1234"]["skip"] == "digits" and w["1234"]["oov"] is None
+    assert w["3er"]["skip"] == "digits" and w["3er"]["oov"] is None
+    assert w["1234"]["skip"] == "no_letters" and w["1234"]["dup"] is None
     assert w["ONU"]["skip"] == "acronym" and w["ONU"]["oov"] is None
     assert w["«posesación»,"]["norm"] == "posesación"
     assert w["«posesación»,"]["oov"] is True
+    assert w["«posesación»,"]["pieces"] == 2 and w["«posesación»,"]["n_tokens"] == 4
+    assert w["¿Cómo"]["pieces"] == 2 and w["golaro."]["pieces"] == 2
+    # every word checked above is multi-token over its non-punctuation pieces
+    assert all(r["multi_token"] for r in words(rows) if r["word"] not in ("habló", "con"))
     assert w["golaro."]["oov"] is True
     assert w["sobre"]["oov"] is False
     # positions count only real words, in order
@@ -140,7 +146,28 @@ def test_scorer_ignores_text_after_stop():
 
 def test_stop_token_glued_to_last_word_is_cut():
     rows = score(toks("La", (["ca", "sa", "."], [1, 1, 2])))
-    assert by_word(rows)["casa."]["pieces"] == 3
+    assert by_word(rows)["casa."]["pieces"] == 2
+
+
+def test_punctuation_token_is_not_a_piece():
+    rows = score(toks("La", (["casa", "."], [1, 1]), "Y", (["bien", ".\n\n"], [3, 3])))
+    for word in ("casa.", "bien."):
+        w = by_word(rows)[word]
+        assert w["pieces"] == 1 and w["multi_token"] is False
+        assert w["co_revealed"] is None and w["oov"] is None
+    # pair exposure ignores punctuation tokens too: "." shares fwd 5 with "Sí" but is no piece
+    rows = score([("Es", 0), (" casa", 1), (".", 5), (" Sí", 5)])
+    assert by_word(rows)["Sí"]["pair_co_revealed"] is False
+
+
+def test_words_without_letters_are_not_counted_or_duplicated():
+    rows = score(toks("|", "a", "|", "|", "b", "##", "##", (["=", "+"], [20, 20]), "fin"))
+    w = words(rows)
+    no_letters = [r for r in w if r["norm"] in ("|", "##", "=+")]
+    assert no_letters and all(r["skip"] == "no_letters" for r in no_letters)
+    assert not any(r["dup"] for r in w)  # "| |" and "## ##" are not duplicates
+    sample = next(r for r in rows if r["kind"] == "sample")
+    assert sample["n_words"] == 3  # a, b, fin
 
 
 def test_last_word_cut_by_length_is_excluded():
@@ -201,27 +228,26 @@ def corrupt(word: str, rng: random.Random) -> str:
     return word[:i] + word[i + 2 :]
 
 
-def test_injected_misspellings_are_flagged():
-    from dllm_planners.metrics.words import get_lexicon
+# Corruptions (from `corrupt` with seed 0) that are real Spanish words, listed by hand: "monto"
+# (an amount) and "pota" (a squid) [not checked against the RAE dictionary in this session; a
+# human should confirm]. Only these leave the recall denominator; "cdad" (an abbreviation of
+# "ciudad", not a word) stays in and counts as a miss.
+REAL_WORD_CORRUPTIONS = {"pota", "monto"}
 
-    lexicon = get_lexicon()
+
+def test_injected_misspellings_are_flagged():
     rng = random.Random(0)
-    corrupted = []
-    for w in KNOWN:
-        bad = corrupt(w, rng)
-        assert lexicon.known(w) or lexicon.zipf(w) >= 1.5, w  # the clean word passes
-        if lexicon.known(bad) or lexicon.zipf(bad) >= 1.5:  # corrupted into a real word: skip
-            continue
-        corrupted.append(bad)
-    assert len(corrupted) >= 25
+    corrupted = [corrupt(w, rng) for w in KNOWN]
+    assert set(corrupted) >= REAL_WORD_CORRUPTIONS  # the hand list matches the seeded draw
+    corrupted = [bad for bad in corrupted if bad not in REAL_WORD_CORRUPTIONS]
     tokens = []
     for i, bad in enumerate(corrupted):
         half = len(bad) // 2
         tokens += [((" " if i else "") + bad[:half], 2 * i), (bad[half:], 2 * i + 1)]
     rows = score(tokens)
-    scored = [r for r in words(rows) if r["oov"] is not None]
-    assert len(scored) == len(corrupted)
-    flagged = sum(r["oov"] for r in scored)
+    scored = [r for r in words(rows) if r["skip"] is None]
+    assert len(scored) == len(corrupted) == len(KNOWN) - len(REAL_WORD_CORRUPTIONS)
+    flagged = sum(bool(r["oov"]) for r in scored)
     assert flagged / len(scored) >= 0.9, [r["norm"] for r in scored if not r["oov"]]
 
 
@@ -286,9 +312,15 @@ def test_old_trace_without_char_spans_loads_the_tokenizer(tmp_path):
         calls.append((hf_id, revision, trust))
         return tok
 
-    new_run = write_run(tmp_path / "new", make_manifest("new"), [result])
-    old_run = write_run(tmp_path / "old", make_manifest("new"), [old])
+    # a second sample (ids 100+i map to the same texts: the fake tokenizer is per run)
+    second = make_result(
+        toks("El", (["equ", "ipo"], [1, 2]), (["gol", "aro"], [3, 3])), sample_id="p2"
+    )
+    strip = [{k: v for k, v in t.items() if k != "char_span"} for t in second["tokens"]]
+    old_second = {**second, "tokens": strip}
+    new_run = write_run(tmp_path / "new", make_manifest("new"), [result, second])
+    old_run = write_run(tmp_path / "old", make_manifest("new"), [old, old_second])
     assert score_run(old_run, tokenizer_loader=loader) == score_run(new_run)
-    assert calls == [("fake/qwen3-0.6b-mdlm", "0" * 40, True)]
+    assert calls == [("fake/qwen3-0.6b-mdlm", "0" * 40, True)]  # once per run, two samples
     score_run(new_run, tokenizer_loader=loader)
     assert len(calls) == 1  # a complete trace never loads a tokenizer

@@ -9,7 +9,15 @@ against human annotation yet]:
 - sentence start: the first word of the text, or a word whose previous word ends in . ! ? … (after
   stripping closing quotes and brackets), or with a newline between them;
 - skipped for the dictionary check: words with a digit, all-caps acronyms of length >= 2, and
-  capitalised words not at a sentence start (taken as proper nouns).
+  capitalised words not at a sentence start (taken as proper nouns);
+- a word with no letter at all ("##", "|", "1234", "%") is excluded from every count
+  (`no_letters`), including the word denominator and duplicate detection;
+- the PIECES of a word are its tokens that are not punctuation-only: a token whose text, with
+  whitespace and the Ġ/▁ markers stripped, is non-empty and made only of `PUNCT` characters
+  (".
+
+", "»,") is not a piece; a mixed token ("ás?") is. An empty token text (part of a
+  multi-byte character) is a piece.
 
 Everything is computed from result.json (`tokens[].char_span`, `output_text`), without a
 tokenizer: `char_span` is the span of each token inside `output_text` (trace/pieces.py)."""
@@ -38,7 +46,8 @@ SKIP_ACRONYM = "acronym"
 SKIP_PROPER_NOUN = "proper_noun"
 SKIP_SPECIAL = "special"
 SKIP_CUT_BY_LENGTH = "cut_by_length"
-EXCLUDED = frozenset({SKIP_SPECIAL, SKIP_CUT_BY_LENGTH})
+SKIP_NO_LETTERS = "no_letters"
+EXCLUDED = frozenset({SKIP_SPECIAL, SKIP_CUT_BY_LENGTH, SKIP_NO_LETTERS})
 """Skip reasons that remove a word from every count (it is not a word of the model's answer)."""
 
 
@@ -61,6 +70,12 @@ def skip_reason(raw: str, *, sentence_start: bool) -> str | None:
     if core[:1].isupper() and not sentence_start:
         return SKIP_PROPER_NOUN
     return None
+
+
+def is_punct_piece(text: str) -> bool:
+    """True for a punctuation-only token text (not a word piece, see the module doc)."""
+    core = "".join(text.split()).replace("Ġ", "").replace("▁", "")
+    return bool(core) and all(ch in PUNCT for ch in core)
 
 
 def is_special_piece(piece: str) -> bool:
@@ -99,7 +114,9 @@ class Word:
     end: int
     sentence_start: bool
     skip: str | None
-    tokens: list[Mapping[str, Any]] = field(default_factory=list)
+    tokens: list[Mapping[str, Any]] = field(default_factory=list)  # every token of the word
+    pieces: list[Mapping[str, Any]] = field(default_factory=list)  # its non-punctuation tokens
+    piece_texts: list[str] = field(default_factory=list)
 
 
 def cut_at_stop(result: Mapping[str, Any], stop_ids: Collection[int]) -> tuple[list, str]:
@@ -158,11 +175,28 @@ def sample_words(
         toks = by_word.get(wid, [])
         if any(t["id"] in special_ids or is_special_piece(t["piece"]) for t in toks):
             skip = SKIP_SPECIAL
+        elif not any(ch.isalpha() for ch in norm):
+            skip = SKIP_NO_LETTERS
         else:
             skip = skip_reason(raw, sentence_start=start_of_sentence)
-        words.append(Word(len(words), raw, norm, m.start(), m.end(), start_of_sentence, skip, toks))
+        texts = [text[t["char_span"][0] : t["char_span"][1]] for t in toks]
+        kept = [(t, x) for t, x in zip(toks, texts, strict=True) if not is_punct_piece(x)]
+        words.append(
+            Word(
+                len(words),
+                raw,
+                norm,
+                m.start(),
+                m.end(),
+                start_of_sentence,
+                skip,
+                toks,
+                [t for t, _ in kept],
+                [x for _, x in kept],
+            )
+        )
         prev_end, prev_raw = m.end(), raw
-    if words and result.get("stopped_by") == "length" and words[-1].skip != SKIP_SPECIAL:
+    if words and result.get("stopped_by") == "length" and words[-1].skip not in EXCLUDED:
         words[-1].skip = SKIP_CUT_BY_LENGTH
     return words
 

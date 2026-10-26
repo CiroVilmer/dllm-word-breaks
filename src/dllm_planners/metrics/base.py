@@ -36,13 +36,29 @@ def write_rows(path: Path, rows: Iterable[Mapping[str, Any]]) -> Path:
     return path
 
 
-def read_rows(exp: str, results_root: Path = DEFAULT_RESULTS_ROOT) -> Iterator[dict[str, Any]]:
-    """Every row of every metrics file of an experiment, files in name order."""
+def read_rows(
+    exp: str,
+    results_root: Path = DEFAULT_RESULTS_ROOT,
+    cells: Mapping[str, str] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Rows of an experiment's metrics files, files in name order. With `cells` ({run_id:
+    cell_id}, the spec's current cells), only `<run_id>.jsonl` of those run ids are read and only
+    rows whose `cell_id` matches, so stale files (cells no longer in the spec, or rows of another
+    cell) never reach a summary. Without it, every file is read (ad-hoc use)."""
     folder = metrics_dir(exp, results_root)
     if not folder.is_dir():
         raise FileNotFoundError(f"no metrics for {exp!r} under {folder} (run `score` first)")
-    for path in sorted(folder.glob("*.jsonl")):
+    if cells is None:
+        paths = sorted(folder.glob("*.jsonl"))
+    else:
+        paths = [folder / f"{run_id}.jsonl" for run_id in sorted(cells)]
+    for path in paths:
+        if not path.is_file():
+            continue
         with path.open(encoding="utf-8") as handle:
             for line in handle:
-                if line.strip():
-                    yield json.loads(line)
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if cells is None or row.get("cell_id") == cells[path.stem]:
+                    yield row

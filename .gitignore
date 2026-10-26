@@ -60,3 +60,5 @@ desktop.ini
 
 # Metric rows (regenerable from runs/ with `bench.py score`)
 results/*/metrics/
+# Unblinding key of an annotation sheet: keep it out of the repo the annotators read
+results/*/annotation_key.csv

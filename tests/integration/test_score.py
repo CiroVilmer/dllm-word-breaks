@@ -12,7 +12,7 @@ import yaml
 
 from dllm_planners.analysis.aggregate import aggregate, export_annotation
 from dllm_planners.bench.spec import expand, load_spec
-from dllm_planners.metrics.broken_words import SCORER, score_experiment
+from dllm_planners.metrics.broken_words import SCORER, score_experiment, spec_cells
 from tests.support.bench_fakes import write_dataset
 from tests.support.word_traces import make_manifest, make_result, toks, write_run
 
@@ -109,6 +109,44 @@ def test_score_skips_missing_and_foreign_runs(experiment, tmp_path):
     assert report.scored == [ref.run_id] and report.mismatched == [fast.run_id]
     report = score_experiment(spec, runs_dir=tmp_path / "empty", results_root=results)
     assert report.scored == [] and report.missing == [ref.run_id, fast.run_id]
+
+
+def test_aggregate_and_export_read_only_current_cells(experiment):
+    spec, runs, results, ref, fast = experiment
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    metrics = results / "sc" / "metrics"
+    # a cell no longer in the spec, and a file of the right run id with another cell's rows
+    rows = (metrics / f"{fast.run_id}.jsonl").read_text("utf-8")
+    (metrics / "sc-old-cell-s0.jsonl").write_text(
+        rows.replace(fast.run_id, "sc-old-cell-s0").replace(fast.slug, "oldslug"), "utf-8"
+    )
+    foreign = rows.replace(fast.cell_id, "ffffffffffff")
+    (metrics / f"{fast.run_id}.jsonl").write_text(foreign, "utf-8")
+    cells = spec_cells(spec)
+    settings = {r["setting"] for r in read_csv(aggregate("sc", results_root=results, cells=cells))}
+    assert settings == {ref.slug}
+    export_annotation("sc", n_flagged=5, n_random=5, results_root=results, cells=cells)
+    keys = read_csv(results / "sc" / "annotation_key.csv")
+    assert keys and {k["run_id"] for k in keys} == {ref.run_id}
+    # a refused cell's old metrics file is deleted by the next score
+    score_experiment(spec, runs_dir=runs, results_root=results)  # restores fast's file
+    manifest = json.loads((runs / fast.run_id / "manifest.json").read_text("utf-8"))
+    manifest["experiment"]["cell_id"] = "000000000000"
+    (runs / fast.run_id / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    assert not (metrics / f"{fast.run_id}.jsonl").exists()
+
+
+def test_cli_score_reports_scorer_errors(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    path = runs / ref.run_id / "samples" / "it-a" / "result.json"
+    result = json.loads(path.read_text("utf-8"))
+    result["totals"]["words_out"] = 999
+    path.write_text(json.dumps(result), "utf-8")
+    cli = load_bench_cli()
+    args = ["score", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    assert cli.main(args) == 1
+    assert "score failed" in capsys.readouterr().err
 
 
 def test_aggregate_summary(experiment):

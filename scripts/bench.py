@@ -85,10 +85,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
     from dllm_planners.analysis.aggregate import aggregate, export_annotation
-    from dllm_planners.metrics.broken_words import score_experiment
+    from dllm_planners.api.errors import TokenizerUnavailable
+    from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 
     if args.command == "score":
-        report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        try:
+            report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        except (ValueError, OSError, TokenizerUnavailable) as err:
+            print(f"score failed: {err}", file=sys.stderr)
+            return 1
         print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
         for run_id in report.missing:
             print(f"  no run directory yet: {run_id}")
@@ -97,12 +102,17 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
         return 1 if report.mismatched else 0
     try:
         if args.command == "aggregate":
-            print(f"wrote {aggregate(spec.name, results_root=args.results_dir)}")
+            path = aggregate(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+            print(f"wrote {path}")
             return 0
         if args.flagged < 0 or args.random < 0:
             parser.error("--flagged and --random must be >= 0")
         path = export_annotation(
-            spec.name, args.flagged, args.random, results_root=args.results_dir
+            spec.name,
+            args.flagged,
+            args.random,
+            results_root=args.results_dir,
+            cells=spec_cells(spec),
         )
     except FileNotFoundError as err:
         print(err, file=sys.stderr)

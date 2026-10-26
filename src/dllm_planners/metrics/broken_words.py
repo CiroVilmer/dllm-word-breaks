@@ -9,10 +9,12 @@ investigation 2026-10-25-h001-test-design); not validated against human annotati
 - OOV (multi-token words only): the normalised word (metrics/words.py) is absent from
   pyspellchecker es AND has wordfreq Zipf < `OOV_ZIPF` (1.5). Skipped words (digits, acronyms,
   proper nouns) get `oov: null` and are left out of the OOV numerator and denominator.
-- `co_revealed` (multi-token words only): at least two of the word's tokens share the same
+- Pieces: a word's tokens minus punctuation-only tokens (metrics/words.py). `pieces`,
+  `multi_token` (>= 2 pieces), `co_revealed`, `min_conf` and `pair_co_revealed` use pieces only.
+- `co_revealed` (multi-token words only): at least two of the word's pieces share the same
   `reveal_fwd`.
 - `dup`: the word equals the previous word after normalisation. `pair_co_revealed`: some token
-  of the previous word and some token of this word have the same `reveal_fwd` (the exposure of
+  piece of the previous word and some piece of this word have the same `reveal_fwd` (the exposure of
   the pair, defined for every adjacent pair). `dup_co_revealed` = `dup` and `pair_co_revealed`.
   Pairs with an excluded word (special piece, cut by the length budget) get `dup: null`.
 - Excluded words (`skip` in `metrics.words.EXCLUDED`) are kept as rows but left out of every
@@ -106,8 +108,8 @@ def score_sample(
     rows: list[dict[str, Any]] = []
     prev = None
     for w in words:
-        fwds = reveal_fwds(w.tokens)
-        pieces = len(w.tokens)
+        fwds = reveal_fwds(w.pieces)
+        pieces = len(w.pieces)
         multi = pieces >= 2
         co = len(set(fwds)) < len(fwds) if multi else None
         zipf = lexicon.zipf(w.norm)
@@ -129,12 +131,13 @@ def score_sample(
             "char_end": w.end,
             "context": sentence_context(text, w.start, w.end),
             "pieces": pieces,
-            "piece_texts": [text[t["char_span"][0] : t["char_span"][1]] for t in w.tokens],
+            "piece_texts": w.piece_texts,
+            "n_tokens": len(w.tokens),
             "reveal_fwds": fwds,
             "multi_token": multi,
             "co_revealed": co,
             "any_forced": any(bool(t.get("forced")) for t in w.tokens),
-            "min_conf": min((float(t["conf"]) for t in w.tokens), default=None),
+            "min_conf": min((float(t["conf"]) for t in w.pieces), default=None),
             "zipf": zipf,
             "in_dict": in_dict,
             "skip": w.skip,
@@ -165,6 +168,23 @@ def sample_dirs(run_dir: Path) -> list[Path]:
     return sorted(p for p in samples.iterdir() if (p / "result.json").is_file())
 
 
+def _load_once(tokenizer_loader: TokenizerLoader | None) -> TokenizerLoader:
+    """Wrap a loader (default: the API's tokenizer-only loader) so it runs at most once."""
+    cache: list[Any] = []
+
+    def load(hf_id: str, revision: str, trust: bool) -> Any:
+        if not cache:
+            if tokenizer_loader is None:
+                from dllm_planners.api.tokenizers import load_registry_tokenizer
+
+                cache.append(load_registry_tokenizer(hf_id, revision, trust))
+            else:
+                cache.append(tokenizer_loader(hf_id, revision, trust))
+        return cache[0]
+
+    return load
+
+
 def score_run(
     run_dir: Path,
     *,
@@ -172,13 +192,22 @@ def score_run(
     lexicon: Lexicon | None = None,
     tokenizer_loader: TokenizerLoader | None = None,
 ) -> list[dict[str, Any]]:
-    """Rows of every finished sample of one run directory (CLI runs too: no spec needed)."""
+    """Rows of every finished sample of one run directory (CLI runs too: no spec needed). For
+    old traces the tokenizer is loaded at most once per run, and only if a sample needs it."""
     manifest = trace_io.read_manifest(Path(run_dir))
+    loader = _load_once(tokenizer_loader)
     rows: list[dict[str, Any]] = []
     for sdir in sample_dirs(run_dir):
-        result = ensure_char_spans(trace_io.read_result(sdir), manifest, tokenizer_loader)
+        result = ensure_char_spans(trace_io.read_result(sdir), manifest, loader)
         rows.extend(score_sample(result, manifest, meta=meta, lexicon=lexicon))
     return rows
+
+
+def spec_cells(spec: Any) -> dict[str, str]:
+    """{run_id: cell_id} of every current cell of a spec: what aggregate and export read."""
+    from dllm_planners.bench.spec import expand
+
+    return {cell.run_id: cell.cell_id for cell in expand(spec)}
 
 
 @dataclass
@@ -198,18 +227,22 @@ def score_experiment(
     tokenizer_loader: TokenizerLoader | None = None,
 ) -> ScoreReport:
     """Score every cell of an experiment spec into results/<exp>/metrics/<run_id>.jsonl. A run
-    directory whose manifest belongs to another cell is reported and not scored."""
+    directory whose manifest belongs to another cell is reported and not scored; a metrics file
+    left from an earlier score of a missing or refused cell is deleted."""
     from dllm_planners.bench.spec import expand
 
     report = ScoreReport()
     for cell in expand(spec):
         run_dir = Path(runs_dir) / cell.run_id
+        out = metrics_dir(spec.name, results_root) / f"{cell.run_id}.jsonl"
         if not (run_dir / "manifest.json").is_file():
             report.missing.append(cell.run_id)
+            out.unlink(missing_ok=True)
             continue
         manifest = trace_io.read_manifest(run_dir)
         if (manifest.get("experiment") or {}).get("cell_id") != cell.cell_id:
             report.mismatched.append(cell.run_id)
+            out.unlink(missing_ok=True)
             continue
         meta = {
             **default_meta(manifest),
@@ -220,7 +253,7 @@ def score_experiment(
             "seed": cell.seed,
         }
         rows = score_run(run_dir, meta=meta, lexicon=lexicon, tokenizer_loader=tokenizer_loader)
-        write_rows(metrics_dir(spec.name, results_root) / f"{cell.run_id}.jsonl", rows)
+        write_rows(out, rows)
         report.scored.append(cell.run_id)
         report.n_samples += sum(1 for r in rows if r["kind"] == "sample")
     return report
