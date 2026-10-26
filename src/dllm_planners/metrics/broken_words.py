@@ -32,6 +32,7 @@ from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, metrics_dir, write_
 from dllm_planners.metrics.words import (
     EXCLUDED,
     Lexicon,
+    cut_at_stop,
     get_lexicon,
     reveal_fwds,
     sample_words,
@@ -101,7 +102,7 @@ def score_sample(
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
     words = sample_words(result, stop_ids=stop_ids, special_ids=special)
-    text = result["output_text"]
+    _, text = cut_at_stop(result, stop_ids)  # contexts too: never past the stop token
     rows: list[dict[str, Any]] = []
     prev = None
     for w in words:

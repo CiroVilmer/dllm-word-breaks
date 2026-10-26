@@ -149,6 +149,7 @@ def test_export_annotation_is_blinded_and_joinable(experiment):
     text = path.read_text("utf-8")
     for leak in ("qwen3", ref.slug, fast.slug, ref.run_id, "flagged", "oov"):
         assert leak not in text
+    assert "<|" not in text  # stop-token text names the model family
     key = {k["key"]: k for k in read_csv(results / "sc" / "annotation_key.csv")}
     assert set(key) == {r["key"] for r in rows}
     strata = [key[r["key"]]["stratum"] for r in rows]

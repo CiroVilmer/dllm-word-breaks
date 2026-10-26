@@ -8,7 +8,7 @@ import pytest
 from dllm_planners.analysis.aggregate import bootstrap_replicates
 from dllm_planners.metrics.broken_words import SCORER, score_sample
 from dllm_planners.metrics.words import normalise, skip_reason
-from tests.support.word_traces import make_manifest, make_result, toks
+from tests.support.word_traces import STOP_TEXT, make_manifest, make_result, toks
 
 
 def words(rows):
@@ -132,6 +132,8 @@ def test_scorer_ignores_text_after_stop():
         after_stop=[(" xqzwv", 2), (" golaro", 3)],
     )
     assert [r["word"] for r in words(rows)] == ["La", "casa"]
+    for r in words(rows):  # the context sentence has no terminal punctuation: still cut
+        assert STOP_TEXT not in r["context"] and "xqzwv" not in r["context"]
     sample = next(r for r in rows if r["kind"] == "sample")
     assert sample["n_words"] == 2
 

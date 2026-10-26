@@ -102,7 +102,7 @@ class Word:
     tokens: list[Mapping[str, Any]] = field(default_factory=list)
 
 
-def _cut(result: Mapping[str, Any], stop_ids: Collection[int]) -> tuple[list, str]:
+def cut_at_stop(result: Mapping[str, Any], stop_ids: Collection[int]) -> tuple[list, str]:
     """Tokens and text before the first stop token. The writer already cuts the output after the
     first stop (decoding/stop.py, inclusive); this also drops the stop token and anything after
     it, whatever wrote the file."""
@@ -124,7 +124,7 @@ def sample_words(
     `char_span` on every token (fill old traces first, see broken_words.ensure_char_spans).
     When the sample stopped by length, the last word is marked `cut_by_length`: the token budget
     may have cut it [hypothesis: it can also be a complete word]."""
-    tokens, text = _cut(result, stop_ids)
+    tokens, text = cut_at_stop(result, stop_ids)
     spans = [tuple(t["char_span"]) for t in tokens]
     wmap = WordMap.from_offsets(text, spans)
     matches = list(_WORD_RE.finditer(text))
