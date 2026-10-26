@@ -11,6 +11,8 @@ dependencies = [
     "python-dotenv",
     "pyyaml",
     "einops",
+    "pyspellchecker>=0.9.1",
+    "wordfreq>=3.1.1",
 ]
 
 [dependency-groups]
