@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,17 @@ def write_manifest(run_dir: Path, manifest: dict[str, Any]) -> Path:
     run_dir.mkdir(parents=True, exist_ok=False)
     path = run_dir / "manifest.json"
     _write_text(path, text)
+    return path
+
+
+def rewrite_manifest(run_dir: Path, manifest: dict[str, Any]) -> Path:
+    """Replace an existing manifest.json through a temp file and a rename (a crash leaves the old
+    one). Used to append a session record on resume."""
+    text = _dumps(manifest) + "\n"
+    path = run_dir / "manifest.json"
+    tmp = run_dir / "manifest.json.tmp"
+    _write_text(tmp, text)
+    os.replace(tmp, path)
     return path
 
 

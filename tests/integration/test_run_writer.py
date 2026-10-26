@@ -1,12 +1,14 @@
 """RunWriter: one run directory per bench cell, many samples, resumable by sample."""
 
+import copy
+
 import pytest
 
 from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
 from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
-from dllm_planners.runner import RunWriter, decode_one
+from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one
 from dllm_planners.trace.io import read_manifest, read_result, read_steps, write_manifest
 from dllm_planners.trace.manifest import build_manifest
 from dllm_planners.trace.schema import Manifest, SampleResult, StepRow
@@ -168,3 +170,117 @@ def test_a_malformed_manifest_is_refused_before_anything_is_written(tmp_path):
     with pytest.raises(ValueError, match="manifest"):
         RunWriter.open(run_dir, bad)
     assert not run_dir.exists()
+
+
+# --- resume provenance -------------------------------------------------------------------------
+
+
+def changed(manifest, path, value):
+    """A copy of the manifest with manifest[a][b] = value for path "a.b"."""
+    out = copy.deepcopy(manifest)
+    head, tail = path.split(".")
+    out[head][tail] = value
+    return out
+
+
+PROVENANCE = [
+    ("git.sha", "b" * 40, "git sha"),
+    ("git.dirty", "flip", "git dirty flag"),
+    ("dtype.effective", "bfloat16", "effective dtype"),
+    ("hardware.gpu", "NVIDIA L4", "GPU name"),
+    ("versions.torch", "9.9.9", "torch version"),
+    ("versions.transformers", "9.9.9", "transformers version"),
+]
+
+
+def new_value(value):
+    """`flip`: the opposite of the dirty flag the real git info gives for this checkout."""
+    return (not bench_manifest()["git"]["dirty"]) if value == "flip" else value
+
+
+def test_a_new_run_records_its_first_session(tmp_path):
+    run_dir = tmp_path / RUN_ID
+    manifest = bench_manifest()
+    RunWriter.open(run_dir, manifest)
+    sessions = read_manifest(run_dir)["sessions"]
+    assert len(sessions) == 1
+    first = sessions[0]
+    assert first["started_at"] == manifest["created_at"]
+    assert first["git_sha"] == manifest["git"]["sha"] and first["dirty"] == manifest["git"]["dirty"]
+    assert first["dtype"] == manifest["dtype"]["effective"]
+    assert first["gpu"] == manifest["hardware"]["gpu"]
+    assert first["versions"] == manifest["versions"]
+    Manifest.model_validate(read_manifest(run_dir))
+
+
+@pytest.mark.parametrize("path, value, label", PROVENANCE)
+def test_reopening_with_another_provenance_is_refused(tmp_path, path, value, label):
+    run_dir = tmp_path / RUN_ID
+    RunWriter.open(run_dir, bench_manifest())
+    before = (run_dir / "manifest.json").read_text(encoding="utf-8")
+    with pytest.raises(ProvenanceChanged, match=r"--allow-provenance-change") as err:
+        RunWriter.open(run_dir, changed(bench_manifest(), path, new_value(value)))
+    assert label in str(err.value)
+    assert (run_dir / "manifest.json").read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("path, value, label", PROVENANCE)
+def test_allowed_provenance_change_appends_a_session_and_continues(tmp_path, path, value, label):
+    value = new_value(value)
+    run_dir = tmp_path / RUN_ID
+    first = bench_manifest()
+    write(RunWriter.open(run_dir, first), "item-1")
+    second = changed(first, path, value)
+    second["created_at"] = "2026-10-26T00:00:00+00:00"
+    writer = RunWriter.open(run_dir, second, allow_provenance_change=True)
+    assert writer.has_sample("item-1")
+    manifest = read_manifest(run_dir)
+    Manifest.model_validate(manifest)
+    assert manifest["git"] == first["git"] and manifest["dtype"] == first["dtype"]  # run start
+    assert [s["started_at"] for s in manifest["sessions"]] == [
+        first["created_at"],
+        "2026-10-26T00:00:00+00:00",
+    ]
+    head, tail = path.split(".")
+    key = {"git.sha": "git_sha", "git.dirty": "dirty", "dtype.effective": "dtype"}.get(
+        path, "gpu" if path == "hardware.gpu" else None
+    )
+    recorded = manifest["sessions"][1]
+    if key is not None:
+        assert recorded[key] == value
+    else:
+        assert recorded["versions"][tail] == value
+    # the new provenance is now the current one: reopening with it needs no flag, the old one does
+    RunWriter.open(run_dir, second)
+    assert len(read_manifest(run_dir)["sessions"]) == 2
+    with pytest.raises(ProvenanceChanged):
+        RunWriter.open(run_dir, first)
+
+
+def test_the_flag_without_a_change_appends_nothing(tmp_path):
+    run_dir = tmp_path / RUN_ID
+    RunWriter.open(run_dir, bench_manifest())
+    RunWriter.open(run_dir, bench_manifest(), allow_provenance_change=True)
+    assert len(read_manifest(run_dir)["sessions"]) == 1
+
+
+def test_a_run_without_sessions_gets_its_first_one_from_the_manifest(tmp_path):
+    run_dir = tmp_path / RUN_ID
+    old = bench_manifest()  # written before `sessions` existed: no such key
+    write_manifest(run_dir, old)
+    new = changed(old, "git.sha", "c" * 40)
+    with pytest.raises(ProvenanceChanged):
+        RunWriter.open(run_dir, new)
+    RunWriter.open(run_dir, new, allow_provenance_change=True)
+    sessions = read_manifest(run_dir)["sessions"]
+    assert [s["git_sha"] for s in sessions] == [old["git"]["sha"], "c" * 40]
+    assert sessions[0]["started_at"] == old["created_at"]
+
+
+def test_the_cell_check_comes_before_the_provenance_check(tmp_path):
+    run_dir = tmp_path / RUN_ID
+    RunWriter.open(run_dir, bench_manifest("cell-a"))
+    other = changed(bench_manifest("cell-b"), "git.sha", "d" * 40)
+    with pytest.raises(ValueError, match="cell_id") as err:
+        RunWriter.open(run_dir, other, allow_provenance_change=True)
+    assert not isinstance(err.value, ProvenanceChanged)

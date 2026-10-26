@@ -78,7 +78,12 @@ class PlannerInfo(TraceModel):
 class SamplingInfo(TraceModel):
     temperature: float
     top_p: float | None
-    seed: int
+    seed: int = Field(
+        description=(
+            "Seed of the run. In a bench run it is the cell seed; each sample is decoded with its "
+            "own seed derived from it and the item id, recorded in result.json (`seed`)."
+        )
+    )
 
 
 class DatasetInfo(TraceModel):
@@ -114,6 +119,17 @@ class OracleInfo(TraceModel):
     against: str | None
 
 
+class SessionInfo(TraceModel):
+    started_at: str = Field(
+        description="ISO time the session started (run creation for the first)."
+    )
+    git_sha: str | None
+    dirty: bool | None
+    dtype: str = Field(description="Effective dtype of the session.")
+    gpu: str | None
+    versions: VersionInfo
+
+
 class Manifest(TraceModel):
     schema_version: str
     run_id: str
@@ -137,6 +153,16 @@ class Manifest(TraceModel):
     experiment: ExperimentInfo | None = Field(
         default=None,
         description="Bench cell this run belongs to (optional; absent in CLI runs).",
+    )
+    sessions: list[SessionInfo] | None = Field(
+        default=None,
+        description=(
+            "Provenance of each bench session, in order (optional; absent in CLI runs). The "
+            "top-level git, dtype, hardware and versions are those of the run start, the first "
+            "session; a session is appended when a resume changes git sha, dirty flag, "
+            "effective dtype, GPU name, torch or transformers version and the change was "
+            "allowed on purpose."
+        ),
     )
 
 
@@ -210,6 +236,13 @@ class SampleResult(TraceModel):
     stopped_by: str
     tokens: list[TokenRow]
     totals: Totals
+    seed: int | None = Field(
+        default=None,
+        description=(
+            "Seed this sample was decoded with (optional; bench runs: derived from the cell seed "
+            "and the item id, see `bench.execute.sample_seed`; absent in CLI runs)."
+        ),
+    )
     prompt_rendered: str | None = Field(
         default=None, description="prompt_ids decoded with special tokens kept (optional)."
     )

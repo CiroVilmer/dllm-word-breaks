@@ -101,6 +101,61 @@ def _cell_id(manifest: dict[str, Any], where: str) -> str:
     return experiment["cell_id"]
 
 
+class ProvenanceChanged(ValueError):
+    """A resume would run with another git sha, dirty flag, dtype, GPU or torch/transformers
+    version than the run's latest session, and nobody allowed it."""
+
+
+def _dig(manifest: dict[str, Any], *path: str) -> Any:
+    value: Any = manifest
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+def session_record(manifest: dict[str, Any], started_at: str | None = None) -> dict[str, Any]:
+    """The provenance of the process that built `manifest`, as a `sessions` entry."""
+    return {
+        "started_at": started_at or manifest["created_at"],
+        "git_sha": _dig(manifest, "git", "sha"),
+        "dirty": _dig(manifest, "git", "dirty"),
+        "dtype": _dig(manifest, "dtype", "effective"),
+        "gpu": _dig(manifest, "hardware", "gpu"),
+        "versions": manifest["versions"],
+    }
+
+
+def _compared(session: dict[str, Any]) -> dict[str, Any]:
+    """What a resume must not change silently, by label."""
+    versions = session.get("versions") or {}
+    return {
+        "git sha": session.get("git_sha"),
+        "git dirty flag": session.get("dirty"),
+        "effective dtype": session.get("dtype"),
+        "GPU name": session.get("gpu"),
+        "torch version": versions.get("torch"),
+        "transformers version": versions.get("transformers"),
+    }
+
+
+def current_session(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The latest session of a run: the last of `sessions`, or (a run written before sessions
+    existed) the one the manifest itself describes."""
+    sessions = manifest.get("sessions")
+    return sessions[-1] if sessions else session_record(manifest)
+
+
+def provenance_changes(existing: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """Differences between the run's latest session and the new manifest's, as readable text."""
+    before = _compared(current_session(existing))
+    after = _compared(session_record(new))
+    return [
+        f"{label}: {before[label]!r} -> {after[label]!r}"
+        for label in before
+        if before[label] != after[label]
+    ]
+
+
 class RunWriter:
     """Writer of one bench cell's run directory. A sample counts as done iff
     `samples/<sid>/result.json` exists (the same rule the trace API lists by)."""
@@ -110,14 +165,22 @@ class RunWriter:
         self.samples_dir = self.run_dir / "samples"
 
     @classmethod
-    def open(cls, run_dir: Path, manifest: dict[str, Any]) -> RunWriter:
-        """Create the run (writing the manifest) or reopen it to resume. Reopening requires the
-        existing manifest to belong to the same cell; leftover partial samples are removed. A new
-        manifest is validated against the trace schema first, so a malformed one fails before any
-        decode instead of leaving a run the API cannot read."""
+    def open(
+        cls, run_dir: Path, manifest: dict[str, Any], *, allow_provenance_change: bool = False
+    ) -> RunWriter:
+        """Create the run (writing the manifest, with its first session) or reopen it to resume.
+        Reopening requires the existing manifest to belong to the same cell, and the new
+        manifest's git sha, dirty flag, effective dtype, GPU name and torch / transformers
+        versions to equal those of the run's latest session; otherwise it raises
+        `ProvenanceChanged`, unless `allow_provenance_change`, which appends a session record to
+        the manifest's `sessions` and continues (the top-level fields stay those of the run
+        start). Leftover partial samples are removed. A new manifest is validated against the
+        trace schema first, so a malformed one fails before any decode instead of leaving a run
+        the API cannot read."""
         run_dir = Path(run_dir)
         cell_id = _cell_id(manifest, "the given manifest")
         if not run_dir.exists():
+            manifest = {**manifest, "sessions": [session_record(manifest)]}
             try:
                 Manifest.model_validate(manifest)
             except pydantic.ValidationError as err:
@@ -130,6 +193,23 @@ class RunWriter:
         existing_cell = _cell_id(existing, f"existing run {run_dir}")
         if existing_cell != cell_id:
             raise ValueError(f"run {run_dir} belongs to cell_id {existing_cell!r}, not {cell_id!r}")
+        changes = provenance_changes(existing, manifest)
+        if changes:
+            if not allow_provenance_change:
+                raise ProvenanceChanged(
+                    f"run {run_dir} was last run with a different setup ("
+                    + "; ".join(changes)
+                    + "). Resuming would mix samples decoded under different conditions: restore "
+                    "the setup, or pass --allow-provenance-change to record a new session in the "
+                    "manifest and continue."
+                )
+            sessions = existing.get("sessions") or [session_record(existing)]
+            updated = {**existing, "sessions": [*sessions, session_record(manifest)]}
+            try:
+                Manifest.model_validate(updated)
+            except pydantic.ValidationError as err:
+                raise ValueError(f"invalid manifest for {run_dir}: {err}") from err
+            trace_io.rewrite_manifest(run_dir, updated)
         writer = cls(run_dir)
         writer._clean_partial_samples()
         return writer

@@ -295,6 +295,11 @@ export interface components {
             sampling: components["schemas"]["SamplingInfo"];
             /** Schema Version */
             schema_version: string;
+            /**
+             * Sessions
+             * @description Provenance of each bench session, in order (optional; absent in CLI runs). The top-level git, dtype, hardware and versions are those of the run start, the first session; a session is appended when a resume changes git sha, dirty flag, effective dtype, GPU name, torch or transformers version and the change was allowed on purpose.
+             */
+            sessions?: components["schemas"]["SessionInfo"][] | null;
             /** Topk */
             topk: number;
             /** Trace Level */
@@ -453,6 +458,11 @@ export interface components {
             sample_id: string;
             /** Schema Version */
             schema_version: string;
+            /**
+             * Seed
+             * @description Seed this sample was decoded with (optional; bench runs: derived from the cell seed and the item id, see `bench.execute.sample_seed`; absent in CLI runs).
+             */
+            seed?: number | null;
             /** Stopped By */
             stopped_by: string;
             /** Tokens */
@@ -461,12 +471,35 @@ export interface components {
         };
         /** SamplingInfo */
         SamplingInfo: {
-            /** Seed */
+            /**
+             * Seed
+             * @description Seed of the run. In a bench run it is the cell seed; each sample is decoded with its own seed derived from it and the item id, recorded in result.json (`seed`).
+             */
             seed: number;
             /** Temperature */
             temperature: number;
             /** Top P */
             top_p: number | null;
+        };
+        /** SessionInfo */
+        SessionInfo: {
+            /** Dirty */
+            dirty: boolean | null;
+            /**
+             * Dtype
+             * @description Effective dtype of the session.
+             */
+            dtype: string;
+            /** Git Sha */
+            git_sha: string | null;
+            /** Gpu */
+            gpu: string | null;
+            /**
+             * Started At
+             * @description ISO time the session started (run creation for the first).
+             */
+            started_at: string;
+            versions: components["schemas"]["VersionInfo"];
         };
         /** StepRow */
         StepRow: {
