@@ -6,10 +6,20 @@ Usage:
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
         [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5]           # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
+    uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
+    uv run python scripts/bench.py aggregate configs/experiments/h001-smoke.yaml
+    uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
+        --flagged 100 --random 100
 
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
 directory per cell under --runs-dir (default runs/). Code: `dllm_planners.bench`.
+
+`score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
+(`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
+results/<exp>/summary.csv and `export-annotation` a blinded results/<exp>/annotation.csv plus its
+key (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
+results/.
 """
 
 import argparse
@@ -26,6 +36,7 @@ import torch  # noqa: E402
 from dllm_planners.bench.execute import BenchError, run  # noqa: E402
 from dllm_planners.bench.plan import plan, plan_lines, status_lines  # noqa: E402
 from dllm_planners.bench.spec import SpecError, load_spec  # noqa: E402
+from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,10 +46,19 @@ def build_parser() -> argparse.ArgumentParser:
         ("plan", "validate the spec and estimate the remaining hours (no model is loaded)"),
         ("run", "decode the missing samples (GPU)"),
         ("status", "done / total samples per cell"),
+        ("score", "broken-word rows of every finished sample (no GPU, no model)"),
+        ("aggregate", "results/<exp>/summary.csv from the scored rows"),
+        ("export-annotation", "blinded annotation sheet of flagged and random words"),
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
-        cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name in ("score", "aggregate", "export-annotation"):
+            cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
+        if name not in ("aggregate", "export-annotation"):
+            cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name == "export-annotation":
+            cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
+            cmd.add_argument("--random", type=int, required=True, help="other multi-token words")
         if name == "plan":
             cmd.add_argument(
                 "--check-prompts",
@@ -63,6 +83,34 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
+    from dllm_planners.analysis.aggregate import aggregate, export_annotation
+    from dllm_planners.metrics.broken_words import score_experiment
+
+    if args.command == "score":
+        report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
+        for run_id in report.missing:
+            print(f"  no run directory yet: {run_id}")
+        for run_id in report.mismatched:
+            print(f"  NOT scored, belongs to another cell: {run_id}")
+        return 1 if report.mismatched else 0
+    try:
+        if args.command == "aggregate":
+            print(f"wrote {aggregate(spec.name, results_root=args.results_dir)}")
+            return 0
+        if args.flagged < 0 or args.random < 0:
+            parser.error("--flagged and --random must be >= 0")
+        path = export_annotation(
+            spec.name, args.flagged, args.random, results_root=args.results_dir
+        )
+    except FileNotFoundError as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
@@ -78,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         print("\n".join(status_lines(plan(spec, runs_dir=args.runs_dir))))
         return 0
+    if args.command in ("score", "aggregate", "export-annotation"):
+        return analyse(args, spec, parser)
     if args.limit is not None and args.limit < 1:
         parser.error(f"--limit must be >= 1, got {args.limit}")
     if args.max_hours is not None and args.max_hours < 0:

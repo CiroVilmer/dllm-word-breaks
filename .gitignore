@@ -57,3 +57,6 @@ desktop.ini
 # Agent scratch (subagent-driven development workspaces, agent worktrees)
 .superpowers/
 .claude/worktrees/
+
+# Metric rows (regenerable from runs/ with `bench.py score`)
+results/*/metrics/
