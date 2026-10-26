@@ -29,6 +29,9 @@ api = [
 ]
 
 [tool.uv]
+# uv.lock is written by uv 0.13 (lockfile revision 5); older uv rewrites it as revision 3, which
+# shows up as churn in every diff of the lock. Upgrade uv instead of committing that.
+required-version = ">=0.13"
 # `uv run` and `uv sync` install the api group: the trace API is part of the repo (ADR-0012).
 default-groups = ["dev", "api"]
 

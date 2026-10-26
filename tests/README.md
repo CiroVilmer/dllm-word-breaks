@@ -7,10 +7,10 @@ Run everything that is CPU-only with `uv run pytest` (the `gpu` marker is exclud
 | Folder | Holds | Why |
 |---|---|---|
 | `unit/` | One piece in isolation: types, planners, windows and stop policy, word maps, registry, trace I/O, import smoke. | Fast, pinpoints the broken piece. |
-| `integration/` | Pieces together on CPU with the fake adapter: full loop, block loop, full-diffusion blocks, `run_and_write`, `scripts/run.py`. | Catches wiring bugs unit tests cannot. |
+| `integration/` | Pieces together on CPU with the fake adapter: full loop, block loop, full-diffusion blocks, `run_and_write`, `scripts/run.py`; the bench (`test_bench.py`: spec, plan, resumable run, `scripts/bench.py plan|status`), the bench run writer (`test_run_writer.py`: resume, partial samples, provenance sessions) and scoring (`test_score.py`: score, aggregate, export-annotation over hand-built runs). | Catches wiring bugs unit tests cannot. |
 | `oracle/` | The Fast-dLLM v2, Qwen3 MDLM, LLaDA (generic MDLM adapter, dLLM sampler as oracle) and Dream (verbatim `generation_utils.py` on a stub, plus the real remote code on a tiny random config) adapters plus the loop against verbatim copies of the official samplers (`generate()`, `MDLMSampler.sample`), on CPU stub models (Qwen3 MDLM with one block and with semi-autoregressive blocks); plus a guard that the copy of the dLLM code is unchanged. | Correctness check without weights. |
 | `gpu/` | Parity with the official samplers on the real weights (Fast-dLLM v2 1.5B and 7B, Qwen3-0.6B MDLM, LLaDA-8B-Instruct, Dream-7B-Instruct; marker `gpu`). | Final proof; needs CUDA and the weights. |
-| `support/` | Shared non-test code: `helpers.py`, `stub_v2_model.py`, `official_v2.py`, `stub_mdlm_model.py`, `official_mdlm.py`, `ties.py`. | Imported as `tests.support.<module>`. |
+| `support/` | Shared non-test code: `helpers.py`, `stub_v2_model.py`, `official_v2.py`, `stub_mdlm_model.py`, `official_mdlm.py`, `ties.py`, `bench_fakes.py` (bench loader hook, fake tokenizer and a dataset writer), `word_traces.py` (hand-built `result.json` and manifest dicts, validated against the trace schema, for the scorer). | Imported as `tests.support.<module>`. |
 
 `conftest.py` loads `.env` (HF cache location) before torch or transformers are imported.
 

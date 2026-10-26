@@ -26,7 +26,7 @@ A **planner** = count rule (how many per step) x grouping rule (how pieces of on
 - `api/` (ADR-0012): local-only FastAPI app for the trace viewer, launched by `scripts/serve.py`. Stage 1 (built) is read-only over `runs/`: `routes.py` (GET routes under `/api/`), `service.py` (runs, groups, sample bundles, comparisons), `summary.py` (derived metrics, computed on read), `paths.py` (id validation, paths kept inside `runs/`), `models.py` (response models), `openapi.py` (writes `web/openapi.json`, run by `scripts/export_openapi.py`). Traces written before the presentation fields are refilled by `tokenizers.py`, which loads only the tokenizer at the trace's revision (no weights), from the HF cache; it goes online only when a file is missing from the cache. Stage 2 (planned) runs decodes through the same harness as the CLI, one resident model, GPU jobs serialized.
 
 Top level
-- `configs/`: YAML run configs. `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
+- `configs/`: YAML run configs; `configs/experiments/`: bench experiment specs (grids of models x rates x seeds). `datasets/`: prompt sets read by the bench (`datasets/README.md`). `scripts/`: thin CLI entry points. `tests/`: pytest (unit, integration, oracle, gpu; see `tests/README.md`).
 - `notebooks/`: exploration only; nothing imports from here.
 - `runs/`: per-run output, gitignored. `results/`: small committed aggregates.
 - `web/`: Next.js app, trace viewer; talks to the local API in `src/dllm_planners/api/` (ADR-0012, supersedes ADR-0009). Shell, API client, pure trace logic and the viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review.
@@ -63,7 +63,7 @@ Details of what was built and why: `docs/plans/2026-10-19-harness-core.md`.
 
 ## Cross-cutting concerns
 
-- **Determinism**: seeds set once at run start. `DecodeState.rng` is the generator a sampling adapter draws from; `None` (the default) is the device's global generator, which is what the official samplers use, so parity tests seed it with `torch.manual_seed` before each run. Greedy adapters use no RNG.
+- **Determinism**: the CLI sets the seeds once at run start. The bench seeds every sample right before its decode (`random`, `torch`, CUDA) with a seed derived from the cell seed and the item id (`sample_seed` in `bench/execute.py`, recorded in `result.json` as `seed`; `manifest.sampling.seed` holds the cell seed), so the RNG state a sample starts from does not depend on item order or resuming. That the output is then identical on a real model on GPU is a hypothesis (kernel numerics are not controlled). `DecodeState.rng` is the generator a sampling adapter draws from; `None` (the default) is the device's global generator, which is what the official samplers use, so parity tests seed it with `torch.manual_seed` before each run. Greedy adapters use no RNG.
 - **Compute accounting**: report NFE, and when a KV cache is used also FLOP-weighted and wall-clock cost, because partial forwards are not equal to full ones. How to weight them fairly is an open question.
 - **Memory (24 GB)**: weights in bf16, batch size and sequence length bounded by config; large models loaded one at a time; the GPU is shared.
 - **Trace schema**: every row carries a schema version; changes add fields, never reinterpret old ones.
