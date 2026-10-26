@@ -114,6 +114,12 @@ class SampleBundle(ApiModel):
     steps: list[StepRow]
     prompt: PromptView
     summary: Summary
+    sample_ids: list[str] = Field(
+        description=(
+            "Finished samples of the run (a valid sample id with result.json), sorted: what the "
+            "viewer's sample selector lists."
+        )
+    )
 
 
 # --- Experiments (results/<exp>/, configs/experiments/; ADR-0013) ---------------------------
@@ -342,3 +348,92 @@ class ExperimentReport(ApiModel):
     per_sample: list[PerSampleRow]  # type: ignore[valid-type]
     definitions: RateDefinitions
     provisional: Provisional
+
+
+# --- Prompts of an experiment (one dataset item across the cells; ADR-0013) -----------------
+
+WordsStatus = Literal["scored", "unscored", "stale"]
+
+
+class PromptEntry(ApiModel):
+    sample_id: str = Field(description="The dataset item id (the sample id of every cell).")
+    preview: str = Field(description="The first characters of the item text, whitespace folded.")
+    tags: list[str]
+    n_cells_done: int = Field(
+        description=(
+            "Cells of the current spec whose run (of that cell) has this sample's result.json "
+            "and whose limit keeps the item."
+        )
+    )
+
+
+class PromptWord(ApiModel):
+    """One word row of the broken-word scorer (metrics/broken_words.py), without `context`.
+    PROVISIONAL metric, not reviewed against human annotation."""
+
+    char_start: int = Field(description="Offset into the cell's kept_text (not output_text).")
+    char_end: int = Field(description="Exclusive end offset into kept_text.")
+    word: str = Field(description="kept_text[char_start:char_end].")
+    oov: bool | None
+    dup: bool | None
+    co_revealed: bool | None
+    pair_co_revealed: bool | None
+    min_conf: float | None
+    pieces: int | None
+    excluded: bool = Field(
+        description=(
+            "The scorer kept the row but every count leaves it out (a special piece, or cut by "
+            "the length budget: metrics.words.EXCLUDED). Every word row is served."
+        )
+    )
+
+
+class PromptCellTotals(ApiModel):
+    n_generated: int
+    nfe_decode: int
+    n_kept: int = Field(description="Output tokens before the first stop token.")
+    kept_tokens_per_reveal_fwd: float | None = Field(
+        description="n_kept / distinct reveal_fwd among them; null when n_kept is 0."
+    )
+
+
+class PromptCell(ApiModel):
+    """One cell of the current spec for one prompt. Read live from runs/<run_id>/ (text and
+    totals) and results/<exp>/metrics/<run_id>.jsonl (words)."""
+
+    run_id: str
+    cell_id: str
+    model: str
+    setting: str
+    seed: int
+    tag: str | None
+    included: bool = Field(description="The cell's limit keeps this item.")
+    done: bool = Field(
+        description=(
+            "included, the run directory belongs to this cell, and the sample has result.json. "
+            "When false, kept_text, totals and words are null."
+        )
+    )
+    kept_text: str | None = Field(description="output_text before the first stop token.")
+    totals: PromptCellTotals | None
+    words: list[PromptWord] | None = Field(description="Null unless words_status is scored.")
+    words_status: WordsStatus = Field(
+        description=(
+            "scored: the metric rows match this cell and this kept_text. unscored: no rows for "
+            "this sample (or the cell is not done). stale: rows exist but name another cell_id "
+            "or scorer, or were scored on another kept_text (re-run score)."
+        )
+    )
+    error: str | None = Field(
+        description=(
+            "Why this cell's result.json or metric rows could not be read (the other cells are "
+            "still served); kept_text, totals or words are then null."
+        )
+    )
+
+
+class PromptCompare(ApiModel):
+    sample_id: str
+    text: str = Field(description="The dataset item text (the user prompt).")
+    tags: list[str]
+    cells: list[PromptCell] = Field(description="Every cell of the current spec, in spec order.")

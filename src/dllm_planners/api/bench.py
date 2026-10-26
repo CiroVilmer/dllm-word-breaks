@@ -1,6 +1,7 @@
 """Experiments service of the trace API (ADR-0013): what the benchmark viewer reads about each
 experiment. Read-only over configs/experiments/ (specs), datasets/ (through the specs),
-results/<exp>/ (report.json, summary.csv, paired.csv) and runs/ (live done counts).
+results/<exp>/ (report.json, summary.csv, paired.csv, metrics/<run_id>.jsonl) and runs/ (live
+done counts, and each cell's output text for the prompt view).
 
 Discovery is the union of the spec files and the results/*/ directories. Parsed specs, the
 results listing and parsed result files are cached by file mtime and size; done counts are never
@@ -9,6 +10,11 @@ cached. A spec that does not load is an `invalid_spec` entry, never a 500.
 Staleness: a report (or, without one, summary.csv) is stale when its spec_sha differs from the
 current spec file's, when one of its cells is not a cell of the current spec, or when its
 report_version is not supported (the CSVs carry no spec_sha, so only their cell ids are checked).
+
+Prompt view: one dataset item across the cells of the current spec. The text and totals are read
+live from runs/<run_id>/samples/<id>/result.json (cut at the first stop token by the scorer's own
+`cut_at_stop`); the words from the cell's metrics file through `MetricsIndex`. Word offsets index
+into that kept text; rows scored on another kept text, cell or scorer are `stale`, not served.
 """
 
 from __future__ import annotations
@@ -16,6 +22,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -32,7 +39,7 @@ from dllm_planners.analysis.report import (
     REPORT_VERSION,
     rate_definitions,
 )
-from dllm_planners.api.errors import ApiError, NotFound
+from dllm_planners.api.errors import ApiError, Conflict, InvalidRequest, NotFound
 from dllm_planners.api.models import (
     CellProgress,
     ExperimentReport,
@@ -40,6 +47,11 @@ from dllm_planners.api.models import (
     ExperimentSummary,
     PairedRow,
     PerSampleRow,
+    PromptCell,
+    PromptCellTotals,
+    PromptCompare,
+    PromptEntry,
+    PromptWord,
     Provisional,
     RateDefinitions,
     ReportCell,
@@ -47,6 +59,7 @@ from dllm_planners.api.models import (
     ReportProvenance,
     SummaryDoneSource,
     SummaryRow,
+    WordsStatus,
 )
 from dllm_planners.api.paths import RUN_ID_PATTERN, experiment_dir_of, is_inside
 from dllm_planners.bench.plan import done_ids
@@ -58,8 +71,12 @@ from dllm_planners.bench.spec import (
     resolve_path,
     select_items,
 )
+from dllm_planners.data.schema import DatasetItem
+from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.metrics.broken_words import SCORER, cell_tag
+from dllm_planners.metrics.words import EXCLUDED, cut_at_stop
 from dllm_planners.models.registry import REGISTRY_PATH, ROOT, load_registry
+from dllm_planners.trace import io as trace_io
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +89,8 @@ CSV_NAMES = ("summary.csv", "paired.csv")
 CSV_NEWER_TOLERANCE_NS = 2_000_000_000
 REPORT_CHECKS = ["report_version", "spec_sha", "cell_ids", "csv_mtime"]
 CSV_CHECKS = ["cell_ids"]
+PROMPT_PREVIEW_CHARS = 120
+METRICS_DIR = "metrics"
 
 StatKey = tuple[int, int] | None
 
@@ -174,6 +193,110 @@ def _parse_report(data: Any) -> dict[str, Any]:
     }
 
 
+def _prompt_preview(text: str) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= PROMPT_PREVIEW_CHARS else flat[:PROMPT_PREVIEW_CHARS] + "…"
+
+
+Span = tuple[int, int]
+
+
+def _index_lines(handle: Any) -> dict[str, Span]:
+    """{sample_id: (first byte, end byte)} of the rows of each sample, in one pass over a binary
+    handle. The scorer writes a sample's rows contiguously; if they are not, the span covers
+    them all and `MetricsIndex.rows` filters the rows of other samples out. A line that is not a
+    JSON object with a string sample_id is skipped."""
+    spans: dict[str, Span] = {}
+    offset = 0
+    handle.seek(0)
+    for line in handle:
+        start, offset = offset, offset + len(line)
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            logger.warning("skipping an unreadable line at byte %d of %s", start, handle.name)
+            continue
+        sample_id = row.get("sample_id") if isinstance(row, dict) else None
+        if not isinstance(sample_id, str):
+            continue
+        first = spans.get(sample_id, (start, offset))[0]
+        spans[sample_id] = (first, offset)
+    return spans
+
+
+class MetricsIndex:
+    """Per metrics file (results/<exp>/metrics/<run_id>.jsonl), sample_id -> byte span of its
+    rows, built in one linear pass and cached by (path, mtime_ns, size). The key is taken with
+    fstat on the handle that is then read, so the index and the bytes come from one file even
+    when the scorer replaces it (write_rows renames a temp file over it). Thread-safe: FastAPI
+    runs sync routes in a threadpool."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._spans: dict[Path, tuple[tuple[int, int], dict[str, Span]]] = {}
+
+    def rows(self, path: Path, sample_id: str) -> list[dict[str, Any]] | None:
+        """The rows of one sample in file order, or None without the file or the sample."""
+        try:
+            handle = path.open("rb")
+        except OSError:
+            return None
+        with handle:
+            stat = os.fstat(handle.fileno())
+            key = (stat.st_mtime_ns, stat.st_size)
+            with self._lock:
+                hit = self._spans.get(path)
+            if hit is not None and hit[0] == key:
+                spans = hit[1]
+            else:
+                spans = _index_lines(handle)
+                with self._lock:
+                    self._spans[path] = (key, spans)
+            span = spans.get(sample_id)
+            if span is None:
+                return None
+            handle.seek(span[0])
+            data = handle.read(span[1] - span[0])
+        rows = [json.loads(line) for line in data.splitlines() if line.strip()]
+        return [r for r in rows if isinstance(r, dict) and r.get("sample_id") == sample_id]
+
+
+def _prompt_word(row: Mapping[str, Any]) -> PromptWord:
+    return PromptWord(
+        char_start=row["char_start"],
+        char_end=row["char_end"],
+        word=row["word"],
+        oov=row.get("oov"),
+        dup=row.get("dup"),
+        co_revealed=row.get("co_revealed"),
+        pair_co_revealed=row.get("pair_co_revealed"),
+        min_conf=row.get("min_conf"),
+        pieces=row.get("pieces"),
+        excluded=row.get("skip") in EXCLUDED,
+    )
+
+
+def _words_of(
+    rows: Sequence[Mapping[str, Any]] | None, cell_id: str, kept_text: str
+) -> tuple[WordsStatus, list[PromptWord] | None]:
+    """The scored words of one sample, or why they are not served. Rows are current only when
+    they name this cell and scorer and were scored on this very kept text (so the offsets hold)."""
+    rows = rows or []
+    samples = [r for r in rows if r.get("kind") == "sample"]
+    if not samples:
+        return "unscored", None
+    current = (
+        len(samples) == 1
+        and samples[0].get("kept_text") == kept_text
+        and all(r.get("cell_id") == cell_id and r.get("scorer") == SCORER for r in rows)
+    )
+    if not current:
+        return "stale", None
+    return "scored", [_prompt_word(r) for r in rows if r.get("kind") == "word"]
+
+
 def _status(done: int, total: int) -> ExperimentStatus:
     if done == 0:
         return "not_started"
@@ -189,6 +312,7 @@ class ExperimentStore:
         self._specs: dict[Path, tuple[tuple[StatKey, StatKey, StatKey], SpecEntry]] = {}
         self._results_listing: tuple[StatKey, list[str]] | None = None
         self._files: dict[tuple[Path, str], tuple[StatKey, Any]] = {}
+        self._metrics = MetricsIndex()
 
     # --- discovery -----------------------------------------------------------------------
 
@@ -584,6 +708,109 @@ class ExperimentStore:
         if name in orphans:
             return self._build(name, None, orphan=True)
         raise NotFound(f"experiment {name!r} not found")
+
+    # --- prompts ----------------------------------------------------------------------------
+
+    def _loaded_entry(self, name: str) -> SpecEntry:
+        """The entry of an experiment whose spec loads: its dataset is the prompt list. 404 for
+        an orphan (no spec, so no dataset) or an unknown name, 409 for an invalid spec."""
+        experiment_dir_of(self.roots.results, name)  # 400 on a bad name
+        specs, orphans = self.discover()
+        if name in specs:
+            entry = specs[name]
+            if entry.spec is None:
+                raise Conflict(f"experiment {name!r} has an invalid spec: {entry.error}")
+            return entry
+        if name in orphans:
+            raise NotFound(f"experiment {name!r} has no spec, so its prompts are unknown")
+        raise NotFound(f"experiment {name!r} not found")
+
+    def _done_in_cell(self, spec: ExperimentSpec, cell: Cell) -> tuple[set[str], set[str]]:
+        """(item ids the cell's limit keeps, those of them done in a run of this cell): the same
+        rule as the live progress."""
+        kept = {i.id for i in select_items(spec.items, cell.limit)}
+        _, _, ids, _ = self._run_progress(cell.run_id, cell.cell_id)
+        return kept, ids & kept
+
+    def prompts(self, name: str) -> list[PromptEntry]:
+        entry = self._loaded_entry(name)
+        spec = entry.spec
+        assert spec is not None  # _loaded_entry
+        done = [self._done_in_cell(spec, cell)[1] for cell in entry.cells]
+        return [
+            PromptEntry(
+                sample_id=item.id,
+                preview=_prompt_preview(item.text),
+                tags=list(item.tags),
+                n_cells_done=sum(item.id in ids for ids in done),
+            )
+            for item in spec.items
+        ]
+
+    def _prompt_cell(
+        self, name: str, spec: ExperimentSpec, cell: Cell, item: DatasetItem
+    ) -> PromptCell:
+        kept, done = self._done_in_cell(spec, cell)
+        fields: dict[str, Any] = {
+            "run_id": cell.run_id,
+            "cell_id": cell.cell_id,
+            "model": cell.model,
+            "setting": cell.slug,
+            "seed": cell.seed,
+            "tag": cell_tag(cell.slug),
+            "included": item.id in kept,
+            "done": item.id in done,
+            "kept_text": None,
+            "totals": None,
+            "words": None,
+            "words_status": "unscored",
+            "error": None,
+        }
+        if not fields["done"]:
+            return PromptCell(**fields)
+        run_dir = self.roots.runs / cell.run_id  # _run_progress checked the id and containment
+        try:
+            manifest = trace_io.read_manifest(run_dir)
+            result = trace_io.read_result(run_dir / "samples" / item.id)
+            tokens, text = cut_at_stop(result, set(manifest["model"]["stop_ids"]))
+            fwds = len({int(t["reveal_fwd"]) for t in tokens})
+            totals = PromptCellTotals(
+                n_generated=result["totals"]["n_generated"],
+                nfe_decode=result["totals"]["nfe_decode"],
+                n_kept=len(tokens),
+                kept_tokens_per_reveal_fwd=len(tokens) / fwds if fwds else None,
+            )
+        except UNREADABLE as err:  # one broken trace never hides the other cells
+            fields["error"] = f"result.json is unreadable ({type(err).__name__}: {err})"
+            return PromptCell(**fields)
+        fields.update(kept_text=text, totals=totals)
+        results = self.roots.results
+        path = experiment_dir_of(results, name) / METRICS_DIR / f"{cell.run_id}.jsonl"
+        if not is_inside(results, path):
+            return PromptCell(**fields)
+        try:
+            status, words = _words_of(self._metrics.rows(path, item.id), cell.cell_id, text)
+        except UNREADABLE as err:
+            fields["error"] = f"{path.name} is unreadable ({type(err).__name__}: {err})"
+            return PromptCell(**fields)
+        fields.update(words_status=status, words=words)
+        return PromptCell(**fields)
+
+    def prompt(self, name: str, sample_id: str) -> PromptCompare:
+        if not SAMPLE_ID_PATTERN.fullmatch(sample_id):
+            raise InvalidRequest(f"invalid sample id {sample_id!r}")
+        entry = self._loaded_entry(name)
+        spec = entry.spec
+        assert spec is not None  # _loaded_entry
+        item = next((i for i in spec.items if i.id == sample_id), None)
+        if item is None:
+            raise NotFound(f"prompt {sample_id!r} is not in the dataset of experiment {name!r}")
+        return PromptCompare(
+            sample_id=item.id,
+            text=item.text,
+            tags=list(item.tags),
+            cells=[self._prompt_cell(name, spec, cell, item) for cell in entry.cells],
+        )
 
     def summaries(self) -> list[ExperimentSummary]:
         specs, orphans = self.discover()

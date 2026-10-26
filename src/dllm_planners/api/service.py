@@ -194,6 +194,7 @@ def load_sample(
         steps=[StepRow.model_validate(row) for row in rows],
         prompt=prompt,
         summary=derive_summary(raw["tokens"], rows, manifest.model.stop_ids),
+        sample_ids=sample_ids(run_dir),
     )
 
 

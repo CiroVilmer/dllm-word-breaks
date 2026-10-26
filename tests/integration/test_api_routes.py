@@ -1,3 +1,5 @@
+import shutil
+
 from fastapi.testclient import TestClient
 
 from dllm_planners.api.app import create_app
@@ -132,3 +134,14 @@ def test_openapi_documents_the_error_bodies(tmp_path):
         }
     compare = document["paths"]["/api/compare"]["get"]["responses"]
     assert {"400", "404", "409", "500"} <= set(compare)
+
+
+def test_sample_bundle_lists_sample_ids(tmp_path):
+    run_dir = make_fake_run(tmp_path, "20261021-000010-a")
+    samples = run_dir / "samples"
+    for name in ("s2", "s1"):
+        shutil.copytree(samples / "s0", samples / name)
+    shutil.copytree(samples / "s0", samples / "s3.tmp")  # a writer's in-flight directory
+    (samples / "s4").mkdir()  # no result.json yet
+    bundle = client_for(tmp_path).get("/api/runs/20261021-000010-a/samples/s1").json()
+    assert bundle["sample_ids"] == ["s0", "s1", "s2"]

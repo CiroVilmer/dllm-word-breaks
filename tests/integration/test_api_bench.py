@@ -14,8 +14,9 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.analysis.aggregate import PER_SAMPLE_COLUMNS, SUMMARY_COLUMNS, aggregate
 from dllm_planners.analysis.paired import PAIRED_COLUMNS
+from dllm_planners.api import bench as bench_api
 from dllm_planners.api.app import create_app
-from dllm_planners.api.bench import ExperimentStore, _csv_rows
+from dllm_planners.api.bench import ExperimentStore, MetricsIndex, _csv_rows
 from dllm_planners.api.errors import InvalidRequest
 from dllm_planners.api.models import PairedRow, PerSampleRow, SummaryRow
 from dllm_planners.api.paths import experiment_dir_of
@@ -25,7 +26,7 @@ from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.registry import REGISTRY_PATH, load_registry
 from tests.integration.test_score import IDS, sample
 from tests.support.bench_fakes import write_dataset
-from tests.support.word_traces import make_manifest, write_run
+from tests.support.word_traces import make_manifest, make_result, toks, write_run
 
 QWEN = "qwen3-0.6b-mdlm"
 
@@ -492,3 +493,212 @@ def test_run_of_another_cell_is_a_mismatch(layout, scored):
     one = progress[fast.run_id]
     assert one["run_mismatch"] is True and one["run_present"] is False and one["done"] == 0
     assert progress[ref.run_id]["run_mismatch"] is False
+
+
+# --- prompts of an experiment (Task 3) ------------------------------------------------------
+
+
+def cells_by_run(body):
+    return {c["run_id"]: c for c in body["cells"]}
+
+
+def assert_offsets_index_kept_text(cell):
+    for word in cell["words"]:
+        assert cell["kept_text"][word["char_start"] : word["char_end"]] == word["word"], word
+
+
+def test_prompt_list_counts_done_cells(layout, scored):
+    response = layout.client().get("/api/experiments/sc/prompts")
+    assert response.status_code == 200
+    entries = response.json()
+    assert [e["sample_id"] for e in entries] == IDS
+    assert [e["n_cells_done"] for e in entries] == [2, 2, 0]
+    assert entries[0]["preview"] == "Prompt de prueba it-a." and entries[0]["tags"] == []
+
+
+def test_prompt_compare_cells_and_words(layout, scored):
+    spec, ref, fast, _ = scored
+    body = layout.client().get("/api/experiments/sc/prompts/it-a").json()
+    assert body["sample_id"] == "it-a" and body["text"] == "Prompt de prueba it-a."
+    assert body["tags"] == []
+    cells = cells_by_run(body)
+    assert [c["run_id"] for c in body["cells"]] == [ref.run_id, fast.run_id]  # spec order
+    for cell, want in ((cells[ref.run_id], ref), (cells[fast.run_id], fast)):
+        assert cell["cell_id"] == want.cell_id and cell["setting"] == want.slug
+        assert cell["model"] == QWEN and cell["seed"] == 0 and cell["tag"] is None
+        assert cell["included"] is True and cell["done"] is True
+        assert cell["words_status"] == "scored"
+        assert "<|stop|>" not in cell["kept_text"]  # the text before the first stop token
+        assert cell["totals"]["n_generated"] > 0 and cell["totals"]["nfe_decode"] == 10
+        assert cell["totals"]["kept_tokens_per_reveal_fwd"] > 0
+        assert len(cell["words"]) == 6
+        assert set(cell["words"][0]) == {
+            "char_start",
+            "char_end",
+            "word",
+            "oov",
+            "dup",
+            "co_revealed",
+            "pair_co_revealed",
+            "min_conf",
+            "pieces",
+            "excluded",
+        }
+        assert_offsets_index_kept_text(cell)
+    broken = cells[fast.run_id]["words"]
+    assert any(w["dup"] for w in broken) and any(w["oov"] for w in broken)
+    assert not any(w["dup"] for w in cells[ref.run_id]["words"])
+    # A prompt no cell decoded yet: every cell is there, not done, with nulls.
+    body = layout.client().get("/api/experiments/sc/prompts/it-c").json()
+    assert len(body["cells"]) == 2
+    for cell in body["cells"]:
+        assert cell["done"] is False and cell["included"] is True
+        assert cell["kept_text"] is None and cell["totals"] is None and cell["words"] is None
+        assert cell["words_status"] == "unscored"
+
+
+def test_prompt_words_offsets_skip_text_after_the_stop(layout):
+    """A token after the stop (the writer never emits one) is cut, and offsets still index into
+    kept_text, not output_text."""
+    spec = layout.write_spec()
+    ref, _ = expand(spec)[:2]
+    manifest = make_manifest(
+        ref.run_id,
+        experiment={"name": spec.name, "cell_id": ref.cell_id, "spec_sha": spec.spec_sha},
+        count={"rule": "top-k-schedule", "params": {"steps": 64}},
+        regime={"block_size": 32, "max_new_tokens": 64, "steps": 64},
+    )
+    result = make_result(
+        toks("Hola", (["mun", "do"], [1, 1]), "bien"), sample_id="it-a", after_stop=[(" basura", 9)]
+    )
+    write_run(layout.runs / ref.run_id, manifest, [result])
+    score_experiment(spec, runs_dir=layout.runs, results_root=layout.results)
+    cell = cells_by_run(layout.client().get("/api/experiments/sc/prompts/it-a").json())[ref.run_id]
+    assert cell["kept_text"] == "Hola mundo bien" and cell["words_status"] == "scored"
+    assert [w["word"] for w in cell["words"]] == ["Hola", "mundo", "bien"]
+    assert_offsets_index_kept_text(cell)
+
+
+def test_prompt_words_null_when_unscored(layout):
+    spec = layout.write_spec()
+    layout.write_runs(spec)  # decoded, never scored
+    body = layout.client().get("/api/experiments/sc/prompts/it-a").json()
+    for cell in body["cells"]:
+        assert cell["done"] is True and cell["kept_text"]
+        assert cell["words"] is None and cell["words_status"] == "unscored"
+
+
+def test_prompt_words_stale_when_the_trace_changed(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.runs / ref.run_id / "samples" / "it-a" / "result.json"
+    path.write_text(json.dumps(sample("it-a", broken=True)), "utf-8")  # re-decoded, not re-scored
+    cells = cells_by_run(layout.client().get("/api/experiments/sc/prompts/it-a").json())
+    assert cells[ref.run_id]["words_status"] == "stale" and cells[ref.run_id]["words"] is None
+    assert cells[ref.run_id]["kept_text"]  # the current text is still served
+    assert cells[fast.run_id]["words_status"] == "scored"
+
+
+def test_prompt_cell_with_a_corrupt_result_carries_an_error(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.runs / ref.run_id / "samples" / "it-a" / "result.json"
+    path.write_text("{not json", "utf-8")
+    response = layout.client().get("/api/experiments/sc/prompts/it-a")
+    assert response.status_code == 200
+    cells = cells_by_run(response.json())
+    assert cells[ref.run_id]["error"] and cells[ref.run_id]["kept_text"] is None
+    assert cells[fast.run_id]["error"] is None and cells[fast.run_id]["words"]
+
+
+def test_prompt_words_stale_when_rows_name_another_cell(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.results / "sc" / "metrics" / f"{ref.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    path.write_text(
+        "".join(json.dumps({**r, "cell_id": "000000000000"}) + "\n" for r in rows), "utf-8"
+    )
+    bump(path)
+    cell = cells_by_run(layout.client().get("/api/experiments/sc/prompts/it-a").json())[ref.run_id]
+    assert cell["words_status"] == "stale" and cell["words"] is None
+
+
+def test_prompt_cell_of_another_run_or_outside_the_limit_is_not_done(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.runs / fast.run_id / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["experiment"]["cell_id"] = "000000000000"
+    path.write_text(json.dumps(manifest), "utf-8")
+    client = layout.client()
+    cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-a").json())
+    assert cells[fast.run_id]["done"] is False and cells[fast.run_id]["words"] is None
+    assert cells[ref.run_id]["done"] is True
+    entries = client.get("/api/experiments/sc/prompts").json()
+    assert [e["n_cells_done"] for e in entries] == [1, 1, 0]
+    # limit: 1 keeps one item (it-a); it-b's result.json is outside the cell.
+    layout.write_spec(name="lim")
+    lim_path = layout.configs / "lim.yaml"
+    data = yaml.safe_load(lim_path.read_text("utf-8"))
+    data["cells"][0]["limit"] = 1
+    lim_path.write_text(yaml.safe_dump(data), "utf-8")
+    bump(lim_path)
+    layout.write_runs(load_spec(lim_path))
+    body = client.get("/api/experiments/lim/prompts/it-b").json()
+    assert body["cells"] and all(not c["included"] and not c["done"] for c in body["cells"])
+    assert all(c["kept_text"] is None for c in body["cells"])
+    assert client.get("/api/experiments/lim/prompts/it-a").json()["cells"][0]["done"] is True
+
+
+def test_metrics_index_invalidates_on_change(layout, scored):
+    spec, ref, fast, _ = scored
+    client = layout.client()
+    cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-c").json())
+    assert cells[ref.run_id]["words"] is None
+    add_sample(layout, ref, "it-c")
+    score_experiment(spec, runs_dir=layout.runs, results_root=layout.results)
+    bump(layout.results / "sc" / "metrics" / f"{ref.run_id}.jsonl")
+    cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-c").json())
+    assert cells[ref.run_id]["words_status"] == "scored" and len(cells[ref.run_id]["words"]) == 6
+    assert_offsets_index_kept_text(cells[ref.run_id])
+    # The older samples are still found through the rebuilt index.
+    cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-a").json())
+    assert cells[ref.run_id]["words_status"] == "scored"
+
+
+def test_metrics_index_reads_one_sample_slice(tmp_path, monkeypatch):
+    """Byte offsets over non-ASCII rows; built once per file version, rebuilt on a change."""
+    path = tmp_path / "m.jsonl"
+    rows = [
+        {"sample_id": "a", "kind": "sample", "kept_text": "ñandú"},
+        {"sample_id": "a", "kind": "word", "word": "ñandú"},
+        {"sample_id": "b", "kind": "sample", "kept_text": "x"},
+    ]
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    builds = []
+    real = bench_api._index_lines
+    monkeypatch.setattr(bench_api, "_index_lines", lambda h: builds.append(1) or real(h))
+    index = MetricsIndex()
+    assert index.rows(path, "a") == rows[:2]
+    assert index.rows(path, "b") == rows[2:]
+    assert index.rows(path, "c") is None
+    assert len(builds) == 1
+    path.write_text(json.dumps({"sample_id": "c", "kind": "sample"}) + "\n", "utf-8")
+    bump(path)
+    assert index.rows(path, "a") is None and index.rows(path, "c") == [
+        {"sample_id": "c", "kind": "sample"}
+    ]
+    assert len(builds) == 2
+    assert index.rows(tmp_path / "missing.jsonl", "a") is None
+
+
+def test_unknown_prompt_404(layout, scored):
+    client = layout.client()
+    assert client.get("/api/experiments/sc/prompts/nope").status_code == 404
+    assert client.get("/api/experiments/sc/prompts/bad%20id").status_code == 400
+    assert client.get("/api/experiments/nope/prompts").status_code == 404
+    assert client.get("/api/experiments/nope/prompts/it-a").status_code == 404
+    assert client.get("/api/experiments/bad%20id/prompts").status_code == 400
+    # An orphan has no dataset to list prompts from; an invalid spec is a conflict.
+    shutil.copytree(layout.results / "sc", layout.results / "gone")
+    assert client.get("/api/experiments/gone/prompts").status_code == 404
+    (layout.configs / "broken.yaml").write_text("name: [unclosed\n", encoding="utf-8")
+    assert client.get("/api/experiments/broken/prompts").status_code == 409
+    assert client.get("/api/experiments/broken/prompts/it-a").status_code == 409

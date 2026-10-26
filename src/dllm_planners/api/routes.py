@@ -15,6 +15,8 @@ from dllm_planners.api.models import (
     ExperimentSummary,
     GroupSummary,
     Health,
+    PromptCompare,
+    PromptEntry,
     RunSummary,
     SampleBundle,
 )
@@ -101,5 +103,24 @@ def build_router(runs_dir: Path, tokenizers: TokenizerCache, bench_roots: BenchR
     )
     def experiment_report(exp: str) -> ExperimentReport:
         return experiments.report(exp)
+
+    @router.get(
+        "/api/experiments/{exp}/prompts",
+        response_model=list[PromptEntry],
+        responses=_errors(BAD_REQUEST, NOT_FOUND, CONFLICT),
+    )
+    def experiment_prompts(exp: str) -> list[PromptEntry]:
+        """The items of the current spec's dataset. 404 for an orphan (no spec, no dataset),
+        409 for an invalid spec."""
+        return experiments.prompts(exp)
+
+    @router.get(
+        "/api/experiments/{exp}/prompts/{sample_id}",
+        response_model=PromptCompare,
+        responses=_errors(BAD_REQUEST, NOT_FOUND, CONFLICT),
+    )
+    def experiment_prompt(exp: str, sample_id: str) -> PromptCompare:
+        """One item across every cell of the current spec, with the scorer's word rows."""
+        return experiments.prompt(exp, sample_id)
 
     return router

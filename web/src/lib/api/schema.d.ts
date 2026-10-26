@@ -55,6 +55,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experiments/{exp}/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Prompts
+         * @description The items of the current spec's dataset. 404 for an orphan (no spec, no dataset),
+         *     409 for an invalid spec.
+         */
+        get: operations["experiment_prompts_api_experiments__exp__prompts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{exp}/prompts/{sample_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Prompt
+         * @description One item across every cell of the current spec, with the scorer's word rows.
+         */
+        get: operations["experiment_prompt_api_experiments__exp__prompts__sample_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups": {
         parameters: {
             query?: never;
@@ -704,6 +745,111 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * PromptCell
+         * @description One cell of the current spec for one prompt. Read live from runs/<run_id>/ (text and
+         *     totals) and results/<exp>/metrics/<run_id>.jsonl (words).
+         */
+        PromptCell: {
+            /** Cell Id */
+            cell_id: string;
+            /**
+             * Done
+             * @description included, the run directory belongs to this cell, and the sample has result.json. When false, kept_text, totals and words are null.
+             */
+            done: boolean;
+            /**
+             * Error
+             * @description Why this cell's result.json or metric rows could not be read (the other cells are still served); kept_text, totals or words are then null.
+             */
+            error: string | null;
+            /**
+             * Included
+             * @description The cell's limit keeps this item.
+             */
+            included: boolean;
+            /**
+             * Kept Text
+             * @description output_text before the first stop token.
+             */
+            kept_text: string | null;
+            /** Model */
+            model: string;
+            /** Run Id */
+            run_id: string;
+            /** Seed */
+            seed: number;
+            /** Setting */
+            setting: string;
+            /** Tag */
+            tag: string | null;
+            totals: components["schemas"]["PromptCellTotals"] | null;
+            /**
+             * Words
+             * @description Null unless words_status is scored.
+             */
+            words: components["schemas"]["PromptWord"][] | null;
+            /**
+             * Words Status
+             * @description scored: the metric rows match this cell and this kept_text. unscored: no rows for this sample (or the cell is not done). stale: rows exist but name another cell_id or scorer, or were scored on another kept_text (re-run score).
+             * @enum {string}
+             */
+            words_status: "scored" | "unscored" | "stale";
+        };
+        /** PromptCellTotals */
+        PromptCellTotals: {
+            /**
+             * Kept Tokens Per Reveal Fwd
+             * @description n_kept / distinct reveal_fwd among them; null when n_kept is 0.
+             */
+            kept_tokens_per_reveal_fwd: number | null;
+            /** N Generated */
+            n_generated: number;
+            /**
+             * N Kept
+             * @description Output tokens before the first stop token.
+             */
+            n_kept: number;
+            /** Nfe Decode */
+            nfe_decode: number;
+        };
+        /** PromptCompare */
+        PromptCompare: {
+            /**
+             * Cells
+             * @description Every cell of the current spec, in spec order.
+             */
+            cells: components["schemas"]["PromptCell"][];
+            /** Sample Id */
+            sample_id: string;
+            /** Tags */
+            tags: string[];
+            /**
+             * Text
+             * @description The dataset item text (the user prompt).
+             */
+            text: string;
+        };
+        /** PromptEntry */
+        PromptEntry: {
+            /**
+             * N Cells Done
+             * @description Cells of the current spec whose run (of that cell) has this sample's result.json and whose limit keeps the item.
+             */
+            n_cells_done: number;
+            /**
+             * Preview
+             * @description The first characters of the item text, whitespace folded.
+             */
+            preview: string;
+            /**
+             * Sample Id
+             * @description The dataset item id (the sample id of every cell).
+             */
+            sample_id: string;
+            /** Tags */
+            tags: string[];
+        };
         /** PromptInfo */
         PromptInfo: {
             /** Chat */
@@ -727,6 +873,45 @@ export interface components {
             pieces: string[];
             /** Rendered */
             rendered: string;
+        };
+        /**
+         * PromptWord
+         * @description One word row of the broken-word scorer (metrics/broken_words.py), without `context`.
+         *     PROVISIONAL metric, not reviewed against human annotation.
+         */
+        PromptWord: {
+            /**
+             * Char End
+             * @description Exclusive end offset into kept_text.
+             */
+            char_end: number;
+            /**
+             * Char Start
+             * @description Offset into the cell's kept_text (not output_text).
+             */
+            char_start: number;
+            /** Co Revealed */
+            co_revealed: boolean | null;
+            /** Dup */
+            dup: boolean | null;
+            /**
+             * Excluded
+             * @description The scorer kept the row but every count leaves it out (a special piece, or cut by the length budget: metrics.words.EXCLUDED). Every word row is served.
+             */
+            excluded: boolean;
+            /** Min Conf */
+            min_conf: number | null;
+            /** Oov */
+            oov: boolean | null;
+            /** Pair Co Revealed */
+            pair_co_revealed: boolean | null;
+            /** Pieces */
+            pieces: number | null;
+            /**
+             * Word
+             * @description kept_text[char_start:char_end].
+             */
+            word: string;
         };
         /** Provisional */
         Provisional: {
@@ -866,6 +1051,11 @@ export interface components {
             prompt: components["schemas"]["PromptView"];
             /** @description Includes id_pieces and id_display, filled for traces written before those fields existed. */
             result: components["schemas"]["SampleResult"];
+            /**
+             * Sample Ids
+             * @description Finished samples of the run (a valid sample id with result.json), sorted: what the viewer's sample selector lists.
+             */
+            sample_ids: string[];
             /** Steps */
             steps: components["schemas"]["StepRow"][];
             summary: components["schemas"]["Summary"];
@@ -1349,6 +1539,123 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experiment_prompts_api_experiments__exp__prompts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exp: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptEntry"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experiment_prompt_api_experiments__exp__prompts__sample_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exp: string;
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptCompare"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
