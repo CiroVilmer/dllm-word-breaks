@@ -367,8 +367,10 @@ def aggregate(
 
     rows = list(read_rows(exp, results_root, cells))
     out = experiment_dir(exp, results_root)
+    # summary first: a pairing error must not cost the summary
+    path = _write_csv(out / "summary.csv", SUMMARY_COLUMNS, summary_rows(rows))
     write_paired(out / "paired.csv", rows, log=log)
-    return _write_csv(out / "summary.csv", SUMMARY_COLUMNS, summary_rows(rows))
+    return path
 
 
 POOL_COLUMNS = ("stratum", "model", "setting", "seed", "pool_size", "n_selected")

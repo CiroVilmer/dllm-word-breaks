@@ -6,7 +6,12 @@ import pytest
 
 from dllm_planners.analysis.aggregate import summary_rows
 from dllm_planners.analysis.paired import PAIRED_COLUMNS, paired_rows
-from dllm_planners.metrics.broken_words import reference_kind, score_sample
+from dllm_planners.metrics.broken_words import (
+    cell_tag,
+    decoding_fields,
+    reference_kind,
+    score_sample,
+)
 from tests.support.word_traces import make_manifest, make_result, toks
 
 REGIME = {"block_size": 32, "max_new_tokens": 64}
@@ -188,13 +193,105 @@ def test_groups_split_by_model_seed_and_sampling():
 
 
 def test_a_group_with_two_references_is_not_paired():
+    # same model, seed and decoding fields: a threshold and a schedule reference
     rows = cell("steps64", {"p1": CLEAN}, count=REF)
-    rows += cell("steps64-b16", {"p1": CLEAN}, count=REF)
+    rows += cell("tau1.0", {"p1": CLEAN}, count={"rule": "threshold", "params": {"tau": 1.0}})
     rows += cell("steps32", {"p1": MIX}, count=PAR)
     (p,) = paired_rows(rows)
     assert p["status"] == "ambiguous_reference"
     assert p["parallel_setting"] == "steps32" and p["d_oov_rate"] is None
-    assert p["reference_setting"] == "steps64|steps64-b16"
+    assert p["reference_setting"] == "steps64|tau1.0"
+
+
+@pytest.mark.parametrize(
+    "other",
+    [{**REGIME, "alg": "entropy"}, {**REGIME, "block_size": 16}],
+    ids=["alg", "block_size"],
+)
+def test_groups_that_differ_in_decoding_each_pair_with_their_own_reference(other):
+    # same model, seed and temperature; the second group differs only in alg or block_size
+    rows = cell("steps64", {"p1": CLEAN}, count=REF)
+    rows += cell("steps32", {"p1": CLEAN}, count=PAR)
+    rows += cell("steps64-o", {"p1": MIX}, count=REF, regime=other)
+    rows += cell("steps32-o", {"p1": MIX}, count=PAR, regime=other)
+    out = paired_rows(rows)
+    assert {r["status"] for r in out} == {"ok"}
+    assert one(out, parallel_setting="steps32")["reference_setting"] == "steps64"
+    assert one(out, parallel_setting="steps32-o")["reference_setting"] == "steps64-o"
+    assert all(r["identical_outputs"] == 1 for r in out)  # each pairs within its own group
+
+
+def test_a_parallel_cell_without_a_reference_of_its_decoding_is_not_paired():
+    rows = cell("steps64", {"p1": CLEAN}, count=REF)
+    rows += cell("steps32", {"p1": MIX}, count=PAR, regime={**REGIME, "alg": "entropy"})
+    (p,) = paired_rows(rows)
+    assert p["status"] == "no_reference" and p["alg"] == "entropy"
+
+
+def test_seed_groups_each_pair_with_their_own_reference():
+    rows = []
+    for seed, par in ((0, CLEAN), (1, MIX)):
+        rows += cell("steps64", {"p1": CLEAN}, count=REF, seed=seed)
+        rows += cell("steps32", {"p1": par}, count=PAR, seed=seed)
+    out = paired_rows(rows)
+    assert [(r["seed"], r["status"]) for r in out] == [(0, "ok"), (1, "ok")]
+    assert one(out, seed=0)["reference_run_id"] == "x-m-steps64-s0"
+    assert one(out, seed=1)["reference_run_id"] == "x-m-steps64-s1"
+    assert one(out, seed=0)["identical_outputs"] == 1 and one(out, seed=1)["d_oov_rate"] > 0
+
+
+def test_tagged_cells_pair_within_their_tag():
+    t = {tau: {"rule": "threshold", "params": {"tau": tau}} for tau in (1.0, 0.9)}
+    rows = cell("tau1.0-greedy", {"p1": CLEAN}, count=t[1.0])
+    rows += cell("tau0.9-greedy", {"p1": CLEAN}, count=t[0.9])
+    rows += cell("tau0.9", {"p1": MIX}, count=t[0.9])  # untagged: no untagged reference
+    out = paired_rows(rows)
+    tagged = one(out, parallel_setting="tau0.9-greedy")
+    assert tagged["status"] == "ok" and tagged["reference_setting"] == "tau1.0-greedy"
+    assert tagged["tag"] == "greedy"
+    assert one(out, parallel_setting="tau0.9")["status"] == "no_reference"
+
+
+@pytest.mark.parametrize(
+    ("setting", "tag"),
+    [
+        ("tau0.9", None),
+        ("tau0.9-greedy", "greedy"),
+        ("steps64-b16-x", "b16-x"),
+        ("tau1e-05", None),
+        ("threshold x co-reveal [tau=0.9]", None),
+        (None, None),
+    ],
+)
+def test_cell_tag_from_the_setting_slug(setting, tag):
+    assert cell_tag(setting) == tag
+
+
+def test_decoding_fields_from_the_manifest():
+    manifest = make_manifest(count=REF, regime={**REGIME, "alg": "entropy"}, temperature=0.1)
+    manifest["prompt"] = {"chat": True, "chat_template_kwargs": {}, "system": None}
+    assert decoding_fields(manifest, "steps64-greedy") == {
+        "temperature": 0.1,
+        "top_p": None,
+        "max_new_tokens": 64,
+        "block_size": 32,
+        "alg": "entropy",
+        "chat": True,
+        "dtype": "auto",
+        "tag": "greedy",
+    }
+
+
+def test_a_reference_scored_before_the_fields_blames_the_missing_fields():
+    rows = cell("steps64", {"p1": CLEAN}, count=REF) + cell("steps32", {"p1": MIX}, count=PAR)
+    old = []
+    for r in rows:
+        if r["kind"] == "sample" and r["setting"] == "steps64":
+            r = {k: v for k, v in r.items() if k not in ("reference", "block_size")}
+        old.append(r)
+    out = paired_rows(old)
+    assert one(out, parallel_setting="steps64")["status"] == "no_pairing_fields"
+    assert one(out, parallel_setting="steps32")["status"] == "reference_missing_fields"
 
 
 def test_rows_scored_before_the_pairing_fields_are_reported_not_paired():

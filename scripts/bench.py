@@ -23,7 +23,9 @@ continues. --limit N keeps a topic-stratified subset (round-robin over the datas
 `score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
 (`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
 results/<exp>/summary.csv and results/<exp>/paired.csv (each cell against its group's
-one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`), and
+one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`; for Dream the
+reference, steps == max_new_tokens, is only the lowest-parallelism cell, not exactly one token
+per step), and
 `export-annotation` a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.

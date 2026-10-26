@@ -22,12 +22,14 @@ investigation 2026-10-25-h001-test-design); not validated against human annotati
 
 Rows: one `kind: "sample"` row per sample (generation totals; `n_kept` = tokens before the first
 stop token, `n_kept_fwds` = distinct `reveal_fwd` among them; and the fields the paired contrast
-of `analysis/paired.py` needs: `reference` (`reference_kind` of the manifest), `temperature`,
-`top_p`, `max_new_tokens` and `kept_text`, the output text before the first stop token) and one
+of `analysis/paired.py` needs: `reference` (`reference_kind` of the manifest), the
+`decoding_fields` (`DECODING_FIELDS`) and `kept_text`, the output text before the first stop
+token) and one
 `kind: "word"` row per word, so `aggregate` never reads runs/. Every row carries `scorer`."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -90,6 +92,47 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
         if steps is not None and max_new is not None and int(steps) == int(max_new):
             return REFERENCE_SCHEDULE
     return None
+
+
+# A bench cell slug: the rate part (bench/spec.py `_slug`) then, optionally, "-<tag>".
+_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+)(?:-(?P<tag>.+))?$")
+DECODING_FIELDS = (
+    "temperature",
+    "top_p",
+    "max_new_tokens",
+    "block_size",
+    "alg",
+    "chat",
+    "dtype",
+    "tag",
+)
+
+
+def cell_tag(setting: Any) -> str | None:
+    """The spec `tag` of a bench cell, parsed from its setting slug (`tau0.9-greedy` ->
+    `greedy`); None for an untagged slug or a setting that is not a bench slug (CLI runs)."""
+    match = _SLUG_RE.match(str(setting)) if setting is not None else None
+    return match.group("tag") if match else None
+
+
+def decoding_fields(manifest: Mapping[str, Any], setting: Any = None) -> dict[str, Any]:
+    """What identifies a run's decoding apart from its parallelism level (the paired contrast
+    groups cells by these plus model and seed): sampling temperature and top_p, the regime's
+    max_new_tokens, block_size and alg, the chat flag (None in runs older than
+    manifest.prompt), the requested dtype, and the cell's spec tag. PROVISIONAL [hypothesis:
+    chosen for H-001; a field that differs between cells of one group would mix conditions]."""
+    regime = manifest.get("regime") or {}
+    sampling = manifest.get("sampling") or {}
+    return {
+        "temperature": sampling.get("temperature"),
+        "top_p": sampling.get("top_p"),
+        "max_new_tokens": regime.get("max_new_tokens"),
+        "block_size": regime.get("block_size"),
+        "alg": regime.get("alg"),
+        "chat": (manifest.get("prompt") or {}).get("chat"),
+        "dtype": (manifest.get("dtype") or {}).get("requested"),
+        "tag": cell_tag(setting),
+    }
 
 
 def default_meta(manifest: Mapping[str, Any]) -> dict[str, Any]:
@@ -197,9 +240,7 @@ def score_sample(
         "n_kept_fwds": len({int(t["reveal_fwd"]) for t in kept}),
         "n_words": sum(1 for r in rows if r["skip"] not in EXCLUDED),
         "reference": reference_kind(manifest),
-        "temperature": manifest["sampling"].get("temperature"),
-        "top_p": manifest["sampling"].get("top_p"),
-        "max_new_tokens": (manifest.get("regime") or {}).get("max_new_tokens"),
+        **decoding_fields(manifest, base.get("setting")),
         "kept_text": text,
     }
     return [sample_row, *rows]

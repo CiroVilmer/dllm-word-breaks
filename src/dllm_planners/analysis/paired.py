@@ -8,7 +8,10 @@ token per step, so a difference in the rates is attributable to the setting [hyp
 only as far as the reference is really the low-parallelism counterfactual; see below].
 
 PROVISIONAL definitions [hypothesis: chosen for the H-001 smoke, not reviewed by a human]:
-- Group: (model, temperature, top_p, max_new_tokens, seed), from each cell's sample rows.
+- Group: model, seed and the scorer's `decoding_fields` (temperature, top_p, max_new_tokens,
+  block_size, alg, chat, requested dtype, spec tag), from each cell's sample rows: everything
+  that identifies a cell's decoding apart from its parallelism level, so a cell never pairs with
+  the reference of a group that decodes differently.
 - Reference: the cell of the group whose sample rows carry `reference` (set by the scorer from
   the run's manifest, `metrics.broken_words.reference_kind`): threshold tau == 1.0, or a
   `top-k-schedule*` rule with steps == max_new_tokens. For Dream the latter is the
@@ -18,7 +21,14 @@ PROVISIONAL definitions [hypothesis: chosen for the H-001 smoke, not reviewed by
   combined_rate of that one sample; type-level oov_type_rate, combined_type_rate) in both cells,
   and d = parallel - reference. `d_<rate>` = mean of d over the prompts where both rates are
   defined (`d_<rate>_n` of them): a MACRO mean over prompts, unlike the pooled token rates of
-  summary.csv. `<rate>_ref` / `<rate>_par` are the means of each side over the same prompts.
+  summary.csv. `<rate>_ref` / `<rate>_par` are MACRO averages of each side's per-sample rates
+  over the same prompts, NOT the pooled rates of summary.csv (they differ when samples differ
+  in length).
+- A prompt whose output has no OOV-scorable multi-token word (in either cell) has no OOV rate
+  and drops out of `d_oov_rate` and `d_oov_type_rate` (`d_<rate>_n` reports how many stayed).
+  Such outputs are often the most degenerate ones (e.g. one short word repeated), so the OOV
+  differences may understate the damage [hypothesis: not measured]; the dup and combined
+  differences keep those prompts whenever they have a pair or a word.
 - 95% CI of `d_<rate>`: paired percentile bootstrap (resample the common prompts with
   replacement, 2,000 resamples, `random.Random(0)`, the code of `aggregate.bootstrap_replicates`).
   It describes prompt-to-prompt variation of this prompt set and seed only; it is not a test of
@@ -28,7 +38,9 @@ PROVISIONAL definitions [hypothesis: chosen for the H-001 smoke, not reviewed by
   forwards, pooled over the common prompts.
 - `status` other than `ok` means the row is not paired: `no_reference` (the group has no
   reference cell), `ambiguous_reference` (more than one; `reference_setting` lists them),
-  `no_pairing_fields` (rows scored before these fields existed: re-run `score`),
+  `no_pairing_fields` (this cell's rows were scored before these fields existed: re-run
+  `score`), `reference_missing_fields` (no reference in the group, but a cell of the same model
+  and seed lacks the fields, so the reference may be among them: re-run `score`),
   `no_common_prompts`.
 """
 
@@ -48,9 +60,11 @@ from dllm_planners.analysis.aggregate import (
     percentile_ci,
     sample_rates,
 )
+from dllm_planners.metrics.broken_words import DECODING_FIELDS
 
-PAIR_KEYS = ("model", "temperature", "top_p", "max_new_tokens", "seed")
-PAIRING_FIELDS = ("reference", "temperature", "top_p", "max_new_tokens")
+PAIR_KEYS = ("model", "seed", *DECODING_FIELDS)
+PAIRING_FIELDS = ("reference", *DECODING_FIELDS)
+RERUN_SCORE = ("no_pairing_fields", "reference_missing_fields")
 STATUS_OK = "ok"
 PAIRED_COLUMNS = (
     "experiment",
@@ -59,6 +73,11 @@ PAIRED_COLUMNS = (
     "temperature",
     "top_p",
     "max_new_tokens",
+    "block_size",
+    "alg",
+    "chat",
+    "dtype",
+    "tag",
     "reference_setting",
     "parallel_setting",
     "reference_kind",
@@ -104,9 +123,7 @@ def _base(info: Mapping[str, Any], status: str) -> dict[str, Any]:
         "experiment": info.get("experiment"),
         "model": info["model"],
         "seed": info["seed"],
-        "temperature": info.get("temperature"),
-        "top_p": info.get("top_p"),
-        "max_new_tokens": info.get("max_new_tokens"),
+        **{f: info.get(f) for f in DECODING_FIELDS},
         "parallel_setting": info["setting"],
         "parallel_run_id": info.get("run_id"),
         "reference_setting": None,
@@ -174,12 +191,14 @@ def paired_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     units, meta, samples = cell_units(rows)
     out: list[dict[str, Any]] = []
     groups: dict[tuple, list[dict]] = defaultdict(list)
+    unscored: set[tuple] = set()  # (model, seed) of cells without the pairing fields
     for key in sorted(units, key=lambda k: tuple(str(x) for x in k)):
         info = _cell_info(key, meta[key], samples.get(key, {}))
         if info is None:
             model, setting, seed = key
             bare = {"model": model, "setting": setting, "seed": seed, **meta[key]}
             out.append(_base(bare, "no_pairing_fields"))
+            unscored.add((model, seed))
             continue
         info["key"] = key
         groups[tuple(info[k] for k in PAIR_KEYS)].append(info)
@@ -190,7 +209,12 @@ def paired_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         if len(refs) == 1:
             out.extend(_pair(refs[0], m, units, samples) for m in others)
             continue
-        status = "no_reference" if not refs else "ambiguous_reference"
+        if refs:
+            status = "ambiguous_reference"
+        elif (members[0]["model"], members[0]["seed"]) in unscored:
+            status = "reference_missing_fields"
+        else:
+            status = "no_reference"
         for m in others:
             row = _base(m, status)
             if refs:
@@ -210,5 +234,7 @@ def write_paired(
     if log is not None:
         for row in out:
             if row["status"] != STATUS_OK:
-                log(f"  not paired: {row['model']} {row['parallel_setting']}: {row['status']}")
+                hint = " (re-run score)" if row["status"] in RERUN_SCORE else ""
+                status = row["status"]
+                log(f"  not paired: {row['model']} {row['parallel_setting']}: {status}{hint}")
     return _write_csv(path, PAIRED_COLUMNS, out)
