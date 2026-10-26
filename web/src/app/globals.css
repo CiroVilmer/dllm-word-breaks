@@ -23,6 +23,7 @@
   --run-1: oklch(72% 0.2 215);
   --run-2: oklch(72% 0.2 10);
   --run-3: oklch(72% 0.2 130);
+  --run-4: oklch(72% 0.2 175);
 
   /* Translucent white ladder for fills on the dark surfaces. */
   --fill-1: oklch(100% 0 0 / 0.04);

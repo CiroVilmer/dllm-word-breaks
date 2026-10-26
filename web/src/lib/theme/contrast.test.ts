@@ -55,3 +55,13 @@ test("body, muted and subtle text meet WCAG AA (4.5:1) on the ground and the sta
     }
   }
 });
+
+test("the five run hues meet WCAG AA (4.5:1) on the ground and the stage", () => {
+  // Run hues are data colours (swatches, run titles, chart marks) and also colour text labels.
+  for (const run of ["run-0", "run-1", "run-2", "run-3", "run-4"]) {
+    for (const ground of ["ground", "ground-deep", "stage"]) {
+      const ratio = contrast(token(run), token(ground));
+      assert.ok(ratio >= 4.5, `--${run} on --${ground} is ${ratio.toFixed(2)}:1`);
+    }
+  }
+});

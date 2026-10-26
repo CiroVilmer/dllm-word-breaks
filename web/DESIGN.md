@@ -18,6 +18,7 @@ colors:
   run-1: "oklch(72% 0.2 215)"
   run-2: "oklch(72% 0.2 10)"
   run-3: "oklch(72% 0.2 130)"
+  run-4: "oklch(72% 0.2 175)"
 typography:
   headline:
     fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif"
@@ -123,7 +124,7 @@ components:
 
 The viewer is a dark, violet, read-only instrument for one job: show the decision behind every forward pass of a masked diffusion language model, not only the final text. The canvas of revealed tokens is the hero, a large frosted surface at the centre of the viewer. The timeline, the decision cards and the numbers sit around it and never cover it. The density is operational: four researchers use it daily. A possible conference demo would show it to people outside the project; PRODUCT.md leaves that undecided.
 
-The ground is a dark aubergine with a fixed violet nebula and a faint grain. Depth comes from translucent violet fills, hairline borders and blur on three large surfaces, not from shadows on cards. The glow is reserved for a few luminous objects: the brand orb, the play orb, the timeline thumb and the run swatches. Cards and cells do not glow. Violet is the only saturated colour used for actions and for the current state. Amber and the four run hues appear only as data.
+The ground is a dark aubergine with a fixed violet nebula and a faint grain. Depth comes from translucent violet fills, hairline borders and blur on three large surfaces, not from shadows on cards. The glow is reserved for a few luminous objects: the brand orb, the play orb, the timeline thumb and the run swatches. Cards and cells do not glow. Violet is the only saturated colour used for actions and for the current state. Amber and the five run hues appear only as data.
 
 The motion is quiet and state-driven. A token revealed by a step defrosts from blur to sharp. Scrubbing the timeline never animates, and under reduced motion the reveal becomes an opacity fade. The interface copy is Spanish; code and identifiers are English.
 
@@ -152,7 +153,8 @@ Values are the `:root` tokens in `web/src/app/globals.css`, written as OKLCH and
 - **Deep Violet** (`accent-deep`, oklch(60% 0.24 292)): the far stop of the play orb and brand orb gradients. Not used as text. Computed at 4.6:1 on the ground, which is borderline.
 
 ### Secondary
-- **Run hues** (`run-0` to `run-3`, oklch(72% 0.2 H)): H = 295 (violet, the same value as `accent`), 215 (azure), 10 (rose), 130 (lime). They share lightness and chroma so no run looks more important. Used only in the comparator: swatches, run titles, end markers, the end badge border (55%) and the telemetry column swatch.
+- **Run hues** (`run-0` to `run-4`, oklch(72% 0.2 H)): H = 295 (violet, the same value as `accent`), 215 (azure), 10 (rose), 130 (lime), 175 (teal). They share lightness and chroma so no run looks more important. Used in the comparator (swatches, run titles, end markers, the end badge border (55%) and the telemetry column swatch), and as model identity on the home and on the Benchmarks pages. A model takes its slot by its position in the sorted model list, slot = index mod 5 (`lib/theme/hues.ts`, shared by every page).
+- **`run-4` (2026-10-26, Benchmarks work):** added so five models get distinct hues. H = 175 sits in the widest gap between the existing hues (130 and 215) and far from `amber` (80). In the clipped sRGB the documenter computed (OKLab distance, not perceptual testing), teal is the closest pair in the set (0.13 from lime, 0.14 from azure, while the four older hues are at least 0.19 apart); not checked for colour-vision deficiencies and not reviewed by a human.
 
 ### Tertiary
 - **Signal Amber** (`amber`, oklch(84% 0.16 80)): the threshold line on candidate bars (1px, overhanging the bar by 3px) and forced-reveal reason tags (60% border, amber text). Never a fill.
@@ -173,12 +175,12 @@ Depth from the back: ground (sidebar) < stage (main panel) < surfaces on the sta
 
 **Off-token colours (gaps):** the error notice uses a red hue, oklch(72% 0.16 25 / 0.5) for the border and oklch(30% 0.06 25 / 0.35) for the fill, and neither is in `:root`. The accent tints at 14%, 16%, 18%, 20% and 22% are literals. So is the telemetry table fill, oklch(24% 0.05 300 / 0.55).
 
-**Contrast.** `web/src/lib/theme/contrast.test.ts` asserts that `text`, `text-muted` and `text-subtle` reach 4.5:1 on `ground`, `ground-deep` and `stage` (the stage's solid base, before the translucent nebula). The ratios below were computed for the previous ground values and were not recomputed. The documenter computed the other pairs with the same formula on the two solid grounds, and these are not in the suite: `text` 17.6 and 17.9; `text-muted` 10.8 and 11.0; `accent` 7.4 and 7.5; `amber` 12.2 and 12.4; `run-1` 9.5 and 9.7; `run-2` 7.2 and 7.3; `run-3` 8.7 and 8.8; `accent-deep` 4.6 and 4.7; the error red 7.7 and 7.8. Composited surfaces (translucent fills over the nebula) and the projector are not measured.
+**Contrast.** `web/src/lib/theme/contrast.test.ts` asserts that `text`, `text-muted` and `text-subtle` reach 4.5:1 on `ground`, `ground-deep` and `stage` (the stage's solid base, before the translucent nebula). The ratios below were computed for the previous ground values and were not recomputed. The documenter computed the other pairs with the same formula on the two solid grounds, and these are not in the suite: `text` 17.6 and 17.9; `text-muted` 10.8 and 11.0; `accent` 7.4 and 7.5; `amber` 12.2 and 12.4; `run-1` 9.5 and 9.7; `run-2` 7.2 and 7.3; `run-3` 8.7 and 8.8; `accent-deep` 4.6 and 4.7; the error red 7.7 and 7.8. Since 2026-10-26 the suite also asserts 4.5:1 for `run-0` to `run-4` on `ground`, `ground-deep` and `stage`; `run-4` measured 9.4, 9.7 and 8.3 with the test's formula. Composited surfaces (translucent fills over the nebula) and the projector are not measured.
 
 ### Named Rules
 **The Violet Means State Rule.** Violet marks what is selected, revealed or best at the current forward: the play orb, the current link, the chosen candidate, fresh tokens, co-reveal underlines and the best telemetry value. Violet is also the color of run 0, so in the comparator a violet swatch and a violet "best" value share one hue.
 
-**The Data-Only Hue Rule.** Amber and the four run hues encode data: a threshold, a forced reveal, or a run's identity in the comparator. Nothing decorative takes them.
+**The Data-Only Hue Rule.** Amber and the five run hues encode data: a threshold, a forced reveal, a run's identity in the comparator, or a model's identity on the home and the Benchmarks pages. Nothing decorative takes them.
 
 ## Typography
 
@@ -356,7 +358,7 @@ Quiet controls around one luminous object, and content in translucent cells.
 ### Runs summary band (home)
 - **Four flat cards** (`RunsSummary`): 14px radius, white 3.5% fill, hairline, 16px by 18px padding, no blur and no shadow. Columns `repeat(3, 1fr) 2.2fr`; at 1100px and below the strip takes its own row.
 - **Count tiles:** label 12px/500 uppercase with tracking, value 32px/500 tabular. Corridas (note: age of the newest), Modelos (legend: a dot per model plus its name), Prompts (note: the largest group that can be compared, same model, revision and prompt).
-- **Strip:** the NFE/token of every run, oldest first, one bar per run on a baseline hairline, coloured by model (`run-0` to `run-3`, by position in the sorted model list; a fifth model reuses a hue and the legend names every model). Bars share the width up to 44px each; height is the share of the largest value (min 2px). The strip is `aria-hidden`: the table carries the same numbers. Each bar has a title with planner, model and value.
+- **Strip:** the NFE/token of every run, oldest first, one bar per run on a baseline hairline, coloured by model (`run-0` to `run-4`, by position in the sorted model list; a sixth model reuses a hue and the legend names every model). Bars share the width up to 44px each; height is the share of the largest value (min 2px). The strip is `aria-hidden`: the table carries the same numbers. Each bar has a title with planner, model and value.
 - **Derived data only:** everything comes from the rows the page already has (`lib/runs/summary.ts`, tested). Nothing is invented or fetched.
 - **Model dot:** the table's Modelo cell shows the same hue as an 8px dot, so a model keeps one colour on the page.
 - **Divergences, recorded as built:** the Data-Only Hue rule said run hues appear in the comparator; the home now uses them as model identity. The "no panel inside the stage" rule is read as "no nested panels": these cards sit directly on the stage.
@@ -383,7 +385,7 @@ The build has no motion section of its own, so these rules are recorded with the
 **Reduced motion** (`prefers-reduced-motion: reduce`): transitions are removed for side links, icon buttons, pills, the play orb, the rail and the drawer (it appears without sliding); rail tooltips keep only a linear opacity fade. The defrost and the end badge become opacity fades. The decision swap keeps only the opacity. The play orb's hover scale is not disabled under reduced motion, but without a transition it jumps.
 
 ### Accessibility
-- **Contrast:** `text` and `text-muted` are tested at 4.5:1 on both grounds. Other pairs are computed, not tested. Composited surfaces are not measured (see Colors).
+- **Contrast:** `text`, `text-muted` and `text-subtle` are tested at 4.5:1 on `ground`, `ground-deep` and `stage`, and so are the five run hues. Other pairs are computed, not tested. Composited surfaces are not measured (see Colors).
 - **Focus:** every interactive element has a 2px outline with a 2px offset in accent. The play orb uses the text colour at 3px offset. The timeline thumb uses accent at 3px offset through `:has(input:focus-visible)`.
 - **Keyboard:** the timeline is fully keyboard operable. Arrow keys step (a window handler, skipped when a slider or a text field has focus). Home and End jump to the start and end. Space plays or pauses, except when a button has focus, where the button keeps Space. A focused slider handles its own keys, including PageUp and PageDown. A held Space triggers one toggle.
 - **Names:** the thumb is labelled "Forward actual" and announces its value through `getAriaValueText`. The play button has a visually hidden label. The prompt strip is a focusable region with a label that gives its token count. Masked cells are `aria-hidden`. Candidates use `aria-pressed`, and the current link uses `aria-current`.

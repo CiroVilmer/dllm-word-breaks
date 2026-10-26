@@ -1,7 +1,8 @@
-import { filterOptions, shareOfMax, type RunRow } from "./table.ts";
+import { RUN_HUES, hueSlots } from "../theme/hues.ts";
+import { shareOfMax, type RunRow } from "./table.ts";
 
-/** The run hues are four; a fifth model reuses the first (the legend names every model). */
-export const MODEL_HUES = 4;
+/** The run hues are five; a sixth model reuses the first (the legend names every model). */
+export const MODEL_HUES = RUN_HUES;
 
 export type ModelEntry = { name: string; hue: number; runs: number };
 
@@ -31,8 +32,7 @@ export type RunsSummary = {
 /** Hue slot of each model, by its position in the sorted model list. The table and the summary
  * share it so a model keeps one colour on the whole page. */
 export function modelHues(rows: readonly RunRow[]): Map<string, number> {
-  const { models } = filterOptions(rows);
-  return new Map(models.map((name, index) => [name, index % MODEL_HUES]));
+  return hueSlots(rows.map((row) => row.model));
 }
 
 function countBy(keys: readonly string[]): Map<string, number> {

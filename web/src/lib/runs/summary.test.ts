@@ -63,7 +63,8 @@ test("an empty list summarizes to zeros", () => {
   assert.deepEqual(summary.bars, []);
 });
 
-test("a fifth model reuses a hue slot", () => {
-  const rows = ["a", "b", "c", "d", "e"].map((model) => row({ model }));
-  assert.equal(modelHues(rows).get("e"), 4 % MODEL_HUES);
+test("a fifth model takes the fifth hue and a sixth reuses a hue slot", () => {
+  const rows = ["a", "b", "c", "d", "e", "f"].map((model) => row({ model }));
+  assert.equal(modelHues(rows).get("e"), 4);
+  assert.equal(modelHues(rows).get("f"), 5 % MODEL_HUES);
 });
