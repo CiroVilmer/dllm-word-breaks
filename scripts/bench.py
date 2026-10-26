@@ -29,7 +29,8 @@ provisional and unreviewed) (each cell against its group's
 one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`; for Dream the
 reference, steps == max_new_tokens, is only the lowest-parallelism cell, not exactly one token
 per step), and
-`report` runs `score` then `aggregate`. `run` does the same after the decode (also after a
+`report` runs `score` then `aggregate`, refusing (exit 1, old report.json deleted) when a run
+directory belongs to another cell. `run` does the same after the decode (also after a
 --max-hours stop; a scoring error is printed and does not change the exit status; --no-report
 skips it). `export-annotation` a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
@@ -69,7 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
         if name in ("score", "aggregate", "report", "export-annotation", "run"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
-        if name not in ("aggregate", "export-annotation"):
+        if name != "export-annotation":
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
         if name == "export-annotation":
             cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
@@ -135,19 +136,22 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
     from dllm_planners.analysis.aggregate import aggregate, export_annotation
     from dllm_planners.metrics.broken_words import spec_cells
 
-    if args.command in ("score", "report"):
-        status = score(args, spec)
-        if args.command == "score" or status:
-            return status
+    if args.command == "score":
+        return score(args, spec)
+    if args.command == "report":
+        from dllm_planners.bench.execute import finalize
+
+        path = finalize(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        return 0 if path else 1
     try:
-        if args.command in ("aggregate", "report"):
+        if args.command == "aggregate":
             path = aggregate(
                 spec.name,
                 results_root=args.results_dir,
                 cells=spec_cells(spec),
                 log=print,
                 spec=spec,
-                runs_dir=args.runs_dir if args.command == "report" else ROOT / "runs",
+                runs_dir=args.runs_dir,
             )
             print(
                 f"wrote {path}, {path.with_name('paired.csv')} and {path.with_name('report.json')}"

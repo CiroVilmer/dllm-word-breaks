@@ -13,8 +13,8 @@
   },
   "provenance": {
     "scorer": "broken_words@1",
-    "generated_at": "2026-10-26T22:09:52+00:00",
-    "git_sha": "a95813eb57ccf4da8fb9b0dd169c09b7aad63665",
+    "generated_at": "2026-10-26T22:17:23+00:00",
+    "git_sha": "70d58f27c0d7cc3e47b70366ddfbeed99886897d",
     "dirty": true,
     "cells": [
       {
@@ -1437,6 +1437,432 @@
       "kept_tokens_per_reveal_fwd": 3.890625
     }
   ],
+  "definitions": {
+    "chart_x_axis": "kept_tokens_per_reveal_fwd",
+    "chart_x_axis_note": "kept_tokens_per_reveal_fwd counts the tokens that survive to the scored text per forward that revealed at least one of them, so it is the parallelism the planner realized on the text that gets scored; generated_tokens_per_decode_nfe is not (full-diffusion models run every step and are cut at the stop, and Fast-dLLM v2 counts forced reveals in the tokens but not in the decode NFE), so it is only a cost-per-token reading.",
+    "columns": {
+      "summary": {
+        "oov_rate": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "OOV multi-token words",
+          "denominator": "OOV-scored multi-token words",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_lo": {
+          "aggregation": "lower bound of the CI of oov_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_hi": {
+          "aggregation": "upper bound of the CI of oov_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_co": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "OOV co-revealed multi-token words",
+          "denominator": "OOV-scored co-revealed multi-token words",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_co_lo": {
+          "aggregation": "lower bound of the CI of oov_rate_co",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_co_hi": {
+          "aggregation": "upper bound of the CI of oov_rate_co",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_not": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "OOV not-co-revealed multi-token words",
+          "denominator": "OOV-scored not-co-revealed multi-token words",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_not_lo": {
+          "aggregation": "lower bound of the CI of oov_rate_not",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_rate_not_hi": {
+          "aggregation": "upper bound of the CI of oov_rate_not",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_diff": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "oov_rate_co - oov_rate_not (a difference of two rates)",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_diff_lo": {
+          "aggregation": "lower bound of the CI of oov_diff",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_diff_hi": {
+          "aggregation": "upper bound of the CI of oov_diff",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "adjacent duplicate pairs",
+          "denominator": "adjacent pairs with a duplicate flag",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_lo": {
+          "aggregation": "lower bound of the CI of dup_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_hi": {
+          "aggregation": "upper bound of the CI of dup_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_co": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "duplicate pairs sharing a reveal forward",
+          "denominator": "adjacent pairs sharing a reveal forward",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_co_lo": {
+          "aggregation": "lower bound of the CI of dup_rate_co",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_co_hi": {
+          "aggregation": "upper bound of the CI of dup_rate_co",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_not": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "duplicate pairs not sharing a reveal forward",
+          "denominator": "adjacent pairs not sharing a reveal forward",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_not_lo": {
+          "aggregation": "lower bound of the CI of dup_rate_not",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "dup_rate_not_hi": {
+          "aggregation": "upper bound of the CI of dup_rate_not",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_rate": {
+          "aggregation": "pooled over words (ratio of sums over the cell's samples)",
+          "numerator": "words that are OOV or a duplicate (once)",
+          "denominator": "words",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_rate_lo": {
+          "aggregation": "lower bound of the CI of combined_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_rate_hi": {
+          "aggregation": "upper bound of the CI of combined_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_type_rate": {
+          "aggregation": "macro average over samples (mean of per-sample rates where defined)",
+          "numerator": "distinct OOV word norms in the sample",
+          "denominator": "distinct norms of OOV-scored multi-token words in the sample",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_type_rate_lo": {
+          "aggregation": "lower bound of the CI of oov_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "oov_type_rate_hi": {
+          "aggregation": "upper bound of the CI of oov_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_type_rate": {
+          "aggregation": "macro average over samples (mean of per-sample rates where defined)",
+          "numerator": "distinct norms with any OOV or duplicate occurrence in the sample",
+          "denominator": "distinct word norms in the sample",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_type_rate_lo": {
+          "aggregation": "lower bound of the CI of combined_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "combined_type_rate_hi": {
+          "aggregation": "upper bound of the CI of combined_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "kept_tokens_per_reveal_fwd": {
+          "aggregation": "pooled over tokens (ratio of sums over the cell's samples)",
+          "numerator": "kept tokens (before the first stop token), in tokens",
+          "denominator": "distinct reveal forwards among the kept tokens",
+          "ci": "none"
+        },
+        "kept_tokens_per_reveal_fwd_lo": {
+          "aggregation": "lower bound of the CI of kept_tokens_per_reveal_fwd",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "kept_tokens_per_reveal_fwd_hi": {
+          "aggregation": "upper bound of the CI of kept_tokens_per_reveal_fwd",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "generated_tokens_per_decode_nfe": {
+          "aggregation": "pooled over tokens (ratio of sums over the cell's samples)",
+          "numerator": "generated tokens (stop token included), in tokens",
+          "denominator": "decode NFE (forward passes)",
+          "ci": "none"
+        },
+        "generated_tokens_per_decode_nfe_lo": {
+          "aggregation": "lower bound of the CI of generated_tokens_per_decode_nfe",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        },
+        "generated_tokens_per_decode_nfe_hi": {
+          "aggregation": "upper bound of the CI of generated_tokens_per_decode_nfe",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+        }
+      },
+      "paired": {
+        "d_oov_rate": {
+          "aggregation": "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+          "numerator": "sum over prompts of the per-prompt difference of oov_rate",
+          "denominator": "prompts where oov_rate is defined in both cells (d_oov_rate_n)",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_oov_rate_lo": {
+          "aggregation": "lower bound of the CI of d_oov_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_oov_rate_hi": {
+          "aggregation": "upper bound of the CI of d_oov_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "oov_rate_ref": {
+          "aggregation": "macro average of the per-prompt oov_rate of the reference cell, over the same prompts",
+          "numerator": "sum over prompts of oov_rate",
+          "denominator": "prompts where oov_rate is defined in both cells",
+          "ci": "none"
+        },
+        "oov_rate_par": {
+          "aggregation": "macro average of the per-prompt oov_rate of the parallel cell, over the same prompts",
+          "numerator": "sum over prompts of oov_rate",
+          "denominator": "prompts where oov_rate is defined in both cells",
+          "ci": "none"
+        },
+        "d_oov_type_rate": {
+          "aggregation": "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+          "numerator": "sum over prompts of the per-prompt difference of oov_type_rate",
+          "denominator": "prompts where oov_type_rate is defined in both cells (d_oov_type_rate_n)",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_oov_type_rate_lo": {
+          "aggregation": "lower bound of the CI of d_oov_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_oov_type_rate_hi": {
+          "aggregation": "upper bound of the CI of d_oov_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "oov_type_rate_ref": {
+          "aggregation": "macro average of the per-prompt oov_type_rate of the reference cell, over the same prompts",
+          "numerator": "sum over prompts of oov_type_rate",
+          "denominator": "prompts where oov_type_rate is defined in both cells",
+          "ci": "none"
+        },
+        "oov_type_rate_par": {
+          "aggregation": "macro average of the per-prompt oov_type_rate of the parallel cell, over the same prompts",
+          "numerator": "sum over prompts of oov_type_rate",
+          "denominator": "prompts where oov_type_rate is defined in both cells",
+          "ci": "none"
+        },
+        "d_dup_rate": {
+          "aggregation": "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+          "numerator": "sum over prompts of the per-prompt difference of dup_rate",
+          "denominator": "prompts where dup_rate is defined in both cells (d_dup_rate_n)",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_dup_rate_lo": {
+          "aggregation": "lower bound of the CI of d_dup_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_dup_rate_hi": {
+          "aggregation": "upper bound of the CI of d_dup_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "dup_rate_ref": {
+          "aggregation": "macro average of the per-prompt dup_rate of the reference cell, over the same prompts",
+          "numerator": "sum over prompts of dup_rate",
+          "denominator": "prompts where dup_rate is defined in both cells",
+          "ci": "none"
+        },
+        "dup_rate_par": {
+          "aggregation": "macro average of the per-prompt dup_rate of the parallel cell, over the same prompts",
+          "numerator": "sum over prompts of dup_rate",
+          "denominator": "prompts where dup_rate is defined in both cells",
+          "ci": "none"
+        },
+        "d_combined_rate": {
+          "aggregation": "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+          "numerator": "sum over prompts of the per-prompt difference of combined_rate",
+          "denominator": "prompts where combined_rate is defined in both cells (d_combined_rate_n)",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_combined_rate_lo": {
+          "aggregation": "lower bound of the CI of d_combined_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_combined_rate_hi": {
+          "aggregation": "upper bound of the CI of d_combined_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "combined_rate_ref": {
+          "aggregation": "macro average of the per-prompt combined_rate of the reference cell, over the same prompts",
+          "numerator": "sum over prompts of combined_rate",
+          "denominator": "prompts where combined_rate is defined in both cells",
+          "ci": "none"
+        },
+        "combined_rate_par": {
+          "aggregation": "macro average of the per-prompt combined_rate of the parallel cell, over the same prompts",
+          "numerator": "sum over prompts of combined_rate",
+          "denominator": "prompts where combined_rate is defined in both cells",
+          "ci": "none"
+        },
+        "d_combined_type_rate": {
+          "aggregation": "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+          "numerator": "sum over prompts of the per-prompt difference of combined_type_rate",
+          "denominator": "prompts where combined_type_rate is defined in both cells (d_combined_type_rate_n)",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_combined_type_rate_lo": {
+          "aggregation": "lower bound of the CI of d_combined_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "d_combined_type_rate_hi": {
+          "aggregation": "upper bound of the CI of d_combined_type_rate",
+          "numerator": "n/a",
+          "denominator": "n/a",
+          "ci": "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+        },
+        "combined_type_rate_ref": {
+          "aggregation": "macro average of the per-prompt combined_type_rate of the reference cell, over the same prompts",
+          "numerator": "sum over prompts of combined_type_rate",
+          "denominator": "prompts where combined_type_rate is defined in both cells",
+          "ci": "none"
+        },
+        "combined_type_rate_par": {
+          "aggregation": "macro average of the per-prompt combined_type_rate of the parallel cell, over the same prompts",
+          "numerator": "sum over prompts of combined_type_rate",
+          "denominator": "prompts where combined_type_rate is defined in both cells",
+          "ci": "none"
+        },
+        "kept_tokens_per_reveal_fwd_ref": {
+          "aggregation": "pooled over the common prompts, reference cell (ratio of sums)",
+          "numerator": "kept tokens (before the first stop token), in tokens",
+          "denominator": "distinct reveal forwards among the kept tokens",
+          "ci": "none"
+        },
+        "kept_tokens_per_reveal_fwd_par": {
+          "aggregation": "pooled over the common prompts, parallel cell (ratio of sums)",
+          "numerator": "kept tokens (before the first stop token), in tokens",
+          "denominator": "distinct reveal forwards among the kept tokens",
+          "ci": "none"
+        }
+      },
+      "per_sample": {
+        "oov_rate": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "OOV multi-token words",
+          "denominator": "OOV-scored multi-token words",
+          "ci": "none"
+        },
+        "oov_type_rate": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "distinct OOV word norms in the sample",
+          "denominator": "distinct norms of OOV-scored multi-token words in the sample",
+          "ci": "none"
+        },
+        "dup_rate": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "adjacent duplicate pairs",
+          "denominator": "adjacent pairs with a duplicate flag",
+          "ci": "none"
+        },
+        "combined_rate": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "words that are OOV or a duplicate (once)",
+          "denominator": "words",
+          "ci": "none"
+        },
+        "combined_type_rate": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "distinct norms with any OOV or duplicate occurrence in the sample",
+          "denominator": "distinct word norms in the sample",
+          "ci": "none"
+        },
+        "kept_tokens_per_reveal_fwd": {
+          "aggregation": "within one sample (not aggregated)",
+          "numerator": "kept tokens (before the first stop token), in tokens",
+          "denominator": "distinct reveal forwards among the kept tokens",
+          "ci": "none"
+        }
+      }
+    }
+  },
   "provisional": {
     "metric": "broken_words@1",
     "reviewed": false,

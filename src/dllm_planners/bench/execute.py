@@ -156,13 +156,34 @@ def finalize(
     log: Callable[[str], None] = print,
 ) -> Path | None:
     """Score every cell, then aggregate (summary.csv, paired.csv, report.json). Returns the
-    report path, or None when anything failed: the error goes to stderr, never up to the caller
-    (a decode that finished must not look failed because of its scoring)."""
+    report path, or None when it did not finish: the reason goes to stderr, never up to the
+    caller (a decode that finished must not look failed because of its scoring).
+
+    Rule (also the `report` CLI's): a run directory that belongs to another cell (mismatched) is
+    not scored and REFUSES the aggregate; runs that do not exist yet are only logged (their cells
+    show `done: 0` in the report). Whenever it does not finish, the previous report.json is
+    deleted, so an old report never looks current; summary.csv and paired.csv are left as they
+    were."""
     from dllm_planners.analysis.aggregate import aggregate
+
+    stale = Path(results_root) / spec.name / "report.json"
+
+    def fail(reason: str) -> None:
+        removed = stale.is_file()
+        stale.unlink(missing_ok=True)
+        note = f"; removed the previous {stale}" if removed else ""
+        print(f"finalize failed: {reason}{note}", file=sys.stderr)
 
     try:
         scored = score_experiment(spec, runs_dir=runs_dir, results_root=results_root)
         log(f"scored {len(scored.scored)} run(s), {scored.n_samples} sample(s)")
+        for run_id in scored.missing:
+            log(f"  no run directory yet: {run_id}")
+        for run_id in scored.mismatched:
+            log(f"  NOT scored, belongs to another cell: {run_id}")
+        if scored.mismatched:
+            fail(f"{len(scored.mismatched)} run directory(ies) belong to another cell")
+            return None
         aggregate(
             spec.name,
             results_root=results_root,
@@ -172,9 +193,9 @@ def finalize(
             runs_dir=runs_dir,
         )
     except Exception as err:  # noqa: BLE001 - see the docstring
-        print(f"finalize failed ({type(err).__name__}): {err}", file=sys.stderr)
+        fail(f"({type(err).__name__}) {err}")
         return None
-    path = Path(results_root) / spec.name / "report.json"
+    path = stale
     log(f"wrote {path}")
     return path
 

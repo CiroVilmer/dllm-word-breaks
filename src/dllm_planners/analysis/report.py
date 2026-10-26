@@ -15,6 +15,10 @@ Fields (`report_version` 1; numbers are JSON numbers, undefined values are null)
 - `summary` and `paired`: the rows of summary.csv and paired.csv with the same columns, as
   numbers (not rounded to the CSV's 6 significant digits) or null.
 - `per_sample`: one entry per scored sample with its own rates (`aggregate.per_sample_rows`).
+- `definitions`: machine-readable meaning of every rate column of `summary`, `paired` and
+  `per_sample` (`columns[table][column]`: `aggregation`, `numerator`, `denominator`, `ci`; counts
+  are of words unless stated), and `chart_x_axis` with the reason it is the realized-parallelism
+  axis. Built by `rate_definitions()`.
 - `provisional`: every metric here is provisional and unreviewed by a human.
 
 All of it is derived from the scored rows and the run directories; it holds no claim of its own.
@@ -48,6 +52,135 @@ PROVISIONAL_NOTES = (
     "set and seed only, not a test of H-001.",
     "No conclusion in this file has been reviewed by a human.",
 )
+
+
+CHART_X_AXIS = "kept_tokens_per_reveal_fwd"
+CHART_X_AXIS_NOTE = (
+    "kept_tokens_per_reveal_fwd counts the tokens that survive to the scored text per forward "
+    "that revealed at least one of them, so it is the parallelism the planner realized on the "
+    "text that gets scored; generated_tokens_per_decode_nfe is not (full-diffusion models run "
+    "every step and are cut at the stop, and Fast-dLLM v2 counts forced reveals in the tokens "
+    "but not in the decode NFE), so it is only a cost-per-token reading."
+)
+_BOOT = "prompt-clustered percentile bootstrap, 95%, 2000 resamples (analysis/aggregate.py)"
+_PAIRED_BOOT = "paired percentile bootstrap over the common prompts, 95%, 2000 resamples"
+_POOLED = "pooled over words (ratio of sums over the cell's samples)"
+_MACRO = "macro average over samples (mean of per-sample rates where defined)"
+# rate name -> (aggregation in summary, numerator, denominator, has a CI in summary)
+_RATES: dict[str, tuple[str, str, str, bool]] = {
+    "oov_rate": (_POOLED, "OOV multi-token words", "OOV-scored multi-token words", True),
+    "oov_rate_co": (
+        _POOLED,
+        "OOV co-revealed multi-token words",
+        "OOV-scored co-revealed multi-token words",
+        True,
+    ),
+    "oov_rate_not": (
+        _POOLED,
+        "OOV not-co-revealed multi-token words",
+        "OOV-scored not-co-revealed multi-token words",
+        True,
+    ),
+    "oov_diff": (_POOLED, "oov_rate_co - oov_rate_not (a difference of two rates)", "n/a", True),
+    "dup_rate": (_POOLED, "adjacent duplicate pairs", "adjacent pairs with a duplicate flag", True),
+    "dup_rate_co": (
+        _POOLED,
+        "duplicate pairs sharing a reveal forward",
+        "adjacent pairs sharing a reveal forward",
+        True,
+    ),
+    "dup_rate_not": (
+        _POOLED,
+        "duplicate pairs not sharing a reveal forward",
+        "adjacent pairs not sharing a reveal forward",
+        True,
+    ),
+    "combined_rate": (_POOLED, "words that are OOV or a duplicate (once)", "words", True),
+    "oov_type_rate": (
+        _MACRO,
+        "distinct OOV word norms in the sample",
+        "distinct norms of OOV-scored multi-token words in the sample",
+        True,
+    ),
+    "combined_type_rate": (
+        _MACRO,
+        "distinct norms with any OOV or duplicate occurrence in the sample",
+        "distinct word norms in the sample",
+        True,
+    ),
+    "kept_tokens_per_reveal_fwd": (
+        _POOLED.replace("words", "tokens"),
+        "kept tokens (before the first stop token), in tokens",
+        "distinct reveal forwards among the kept tokens",
+        False,
+    ),
+    "generated_tokens_per_decode_nfe": (
+        _POOLED.replace("words", "tokens"),
+        "generated tokens (stop token included), in tokens",
+        "decode NFE (forward passes)",
+        False,
+    ),
+}
+
+
+def _def(aggregation: str, numerator: str, denominator: str, ci: str) -> dict[str, str]:
+    return {
+        "aggregation": aggregation,
+        "numerator": numerator,
+        "denominator": denominator,
+        "ci": ci,
+    }
+
+
+def rate_definitions() -> dict[str, Any]:
+    """The `definitions` block: for every rate column of summary, paired and per_sample, how it
+    is aggregated, what its numerator and denominator count, and what its CI is. All provisional
+    [hypothesis: the definitions of metrics/broken_words.py are not human-validated]."""
+    summary: dict[str, dict[str, str]] = {}
+    per_sample: dict[str, dict[str, str]] = {}
+    paired: dict[str, dict[str, str]] = {}
+    for name, (agg, num, den, has_ci) in _RATES.items():
+        summary[name] = _def(agg, num, den, _BOOT if has_ci else "none")
+        for suffix, side in (("_lo", "lower"), ("_hi", "upper")):
+            summary[name + suffix] = _def(f"{side} bound of the CI of {name}", "n/a", "n/a", _BOOT)
+    for name in ("oov_rate", "oov_type_rate", "dup_rate", "combined_rate", "combined_type_rate"):
+        _, num, den, _ = _RATES[name]
+        per_sample[name] = _def("within one sample (not aggregated)", num, den, "none")
+        paired[f"d_{name}"] = _def(
+            "macro mean over prompts where both cells' rates are defined of (parallel - reference)",
+            f"sum over prompts of the per-prompt difference of {name}",
+            f"prompts where {name} is defined in both cells (d_{name}_n)",
+            _PAIRED_BOOT,
+        )
+        for suffix, side in (("_lo", "lower"), ("_hi", "upper")):
+            paired[f"d_{name}{suffix}"] = _def(
+                f"{side} bound of the CI of d_{name}", "n/a", "n/a", _PAIRED_BOOT
+            )
+        for suffix, cell in (("_ref", "reference"), ("_par", "parallel")):
+            paired[name + suffix] = _def(
+                f"macro average of the per-prompt {name} of the {cell} cell, over the same prompts",
+                f"sum over prompts of {name}",
+                f"prompts where {name} is defined in both cells",
+                "none",
+            )
+    per_sample["kept_tokens_per_reveal_fwd"] = _def(
+        "within one sample (not aggregated)",
+        _RATES["kept_tokens_per_reveal_fwd"][1],
+        _RATES["kept_tokens_per_reveal_fwd"][2],
+        "none",
+    )
+    for suffix, cell in (("_ref", "reference"), ("_par", "parallel")):
+        paired[f"kept_tokens_per_reveal_fwd{suffix}"] = _def(
+            f"pooled over the common prompts, {cell} cell (ratio of sums)",
+            _RATES["kept_tokens_per_reveal_fwd"][1],
+            _RATES["kept_tokens_per_reveal_fwd"][2],
+            "none",
+        )
+    return {
+        "chart_x_axis": CHART_X_AXIS,
+        "chart_x_axis_note": CHART_X_AXIS_NOTE,
+        "columns": {"summary": summary, "paired": paired, "per_sample": per_sample},
+    }
 
 
 def _spec_path(spec: ExperimentSpec) -> str:
@@ -146,6 +279,7 @@ def build_report(
         "summary": [{c: r.get(c) for c in SUMMARY_COLUMNS} for r in summary],
         "paired": [{c: r.get(c) for c in PAIRED_COLUMNS} for r in paired],
         "per_sample": per_sample_rows(rows),
+        "definitions": rate_definitions(),
         "provisional": {
             "metric": SCORER,
             "reviewed": False,

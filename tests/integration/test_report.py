@@ -4,6 +4,7 @@ Hand-built experiment as in test_score.py; no model, no tokenizer, no network.""
 import csv
 import json
 import math
+import shutil
 
 import pytest
 
@@ -184,3 +185,87 @@ def test_cli_report_and_no_report_flag(experiment, capsys):
     parser = cli.build_parser()
     assert parser.parse_args(["run", str(spec.path)]).no_report is False
     assert parser.parse_args(["run", str(spec.path), "--no-report"]).no_report is True
+
+
+def test_failed_finalize_removes_the_previous_report(tmp_path, monkeypatch, capsys):
+    spec = make_run_spec(tmp_path, [QWEN], ids=["it-a"], name="stale")
+    results = tmp_path / "results"
+    kwargs = {"runs_dir": tmp_path / "runs", "loader": CountingLoader(), "results_root": results}
+    run(spec, **kwargs)
+    report = results / "stale" / "report.json"
+    assert report.is_file()
+
+    def boom(*_a, **_k):
+        raise RuntimeError("scorer exploded")
+
+    monkeypatch.setattr(execute, "score_experiment", boom)
+    assert execute.finalize(spec, runs_dir=tmp_path / "runs", results_root=results) is None
+    err = capsys.readouterr().err
+    assert "scorer exploded" in err and "removed the previous" in err
+    assert not report.exists()
+
+
+def test_finalize_refuses_mismatched_runs_like_the_report_cli(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    cli = load_bench_cli()
+    args = ["report", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    assert cli.main(args) == 0 and (results / "sc" / "report.json").is_file()
+    capsys.readouterr()
+    manifest_path = runs / fast.run_id / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8"))
+    manifest["experiment"]["cell_id"] = "000000000000"
+    manifest_path.write_text(json.dumps(manifest), "utf-8")
+    lines = []
+    assert execute.finalize(spec, runs_dir=runs, results_root=results, log=lines.append) is None
+    err = capsys.readouterr().err
+    assert "belongs to another cell" in "\n".join(lines) and fast.run_id in "\n".join(lines)
+    assert "finalize failed" in err and "removed the previous" in err
+    assert not (results / "sc" / "report.json").exists()
+    # the CLI applies the same rule: exit 1, no report
+    assert cli.main(args) == 1
+    assert not (results / "sc" / "report.json").exists()
+
+
+def test_finalize_logs_missing_runs_and_still_reports(experiment):
+    spec, runs, results, ref, fast = experiment
+    shutil.rmtree(runs / fast.run_id)
+    lines = []
+    path = execute.finalize(spec, runs_dir=runs, results_root=results, log=lines.append)
+    assert path is not None and any(fast.run_id in line for line in lines)
+    assert any("no run directory yet" in line for line in lines)
+    cells = {c["run_id"]: c for c in json.loads(path.read_text("utf-8"))["cells"]}
+    assert cells[fast.run_id]["done"] == 0 and cells[ref.run_id]["done"] == 2
+
+
+def test_cli_aggregate_takes_runs_dir(experiment):
+    spec, runs, results, ref, fast = experiment
+    cli = load_bench_cli()
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    args = ["aggregate", str(spec.path), "--results-dir", str(results), "--runs-dir", str(runs)]
+    assert cli.main(args) == 0
+    data = json.loads((results / "sc" / "report.json").read_text("utf-8"))
+    assert {c["done"] for c in data["cells"]} == {2}  # status read from the given runs dir
+    assert data["provenance"]["cells"][0]["git_sha"] == "a" * 40
+
+
+def test_every_rate_column_has_a_definition(experiment):
+    spec, runs, results, ref, fast = experiment
+    report = build(spec, runs, results)
+    defs = report["definitions"]
+    assert defs["chart_x_axis"] == "kept_tokens_per_reveal_fwd"
+    assert (
+        "realized" in defs["chart_x_axis_note"]
+        and "generated_tokens_per_decode_nfe" in (defs["chart_x_axis_note"])
+    )
+    for table in ("summary", "paired", "per_sample"):
+        rows = report[table]
+        assert rows
+        floats = {c for r in rows for c, v in r.items() if isinstance(v, float)} - {
+            "temperature",
+            "top_p",
+        }  # decoding settings
+        columns = defs["columns"][table]
+        assert floats <= set(columns), sorted(floats - set(columns))
+        for column, d in columns.items():
+            assert set(d) == {"aggregation", "numerator", "denominator", "ci"}, column
+            assert all(isinstance(v, str) and v for v in d.values()), column
