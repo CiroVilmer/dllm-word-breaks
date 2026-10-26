@@ -120,7 +120,14 @@ def make_manifest(
     experiment: dict[str, str] | None = None,
     seed: int = 0,
     planner_name: str = "top-k x co-reveal",
+    count: dict[str, Any] | None = None,
+    regime: dict[str, Any] | None = None,
+    temperature: float = 0.0,
+    top_p: float | None = None,
 ) -> dict[str, Any]:
+    """A schema-valid manifest.json dict. `count` ({"rule", "params"}) and `regime` replace the
+    default top-k k=2 count rule and block-32 regime (to build reference cells: threshold tau 1.0,
+    or a schedule with steps == max_new_tokens)."""
     manifest = {
         "schema_version": "trace/0",
         "run_id": run_id,
@@ -142,13 +149,13 @@ def make_manifest(
             "softmax_dtype": "native",
             "attn_impl": "sdpa",
         },
-        "regime": {"block_size": 32, "max_new_tokens": 64},
+        "regime": regime or {"block_size": 32, "max_new_tokens": 64},
         "planner": {
             "name": planner_name,
-            "count": {"rule": "top-k", "params": {"k": 2}},
+            "count": count or {"rule": "top-k", "params": {"k": 2}},
             "grouping": {"rule": "co-reveal", "params": {}},
         },
-        "sampling": {"temperature": 0.0, "top_p": None, "seed": seed},
+        "sampling": {"temperature": temperature, "top_p": top_p, "seed": seed},
         "trace_level": 2,
         "topk": 5,
         "hardware": {

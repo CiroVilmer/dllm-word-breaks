@@ -21,8 +21,10 @@ investigation 2026-10-25-h001-test-design); not validated against human annotati
   count by `analysis/aggregate.py`.
 
 Rows: one `kind: "sample"` row per sample (generation totals; `n_kept` = tokens before the first
-stop token, `n_kept_fwds` = distinct `reveal_fwd` among them) and one `kind: "word"` row per word,
-so `aggregate` never reads runs/. Every row carries `scorer`."""
+stop token, `n_kept_fwds` = distinct `reveal_fwd` among them; and the fields the paired contrast
+of `analysis/paired.py` needs: `reference` (`reference_kind` of the manifest), `temperature`,
+`top_p`, `max_new_tokens` and `kept_text`, the output text before the first stop token) and one
+`kind: "word"` row per word, so `aggregate` never reads runs/. Every row carries `scorer`."""
 
 from __future__ import annotations
 
@@ -55,6 +57,39 @@ def planner_label(manifest: Mapping[str, Any]) -> str:
     planner = manifest["planner"]
     params = ",".join(f"{k}={v}" for k, v in sorted(planner["count"]["params"].items()))
     return f"{planner['name']} [{params}]" if params else planner["name"]
+
+
+REFERENCE_THRESHOLD = "threshold tau=1.0"
+REFERENCE_SCHEDULE = "schedule steps=max_new_tokens"
+
+
+def reference_kind(manifest: Mapping[str, Any]) -> str | None:
+    """Whether a run is the one-token-per-step reference of its (model, sampling, seed) group,
+    read from its manifest, or None.
+
+    PROVISIONAL [hypothesis: the reference choice of the H-001 paired contrast, not reviewed]:
+    - `threshold` count rule with tau == 1.0: the planner reveals `conf > tau` (strict,
+      decoding/planners/count.py) plus the forced argmax, and conf <= 1, so one token per step
+      by construction;
+    - a `top-k-schedule*` count rule (Dream's `top-k-schedule-dream` included) with steps ==
+      regime.max_new_tokens: one token per step on average. For Dream this is only the
+      lowest-parallelism setting, not exactly one token per step: its k per forward is
+      `int(n_left * (1 - s_j / t_j))`, 0 at some forwards (DreamScheduledTopK in
+      decoding/planners/count.py), so other forwards reveal more than one.
+      `kept_tokens_per_reveal_fwd` in paired.csv shows what each reference realized.
+    Other rules (plain top-k with k == 1 among them) are not detected."""
+    count = manifest["planner"]["count"]
+    rule = str(count["rule"])
+    params = count.get("params") or {}
+    regime = manifest.get("regime") or {}
+    if rule == "threshold" and params.get("tau") is not None and float(params["tau"]) == 1.0:
+        return REFERENCE_THRESHOLD
+    if rule.startswith("top-k-schedule"):
+        steps = params.get("steps")
+        max_new = regime.get("max_new_tokens")
+        if steps is not None and max_new is not None and int(steps) == int(max_new):
+            return REFERENCE_SCHEDULE
+    return None
 
 
 def default_meta(manifest: Mapping[str, Any]) -> dict[str, Any]:
@@ -161,6 +196,11 @@ def score_sample(
         "n_kept": len(kept),
         "n_kept_fwds": len({int(t["reveal_fwd"]) for t in kept}),
         "n_words": sum(1 for r in rows if r["skip"] not in EXCLUDED),
+        "reference": reference_kind(manifest),
+        "temperature": manifest["sampling"].get("temperature"),
+        "top_p": manifest["sampling"].get("top_p"),
+        "max_new_tokens": (manifest.get("regime") or {}).get("max_new_tokens"),
+        "kept_text": text,
     }
     return [sample_row, *rows]
 

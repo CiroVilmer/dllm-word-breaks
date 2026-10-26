@@ -72,10 +72,12 @@ def experiment(tmp_path):
     spec = make_spec(tmp_path)
     runs = tmp_path / "runs"
     ref, fast = expand(spec)
-    for cell, broken in ((ref, False), (fast, True)):
+    for cell, broken, steps in ((ref, False, 64), (fast, True, 32)):
         manifest = make_manifest(
             cell.run_id,
             experiment={"name": spec.name, "cell_id": cell.cell_id, "spec_sha": spec.spec_sha},
+            count={"rule": "top-k-schedule", "params": {"steps": steps}},
+            regime={"block_size": 32, "max_new_tokens": 64, "steps": steps},
         )
         write_run(runs / cell.run_id, manifest, [sample(i, broken) for i in IDS[:2]])
     return spec, runs, tmp_path / "results", ref, fast
@@ -188,6 +190,30 @@ def test_aggregate_summary(experiment):
     assert float(f["oov_rate_lo"]) == pytest.approx(0.25) == float(f["oov_rate_hi"])
     assert float(r["oov_rate"]) == 0.0 and float(r["combined_rate"]) == 0.0
     assert r["oov_rate_co"] == ""  # no co-revealed word in the reference: undefined, not 0
+
+
+def test_aggregate_writes_the_paired_contrast(experiment):
+    spec, runs, results, ref, fast = experiment
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    aggregate("sc", results_root=results, cells=spec_cells(spec))
+    (row,) = read_csv(results / "sc" / "paired.csv")
+    assert row["status"] == "ok"
+    assert row["reference_setting"] == ref.slug and row["parallel_setting"] == fast.slug
+    assert row["reference_run_id"] == ref.run_id and row["parallel_run_id"] == fast.run_id
+    assert row["n_prompts"] == "2" and row["identical_outputs"] == "0"
+    # per prompt: fast 1 OOV (golaro) of 4 scored multi-token words, reference 0 of 3
+    assert float(row["d_oov_rate"]) == pytest.approx(1 / 4)
+    assert float(row["d_oov_rate_lo"]) == pytest.approx(1 / 4) == float(row["d_oov_rate_hi"])
+
+
+def test_cli_aggregate_reports_unpaired_cells(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    (results / "sc" / "metrics" / f"{ref.run_id}.jsonl").unlink()
+    cli = load_bench_cli()
+    assert cli.main(["aggregate", str(spec.path), "--results-dir", str(results)]) == 0
+    out = capsys.readouterr().out
+    assert "paired.csv" in out and f"{fast.slug}: no_reference" in out
 
 
 def test_kept_tokens_per_reveal_fwd_counts_pre_stop_tokens_and_distinct_forwards(tmp_path):

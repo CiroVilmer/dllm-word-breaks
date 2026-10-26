@@ -4,7 +4,8 @@
   OOV rate of multi-token words (overall, among co-revealed, among not co-revealed, and the
   difference co - not), the adjacent-duplicate rate (overall and split by whether the pair shares
   a reveal forward), the combined rate (words that are OOV or a duplicate, each counted once) /
-  words, and two throughput columns, both pooled over samples (ratios of sums):
+  words, the two type-level rates below, and two throughput columns, both pooled over samples
+  (ratios of sums):
   - `kept_tokens_per_reveal_fwd`: kept tokens (before the first stop token) / number of distinct
     `reveal_fwd` among them. This is the parallelism the planner realized on the text that gets
     scored: tokens revealed per forward that revealed at least one kept token. It does not count
@@ -14,11 +15,22 @@
     v2 counts forced reveals in the tokens but not in the decode NFE. Use it as a cost-per-token
     reading only.
   Both are blank for traces scored before the `n_kept` columns existed (re-run `score`).
+- Type-level rates, MACRO averages over samples (mean of per-sample rates, unlike the pooled
+  token-level rates above), so that one degenerate sample repeating a broken word dozens of
+  times weighs as one sample, not dozens of words. Word types are keyed on `norm`; excluded
+  words are left out, as in every count. Per sample [hypothesis: provisional definitions]:
+  - `oov_type_rate`: distinct OOV norms / distinct norms of OOV-scored multi-token words;
+  - `combined_type_rate`: distinct broken norms (a type is broken if ANY of its occurrences is
+    OOV or an adjacent duplicate) / distinct norms.
+  A sample whose denominator is 0 has no rate and is left out of the average.
 - 95% CIs: percentile bootstrap clustered by prompt (resample sample ids with replacement,
   `N_RESAMPLES` = 2,000, `random.Random(0)`), for the OOV rates, their difference, the duplicate
-  rates (overall, co, not) and the combined rate. Rates are ratios of sums. A replicate whose
-  denominator is 0 is undefined and left out of its CI; a CI with fewer than half of the
-  replicates defined is left blank.
+  rates (overall, co, not), the combined rate and the two type-level rates. Token-level rates
+  are ratios of sums; type-level rates are (sum of per-sample rates) / (samples with a rate). A
+  replicate whose denominator is 0 is undefined and left out of its CI; a CI with fewer than
+  half of the replicates defined is left blank.
+- `aggregate` also writes `results/<exp>/paired.csv`: every cell against its group's
+  one-token-per-step reference, prompt by prompt (`analysis/paired.py`).
 - `export_annotation(exp, n_flagged, n_random)` -> `results/<exp>/annotation.csv`, blinded.
 
 All definitions are the provisional ones of `metrics/broken_words.py` [hypothesis: not validated
@@ -71,7 +83,12 @@ COUNTERS = (
     "nfe_decode",
     "n_kept",
     "n_kept_fwds",
+    "oov_type_sum",
+    "oov_type_n",
+    "combined_type_sum",
+    "combined_type_n",
 )
+TYPE_SETS = ("scored", "oov", "words", "broken")
 
 
 def _ratio(num: str, den: str) -> Stat:
@@ -99,6 +116,8 @@ BOOT_STATS: dict[str, Stat] = {
     "dup_rate_co": _ratio("dups_co", "pairs_co"),
     "dup_rate_not": _ratio("dups_not", "pairs_not"),
     "combined_rate": _combined,
+    "oov_type_rate": _ratio("oov_type_sum", "oov_type_n"),
+    "combined_type_rate": _ratio("combined_type_sum", "combined_type_n"),
 }
 POINT_STATS: dict[str, Stat] = {
     **BOOT_STATS,
@@ -178,6 +197,38 @@ def _word_counts(row: Mapping[str, Any]) -> dict[str, float]:
     return c
 
 
+def _add_types(types: Mapping[str, set], row: Mapping[str, Any]) -> None:
+    """Add one word row to its sample's sets of distinct norms (see the module doc)."""
+    if row["skip"] in EXCLUDED:
+        return
+    norm = row["norm"]
+    types["words"].add(norm)
+    if row["oov"] is not None:
+        types["scored"].add(norm)
+        if row["oov"]:
+            types["oov"].add(norm)
+    if row["oov"] is True or row["dup"] is True:
+        types["broken"].add(norm)
+
+
+def _set_type_counters(unit: dict[str, float], types: Mapping[str, set]) -> None:
+    """Store a sample's type-level rates as (rate, defined) counter pairs: summed over samples,
+    their ratio is the macro average over the samples that have a rate."""
+    for name, num, den in (("oov_type", "oov", "scored"), ("combined_type", "broken", "words")):
+        defined = bool(types[den])
+        unit[f"{name}_sum"] = len(types[num]) / len(types[den]) if defined else 0.0
+        unit[f"{name}_n"] = 1.0 if defined else 0.0
+
+
+PAIRED_RATES = ("oov_rate", "oov_type_rate", "dup_rate", "combined_rate", "combined_type_rate")
+
+
+def sample_rates(unit: Mapping[str, float]) -> dict[str, float | None]:
+    """The rates of ONE sample (its counters from `cell_units`), None when undefined: token-level
+    oov_rate, dup_rate and combined_rate, and the two type-level rates."""
+    return {name: BOOT_STATS[name](unit) for name in PAIRED_RATES}
+
+
 def _fmt(value: Any) -> Any:
     if value is None:
         return ""
@@ -222,6 +273,12 @@ SUMMARY_COLUMNS = (
     "combined_rate",
     "combined_rate_lo",
     "combined_rate_hi",
+    "oov_type_rate",
+    "oov_type_rate_lo",
+    "oov_type_rate_hi",
+    "combined_type_rate",
+    "combined_type_rate_lo",
+    "combined_type_rate_hi",
     "kept_tokens_per_reveal_fwd",
     "generated_tokens_per_decode_nfe",
     *META_KEYS,
@@ -238,15 +295,21 @@ def _write_csv(path: Path, columns: Sequence[str], rows: Sequence[Mapping[str, A
     return path
 
 
-def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """One summary dict per (model, setting, seed), sorted by that key."""
+def cell_units(rows: Sequence[Mapping[str, Any]]) -> tuple[dict, dict, dict]:
+    """Per cell (model, setting, seed) key: {sample_id: counters} (type-level counters
+    included), the cell's meta fields, and {sample_id: sample row}."""
     units: dict[tuple, dict[str, dict[str, float]]] = defaultdict(dict)
+    types: dict[tuple, dict[str, dict[str, set]]] = defaultdict(dict)
+    samples: dict[tuple, dict[str, Mapping[str, Any]]] = defaultdict(dict)
     meta: dict[tuple, dict[str, Any]] = {}
     for row in rows:
         key = tuple(row[k] for k in GROUP_KEYS)
+        sid = row["sample_id"]
         meta.setdefault(key, {k: row.get(k) for k in META_KEYS})
-        unit = units[key].setdefault(row["sample_id"], dict.fromkeys(COUNTERS, 0.0))
+        unit = units[key].setdefault(sid, dict.fromkeys(COUNTERS, 0.0))
+        sets = types[key].setdefault(sid, {name: set() for name in TYPE_SETS})
         if row["kind"] == "sample":
+            samples[key][sid] = row
             unit["n_generated"] += row["n_generated"]
             unit["nfe_decode"] += row["nfe_decode"]
             unit["n_kept"] += row.get("n_kept", 0)
@@ -254,6 +317,16 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         elif row["kind"] == "word":
             for name, value in _word_counts(row).items():
                 unit[name] += value
+            _add_types(sets, row)
+    for key, per_sample in units.items():
+        for sid, unit in per_sample.items():
+            _set_type_counters(unit, types[key][sid])
+    return dict(units), meta, dict(samples)
+
+
+def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One summary dict per (model, setting, seed), sorted by that key."""
+    units, meta, _ = cell_units(rows)
     out = []
     for key in sorted(units, key=lambda k: tuple(str(x) for x in k)):
         per_sample = units[key]
@@ -284,13 +357,18 @@ def aggregate(
     *,
     results_root: Path = DEFAULT_RESULTS_ROOT,
     cells: Mapping[str, str] | None = None,
+    log: Callable[[str], None] | None = None,
 ) -> Path:
-    """Write results/<exp>/summary.csv from results/<exp>/metrics/*.jsonl. Pass `cells`
-    ({run_id: cell_id}, `metrics.broken_words.spec_cells(spec)`) to read only the spec's current
-    cells (the CLI always does)."""
+    """Write results/<exp>/summary.csv and results/<exp>/paired.csv from
+    results/<exp>/metrics/*.jsonl; returns the summary path. Pass `cells` ({run_id: cell_id},
+    `metrics.broken_words.spec_cells(spec)`) to read only the spec's current cells (the CLI
+    always does). `log` gets one line per paired.csv row that is not paired (status != ok)."""
+    from dllm_planners.analysis.paired import write_paired  # paired imports this module
+
     rows = list(read_rows(exp, results_root, cells))
-    path = experiment_dir(exp, results_root) / "summary.csv"
-    return _write_csv(path, SUMMARY_COLUMNS, summary_rows(rows))
+    out = experiment_dir(exp, results_root)
+    write_paired(out / "paired.csv", rows, log=log)
+    return _write_csv(out / "summary.csv", SUMMARY_COLUMNS, summary_rows(rows))
 
 
 POOL_COLUMNS = ("stratum", "model", "setting", "seed", "pool_size", "n_selected")

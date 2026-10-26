@@ -22,8 +22,10 @@ continues. --limit N keeps a topic-stratified subset (round-robin over the datas
 
 `score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
 (`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
-results/<exp>/summary.csv and `export-annotation` a blinded results/<exp>/annotation.csv plus its
-key (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
+results/<exp>/summary.csv and results/<exp>/paired.csv (each cell against its group's
+one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`), and
+`export-annotation` a blinded results/<exp>/annotation.csv plus its key
+(`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
 """
 
@@ -52,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
         ("run", "decode the missing samples (GPU)"),
         ("status", "done / total samples per cell"),
         ("score", "broken-word rows of every finished sample (no GPU, no model)"),
-        ("aggregate", "results/<exp>/summary.csv from the scored rows"),
+        ("aggregate", "results/<exp>/summary.csv and paired.csv from the scored rows"),
         ("export-annotation", "blinded annotation sheet of flagged and random words"),
     ):
         cmd = sub.add_parser(name, help=help_text)
@@ -118,8 +120,10 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
         return 1 if report.mismatched else 0
     try:
         if args.command == "aggregate":
-            path = aggregate(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
-            print(f"wrote {path}")
+            path = aggregate(
+                spec.name, results_root=args.results_dir, cells=spec_cells(spec), log=print
+            )
+            print(f"wrote {path} and {path.with_name('paired.csv')}")
             return 0
         if args.flagged < 0 or args.random < 0:
             parser.error("--flagged and --random must be >= 0")
