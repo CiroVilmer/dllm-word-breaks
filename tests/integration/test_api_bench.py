@@ -688,8 +688,8 @@ def test_metrics_index_reads_one_sample_slice(tmp_path, monkeypatch):
     ]
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
     builds = []
-    real = bench_api._index_lines
-    monkeypatch.setattr(bench_api, "_index_lines", lambda h: builds.append(1) or real(h))
+    real = bench_api._index_bytes
+    monkeypatch.setattr(bench_api, "_index_bytes", lambda d: builds.append(1) or real(d))
     index = MetricsIndex()
     assert index.rows(path, "a") == rows[:2]
     assert index.rows(path, "b") == rows[2:]
@@ -702,6 +702,72 @@ def test_metrics_index_reads_one_sample_slice(tmp_path, monkeypatch):
     ]
     assert len(builds) == 2
     assert index.rows(tmp_path / "missing.jsonl", "a") is None
+
+
+def test_metrics_index_skips_unparseable_lines_everywhere(tmp_path):
+    """One rule for the index pass and the served slice: an unparseable line is skipped, so a
+    corrupt line inside a sample's rows drops that line only."""
+    path = tmp_path / "m.jsonl"
+    good = [
+        {"sample_id": "a", "kind": "sample", "kept_text": "x y"},
+        {"sample_id": "a", "kind": "word", "word": "x"},
+        {"sample_id": "a", "kind": "word", "word": "y"},
+    ]
+    lines = [json.dumps(good[0]), json.dumps(good[1]), "{corrupt", json.dumps(good[2]), "[1]"]
+    path.write_text("\n".join(lines) + "\n", "utf-8")
+    assert MetricsIndex().rows(path, "a") == good
+
+
+def test_metrics_index_releases_the_file_before_serving(tmp_path, monkeypatch):
+    """The file is read whole and closed before indexing (Windows opens without
+    FILE_SHARE_DELETE, so a held handle would make the scorer's os.replace fail); a cache hit
+    re-stats the path and opens nothing."""
+    path = tmp_path / "m.jsonl"
+    rows = [{"sample_id": "a", "kind": "sample"}, {"sample_id": "b", "kind": "sample"}]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+    index = MetricsIndex()
+    opened = []
+    real_open = type(path).open
+
+    def tracking_open(self, *args, **kwargs):
+        handle = real_open(self, *args, **kwargs)
+        opened.append(handle)
+        return handle
+
+    real_index = bench_api._index_bytes
+
+    def index_closed(data):
+        assert all(h.closed for h in opened), "the file is still open while indexing"
+        return real_index(data)
+
+    monkeypatch.setattr(type(path), "open", tracking_open)
+    monkeypatch.setattr(bench_api, "_index_bytes", index_closed)
+    assert index.rows(path, "a") == rows[:1]
+    assert len(opened) == 1 and opened[0].closed
+    assert index.rows(path, "b") == rows[1:]
+    assert len(opened) == 1  # served from the cached bytes
+    os.replace(_write(tmp_path / "new.jsonl", [{"sample_id": "c"}]), path)  # nothing holds it
+    bump(path)
+    assert index.rows(path, "c") == [{"sample_id": "c"}]
+
+
+def _write(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+    return path
+
+
+def test_prompt_metrics_file_outside_results_is_an_error(layout, scored):
+    spec, ref, fast, _ = scored
+    metrics = layout.results / "sc" / "metrics"
+    outside = layout.root / "elsewhere-metrics"
+    shutil.copytree(metrics, outside)
+    shutil.rmtree(metrics)
+    make_directory_link(metrics, outside)
+    response = layout.client().get("/api/experiments/sc/prompts/it-a")
+    assert response.status_code == 200
+    for cell in response.json()["cells"]:
+        assert cell["words"] is None and cell["kept_text"]  # the text is still served
+        assert cell["error"] and "outside" in cell["error"]
 
 
 def test_unknown_prompt_404(layout, scored):

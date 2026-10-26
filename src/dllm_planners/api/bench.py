@@ -199,68 +199,90 @@ def _prompt_preview(text: str) -> str:
 
 
 Span = tuple[int, int]
+FileKey = tuple[int, int]  # (st_mtime_ns, st_size)
 
 
-def _index_lines(handle: Any) -> dict[str, Span]:
-    """{sample_id: (first byte, end byte)} of the rows of each sample, in one pass over a binary
-    handle. The scorer writes a sample's rows contiguously; if they are not, the span covers
-    them all and `MetricsIndex.rows` filters the rows of other samples out. A line that is not a
-    JSON object with a string sample_id is skipped."""
-    spans: dict[str, Span] = {}
+def _parsed_lines(data: bytes) -> list[tuple[int, int, dict[str, Any]]]:
+    """(first byte, end byte, row) of every line of a JSON-lines buffer that parses to a JSON
+    object. The one parsing rule of the index pass and of the served slice: a blank line, an
+    unparseable line or a non-object line is skipped (logged), so a corrupt line drops that
+    line only, wherever it is."""
+    out: list[tuple[int, int, dict[str, Any]]] = []
     offset = 0
-    handle.seek(0)
-    for line in handle:
+    for line in data.splitlines(keepends=True):
         start, offset = offset, offset + len(line)
         if not line.strip():
             continue
         try:
             row = json.loads(line)
         except ValueError:
-            logger.warning("skipping an unreadable line at byte %d of %s", start, handle.name)
+            logger.warning("skipping an unparseable metrics line at byte %d", start)
             continue
-        sample_id = row.get("sample_id") if isinstance(row, dict) else None
+        if isinstance(row, dict):
+            out.append((start, offset, row))
+    return out
+
+
+def _index_bytes(data: bytes) -> dict[str, Span]:
+    """{sample_id: (first byte, end byte)} of the rows of each sample, in one linear pass. The
+    scorer writes a sample's rows contiguously; if they are not, the span covers them all and
+    `MetricsIndex.rows` filters the rows of other samples out."""
+    spans: dict[str, Span] = {}
+    for start, end, row in _parsed_lines(data):
+        sample_id = row.get("sample_id")
         if not isinstance(sample_id, str):
             continue
-        first = spans.get(sample_id, (start, offset))[0]
-        spans[sample_id] = (first, offset)
+        first = spans.get(sample_id, (start, end))[0]
+        spans[sample_id] = (first, end)
     return spans
 
 
 class MetricsIndex:
-    """Per metrics file (results/<exp>/metrics/<run_id>.jsonl), sample_id -> byte span of its
-    rows, built in one linear pass and cached by (path, mtime_ns, size). The key is taken with
-    fstat on the handle that is then read, so the index and the bytes come from one file even
-    when the scorer replaces it (write_rows renames a temp file over it). Thread-safe: FastAPI
-    runs sync routes in a threadpool."""
+    """Per metrics file (results/<exp>/metrics/<run_id>.jsonl): its bytes and the byte span of
+    each sample's rows, cached by (path, mtime_ns, size).
+
+    On a miss the file is opened, fstat'ed, read whole and closed before it is indexed, so the
+    cached bytes match their key even when the scorer replaces the file (write_rows renames a
+    temp file over it), and the handle is held only for one read: Windows opens files without
+    FILE_SHARE_DELETE, so a handle held during the index pass would make that os.replace fail. A
+    hit only re-stats the path. Memory: the cache holds every metrics file read so far, whole
+    (h001-smoke: six files of 1.3-2.7 MB [medido 2026-10-26]); fine for the pilot, revisit for
+    much larger experiments. Thread-safe: FastAPI runs sync routes in a threadpool."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._spans: dict[Path, tuple[tuple[int, int], dict[str, Span]]] = {}
+        self._files: dict[Path, tuple[FileKey, bytes, dict[str, Span]]] = {}
+
+    def _load(self, path: Path) -> tuple[bytes, dict[str, Span]] | None:
+        stat_key = _stat(path)
+        if stat_key is None:
+            return None
+        with self._lock:
+            hit = self._files.get(path)
+        if hit is not None and hit[0] == stat_key:
+            return hit[1], hit[2]
+        try:
+            with path.open("rb") as handle:
+                stat = os.fstat(handle.fileno())
+                data = handle.read()
+        except OSError:
+            return None
+        spans = _index_bytes(data)
+        with self._lock:
+            self._files[path] = ((stat.st_mtime_ns, stat.st_size), data, spans)
+        return data, spans
 
     def rows(self, path: Path, sample_id: str) -> list[dict[str, Any]] | None:
         """The rows of one sample in file order, or None without the file or the sample."""
-        try:
-            handle = path.open("rb")
-        except OSError:
+        loaded = self._load(path)
+        if loaded is None:
             return None
-        with handle:
-            stat = os.fstat(handle.fileno())
-            key = (stat.st_mtime_ns, stat.st_size)
-            with self._lock:
-                hit = self._spans.get(path)
-            if hit is not None and hit[0] == key:
-                spans = hit[1]
-            else:
-                spans = _index_lines(handle)
-                with self._lock:
-                    self._spans[path] = (key, spans)
-            span = spans.get(sample_id)
-            if span is None:
-                return None
-            handle.seek(span[0])
-            data = handle.read(span[1] - span[0])
-        rows = [json.loads(line) for line in data.splitlines() if line.strip()]
-        return [r for r in rows if isinstance(r, dict) and r.get("sample_id") == sample_id]
+        data, spans = loaded
+        span = spans.get(sample_id)
+        if span is None:
+            return None
+        rows = _parsed_lines(data[span[0] : span[1]])
+        return [row for _, _, row in rows if row.get("sample_id") == sample_id]
 
 
 def _prompt_word(row: Mapping[str, Any]) -> PromptWord:
@@ -790,7 +812,8 @@ class ExperimentStore:
         fields.update(kept_text=text, totals=totals)
         results = self.roots.results
         path = experiment_dir_of(results, name) / METRICS_DIR / f"{cell.run_id}.jsonl"
-        if not is_inside(results, path):
+        if not is_inside(results, path):  # a link pointing outside results/: never read
+            fields["error"] = f"{path.name} resolves outside the results directory"
             return PromptCell(**fields)
         try:
             status, words = _words_of(self._metrics.rows(path, item.id), cell.cell_id, text)
