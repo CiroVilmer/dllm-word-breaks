@@ -32,7 +32,7 @@ from dllm_planners.analysis.report import (
     REPORT_VERSION,
     rate_definitions,
 )
-from dllm_planners.api.errors import NotFound
+from dllm_planners.api.errors import ApiError, NotFound
 from dllm_planners.api.models import (
     CellProgress,
     ExperimentReport,
@@ -294,7 +294,7 @@ class ExperimentStore:
             return None, version, [reason]
         try:
             return _parse_report(data), version, []
-        except (ValueError, KeyError, TypeError) as err:
+        except (ValueError, KeyError, TypeError, AttributeError) as err:
             reason = (
                 f"{REPORT_NAME} does not match report_version {REPORT_VERSION} "
                 f"({type(err).__name__}: {err})"
@@ -311,9 +311,10 @@ class ExperimentStore:
         files = ResultFiles()
         report_path = exp_dir / REPORT_NAME
         if report_path.is_file():
-            files.report, files.report_version, files.reasons = self._cached(
+            files.report, files.report_version, reasons = self._cached(
                 report_path, "report", self._read_report
             )
+            files.reasons = list(reasons)  # the cached list is shared between requests
         if files.report is not None:
             files.summary = files.report["summary"]
             files.paired = files.report["paired"]
@@ -477,7 +478,13 @@ class ExperimentStore:
     # --- public ---------------------------------------------------------------------------
 
     def _build(self, name: str, entry: SpecEntry | None, orphan: bool) -> ExperimentReport:
-        files = self.result_files(experiment_dir_of(self.roots.results, name))
+        # An invalid spec's stem need not be a valid experiment name: it then has no results.
+        named = RUN_ID_PATTERN.fullmatch(name) is not None and ".." not in name
+        files = (
+            self.result_files(experiment_dir_of(self.roots.results, name))
+            if named
+            else ResultFiles()
+        )
         progress = self._progress(entry, files)
         reasons = self._stale_reasons(entry, files)
         report = files.report
@@ -544,7 +551,7 @@ class ExperimentStore:
         for name, entry, orphan in sorted(targets, key=lambda t: t[0]):
             try:
                 out.append(summarize(self._build(name, entry, orphan)))
-            except UNREADABLE as err:  # one broken experiment never hides the others
+            except (*UNREADABLE, ApiError) as err:  # one broken entry never hides the others
                 logger.warning("skipping experiment %s: %r", name, err)
         return out
 

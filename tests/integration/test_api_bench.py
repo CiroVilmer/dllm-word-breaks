@@ -287,9 +287,22 @@ def test_stale_csv_rows_are_flagged(layout, scored):
     assert body["stale"] is True and fast.cell_id in body["stale_reasons"][0]
 
 
+def test_stale_reasons_do_not_accumulate(layout, scored):
+    path = layout.results / "sc" / "report.json"
+    data = json.loads(path.read_text("utf-8"))
+    path.write_text(json.dumps({**data, "report_version": 2}), "utf-8")
+    (layout.results / "sc" / "summary.csv").write_bytes(b"\xff\xfe\x00 not utf-8")
+    client = layout.client()
+    first = client.get("/api/experiments/sc").json()["stale_reasons"]
+    assert len(first) == 2 and "summary.csv" in first[1]
+    assert client.get("/api/experiments/sc").json()["stale_reasons"] == first
+
+
 def test_invalid_spec_is_an_entry(layout, scored):
     (layout.configs / "broken.yaml").write_text("name: [unclosed\n", encoding="utf-8")
     (layout.configs / "unknown-key.yaml").write_text("name: x\nbogus: 1\n", encoding="utf-8")
+    # A stem that is not a valid experiment name must not break the listing.
+    (layout.configs / "borrador señal.yaml").write_text("name: [", encoding="utf-8")
     outside = layout.root / "elsewhere.jsonl"
     write_dataset(outside, IDS)
     escaped = {
@@ -302,8 +315,8 @@ def test_invalid_spec_is_an_entry(layout, scored):
     (layout.configs / "escaped.yaml").write_text(yaml.safe_dump(escaped), encoding="utf-8")
     client = layout.client()
     entries = by_name(client.get("/api/experiments").json())
-    assert set(entries) == {"broken", "escaped", "sc", "unknown-key"}
-    for name in ("broken", "escaped", "unknown-key"):
+    assert set(entries) == {"borrador señal", "broken", "escaped", "sc", "unknown-key"}
+    for name in ("borrador señal", "broken", "escaped", "unknown-key"):
         assert entries[name]["status"] == "invalid_spec", name
         assert entries[name]["spec_error"], name
     assert "datasets" in entries["escaped"]["spec_error"]
