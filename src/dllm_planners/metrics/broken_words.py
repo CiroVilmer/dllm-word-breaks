@@ -20,7 +20,8 @@ investigation 2026-10-25-h001-test-design); not validated against human annotati
 - Excluded words (`skip` in `metrics.words.EXCLUDED`) are kept as rows but left out of every
   count by `analysis/aggregate.py`.
 
-Rows: one `kind: "sample"` row per sample (generation totals) and one `kind: "word"` row per word,
+Rows: one `kind: "sample"` row per sample (generation totals; `n_kept` = tokens before the first
+stop token, `n_kept_fwds` = distinct `reveal_fwd` among them) and one `kind: "word"` row per word,
 so `aggregate` never reads runs/. Every row carries `scorer`."""
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, metrics_dir, write_rows
 from dllm_planners.metrics.words import (
     EXCLUDED,
@@ -149,23 +151,31 @@ def score_sample(
         rows.append(row)
         prev = row
     totals = result["totals"]
+    kept, _ = cut_at_stop(result, stop_ids)
     sample_row = {
         **base,
         "kind": "sample",
         "stopped_by": result["stopped_by"],
         "n_generated": totals["n_generated"],
         "nfe_decode": totals["nfe_decode"],
+        "n_kept": len(kept),
+        "n_kept_fwds": len({int(t["reveal_fwd"]) for t in kept}),
         "n_words": sum(1 for r in rows if r["skip"] not in EXCLUDED),
     }
     return [sample_row, *rows]
 
 
 def sample_dirs(run_dir: Path) -> list[Path]:
-    """Finished samples (those with result.json), in name order."""
+    """Finished samples (a valid sample id with result.json), in name order. A writer's in-flight
+    `<sid>.tmp` directory is not a sample (same rule as `api/service.py` `sample_ids`)."""
     samples = Path(run_dir) / "samples"
     if not samples.is_dir():
         return []
-    return sorted(p for p in samples.iterdir() if (p / "result.json").is_file())
+    return sorted(
+        p
+        for p in samples.iterdir()
+        if SAMPLE_ID_PATTERN.fullmatch(p.name) and (p / "result.json").is_file()
+    )
 
 
 def _load_once(tokenizer_loader: TokenizerLoader | None) -> TokenizerLoader:

@@ -62,3 +62,5 @@ desktop.ini
 results/*/metrics/
 # Unblinding key of an annotation sheet: keep it out of the repo the annotators read
 results/*/annotation_key.csv
+# Pool sizes per stratum and condition (they name the conditions, so they can unblind)
+results/*/annotation_pools.csv

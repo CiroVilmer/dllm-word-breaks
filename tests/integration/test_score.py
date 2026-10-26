@@ -5,6 +5,7 @@ bench writes them. No model, no tokenizer, no network."""
 import csv
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -100,6 +101,17 @@ def test_score_writes_one_jsonl_per_run(experiment):
     assert {r["sample_id"] for r in rows} == {"it-a", "it-b"}
 
 
+def test_score_ignores_in_flight_tmp_sample_dirs(experiment):
+    spec, runs, results, ref, fast = experiment
+    done = runs / fast.run_id / "samples"
+    shutil.copytree(done / "it-a", done / "it-c.tmp")
+    report = score_experiment(spec, runs_dir=runs, results_root=results)
+    assert report.n_samples == 4
+    path = results / "sc" / "metrics" / f"{fast.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    assert {r["sample_id"] for r in rows} == {"it-a", "it-b"}
+
+
 def test_score_skips_missing_and_foreign_runs(experiment, tmp_path):
     spec, runs, results, ref, fast = experiment
     manifest = json.loads((runs / fast.run_id / "manifest.json").read_text("utf-8"))
@@ -168,13 +180,71 @@ def test_aggregate_summary(experiment):
     assert float(f["dup_rate"]) == pytest.approx(2 / 10)
     assert float(f["dup_rate_co"]) == pytest.approx(1.0)  # only equipo-equipo shares a fwd
     assert float(f["combined_rate"]) == pytest.approx(4 / 12)
-    # 7 tokens + 1 stop... per sample: n_generated / nfe_decode(10), pooled
+    # generated tokens (stop token included) / decode NFE (10 per sample), pooled
     n_gen = len(sample("x", True)["tokens"])
-    assert float(f["tokens_per_step"]) == pytest.approx(n_gen / 10)
+    assert float(f["generated_tokens_per_decode_nfe"]) == pytest.approx(n_gen / 10)
+    assert "tokens_per_step" not in f
     # identical prompts: every bootstrap replicate is the point estimate
     assert float(f["oov_rate_lo"]) == pytest.approx(0.25) == float(f["oov_rate_hi"])
     assert float(r["oov_rate"]) == 0.0 and float(r["combined_rate"]) == 0.0
     assert r["oov_rate_co"] == ""  # no co-revealed word in the reference: undefined, not 0
+
+
+def test_kept_tokens_per_reveal_fwd_counts_pre_stop_tokens_and_distinct_forwards(tmp_path):
+    # 5 kept tokens revealed at forwards 0, 0, 1, 2, 2 (3 distinct); the stop token and the token
+    # after it, revealed at forwards of their own, must not count; nfe_decode (99) is not used.
+    result = make_result(
+        [("a", 0), ("b", 0), ("c", 1), ("d", 2), ("e", 2)],
+        after_stop=[("zzz", 50)],
+        nfe_decode=99,
+    )
+    spec = make_spec(tmp_path)
+    cell = expand(spec)[0]
+    manifest = make_manifest(
+        cell.run_id,
+        experiment={"name": spec.name, "cell_id": cell.cell_id, "spec_sha": spec.spec_sha},
+    )
+    write_run(tmp_path / "runs" / cell.run_id, manifest, [result])
+    results = tmp_path / "results"
+    score_experiment(spec, runs_dir=tmp_path / "runs", results_root=results)
+    row = read_csv(aggregate("sc", results_root=results, cells=spec_cells(spec)))[0]
+    assert float(row["kept_tokens_per_reveal_fwd"]) == pytest.approx(5 / 3, rel=1e-5)
+    assert float(row["generated_tokens_per_decode_nfe"]) == pytest.approx(7 / 99, rel=1e-5)
+
+
+def test_kept_tokens_per_reveal_fwd_is_one_token_per_forward_for_the_reference(experiment):
+    spec, runs, results, ref, fast = experiment
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    rows = {r["setting"]: r for r in read_csv(aggregate("sc", results_root=results))}
+    # fast sample: 10 tokens before the stop, revealed at 6 distinct forwards
+    assert float(rows[fast.slug]["kept_tokens_per_reveal_fwd"]) == pytest.approx(10 / 6, rel=1e-5)
+    # reference sample: 9 tokens at 7 distinct forwards
+    assert float(rows[ref.slug]["kept_tokens_per_reveal_fwd"]) == pytest.approx(9 / 7, rel=1e-5)
+
+
+def test_combined_rate_counts_a_word_once_and_duplicate_rates_have_cis(tmp_path):
+    # "golaro golaro": the second word is OOV and a duplicate of the first: 2 broken words of 3
+    # words (not 3). "gol aro" pieces revealed together so both are co-revealed.
+    tokens = toks((["gol", "aro"], [1, 1]), (["gol", "aro"], [1, 1]), "hoy")
+    spec = make_spec(tmp_path)
+    cell = expand(spec)[0]
+    manifest = make_manifest(
+        cell.run_id,
+        experiment={"name": spec.name, "cell_id": cell.cell_id, "spec_sha": spec.spec_sha},
+    )
+    results_ = [make_result(tokens, sample_id=i) for i in IDS[:2]]
+    write_run(tmp_path / "runs" / cell.run_id, manifest, results_)
+    results = tmp_path / "results"
+    score_experiment(spec, runs_dir=tmp_path / "runs", results_root=results)
+    row = read_csv(aggregate("sc", results_root=results, cells=spec_cells(spec)))[0]
+    assert float(row["combined_rate"]) == pytest.approx(4 / 6)
+    assert float(row["dup_rate"]) == pytest.approx(0.5)  # 2 of 4 pairs (golaro-golaro, per sample)
+    for name in ("dup_rate", "dup_rate_co", "dup_rate_not"):
+        assert f"{name}_lo" in row and f"{name}_hi" in row
+    # identical prompts: every replicate equals the point estimate
+    assert float(row["dup_rate_lo"]) == pytest.approx(0.5) == float(row["dup_rate_hi"])
+    assert float(row["dup_rate_co_lo"]) == pytest.approx(float(row["dup_rate_co"]))
+    assert row["dup_rate_not_lo"] != "" or row["dup_rate_not"] == ""
 
 
 def test_export_annotation_is_blinded_and_joinable(experiment):
@@ -199,6 +269,31 @@ def test_export_annotation_is_blinded_and_joinable(experiment):
     assert path.read_text("utf-8") == export_annotation(
         "sc", n_flagged=3, n_random=3, results_root=results
     ).read_text("utf-8")
+
+
+def test_export_annotation_writes_the_pool_sizes_per_stratum_and_condition(experiment):
+    spec, runs, results, ref, fast = experiment
+    score_experiment(spec, runs_dir=runs, results_root=results)
+    export_annotation("sc", n_flagged=3, n_random=3, results_root=results)
+    pools = read_csv(results / "sc" / "annotation_pools.csv")
+    assert list(pools[0]) == ["stratum", "model", "setting", "seed", "pool_size", "n_selected"]
+    by = {(p["stratum"], p["setting"]): p for p in pools}
+    assert set(by) == {(st, s) for st in ("flagged", "random") for s in (ref.slug, fast.slug)}
+    # fast, per sample: golaro (OOV) and the second equipo (dup) are flagged, ganó is not
+    assert int(by["flagged", fast.slug]["pool_size"]) == 4
+    assert int(by["flagged", ref.slug]["pool_size"]) == 0
+    assert int(by["random", fast.slug]["pool_size"]) == 4
+    assert int(by["random", ref.slug]["pool_size"]) == 6  # equipo, ganó, partido, per sample
+    # n_selected matches what the key file holds, and sums to what was asked
+    keys = read_csv(results / "sc" / "annotation_key.csv")
+    for (stratum, setting), row in by.items():
+        chosen = sum(1 for k in keys if k["stratum"] == stratum and k["setting"] == setting)
+        assert int(row["n_selected"]) == chosen
+    for stratum in ("flagged", "random"):
+        assert sum(int(by[stratum, s]["n_selected"]) for s in (ref.slug, fast.slug)) == 3
+    # the pools file names the conditions: it must stay out of the repo like the key
+    gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "results/*/annotation_pools.csv" in gitignore
 
 
 def load_bench_cli():

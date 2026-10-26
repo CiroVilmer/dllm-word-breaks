@@ -14,9 +14,7 @@ against human annotation yet]:
   (`no_letters`), including the word denominator and duplicate detection;
 - the PIECES of a word are its tokens that are not punctuation-only: a token whose text, with
   whitespace and the Ġ/▁ markers stripped, is non-empty and made only of `PUNCT` characters
-  (".
-
-", "»,") is not a piece; a mixed token ("ás?") is. An empty token text (part of a
+  (".\\n\\n", "»,") is not a piece; a mixed token ("ás?") is. An empty token text (part of a
   multi-byte character) is a piece.
 
 Everything is computed from result.json (`tokens[].char_span`, `output_text`), without a
