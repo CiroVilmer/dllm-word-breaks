@@ -118,8 +118,11 @@ class SampleBundle(ApiModel):
 
 # --- Experiments (results/<exp>/, configs/experiments/; ADR-0013) ---------------------------
 
-ExperimentStatus = Literal["not_started", "in_progress", "complete", "invalid_spec", "orphan"]
+ExperimentStatus = Literal[
+    "not_started", "in_progress", "complete", "invalid_spec", "orphan", "error"
+]
 DoneSource = Literal["runs", "report", "none"]
+SummaryDoneSource = Literal["runs", "report", "mixed", "none"]
 
 STR_COLUMNS = frozenset(
     {
@@ -266,10 +269,14 @@ class CellProgress(ApiModel):
     done_source: DoneSource = Field(
         description=(
             "runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is "
-            "not in git), so this is report.json's count. none: neither exists."
+            "not in git), so this is the count results/ recorded (report.json's done, else "
+            "summary.csv's n_samples). none: neither exists."
         )
     )
     run_present: bool = Field(description="runs/<run_id>/ exists and belongs to this cell.")
+    run_mismatch: bool = Field(
+        description="runs/<run_id>/ exists but its manifest names another cell_id (done is 0)."
+    )
     report_done: int | None = Field(description="done as report.json recorded it, if listed.")
     scored: bool = Field(description="Metric rows of this cell exist (report.json or summary.csv).")
     n_scored: int
@@ -281,7 +288,7 @@ class ExperimentSummary(ApiModel):
         description=(
             "not_started: no sample done. in_progress / complete: done < total / done == total. "
             "invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a "
-            "spec."
+            "spec. error: reading the experiment failed (error). Done counts follow done_source."
         )
     )
     spec_error: str | None
@@ -296,6 +303,10 @@ class ExperimentSummary(ApiModel):
     has_paired: bool = Field(description="paired rows with status ok exist.")
     report_available: bool
     stale: bool
+    done_source: SummaryDoneSource = Field(
+        description="Where the cells' done counts come from; mixed when cells differ."
+    )
+    error: str | None = Field(description="Why the entry could not be read (status error).")
 
 
 class ExperimentReport(ApiModel):
@@ -310,11 +321,16 @@ class ExperimentReport(ApiModel):
     report_version: int | None
     stale: bool = Field(
         description=(
-            "The report or CSVs may not describe the current spec: its spec_sha differs, one of "
-            "its cells is not in the spec, or report_version is not supported (stale_reasons)."
+            "Some check in stale_checks failed (stale_reasons): report.json's spec_sha differs "
+            "from the spec's, one of its cells is not in the spec, its report_version is not "
+            "supported, or a CSV is newer than it. Without report.json only the cell ids of "
+            "summary.csv are checked, so false means less there."
         )
     )
     stale_reasons: list[str]
+    stale_checks: list[str] = Field(
+        description="The checks that ran: report_version, spec_sha, cell_ids, csv_mtime."
+    )
     experiment: ReportExperiment | None = Field(
         description="From report.json, else from the current spec; null for a CSV-only orphan."
     )

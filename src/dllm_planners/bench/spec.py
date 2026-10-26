@@ -171,7 +171,8 @@ def _parse_group(raw: Any, index: int, max_new: int) -> CellGroup:
     )
 
 
-def _resolve(path: str | Path) -> Path:
+def resolve_path(path: str | Path) -> Path:
+    """A path a spec names: absolute as is, relative to the repo root otherwise."""
     path = Path(path)
     return path if path.is_absolute() else ROOT / path
 
@@ -199,7 +200,7 @@ def load_spec(path: str | Path) -> ExperimentSpec:
     _require(type(max_new) is int and max_new >= 1, where, "max_new_tokens must be an int >= 1")
     cells = raw["cells"]
     _require(isinstance(cells, list) and bool(cells), where, "cells must be a non-empty list")
-    dataset_path = _resolve(raw["dataset"])
+    dataset_path = resolve_path(raw["dataset"])
     items, dataset_sha = read_dataset(dataset_path)
     return ExperimentSpec(
         name=name,

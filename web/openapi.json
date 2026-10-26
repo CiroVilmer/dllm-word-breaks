@@ -15,7 +15,7 @@
             "type": "integer"
           },
           "done_source": {
-            "description": "runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is report.json's count. none: neither exists.",
+            "description": "runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is the count results/ recorded (report.json's done, else summary.csv's n_samples). none: neither exists.",
             "enum": [
               "runs",
               "report",
@@ -70,6 +70,11 @@
             "title": "Run Id",
             "type": "string"
           },
+          "run_mismatch": {
+            "description": "runs/<run_id>/ exists but its manifest names another cell_id (done is 0).",
+            "title": "Run Mismatch",
+            "type": "boolean"
+          },
           "run_present": {
             "description": "runs/<run_id>/ exists and belongs to this cell.",
             "title": "Run Present",
@@ -118,6 +123,7 @@
           "done",
           "done_source",
           "run_present",
+          "run_mismatch",
           "report_done",
           "scored",
           "n_scored"
@@ -515,9 +521,17 @@
             "title": "Spec Error"
           },
           "stale": {
-            "description": "The report or CSVs may not describe the current spec: its spec_sha differs, one of its cells is not in the spec, or report_version is not supported (stale_reasons).",
+            "description": "Some check in stale_checks failed (stale_reasons): report.json's spec_sha differs from the spec's, one of its cells is not in the spec, its report_version is not supported, or a CSV is newer than it. Without report.json only the cell ids of summary.csv are checked, so false means less there.",
             "title": "Stale",
             "type": "boolean"
+          },
+          "stale_checks": {
+            "description": "The checks that ran: report_version, spec_sha, cell_ids, csv_mtime.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Checks",
+            "type": "array"
           },
           "stale_reasons": {
             "items": {
@@ -532,7 +546,8 @@
               "in_progress",
               "complete",
               "invalid_spec",
-              "orphan"
+              "orphan",
+              "error"
             ],
             "title": "Status",
             "type": "string"
@@ -553,6 +568,7 @@
           "report_version",
           "stale",
           "stale_reasons",
+          "stale_checks",
           "experiment",
           "provenance",
           "cells",
@@ -594,6 +610,29 @@
           "done": {
             "title": "Done",
             "type": "integer"
+          },
+          "done_source": {
+            "description": "Where the cells' done counts come from; mixed when cells differ.",
+            "enum": [
+              "runs",
+              "report",
+              "mixed",
+              "none"
+            ],
+            "title": "Done Source",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the entry could not be read (status error).",
+            "title": "Error"
           },
           "has_paired": {
             "description": "paired rows with status ok exist.",
@@ -652,13 +691,14 @@
             "type": "boolean"
           },
           "status": {
-            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec.",
+            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.",
             "enum": [
               "not_started",
               "in_progress",
               "complete",
               "invalid_spec",
-              "orphan"
+              "orphan",
+              "error"
             ],
             "title": "Status",
             "type": "string"
@@ -682,7 +722,9 @@
           "scored",
           "has_paired",
           "report_available",
-          "stale"
+          "stale",
+          "done_source",
+          "error"
         ],
         "title": "ExperimentSummary",
         "type": "object"

@@ -17,6 +17,7 @@ from dllm_planners.api.errors import ApiError, CorruptRun
 from dllm_planners.api.models import API_VERSION
 from dllm_planners.api.routes import build_router
 from dllm_planners.api.tokenizers import TokenizerCache, TokenizerLoader, load_registry_tokenizer
+from dllm_planners.models.registry import REGISTRY_PATH
 from dllm_planners.trace.manifest import ROOT
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ def create_app(
     results_dir: Path = DEFAULT_RESULTS_DIR,
     configs_dir: Path = DEFAULT_CONFIGS_DIR,
     datasets_dir: Path = DEFAULT_DATASETS_DIR,
+    registry_path: Path = REGISTRY_PATH,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
@@ -62,13 +64,16 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     app.add_exception_handler(ApiError, api_error_handler)
-    for unreadable in (OSError, KeyError, ValueError):  # ValueError covers pydantic's too
+    # ValueError covers pydantic's too; TypeError and AttributeError come from data of the wrong
+    # shape (a list where a mapping was expected).
+    for unreadable in (OSError, KeyError, ValueError, TypeError, AttributeError):
         app.add_exception_handler(unreadable, unreadable_run_handler)
     roots = BenchRoots(
         runs=Path(runs_dir),
         results=Path(results_dir),
         configs=Path(configs_dir),
         datasets=Path(datasets_dir),
+        registry=Path(registry_path),
     )
     app.include_router(build_router(Path(runs_dir), TokenizerCache(tokenizer_loader), roots))
     return app

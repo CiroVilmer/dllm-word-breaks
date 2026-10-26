@@ -158,7 +158,7 @@ export interface components {
             done: number;
             /**
              * Done Source
-             * @description runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is report.json's count. none: neither exists.
+             * @description runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is the count results/ recorded (report.json's done, else summary.csv's n_samples). none: neither exists.
              * @enum {string}
              */
             done_source: "runs" | "report" | "none";
@@ -177,6 +177,11 @@ export interface components {
             revision: string | null;
             /** Run Id */
             run_id: string;
+            /**
+             * Run Mismatch
+             * @description runs/<run_id>/ exists but its manifest names another cell_id (done is 0).
+             */
+            run_mismatch: boolean;
             /**
              * Run Present
              * @description runs/<run_id>/ exists and belongs to this cell.
@@ -352,16 +357,21 @@ export interface components {
             spec_error: string | null;
             /**
              * Stale
-             * @description The report or CSVs may not describe the current spec: its spec_sha differs, one of its cells is not in the spec, or report_version is not supported (stale_reasons).
+             * @description Some check in stale_checks failed (stale_reasons): report.json's spec_sha differs from the spec's, one of its cells is not in the spec, its report_version is not supported, or a CSV is newer than it. Without report.json only the cell ids of summary.csv are checked, so false means less there.
              */
             stale: boolean;
+            /**
+             * Stale Checks
+             * @description The checks that ran: report_version, spec_sha, cell_ids, csv_mtime.
+             */
+            stale_checks: string[];
             /** Stale Reasons */
             stale_reasons: string[];
             /**
              * Status
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
             /** Summary */
             summary: components["schemas"]["SummaryRow"][];
         };
@@ -373,6 +383,17 @@ export interface components {
             description: string | null;
             /** Done */
             done: number;
+            /**
+             * Done Source
+             * @description Where the cells' done counts come from; mixed when cells differ.
+             * @enum {string}
+             */
+            done_source: "runs" | "report" | "mixed" | "none";
+            /**
+             * Error
+             * @description Why the entry could not be read (status error).
+             */
+            error: string | null;
             /**
              * Has Paired
              * @description paired rows with status ok exist.
@@ -402,10 +423,10 @@ export interface components {
             stale: boolean;
             /**
              * Status
-             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec.
+             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
             /** Total */
             total: number;
         };

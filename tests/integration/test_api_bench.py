@@ -15,12 +15,14 @@ from fastapi.testclient import TestClient
 from dllm_planners.analysis.aggregate import PER_SAMPLE_COLUMNS, SUMMARY_COLUMNS, aggregate
 from dllm_planners.analysis.paired import PAIRED_COLUMNS
 from dllm_planners.api.app import create_app
-from dllm_planners.api.bench import _csv_rows
+from dllm_planners.api.bench import ExperimentStore, _csv_rows
 from dllm_planners.api.errors import InvalidRequest
 from dllm_planners.api.models import PairedRow, PerSampleRow, SummaryRow
 from dllm_planners.api.paths import experiment_dir_of
+from dllm_planners.bench import spec as bench_spec
 from dllm_planners.bench.spec import expand, load_spec
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
+from dllm_planners.models.registry import REGISTRY_PATH, load_registry
 from tests.integration.test_score import IDS, sample
 from tests.support.bench_fakes import write_dataset
 from tests.support.word_traces import make_manifest, write_run
@@ -99,7 +101,7 @@ class Layout:
 def bump(path):
     """Move the mtime forward so an mtime cache sees the change on coarse clocks too."""
     stat = path.stat()
-    later = stat.st_mtime_ns + 2_000_000_000
+    later = stat.st_mtime_ns + 5_000_000_000
     os.utime(path, ns=(later, later))
 
 
@@ -356,3 +358,137 @@ def test_experiment_name_containment(layout, scored):
     with pytest.raises(InvalidRequest):
         experiment_dir_of(layout.results, "a..b")
     assert experiment_dir_of(layout.results, "sc") == layout.results / "sc"
+
+
+# --- fix round 1 ----------------------------------------------------------------------------
+
+
+def test_listing_marks_where_done_counts_come_from(layout, scored):
+    spec, ref, fast, _ = scored
+    client = layout.client()
+    assert by_name(client.get("/api/experiments").json())["sc"]["done_source"] == "runs"
+    shutil.rmtree(layout.runs / fast.run_id)
+    assert by_name(client.get("/api/experiments").json())["sc"]["done_source"] == "mixed"
+    shutil.rmtree(layout.runs / ref.run_id)
+    assert by_name(client.get("/api/experiments").json())["sc"]["done_source"] == "report"
+    layout.write_spec(name="later")
+    assert by_name(client.get("/api/experiments").json())["later"]["done_source"] == "none"
+
+
+def test_registry_change_refreshes_cell_ids(layout, scored, monkeypatch):
+    spec, ref, fast, _ = scored
+    registry = layout.root / "models.yaml"
+    shutil.copy(REGISTRY_PATH, registry)
+    monkeypatch.setattr(bench_spec, "load_registry", lambda: load_registry(registry))
+    app = create_app(
+        layout.runs,
+        results_dir=layout.results,
+        configs_dir=layout.configs,
+        datasets_dir=layout.datasets,
+        registry_path=registry,
+    )
+    client = TestClient(app)
+    body = client.get("/api/experiments/sc").json()
+    assert body["stale"] is False and {c["cell_id"] for c in body["progress"]} == {
+        ref.cell_id,
+        fast.cell_id,
+    }
+    data = yaml.safe_load(registry.read_text("utf-8"))
+    data["models"][QWEN]["revision"] = "f" * 40
+    registry.write_text(yaml.safe_dump(data), "utf-8")
+    bump(registry)
+    body = client.get("/api/experiments/sc").json()
+    new_ids = {c["cell_id"] for c in body["progress"]}
+    assert not new_ids & {ref.cell_id, fast.cell_id}
+    assert body["stale"] is True
+    assert all(c["revision"] == "f" * 40 for c in body["progress"])
+
+
+def test_malformed_csv_is_a_stale_reason_not_a_500(layout, scored):
+    (layout.results / "sc" / "report.json").unlink()
+    big = "a" * 200_000  # over csv.field_size_limit: csv.Error, not a ValueError
+    (layout.results / "sc" / "summary.csv").write_text(f'model\n"{big}"\n', "utf-8")
+    client = layout.client()
+    response = client.get("/api/experiments")
+    assert response.status_code == 200 and by_name(response.json())["sc"]["stale"] is True
+    body = client.get("/api/experiments/sc").json()
+    assert any("summary.csv" in r for r in body["stale_reasons"])
+
+
+def test_csv_newer_than_report_is_stale(layout, scored):
+    client = layout.client()
+    assert client.get("/api/experiments/sc").json()["stale"] is False
+    bump(layout.results / "sc" / "summary.csv")
+    body = client.get("/api/experiments/sc").json()
+    assert body["stale"] is True and "summary.csv" in body["stale_reasons"][0]
+
+
+def test_stale_checks_say_what_was_compared(layout, scored):
+    client = layout.client()
+    checks = client.get("/api/experiments/sc").json()["stale_checks"]
+    assert checks == ["report_version", "spec_sha", "cell_ids", "csv_mtime"]
+    (layout.results / "sc" / "report.json").unlink()
+    assert client.get("/api/experiments/sc").json()["stale_checks"] == ["cell_ids"]
+
+
+def test_csv_counts_stand_in_without_runs_or_report(layout, scored):
+    """No contradiction: scored samples were decoded, so the status is not not_started."""
+    (layout.results / "sc" / "report.json").unlink()
+    shutil.rmtree(layout.runs)
+    layout.runs.mkdir()
+    client = layout.client()
+    body = client.get("/api/experiments/sc").json()
+    assert [(c["done"], c["done_source"]) for c in body["progress"]] == [(2, "report")] * 2
+    sc = by_name(client.get("/api/experiments").json())["sc"]
+    assert sc["status"] == "in_progress" and sc["done"] == 4 and sc["scored"] == 4
+
+
+def test_entry_that_fails_is_listed_with_its_error(layout, scored, monkeypatch):
+    layout.write_spec(name="later")
+    original = ExperimentStore._build
+
+    def build(self, name, entry, orphan):
+        if name == "later":
+            raise OSError("disk on fire")
+        return original(self, name, entry, orphan)
+
+    monkeypatch.setattr(ExperimentStore, "_build", build)
+    entries = by_name(layout.client().get("/api/experiments").json())
+    assert entries["later"]["status"] == "error" and "disk on fire" in entries["later"]["error"]
+    assert entries["sc"]["status"] == "in_progress" and entries["sc"]["error"] is None
+
+
+def test_malformed_manifest_is_not_a_500(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.runs / ref.run_id / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["model"] = ["not", "a", "mapping"]
+    path.write_text(json.dumps(manifest), "utf-8")
+    response = layout.client().get("/api/experiments/sc")
+    assert response.status_code == 200
+    assert {c["run_id"]: c["done"] for c in response.json()["progress"]}[ref.run_id] == 2
+
+
+def test_type_errors_get_a_json_body():
+    app = create_app()
+
+    @app.get("/boom")
+    def boom():
+        raise TypeError("bad data")
+
+    response = TestClient(app, raise_server_exceptions=False).get("/boom")
+    assert response.status_code == 500 and "bad data" in response.json()["detail"]
+
+
+def test_run_of_another_cell_is_a_mismatch(layout, scored):
+    spec, ref, fast, _ = scored
+    path = layout.runs / fast.run_id / "manifest.json"
+    manifest = json.loads(path.read_text("utf-8"))
+    manifest["experiment"]["cell_id"] = "000000000000"
+    path.write_text(json.dumps(manifest), "utf-8")
+    progress = {
+        c["run_id"]: c for c in layout.client().get("/api/experiments/sc").json()["progress"]
+    }
+    one = progress[fast.run_id]
+    assert one["run_mismatch"] is True and one["run_present"] is False and one["done"] == 0
+    assert progress[ref.run_id]["run_mismatch"] is False
