@@ -1,4 +1,5 @@
-"""FastAPI app of the trace viewer (ADR-0012): read-only, local (127.0.0.1), over runs/.
+"""FastAPI app of the trace viewer (ADR-0012): read-only, local (127.0.0.1), over runs/, and
+(ADR-0013) results/, configs/experiments/ and datasets/.
 
 `create_app` has no side effects: it reads nothing and loads no model or tokenizer, so the OpenAPI
 export and the tests can call it freely."""
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from dllm_planners.api.bench import BenchRoots
 from dllm_planners.api.errors import ApiError, CorruptRun
 from dllm_planners.api.models import API_VERSION
 from dllm_planners.api.routes import build_router
@@ -22,6 +24,9 @@ logger = logging.getLogger(__name__)
 WEB_ORIGIN = "http://localhost:3000"
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "testserver"]  # blocks DNS rebinding (ADR-0012)
 DEFAULT_RUNS_DIR = ROOT / "runs"
+DEFAULT_RESULTS_DIR = ROOT / "results"
+DEFAULT_CONFIGS_DIR = ROOT / "configs" / "experiments"
+DEFAULT_DATASETS_DIR = ROOT / "datasets"
 
 
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
@@ -39,11 +44,18 @@ async def unreadable_run_handler(request: Request, exc: Exception) -> JSONRespon
 def create_app(
     runs_dir: Path = DEFAULT_RUNS_DIR,
     tokenizer_loader: TokenizerLoader = load_registry_tokenizer,
+    *,
+    results_dir: Path = DEFAULT_RESULTS_DIR,
+    configs_dir: Path = DEFAULT_CONFIGS_DIR,
+    datasets_dir: Path = DEFAULT_DATASETS_DIR,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
         version=API_VERSION,
-        description="Read-only research API over runs/ (local, 127.0.0.1, no auth; ADR-0012).",
+        description=(
+            "Read-only research API over runs/, results/, configs/experiments/ and datasets/ "
+            "(local, 127.0.0.1, no auth; ADR-0012, ADR-0013)."
+        ),
     )
     app.add_middleware(
         CORSMiddleware, allow_origins=[WEB_ORIGIN], allow_methods=["GET"], allow_headers=["*"]
@@ -52,5 +64,11 @@ def create_app(
     app.add_exception_handler(ApiError, api_error_handler)
     for unreadable in (OSError, KeyError, ValueError):  # ValueError covers pydantic's too
         app.add_exception_handler(unreadable, unreadable_run_handler)
-    app.include_router(build_router(Path(runs_dir), TokenizerCache(tokenizer_loader)))
+    roots = BenchRoots(
+        runs=Path(runs_dir),
+        results=Path(results_dir),
+        configs=Path(configs_dir),
+        datasets=Path(datasets_dir),
+    )
+    app.include_router(build_router(Path(runs_dir), TokenizerCache(tokenizer_loader), roots))
     return app

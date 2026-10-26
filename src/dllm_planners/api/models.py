@@ -1,9 +1,11 @@
 """Response models of the trace API (pydantic; part of the OpenAPI document, ADR-0012)."""
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
+from dllm_planners.analysis.aggregate import PER_SAMPLE_COLUMNS, SUMMARY_COLUMNS
+from dllm_planners.analysis.paired import PAIRED_COLUMNS
 from dllm_planners.trace.schema import Manifest, SampleResult, StepRow, Totals
 
 API_VERSION = "1"
@@ -112,3 +114,215 @@ class SampleBundle(ApiModel):
     steps: list[StepRow]
     prompt: PromptView
     summary: Summary
+
+
+# --- Experiments (results/<exp>/, configs/experiments/; ADR-0013) ---------------------------
+
+ExperimentStatus = Literal["not_started", "in_progress", "complete", "invalid_spec", "orphan"]
+DoneSource = Literal["runs", "report", "none"]
+
+STR_COLUMNS = frozenset(
+    {
+        "model",
+        "setting",
+        "experiment",
+        "run_id",
+        "cell_id",
+        "sample_id",
+        "git_sha",
+        "scorer",
+        "alg",
+        "dtype",
+        "tag",
+        "reference_setting",
+        "parallel_setting",
+        "reference_kind",
+        "status",
+        "reference_run_id",
+        "parallel_run_id",
+    }
+)
+INT_COLUMNS = frozenset({"seed", "max_new_tokens", "block_size", "identical_outputs"})
+BOOL_COLUMNS = frozenset({"chat"})
+
+
+def column_type(column: str) -> type:
+    """Value type of a summary, paired or per-sample column (always nullable in the rows):
+    counts (`n_*`, `*_n`) are ints, rates and their bounds floats."""
+    if column in STR_COLUMNS:
+        return str
+    if column in BOOL_COLUMNS:
+        return bool
+    if column in INT_COLUMNS or column.startswith("n_") or column.endswith("_n"):
+        return int
+    return float
+
+
+def _row_model(name: str, columns: tuple[str, ...], doc: str) -> type[ApiModel]:
+    fields: dict[str, Any] = {c: (column_type(c) | None, ...) for c in columns}
+    return create_model(name, __base__=ApiModel, __doc__=doc, **fields)
+
+
+SummaryRow = _row_model(
+    "SummaryRow",
+    tuple(SUMMARY_COLUMNS),
+    "One row of summary.csv (analysis/aggregate.py), as numbers; null where undefined.",
+)
+PairedRow = _row_model(
+    "PairedRow",
+    tuple(PAIRED_COLUMNS),
+    "One row of paired.csv (analysis/paired.py), as numbers; null where undefined.",
+)
+PerSampleRow = _row_model(
+    "PerSampleRow",
+    tuple(PER_SAMPLE_COLUMNS),
+    "The rates of one scored sample (aggregate.per_sample_rows); null where undefined.",
+)
+
+
+class ReportExperiment(ApiModel):
+    name: str
+    description: str | None
+    spec_path: str
+    spec_sha: str
+    dataset_name: str
+    dataset_sha: str
+    n_items: int
+    max_new_tokens: int
+    dtype: str
+
+
+class CellProvenance(ApiModel):
+    run_id: str
+    git_sha: str | None
+    dirty: bool | None
+
+
+class ReportProvenance(ApiModel):
+    scorer: str
+    generated_at: str
+    git_sha: str | None = Field(
+        description="Of the machine that ran the aggregate, not the decode."
+    )
+    dirty: bool | None
+    cells: list[CellProvenance]
+
+
+class ReportCell(ApiModel):
+    """A cell as report.json recorded it when `aggregate` ran (not live)."""
+
+    cell_id: str
+    run_id: str
+    model: str
+    revision: str | None
+    setting: str
+    seed: int
+    tag: str | None
+    limit: int | None
+    total: int
+    done: int
+    scored: bool
+    n_scored: int
+
+
+class RateDefinition(ApiModel):
+    aggregation: str
+    numerator: str
+    denominator: str
+    ci: str
+
+
+class DefinitionColumns(ApiModel):
+    summary: dict[str, RateDefinition]
+    paired: dict[str, RateDefinition]
+    per_sample: dict[str, RateDefinition]
+
+
+class RateDefinitions(ApiModel):
+    chart_x_axis: str
+    chart_x_axis_note: str
+    columns: DefinitionColumns
+
+
+class Provisional(ApiModel):
+    metric: str
+    reviewed: bool
+    notes: list[str]
+
+
+class CellProgress(ApiModel):
+    """A cell of the current spec (or, for an orphan, of its report) with live progress."""
+
+    cell_id: str
+    run_id: str
+    model: str
+    revision: str | None
+    setting: str
+    seed: int
+    tag: str | None
+    limit: int | None
+    total: int = Field(description="Samples the cell should have: the dataset after its limit.")
+    done: int = Field(description="Samples with a result.json; see done_source.")
+    done_source: DoneSource = Field(
+        description=(
+            "runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is "
+            "not in git), so this is report.json's count. none: neither exists."
+        )
+    )
+    run_present: bool = Field(description="runs/<run_id>/ exists and belongs to this cell.")
+    report_done: int | None = Field(description="done as report.json recorded it, if listed.")
+    scored: bool = Field(description="Metric rows of this cell exist (report.json or summary.csv).")
+    n_scored: int
+
+
+class ExperimentSummary(ApiModel):
+    name: str = Field(description="The spec's name (results/<name>/), or the file stem if invalid.")
+    status: ExperimentStatus = Field(
+        description=(
+            "not_started: no sample done. in_progress / complete: done < total / done == total. "
+            "invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a "
+            "spec."
+        )
+    )
+    spec_error: str | None
+    description: str | None
+    dataset_name: str | None
+    n_items: int | None
+    models: list[str]
+    n_cells: int
+    done: int
+    total: int
+    scored: int = Field(description="Scored samples over the cells (n_scored summed).")
+    has_paired: bool = Field(description="paired rows with status ok exist.")
+    report_available: bool
+    stale: bool
+
+
+class ExperimentReport(ApiModel):
+    """report.json of an experiment plus live progress. Without a readable report.json, the rows
+    come from summary.csv and paired.csv and per_sample is empty (report_available false). Every
+    metric is provisional and unreviewed (see provisional)."""
+
+    name: str
+    status: ExperimentStatus
+    spec_error: str | None
+    report_available: bool
+    report_version: int | None
+    stale: bool = Field(
+        description=(
+            "The report or CSVs may not describe the current spec: its spec_sha differs, one of "
+            "its cells is not in the spec, or report_version is not supported (stale_reasons)."
+        )
+    )
+    stale_reasons: list[str]
+    experiment: ReportExperiment | None = Field(
+        description="From report.json, else from the current spec; null for a CSV-only orphan."
+    )
+    provenance: ReportProvenance | None
+    cells: list[ReportCell] = Field(description="As report.json recorded them (empty without it).")
+    progress: list[CellProgress] = Field(description="Live, recomputed on every request.")
+    summary: list[SummaryRow]  # type: ignore[valid-type]
+    paired: list[PairedRow]  # type: ignore[valid-type]
+    per_sample: list[PerSampleRow]  # type: ignore[valid-type]
+    definitions: RateDefinitions
+    provisional: Provisional

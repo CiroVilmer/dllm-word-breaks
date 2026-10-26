@@ -1,5 +1,6 @@
-"""Validation of run and sample ids, and the paths they resolve to. A request can never reach a
-file outside runs/ [sourced: pattern check plus resolved-path containment]."""
+"""Validation of run ids, sample ids and experiment names, and the paths they resolve to. A
+request can never reach a file outside runs/ or results/ [sourced: pattern check plus
+resolved-path containment]. Must not import from `bench` (bench imports this module)."""
 
 import re
 from pathlib import Path
@@ -28,6 +29,23 @@ def run_dir_of(runs_dir: Path, run_id: str) -> Path:
     if not is_inside(runs_dir, run_dir) or not (run_dir / "manifest.json").is_file():
         raise NotFound(f"run {run_id!r} not found")
     return run_dir
+
+
+def check_experiment_name(name: str) -> str:
+    """Experiment names follow the run id rule (`bench.spec.load_spec` enforces it on specs)."""
+    if not RUN_ID_PATTERN.fullmatch(name) or ".." in name:
+        raise InvalidRequest(f"invalid experiment name {name!r}")
+    return name
+
+
+def experiment_dir_of(results_dir: Path, name: str) -> Path:
+    """`results_dir/<name>`, which need not exist (a spec with no results yet). 404 only when the
+    resolved path leaves results_dir (a link pointing outside)."""
+    check_experiment_name(name)
+    path = results_dir / name
+    if not is_inside(results_dir, path):
+        raise NotFound(f"experiment {name!r} not found")
+    return path
 
 
 def sample_dir_of(run_dir: Path, sample_id: str) -> Path:

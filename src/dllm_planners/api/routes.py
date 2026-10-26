@@ -6,10 +6,13 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from dllm_planners.api.bench import BenchRoots, ExperimentStore
 from dllm_planners.api.models import (
     API_VERSION,
     CompareResponse,
     ErrorBody,
+    ExperimentReport,
+    ExperimentSummary,
     GroupSummary,
     Health,
     RunSummary,
@@ -36,8 +39,9 @@ def _errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
 BAD_REQUEST, NOT_FOUND, CONFLICT, CORRUPT, UNAVAILABLE = 400, 404, 409, 500, 503
 
 
-def build_router(runs_dir: Path, tokenizers: TokenizerCache) -> APIRouter:
+def build_router(runs_dir: Path, tokenizers: TokenizerCache, bench_roots: BenchRoots) -> APIRouter:
     router = APIRouter()
+    experiments = ExperimentStore(bench_roots)
 
     @router.get("/api/health", response_model=Health)
     def health() -> Health:
@@ -85,5 +89,17 @@ def build_router(runs_dir: Path, tokenizers: TokenizerCache) -> APIRouter:
     )
     def compare_runs(run_ids: str) -> CompareResponse:
         return compare(runs_dir, [part.strip() for part in run_ids.split(",") if part.strip()])
+
+    @router.get("/api/experiments", response_model=list[ExperimentSummary])
+    def experiment_list() -> list[ExperimentSummary]:
+        return experiments.summaries()
+
+    @router.get(
+        "/api/experiments/{exp}",
+        response_model=ExperimentReport,
+        responses=_errors(BAD_REQUEST, NOT_FOUND),
+    )
+    def experiment_report(exp: str) -> ExperimentReport:
+        return experiments.report(exp)
 
     return router

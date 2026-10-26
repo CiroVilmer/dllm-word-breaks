@@ -1,7 +1,8 @@
 """Serve the read-only trace API on 127.0.0.1: one process, no model loaded (ADR-0012).
 
 Usage:
-    uv run python scripts/serve.py [--runs-dir PATH] [--port 8000]
+    uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH]
+        [--datasets-dir PATH] [--port 8000]
 
 The web app reaches it through the Next.js rewrite /api/:path* (web/next.config.ts).
 """
@@ -11,7 +12,13 @@ from pathlib import Path
 
 import uvicorn
 
-from dllm_planners.api.app import DEFAULT_RUNS_DIR, create_app
+from dllm_planners.api.app import (
+    DEFAULT_CONFIGS_DIR,
+    DEFAULT_DATASETS_DIR,
+    DEFAULT_RESULTS_DIR,
+    DEFAULT_RUNS_DIR,
+    create_app,
+)
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
@@ -20,6 +27,9 @@ DEFAULT_PORT = 8000
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR)
+    parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
+    parser.add_argument("--configs-dir", type=Path, default=DEFAULT_CONFIGS_DIR)
+    parser.add_argument("--datasets-dir", type=Path, default=DEFAULT_DATASETS_DIR)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     return parser
 
@@ -28,7 +38,13 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     # One process: the default of a single worker. The app object is passed directly, so
     # uvicorn runs no more than one copy of it.
-    uvicorn.run(create_app(args.runs_dir), host=HOST, port=args.port, log_level="info")
+    app = create_app(
+        args.runs_dir,
+        results_dir=args.results_dir,
+        configs_dir=args.configs_dir,
+        datasets_dir=args.datasets_dir,
+    )
+    uvicorn.run(app, host=HOST, port=args.port, log_level="info")
 
 
 if __name__ == "__main__":

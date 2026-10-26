@@ -1,6 +1,168 @@
 {
   "components": {
     "schemas": {
+      "CellProgress": {
+        "additionalProperties": false,
+        "description": "A cell of the current spec (or, for an orphan, of its report) with live progress.",
+        "properties": {
+          "cell_id": {
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "done": {
+            "description": "Samples with a result.json; see done_source.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "done_source": {
+            "description": "runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is report.json's count. none: neither exists.",
+            "enum": [
+              "runs",
+              "report",
+              "none"
+            ],
+            "title": "Done Source",
+            "type": "string"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n_scored": {
+            "title": "N Scored",
+            "type": "integer"
+          },
+          "report_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "done as report.json recorded it, if listed.",
+            "title": "Report Done"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "run_present": {
+            "description": "runs/<run_id>/ exists and belongs to this cell.",
+            "title": "Run Present",
+            "type": "boolean"
+          },
+          "scored": {
+            "description": "Metric rows of this cell exist (report.json or summary.csv).",
+            "title": "Scored",
+            "type": "boolean"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "total": {
+            "description": "Samples the cell should have: the dataset after its limit.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cell_id",
+          "run_id",
+          "model",
+          "revision",
+          "setting",
+          "seed",
+          "tag",
+          "limit",
+          "total",
+          "done",
+          "done_source",
+          "run_present",
+          "report_done",
+          "scored",
+          "n_scored"
+        ],
+        "title": "CellProgress",
+        "type": "object"
+      },
+      "CellProvenance": {
+        "additionalProperties": false,
+        "properties": {
+          "dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dirty"
+          },
+          "git_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Sha"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "git_sha",
+          "dirty"
+        ],
+        "title": "CellProvenance",
+        "type": "object"
+      },
       "CompareResponse": {
         "additionalProperties": false,
         "properties": {
@@ -150,6 +312,39 @@
         "title": "DatasetInfo",
         "type": "object"
       },
+      "DefinitionColumns": {
+        "additionalProperties": false,
+        "properties": {
+          "paired": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RateDefinition"
+            },
+            "title": "Paired",
+            "type": "object"
+          },
+          "per_sample": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RateDefinition"
+            },
+            "title": "Per Sample",
+            "type": "object"
+          },
+          "summary": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RateDefinition"
+            },
+            "title": "Summary",
+            "type": "object"
+          }
+        },
+        "required": [
+          "summary",
+          "paired",
+          "per_sample"
+        ],
+        "title": "DefinitionColumns",
+        "type": "object"
+      },
       "DtypeInfo": {
         "additionalProperties": false,
         "properties": {
@@ -226,6 +421,270 @@
           "spec_sha"
         ],
         "title": "ExperimentInfo",
+        "type": "object"
+      },
+      "ExperimentReport": {
+        "additionalProperties": false,
+        "description": "report.json of an experiment plus live progress. Without a readable report.json, the rows\ncome from summary.csv and paired.csv and per_sample is empty (report_available false). Every\nmetric is provisional and unreviewed (see provisional).",
+        "properties": {
+          "cells": {
+            "description": "As report.json recorded them (empty without it).",
+            "items": {
+              "$ref": "#/components/schemas/ReportCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "definitions": {
+            "$ref": "#/components/schemas/RateDefinitions"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportExperiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From report.json, else from the current spec; null for a CSV-only orphan."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "paired": {
+            "items": {
+              "$ref": "#/components/schemas/PairedRow"
+            },
+            "title": "Paired",
+            "type": "array"
+          },
+          "per_sample": {
+            "items": {
+              "$ref": "#/components/schemas/PerSampleRow"
+            },
+            "title": "Per Sample",
+            "type": "array"
+          },
+          "progress": {
+            "description": "Live, recomputed on every request.",
+            "items": {
+              "$ref": "#/components/schemas/CellProgress"
+            },
+            "title": "Progress",
+            "type": "array"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provisional": {
+            "$ref": "#/components/schemas/Provisional"
+          },
+          "report_available": {
+            "title": "Report Available",
+            "type": "boolean"
+          },
+          "report_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Version"
+          },
+          "spec_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Error"
+          },
+          "stale": {
+            "description": "The report or CSVs may not describe the current spec: its spec_sha differs, one of its cells is not in the spec, or report_version is not supported (stale_reasons).",
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "stale_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stale Reasons",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "not_started",
+              "in_progress",
+              "complete",
+              "invalid_spec",
+              "orphan"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRow"
+            },
+            "title": "Summary",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "spec_error",
+          "report_available",
+          "report_version",
+          "stale",
+          "stale_reasons",
+          "experiment",
+          "provenance",
+          "cells",
+          "progress",
+          "summary",
+          "paired",
+          "per_sample",
+          "definitions",
+          "provisional"
+        ],
+        "title": "ExperimentReport",
+        "type": "object"
+      },
+      "ExperimentSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "has_paired": {
+            "description": "paired rows with status ok exist.",
+            "title": "Has Paired",
+            "type": "boolean"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "n_cells": {
+            "title": "N Cells",
+            "type": "integer"
+          },
+          "n_items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Items"
+          },
+          "name": {
+            "description": "The spec's name (results/<name>/), or the file stem if invalid.",
+            "title": "Name",
+            "type": "string"
+          },
+          "report_available": {
+            "title": "Report Available",
+            "type": "boolean"
+          },
+          "scored": {
+            "description": "Scored samples over the cells (n_scored summed).",
+            "title": "Scored",
+            "type": "integer"
+          },
+          "spec_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Error"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec.",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "complete",
+              "invalid_spec",
+              "orphan"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "spec_error",
+          "description",
+          "dataset_name",
+          "n_items",
+          "models",
+          "n_cells",
+          "done",
+          "total",
+          "scored",
+          "has_paired",
+          "report_available",
+          "stale"
+        ],
+        "title": "ExperimentSummary",
         "type": "object"
       },
       "GitInfo": {
@@ -645,6 +1104,782 @@
         "title": "OracleInfo",
         "type": "object"
       },
+      "PairedRow": {
+        "additionalProperties": false,
+        "description": "One row of paired.csv (analysis/paired.py), as numbers; null where undefined.",
+        "properties": {
+          "alg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alg"
+          },
+          "block_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Size"
+          },
+          "chat": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat"
+          },
+          "combined_rate_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate Par"
+          },
+          "combined_rate_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate Ref"
+          },
+          "combined_type_rate_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate Par"
+          },
+          "combined_type_rate_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate Ref"
+          },
+          "d_combined_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Rate"
+          },
+          "d_combined_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Rate Hi"
+          },
+          "d_combined_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Rate Lo"
+          },
+          "d_combined_rate_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Rate N"
+          },
+          "d_combined_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Type Rate"
+          },
+          "d_combined_type_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Type Rate Hi"
+          },
+          "d_combined_type_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Type Rate Lo"
+          },
+          "d_combined_type_rate_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Combined Type Rate N"
+          },
+          "d_dup_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Dup Rate"
+          },
+          "d_dup_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Dup Rate Hi"
+          },
+          "d_dup_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Dup Rate Lo"
+          },
+          "d_dup_rate_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Dup Rate N"
+          },
+          "d_oov_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Rate"
+          },
+          "d_oov_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Rate Hi"
+          },
+          "d_oov_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Rate Lo"
+          },
+          "d_oov_rate_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Rate N"
+          },
+          "d_oov_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Type Rate"
+          },
+          "d_oov_type_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Type Rate Hi"
+          },
+          "d_oov_type_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Type Rate Lo"
+          },
+          "d_oov_type_rate_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Oov Type Rate N"
+          },
+          "dtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dtype"
+          },
+          "dup_rate_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Par"
+          },
+          "dup_rate_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Ref"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment"
+          },
+          "identical_outputs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identical Outputs"
+          },
+          "kept_tokens_per_reveal_fwd_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Tokens Per Reveal Fwd Par"
+          },
+          "kept_tokens_per_reveal_fwd_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Tokens Per Reveal Fwd Ref"
+          },
+          "max_new_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max New Tokens"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "n_prompts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Prompts"
+          },
+          "oov_rate_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Par"
+          },
+          "oov_rate_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Ref"
+          },
+          "oov_type_rate_par": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate Par"
+          },
+          "oov_type_rate_ref": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate Ref"
+          },
+          "parallel_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parallel Run Id"
+          },
+          "parallel_setting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parallel Setting"
+          },
+          "reference_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Kind"
+          },
+          "reference_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Run Id"
+          },
+          "reference_setting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Setting"
+          },
+          "scorer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scorer"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "required": [
+          "experiment",
+          "model",
+          "seed",
+          "temperature",
+          "top_p",
+          "max_new_tokens",
+          "block_size",
+          "alg",
+          "chat",
+          "dtype",
+          "tag",
+          "reference_setting",
+          "parallel_setting",
+          "reference_kind",
+          "status",
+          "n_prompts",
+          "identical_outputs",
+          "kept_tokens_per_reveal_fwd_ref",
+          "kept_tokens_per_reveal_fwd_par",
+          "d_oov_rate",
+          "d_oov_rate_lo",
+          "d_oov_rate_hi",
+          "d_oov_rate_n",
+          "oov_rate_ref",
+          "oov_rate_par",
+          "d_oov_type_rate",
+          "d_oov_type_rate_lo",
+          "d_oov_type_rate_hi",
+          "d_oov_type_rate_n",
+          "oov_type_rate_ref",
+          "oov_type_rate_par",
+          "d_dup_rate",
+          "d_dup_rate_lo",
+          "d_dup_rate_hi",
+          "d_dup_rate_n",
+          "dup_rate_ref",
+          "dup_rate_par",
+          "d_combined_rate",
+          "d_combined_rate_lo",
+          "d_combined_rate_hi",
+          "d_combined_rate_n",
+          "combined_rate_ref",
+          "combined_rate_par",
+          "d_combined_type_rate",
+          "d_combined_type_rate_lo",
+          "d_combined_type_rate_hi",
+          "d_combined_type_rate_n",
+          "combined_type_rate_ref",
+          "combined_type_rate_par",
+          "reference_run_id",
+          "parallel_run_id",
+          "scorer"
+        ],
+        "title": "PairedRow",
+        "type": "object"
+      },
+      "PerSampleRow": {
+        "additionalProperties": false,
+        "description": "The rates of one scored sample (aggregate.per_sample_rows); null where undefined.",
+        "properties": {
+          "combined_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate"
+          },
+          "combined_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate"
+          },
+          "dup_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate"
+          },
+          "kept_tokens_per_reveal_fwd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Tokens Per Reveal Fwd"
+          },
+          "n_kept": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Kept"
+          },
+          "n_kept_fwds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Kept Fwds"
+          },
+          "n_words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Words"
+          },
+          "oov_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate"
+          },
+          "oov_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "sample_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Id"
+          }
+        },
+        "required": [
+          "run_id",
+          "sample_id",
+          "n_kept",
+          "n_kept_fwds",
+          "n_words",
+          "oov_rate",
+          "oov_type_rate",
+          "dup_rate",
+          "combined_rate",
+          "combined_type_rate",
+          "kept_tokens_per_reveal_fwd"
+        ],
+        "title": "PerSampleRow",
+        "type": "object"
+      },
       "PlannerInfo": {
         "additionalProperties": false,
         "properties": {
@@ -743,6 +1978,289 @@
           "rendered"
         ],
         "title": "PromptView",
+        "type": "object"
+      },
+      "Provisional": {
+        "additionalProperties": false,
+        "properties": {
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "reviewed": {
+            "title": "Reviewed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "metric",
+          "reviewed",
+          "notes"
+        ],
+        "title": "Provisional",
+        "type": "object"
+      },
+      "RateDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "aggregation": {
+            "title": "Aggregation",
+            "type": "string"
+          },
+          "ci": {
+            "title": "Ci",
+            "type": "string"
+          },
+          "denominator": {
+            "title": "Denominator",
+            "type": "string"
+          },
+          "numerator": {
+            "title": "Numerator",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aggregation",
+          "numerator",
+          "denominator",
+          "ci"
+        ],
+        "title": "RateDefinition",
+        "type": "object"
+      },
+      "RateDefinitions": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_x_axis": {
+            "title": "Chart X Axis",
+            "type": "string"
+          },
+          "chart_x_axis_note": {
+            "title": "Chart X Axis Note",
+            "type": "string"
+          },
+          "columns": {
+            "$ref": "#/components/schemas/DefinitionColumns"
+          }
+        },
+        "required": [
+          "chart_x_axis",
+          "chart_x_axis_note",
+          "columns"
+        ],
+        "title": "RateDefinitions",
+        "type": "object"
+      },
+      "ReportCell": {
+        "additionalProperties": false,
+        "description": "A cell as report.json recorded it when `aggregate` ran (not live).",
+        "properties": {
+          "cell_id": {
+            "title": "Cell Id",
+            "type": "string"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "n_scored": {
+            "title": "N Scored",
+            "type": "integer"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "boolean"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "setting": {
+            "title": "Setting",
+            "type": "string"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cell_id",
+          "run_id",
+          "model",
+          "revision",
+          "setting",
+          "seed",
+          "tag",
+          "limit",
+          "total",
+          "done",
+          "scored",
+          "n_scored"
+        ],
+        "title": "ReportCell",
+        "type": "object"
+      },
+      "ReportExperiment": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_name": {
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "dataset_sha": {
+            "title": "Dataset Sha",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "dtype": {
+            "title": "Dtype",
+            "type": "string"
+          },
+          "max_new_tokens": {
+            "title": "Max New Tokens",
+            "type": "integer"
+          },
+          "n_items": {
+            "title": "N Items",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "spec_path": {
+            "title": "Spec Path",
+            "type": "string"
+          },
+          "spec_sha": {
+            "title": "Spec Sha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "spec_path",
+          "spec_sha",
+          "dataset_name",
+          "dataset_sha",
+          "n_items",
+          "max_new_tokens",
+          "dtype"
+        ],
+        "title": "ReportExperiment",
+        "type": "object"
+      },
+      "ReportProvenance": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/CellProvenance"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "dirty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dirty"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "git_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the machine that ran the aggregate, not the decode.",
+            "title": "Git Sha"
+          },
+          "scorer": {
+            "title": "Scorer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scorer",
+          "generated_at",
+          "git_sha",
+          "dirty",
+          "cells"
+        ],
+        "title": "ReportProvenance",
         "type": "object"
       },
       "RunSummary": {
@@ -1358,6 +2876,592 @@
         "title": "Summary",
         "type": "object"
       },
+      "SummaryRow": {
+        "additionalProperties": false,
+        "description": "One row of summary.csv (analysis/aggregate.py), as numbers; null where undefined.",
+        "properties": {
+          "cell_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cell Id"
+          },
+          "combined_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate"
+          },
+          "combined_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate Hi"
+          },
+          "combined_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Rate Lo"
+          },
+          "combined_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate"
+          },
+          "combined_type_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate Hi"
+          },
+          "combined_type_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combined Type Rate Lo"
+          },
+          "dup_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate"
+          },
+          "dup_rate_co": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Co"
+          },
+          "dup_rate_co_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Co Hi"
+          },
+          "dup_rate_co_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Co Lo"
+          },
+          "dup_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Hi"
+          },
+          "dup_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Lo"
+          },
+          "dup_rate_not": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Not"
+          },
+          "dup_rate_not_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Not Hi"
+          },
+          "dup_rate_not_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dup Rate Not Lo"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment"
+          },
+          "generated_tokens_per_decode_nfe": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated Tokens Per Decode Nfe"
+          },
+          "git_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Sha"
+          },
+          "kept_tokens_per_reveal_fwd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Tokens Per Reveal Fwd"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "n_co_revealed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Co Revealed"
+          },
+          "n_multi_token": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Multi Token"
+          },
+          "n_not_co_revealed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Not Co Revealed"
+          },
+          "n_oov_scored": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Oov Scored"
+          },
+          "n_pairs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Pairs"
+          },
+          "n_pairs_co": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Pairs Co"
+          },
+          "n_samples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Samples"
+          },
+          "n_words": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Words"
+          },
+          "oov_diff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Diff"
+          },
+          "oov_diff_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Diff Hi"
+          },
+          "oov_diff_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Diff Lo"
+          },
+          "oov_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate"
+          },
+          "oov_rate_co": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Co"
+          },
+          "oov_rate_co_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Co Hi"
+          },
+          "oov_rate_co_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Co Lo"
+          },
+          "oov_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Hi"
+          },
+          "oov_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Lo"
+          },
+          "oov_rate_not": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Not"
+          },
+          "oov_rate_not_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Not Hi"
+          },
+          "oov_rate_not_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Rate Not Lo"
+          },
+          "oov_type_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate"
+          },
+          "oov_type_rate_hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate Hi"
+          },
+          "oov_type_rate_lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oov Type Rate Lo"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "scorer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scorer"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "setting": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting"
+          }
+        },
+        "required": [
+          "model",
+          "setting",
+          "seed",
+          "n_samples",
+          "n_words",
+          "n_multi_token",
+          "n_oov_scored",
+          "n_co_revealed",
+          "n_not_co_revealed",
+          "oov_rate",
+          "oov_rate_lo",
+          "oov_rate_hi",
+          "oov_rate_co",
+          "oov_rate_co_lo",
+          "oov_rate_co_hi",
+          "oov_rate_not",
+          "oov_rate_not_lo",
+          "oov_rate_not_hi",
+          "oov_diff",
+          "oov_diff_lo",
+          "oov_diff_hi",
+          "n_pairs",
+          "n_pairs_co",
+          "dup_rate",
+          "dup_rate_lo",
+          "dup_rate_hi",
+          "dup_rate_co",
+          "dup_rate_co_lo",
+          "dup_rate_co_hi",
+          "dup_rate_not",
+          "dup_rate_not_lo",
+          "dup_rate_not_hi",
+          "combined_rate",
+          "combined_rate_lo",
+          "combined_rate_hi",
+          "oov_type_rate",
+          "oov_type_rate_lo",
+          "oov_type_rate_hi",
+          "combined_type_rate",
+          "combined_type_rate_lo",
+          "combined_type_rate_hi",
+          "kept_tokens_per_reveal_fwd",
+          "generated_tokens_per_decode_nfe",
+          "experiment",
+          "run_id",
+          "cell_id",
+          "git_sha",
+          "scorer"
+        ],
+        "title": "SummaryRow",
+        "type": "object"
+      },
       "TokenRow": {
         "additionalProperties": false,
         "properties": {
@@ -1615,7 +3719,7 @@
     }
   },
   "info": {
-    "description": "Read-only research API over runs/ (local, 127.0.0.1, no auth; ADR-0012).",
+    "description": "Read-only research API over runs/, results/, configs/experiments/ and datasets/ (local, 127.0.0.1, no auth; ADR-0012, ADR-0013).",
     "title": "dllm-planners trace API",
     "version": "1"
   },
@@ -1698,6 +3802,87 @@
           }
         },
         "summary": "Compare Runs"
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "experiment_list_api_experiments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentSummary"
+                  },
+                  "title": "Response Experiment List Api Experiments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Experiment List"
+      }
+    },
+    "/api/experiments/{exp}": {
+      "get": {
+        "operationId": "experiment_report_api_experiments__exp__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exp",
+            "required": true,
+            "schema": {
+              "title": "Exp",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Experiment Report"
       }
     },
     "/api/groups": {

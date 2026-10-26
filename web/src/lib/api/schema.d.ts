@@ -21,6 +21,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experiments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Experiment List */
+        get: operations["experiment_list_api_experiments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experiments/{exp}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Experiment Report */
+        get: operations["experiment_report_api_experiments__exp__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/groups": {
         parameters: {
             query?: never;
@@ -110,6 +144,70 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * CellProgress
+         * @description A cell of the current spec (or, for an orphan, of its report) with live progress.
+         */
+        CellProgress: {
+            /** Cell Id */
+            cell_id: string;
+            /**
+             * Done
+             * @description Samples with a result.json; see done_source.
+             */
+            done: number;
+            /**
+             * Done Source
+             * @description runs: counted now in runs/<run_id>/. report: the run directory is absent (runs/ is not in git), so this is report.json's count. none: neither exists.
+             * @enum {string}
+             */
+            done_source: "runs" | "report" | "none";
+            /** Limit */
+            limit: number | null;
+            /** Model */
+            model: string;
+            /** N Scored */
+            n_scored: number;
+            /**
+             * Report Done
+             * @description done as report.json recorded it, if listed.
+             */
+            report_done: number | null;
+            /** Revision */
+            revision: string | null;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Run Present
+             * @description runs/<run_id>/ exists and belongs to this cell.
+             */
+            run_present: boolean;
+            /**
+             * Scored
+             * @description Metric rows of this cell exist (report.json or summary.csv).
+             */
+            scored: boolean;
+            /** Seed */
+            seed: number;
+            /** Setting */
+            setting: string;
+            /** Tag */
+            tag: string | null;
+            /**
+             * Total
+             * @description Samples the cell should have: the dataset after its limit.
+             */
+            total: number;
+        };
+        /** CellProvenance */
+        CellProvenance: {
+            /** Dirty */
+            dirty: boolean | null;
+            /** Git Sha */
+            git_sha: string | null;
+            /** Run Id */
+            run_id: string;
+        };
         /** CompareResponse */
         CompareResponse: {
             /**
@@ -166,6 +264,21 @@ export interface components {
             /** Split */
             split: string | null;
         };
+        /** DefinitionColumns */
+        DefinitionColumns: {
+            /** Paired */
+            paired: {
+                [key: string]: components["schemas"]["RateDefinition"];
+            };
+            /** Per Sample */
+            per_sample: {
+                [key: string]: components["schemas"]["RateDefinition"];
+            };
+            /** Summary */
+            summary: {
+                [key: string]: components["schemas"]["RateDefinition"];
+            };
+        };
         /** DtypeInfo */
         DtypeInfo: {
             /** Attn Impl */
@@ -202,6 +315,99 @@ export interface components {
              * @description sha256 of the experiment spec file.
              */
             spec_sha: string;
+        };
+        /**
+         * ExperimentReport
+         * @description report.json of an experiment plus live progress. Without a readable report.json, the rows
+         *     come from summary.csv and paired.csv and per_sample is empty (report_available false). Every
+         *     metric is provisional and unreviewed (see provisional).
+         */
+        ExperimentReport: {
+            /**
+             * Cells
+             * @description As report.json recorded them (empty without it).
+             */
+            cells: components["schemas"]["ReportCell"][];
+            definitions: components["schemas"]["RateDefinitions"];
+            /** @description From report.json, else from the current spec; null for a CSV-only orphan. */
+            experiment: components["schemas"]["ReportExperiment"] | null;
+            /** Name */
+            name: string;
+            /** Paired */
+            paired: components["schemas"]["PairedRow"][];
+            /** Per Sample */
+            per_sample: components["schemas"]["PerSampleRow"][];
+            /**
+             * Progress
+             * @description Live, recomputed on every request.
+             */
+            progress: components["schemas"]["CellProgress"][];
+            provenance: components["schemas"]["ReportProvenance"] | null;
+            provisional: components["schemas"]["Provisional"];
+            /** Report Available */
+            report_available: boolean;
+            /** Report Version */
+            report_version: number | null;
+            /** Spec Error */
+            spec_error: string | null;
+            /**
+             * Stale
+             * @description The report or CSVs may not describe the current spec: its spec_sha differs, one of its cells is not in the spec, or report_version is not supported (stale_reasons).
+             */
+            stale: boolean;
+            /** Stale Reasons */
+            stale_reasons: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan";
+            /** Summary */
+            summary: components["schemas"]["SummaryRow"][];
+        };
+        /** ExperimentSummary */
+        ExperimentSummary: {
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Description */
+            description: string | null;
+            /** Done */
+            done: number;
+            /**
+             * Has Paired
+             * @description paired rows with status ok exist.
+             */
+            has_paired: boolean;
+            /** Models */
+            models: string[];
+            /** N Cells */
+            n_cells: number;
+            /** N Items */
+            n_items: number | null;
+            /**
+             * Name
+             * @description The spec's name (results/<name>/), or the file stem if invalid.
+             */
+            name: string;
+            /** Report Available */
+            report_available: boolean;
+            /**
+             * Scored
+             * @description Scored samples over the cells (n_scored summed).
+             */
+            scored: number;
+            /** Spec Error */
+            spec_error: string | null;
+            /** Stale */
+            stale: boolean;
+            /**
+             * Status
+             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec.
+             * @enum {string}
+             */
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan";
+            /** Total */
+            total: number;
         };
         /** GitInfo */
         GitInfo: {
@@ -332,6 +538,144 @@ export interface components {
             /** Checked */
             checked: boolean;
         };
+        /**
+         * PairedRow
+         * @description One row of paired.csv (analysis/paired.py), as numbers; null where undefined.
+         */
+        PairedRow: {
+            /** Alg */
+            alg: string | null;
+            /** Block Size */
+            block_size: number | null;
+            /** Chat */
+            chat: boolean | null;
+            /** Combined Rate Par */
+            combined_rate_par: number | null;
+            /** Combined Rate Ref */
+            combined_rate_ref: number | null;
+            /** Combined Type Rate Par */
+            combined_type_rate_par: number | null;
+            /** Combined Type Rate Ref */
+            combined_type_rate_ref: number | null;
+            /** D Combined Rate */
+            d_combined_rate: number | null;
+            /** D Combined Rate Hi */
+            d_combined_rate_hi: number | null;
+            /** D Combined Rate Lo */
+            d_combined_rate_lo: number | null;
+            /** D Combined Rate N */
+            d_combined_rate_n: number | null;
+            /** D Combined Type Rate */
+            d_combined_type_rate: number | null;
+            /** D Combined Type Rate Hi */
+            d_combined_type_rate_hi: number | null;
+            /** D Combined Type Rate Lo */
+            d_combined_type_rate_lo: number | null;
+            /** D Combined Type Rate N */
+            d_combined_type_rate_n: number | null;
+            /** D Dup Rate */
+            d_dup_rate: number | null;
+            /** D Dup Rate Hi */
+            d_dup_rate_hi: number | null;
+            /** D Dup Rate Lo */
+            d_dup_rate_lo: number | null;
+            /** D Dup Rate N */
+            d_dup_rate_n: number | null;
+            /** D Oov Rate */
+            d_oov_rate: number | null;
+            /** D Oov Rate Hi */
+            d_oov_rate_hi: number | null;
+            /** D Oov Rate Lo */
+            d_oov_rate_lo: number | null;
+            /** D Oov Rate N */
+            d_oov_rate_n: number | null;
+            /** D Oov Type Rate */
+            d_oov_type_rate: number | null;
+            /** D Oov Type Rate Hi */
+            d_oov_type_rate_hi: number | null;
+            /** D Oov Type Rate Lo */
+            d_oov_type_rate_lo: number | null;
+            /** D Oov Type Rate N */
+            d_oov_type_rate_n: number | null;
+            /** Dtype */
+            dtype: string | null;
+            /** Dup Rate Par */
+            dup_rate_par: number | null;
+            /** Dup Rate Ref */
+            dup_rate_ref: number | null;
+            /** Experiment */
+            experiment: string | null;
+            /** Identical Outputs */
+            identical_outputs: number | null;
+            /** Kept Tokens Per Reveal Fwd Par */
+            kept_tokens_per_reveal_fwd_par: number | null;
+            /** Kept Tokens Per Reveal Fwd Ref */
+            kept_tokens_per_reveal_fwd_ref: number | null;
+            /** Max New Tokens */
+            max_new_tokens: number | null;
+            /** Model */
+            model: string | null;
+            /** N Prompts */
+            n_prompts: number | null;
+            /** Oov Rate Par */
+            oov_rate_par: number | null;
+            /** Oov Rate Ref */
+            oov_rate_ref: number | null;
+            /** Oov Type Rate Par */
+            oov_type_rate_par: number | null;
+            /** Oov Type Rate Ref */
+            oov_type_rate_ref: number | null;
+            /** Parallel Run Id */
+            parallel_run_id: string | null;
+            /** Parallel Setting */
+            parallel_setting: string | null;
+            /** Reference Kind */
+            reference_kind: string | null;
+            /** Reference Run Id */
+            reference_run_id: string | null;
+            /** Reference Setting */
+            reference_setting: string | null;
+            /** Scorer */
+            scorer: string | null;
+            /** Seed */
+            seed: number | null;
+            /** Status */
+            status: string | null;
+            /** Tag */
+            tag: string | null;
+            /** Temperature */
+            temperature: number | null;
+            /** Top P */
+            top_p: number | null;
+        };
+        /**
+         * PerSampleRow
+         * @description The rates of one scored sample (aggregate.per_sample_rows); null where undefined.
+         */
+        PerSampleRow: {
+            /** Combined Rate */
+            combined_rate: number | null;
+            /** Combined Type Rate */
+            combined_type_rate: number | null;
+            /** Dup Rate */
+            dup_rate: number | null;
+            /** Kept Tokens Per Reveal Fwd */
+            kept_tokens_per_reveal_fwd: number | null;
+            /** N Kept */
+            n_kept: number | null;
+            /** N Kept Fwds */
+            n_kept_fwds: number | null;
+            /** N Words */
+            n_words: number | null;
+            /** Oov Rate */
+            oov_rate: number | null;
+            /** Oov Type Rate */
+            oov_type_rate: number | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Sample Id */
+            sample_id: string | null;
+        };
         /** PlannerInfo */
         PlannerInfo: {
             count: components["schemas"]["CountRule"];
@@ -362,6 +706,101 @@ export interface components {
             pieces: string[];
             /** Rendered */
             rendered: string;
+        };
+        /** Provisional */
+        Provisional: {
+            /** Metric */
+            metric: string;
+            /** Notes */
+            notes: string[];
+            /** Reviewed */
+            reviewed: boolean;
+        };
+        /** RateDefinition */
+        RateDefinition: {
+            /** Aggregation */
+            aggregation: string;
+            /** Ci */
+            ci: string;
+            /** Denominator */
+            denominator: string;
+            /** Numerator */
+            numerator: string;
+        };
+        /** RateDefinitions */
+        RateDefinitions: {
+            /** Chart X Axis */
+            chart_x_axis: string;
+            /** Chart X Axis Note */
+            chart_x_axis_note: string;
+            columns: components["schemas"]["DefinitionColumns"];
+        };
+        /**
+         * ReportCell
+         * @description A cell as report.json recorded it when `aggregate` ran (not live).
+         */
+        ReportCell: {
+            /** Cell Id */
+            cell_id: string;
+            /** Done */
+            done: number;
+            /** Limit */
+            limit: number | null;
+            /** Model */
+            model: string;
+            /** N Scored */
+            n_scored: number;
+            /** Revision */
+            revision: string | null;
+            /** Run Id */
+            run_id: string;
+            /** Scored */
+            scored: boolean;
+            /** Seed */
+            seed: number;
+            /** Setting */
+            setting: string;
+            /** Tag */
+            tag: string | null;
+            /** Total */
+            total: number;
+        };
+        /** ReportExperiment */
+        ReportExperiment: {
+            /** Dataset Name */
+            dataset_name: string;
+            /** Dataset Sha */
+            dataset_sha: string;
+            /** Description */
+            description: string | null;
+            /** Dtype */
+            dtype: string;
+            /** Max New Tokens */
+            max_new_tokens: number;
+            /** N Items */
+            n_items: number;
+            /** Name */
+            name: string;
+            /** Spec Path */
+            spec_path: string;
+            /** Spec Sha */
+            spec_sha: string;
+        };
+        /** ReportProvenance */
+        ReportProvenance: {
+            /** Cells */
+            cells: components["schemas"]["CellProvenance"][];
+            /** Dirty */
+            dirty: boolean | null;
+            /** Generated At */
+            generated_at: string;
+            /**
+             * Git Sha
+             * @description Of the machine that ran the aggregate, not the decode.
+             */
+            git_sha: string | null;
+            /** Scorer */
+            scorer: string;
         };
         /** RunSummary */
         RunSummary: {
@@ -575,6 +1014,108 @@ export interface components {
              */
             mean_chosen_conf: number | null;
         };
+        /**
+         * SummaryRow
+         * @description One row of summary.csv (analysis/aggregate.py), as numbers; null where undefined.
+         */
+        SummaryRow: {
+            /** Cell Id */
+            cell_id: string | null;
+            /** Combined Rate */
+            combined_rate: number | null;
+            /** Combined Rate Hi */
+            combined_rate_hi: number | null;
+            /** Combined Rate Lo */
+            combined_rate_lo: number | null;
+            /** Combined Type Rate */
+            combined_type_rate: number | null;
+            /** Combined Type Rate Hi */
+            combined_type_rate_hi: number | null;
+            /** Combined Type Rate Lo */
+            combined_type_rate_lo: number | null;
+            /** Dup Rate */
+            dup_rate: number | null;
+            /** Dup Rate Co */
+            dup_rate_co: number | null;
+            /** Dup Rate Co Hi */
+            dup_rate_co_hi: number | null;
+            /** Dup Rate Co Lo */
+            dup_rate_co_lo: number | null;
+            /** Dup Rate Hi */
+            dup_rate_hi: number | null;
+            /** Dup Rate Lo */
+            dup_rate_lo: number | null;
+            /** Dup Rate Not */
+            dup_rate_not: number | null;
+            /** Dup Rate Not Hi */
+            dup_rate_not_hi: number | null;
+            /** Dup Rate Not Lo */
+            dup_rate_not_lo: number | null;
+            /** Experiment */
+            experiment: string | null;
+            /** Generated Tokens Per Decode Nfe */
+            generated_tokens_per_decode_nfe: number | null;
+            /** Git Sha */
+            git_sha: string | null;
+            /** Kept Tokens Per Reveal Fwd */
+            kept_tokens_per_reveal_fwd: number | null;
+            /** Model */
+            model: string | null;
+            /** N Co Revealed */
+            n_co_revealed: number | null;
+            /** N Multi Token */
+            n_multi_token: number | null;
+            /** N Not Co Revealed */
+            n_not_co_revealed: number | null;
+            /** N Oov Scored */
+            n_oov_scored: number | null;
+            /** N Pairs */
+            n_pairs: number | null;
+            /** N Pairs Co */
+            n_pairs_co: number | null;
+            /** N Samples */
+            n_samples: number | null;
+            /** N Words */
+            n_words: number | null;
+            /** Oov Diff */
+            oov_diff: number | null;
+            /** Oov Diff Hi */
+            oov_diff_hi: number | null;
+            /** Oov Diff Lo */
+            oov_diff_lo: number | null;
+            /** Oov Rate */
+            oov_rate: number | null;
+            /** Oov Rate Co */
+            oov_rate_co: number | null;
+            /** Oov Rate Co Hi */
+            oov_rate_co_hi: number | null;
+            /** Oov Rate Co Lo */
+            oov_rate_co_lo: number | null;
+            /** Oov Rate Hi */
+            oov_rate_hi: number | null;
+            /** Oov Rate Lo */
+            oov_rate_lo: number | null;
+            /** Oov Rate Not */
+            oov_rate_not: number | null;
+            /** Oov Rate Not Hi */
+            oov_rate_not_hi: number | null;
+            /** Oov Rate Not Lo */
+            oov_rate_not_lo: number | null;
+            /** Oov Type Rate */
+            oov_type_rate: number | null;
+            /** Oov Type Rate Hi */
+            oov_type_rate_hi: number | null;
+            /** Oov Type Rate Lo */
+            oov_type_rate_lo: number | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Scorer */
+            scorer: string | null;
+            /** Seed */
+            seed: number | null;
+            /** Setting */
+            setting: string | null;
+        };
         /** TokenRow */
         TokenRow: {
             /**
@@ -732,6 +1273,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    experiment_list_api_experiments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentSummary"][];
+                };
+            };
+        };
+    };
+    experiment_report_api_experiments__exp__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exp: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

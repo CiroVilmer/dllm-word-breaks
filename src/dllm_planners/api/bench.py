@@ -1,0 +1,576 @@
+"""Experiments service of the trace API (ADR-0013): what the benchmark viewer reads about each
+experiment. Read-only over configs/experiments/ (specs), datasets/ (through the specs),
+results/<exp>/ (report.json, summary.csv, paired.csv) and runs/ (live done counts).
+
+Discovery is the union of the spec files and the results/*/ directories. Parsed specs, the
+results listing and parsed result files are cached by file mtime and size; done counts are never
+cached. A spec that does not load is an `invalid_spec` entry, never a 500.
+
+Staleness: a report (or, without one, summary.csv) is stale when its spec_sha differs from the
+current spec file's, when one of its cells is not a cell of the current spec, or when its
+report_version is not supported (the CSVs carry no spec_sha, so only their cell ids are checked).
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import logging
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from dllm_planners.analysis.aggregate import SUMMARY_COLUMNS
+from dllm_planners.analysis.paired import PAIRED_COLUMNS
+from dllm_planners.analysis.report import (
+    PROVISIONAL_NOTES,
+    REPORT_NAME,
+    REPORT_VERSION,
+    rate_definitions,
+)
+from dllm_planners.api.errors import NotFound
+from dllm_planners.api.models import (
+    CellProgress,
+    ExperimentReport,
+    ExperimentStatus,
+    ExperimentSummary,
+    PairedRow,
+    PerSampleRow,
+    Provisional,
+    RateDefinitions,
+    ReportCell,
+    ReportExperiment,
+    ReportProvenance,
+    SummaryRow,
+)
+from dllm_planners.api.paths import RUN_ID_PATTERN, experiment_dir_of, is_inside
+from dllm_planners.bench.plan import done_ids
+from dllm_planners.bench.spec import Cell, ExperimentSpec, expand, load_spec, select_items
+from dllm_planners.metrics.broken_words import SCORER, cell_tag
+from dllm_planners.models.registry import ROOT, load_registry
+
+logger = logging.getLogger(__name__)
+
+SPEC_GLOB = "*.yaml"
+OK_STATUS = "ok"  # analysis.paired.STATUS_OK
+# What reading a spec or a result file this code did not write can raise.
+UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError)
+
+StatKey = tuple[int, int] | None
+
+
+def _stat(path: Path) -> StatKey:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return (stat.st_mtime_ns, stat.st_size)
+
+
+@dataclass(frozen=True)
+class BenchRoots:
+    runs: Path
+    results: Path
+    configs: Path
+    datasets: Path
+
+
+@dataclass(frozen=True)
+class SpecEntry:
+    """One spec file: loaded (spec and cells) or not (error)."""
+
+    name: str  # the spec's name, or the file stem when it does not load
+    path: Path
+    spec: ExperimentSpec | None = None
+    cells: tuple[Cell, ...] = ()
+    error: str | None = None
+    dataset_path: Path | None = None
+
+
+@dataclass
+class ResultFiles:
+    """What results/<exp>/ holds, parsed. `report` is None without a usable report.json."""
+
+    report: dict[str, Any] | None = None
+    report_version: int | None = None
+    reasons: list[str] = field(default_factory=list)  # why report.json was not used
+    summary: list[Any] = field(default_factory=list)
+    paired: list[Any] = field(default_factory=list)
+
+
+def _dataset_ref(path: Path) -> Path | None:
+    """The dataset path a spec names, resolved like `bench.spec._resolve` (absolute, or relative
+    to the repo root), without reading the dataset."""
+    raw = yaml.safe_load(path.read_bytes().decode("utf-8"))
+    if not isinstance(raw, dict) or not isinstance(raw.get("dataset"), str):
+        return None  # load_spec reports the structural problem
+    ref = Path(raw["dataset"])
+    return ref if ref.is_absolute() else ROOT / ref
+
+
+def _spec_path(spec: ExperimentSpec) -> str:
+    path = Path(spec.path).resolve()
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _read_manifest(run_dir: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _manifest_cell_id(manifest: Mapping[str, Any] | None) -> str | None:
+    experiment = (manifest or {}).get("experiment")
+    return experiment.get("cell_id") if isinstance(experiment, dict) else None
+
+
+def _rows(model: type, columns: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> list[Any]:
+    """Validate rows against a row model; a column a row lacks is null."""
+    return [model.model_validate({c: row.get(c) for c in columns}) for row in rows]
+
+
+def _csv_rows(path: Path, model: type, columns: Sequence[str]) -> list[Any]:
+    """summary.csv / paired.csv rows as typed rows: "" is null, numbers and "True"/"False" are
+    coerced by the row model."""
+    with path.open(encoding="utf-8", newline="") as handle:
+        raw = list(csv.DictReader(handle))
+    cleaned = [{k: (None if v in ("", None) else v) for k, v in row.items()} for row in raw]
+    return _rows(model, columns, cleaned)
+
+
+def _parse_report(data: Any) -> dict[str, Any]:
+    """The typed pieces of a version-1 report. Raises ValueError, KeyError or TypeError."""
+    return {
+        "experiment": ReportExperiment.model_validate(data["experiment"]),
+        "provenance": ReportProvenance.model_validate(data["provenance"]),
+        "cells": [ReportCell.model_validate(c) for c in data["cells"]],
+        "summary": _rows(SummaryRow, SUMMARY_COLUMNS, data["summary"]),
+        "paired": _rows(PairedRow, PAIRED_COLUMNS, data["paired"]),
+        "per_sample": [PerSampleRow.model_validate(r) for r in data["per_sample"]],
+        "definitions": RateDefinitions.model_validate(data["definitions"]),
+        "provisional": Provisional.model_validate(data["provisional"]),
+    }
+
+
+def _status(done: int, total: int) -> ExperimentStatus:
+    if done == 0:
+        return "not_started"
+    return "complete" if done >= total else "in_progress"
+
+
+class ExperimentStore:
+    """Discovery and reading of experiments, with the mtime caches. One per app."""
+
+    def __init__(self, roots: BenchRoots) -> None:
+        self.roots = roots
+        self._lock = threading.Lock()
+        self._specs: dict[Path, tuple[tuple[StatKey, StatKey], SpecEntry]] = {}
+        self._results_listing: tuple[StatKey, list[str]] | None = None
+        self._files: dict[tuple[Path, str], tuple[StatKey, Any]] = {}
+
+    # --- discovery -----------------------------------------------------------------------
+
+    def _load_entry(self, path: Path) -> SpecEntry:
+        spec_key = _stat(path)
+        cached = self._specs.get(path)
+        if cached is not None:
+            (old_spec_key, old_dataset_key), entry = cached
+            dataset_key = _stat(entry.dataset_path) if entry.dataset_path else None
+            if old_spec_key == spec_key and old_dataset_key == dataset_key:
+                return entry
+        entry = self._read_entry(path)
+        dataset_key = _stat(entry.dataset_path) if entry.dataset_path else None
+        self._specs[path] = ((spec_key, dataset_key), entry)
+        return entry
+
+    def _read_entry(self, path: Path) -> SpecEntry:
+        dataset: Path | None = None
+        try:
+            dataset = _dataset_ref(path)
+            if dataset is not None and not is_inside(self.roots.datasets, dataset):
+                return SpecEntry(
+                    name=path.stem,
+                    path=path,
+                    error=f"dataset {dataset.as_posix()} is outside the datasets directory "
+                    f"{self.roots.datasets.as_posix()}",
+                    dataset_path=dataset,
+                )
+            spec = load_spec(path)
+            cells = tuple(expand(spec))
+        except UNREADABLE as err:
+            return SpecEntry(
+                name=path.stem,
+                path=path,
+                error=f"{type(err).__name__}: {err}",
+                dataset_path=dataset,
+            )
+        return SpecEntry(
+            name=spec.name, path=path, spec=spec, cells=cells, dataset_path=spec.dataset_path
+        )
+
+    def _spec_entries(self) -> dict[str, SpecEntry]:
+        configs = self.roots.configs
+        found: dict[str, SpecEntry] = {}
+        if not configs.is_dir():
+            return found
+        for path in sorted(configs.glob(SPEC_GLOB)):
+            if not path.is_file() or not is_inside(configs, path):
+                continue
+            entry = self._load_entry(path)
+            if entry.name in found:
+                other = found[entry.name].path.name
+                if entry.error is None and path.stem not in found:
+                    entry = SpecEntry(
+                        name=path.stem,
+                        path=path,
+                        error=f"spec name {entry.name!r} is also used by {other}",
+                    )
+                else:
+                    logger.warning("skipping spec %s: name %r taken", path.name, entry.name)
+                    continue
+            found[entry.name] = entry
+        return found
+
+    def _result_names(self) -> list[str]:
+        results = self.roots.results
+        key = _stat(results)
+        if self._results_listing is not None and self._results_listing[0] == key:
+            return self._results_listing[1]
+        names: list[str] = []
+        if results.is_dir():
+            names = sorted(
+                p.name
+                for p in results.iterdir()
+                if p.is_dir()
+                and RUN_ID_PATTERN.fullmatch(p.name)
+                and ".." not in p.name
+                and is_inside(results, p)
+            )
+        self._results_listing = (key, names)
+        return names
+
+    def discover(self) -> tuple[dict[str, SpecEntry], list[str]]:
+        """({name: spec entry}, orphan result names)."""
+        with self._lock:
+            specs = self._spec_entries()
+            orphans = [name for name in self._result_names() if name not in specs]
+        return specs, orphans
+
+    # --- result files ---------------------------------------------------------------------
+
+    def _cached(self, path: Path, kind: str, parse: Callable[[Path], Any]) -> Any:
+        key = _stat(path)
+        with self._lock:
+            hit = self._files.get((path, kind))
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        value = parse(path)
+        with self._lock:
+            self._files[(path, kind)] = (key, value)
+        return value
+
+    def _read_report(self, path: Path) -> tuple[dict[str, Any] | None, int | None, list[str]]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            return None, None, [f"{REPORT_NAME} is unreadable ({type(err).__name__}: {err})"]
+        version = data.get("report_version") if isinstance(data, dict) else None
+        if not isinstance(version, int) or isinstance(version, bool):
+            version = None
+        if version != REPORT_VERSION:
+            reason = (
+                f"{REPORT_NAME} has report_version {version!r}; this API reads version "
+                f"{REPORT_VERSION} (re-run aggregate)"
+            )
+            return None, version, [reason]
+        try:
+            return _parse_report(data), version, []
+        except (ValueError, KeyError, TypeError) as err:
+            reason = (
+                f"{REPORT_NAME} does not match report_version {REPORT_VERSION} "
+                f"({type(err).__name__}: {err})"
+            )
+            return None, version, [reason]
+
+    def _read_csv(self, path: Path, model: type, columns: Sequence[str]) -> tuple[list, str | None]:
+        try:
+            return _csv_rows(path, model, columns), None
+        except (OSError, ValueError, KeyError, TypeError) as err:
+            return [], f"{path.name} is unreadable ({type(err).__name__}: {err})"
+
+    def result_files(self, exp_dir: Path) -> ResultFiles:
+        files = ResultFiles()
+        report_path = exp_dir / REPORT_NAME
+        if report_path.is_file():
+            files.report, files.report_version, files.reasons = self._cached(
+                report_path, "report", self._read_report
+            )
+        if files.report is not None:
+            files.summary = files.report["summary"]
+            files.paired = files.report["paired"]
+            return files
+        for name, model, columns, target in (
+            ("summary.csv", SummaryRow, SUMMARY_COLUMNS, "summary"),
+            ("paired.csv", PairedRow, PAIRED_COLUMNS, "paired"),
+        ):
+            path = exp_dir / name
+            if not path.is_file():
+                continue
+            rows, problem = self._cached(
+                path, name, lambda p, m=model, c=columns: self._read_csv(p, m, c)
+            )
+            setattr(files, target, rows)
+            if problem:
+                files.reasons.append(problem)
+        return files
+
+    # --- progress -------------------------------------------------------------------------
+
+    def _run_progress(self, run_id: str, cell_id: str) -> tuple[bool, bool, set[str], Any]:
+        """(run dir exists, it belongs to cell_id, done sample ids, manifest)."""
+        run_dir = self.roots.runs / run_id
+        if not RUN_ID_PATTERN.fullmatch(run_id) or not is_inside(self.roots.runs, run_dir):
+            return False, False, set(), None
+        if not run_dir.exists():
+            return False, False, set(), None
+        manifest = _read_manifest(run_dir)
+        belongs = _manifest_cell_id(manifest) == cell_id
+        return True, belongs, done_ids(run_dir) if belongs else set(), manifest
+
+    def _progress_row(
+        self,
+        *,
+        cell_id: str,
+        run_id: str,
+        model: str,
+        revision: str | None,
+        setting: str,
+        seed: int,
+        tag: str | None,
+        limit: int | None,
+        item_ids: set[str] | None,
+        total: int,
+        report_cell: ReportCell | None,
+        csv_scored: Mapping[str, int],
+    ) -> CellProgress:
+        exists, belongs, ids, manifest = self._run_progress(run_id, cell_id)
+        if item_ids is not None:
+            ids &= item_ids
+        report_done = report_cell.done if report_cell is not None else None
+        if exists:
+            done, source = len(ids), "runs"
+        elif report_done is not None:
+            done, source = report_done, "report"
+        else:
+            done, source = 0, "none"
+        if belongs and manifest:
+            revision = (manifest.get("model") or {}).get("revision") or revision
+        if report_cell is not None:
+            scored, n_scored = report_cell.scored, report_cell.n_scored
+        else:
+            n_scored = csv_scored.get(cell_id, 0)
+            scored = n_scored > 0
+        return CellProgress(
+            cell_id=cell_id,
+            run_id=run_id,
+            model=model,
+            revision=revision,
+            setting=setting,
+            seed=seed,
+            tag=tag,
+            limit=limit,
+            total=total,
+            done=done,
+            done_source=source,
+            run_present=belongs,
+            report_done=report_done,
+            scored=scored,
+            n_scored=n_scored,
+        )
+
+    def _progress(self, entry: SpecEntry | None, files: ResultFiles) -> list[CellProgress]:
+        report_cells = {c.cell_id: c for c in files.report["cells"]} if files.report else {}
+        csv_scored: dict[str, int] = {}
+        if files.report is None:
+            for row in files.summary:
+                if row.cell_id is not None:
+                    csv_scored[row.cell_id] = csv_scored.get(row.cell_id, 0) + (row.n_samples or 0)
+        if entry is not None and entry.spec is not None:
+            spec = entry.spec
+            registry = load_registry()
+            rows = []
+            for cell in entry.cells:
+                items = {i.id for i in select_items(spec.items, cell.limit)}
+                rows.append(
+                    self._progress_row(
+                        cell_id=cell.cell_id,
+                        run_id=cell.run_id,
+                        model=cell.model,
+                        revision=registry.get(cell.model, {}).get("revision"),
+                        setting=cell.slug,
+                        seed=cell.seed,
+                        tag=cell_tag(cell.slug),
+                        limit=cell.limit,
+                        item_ids=items,
+                        total=len(items),
+                        report_cell=report_cells.get(cell.cell_id),
+                        csv_scored=csv_scored,
+                    )
+                )
+            return rows
+        # An orphan (or an invalid spec): the cells its report lists, if any.
+        return [
+            self._progress_row(
+                cell_id=c.cell_id,
+                run_id=c.run_id,
+                model=c.model,
+                revision=c.revision,
+                setting=c.setting,
+                seed=c.seed,
+                tag=c.tag,
+                limit=c.limit,
+                item_ids=None,
+                total=c.total,
+                report_cell=c,
+                csv_scored=csv_scored,
+            )
+            for c in report_cells.values()
+        ]
+
+    # --- staleness ------------------------------------------------------------------------
+
+    @staticmethod
+    def _stale_reasons(entry: SpecEntry | None, files: ResultFiles) -> list[str]:
+        reasons = list(files.reasons)
+        if entry is None or entry.spec is None:
+            return reasons
+        current = {cell.cell_id for cell in entry.cells}
+        if files.report is not None:
+            sha = files.report["experiment"].spec_sha
+            if sha != entry.spec.spec_sha:
+                reasons.append(
+                    f"report spec_sha {sha[:12]} differs from the current spec's "
+                    f"{entry.spec.spec_sha[:12]} ({entry.path.name} changed since the aggregate)"
+                )
+            listed = [c.cell_id for c in files.report["cells"]]
+            source = REPORT_NAME
+        else:
+            listed = [row.cell_id for row in files.summary if row.cell_id is not None]
+            source = "summary.csv"
+        gone = sorted(set(listed) - current)
+        if gone:
+            reasons.append(
+                f"{source} has cells not in the current spec: {', '.join(gone)} (re-run score "
+                "and aggregate)"
+            )
+        return reasons
+
+    # --- public ---------------------------------------------------------------------------
+
+    def _build(self, name: str, entry: SpecEntry | None, orphan: bool) -> ExperimentReport:
+        files = self.result_files(experiment_dir_of(self.roots.results, name))
+        progress = self._progress(entry, files)
+        reasons = self._stale_reasons(entry, files)
+        report = files.report
+        if entry is not None and entry.error is not None:
+            status: ExperimentStatus = "invalid_spec"
+        elif orphan:
+            status = "orphan"
+        else:
+            status = _status(sum(c.done for c in progress), sum(c.total for c in progress))
+        experiment = report["experiment"] if report else None
+        if experiment is None and entry is not None and entry.spec is not None:
+            spec = entry.spec
+            experiment = ReportExperiment(
+                name=spec.name,
+                description=spec.description,
+                spec_path=_spec_path(spec),
+                spec_sha=spec.spec_sha,
+                dataset_name=spec.dataset_name,
+                dataset_sha=spec.dataset_sha,
+                n_items=len(spec.items),
+                max_new_tokens=spec.max_new_tokens,
+                dtype=spec.dtype,
+            )
+        return ExperimentReport(
+            name=name,
+            status=status,
+            spec_error=entry.error if entry is not None else None,
+            report_available=report is not None,
+            report_version=files.report_version,
+            stale=bool(reasons),
+            stale_reasons=reasons,
+            experiment=experiment,
+            provenance=report["provenance"] if report else None,
+            cells=report["cells"] if report else [],
+            progress=progress,
+            summary=files.summary,
+            paired=files.paired,
+            per_sample=report["per_sample"] if report else [],
+            definitions=(
+                report["definitions"]
+                if report
+                else RateDefinitions.model_validate(rate_definitions())
+            ),
+            provisional=(
+                report["provisional"]
+                if report
+                else Provisional(metric=SCORER, reviewed=False, notes=list(PROVISIONAL_NOTES))
+            ),
+        )
+
+    def report(self, name: str) -> ExperimentReport:
+        experiment_dir_of(self.roots.results, name)  # 400 on a bad name
+        specs, orphans = self.discover()
+        if name in specs:
+            return self._build(name, specs[name], orphan=False)
+        if name in orphans:
+            return self._build(name, None, orphan=True)
+        raise NotFound(f"experiment {name!r} not found")
+
+    def summaries(self) -> list[ExperimentSummary]:
+        specs, orphans = self.discover()
+        targets = [(n, e, False) for n, e in specs.items()] + [(n, None, True) for n in orphans]
+        out = []
+        for name, entry, orphan in sorted(targets, key=lambda t: t[0]):
+            try:
+                out.append(summarize(self._build(name, entry, orphan)))
+            except UNREADABLE as err:  # one broken experiment never hides the others
+                logger.warning("skipping experiment %s: %r", name, err)
+        return out
+
+
+def summarize(report: ExperimentReport) -> ExperimentSummary:
+    experiment = report.experiment
+    models = list(dict.fromkeys(c.model for c in report.progress))
+    if not models:
+        models = list(dict.fromkeys(r.model for r in report.summary if r.model is not None))
+    if report.progress:
+        scored = sum(c.n_scored for c in report.progress)
+    else:
+        scored = sum(r.n_samples or 0 for r in report.summary)
+    return ExperimentSummary(
+        name=report.name,
+        status=report.status,
+        spec_error=report.spec_error,
+        description=experiment.description if experiment else None,
+        dataset_name=experiment.dataset_name if experiment else None,
+        n_items=experiment.n_items if experiment else None,
+        models=models,
+        n_cells=len(report.progress),
+        done=sum(c.done for c in report.progress),
+        total=sum(c.total for c in report.progress),
+        scored=scored,
+        has_paired=any(r.status == OK_STATUS for r in report.paired),
+        report_available=report.report_available,
+        stale=report.stale,
+    )
