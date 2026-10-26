@@ -24,8 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
-from dllm_planners.bench.spec import Cell, ExperimentSpec, expand
+from dllm_planners.bench.spec import Cell, ExperimentSpec, expand, select_items
 from dllm_planners.data.schema import DatasetItem
+from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import PROFILES, build_planner_for, encode_prompt, validate_config
@@ -34,7 +35,8 @@ from dllm_planners.runs.config import DTYPES
 TokenizerLoader = Callable[[str, dict[str, Any]], Any]
 """(model key, registry entry) -> tokenizer (no weights)."""
 
-# Seconds per sample at 256 new tokens with one token per step. [hypothesis: rough linear
+# Seconds per sample at 256 new tokens at the reference setting (about one token per step: Dream's
+# 256-step schedule has one 0-reveal and one 2-reveal forward). [hypothesis: rough linear
 # extrapolations from a few measured wall times in runs/ (only Dream at 256 tokens is measured,
 # about 37 s on the L4); not a benchmark.] Schedule models scale linearly with `steps`; threshold
 # models use the same constant for every tau (their step count is not known before decoding).
@@ -104,7 +106,12 @@ def done_ids(run_dir: Path) -> set[str]:
     samples = run_dir / "samples"
     if not samples.is_dir():
         return set()
-    return {p.name for p in samples.iterdir() if (p / "result.json").is_file()}
+    return {
+        p.name
+        for p in samples.iterdir()
+        # The id check skips a writer's in-flight `<sid>.tmp` directory (api/service.py rule).
+        if SAMPLE_ID_PATTERN.fullmatch(p.name) and (p / "result.json").is_file()
+    }
 
 
 def _wall_times(run_dir: Path, ids: set[str]) -> list[float]:
@@ -181,7 +188,7 @@ def prompt_problems(
         profile = PROFILES.get(cell.model)
         if profile is None or profile.check_context is None:
             continue
-        items = spec.items[: cell.limit] if cell.limit is not None else spec.items
+        items = select_items(spec.items, cell.limit)
         if item_ids is not None:
             items = tuple(i for i in items if i.id in item_ids.get(cell.run_id, set()))
         if not items:
@@ -298,7 +305,7 @@ def plan(
     for cell in cells:
         run_dir = runs_dir / cell.run_id
         problems += _cell_problems(cell, run_dir, registry, len(spec.items))
-        items = spec.items[: cell.limit] if cell.limit is not None else spec.items
+        items = select_items(spec.items, cell.limit)
         ok = _existing_run_problem(cell, run_dir) is None
         done = (done_ids(run_dir) & {i.id for i in items}) if ok else set()
         staged.append((cell, run_dir, items, done))

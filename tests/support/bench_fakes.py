@@ -84,7 +84,15 @@ class CountingLoader:
         return adapter, BenchTokenizer()
 
 
-def write_dataset(path, ids: Sequence[str], *, chat: bool = True, text: str | None = None) -> None:
+def write_dataset(
+    path,
+    ids: Sequence[str],
+    *,
+    chat: bool = True,
+    text: str | None = None,
+    tags: dict[str, Sequence[str]] | None = None,
+) -> None:
+    """One item per id. `tags` maps an id to its tags (default: none)."""
     import json
 
     lines = []
@@ -97,6 +105,7 @@ def write_dataset(path, ids: Sequence[str], *, chat: bool = True, text: str | No
             "source": "test",
             "license": "CC0",
             "author": "test",
+            "tags": list((tags or {}).get(item_id, ())),
         }
         lines.append(json.dumps(obj, ensure_ascii=False))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

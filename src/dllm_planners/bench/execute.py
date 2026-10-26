@@ -8,13 +8,17 @@ cell by cell, and free the model.
 
 Seeding: the seed of a sample is derived from the cell seed and the item id,
 `int.from_bytes(sha256(f"{cell_seed}:{item_id}")[:4], "big")` (not Python's salted `hash`), and
-`random`, `torch` (and CUDA, if present) are seeded with it right before the decode. So a sample's
-output does not depend on item order, on resuming, or on what ran before it. The trace schema has
-no per-sample seed field: `manifest.sampling.seed` holds the cell seed and the per-sample seed is
-recomputed from it with `sample_seed`.
+`random`, `torch` (and CUDA, if present) are seeded with it right before the decode. So the RNG
+state a sample starts from does not depend on item order, on resuming, or on what ran before it
+[measured: RNG state only, with the fake adapter on CPU, `test_seed_per_item_order_independent`].
+That the OUTPUT is then identical on a real model on GPU is a hypothesis: GPU kernel numerics
+(non-deterministic reductions, autotuned kernels, allocator state) are not controlled here.
+`manifest.sampling.seed` holds the cell seed; each sample's own seed is written to its
+result.json (`seed`) and can also be recomputed from the cell seed with `sample_seed`.
 
-`limit` (per session) decodes only the first N items of each cell; it does not change the cell,
-so a later run without it continues. `max_hours` stops after the sample in progress once the
+`limit` (per session) decodes only N items of each cell, a tag-stratified subset
+(`spec.select_items`, the same rule as a cell's `limit`); it does not change the cell, so a later
+run without it continues. `max_hours` stops after the sample in progress once the
 session has run that long. Either way no partial sample is left behind.
 """
 
@@ -40,9 +44,9 @@ from dllm_planners.bench.plan import (
     plan,
     prompt_problems,
 )
-from dllm_planners.bench.spec import ExperimentSpec
+from dllm_planners.bench.spec import ExperimentSpec, select_items
 from dllm_planners.models.registry import get_entry
-from dllm_planners.runner import RunWriter, decode_one
+from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one
 from dllm_planners.runs import (
     PROFILES,
     RunConfig,
@@ -100,7 +104,7 @@ def _groups(cells: list[PlannedCell]) -> list[list[PlannedCell]]:
 
 
 def _todo(cell: PlannedCell, limit: int | None) -> tuple:
-    return cell.items[:limit] if limit is not None else cell.items
+    return select_items(cell.items, limit)
 
 
 def _encode_all(spec: ExperimentSpec, cell: PlannedCell, adapter, tokenizer) -> dict:
@@ -143,6 +147,7 @@ def run(
     only_model: str | None = None,
     max_hours: float | None = None,
     limit: int | None = None,
+    allow_provenance_change: bool = False,
     loader: Loader | None = None,
     tokenizer_loader: TokenizerLoader | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -178,9 +183,14 @@ def run(
             for cell in group:
                 if not todo_ids[cell.run_id]:
                     continue
-                writer = RunWriter.open(
-                    cell.run_dir, _manifest(spec, cell, entry, adapter, tokenizer, ids)
-                )
+                try:
+                    writer = RunWriter.open(
+                        cell.run_dir,
+                        _manifest(spec, cell, entry, adapter, tokenizer, ids),
+                        allow_provenance_change=allow_provenance_change,
+                    )
+                except ProvenanceChanged as err:
+                    raise BenchError(str(err)) from err
                 n, out_of_time = _run_cell(
                     cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log
                 )
@@ -201,7 +211,8 @@ def _run_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_hours, cl
     for item in _todo(cell, limit):
         if writer.has_sample(item.id):
             continue
-        seed_everything(sample_seed(cell.cell.seed, item.id))
+        seed = sample_seed(cell.cell.seed, item.id)
+        seed_everything(seed)
         # Fresh planner, windows and stop per sample: no state carries over between decodes.
         result, sample = decode_one(
             adapter=adapter,
@@ -214,7 +225,7 @@ def _run_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_hours, cl
             max_new_tokens=cfg.max_new_tokens,
             sample_id=item.id,
         )
-        writer.write_sample(item.id, result.steps, sample)
+        writer.write_sample(item.id, result.steps, {**sample, "seed": seed})
         n += 1
         log(f"{cell.run_id} {item.id}: {result.n_generated} tokens, {result.wall_s:.1f} s")
         if max_hours is not None and clock() - start >= max_hours * 3600:

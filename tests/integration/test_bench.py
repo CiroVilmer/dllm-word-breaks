@@ -11,10 +11,10 @@ import yaml
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
 from dllm_planners.bench.execute import BenchError, run, sample_seed
-from dllm_planners.bench.plan import plan, status_lines
+from dllm_planners.bench.plan import done_ids, plan, status_lines
 from dllm_planners.bench.spec import SpecError, expand, load_spec
 from dllm_planners.trace.io import read_manifest, read_result, read_steps
-from dllm_planners.trace.schema import Manifest
+from dllm_planners.trace.schema import Manifest, SampleResult
 from tests.support.bench_fakes import BenchTokenizer, CountingLoader, write_dataset
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -267,6 +267,106 @@ def test_limit_and_max_hours_stop_cleanly(tmp_path):
     assert plan(spec, runs_dir=runs).remaining == 0
 
 
+def tagged_dataset(tmp_path):
+    """24 items in id order: topic t0 for ids 00-02, t1 for 03-05, ... t7 for 21-23."""
+    ids = [f"it-{i:02d}" for i in range(24)]
+    path = tmp_path / "tagged.jsonl"
+    write_dataset(path, ids, tags={item: [f"t{i // 3}"] for i, item in enumerate(ids)})
+    return path, ids
+
+
+def test_limit_selects_a_tag_stratified_subset(tmp_path):
+    path, ids = tagged_dataset(tmp_path)
+    cell = {**QWEN, "limit": 10}
+    spec = make_spec(tmp_path, [cell], dataset=path)
+    p = plan(spec, runs_dir=tmp_path / "runs")
+    chosen = [i.id for i in p.cells[0].items]
+    # round-robin over the tags in sorted order: the first item of each of the 8 topics, then the
+    # second item of t0 and t1; returned in id order
+    expected = [ids[3 * t] for t in range(8)] + [ids[1], ids[4]]
+    assert chosen == sorted(expected)
+    assert {spec_item.tags[0] for spec_item in spec.items if spec_item.id in chosen} == {
+        f"t{t}" for t in range(8)
+    }
+    assert p.cells[0].total == 10
+    # deterministic, and a larger limit extends the smaller selection (resuming is safe)
+    again = plan(spec, runs_dir=tmp_path / "runs2")
+    assert [i.id for i in again.cells[0].items] == chosen
+    bigger = plan(
+        make_spec(tmp_path, [{**QWEN, "limit": 12}], dataset=path, name="t2"),
+        runs_dir=tmp_path / "runs",
+    )
+    assert set(chosen) <= {i.id for i in bigger.cells[0].items}
+
+
+def test_session_limit_is_stratified_and_cell_limit_governs_what_runs(tmp_path):
+    path, ids = tagged_dataset(tmp_path)
+    spec = make_spec(tmp_path, [QWEN], dataset=path)
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=8)
+    done = sorted(p.name for p in (runs / expand(spec)[0].run_id / "samples").iterdir())
+    assert done == [ids[3 * t] for t in range(8)]  # one per topic, not the first 8 ids
+
+
+def test_untagged_items_form_one_group_and_limit_keeps_id_order(tmp_path):
+    spec = make_spec(tmp_path, [{**QWEN, "limit": 2}], ids=["it-c", "it-a", "it-b"])
+    assert [i.id for i in plan(spec, runs_dir=tmp_path / "runs").cells[0].items] == [
+        "it-a",
+        "it-b",
+    ]
+
+
+def test_in_flight_tmp_sample_dirs_are_not_done(tmp_path):
+    spec = make_spec(tmp_path, [QWEN])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    run_dir = runs / expand(spec)[0].run_id
+    shutil.copytree(run_dir / "samples" / "it-a", run_dir / "samples" / "it-c.tmp")
+    assert done_ids(run_dir) == {"it-a"}
+    assert plan(spec, runs_dir=runs).cells[0].done == 1
+
+
+def test_each_sample_records_its_own_seed(tmp_path):
+    spec = make_spec(tmp_path, [QWEN, V2], seeds=(0, 7))
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=2)
+    for cell in expand(spec):
+        manifest = read_manifest(runs / cell.run_id)
+        assert manifest["sampling"]["seed"] == cell.seed  # the cell seed
+        for item in ("it-a", "it-b"):
+            result = read_result(runs / cell.run_id / "samples" / item)
+            SampleResult.model_validate(result)
+            assert result["seed"] == sample_seed(cell.seed, item) != cell.seed
+
+
+def test_a_resume_with_another_setup_is_refused_unless_allowed(tmp_path, monkeypatch):
+    spec = make_spec(tmp_path, [V2])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=CountingLoader(), limit=1)
+    cell = expand(spec)[0]
+    assert len(read_manifest(runs / cell.run_id)["sessions"]) == 1
+
+    from dllm_planners.trace import manifest as manifest_module
+
+    real = manifest_module.git_info()
+    monkeypatch.setattr(
+        manifest_module,
+        "git_info",
+        lambda *a, **k: {**real, "sha": "e" * 40},
+    )
+    before = (runs / cell.run_id / "manifest.json").read_text(encoding="utf-8")
+    with pytest.raises(BenchError, match="--allow-provenance-change"):
+        run(spec, runs_dir=runs, loader=CountingLoader())
+    assert (runs / cell.run_id / "manifest.json").read_text(encoding="utf-8") == before
+    assert sorted(p.name for p in (runs / cell.run_id / "samples").iterdir()) == ["it-a"]
+
+    report = run(spec, runs_dir=runs, loader=CountingLoader(), allow_provenance_change=True)
+    assert report.decoded == 2 * len(IDS) - 2  # two cells, one sample each already done
+    sessions = read_manifest(runs / cell.run_id)["sessions"]
+    assert [s["git_sha"] for s in sessions] == [real["sha"], "e" * 40]
+    Manifest.model_validate(read_manifest(runs / cell.run_id))
+
+
 def test_cell_id_changes_with_dataset_and_config(tmp_path):
     base = expand(make_spec(tmp_path, [V2]))[0].cell_id
     other_cfg = expand(make_spec(tmp_path, [V2], max_new=96, name="o"))[0].cell_id
@@ -333,6 +433,23 @@ def test_status_lists_done_and_total_per_cell(tmp_path):
 def test_spec_rejects_bad_cells(tmp_path, cell, match):
     with pytest.raises(SpecError, match=match):
         make_spec(tmp_path, [cell])
+
+
+@pytest.mark.parametrize(
+    "name", ["../x", "a/b", "a\b", "..", ".hidden", "name.", "a..b", "", "x y", "C:evil", 3]
+)
+def test_spec_name_must_be_run_id_safe(tmp_path, name):
+    spec = make_spec(tmp_path, [V2])  # a valid spec file to copy
+    body = yaml.safe_load(spec.path.read_text(encoding="utf-8"))
+    path = tmp_path / "bad-name.yaml"
+    path.write_text(yaml.safe_dump({**body, "name": name}), encoding="utf-8")
+    with pytest.raises(SpecError, match="name"):
+        load_spec(path)
+
+
+def test_spec_name_accepts_the_shipped_names(tmp_path):
+    for name in ("h001-smoke", "h001-pilot", "exp_1.2"):
+        assert make_spec(tmp_path, [V2], name=name).name == name
 
 
 def test_items_with_a_system_prompt_are_a_plan_problem(tmp_path):
@@ -405,3 +522,11 @@ def test_cli_plan_and_status(tmp_path, capsys):
     bad = make_spec(tmp_path, [V2], max_new=48, name="bad")
     assert cli.main(["plan", str(bad.path), "--runs-dir", str(tmp_path)]) == 1
     assert "multiple of 32" in capsys.readouterr().out
+
+
+def test_cli_run_takes_the_provenance_flag():
+    cli = load_bench_cli()
+    parser = cli.build_parser()
+    smoke = str(ROOT / "configs" / "experiments" / "h001-smoke.yaml")
+    assert parser.parse_args(["run", smoke]).allow_provenance_change is False
+    assert parser.parse_args(["run", smoke, "--allow-provenance-change"]).allow_provenance_change

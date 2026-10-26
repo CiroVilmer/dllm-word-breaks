@@ -149,9 +149,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     validate_args(parser, args)
     cfg = config_from_args(args)
-    profile = PROFILES.get(cfg.model)
-    if profile is None:
-        parser.error(f"no adapter for {cfg.model} yet (available: {', '.join(PROFILES)})")
+    profile = PROFILES[cfg.model]  # validate_args rejected any model without a profile
     try:
         planner = build_planner_for(cfg)
     except ValueError as err:

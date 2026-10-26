@@ -4,7 +4,8 @@ Usage:
     uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml     # no GPU, no model
         [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
-        [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5]           # decodes on GPU
+        [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5] \
+        [--allow-provenance-change]                                           # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
     uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
     uv run python scripts/bench.py aggregate configs/experiments/h001-smoke.yaml
@@ -14,6 +15,10 @@ Usage:
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
 directory per cell under --runs-dir (default runs/). Code: `dllm_planners.bench`.
+A resume refuses to continue a run if the git sha, the dirty flag, the effective dtype, the
+GPU name or the torch / transformers version changed since its last session (samples would
+mix conditions); --allow-provenance-change records a new session in the manifest and
+continues. --limit N keeps a topic-stratified subset (round-robin over the dataset tags).
 
 `score` writes the broken-word rows of every cell to results/<exp>/metrics/<run_id>.jsonl
 (`dllm_planners.metrics.broken_words`, provisional definitions); `aggregate` writes
@@ -78,7 +83,18 @@ def build_parser() -> argparse.ArgumentParser:
             cmd.add_argument(
                 "--limit",
                 type=int,
-                help="this session only: decode at most the first N items of each cell",
+                help=(
+                    "this session only: decode at most N items of each cell, a topic-stratified "
+                    "subset (round-robin over the item tags, in id order)"
+                ),
+            )
+            cmd.add_argument(
+                "--allow-provenance-change",
+                action="store_true",
+                help=(
+                    "resume a run even if the git sha, dirty flag, dtype, GPU or torch / "
+                    "transformers version changed; the change is recorded in manifest.sessions"
+                ),
             )
     return parser
 
@@ -117,7 +133,10 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
     except FileNotFoundError as err:
         print(err, file=sys.stderr)
         return 1
-    print(f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv)")
+    print(
+        f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv; "
+        "pool sizes: annotation_pools.csv)"
+    )
     return 0
 
 
@@ -151,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
             only_model=args.only_model,
             max_hours=args.max_hours,
             limit=args.limit,
+            allow_provenance_change=args.allow_provenance_change,
             log=lambda msg: print(msg, flush=True),
         )
     except BenchError as err:

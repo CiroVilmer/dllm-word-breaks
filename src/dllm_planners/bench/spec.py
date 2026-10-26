@@ -8,8 +8,9 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   step schedule (Qwen3, LLaDA, Dream); `v` must divide `max_new_tokens`.
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
-(replaces the default), `limit` (decode only the first N dataset items in id order) and `tag`
-(appended to the run id slug, to tell apart cells that differ only in sampling).
+(replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
+`select_items`) and `tag` (appended to the run id slug, to tell apart cells that differ only in
+sampling).
 
 Cell identity: `cell_id` is the first 12 hex chars of the sha256 of a canonical JSON of the
 dataset sha256, the model key and its registry revision, the resolved `RunConfig` without the
@@ -24,12 +25,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from dllm_planners.api.paths import RUN_ID_PATTERN
 from dllm_planners.data.io import read_dataset
 from dllm_planners.data.schema import DatasetItem
 from dllm_planners.models.registry import ROOT, load_registry
@@ -184,6 +187,13 @@ def load_spec(path: str | Path) -> ExperimentSpec:
     _require(not missing, where, f"missing keys {sorted(missing)}")
     name = raw["name"]
     _require(isinstance(name, str) and bool(name), where, "name must be a non-empty string")
+    # The name is a path under results/ and the start of every run id: same rule as a run id.
+    _require(
+        RUN_ID_PATTERN.fullmatch(name) is not None and ".." not in name,
+        where,
+        "name must be a run-id-safe string (letters, digits, . _ -; starts with a letter or "
+        f"digit; no '..'), got {name!r}",
+    )
     max_new = raw["max_new_tokens"]
     _require(type(max_new) is int and max_new >= 1, where, "max_new_tokens must be an int >= 1")
     cells = raw["cells"]
@@ -203,6 +213,29 @@ def load_spec(path: str | Path) -> ExperimentSpec:
         dtype=str(raw.get("dtype", "auto")),
         groups=tuple(_parse_group(c, i, max_new) for i, c in enumerate(cells)),
     )
+
+
+def select_items(items: Sequence[DatasetItem], limit: int | None) -> tuple[DatasetItem, ...]:
+    """The items a `limit: N` keeps: round-robin over the items' first tag (tags sorted; an item
+    without tags is in the group ""), taking the items of each tag in id order, until N items.
+    Deterministic, returned in id order, and the subset of N is contained in the subset of N + 1,
+    so raising a limit resumes the same run. With no limit, or a limit above the item count, all
+    items. [Rationale: the dataset's tags are its topics, so a small limit still covers them.]"""
+    ordered = tuple(sorted(items, key=lambda i: i.id))
+    if limit is None or limit >= len(ordered):
+        return ordered
+    by_tag: dict[str, list[DatasetItem]] = {}
+    for item in ordered:
+        by_tag.setdefault(item.tags[0] if item.tags else "", []).append(item)
+    queues = [by_tag[tag] for tag in sorted(by_tag)]
+    chosen: list[DatasetItem] = []
+    depth = 0
+    while len(chosen) < limit:
+        for queue in queues:
+            if depth < len(queue) and len(chosen) < limit:
+                chosen.append(queue[depth])
+        depth += 1
+    return tuple(sorted(chosen, key=lambda i: i.id))
 
 
 def dataset_chat(spec: ExperimentSpec) -> bool:
