@@ -109,7 +109,7 @@ Pytest also fails if `openapi.json` drifts from the app.
 | "No hay conexión con la API local" | The API is not running, or it is on another port. Start `scripts/serve.py`, or set `DLLM_API_URL`. |
 | A run page shows 503 | An old trace needs its tokenizer, and it could not be loaded (offline). Connect once, or regenerate the run. |
 | Empty table | `runs/` is empty, or `--runs-dir` points elsewhere. |
-| Prompt view shows "sin puntuar" everywhere | No metric rows in `results/<exp>/metrics/` (gitignored). Run `uv run python scripts/bench.py score <spec>` (no GPU). |
+| Prompt view shows "sin puntuar" everywhere | `runs/` exists but there are no metric rows in `results/<exp>/metrics/` (gitignored). Run `uv run python scripts/bench.py score <spec>` (no GPU). Without `runs/` (a fresh clone) the cells show as not done instead. |
 | Styles missing after `build` while `dev` runs | Both share `.next/`. Stop one, delete `.next/` and start again. |
 | `pnpm test` fails with a syntax error | Node is older than 22.18. |
 | In `pnpm dev`, the page renders but nothing reacts (play, keys, sample selector) | Open `http://localhost:3000`, not `http://127.0.0.1:3000`. Seen on 2026-10-26 in headless Edge: through 127.0.0.1 the dev page did not hydrate, through localhost it did. That Next dev's cross-origin check for dev resources causes it is a guess (see `allowedDevOrigins` in the Next docs). |
