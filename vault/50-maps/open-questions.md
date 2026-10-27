@@ -96,3 +96,9 @@ Salen de [[2026-10-24-large-model-adapters]] y [[2026-10-25-ciro-gcp-l4-large-mo
 ## Datos a re-medir
 
 - Cifras de fertility (49,1 % / 5,4 %; 1,771 / 1,461): vienen de [[ref-main-idea]]; re-medir con nuestro pipeline ([[fertility]]).
+
+## Métrica broken_words y visor de benchmarks (2026-10-26)
+
+- **Repetición de frases no cuenta como duplicado.** En el smoke, `qwen3-0.6b-mdlm` con 128 pasos repite la oración "La fotosíntesis se produce con la luz de la natur…" muchas veces en es-hw-001 y la celda marca 0 dup, porque `dup` solo cuenta una palabra igual a la anterior [medido: 1 prompt, visto en la vista de prompt]. ¿Agregar una medida de repetición de n-gramas como secundaria de H-001?
+- **`aggregate` solo no tiene la guarda de achique.** `report` y `run` se niegan a pisar `results/` con menos corridas locales; `aggregate` a mano no. Sin decidir si debe tenerla.
+- **Textos en español del visor de benchmarks** (avisos, leyendas, cómo leer el forest plot): escritos por agentes, sin revisión humana.
