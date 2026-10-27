@@ -1,0 +1,44 @@
+/* The prompt page header: previous / next prompt and the dataset item text. */
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.off {
+  color: var(--text-subtle);
+  cursor: default;
+}
+
+.position {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.item {
+  display: grid;
+  gap: 4px;
+  max-width: 90ch;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: oklch(100% 0 0 / 0.03);
+}
+
+.itemLabel {
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.itemText {
+  color: var(--text);
+  font-size: var(--text-base);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

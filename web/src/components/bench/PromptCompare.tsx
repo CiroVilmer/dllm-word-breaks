@@ -1,0 +1,157 @@
+import Link from "next/link";
+import type { TextSpan } from "@/lib/bench/highlight";
+import { formatCount, formatTokensPerStep } from "@/lib/bench/format";
+import {
+  columnStateLabel,
+  columnStateNote,
+  highlightSummary,
+  highlightTitle,
+  revealedOf,
+  type ModelGroup,
+  type PromptColumn,
+} from "@/lib/bench/prompt";
+import { runHref } from "@/lib/routes";
+import { runHueVar } from "@/lib/theme/hues";
+import styles from "./PromptCompare.module.css";
+
+const coValue = (value: boolean | null) => (value === true ? "yes" : value === false ? "no" : "unknown");
+
+function Spans({ spans }: { spans: readonly TextSpan[] }) {
+  return spans.map((span) =>
+    span.flag === null ? (
+      <span key={span.start}>{span.text}</span>
+    ) : (
+      <mark
+        key={span.start}
+        className={styles.word}
+        data-flag={span.flag}
+        data-co={coValue(revealedOf(span))}
+        title={highlightTitle(span)}
+      >
+        {span.text}
+      </mark>
+    ),
+  );
+}
+
+function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }) {
+  const stateLabel = columnStateLabel(column.state);
+  const note = columnStateNote(column.state);
+  const seg = column.segmentation;
+  return (
+    <article className={styles.column} data-state={column.state} aria-label={`${column.model} ${column.setting}`}>
+      <header className={styles.columnHead}>
+        <span className={styles.setting}>
+          <span className={styles.swatch} style={{ background: runHueVar(column.hue) }} aria-hidden="true" />
+          {column.setting}
+        </span>
+        <span className="chip">semilla {column.seed}</span>
+        {column.tag !== null ? <span className="chip">{column.tag}</span> : null}
+        {stateLabel !== null ? (
+          <span className={styles.state} data-state={column.state}>
+            {stateLabel}
+          </span>
+        ) : null}
+      </header>
+      {column.totals ? (
+        <p className={styles.totals}>
+          {formatCount(column.totals.n_kept)} tokens conservados de {formatCount(column.totals.n_generated)} ·{" "}
+          {formatCount(column.totals.nfe_decode)} NFE · {formatTokensPerStep(column.totals.kept_tokens_per_reveal_fwd)}
+        </p>
+      ) : null}
+      {column.state === "scored" && seg ? (
+        <p className={styles.counts}>
+          Resaltados: {highlightSummary(seg.counts)}
+          {seg.skipped > 0 ? (
+            <span className={styles.subtle}>
+              {" "}
+              · {seg.skipped} filas sin dibujar
+              {seg.mismatched > 0 ? ` (${seg.mismatched} no coinciden con el texto)` : ""}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      {seg ? (
+        <div className={styles.text}>
+          {seg.spans.length > 0 ? <Spans spans={seg.spans} /> : <span className={styles.subtle}>(texto vacío)</span>}
+        </div>
+      ) : null}
+      {note ? <p className={styles.note}>{note}</p> : null}
+      {column.error ? (
+        <p className={styles.error} lang="en">
+          {column.error}
+        </p>
+      ) : null}
+      <footer className={styles.columnFoot}>
+        {column.linkable ? (
+          <Link href={runHref(column.runId, sampleId)} prefetch={false} className={styles.runLink}>
+            Abrir en el visor
+            <span className={styles.runId}>{column.runId}</span>
+          </Link>
+        ) : (
+          <span className={`${styles.runId} ${styles.subtle}`}>{column.runId}</span>
+        )}
+      </footer>
+    </article>
+  );
+}
+
+/** The legend of the highlights: the underline says which flag, the fill says whether the exposure
+ * that goes with that flag was co-revealed (lib/bench/prompt.ts, revealedOf). */
+export function HighlightLegend() {
+  return (
+    <ul className={styles.legend} aria-label="Leyenda de resaltados">
+      <li>
+        <mark className={styles.word} data-flag="oov" data-co="no">
+          subrayado ámbar
+        </mark>{" "}
+        fuera de vocabulario (OOV)
+      </li>
+      <li>
+        <mark className={styles.word} data-flag="dup" data-co="no">
+          subrayado a trazos
+        </mark>{" "}
+        duplicada (igual a la palabra anterior)
+      </li>
+      <li>
+        <mark className={styles.word} data-flag="both" data-co="no">
+          subrayado doble
+        </mark>{" "}
+        OOV y duplicada
+      </li>
+      <li>
+        <mark className={styles.word} data-flag="oov" data-co="yes">
+          fondo violeta
+        </mark>{" "}
+        co-revelada: en OOV, dos piezas de la palabra en el mismo forward; en duplicada, el par con la
+        anterior comparte un forward
+      </li>
+      <li>
+        <span className={styles.subtle}>sin fondo</span>: no co-revelada, o sin dato (el título de cada
+        palabra lo dice)
+      </li>
+    </ul>
+  );
+}
+
+/** Every cell's output for one prompt, one wrapping row of columns per model. Server Component. */
+export function PromptCompare({ groups, sampleId }: { groups: readonly ModelGroup[]; sampleId: string }) {
+  return (
+    <div className={styles.groups}>
+      {groups.map((group, index) => (
+        <section key={group.model} className={styles.group} aria-labelledby={`model-${index}`}>
+          <h2 id={`model-${index}`} className={styles.groupTitle}>
+            <span className={styles.swatch} style={{ background: runHueVar(group.hue) }} aria-hidden="true" />
+            {group.model}
+            <span className={styles.subtle}> · {group.columns.length} celdas</span>
+          </h2>
+          <div className={styles.grid}>
+            {group.columns.map((column) => (
+              <Column key={column.cellId} column={column} sampleId={sampleId} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
