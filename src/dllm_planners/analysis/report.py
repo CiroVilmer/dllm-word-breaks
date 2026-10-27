@@ -44,6 +44,7 @@ from dllm_planners.trace.manifest import git_info
 
 REPORT_VERSION = 1
 REPORT_NAME = "report.json"
+FINALIZE_FAILED_NAME = "finalize_failed.json"  # written by bench.execute.finalize on failure
 PROVISIONAL_NOTES = (
     "Every metric is provisional [hypothesis]: the definitions of metrics/broken_words.py were "
     "fixed for the H-001 pilot and are not validated against human annotation.",

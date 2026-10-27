@@ -5,6 +5,8 @@ import csv
 import json
 import math
 import shutil
+from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,7 @@ from dllm_planners.analysis.aggregate import (
     aggregate,
 )
 from dllm_planners.analysis.paired import PAIRED_COLUMNS
+from dllm_planners.analysis.report import FINALIZE_FAILED_NAME
 from dllm_planners.bench import execute
 from dllm_planners.bench.execute import run
 from dllm_planners.bench.spec import expand
@@ -49,6 +52,10 @@ def build(spec, runs, results):
 def finalize_aggregate(spec, runs, results):
     aggregate("sc", results_root=results, cells=spec_cells(spec), spec=spec, runs_dir=runs)
     return json.loads((results / "sc" / "report.json").read_text("utf-8"))
+
+
+def read_failed(results, name="sc"):
+    return json.loads((results / name / FINALIZE_FAILED_NAME).read_text("utf-8"))
 
 
 def read_csv(path):
@@ -151,8 +158,8 @@ def test_run_finalizes_and_swallows_scorer_errors(tmp_path, monkeypatch, capsys)
     assert (results / "fin" / "summary.csv").is_file()
     data = json.loads((results / "fin" / "report.json").read_text("utf-8"))
     assert {c["done"] for c in data["cells"]} == {2}
-    # a scorer failure is printed, never raised
-    (results / "fin" / "report.json").unlink()
+    # a scorer failure is printed, never raised, and never deletes the report (it marks it)
+    before = (results / "fin" / "report.json").read_bytes()
 
     def boom(*_a, **_k):
         raise RuntimeError("scorer exploded")
@@ -161,7 +168,8 @@ def test_run_finalizes_and_swallows_scorer_errors(tmp_path, monkeypatch, capsys)
     report = run(spec, **kwargs)
     assert report.stopped_by == "done"
     assert "scorer exploded" in capsys.readouterr().err
-    assert not (results / "fin" / "report.json").exists()
+    assert (results / "fin" / "report.json").read_bytes() == before
+    assert "scorer exploded" in read_failed(results, "fin")["reason"]
     # a --max-hours stop also finalizes
     monkeypatch.undo()
     stopped = run(
@@ -192,13 +200,14 @@ def test_cli_report_and_no_report_flag(experiment, capsys):
     assert parser.parse_args(["run", str(spec.path), "--no-report"]).no_report is True
 
 
-def test_failed_finalize_removes_the_previous_report(tmp_path, monkeypatch, capsys):
+def test_failed_finalize_keeps_the_report_and_marks_it(tmp_path, monkeypatch, capsys):
     spec = make_run_spec(tmp_path, [QWEN], ids=["it-a"], name="stale")
     results = tmp_path / "results"
     kwargs = {"runs_dir": tmp_path / "runs", "loader": CountingLoader(), "results_root": results}
     run(spec, **kwargs)
     report = results / "stale" / "report.json"
-    assert report.is_file()
+    before = report.read_bytes()
+    assert not (results / "stale" / FINALIZE_FAILED_NAME).exists()
 
     def boom(*_a, **_k):
         raise RuntimeError("scorer exploded")
@@ -206,8 +215,71 @@ def test_failed_finalize_removes_the_previous_report(tmp_path, monkeypatch, caps
     monkeypatch.setattr(execute, "score_experiment", boom)
     assert execute.finalize(spec, runs_dir=tmp_path / "runs", results_root=results) is None
     err = capsys.readouterr().err
-    assert "scorer exploded" in err and "removed the previous" in err
-    assert not report.exists()
+    assert "scorer exploded" in err and "removed" not in err
+    assert report.read_bytes() == before
+    failed = read_failed(results, "stale")
+    assert set(failed) == {"reason", "at", "spec_sha"}
+    assert "scorer exploded" in failed["reason"] and failed["spec_sha"] == spec.spec_sha
+    assert datetime.fromisoformat(failed["at"]).utcoffset() == timedelta(0)
+    # a successful finalize removes the marker
+    monkeypatch.undo()
+    assert execute.finalize(spec, runs_dir=tmp_path / "runs", results_root=results) == report
+    assert not (results / "stale" / FINALIZE_FAILED_NAME).exists()
+
+
+def deny_on(monkeypatch, method, name):
+    """Make Path.<method> raise PermissionError for files called `name` only."""
+    original = getattr(Path, method)
+
+    def guarded(self, *args, **kwargs):
+        if self.name == name:
+            raise PermissionError(f"{name} is locked")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, method, guarded)
+
+
+def test_marker_io_errors_never_change_the_run_outcome(tmp_path, monkeypatch, capsys):
+    spec = make_run_spec(tmp_path, [QWEN], ids=["it-a"], name="locked")
+    results = tmp_path / "results"
+    kwargs = {"runs_dir": tmp_path / "runs", "loader": CountingLoader(), "results_root": results}
+    first = run(spec, **kwargs)
+    report = results / "locked" / "report.json"
+    before = report.read_bytes()
+    capsys.readouterr()
+
+    def boom(*_a, **_k):
+        raise RuntimeError("scorer exploded")
+
+    # the failure marker cannot be written: printed, not raised, same result as the decode's
+    with monkeypatch.context() as inner:
+        inner.setattr(execute, "score_experiment", boom)
+        deny_on(inner, "write_text", FINALIZE_FAILED_NAME)
+        again = run(spec, **kwargs)
+    assert (again.decoded, again.stopped_by) == (0, first.stopped_by)
+    err = capsys.readouterr().err
+    assert "scorer exploded" in err and "PermissionError" in err
+    assert report.read_bytes() == before
+    # the marker cannot be removed after a good finalize: printed, not raised
+    marker = results / "locked" / FINALIZE_FAILED_NAME
+    marker.write_text("{}", "utf-8")
+    with monkeypatch.context() as inner:
+        deny_on(inner, "unlink", FINALIZE_FAILED_NAME)
+        again = run(spec, **kwargs)
+    assert again.stopped_by == "done"
+    assert "PermissionError" in capsys.readouterr().err and marker.exists()
+    marker.unlink()
+
+    # a report that cannot be replaced (os.replace denied) leaves it and the outcome alone
+    def locked(*_a, **_k):
+        raise PermissionError("report.json is locked")
+
+    with monkeypatch.context() as inner:
+        inner.setattr("os.replace", locked)
+        again = run(spec, **kwargs)
+    assert again.stopped_by == "done"
+    assert report.read_bytes() == before
+    assert "locked" in read_failed(results, "locked")["reason"]
 
 
 def test_finalize_refuses_mismatched_runs_like_the_report_cli(experiment, capsys):
@@ -215,6 +287,7 @@ def test_finalize_refuses_mismatched_runs_like_the_report_cli(experiment, capsys
     cli = load_bench_cli()
     args = ["report", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
     assert cli.main(args) == 0 and (results / "sc" / "report.json").is_file()
+    before = (results / "sc" / "report.json").read_bytes()
     capsys.readouterr()
     manifest_path = runs / fast.run_id / "manifest.json"
     manifest = json.loads(manifest_path.read_text("utf-8"))
@@ -224,11 +297,12 @@ def test_finalize_refuses_mismatched_runs_like_the_report_cli(experiment, capsys
     assert execute.finalize(spec, runs_dir=runs, results_root=results, log=lines.append) is None
     err = capsys.readouterr().err
     assert "belongs to another cell" in "\n".join(lines) and fast.run_id in "\n".join(lines)
-    assert "finalize failed" in err and "removed the previous" in err
-    assert not (results / "sc" / "report.json").exists()
-    # the CLI applies the same rule: exit 1, no report
+    assert "finalize failed" in err and "removed" not in err
+    assert (results / "sc" / "report.json").read_bytes() == before
+    assert "another cell" in read_failed(results, "sc")["reason"]
+    # the CLI applies the same rule: exit 1, report untouched
     assert cli.main(args) == 1
-    assert not (results / "sc" / "report.json").exists()
+    assert (results / "sc" / "report.json").read_bytes() == before
 
 
 def test_finalize_logs_missing_runs_and_still_reports(experiment):
@@ -287,3 +361,103 @@ def test_definitions_match_the_column_lists_both_ways(experiment):
         and summary["kept_tokens_per_reveal_fwd"]["ci"] == "none"
     )
     assert "pooled rates" in summary["oov_diff"]["aggregation"]
+
+
+# --- finalize and `report` never shrink committed results ------------------------------------
+
+COMMITTED = ("summary.csv", "paired.csv", "report.json")
+
+
+def snapshot(results):
+    return {name: (results / "sc" / name).read_bytes() for name in COMMITTED}
+
+
+def report_args(spec, runs, results, *extra):
+    return [
+        "report",
+        str(spec.path),
+        "--runs-dir",
+        str(runs),
+        "--results-dir",
+        str(results),
+        *extra,
+    ]
+
+
+def test_fresh_clone_without_runs_cannot_overwrite_the_committed_results(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    build(spec, runs, results)
+    before = snapshot(results)
+    shutil.rmtree(runs)  # a fresh clone: results/ is committed, runs/ is not
+    shutil.rmtree(results / "sc" / "metrics")  # metrics/ is not committed either
+    capsys.readouterr()
+    assert load_bench_cli().main(report_args(spec, runs, results)) == 1
+    err = capsys.readouterr().err
+    assert "--allow-shrink" in err and "fewer" in err
+    assert snapshot(results) == before
+    assert "--allow-shrink" in read_failed(results)["reason"]
+
+
+def test_partial_runs_cannot_overwrite_the_committed_results(experiment, capsys):
+    spec, runs, results, ref, fast = experiment
+    build(spec, runs, results)
+    before = snapshot(results)
+    cli = load_bench_cli()
+    # a whole cell missing here
+    shutil.rmtree(runs / fast.run_id)
+    assert cli.main(report_args(spec, runs, results)) == 1
+    assert fast.run_id in capsys.readouterr().err
+    assert snapshot(results) == before
+    # one cell with fewer samples than the report scored
+    write_run(
+        runs / fast.run_id,
+        make_manifest(
+            fast.run_id,
+            experiment={"name": spec.name, "cell_id": fast.cell_id, "spec_sha": spec.spec_sha},
+            count={"rule": "top-k-schedule", "params": {"steps": 32}},
+            regime={"block_size": 32, "max_new_tokens": 64, "steps": 32},
+        ),
+        [sample(IDS[0], True)],
+    )
+    assert cli.main(report_args(spec, runs, results)) == 1
+    assert "1 sample(s) here, 2 scored" in capsys.readouterr().err
+    assert snapshot(results) == before
+    # the explicit override writes it, and a good finalize clears the marker
+    assert cli.main(report_args(spec, runs, results, "--allow-shrink")) == 0
+    data = json.loads((results / "sc" / "report.json").read_text("utf-8"))
+    assert {c["run_id"]: c["n_scored"] for c in data["cells"]}[fast.run_id] == 1
+    assert not (results / "sc" / FINALIZE_FAILED_NAME).exists()
+
+
+def test_equal_or_growing_coverage_is_not_a_shrink(experiment):
+    spec, runs, results, ref, fast = experiment
+    build(spec, runs, results)
+    assert execute.finalize(spec, runs_dir=runs, results_root=results) is not None
+    sdir = runs / ref.run_id / "samples" / IDS[2]
+    sdir.mkdir(parents=True)
+    (sdir / "steps.jsonl").write_text("", "utf-8")
+    (sdir / "result.json").write_text(json.dumps(sample(IDS[2], False)), "utf-8")
+    assert execute.finalize(spec, runs_dir=runs, results_root=results) is not None
+
+
+def test_run_finalize_refuses_a_shrink_and_allow_shrink_overrides(experiment, monkeypatch, capsys):
+    spec, runs, results, ref, fast = experiment
+    build(spec, runs, results)
+    before = snapshot(results)
+    shutil.rmtree(runs / fast.run_id)
+    monkeypatch.setattr(execute, "_run", lambda *_a, **_k: execute.RunReport(0, 0, "done"))
+    capsys.readouterr()
+    outcome = run(spec, runs_dir=runs, results_root=results)
+    assert outcome.stopped_by == "done"  # the decode's outcome, whatever finalize did
+    assert "--allow-shrink" in capsys.readouterr().err
+    assert snapshot(results) == before
+    run(spec, runs_dir=runs, results_root=results, allow_shrink=True)
+    assert snapshot(results)["summary.csv"] != before["summary.csv"]
+
+
+def test_cli_allow_shrink_flag_on_report_and_run(experiment):
+    spec = experiment[0]
+    parser = load_bench_cli().build_parser()
+    for command in ("report", "run"):
+        assert parser.parse_args([command, str(spec.path)]).allow_shrink is False
+        assert parser.parse_args([command, str(spec.path), "--allow-shrink"]).allow_shrink is True

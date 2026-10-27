@@ -8,8 +8,11 @@ results listing and parsed result files are cached by file mtime and size; done 
 cached. A spec that does not load is an `invalid_spec` entry, never a 500.
 
 Staleness: a report (or, without one, summary.csv) is stale when its spec_sha differs from the
-current spec file's, when one of its cells is not a cell of the current spec, or when its
-report_version is not supported (the CSVs carry no spec_sha, so only their cell ids are checked).
+current spec file's, when one of its cells is not a cell of the current spec, when its
+report_version is not supported, or when it was scored with another scorer version than the
+current `SCORER` (the CSVs carry no spec_sha, so only their cell ids are checked). In every mode
+a results/<exp>/finalize_failed.json (written by `bench.py run` / `report` when finalizing failed
+or was refused) makes it stale, with the recorded reason: the numbers then predate that attempt.
 
 Prompt view: one dataset item across the cells of the current spec. The text and totals are read
 live from runs/<run_id>/samples/<id>/result.json (cut at the first stop token by the scorer's own
@@ -34,6 +37,7 @@ import yaml
 from dllm_planners.analysis.aggregate import SUMMARY_COLUMNS
 from dllm_planners.analysis.paired import PAIRED_COLUMNS, STATUS_OK
 from dllm_planners.analysis.report import (
+    FINALIZE_FAILED_NAME,
     PROVISIONAL_NOTES,
     REPORT_NAME,
     REPORT_VERSION,
@@ -84,11 +88,22 @@ SPEC_GLOB = "*.yaml"
 # What reading a spec or a result file this code did not write can raise.
 UNREADABLE = (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError, csv.Error)
 CSV_NAMES = ("summary.csv", "paired.csv")
-# A CSV newer than report.json by more than this means they were not written by one aggregate
-# (aggregate writes the CSVs just before the report; a git checkout spreads mtimes a little).
+# A CSV newer than report.json by more than this means they were not written by one aggregate.
+# aggregate writes the CSVs just before the report, so they are expected within milliseconds
+# [hypothesis: not measured here]. The 2 s margin is a guess too: that a git checkout spreads
+# file mtimes by up to about that much is an unverified expectation; revisit it if the banner
+# shows up on a fresh clone [hypothesis].
 CSV_NEWER_TOLERANCE_NS = 2_000_000_000
-REPORT_CHECKS = ["report_version", "spec_sha", "cell_ids", "csv_mtime"]
-CSV_CHECKS = ["cell_ids"]
+REPORT_CHECKS = [
+    "report_version",
+    "spec_sha",
+    "cell_ids",
+    "csv_mtime",
+    "scorer",
+    "finalize_failed",
+]
+CSV_CHECKS = ["cell_ids", "scorer", "finalize_failed"]
+NO_SPEC_CHECKS = ["scorer", "finalize_failed"]  # what runs without a loaded spec
 PROMPT_PREVIEW_CHARS = 120
 METRICS_DIR = "metrics"
 
@@ -473,6 +488,23 @@ class ExperimentStore:
         except (OSError, ValueError, KeyError, TypeError, AttributeError, csv.Error) as err:
             return [], f"{path.name} is unreadable ({type(err).__name__}: {err})"
 
+    @staticmethod
+    def _failed_finalize(exp_dir: Path) -> str | None:
+        """Why the last finalize did not finish, from finalize_failed.json; None without it."""
+        path = exp_dir / FINALIZE_FAILED_NAME
+        try:
+            if not path.is_file():
+                return None
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as err:
+            return f"{FINALIZE_FAILED_NAME} exists but is unreadable ({type(err).__name__}: {err})"
+        if not isinstance(data, dict):
+            return f"{FINALIZE_FAILED_NAME} exists but is not a JSON object"
+        return (
+            f"the last finalize did not finish (at {data.get('at')}): {data.get('reason')}; "
+            "these numbers may predate the runs (fix it and re-run `bench.py report`)"
+        )
+
     def result_files(self, exp_dir: Path) -> ResultFiles:
         files = ResultFiles()
         report_path = exp_dir / REPORT_NAME
@@ -481,6 +513,9 @@ class ExperimentStore:
                 report_path, "report", self._read_report
             )
             files.reasons = list(reasons)  # the cached list is shared between requests
+        failed = self._failed_finalize(exp_dir)
+        if failed:
+            files.reasons.append(failed)
         if files.report is not None:
             files.summary = files.report["summary"]
             files.paired = files.report["paired"]
@@ -634,6 +669,17 @@ class ExperimentStore:
     @staticmethod
     def _stale_reasons(entry: SpecEntry | None, files: ResultFiles) -> list[str]:
         reasons = list(files.reasons)
+        if files.report is not None:
+            found = set(files.report["provenance"].scorer.split("|"))
+            source = REPORT_NAME
+        else:
+            found = {r.scorer for r in (*files.summary, *files.paired) if r.scorer}
+            source = "summary.csv"
+        if found - {SCORER}:
+            reasons.append(
+                f"{source} was scored with {', '.join(sorted(found))}; the current scorer is "
+                f"{SCORER} (re-run score and aggregate)"
+            )
         if entry is None or entry.spec is None:
             return reasons
         current = {cell.cell_id for cell in entry.cells}
@@ -645,10 +691,8 @@ class ExperimentStore:
                     f"{entry.spec.spec_sha[:12]} ({entry.path.name} changed since the aggregate)"
                 )
             listed = [c.cell_id for c in files.report["cells"]]
-            source = REPORT_NAME
         else:
             listed = [row.cell_id for row in files.summary if row.cell_id is not None]
-            source = "summary.csv"
         gone = sorted(set(listed) - current)
         if gone:
             reasons.append(
@@ -691,7 +735,9 @@ class ExperimentStore:
                 dtype=spec.dtype,
             )
         if entry is None or entry.spec is None:
-            checks: list[str] = ["report_version", "csv_mtime"] if report else []
+            checks: list[str] = (
+                ["report_version", "csv_mtime", *NO_SPEC_CHECKS] if report else list(NO_SPEC_CHECKS)
+            )
         else:
             checks = list(REPORT_CHECKS if report else CSV_CHECKS)
         return ExperimentReport(

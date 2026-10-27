@@ -5,7 +5,7 @@ Usage:
         [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
         [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5] \
-        [--allow-provenance-change]                                           # decodes on GPU
+        [--allow-provenance-change] [--no-report] [--allow-shrink]            # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
     uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
     uv run python scripts/bench.py aggregate configs/experiments/h001-smoke.yaml
@@ -29,10 +29,14 @@ provisional and unreviewed) (each cell against its group's
 one-token-per-step reference, prompt by prompt: `dllm_planners.analysis.paired`; for Dream the
 reference, steps == max_new_tokens, is only the lowest-parallelism cell, not exactly one token
 per step), and
-`report` runs `score` then `aggregate`, refusing (exit 1, old report.json deleted) when a run
-directory belongs to another cell. `run` does the same after the decode (also after a
---max-hours stop; a scoring error is printed and does not change the exit status; --no-report
-skips it). `export-annotation` a blinded results/<exp>/annotation.csv plus its key
+`report` runs `score` then `aggregate`. It refuses (exit 1) when a run directory belongs to
+another cell, or when the runs on this machine cover fewer samples of a cell than the existing
+report.json scored (a fresh or partial clone: runs/ is not committed, results/ is);
+--allow-shrink overrides the second rule. A refused or failed finalize never deletes or changes
+report.json, summary.csv or paired.csv: it writes results/<exp>/finalize_failed.json, which the
+API shows as stale. `run` does the same after the decode (also after a --max-hours stop; a
+scoring error is printed and does not change the exit status; --no-report skips it).
+`export-annotation` writes a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
 """
@@ -70,6 +74,15 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
         if name in ("score", "aggregate", "report", "export-annotation", "run"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
+        if name in ("report", "run"):
+            cmd.add_argument(
+                "--allow-shrink",
+                action="store_true",
+                help=(
+                    "overwrite results/<exp> even if the runs here cover fewer scored cells or "
+                    "samples than the existing report.json (otherwise refused)"
+                ),
+            )
         if name != "export-annotation":
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
         if name == "export-annotation":
@@ -141,7 +154,12 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
     if args.command == "report":
         from dllm_planners.bench.execute import finalize
 
-        path = finalize(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        path = finalize(
+            spec,
+            runs_dir=args.runs_dir,
+            results_root=args.results_dir,
+            allow_shrink=args.allow_shrink,
+        )
         return 0 if path else 1
     try:
         if args.command == "aggregate":
@@ -208,6 +226,7 @@ def main(argv: list[str] | None = None) -> int:
             limit=args.limit,
             allow_provenance_change=args.allow_provenance_change,
             results_root=None if args.no_report else args.results_dir,
+            allow_shrink=args.allow_shrink,
             log=lambda msg: print(msg, flush=True),
         )
     except BenchError as err:

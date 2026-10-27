@@ -398,12 +398,12 @@ export interface components {
             spec_error: string | null;
             /**
              * Stale
-             * @description Some check in stale_checks failed (stale_reasons): report.json's spec_sha differs from the spec's, one of its cells is not in the spec, its report_version is not supported, or a CSV is newer than it. Without report.json only the cell ids of summary.csv are checked, so false means less there.
+             * @description Some check in stale_checks failed (stale_reasons): report.json's spec_sha differs from the spec's, one of its cells is not in the spec, its report_version is not supported, a CSV is newer than it, it was scored with another scorer version than the current one, or results/<exp>/finalize_failed.json exists (the last finalize failed or was refused). Without report.json only the cell ids, the scorer and the failure marker are checked, so false means less there.
              */
             stale: boolean;
             /**
              * Stale Checks
-             * @description The checks that ran: report_version, spec_sha, cell_ids, csv_mtime.
+             * @description The checks that ran: report_version, spec_sha, cell_ids, csv_mtime, scorer, finalize_failed.
              */
             stale_checks: string[];
             /** Stale Reasons */

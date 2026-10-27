@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.analysis.aggregate import PER_SAMPLE_COLUMNS, SUMMARY_COLUMNS, aggregate
 from dllm_planners.analysis.paired import PAIRED_COLUMNS
+from dllm_planners.analysis.report import FINALIZE_FAILED_NAME
 from dllm_planners.api import bench as bench_api
 from dllm_planners.api.app import create_app
 from dllm_planners.api.bench import ExperimentStore, MetricsIndex, _csv_rows
@@ -428,9 +429,21 @@ def test_csv_newer_than_report_is_stale(layout, scored):
 def test_stale_checks_say_what_was_compared(layout, scored):
     client = layout.client()
     checks = client.get("/api/experiments/sc").json()["stale_checks"]
-    assert checks == ["report_version", "spec_sha", "cell_ids", "csv_mtime"]
+    assert checks == bench_api.REPORT_CHECKS
+    assert checks == [
+        "report_version",
+        "spec_sha",
+        "cell_ids",
+        "csv_mtime",
+        "scorer",
+        "finalize_failed",
+    ]
     (layout.results / "sc" / "report.json").unlink()
-    assert client.get("/api/experiments/sc").json()["stale_checks"] == ["cell_ids"]
+    assert client.get("/api/experiments/sc").json()["stale_checks"] == [
+        "cell_ids",
+        "scorer",
+        "finalize_failed",
+    ]
 
 
 def test_csv_counts_stand_in_without_runs_or_report(layout, scored):
@@ -783,3 +796,93 @@ def test_unknown_prompt_404(layout, scored):
     (layout.configs / "broken.yaml").write_text("name: [unclosed\n", encoding="utf-8")
     assert client.get("/api/experiments/broken/prompts").status_code == 409
     assert client.get("/api/experiments/broken/prompts/it-a").status_code == 409
+
+
+# --- fix wave: finalize marker, scorer staleness, containment per root -----------------------
+
+
+def write_failed(layout, name="sc", **fields):
+    body = {"reason": "tokenizer offline", "at": "2026-10-26T12:00:00+00:00", "spec_sha": "x"}
+    path = layout.results / name / FINALIZE_FAILED_NAME
+    path.write_text(json.dumps({**body, **fields}), "utf-8")
+    return path
+
+
+def test_failed_finalize_marker_is_a_stale_reason_with_report_and_csv_only(layout, scored):
+    client = layout.client()
+    assert client.get("/api/experiments/sc").json()["stale"] is False
+    write_failed(layout)
+    body = client.get("/api/experiments/sc").json()
+    assert body["report_available"] is True and body["stale"] is True
+    assert any("tokenizer offline" in r and "2026-10-26" in r for r in body["stale_reasons"])
+    assert "finalize_failed" in body["stale_checks"]
+    assert by_name(client.get("/api/experiments").json())["sc"]["stale"] is True
+    # CSV-only mode (no report.json): the marker still makes it stale
+    (layout.results / "sc" / "report.json").unlink()
+    body = client.get("/api/experiments/sc").json()
+    assert body["report_available"] is False and body["summary"]
+    assert body["stale"] is True and any("tokenizer offline" in r for r in body["stale_reasons"])
+    assert "finalize_failed" in body["stale_checks"]
+    # an unreadable marker is stale too, never an error
+    (layout.results / "sc" / FINALIZE_FAILED_NAME).write_text("{not json", "utf-8")
+    body = client.get("/api/experiments/sc").json()
+    assert body["stale"] is True and any(FINALIZE_FAILED_NAME in r for r in body["stale_reasons"])
+
+
+def test_scorer_version_mismatch_is_stale_in_report_and_csv_modes(layout, scored, monkeypatch):
+    client = layout.client()
+    assert "scorer" in client.get("/api/experiments/sc").json()["stale_checks"]
+    monkeypatch.setattr(bench_api, "SCORER", "broken_words@2")
+    body = client.get("/api/experiments/sc").json()
+    assert body["stale"] is True
+    assert any("broken_words@1" in r and "broken_words@2" in r for r in body["stale_reasons"])
+    assert by_name(client.get("/api/experiments").json())["sc"]["stale"] is True
+    (layout.results / "sc" / "report.json").unlink()
+    body = client.get("/api/experiments/sc").json()
+    assert body["report_available"] is False and body["stale"] is True
+    assert any("broken_words@2" in r for r in body["stale_reasons"])
+    assert "scorer" in body["stale_checks"]
+    monkeypatch.undo()
+    assert client.get("/api/experiments/sc").json()["stale"] is False
+
+
+def test_configs_spec_linked_outside_is_not_listed(layout, scored):
+    outside = layout.root / "elsewhere-spec.yaml"
+    outside.write_text((layout.configs / "sc.yaml").read_text("utf-8").replace("sc", "esc", 1))
+    link = layout.configs / "esc.yaml"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("cannot create a file symlink here")
+    client = layout.client()
+    assert [e["name"] for e in client.get("/api/experiments").json()] == ["sc"]
+    assert client.get("/api/experiments/esc").status_code == 404
+
+
+def test_results_experiment_dir_linked_outside_is_not_read(layout, scored):
+    outside = layout.root / "elsewhere-results"
+    shutil.copytree(layout.results / "sc", outside)
+    shutil.rmtree(layout.results / "sc")
+    make_directory_link(layout.results / "sc", outside)
+    layout.write_spec(name="sc")  # keep the spec, so the name is not just an orphan
+    client = layout.client()
+    assert client.get("/api/experiments/sc").status_code == 404
+    listing = client.get("/api/experiments").json()
+    assert all(e["report_available"] is False for e in listing)
+    assert not any(e["name"] == "sc" and e["scored"] for e in listing)
+
+
+def test_run_dir_linked_outside_is_treated_as_absent(layout, scored):
+    spec, ref, fast, _ = scored
+    outside = layout.root / "elsewhere-run"
+    shutil.copytree(layout.runs / ref.run_id, outside)
+    shutil.rmtree(layout.runs / ref.run_id)
+    make_directory_link(layout.runs / ref.run_id, outside)
+    client = layout.client()
+    progress = {p["run_id"]: p for p in client.get("/api/experiments/sc").json()["progress"]}
+    assert (
+        progress[ref.run_id]["done_source"] == "report" and not progress[ref.run_id]["run_present"]
+    )
+    assert progress[fast.run_id]["done_source"] == "runs"
+    cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-a").json())
+    assert cells[ref.run_id]["done"] is False and cells[ref.run_id]["kept_text"] is None

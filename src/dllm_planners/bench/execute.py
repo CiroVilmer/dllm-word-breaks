@@ -19,7 +19,11 @@ result.json (`seed`) and can also be recomputed from the cell seed with `sample_
 Finalize: with `results_root`, `run` ends (also after a `--max-hours` stop) by scoring and
 aggregating the experiment (`finalize`: `score_experiment`, then `analysis.aggregate.aggregate`,
 which writes summary.csv, paired.csv and report.json). Any error there is printed to stderr and
-never raised, so the outcome of `run` is the decode's.
+never raised, so the outcome of `run` is the decode's. A finalize that fails or refuses never
+deletes report.json: it writes results/<exp>/finalize_failed.json (the API reports that as
+stale), and a successful one removes that file. It also refuses to overwrite committed results
+with fewer scored cells or samples than the existing report.json (a clone without runs/, or with
+only some of them) unless `allow_shrink` (`--allow-shrink`).
 
 `limit` (per session) decodes only N items of each cell, a tag-stratified subset
 (`spec.select_items`, the same rule as a cell's `limit`); it does not change the cell, so a later
@@ -31,11 +35,13 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import json
 import random
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +56,7 @@ from dllm_planners.bench.plan import (
     plan,
     prompt_problems,
 )
-from dllm_planners.bench.spec import ExperimentSpec, select_items
+from dllm_planners.bench.spec import ExperimentSpec, expand, select_items
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.registry import get_entry
@@ -148,33 +154,100 @@ def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer
     return {**manifest, "run_id": cell.run_id}
 
 
+def _mark_failed(marker: Path, reason: str, spec_sha: str) -> None:
+    """Best effort: record why the last finalize did not finish. An OSError is printed, never
+    raised (the decode's outcome must not depend on bookkeeping)."""
+    body = {
+        "reason": reason,
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "spec_sha": spec_sha,
+    }
+    try:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError as err:
+        print(f"could not write {marker} ({type(err).__name__}: {err})", file=sys.stderr)
+
+
+def _clear_failed(marker: Path) -> None:
+    try:
+        marker.unlink(missing_ok=True)
+    except OSError as err:
+        print(f"could not remove {marker} ({type(err).__name__}: {err})", file=sys.stderr)
+
+
+def shrink_problems(spec: ExperimentSpec, *, runs_dir: Path, report_path: Path) -> list[str]:
+    """Cells for which the runs on this machine hold fewer samples than the existing report.json
+    scored (a cell with no run directory counts as 0). A run directory of another cell is not
+    compared (`score_experiment` reports it). Empty when there is no readable report.json."""
+    try:
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+        before = {c["cell_id"]: c["n_scored"] for c in data["cells"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    problems = []
+    for cell in expand(spec):
+        scored = before.get(cell.cell_id)
+        if isinstance(scored, bool) or not isinstance(scored, int) or scored <= 0:
+            continue
+        run_dir = Path(runs_dir) / cell.run_id
+        try:
+            manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            manifest = None
+        if manifest is not None:
+            experiment = manifest.get("experiment") if isinstance(manifest, dict) else None
+            if not isinstance(experiment, dict) or experiment.get("cell_id") != cell.cell_id:
+                continue
+        have = len(done_ids(run_dir)) if manifest is not None else 0
+        if have < scored:
+            problems.append(f"{cell.run_id}: {have} sample(s) here, {scored} scored in the report")
+    return problems
+
+
 def finalize(
     spec: ExperimentSpec,
     *,
     runs_dir: Path = DEFAULT_RUNS_DIR,
     results_root: Path = DEFAULT_RESULTS_ROOT,
     log: Callable[[str], None] = print,
+    allow_shrink: bool = False,
 ) -> Path | None:
     """Score every cell, then aggregate (summary.csv, paired.csv, report.json). Returns the
     report path, or None when it did not finish: the reason goes to stderr, never up to the
     caller (a decode that finished must not look failed because of its scoring).
 
-    Rule (also the `report` CLI's): a run directory that belongs to another cell (mismatched) is
-    not scored and REFUSES the aggregate; runs that do not exist yet are only logged (their cells
-    show `done: 0` in the report). Whenever it does not finish, the previous report.json is
-    deleted, so an old report never looks current; summary.csv and paired.csv are left as they
-    were."""
+    Rules (also the `report` CLI's):
+    - A run directory that belongs to another cell (mismatched) is not scored and REFUSES the
+      aggregate; runs that do not exist yet are only logged (their cells show `done: 0`).
+    - Unless `allow_shrink`, it also REFUSES, before scoring anything, when the runs here cover
+      fewer samples of a cell than the existing report.json scored (`shrink_problems`): results/
+      is committed and runs/ is not, so a fresh or partial clone would otherwise rewrite them.
+    - Whenever it does not finish, report.json, summary.csv and paired.csv are left as they were
+      and results/<exp>/finalize_failed.json {reason, at, spec_sha} is written (best effort); the
+      API reports it as stale. A finish removes that file."""
     from dllm_planners.analysis.aggregate import aggregate
+    from dllm_planners.analysis.report import FINALIZE_FAILED_NAME, REPORT_NAME
 
-    stale = Path(results_root) / spec.name / "report.json"
+    exp_dir = Path(results_root) / spec.name
+    path = exp_dir / REPORT_NAME
+    marker = exp_dir / FINALIZE_FAILED_NAME
 
     def fail(reason: str) -> None:
-        removed = stale.is_file()
-        stale.unlink(missing_ok=True)
-        note = f"; removed the previous {stale}" if removed else ""
-        print(f"finalize failed: {reason}{note}", file=sys.stderr)
+        print(f"finalize failed: {reason}; {path} was left as it was", file=sys.stderr)
+        _mark_failed(marker, reason, spec.spec_sha)
 
     try:
+        if not allow_shrink:
+            problems = shrink_problems(spec, runs_dir=Path(runs_dir), report_path=path)
+            if problems:
+                fail(
+                    "the runs here cover fewer samples than the existing report.json ("
+                    + "; ".join(problems)
+                    + "); this looks like a fresh or partial clone: not overwriting "
+                    "(--allow-shrink to overwrite)"
+                )
+                return None
         scored = score_experiment(spec, runs_dir=runs_dir, results_root=results_root)
         log(f"scored {len(scored.scored)} run(s), {scored.n_samples} sample(s)")
         for run_id in scored.missing:
@@ -195,7 +268,7 @@ def finalize(
     except Exception as err:  # noqa: BLE001 - see the docstring
         fail(f"({type(err).__name__}) {err}")
         return None
-    path = stale
+    _clear_failed(marker)
     log(f"wrote {path}")
     return path
 
@@ -213,9 +286,10 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = lambda _msg: None,
     results_root: Path | None = None,
+    allow_shrink: bool = False,
 ) -> RunReport:
-    """Decode the missing samples. With `results_root`, finalize afterwards (see the module doc);
-    without it nothing is scored or written outside `runs_dir`."""
+    """Decode the missing samples. With `results_root`, finalize afterwards (see the module doc and
+    `allow_shrink`); without it nothing is scored or written outside `runs_dir`."""
     report = _run(
         spec,
         runs_dir=Path(runs_dir),
@@ -229,7 +303,13 @@ def run(
         log=log,
     )
     if results_root is not None:
-        finalize(spec, runs_dir=Path(runs_dir), results_root=Path(results_root), log=log)
+        finalize(
+            spec,
+            runs_dir=Path(runs_dir),
+            results_root=Path(results_root),
+            log=log,
+            allow_shrink=allow_shrink,
+        )
     return report
 
 

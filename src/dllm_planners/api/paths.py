@@ -1,6 +1,9 @@
 """Validation of run ids, sample ids and experiment names, and the paths they resolve to. A
-request can never reach a file outside runs/ or results/ [sourced: pattern check plus
-resolved-path containment]. Must not import from `bench` (bench imports this module)."""
+request cannot name a run, sample or experiment directory outside runs/ or results/ [sourced:
+pattern check plus resolved-path containment of the DIRECTORY]. Not checked per file: report.json,
+summary.csv, paired.csv, a run's manifest.json and result.json are opened without `is_inside`, so
+a file symlink inside an allowed directory is followed (local, read only; a follow-up).
+Must not import from `bench` (bench imports this module)."""
 
 import re
 from pathlib import Path
