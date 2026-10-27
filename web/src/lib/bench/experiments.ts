@@ -194,14 +194,22 @@ type NoticeInput = Pick<
 /** Every freshness check the API can run (api/bench.py REPORT_CHECKS), in its order. */
 const FRESHNESS_CHECKS = ["report_version", "spec_sha", "cell_ids", "csv_mtime"];
 
+/** The checks that can run without report.json (api/bench.py CSV_CHECKS) plus spec_sha, the gap
+ * that matters there: the CSVs carry no spec hash. report_version and csv_mtime compare
+ * report.json with the CSVs, so without it they do not apply and are not listed as missing. */
+const CSV_ONLY_CHECKS = ["spec_sha", "cell_ids"];
+
 /** What the freshness checks covered. `stale: false` only means "no check that ran failed", so
- * a page that shows numbers says which checks ran, or that none did. */
-export function freshnessSentence(ran: readonly string[]): string {
+ * a page that shows numbers says which checks ran, or that none did. Only the checks that apply
+ * (all of them with report.json, else CSV_ONLY_CHECKS) are listed as not run. */
+export function freshnessSentence(ran: readonly string[], reportAvailable = true): string {
   if (ran.length === 0) {
     return "Los números no se pudieron verificar contra el spec: no corrió ningún chequeo de vigencia.";
   }
+  const applicable = reportAvailable ? FRESHNESS_CHECKS : CSV_ONLY_CHECKS;
   const done = [...FRESHNESS_CHECKS.filter((c) => ran.includes(c)), ...ran.filter((c) => !FRESHNESS_CHECKS.includes(c))];
-  const missing = FRESHNESS_CHECKS.filter((c) => !ran.includes(c));
+  const missing = applicable.filter((c) => !ran.includes(c));
+  if (missing.length === 0) return `Vigencia verificada. Corrieron: ${done.join(", ")}.`;
   return `Vigencia verificada solo en parte. Corrieron: ${done.join(", ")}. No corrieron: ${missing.join(", ")}.`;
 }
 
@@ -268,11 +276,13 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       bodyLang: report.spec_error ? "en" : undefined,
     });
   } else if (report.status === "orphan") {
+    // With report.json the partial-freshness sentence joins this notice instead of a second one.
+    const freshness = hasSummary && report.report_available ? ` ${freshnessSentence(report.stale_checks)}` : "";
     notices.push({
       kind: "orphan",
       tone: "info",
       title: "Resultados sin spec",
-      body: `results/${report.name}/ existe pero no hay un spec con ese nombre en configs/experiments/: no hay progreso en vivo ni chequeo de vigencia completo.`,
+      body: `results/${report.name}/ existe pero no hay un spec con ese nombre en configs/experiments/: no hay progreso en vivo.${freshness}`,
     });
   }
 
@@ -331,10 +341,10 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       kind: "csv_only",
       tone: "info",
       title: "Sin report.json",
-      body: `Los números salen de summary.csv y paired.csv. ${freshnessSentence(report.stale_checks)}`,
+      body: `Los números salen de summary.csv y paired.csv. ${freshnessSentence(report.stale_checks, false)}`,
       command: `uv run python scripts/bench.py report ${spec}`,
     });
-  } else if (hasSummary && !checksComplete) {
+  } else if (hasSummary && !checksComplete && report.status !== "orphan") {
     notices.push({
       kind: "unverified",
       tone: "info",

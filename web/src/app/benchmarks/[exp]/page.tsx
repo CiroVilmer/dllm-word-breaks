@@ -173,7 +173,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
   const rows = summaryTableRows(report, rate, hues);
   const chart = buildRateChart(report, rate, hues);
   const paired = pairedState(report.paired);
-  const forest = buildForest(report.paired, rate, [...report.progress, ...report.cells]);
+  const forest = buildForest(report.paired, rate, report);
   const rateDefinition = report.definitions.columns.summary[rate];
   const donePrompts = prompts.ok ? prompts.data.filter((entry) => entry.n_cells_done > 0) : [];
   const allCells = report.progress.length;

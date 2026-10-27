@@ -1,7 +1,8 @@
 // Rows of the forest plot: one per paired.csv row, the paired difference d_<rate> (parallel minus
 // reference, computed in analysis/paired.py) with its 95% CI. A row that is not paired, or whose
 // difference is undefined, becomes a text row with the reason in Spanish.
-import type { PairedRow } from "../api/client.ts";
+import type { ExperimentReport, PairedRow } from "../api/client.ts";
+import { tagsByCell } from "./rateChart.ts";
 import { compareGroup, compareText, finiteOrNull, groupKey, type RateKey } from "./rates.ts";
 import { extent, includeValue, type Domain } from "./scale.ts";
 
@@ -76,18 +77,44 @@ export function statusReason(status: string | null, referenceSetting: string | n
 
 export const UNDEFINED_DIFFERENCE = "Diferencia no definida para esta tasa.";
 
-/** The cells of the experiment, as far as a paired row can be matched to one. */
-export type SpecCell = { run_id: string; model: string };
+/** What a paired row is checked against: summary.csv rows (they carry both run_id and cell_id,
+ * and come from the same aggregate as paired.csv) and the experiment's cells (progress and
+ * report.json cells), the same cell_id rule the rate chart uses. */
+export type ForestSpec = Pick<ExperimentReport, "summary" | "progress" | "cells">;
 
-/** paired.csv has no cell_id: a row belongs to the spec when its parallel run id is a cell's run
- * id, or, without a run id, when its model is a model of the cells. */
-function isOutsideSpec(row: PairedRow, cells: readonly SpecCell[] | undefined): boolean {
-  if (cells === undefined) return false;
-  if (row.parallel_run_id !== null) return !cells.some((cell) => cell.run_id === row.parallel_run_id);
-  return row.model === null || !cells.some((cell) => cell.model === row.model);
+type SpecIndex = { cellByRun: Map<string, string | null>; cellIds: Set<string>; models: Set<string> };
+
+function specIndex(spec: ForestSpec): SpecIndex {
+  const cellByRun = new Map<string, string | null>();
+  for (const row of spec.summary) {
+    if (row.run_id !== null && !cellByRun.has(row.run_id)) cellByRun.set(row.run_id, row.cell_id);
+  }
+  const cells = [...spec.progress, ...spec.cells];
+  return {
+    cellByRun,
+    cellIds: new Set(tagsByCell(spec).keys()),
+    models: new Set(cells.map((cell) => cell.model)),
+  };
 }
 
-function base(row: PairedRow, cells: readonly SpecCell[] | undefined): RowBase {
+/** A run is in the spec when its summary row's cell_id is a cell of the experiment. A run id
+ * with no summary row, or a summary row without a cell_id, is outside. */
+function runOutside(runId: string, index: SpecIndex): boolean {
+  const cellId = index.cellByRun.get(runId);
+  return cellId === undefined || cellId === null || !index.cellIds.has(cellId);
+}
+
+/** paired.csv has no cell_id: its parallel and reference run ids are mapped to cell ids through
+ * summary.csv, so a revision or block_size change (same run id, new cell id) flags the same cells
+ * here as in the rate chart. A row without a parallel run id falls back to its model. */
+function isOutsideSpec(row: PairedRow, index: SpecIndex | undefined): boolean {
+  if (index === undefined) return false;
+  if (row.parallel_run_id === null) return row.model === null || !index.models.has(row.model);
+  if (runOutside(row.parallel_run_id, index)) return true;
+  return row.reference_run_id !== null && runOutside(row.reference_run_id, index);
+}
+
+function base(row: PairedRow, index: SpecIndex | undefined): RowBase {
   return {
     key: `${groupKey(row.model, row.tag, row.seed)}|${row.parallel_setting ?? ""}|${row.reference_setting ?? ""}`,
     model: row.model,
@@ -97,7 +124,7 @@ function base(row: PairedRow, cells: readonly SpecCell[] | undefined): RowBase {
     referenceSetting: row.reference_setting,
     parallelRunId: row.parallel_run_id,
     referenceRunId: row.reference_run_id,
-    outsideSpec: isOutsideSpec(row, cells),
+    outsideSpec: isOutsideSpec(row, index),
   };
 }
 
@@ -105,10 +132,10 @@ function column(row: PairedRow, name: string): number | null {
   return finiteOrNull((row as Record<string, unknown>)[name]);
 }
 
-function toRow(row: PairedRow, rate: RateKey, cells: readonly SpecCell[] | undefined): ForestRow {
+function toRow(row: PairedRow, rate: RateKey, index: SpecIndex | undefined): ForestRow {
   if (row.status !== "ok") {
     return {
-      ...base(row, cells),
+      ...base(row, index),
       kind: "text",
       status: row.status,
       reason: statusReason(row.status, row.reference_setting),
@@ -116,7 +143,7 @@ function toRow(row: PairedRow, rate: RateKey, cells: readonly SpecCell[] | undef
   }
   const estimate = column(row, `d_${rate}`);
   if (estimate === null) {
-    return { ...base(row, cells), kind: "text", status: row.status, reason: UNDEFINED_DIFFERENCE };
+    return { ...base(row, index), kind: "text", status: row.status, reason: UNDEFINED_DIFFERENCE };
   }
   const lo = column(row, `d_${rate}_lo`);
   const hi = column(row, `d_${rate}_hi`);
@@ -125,7 +152,7 @@ function toRow(row: PairedRow, rate: RateKey, cells: readonly SpecCell[] | undef
   const partial = n !== null && nPrompts !== null && n < nPrompts;
   const whisker = lo !== null && hi !== null;
   return {
-    ...base(row, cells),
+    ...base(row, index),
     kind: "point",
     estimate,
     lo: whisker ? lo : null,
@@ -143,13 +170,13 @@ function toRow(row: PairedRow, rate: RateKey, cells: readonly SpecCell[] | undef
 }
 
 /** Rows ordered by model, tag, seed, then by realized parallelism of the parallel cell (missing
- * last) and its setting. With `cells` (progress and report.json cells), rows outside the spec are
- * flagged; without them nothing is. */
+ * last) and its setting. With `spec`, rows outside the spec are flagged; without it nothing is. */
 export function buildForest(
   paired: readonly PairedRow[],
   rate: RateKey,
-  cells?: readonly SpecCell[],
+  spec?: ForestSpec,
 ): Forest {
+  const index = spec ? specIndex(spec) : undefined;
   const sorted = [...paired].sort((a, b) => {
     const group = compareGroup(a, b);
     if (group !== 0) return group;
@@ -162,7 +189,7 @@ export function buildForest(
     }
     return compareText(a.parallel_setting, b.parallel_setting);
   });
-  const rows = sorted.map((row) => toRow(row, rate, cells));
+  const rows = sorted.map((row) => toRow(row, rate, index));
   const values = rows.flatMap((row) => (row.kind === "point" ? [row.estimate, row.lo, row.hi] : []));
   const found = extent(values);
   return { rows, domain: found ? includeValue(found, 0) : null };

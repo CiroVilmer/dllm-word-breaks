@@ -8,6 +8,7 @@ import {
   deltaTicks,
   doneSourceLabel,
   experimentNotices,
+  freshnessSentence,
   pairedState,
   parseRate,
   plainTicks,
@@ -202,14 +203,38 @@ test("CSV only with a valid spec: only cell_ids ran, and the notice says so", ()
   const notices = experimentNotices(report({ report_available: false, stale_checks: ["cell_ids"] }));
   assert.deepEqual(notices.map((n) => n.kind), ["csv_only"]);
   assert.match(notices[0].body, /Corrieron: cell_ids\./);
-  assert.match(notices[0].body, /No corrieron: report_version, spec_sha, csv_mtime\./);
+  assert.match(notices[0].body, /No corrieron: spec_sha\./);
+  // report_version and csv_mtime compare report.json with the CSVs: they do not apply here.
+  assert.doesNotMatch(notices[0].body, /report_version|csv_mtime/);
 });
 
 test("an orphan with a report.json lists the checks that ran", () => {
   const notices = experimentNotices(
     report({ status: "orphan", stale_checks: ["report_version", "csv_mtime"] }),
   );
-  assert.deepEqual(notices.map((n) => n.kind), ["orphan", "unverified"]);
+  assert.deepEqual(notices.map((n) => n.kind), ["orphan"]);
+  assert.match(
+    notices[0].body,
+    /Vigencia verificada solo en parte\. Corrieron: report_version, csv_mtime\. No corrieron: spec_sha, cell_ids\./,
+  );
+  assert.equal(notices[0].body.match(/vigencia/gi)?.length, 1);
+});
+
+test("an orphan with CSVs only: the orphan notice does not repeat the freshness clause", () => {
+  const notices = experimentNotices(report({ status: "orphan", report_available: false, stale_checks: [] }));
+  assert.deepEqual(notices.map((n) => n.kind), ["orphan", "csv_only"]);
+  assert.doesNotMatch(notices[0].body, /vigencia/i);
+});
+
+test("freshness sentence without report.json lists only the checks that apply", () => {
+  assert.equal(
+    freshnessSentence(["cell_ids"], false),
+    "Vigencia verificada solo en parte. Corrieron: cell_ids. No corrieron: spec_sha.",
+  );
+  assert.equal(
+    freshnessSentence(["report_version", "csv_mtime"]),
+    "Vigencia verificada solo en parte. Corrieron: report_version, csv_mtime. No corrieron: spec_sha, cell_ids.",
+  );
 });
 
 test("no numbers, no freshness notice", () => {

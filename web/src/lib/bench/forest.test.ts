@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { PairedRow } from "../api/client.ts";
+import type { CellProgress, PairedRow, RateDefinitions, ReportCell, SummaryRow } from "../api/client.ts";
+import { buildRateChart } from "./rateChart.ts";
 import { UNDEFINED_DIFFERENCE, buildForest, statusReason, type ForestPoint } from "./forest.ts";
 
 function row(fields: Partial<PairedRow>): PairedRow {
@@ -147,24 +148,93 @@ test("the committed h001-smoke report gives four point rows around zero", () => 
   assert.ok(domain && domain[0] <= 0 && domain[1] >= 0);
 });
 
-test("rows are flagged when their run is not a cell of the spec", () => {
-  const cells = [{ run_id: "par", model: "m" }];
-  const inside = buildForest([row({})], "oov_rate", cells).rows[0];
-  assert.equal(inside.outsideSpec, false);
-  const removed = buildForest([row({ parallel_run_id: "gone", model: "old" })], "oov_rate", cells).rows[0];
-  assert.equal(removed.outsideSpec, true);
+const definitions = {
+  chart_x_axis: "kept_tokens_per_reveal_fwd",
+  chart_x_axis_note: "",
+  columns: { summary: {}, paired: {}, per_sample: {} },
+} satisfies RateDefinitions;
+
+function summaryRow(runId: string, cellId: string | null, x: number): SummaryRow {
+  return {
+    cell_id: cellId,
+    run_id: runId,
+    model: "m",
+    seed: 0,
+    setting: null,
+    n_samples: 10,
+    kept_tokens_per_reveal_fwd: x,
+    oov_rate: 0.3,
+    oov_rate_lo: 0.2,
+    oov_rate_hi: 0.4,
+  } as SummaryRow;
+}
+
+function progressCell(cellId: string, model = "m"): CellProgress {
+  return { cell_id: cellId, tag: null, model } as CellProgress;
+}
+
+/** summary.csv rows for the reference run "ref" and the parallel run "par". */
+function spec(summaryCells: [string | null, string | null], progress: CellProgress[], cells: ReportCell[] = []) {
+  return {
+    summary: [summaryRow("ref", summaryCells[0], 1), summaryRow("par", summaryCells[1], 1.3)],
+    progress,
+    cells,
+    definitions,
+  };
+}
+
+test("a row is in the spec when its runs map, through summary.csv, to cells of the spec", () => {
+  const input = spec(["c-ref", "c-par"], [progressCell("c-ref"), progressCell("c-par")]);
+  assert.equal(buildForest([row({})], "oov_rate", input).rows[0].outsideSpec, false);
 });
 
-test("a row without a run id is outside the spec when its model is", () => {
-  const cells = [{ run_id: "par", model: "m" }];
-  assert.equal(buildForest([row({ parallel_run_id: null })], "oov_rate", cells).rows[0].outsideSpec, false);
+test("revision bump: same run ids, new cell ids; chart and forest drop the same cells", () => {
+  // The aggregate predates the bump: summary rows keep the old cell ids, the spec has new ones.
+  const input = spec(["c-ref-old", "c-par-old"], [progressCell("c-ref-new"), progressCell("c-par-new")]);
+  const chart = buildRateChart(input, "oov_rate");
+  assert.equal(chart.outsideSpec, 2);
+  assert.deepEqual(chart.series, []);
+  assert.equal(buildForest([row({})], "oov_rate", input).rows[0].outsideSpec, true);
+});
+
+test("only the reference cell changed: chart drops it and the forest flags the row", () => {
+  const input = spec(["c-ref-old", "c-par"], [progressCell("c-ref-new"), progressCell("c-par")]);
+  const chart = buildRateChart(input, "oov_rate");
+  assert.equal(chart.outsideSpec, 1);
+  assert.equal(buildForest([row({})], "oov_rate", input).rows[0].outsideSpec, true);
+});
+
+test("a run id with no summary row, or a summary row without a cell id, is outside the spec", () => {
+  const input = spec(["c-ref", "c-par"], [progressCell("c-ref"), progressCell("c-par")]);
+  assert.equal(buildForest([row({ parallel_run_id: "gone" })], "oov_rate", input).rows[0].outsideSpec, true);
+  assert.equal(buildForest([row({ reference_run_id: "gone" })], "oov_rate", input).rows[0].outsideSpec, true);
+  const noCell = spec(["c-ref", null], [progressCell("c-ref"), progressCell("c-par")]);
+  assert.equal(buildForest([row({})], "oov_rate", noCell).rows[0].outsideSpec, true);
+});
+
+test("cells recorded in report.json count as in the spec, as in the chart", () => {
+  const input = spec(["c-ref", "c-par"], [], [progressCell("c-ref"), progressCell("c-par")] as ReportCell[]);
+  assert.equal(buildRateChart(input, "oov_rate").outsideSpec, 0);
+  assert.equal(buildForest([row({})], "oov_rate", input).rows[0].outsideSpec, false);
+});
+
+test("a row without a parallel run id is outside the spec when its model is", () => {
+  const input = spec(["c-ref", "c-par"], [progressCell("c-ref"), progressCell("c-par")]);
+  assert.equal(buildForest([row({ parallel_run_id: null })], "oov_rate", input).rows[0].outsideSpec, false);
   assert.equal(
-    buildForest([row({ parallel_run_id: null, model: "old" })], "oov_rate", cells).rows[0].outsideSpec,
+    buildForest([row({ parallel_run_id: null, model: "old" })], "oov_rate", input).rows[0].outsideSpec,
     true,
   );
-  assert.equal(buildForest([row({ parallel_run_id: null, model: null })], "oov_rate", cells).rows[0].outsideSpec, true);
+  assert.equal(buildForest([row({ parallel_run_id: null, model: null })], "oov_rate", input).rows[0].outsideSpec, true);
 });
 
-test("without cells nothing is flagged", () => {
+test("without a spec nothing is flagged", () => {
   assert.equal(buildForest([row({ parallel_run_id: "x" })], "oov_rate").rows[0].outsideSpec, false);
+});
+
+test("the committed h001-smoke report flags no forest row, as its chart drops no row", () => {
+  const path = fileURLToPath(new URL("../../../../results/h001-smoke/report.json", import.meta.url));
+  const report = { ...JSON.parse(readFileSync(path, "utf8")), progress: [] };
+  assert.equal(buildRateChart(report, "oov_rate").outsideSpec, 0);
+  assert.ok(buildForest(report.paired, "oov_rate", report).rows.every((entry) => !entry.outsideSpec));
 });
