@@ -27,8 +27,12 @@ export type Segmentation = {
   /** Cover the whole text in order; adjacent flagged words stay separate spans. */
   spans: TextSpan[];
   counts: Record<FlagKind, number>;
-  /** Flagged rows not shown: offsets out of range, empty, or inside an earlier flagged word. */
+  /** Flagged rows not shown: offsets out of range, empty, not matching `word`, or inside an
+   * earlier flagged word. */
   skipped: number;
+  /** Of `skipped`: rows whose offsets do not slice their own `word` out of the text (the text
+   * and the word rows disagree, e.g. rows scored on another kept_text). */
+  mismatched: number;
 };
 
 function flagOf(word: PromptWord): FlagKind | null {
@@ -40,7 +44,8 @@ function flagOf(word: PromptWord): FlagKind | null {
 }
 
 /** Splits `text` into plain and flagged spans. Excluded rows and rows that are neither OOV nor
- * duplicated stay plain. Offsets are clamped to the text; on an overlap the word that starts
+ * duplicated stay plain. A flagged row is shown only when its offsets lie inside the text and
+ * slice exactly its `word` out of it (checked at runtime); otherwise it is skipped. On an overlap the word that starts
  * first keeps its characters and a later one shows only what lies past it (`clipped`), or is
  * skipped when nothing is left. */
 export function segmentText(text: string, words: readonly PromptWord[] | null | undefined): Segmentation {
@@ -48,6 +53,8 @@ export function segmentText(text: string, words: readonly PromptWord[] | null | 
   const length = chars.length;
   const counts: Record<FlagKind, number> = { oov: 0, dup: 0, both: 0 };
   let skipped = 0;
+  let mismatched = 0;
+  const slice = (start: number, end: number) => chars.slice(start, end).join("");
 
   const candidates: { flag: FlagKind; start: number; end: number; index: number; word: PromptWord }[] = [];
   (words ?? []).forEach((word, index) => {
@@ -63,12 +70,16 @@ export function segmentText(text: string, words: readonly PromptWord[] | null | 
       skipped += 1;
       return;
     }
+    if (start !== word.char_start || end !== word.char_end || slice(start, end) !== word.word) {
+      skipped += 1;
+      mismatched += 1;
+      return;
+    }
     candidates.push({ flag, start, end, index, word });
   });
   candidates.sort((a, b) => a.start - b.start || b.end - a.end || a.index - b.index);
 
   const spans: TextSpan[] = [];
-  const slice = (start: number, end: number) => chars.slice(start, end).join("");
   let cursor = 0;
   for (const candidate of candidates) {
     const start = Math.max(candidate.start, cursor);
@@ -91,7 +102,7 @@ export function segmentText(text: string, words: readonly PromptWord[] | null | 
     cursor = candidate.end;
   }
   if (cursor < length) spans.push({ flag: null, text: slice(cursor, length), start: cursor, end: length });
-  return { spans, counts, skipped };
+  return { spans, counts, skipped, mismatched };
 }
 
 /** Spanish label of a flagged span, for a title or a screen reader. */

@@ -33,6 +33,9 @@ export type RateChart = {
   series: RateSeries[];
   /** Summary rows left out because their x or their rate is undefined (null). */
   skipped: number;
+  /** Summary rows left out because their cell_id is null or is not a cell of the experiment
+   * (progress or report.json cells): the page says "N filas fuera del spec". */
+  outsideSpec: number;
   xDomain: Domain | null;
   /** Covers every point and whisker, and 0 (a rate starts at zero). Null without points. */
   yDomain: Domain | null;
@@ -50,6 +53,12 @@ function tagsByCell(input: RateChartInput): Map<string, string | null> {
   return tags;
 }
 
+/** Hue slot of every model of the experiment's cells (progress and report.json cells), sorted.
+ * It does not depend on the chosen rate, so switching rates or views never recolours a model. */
+export function experimentHues(input: Pick<ExperimentReport, "progress" | "cells">): Map<string, number> {
+  return hueSlots([...input.progress, ...input.cells].map((cell) => cell.model));
+}
+
 export function buildRateChart(
   input: RateChartInput,
   rate: RateKey,
@@ -59,8 +68,13 @@ export function buildRateChart(
   const tags = tagsByCell(input);
   const groups = new Map<string, RateSeries>();
   let skipped = 0;
+  let outsideSpec = 0;
 
   for (const row of input.summary) {
+    if (row.cell_id === null || !tags.has(row.cell_id)) {
+      outsideSpec += 1;
+      continue;
+    }
     const x = finiteOrNull((row as Record<string, unknown>)[xKey]);
     const y = finiteOrNull(row[rate]);
     if (x === null || y === null) {
@@ -69,7 +83,7 @@ export function buildRateChart(
     }
     const lo = finiteOrNull(row[`${rate}_lo` as keyof SummaryRow]);
     const hi = finiteOrNull(row[`${rate}_hi` as keyof SummaryRow]);
-    const tag = row.cell_id !== null ? (tags.get(row.cell_id) ?? null) : null;
+    const tag = tags.get(row.cell_id) ?? null;
     const key = groupKey(row.model, tag, row.seed);
     let series = groups.get(key);
     if (!series) {
@@ -90,7 +104,7 @@ export function buildRateChart(
   }
 
   const series = [...groups.values()].sort(compareGroup);
-  const slots = hues ?? hueSlots(series.flatMap((entry) => (entry.model === null ? [] : [entry.model])));
+  const slots = hues ?? experimentHues(input);
   for (const entry of series) {
     entry.hue = entry.model === null ? 0 : (slots.get(entry.model) ?? 0);
     entry.points.sort((a, b) => a.x - b.x || compareText(a.setting, b.setting));
@@ -102,6 +116,7 @@ export function buildRateChart(
   return {
     series,
     skipped,
+    outsideSpec,
     xDomain,
     yDomain: yExtent ? includeValue(yExtent, 0) : null,
   };
