@@ -212,6 +212,7 @@ def finalize(
     results_root: Path = DEFAULT_RESULTS_ROOT,
     log: Callable[[str], None] = print,
     allow_shrink: bool = False,
+    mark_refusal: bool = True,
 ) -> Path | None:
     """Score every cell, then aggregate (summary.csv, paired.csv, report.json). Returns the
     report path, or None when it did not finish: the reason goes to stderr, never up to the
@@ -225,7 +226,9 @@ def finalize(
       is committed and runs/ is not, so a fresh or partial clone would otherwise rewrite them.
     - Whenever it does not finish, report.json, summary.csv and paired.csv are left as they were
       and results/<exp>/finalize_failed.json {reason, at, spec_sha} is written (best effort); the
-      API reports it as stale. A finish removes that file."""
+      API reports it as stale. A finish removes that file. The `report` CLI passes
+      `mark_refusal=False`: a shrink refusal there decoded nothing new, so the committed report
+      is still right and must not be flagged stale (after `run` it may miss the new samples)."""
     from dllm_planners.analysis.aggregate import aggregate
     from dllm_planners.analysis.report import FINALIZE_FAILED_NAME, REPORT_NAME
 
@@ -241,12 +244,16 @@ def finalize(
         if not allow_shrink:
             problems = shrink_problems(spec, runs_dir=Path(runs_dir), report_path=path)
             if problems:
-                fail(
+                reason = (
                     "the runs here cover fewer samples than the existing report.json ("
                     + "; ".join(problems)
                     + "); this looks like a fresh or partial clone: not overwriting "
                     "(--allow-shrink to overwrite)"
                 )
+                if mark_refusal:
+                    fail(reason)
+                else:
+                    print(f"refused: {reason}; {path} was left as it was", file=sys.stderr)
                 return None
         scored = score_experiment(spec, runs_dir=runs_dir, results_root=results_root)
         log(f"scored {len(scored.scored)} run(s), {scored.n_samples} sample(s)")

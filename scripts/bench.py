@@ -159,6 +159,7 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
             runs_dir=args.runs_dir,
             results_root=args.results_dir,
             allow_shrink=args.allow_shrink,
+            mark_refusal=False,
         )
         return 0 if path else 1
     try:

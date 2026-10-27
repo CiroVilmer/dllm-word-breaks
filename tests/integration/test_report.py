@@ -270,7 +270,10 @@ def test_marker_io_errors_never_change_the_run_outcome(tmp_path, monkeypatch, ca
     assert "PermissionError" in capsys.readouterr().err and marker.exists()
     marker.unlink()
 
-    # a report that cannot be replaced (os.replace denied) leaves it and the outcome alone
+    # a report that cannot be replaced (os.replace denied) leaves it and the outcome alone;
+    # the good finalize above rewrote it (new generated_at), so compare against those bytes
+    before = report.read_bytes()
+
     def locked(*_a, **_k):
         raise PermissionError("report.json is locked")
 
@@ -395,7 +398,8 @@ def test_fresh_clone_without_runs_cannot_overwrite_the_committed_results(experim
     err = capsys.readouterr().err
     assert "--allow-shrink" in err and "fewer" in err
     assert snapshot(results) == before
-    assert "--allow-shrink" in read_failed(results)["reason"]
+    # `report` decoded nothing new: the committed report is still right, so it is not flagged
+    assert not (results / "sc" / FINALIZE_FAILED_NAME).exists()
 
 
 def test_partial_runs_cannot_overwrite_the_committed_results(experiment, capsys):
@@ -451,6 +455,8 @@ def test_run_finalize_refuses_a_shrink_and_allow_shrink_overrides(experiment, mo
     assert outcome.stopped_by == "done"  # the decode's outcome, whatever finalize did
     assert "--allow-shrink" in capsys.readouterr().err
     assert snapshot(results) == before
+    # after a decode the report may miss the new samples: `run` flags it stale
+    assert "--allow-shrink" in read_failed(results)["reason"]
     run(spec, runs_dir=runs, results_root=results, allow_shrink=True)
     assert snapshot(results)["summary.csv"] != before["summary.csv"]
 
