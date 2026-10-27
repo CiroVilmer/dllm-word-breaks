@@ -2,6 +2,7 @@
 // URL, the rows of the summary table, the notices a report needs, and axis ticks. No statistic is
 // computed here: rates, CIs and differences come from the API (analysis/aggregate.py, paired.py).
 import type {
+  CellProgress,
   ExperimentReport,
   ExperimentSummary,
   PairedRow,
@@ -10,6 +11,7 @@ import type {
 } from "../api/client.ts";
 import { formatRate, formatRateDelta } from "./format.ts";
 import { compareGroup, compareText, finiteOrNull, RATES, type RateKey } from "./rates.ts";
+import { tagsByCell } from "./rateChart.ts";
 import { niceTicks, stepDecimals, tickStep } from "./scale.ts";
 
 export type ExperimentStatus = ExperimentSummary["status"];
@@ -66,8 +68,8 @@ export function progressPercent(done: number, total: number): number {
   return Math.min(100, Math.max(0, (done / total) * 100));
 }
 
-/** The badge every metric carries. Exact wording of the Benchmarks plan; a missing block or a
- * missing metric is treated as unreviewed. */
+/** The badge every metric carries. A missing block or a missing metric is treated as unreviewed:
+ * the page must never imply a review that the data does not record. */
 export function provisionalBadgeText(provisional: Provisional | null | undefined): string {
   const metric = provisional?.metric?.trim() || null;
   if (provisional?.reviewed === true) {
@@ -76,15 +78,6 @@ export function provisionalBadgeText(provisional: Provisional | null | undefined
   return metric
     ? `métrica provisoria ${metric} · sin revisión humana`
     : "métrica provisoria · sin revisión humana";
-}
-
-/** Cell id -> tag, from the live progress, else from report.json's cells (summary.csv has no tag). */
-function tagsByCell(report: Pick<ExperimentReport, "progress" | "cells">): Map<string, string | null> {
-  const tags = new Map<string, string | null>();
-  for (const cell of [...report.progress, ...report.cells]) {
-    if (!tags.has(cell.cell_id)) tags.set(cell.cell_id, cell.tag);
-  }
-  return tags;
 }
 
 export type SummaryTableRow = {
@@ -169,12 +162,17 @@ export type ReportNotice = {
     | "in_progress"
     | "unscored"
     | "partly_scored"
-    | "csv_only";
+    | "csv_only"
+    | "unverified";
   tone: "error" | "info";
   title: string;
   body: string;
   /** Lines shown as a list (stale reasons). */
   items?: string[];
+  /** The list comes from the API, which words it in English. */
+  itemsLang?: "en";
+  /** The body is an API string in English. */
+  bodyLang?: "en";
   /** A command to run, shown in mono. */
   command?: string;
 };
@@ -186,11 +184,57 @@ type NoticeInput = Pick<
   | "spec_error"
   | "stale"
   | "stale_reasons"
+  | "stale_checks"
   | "report_available"
   | "summary"
   | "progress"
   | "experiment"
 >;
+
+/** Every freshness check the API can run (api/bench.py REPORT_CHECKS), in its order. */
+const FRESHNESS_CHECKS = ["report_version", "spec_sha", "cell_ids", "csv_mtime"];
+
+/** What the freshness checks covered. `stale: false` only means "no check that ran failed", so
+ * a page that shows numbers says which checks ran, or that none did. */
+export function freshnessSentence(ran: readonly string[]): string {
+  if (ran.length === 0) {
+    return "Los números no se pudieron verificar contra el spec: no corrió ningún chequeo de vigencia.";
+  }
+  const done = [...FRESHNESS_CHECKS.filter((c) => ran.includes(c)), ...ran.filter((c) => !FRESHNESS_CHECKS.includes(c))];
+  const missing = FRESHNESS_CHECKS.filter((c) => !ran.includes(c));
+  return `Vigencia verificada solo en parte. Corrieron: ${done.join(", ")}. No corrieron: ${missing.join(", ")}.`;
+}
+
+/** The count line under the rate chart: summary rows that are not drawn, and why. */
+export function chartNote(skipped: number, outsideSpec: number): string {
+  const parts: string[] = [];
+  if (skipped > 0) {
+    parts.push(
+      skipped === 1
+        ? "1 fila sin tasa o sin tokens por forward no se dibuja."
+        : `${skipped} filas sin tasa o sin tokens por forward no se dibujan.`,
+    );
+  }
+  if (outsideSpec > 0) {
+    parts.push(
+      outsideSpec === 1 ? "1 fila fuera del spec no se dibuja." : `${outsideSpec} filas fuera del spec no se dibujan.`,
+    );
+  }
+  return parts.join(" ");
+}
+
+/** A sample id that every cell with a run link has, for the link to the run viewer; null when
+ * there is none (the link would not open a sample that cell lacks). A prompt's n_cells_done
+ * counts the cells whose run has its result, so one that reaches the number of linkable cells
+ * is held by all of them. */
+export function sharedSample(
+  progress: readonly Pick<CellProgress, "done" | "run_present" | "run_mismatch">[],
+  prompts: readonly { sample_id: string; n_cells_done: number }[],
+): string | null {
+  const linkable = progress.filter((cell) => cell.run_present && !cell.run_mismatch && cell.done > 0).length;
+  if (linkable === 0) return null;
+  return prompts.find((entry) => entry.n_cells_done >= linkable)?.sample_id ?? null;
+}
 
 function specPath(report: NoticeInput): string {
   return report.experiment?.spec_path ?? `configs/experiments/${report.name}.yaml`;
@@ -213,6 +257,7 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       title: "El spec no se puede leer",
       body: "Las celdas y el progreso salen del spec; hasta corregirlo no hay progreso en vivo.",
       items: report.spec_error ? [report.spec_error] : undefined,
+      itemsLang: "en",
     });
   } else if (report.status === "error") {
     notices.push({
@@ -220,6 +265,7 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       tone: "error",
       title: "No se pudo leer el experimento",
       body: report.spec_error ?? "La API no pudo leer el experimento.",
+      bodyLang: report.spec_error ? "en" : undefined,
     });
   } else if (report.status === "orphan") {
     notices.push({
@@ -235,8 +281,9 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       kind: "stale",
       tone: "error",
       title: "Los números pueden estar desactualizados",
-      body: "El reporte no coincide con el spec actual. Se muestran igual; regeneralo antes de usarlos.",
+      body: "El reporte puede no corresponder a los datos o al spec actuales. Se muestran igual; regeneralo antes de usarlos.",
       items: report.stale_reasons.length > 0 ? report.stale_reasons : undefined,
+      itemsLang: "en",
       command: `uv run python scripts/bench.py report ${spec}`,
     });
   }
@@ -278,12 +325,21 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
     });
   }
 
+  const checksComplete = FRESHNESS_CHECKS.every((check) => report.stale_checks.includes(check));
   if (hasSummary && !report.report_available) {
     notices.push({
       kind: "csv_only",
       tone: "info",
       title: "Sin report.json",
-      body: "Los números salen de summary.csv y paired.csv; la vigencia solo se chequea por cell_id.",
+      body: `Los números salen de summary.csv y paired.csv. ${freshnessSentence(report.stale_checks)}`,
+      command: `uv run python scripts/bench.py report ${spec}`,
+    });
+  } else if (hasSummary && !checksComplete) {
+    notices.push({
+      kind: "unverified",
+      tone: "info",
+      title: "Vigencia sin verificar por completo",
+      body: freshnessSentence(report.stale_checks),
       command: `uv run python scripts/bench.py report ${spec}`,
     });
   }
@@ -294,7 +350,8 @@ export type Tick = { value: number; label: string };
 
 /** Ticks of a rate axis, labelled as percentages with the decimals the step needs ("12,5%"). */
 export function rateTicks(min: number, max: number, count = 5): Tick[] {
-  const ticks = niceTicks(min, max, count);
+  // A degenerate domain (every rate is 0) pads upward only: a rate has no negative side.
+  const ticks = niceTicks(min, max > min ? max : min + 0.01, count);
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : tickStep(Math.abs(max - min), count);
   const decimals = Math.max(0, stepDecimals(step) - 2);
   return ticks.map((value) => ({ value, label: formatRate(value, decimals) }));
@@ -302,7 +359,9 @@ export function rateTicks(min: number, max: number, count = 5): Tick[] {
 
 /** Ticks of a difference axis, in percentage points ("+1,5 pp"). */
 export function deltaTicks(min: number, max: number, count = 5): Tick[] {
-  const ticks = niceTicks(min, max, count);
+  // A degenerate domain (every difference is 0) is a window of one point either side of zero.
+  const flat = !(max > min);
+  const ticks = niceTicks(flat ? min - 0.01 : min, flat ? max + 0.01 : max, count);
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : tickStep(Math.abs(max - min), count);
   const decimals = Math.max(0, stepDecimals(step) - 2);
   return ticks.map((value) => ({ value, label: formatRateDelta(value, decimals) }));

@@ -11,6 +11,8 @@ import {
   pairedState,
   parseRate,
   plainTicks,
+  chartNote,
+  sharedSample,
   progressPercent,
   provisionalBadgeText,
   rateTicks,
@@ -53,6 +55,7 @@ function report(fields: Partial<NoticeInput> = {}): NoticeInput {
     spec_error: null,
     stale: false,
     stale_reasons: [],
+    stale_checks: ["report_version", "spec_sha", "cell_ids", "csv_mtime"],
     report_available: true,
     summary: [{ cell_id: "c0" } as SummaryRow],
     progress: [cell()],
@@ -93,7 +96,7 @@ test("progress percent is guarded for a zero total and clamped", () => {
   assert.equal(progressPercent(12, 10), 100);
 });
 
-test("the provisional badge has the plan's exact wording and never claims a review", () => {
+test("the provisional badge names the metric and never claims a review", () => {
   assert.equal(
     provisionalBadgeText({ metric: "broken_words@1", reviewed: false, notes: [] }),
     "métrica provisoria broken_words@1 · sin revisión humana",
@@ -155,10 +158,110 @@ test("complete with an empty summary is unscored", () => {
   assert.deepEqual(kinds(report({ summary: [], report_available: false })), ["unscored"]);
 });
 
+test("stale with a CSV newer than report.json does not claim a spec mismatch", () => {
+  const notices = experimentNotices(report({ stale: true, stale_reasons: ["summary.csv is newer than report.json"] }));
+  assert.equal(notices[0].kind, "stale");
+  assert.doesNotMatch(notices[0].body, /no coincide/);
+  assert.match(notices[0].body, /puede no corresponder/);
+});
+
+test("API strings in the banners are marked as English", () => {
+  const stale = experimentNotices(report({ stale: true, stale_reasons: ["spec_sha differs"] }));
+  assert.equal(stale[0].itemsLang, "en");
+  const invalid = experimentNotices(report({ status: "invalid_spec", spec_error: "bad yaml", summary: [], progress: [] }));
+  assert.equal(invalid[0].itemsLang, "en");
+  const failed = experimentNotices(report({ status: "error", spec_error: "boom", summary: [], progress: [] }));
+  assert.equal(failed[0].bodyLang, "en");
+});
+
+test("invalid spec with a report.json: the numbers are flagged as only partly checked", () => {
+  const notices = experimentNotices(
+    report({ status: "invalid_spec", spec_error: "bad", stale_checks: ["report_version", "csv_mtime"] }),
+  );
+  assert.deepEqual(notices.map((n) => n.kind), ["invalid_spec", "unverified"]);
+  assert.equal(
+    notices[1].body,
+    "Vigencia verificada solo en parte. Corrieron: report_version, csv_mtime. No corrieron: spec_sha, cell_ids.",
+  );
+});
+
+test("invalid spec or orphan with CSVs only: no check ran, and the notice never claims one", () => {
+  for (const status of ["invalid_spec", "orphan"] as const) {
+    const notices = experimentNotices(
+      report({ status, spec_error: status === "invalid_spec" ? "bad" : null, report_available: false, stale_checks: [] }),
+    );
+    assert.deepEqual(notices.map((n) => n.kind), [status, "csv_only"]);
+    const csv = notices[1];
+    assert.match(csv.body, /no se pudieron verificar contra el spec/);
+    assert.match(csv.body, /ningún chequeo/);
+    assert.doesNotMatch(csv.body, /cell_id/);
+  }
+});
+
+test("CSV only with a valid spec: only cell_ids ran, and the notice says so", () => {
+  const notices = experimentNotices(report({ report_available: false, stale_checks: ["cell_ids"] }));
+  assert.deepEqual(notices.map((n) => n.kind), ["csv_only"]);
+  assert.match(notices[0].body, /Corrieron: cell_ids\./);
+  assert.match(notices[0].body, /No corrieron: report_version, spec_sha, csv_mtime\./);
+});
+
+test("an orphan with a report.json lists the checks that ran", () => {
+  const notices = experimentNotices(
+    report({ status: "orphan", stale_checks: ["report_version", "csv_mtime"] }),
+  );
+  assert.deepEqual(notices.map((n) => n.kind), ["orphan", "unverified"]);
+});
+
+test("no numbers, no freshness notice", () => {
+  const notices = experimentNotices(
+    report({ status: "invalid_spec", spec_error: "bad", summary: [], progress: [], report_available: false, stale_checks: [] }),
+  );
+  assert.deepEqual(notices.map((n) => n.kind), ["invalid_spec"]);
+});
+
+test("chart note counts the rows that are not drawn", () => {
+  assert.equal(chartNote(0, 0), "");
+  assert.equal(chartNote(1, 0), "1 fila sin tasa o sin tokens por forward no se dibuja.");
+  assert.equal(chartNote(2, 3), "2 filas sin tasa o sin tokens por forward no se dibujan. 3 filas fuera del spec no se dibujan.");
+  assert.equal(chartNote(0, 1), "1 fila fuera del spec no se dibuja.");
+});
+
+test("the run link sample is one every linkable cell has", () => {
+  const progress = [
+    cell({ cell_id: "a", done: 5 }),
+    cell({ cell_id: "b", done: 5 }),
+    cell({ cell_id: "c", done: 0, run_present: false }),
+    cell({ cell_id: "d", done: 5, run_mismatch: true }),
+  ];
+  const prompts = [
+    { sample_id: "s0", n_cells_done: 1 },
+    { sample_id: "s1", n_cells_done: 2 },
+    { sample_id: "s2", n_cells_done: 2 },
+  ];
+  assert.equal(sharedSample(progress, prompts), "s1");
+  assert.equal(sharedSample([cell({ done: 0 })], prompts), null);
+  assert.equal(sharedSample(progress, []), null);
+  assert.equal(sharedSample(progress, [{ sample_id: "x", n_cells_done: 1 }]), null);
+});
+
 test("paired state: empty, none ok, ok", () => {
   assert.equal(pairedState([]), "empty");
   assert.equal(pairedState([{ status: "no_reference" }]), "none_ok");
   assert.equal(pairedState([{ status: "no_reference" }, { status: "ok" }]), "ok");
+});
+
+test("a rate axis never goes below zero, even when every rate is zero", () => {
+  const ticks = rateTicks(0, 0);
+  assert.ok(ticks.every((t) => t.value >= 0));
+  assert.equal(ticks[0].value, 0);
+  assert.ok(ticks[ticks.length - 1].value > 0);
+  assert.ok(ticks[ticks.length - 1].value <= 0.05);
+});
+
+test("an all-zero difference axis is a small window around zero", () => {
+  const ticks = deltaTicks(0, 0);
+  assert.ok(ticks.some((t) => t.value === 0));
+  assert.ok(ticks.every((t) => Math.abs(t.value) <= 0.02));
 });
 
 test("rate ticks are percentages with a decimal comma", () => {

@@ -146,3 +146,25 @@ test("the committed h001-smoke report gives four point rows around zero", () => 
   assert.ok(rows.every((entry) => entry.kind === "point"));
   assert.ok(domain && domain[0] <= 0 && domain[1] >= 0);
 });
+
+test("rows are flagged when their run is not a cell of the spec", () => {
+  const cells = [{ run_id: "par", model: "m" }];
+  const inside = buildForest([row({})], "oov_rate", cells).rows[0];
+  assert.equal(inside.outsideSpec, false);
+  const removed = buildForest([row({ parallel_run_id: "gone", model: "old" })], "oov_rate", cells).rows[0];
+  assert.equal(removed.outsideSpec, true);
+});
+
+test("a row without a run id is outside the spec when its model is", () => {
+  const cells = [{ run_id: "par", model: "m" }];
+  assert.equal(buildForest([row({ parallel_run_id: null })], "oov_rate", cells).rows[0].outsideSpec, false);
+  assert.equal(
+    buildForest([row({ parallel_run_id: null, model: "old" })], "oov_rate", cells).rows[0].outsideSpec,
+    true,
+  );
+  assert.equal(buildForest([row({ parallel_run_id: null, model: null })], "oov_rate", cells).rows[0].outsideSpec, true);
+});
+
+test("without cells nothing is flagged", () => {
+  assert.equal(buildForest([row({ parallel_run_id: "x" })], "oov_rate").rows[0].outsideSpec, false);
+});

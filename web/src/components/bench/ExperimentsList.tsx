@@ -20,26 +20,28 @@ function plural(count: number, one: string, many: string): string {
 export function ExperimentsList({ experiments }: { experiments: readonly ExperimentSummary[] }) {
   return (
     <ul className={styles.list}>
-      {experiments.map((exp) => (
+      {experiments.map((exp, index) => (
         <li key={exp.name}>
-          <ExperimentCard exp={exp} />
+          <ExperimentCard exp={exp} headingId={`exp-${index}`} />
         </li>
       ))}
     </ul>
   );
 }
 
-function ExperimentCard({ exp }: { exp: ExperimentSummary }) {
-  // Same model list (sorted) as the experiment page's hue slots, so a model keeps its colour.
+function ExperimentCard({ exp, headingId }: { exp: ExperimentSummary; headingId: string }) {
+  // The experiment page slots its hues from the models of its cells (progress plus report.json
+  // cells); this card uses the spec's models. The lists normally match; a stale report.json that
+  // still has a dropped model can shift the slots there (DESIGN.md allows hues to differ by page).
   const hues = hueSlots(exp.models);
   const percent = progressPercent(exp.done, exp.total);
   const source = doneSourceLabel(exp.done_source);
   const tone = statusTone(exp.status);
   const openable = exp.status !== "error";
   return (
-    <article className={styles.card} aria-labelledby={`exp-${exp.name}`}>
+    <article className={styles.card} aria-labelledby={headingId}>
       <div className={styles.head}>
-        <h2 className={styles.name} id={`exp-${exp.name}`}>
+        <h2 className={styles.name} id={headingId}>
           {openable ? (
             <Link href={benchmarkHref(exp.name)} prefetch={false} className={styles.link}>
               {exp.name}
@@ -69,12 +71,12 @@ function ExperimentCard({ exp }: { exp: ExperimentSummary }) {
 
       {exp.spec_error ? (
         <p className={styles.error}>
-          <span className={styles.errorLabel}>Error del spec:</span> {exp.spec_error}
+          <span className={styles.errorLabel}>Error del spec:</span> <span lang="en">{exp.spec_error}</span>
         </p>
       ) : null}
       {exp.error ? (
         <p className={styles.error}>
-          <span className={styles.errorLabel}>Error:</span> {exp.error}
+          <span className={styles.errorLabel}>Error:</span> <span lang="en">{exp.error}</span>
         </p>
       ) : null}
 

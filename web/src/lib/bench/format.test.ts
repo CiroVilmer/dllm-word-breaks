@@ -8,7 +8,6 @@ import {
   formatRate,
   formatRateDelta,
   formatTokensPerStep,
-  provisionalLabel,
 } from "./format.ts";
 
 // es-AR may put a (narrow) no-break space before "%"; compare without it.
@@ -60,24 +59,4 @@ test("intervals separate their bounds with a semicolon", () => {
   assert.equal(formatInterval(-0.0113, 0.027, formatRateDelta), "[-1,13 pp; +2,70 pp]");
   assert.equal(formatInterval(null, 0.4), MISSING);
   assert.equal(formatInterval(0.1, undefined), MISSING);
-});
-
-test("an unreviewed metric is labelled provisional with its name", () => {
-  const label = provisionalLabel({ metric: "broken_words@1", reviewed: false, notes: [] });
-  assert.equal(label.reviewed, false);
-  assert.equal(label.label, "Provisional");
-  assert.equal(label.detail, "Métrica provisional (broken_words@1): sin revisión humana.");
-});
-
-test("a missing provisional block is treated as unreviewed", () => {
-  assert.equal(provisionalLabel(null).reviewed, false);
-  assert.equal(provisionalLabel(undefined).detail, "Métrica provisional: sin revisión humana.");
-  assert.equal(provisionalLabel({ metric: " ", reviewed: false, notes: [] }).detail, "Métrica provisional: sin revisión humana.");
-});
-
-test("a reviewed metric says so", () => {
-  const label = provisionalLabel({ metric: "broken_words@2", reviewed: true, notes: [] });
-  assert.equal(label.reviewed, true);
-  assert.equal(label.label, "Revisada");
-  assert.ok(label.detail.includes("broken_words@2"));
 });

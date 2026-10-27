@@ -22,7 +22,7 @@
   display: block;
   width: 100%;
   max-width: 880px;
-  min-width: 600px;
+  min-width: 880px;
   height: auto;
   margin: 0 auto;
   overflow: visible;
@@ -41,7 +41,7 @@
 
 .grid text {
   fill: var(--text-subtle);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 .axis {
@@ -51,7 +51,7 @@
 
 .axisLabel {
   fill: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .line {
@@ -78,7 +78,7 @@
 .pointLabel {
   fill: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--text-2xs);
   paint-order: stroke;
   stroke: var(--stage);
   stroke-width: 3px;

@@ -1,4 +1,5 @@
-import { plainTicks, rateTicks } from "@/lib/bench/experiments";
+import { chartNote, plainTicks, rateTicks } from "@/lib/bench/experiments";
+import { labelPlacement } from "@/lib/bench/chartLayout";
 import { formatInterval, formatRate, formatTokensPerStep, formatCount } from "@/lib/bench/format";
 import { seriesLabel, type RateChart as Chart } from "@/lib/bench/rateChart";
 import { linearScale } from "@/lib/bench/scale";
@@ -6,8 +7,9 @@ import { runHueVar } from "@/lib/theme/hues";
 import tables from "./SummaryTable.module.css";
 import styles from "./RateChart.module.css";
 
-// Drawn at its own size (viewBox units = CSS px up to the max width), so the 11px labels stay
-// 11px on a desktop; narrower screens scroll the figure sideways instead of shrinking the text.
+// Drawn at its own size: the SVG is never scaled (its CSS width is capped at the viewBox width and
+// its min-width equals it), so the labels keep the size of the --text-* tokens. A narrower
+// container scrolls the figure sideways instead of shrinking the text.
 const WIDTH = 880;
 const HEIGHT = 340;
 const MARGIN = { top: 18, right: 24, bottom: 52, left: 64 };
@@ -16,40 +18,25 @@ const CAP = 4;
 /** Dash patterns that tell apart several series of one model (tags, seeds); the hue is the model. */
 const DASHES = ["", "6 4", "2 4", "10 4 2 4"];
 
-/** Minimum horizontal room (px) between two setting labels on the same row. */
-const LABEL_ROOM = 48;
-
-/** Where each point's setting label goes: above, below when the previous label above is too
- * close, or nowhere when both rows are taken (the table and the tooltip still name it). */
-function labelPlacement(xs: readonly number[]): ("above" | "below" | null)[] {
-  let lastAbove = -Infinity;
-  let lastBelow = -Infinity;
-  return xs.map((cx) => {
-    if (cx - lastAbove >= LABEL_ROOM) {
-      lastAbove = cx;
-      return "above";
-    }
-    if (cx - lastBelow >= LABEL_ROOM) {
-      lastBelow = cx;
-      return "below";
-    }
-    return null;
-  });
-}
-
 type Props = {
   chart: Chart;
   rateLabel: string;
   /** "Tokens conservados por forward que revela" or the like. */
   xLabel: string;
+  /** The CI kind of this rate, verbatim from definitions.columns.summary[rate].ci (English). */
+  ci: string | null;
 };
 
 /** Rate against realized parallelism: one line per (model, tag, seed), 95% CI whiskers, a legend
  * that names every series, and the same numbers as a table. Hand-written SVG. Server Component. */
-export function RateChart({ chart, rateLabel, xLabel }: Props) {
+export function RateChart({ chart, rateLabel, xLabel, ci }: Props) {
   const { series, xDomain, yDomain } = chart;
   if (!xDomain || !yDomain || series.length === 0) {
-    return <p className={styles.empty}>No hay puntos con tasa y tokens por forward definidos.</p>;
+    return (
+      <p className={styles.empty}>
+        No hay puntos para dibujar. {chartNote(chart.skipped, chart.outsideSpec)}
+      </p>
+    );
   }
   const xTicks = plainTicks(xDomain[0], xDomain[1], 6);
   const yTicks = rateTicks(yDomain[0], yDomain[1], 5);
@@ -127,12 +114,13 @@ export function RateChart({ chart, rateLabel, xLabel }: Props) {
             const path = entry.points
               .map((point, index) => `${index === 0 ? "M" : "L"}${x(point.x).toFixed(1)} ${y(point.y).toFixed(1)}`)
               .join(" ");
+            const places = labelPlacement(entry.points.map((point) => x(point.x)));
             return (
               <g key={entry.key} style={{ color }}>
                 <path className={styles.line} d={path} strokeDasharray={dash || undefined} />
-                {entry.points.map((point, index, points) => {
+                {entry.points.map((point, index) => {
                   const cx = x(point.x);
-                  const place = labelPlacement(points.map((p) => x(p.x)))[index];
+                  const place = places[index];
                   return (
                     <g key={`${point.cellId}-${point.setting}`}>
                       <title>
@@ -177,13 +165,15 @@ export function RateChart({ chart, rateLabel, xLabel }: Props) {
           ))}
         </ul>
         <p className={styles.note}>
-          Barras: intervalo de 95% de cada celda. Las semillas son series separadas; no se promedian.
-          {chart.skipped > 0
-            ? ` ${chart.skipped} ${chart.skipped === 1 ? "fila sin tasa o sin tokens por forward" : "filas sin tasa o sin tokens por forward"} no se dibujan.`
-            : ""}
-          {chart.outsideSpec > 0
-            ? ` ${chart.outsideSpec} ${chart.outsideSpec === 1 ? "fila fuera del spec" : "filas fuera del spec"} no se dibujan.`
-            : ""}
+          Barras: intervalo de 95% de cada celda
+          {ci ? (
+            <>
+              {" ("}
+              <span lang="en">{ci}</span>
+              {")"}
+            </>
+          ) : null}
+          . Las semillas son series separadas; no se promedian. {chartNote(chart.skipped, chart.outsideSpec)}
         </p>
       </figcaption>
 

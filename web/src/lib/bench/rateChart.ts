@@ -45,7 +45,7 @@ export type RateChartInput = Pick<ExperimentReport, "summary" | "progress" | "ce
 
 /** Tag of every cell id. summary.csv has no tag column, so it comes from the live progress, else
  * from the cells report.json recorded. */
-function tagsByCell(input: RateChartInput): Map<string, string | null> {
+export function tagsByCell(input: Pick<ExperimentReport, "progress" | "cells">): Map<string, string | null> {
   const tags = new Map<string, string | null>();
   for (const cell of [...input.progress, ...input.cells]) {
     if (!tags.has(cell.cell_id)) tags.set(cell.cell_id, cell.tag);

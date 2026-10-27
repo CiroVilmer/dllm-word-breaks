@@ -1,6 +1,7 @@
+import { layoutRows } from "@/lib/bench/chartLayout";
 import { deltaTicks } from "@/lib/bench/experiments";
 import { formatCount, formatInterval, formatRate, formatRateDelta, formatTokensPerStep } from "@/lib/bench/format";
-import type { Forest, ForestRow } from "@/lib/bench/forest";
+import type { Forest, ForestPoint, ForestRow } from "@/lib/bench/forest";
 import { linearScale } from "@/lib/bench/scale";
 import { runHueVar } from "@/lib/theme/hues";
 import tables from "./SummaryTable.module.css";
@@ -14,36 +15,9 @@ const HEAD = 30;
 const ROW = 38;
 const LINE = 14;
 const CAP = 4;
-/** Characters of reason text per line in the plot and value columns (11px sans). */
+/** Characters of reason text per line in the plot and value columns (--text-xs sans). */
 const WRAP = 88;
-
-function wrap(text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/)) {
-    if (line && line.length + 1 + word.length > width) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = line ? `${line} ${word}` : word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-/** Vertical position of every row: a text row grows with its wrapped reason. */
-function layoutRows(rows: readonly ForestRow[]) {
-  const layout: { row: ForestRow; lines: string[]; top: number; height: number }[] = [];
-  let offset = HEAD;
-  for (const row of rows) {
-    const lines = row.kind === "text" ? wrap(row.reason, WRAP) : [];
-    const height = row.kind === "text" ? Math.max(ROW, 12 + lines.length * LINE + 6) : ROW;
-    layout.push({ row, lines, top: offset, height });
-    offset += height;
-  }
-  return { layout, height: offset + 8 };
-}
+const LAYOUT = { head: HEAD, row: ROW, line: LINE, wrap: WRAP };
 
 function rowLabel(row: ForestRow): string {
   const parts = [row.model ?? "sin modelo"];
@@ -56,16 +30,25 @@ function contrastLabel(row: ForestRow): string {
   return `${row.parallelSetting ?? "?"} − ${row.referenceSetting ?? "?"}`;
 }
 
+const OUTSIDE = "fuera del spec";
+
+/** "n 10/10": prompts the difference was computed over, of the common ones. */
+function nLabel(row: ForestPoint): string {
+  return `n ${formatCount(row.n)}/${formatCount(row.nPrompts)}`;
+}
+
 type Props = {
   forest: Forest;
   hues: ReadonlyMap<string, number>;
   rateLabel: string;
+  /** The CI kind of this difference, verbatim from definitions.columns.paired[d_rate].ci (English). */
+  ci: string | null;
 };
 
 /** Paired differences, parallel minus reference, with their 95% CI and a zero line. A row that is
  * not paired, or whose difference is undefined, is text with the reason. No row is coloured as
  * better or worse: the CI is not a test of H-001. Hand-written SVG. Server Component. */
-export function ForestPlot({ forest, hues, rateLabel }: Props) {
+export function ForestPlot({ forest, hues, rateLabel, ci }: Props) {
   const { rows, domain } = forest;
   const ticks = domain ? deltaTicks(domain[0], domain[1], 5) : [];
   const x =
@@ -73,7 +56,7 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
       ? linearScale([ticks[0].value, ticks[ticks.length - 1].value], [PLOT.left, PLOT.right])
       : null;
 
-  const { layout, height } = layoutRows(rows);
+  const { layout, height } = layoutRows(rows, (row) => (row.kind === "text" ? row.reason : null), LAYOUT);
 
   return (
     <figure className={styles.figure}>
@@ -106,7 +89,9 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
 
           {layout.map(({ row, lines, top, height: rowHeight }) => {
             const mid = top + ROW / 2;
-            const color = row.model === null ? "var(--text-subtle)" : runHueVar(hues.get(row.model) ?? 0);
+            // A row outside the spec, or of a model the spec does not have, has no hue to borrow.
+            const slot = row.model === null ? undefined : hues.get(row.model);
+            const color = row.outsideSpec || slot === undefined ? "var(--text-subtle)" : runHueVar(slot);
             return (
               <g key={row.key}>
                 <line className={styles.rowRule} x1={0} x2={WIDTH} y1={top + rowHeight} y2={top + rowHeight} />
@@ -116,6 +101,7 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
                 </text>
                 <text className={styles.sublabel} x={16} y={top + 28} dy="0.32em">
                   {contrastLabel(row)}
+                  {row.outsideSpec ? ` · ${OUTSIDE}` : ""}
                 </text>
                 {row.kind === "text" ? (
                   <text className={styles.reason} x={PLOT.left} y={top + 13}>
@@ -149,8 +135,7 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
                 {row.kind === "point" ? (
                   <>
                     <text className={styles.value} x={WIDTH} y={top + 13} dy="0.32em" textAnchor="end">
-                      {formatRateDelta(row.estimate)}
-                      {row.partial ? ` · n ${row.n}/${row.nPrompts}` : ""}
+                      {formatRateDelta(row.estimate)} · {nLabel(row)}
                     </text>
                     <text className={styles.sublabel} x={WIDTH} y={top + 28} dy="0.32em" textAnchor="end">
                       {row.lo !== null && row.hi !== null
@@ -166,8 +151,17 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
       </div>
       <figcaption className={styles.note}>
         Cada fila: la diferencia media por prompt de la celda paralela menos la de referencia (mismo
-        modelo y semilla), con su intervalo de 95%. A la derecha de la línea del cero, la paralela
-        tiene una tasa más alta. Punto hueco: calculada sobre menos prompts que los comunes.
+        modelo y semilla), con su intervalo de 95%
+        {ci ? (
+          <>
+            {" ("}
+            <span lang="en">{ci}</span>
+            {")"}
+          </>
+        ) : null}
+        ; n es la cantidad de prompts sobre la que se calculó, de los comunes a ambas celdas. A la
+        derecha de la línea del cero, la paralela tiene una tasa más alta. Punto hueco: calculada
+        sobre menos prompts que los comunes. Gris: fila fuera del spec.
       </figcaption>
 
       <details className={styles.fallback}>
@@ -191,11 +185,14 @@ export function ForestPlot({ forest, hues, rateLabel }: Props) {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.key}>
+                <tr key={row.key} data-outside={row.outsideSpec}>
                   <th scope="row" className={`${tables.rowHead} ${tables.mono}`}>
                     {rowLabel(row)}
                   </th>
-                  <td className={tables.mono}>{contrastLabel(row)}</td>
+                  <td className={tables.mono}>
+                    {contrastLabel(row)}
+                    {row.outsideSpec ? <span className={tables.outside}> · {OUTSIDE}</span> : null}
+                  </td>
                   {row.kind === "point" ? (
                     <>
                       <td className={`${tables.numeric} ${tables.value}`}>{formatRateDelta(row.estimate)}</td>

@@ -15,6 +15,7 @@ import {
   experimentNotices,
   pairedState,
   parseRate,
+  sharedSample,
   statusLabel,
   statusTone,
   summaryTableRows,
@@ -147,7 +148,11 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
   const rate = parseRate(search.rate);
   const info = rateInfo(rate);
 
-  const loaded = await load(() => apiForServer().getExperiment(exp));
+  // Both in parallel; the prompts are optional (the endpoint answers 409 for an invalid spec).
+  const [loaded, prompts] = await Promise.all([
+    load(() => apiForServer().getExperiment(exp)),
+    load(() => apiForServer().listExperimentPrompts(exp)),
+  ]);
   const topBar = (
     <TopBar back={{ href: "/benchmarks", label: "Benchmarks" }} crumbs={[{ label: "Benchmarks", href: "/benchmarks" }, { label: exp }]} />
   );
@@ -161,8 +166,6 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
     );
   }
   const report = loaded.data;
-  // Optional: the prompts endpoint answers 409 for an invalid spec; the page still shows the rest.
-  const prompts = await load(() => apiForServer().listExperimentPrompts(exp));
 
   const hues = experimentHues(report);
   const notices = experimentNotices(report);
@@ -170,13 +173,11 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
   const rows = summaryTableRows(report, rate, hues);
   const chart = buildRateChart(report, rate, hues);
   const paired = pairedState(report.paired);
-  const forest = buildForest(report.paired, rate);
+  const forest = buildForest(report.paired, rate, [...report.progress, ...report.cells]);
   const rateDefinition = report.definitions.columns.summary[rate];
   const donePrompts = prompts.ok ? prompts.data.filter((entry) => entry.n_cells_done > 0) : [];
   const allCells = report.progress.length;
-  const fullPrompt = prompts.ok
-    ? (prompts.data.find((entry) => allCells > 0 && entry.n_cells_done >= allCells)?.sample_id ?? null)
-    : null;
+  const linkSample = prompts.ok ? sharedSample(report.progress, prompts.data) : null;
 
   return (
     <div className="page page-wide">
@@ -187,9 +188,9 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
         <div className={styles.notices}>
           {notices.map((notice) => (
             <Notice key={notice.kind} title={notice.title} tone={notice.tone}>
-              <p>{notice.body}</p>
+              <p lang={notice.bodyLang}>{notice.body}</p>
               {notice.items ? (
-                <ul className={styles.reasons}>
+                <ul className={styles.reasons} lang={notice.itemsLang}>
                   {notice.items.map((item) => (
                     <li key={item}>{item}</li>
                   ))}
@@ -221,7 +222,12 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
           ) : null}
           <SummaryTable rows={rows} rateLabel={info.label} />
           <h3 className={styles.subTitle}>{info.label} contra paralelismo realizado</h3>
-          <RateChart chart={chart} rateLabel={info.label} xLabel={X_LABEL} />
+          <RateChart
+            chart={chart}
+            rateLabel={info.label}
+            xLabel={X_LABEL}
+            ci={rateDefinition?.ci ?? null}
+          />
         </section>
       ) : null}
 
@@ -235,15 +241,20 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
           </div>
           {paired === "empty" ? (
             <p className={styles.emptyLine}>
-              Sin filas pareadas: paired.csv no tiene filas (hace falta una celda de referencia por
-              modelo y semilla).
+              Sin filas pareadas: paired.csv no tiene filas. Pasa cuando todas las celdas son de
+              referencia (no hay una celda paralela que comparar) o cuando paired.csv todavía no existe.
             </p>
           ) : (
             <>
               {paired === "none_ok" ? (
                 <p className={styles.emptyLine}>Ninguna fila está pareada; abajo, el motivo de cada una.</p>
               ) : null}
-              <ForestPlot forest={forest} hues={hues} rateLabel={info.label} />
+              <ForestPlot
+                forest={forest}
+                hues={hues}
+                rateLabel={info.label}
+                ci={report.definitions.columns.paired[`d_${rate}`]?.ci ?? null}
+              />
             </>
           )}
         </section>
@@ -254,7 +265,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
           <h2 id="sec-progress" className={styles.sectionTitle}>
             Progreso por celda
           </h2>
-          <ProgressTable progress={report.progress} hues={hues} firstSample={fullPrompt} />
+          <ProgressTable progress={report.progress} hues={hues} firstSample={linkSample} />
         </section>
       ) : null}
 

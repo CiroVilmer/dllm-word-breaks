@@ -1,6 +1,5 @@
 // Number formats of the Benchmarks pages: Spanish (Argentina) notation, decimal comma, and one
 // glyph for a value the API serves as null (undefined, not zero). See also ../format.ts.
-import type { Provisional } from "../api/client.ts";
 
 /** A value the API serves as null: undefined (no denominator, no CI), never zero. Same glyph as
  * the comparator's telemetry table. */
@@ -76,32 +75,4 @@ export function formatInterval(
 ): string {
   if (!finite(lo) || !finite(hi)) return MISSING;
   return `[${format(lo)}; ${format(hi)}]`;
-}
-
-export type ProvisionalLabel = {
-  /** Short badge text. */
-  label: string;
-  /** Longer sentence for a title or a notice. */
-  detail: string;
-  reviewed: boolean;
-};
-
-/** The badge every metric of a report carries. A missing `provisional` block is treated as
- * unreviewed: the page must never imply a review that the data does not record. */
-export function provisionalLabel(provisional: Provisional | null | undefined): ProvisionalLabel {
-  const metric = provisional?.metric?.trim() || null;
-  if (provisional?.reviewed === true) {
-    return {
-      label: "Revisada",
-      detail: metric ? `Métrica ${metric}, revisada por una persona.` : "Métrica revisada por una persona.",
-      reviewed: true,
-    };
-  }
-  return {
-    label: "Provisional",
-    detail: metric
-      ? `Métrica provisional (${metric}): sin revisión humana.`
-      : "Métrica provisional: sin revisión humana.",
-    reviewed: false,
-  };
 }
