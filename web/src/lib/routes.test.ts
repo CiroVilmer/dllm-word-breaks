@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareHref, compareHrefForGroup, decodeSegment, runHref } from "./routes.ts";
+import {
+  benchmarkHref,
+  benchmarkPromptHref,
+  compareHref,
+  compareHrefForGroup,
+  decodeSegment,
+  runHref,
+} from "./routes.ts";
 
 test("a dynamic segment is percent-decoded once", () => {
   assert.equal(decodeSegment("20261021-test%23run%401"), "20261021-test#run@1");
@@ -26,4 +33,10 @@ test("the group compare link needs two to four runs", () => {
   assert.equal(compareHrefForGroup(["1", "2", "3", "4", "5"]), null);
   assert.equal(compareHrefForGroup(["1", "2"]), "/compare?runs=1%2C2");
   assert.equal(compareHrefForGroup(["1", "2", "3", "4"]), "/compare?runs=1%2C2%2C3%2C4");
+});
+
+test("benchmark links encode the experiment, the rate and the sample id", () => {
+  assert.equal(benchmarkHref("h001-smoke"), "/benchmarks/h001-smoke");
+  assert.equal(benchmarkHref("a#b", "dup_rate"), "/benchmarks/a%23b?rate=dup_rate");
+  assert.equal(benchmarkPromptHref("h001-smoke", "es-hw 1"), "/benchmarks/h001-smoke/prompts/es-hw%201");
 });

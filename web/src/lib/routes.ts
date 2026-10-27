@@ -30,3 +30,14 @@ export function compareHrefForGroup(runIds: readonly string[]): string | null {
   if (runIds.length < MIN_COMPARE_RUNS || runIds.length > MAX_COMPARE_RUNS) return null;
   return compareHref(runIds);
 }
+
+/** The Benchmarks page of one experiment, optionally with the chosen rate (`?rate=`). */
+export function benchmarkHref(exp: string, rate?: string): string {
+  const base = `/benchmarks/${encodeURIComponent(exp)}`;
+  return rate ? `${base}?${new URLSearchParams({ rate }).toString()}` : base;
+}
+
+/** The prompt view of an experiment: every cell's output for one dataset item. */
+export function benchmarkPromptHref(exp: string, sampleId: string): string {
+  return `/benchmarks/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`;
+}
