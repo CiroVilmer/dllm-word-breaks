@@ -12,9 +12,11 @@ import {
   describeSampling,
   thresholdOf,
 } from "@/lib/trace/planner";
+import { sampleNav } from "@/lib/runs/sampleNav";
 import { renderSegments } from "@/lib/trace/segments";
 import { DecisionPanel } from "./DecisionPanel";
 import { PromptStrip } from "./PromptStrip";
+import { SampleSelector } from "./SampleSelector";
 import { Timeline } from "./Timeline";
 import { TokenCanvas } from "./TokenCanvas";
 import { usePlayback } from "./usePlayback";
@@ -52,6 +54,8 @@ export function RunViewer({ bundle, compareHref }: Props) {
   const step = steps.find((candidate) => candidate.fwd === fwd);
   const plannerLabel = describePlanner(manifest.planner.name, manifest.planner.count.params);
   const sampling = describeSampling(manifest.sampling, manifest.regime);
+  // Null for a one-sample run: nothing is rendered, so the viewer stays as it was.
+  const samples = useMemo(() => sampleNav(bundle.sample_ids, result.sample_id), [bundle.sample_ids, result.sample_id]);
 
   return (
     <section className="viewer" aria-label="Visor de corrida">
@@ -84,6 +88,7 @@ export function RunViewer({ bundle, compareHref }: Props) {
           {sampling !== null ? <span className="chip">{sampling}</span> : null}
           <span className="chip chip-mono">{manifest.run_id}</span>
         </div>
+        {samples !== null ? <SampleSelector runId={manifest.run_id} nav={samples} /> : null}
       </header>
       <PromptStrip prompt={bundle.prompt} />
       <TokenCanvas

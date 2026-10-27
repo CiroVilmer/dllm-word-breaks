@@ -38,5 +38,6 @@ export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]
     ? groups.data.find((candidate) => candidate.runs.some((run) => run.run_id === runId))
     : undefined;
   const compareHref = group ? compareHrefForGroup(group.runs.map((run) => run.run_id)) : null;
-  return <RunViewer bundle={bundle.data} compareHref={compareHref} />;
+  // Keyed by sample: moving to another sample of the run starts the forward at 1 again.
+  return <RunViewer key={`${runId}/${sampleId}`} bundle={bundle.data} compareHref={compareHref} />;
 }
