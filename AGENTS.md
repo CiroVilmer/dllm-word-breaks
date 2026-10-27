@@ -47,9 +47,9 @@ uv run python scripts/run.py --model <key> --prompt TEXT [--chat] --planner thre
 uv run python scripts/bench.py plan <spec.yaml> [--check-prompts]   # validate a configs/experiments spec, estimate hours; loads no model
 uv run python scripts/bench.py run <spec.yaml> [--only-model KEY] [--limit N] [--max-hours H] [--allow-provenance-change]   # decodes on GPU: human-run, ask first
 uv run python scripts/bench.py status <spec.yaml>   # done / total samples per cell
-uv run python scripts/bench.py score|aggregate <spec.yaml>   # metric rows, then results/<exp>/summary.csv and paired.csv; no GPU
+uv run python scripts/bench.py score|aggregate|report <spec.yaml>   # metric rows, then results/<exp>/summary.csv, paired.csv and report.json (report = score + aggregate); no GPU
 uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --random N   # blinded sheet + key; no GPU
-uv run python scripts/serve.py [--runs-dir PATH] [--port 8000]   # read-only trace API on 127.0.0.1; loads no model
+uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
 uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
@@ -61,7 +61,7 @@ uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
-- `web/`: Next.js app (trace viewer) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; read-only API built in stage 1, viewer pages built (stage 1), pending human review); own rules in `web/AGENTS.md`.
+- `web/`: Next.js app (trace viewer + Benchmarks pages) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; read scope widened by ADR-0013, proposed; read-only API and pages built, pending human review); own rules in `web/AGENTS.md`.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
 ## Stack

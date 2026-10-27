@@ -331,6 +331,10 @@ Quiet controls around one luminous object, and content in translucent cells.
 - **Best value:** accent, weight 600, only on ranked rows. No value is highlighted when the metric has no agreed direction.
 - **Column header:** a 10px run swatch and the run label. Missing values show an em dash.
 
+### Prompt view (Benchmarks, 2026-10-26)
+- **Layout:** one wrapping grid per model (`repeat(auto-fill, minmax(min(100%, 320px), 1fr))`), each cell a flat card (14px radius, white 3.5%, hairline, no blur); not-decoded and out-of-limit cells use a dashed border and no fill. Chosen over a horizontal strip so a model's settings sit together and the text keeps a readable measure; checked with 6 cells, not with the pilot's 21.
+- **Word highlights** (`.word`, a `<mark>` with no fill of its own): the underline is the flag, 2px at 0.22em offset: `amber` solid for OOV, `text-muted` dashed for a duplicate, `amber` double (3px) for both. The fill is the co-reveal that goes with the flag (the word's own pieces for OOV, the pair with the previous word for a duplicate): accent at 24% when co-revealed, none otherwise. Amber stays a line, never a fill. Each mark has a title that spells out the flag and both co-reveal fields. Not checked for colour-vision deficiencies; not reviewed by a human.
+
 ### Sidebar (navigation)
 - **Places, not runs.** The sidebar lists where to go; the run list lives on the home page. Brand row, then the sections "Explorar" (Corridas `/`, current also on `/runs/*`; Comparar `/compare`) and "Laboratorio" (Nuevo pedido, disabled with a "pronto" tag: stage 2), a hairline divider between sections, and a small card pinned at the bottom ("Etapa 1 · solo lectura").
 - **Brand row:** the `.brand-mark` slot (a 40px square holding the 40px mascot, centred on the name), "dllm-planners" at 17px/600, and the collapse icon button (28px, 16px icon, `text-subtle`) at the right. In the rail the mascot is 32px. The phone bar uses a 28px mark.

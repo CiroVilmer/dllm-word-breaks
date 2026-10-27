@@ -1,8 +1,8 @@
 # web/ — trace viewer
 
-Local web app to inspect and compare decode runs of the `dllm-planners` harness. Stage 1 (built, merged to `main` on 2026-10-21) is read-only: it shows the runs that `scripts/run.py` wrote under `runs/`. Stage 2 (a chat that launches one request with several planners) is planned.
+Local web app to inspect and compare decode runs of the `dllm-planners` harness. Stage 1 (built, merged to `main` on 2026-10-21) is read-only: it shows the runs that `scripts/run.py` and the bench wrote under `runs/`. The Benchmarks pages (built on `cv/feat-benchmark-viewer`, pending human review) show the bench experiments from `results/<exp>/`, `configs/experiments/` and `datasets/`. Stage 2 (a chat that launches one request with several planners) is planned.
 
-Architecture: [ADR-0012](../vault/40-decisions/ADR-0012-trace-viewer-architecture.md). This Next.js app talks to a local FastAPI app (`src/dllm_planners/api/`) that reads `runs/`. Rules for agents: [AGENTS.md](AGENTS.md). Visual system: [DESIGN.md](DESIGN.md). Product record: [PRODUCT.md](PRODUCT.md).
+Architecture: [ADR-0012](../vault/40-decisions/ADR-0012-trace-viewer-architecture.md). This Next.js app talks to a local FastAPI app (`src/dllm_planners/api/`) that reads `runs/` and, per [ADR-0013](../vault/40-decisions/ADR-0013-api-read-scope-results.md) (proposed), `results/`, `configs/experiments/` and `datasets/`. Rules for agents: [AGENTS.md](AGENTS.md). Visual system: [DESIGN.md](DESIGN.md). Product record: [PRODUCT.md](PRODUCT.md).
 
 ## Quick start
 
@@ -18,7 +18,7 @@ uv sync
 pnpm --dir web install
 
 # terminal 1, repo root: the API on http://127.0.0.1:8000
-uv run python scripts/serve.py            # --runs-dir PATH  --port 8000
+uv run python scripts/serve.py            # --runs-dir --results-dir --configs-dir --datasets-dir PATH  --port 8000
 
 # terminal 2, repo root: the app on http://localhost:3000
 pnpm --dir web dev
@@ -67,9 +67,14 @@ Pytest also fails if `openapi.json` drifts from the app.
 - `/runs/[runId]/[sampleId]`: single-run viewer, made of:
   - the full prompt as the model saw it, with special tokens as pills;
   - the **token canvas** at the selected forward. Masked positions are frosted cells; tokens revealed in this forward "defrost" (blur → sharp, with a violet glow) and stay marked. Pieces of one word revealed together share an underline, which is data for H-001;
+  - a **sample selector** (previous / next, a dropdown and keys P / N) over the run's finished samples; hidden when the run has one sample, as every CLI run does;
   - the **timeline**: one tick per forward, play/pause, and keys ←/→/Home/End/Space;
   - the **decision panel**: candidates with confidence against τ, top-5 alternatives and the reason (`why`) for each reveal.
 - `/compare?run_ids=a,b,…`: comparator. 2–4 runs of the same group (model + revision + prompt) share one timeline, aligned by forward index; each run shows where it ended, and a telemetry table sits below. Without `run_ids` it lists the groups that can be compared.
+- `/benchmarks`: one card per experiment (status, progress, models, flags such as a stale report).
+- `/benchmarks/[exp]`: one experiment: metadata and provenance, banners (stale, unscored, in progress, ...), the rate selector (token and type levels), the summary table, the rate chart against realized parallelism, the forest plot of paired differences, progress per cell and the prompts with outputs. Charts are hand-written SVG.
+- `/benchmarks/[exp]/prompts/[sampleId]`: one dataset item across every cell: previous / next prompt (among the prompts with outputs), one card per cell grouped by model (a wrapping grid, so 21 cells stay readable), the kept text with OOV / duplicate highlights and their co-reveal, a legend, and a link to the run viewer. Without metric rows (`results/<exp>/metrics/` is gitignored) the cells show plain text marked "sin puntuar".
+- Every metric on these pages is labelled provisional (`broken_words@1`, not reviewed by a human).
 - `not-found.tsx`: 404 page.
 
 **Code map** (`src/`)
@@ -81,9 +86,11 @@ Pytest also fails if `openapi.json` drifts from the app.
 | `components/runs/` | Home: summary band, toolbar, table, compare-group chooser (CSS modules) |
 | `components/viewer/` | Run viewer: prompt strip, token canvas, timeline (Base UI Slider), decision panel, playback and keyboard hooks |
 | `components/compare/` | Comparator view, end markers, telemetry table |
+| `components/bench/` | Benchmarks pages: experiments list, summary and progress tables, rate chart, forest plot, prompt comparison, provisional badge |
 | `lib/api/` | Typed API client (`client.ts`) over the generated `schema.d.ts`; errors keep the API's `{detail}` |
 | `lib/trace/` | Pure logic: reveal index per forward, render segments (text sliced from `output_text` by `char_span`, never raw byte-level pieces), decisions, planner labels |
-| `lib/runs/`, `lib/compare/`, `lib/brand/` | Pure helpers for the table, comparator metrics and the mascot's seeded order (all with tests) |
+| `lib/runs/`, `lib/compare/`, `lib/brand/` | Pure helpers for the table, the sample selector (`sampleNav.ts`), comparator metrics and the mascot's seeded order (all with tests) |
+| `lib/bench/` | Pure helpers of the Benchmarks pages: notices, formats (decimal comma), chart scales and layout, forest rows, highlight spans, prompt columns (all with tests) |
 | `app/globals.css` | Tokens (OKLCH), nebula and grain, shell and viewer styles; see `DESIGN.md` |
 
 **Data flow.** Server Components fetch from the API with `apiForServer()` (`DLLM_API_URL`, `cache: "no-store"`) and pass the data as props to Client Components. Client Components never fetch. The browser rebuilds the canvas for each forward from `steps`, so moving the timeline makes no requests.
@@ -102,6 +109,8 @@ Pytest also fails if `openapi.json` drifts from the app.
 | "No hay conexión con la API local" | The API is not running, or it is on another port. Start `scripts/serve.py`, or set `DLLM_API_URL`. |
 | A run page shows 503 | An old trace needs its tokenizer, and it could not be loaded (offline). Connect once, or regenerate the run. |
 | Empty table | `runs/` is empty, or `--runs-dir` points elsewhere. |
+| Prompt view shows "sin puntuar" everywhere | No metric rows in `results/<exp>/metrics/` (gitignored). Run `uv run python scripts/bench.py score <spec>` (no GPU). |
 | Styles missing after `build` while `dev` runs | Both share `.next/`. Stop one, delete `.next/` and start again. |
 | `pnpm test` fails with a syntax error | Node is older than 22.18. |
+| In `pnpm dev`, the page renders but nothing reacts (play, keys, sample selector) | Open `http://localhost:3000`, not `http://127.0.0.1:3000`. Seen on 2026-10-26 in headless Edge: through 127.0.0.1 the dev page did not hydrate, through localhost it did. That Next dev's cross-origin check for dev resources causes it is a guess (see `allowedDevOrigins` in the Next docs). |
 | Trace text garbled in a Windows console | Set `PYTHONIOENCODING=utf-8` when you print traces from Python. |

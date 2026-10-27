@@ -19,7 +19,7 @@ Research project at Universidad de San Andrés (UDESA) on **planners** for maske
 
 - A **harness** (`src/dllm_planners/`): one decode loop, model adapters, pluggable planners and per-step traces.
 - A **vault** (`vault/`): an Obsidian vault with literature, concepts, hypotheses, decisions and logs.
-- A **trace viewer** (`web/`): a Next.js app backed by a read-only local Python API (FastAPI, `src/dllm_planners/api/`), per ADR-0012. The API, the trace logic and the viewer pages (runs list, single run viewer, comparator) are built (stage 1, on `main` since 2026-10-21). To run it: `uv run python scripts/serve.py` and `pnpm --dir web dev`, then open http://localhost:3000 (details in `web/README.md`). Stage 2 (chat that launches requests) is planned.
+- A **trace viewer** (`web/`): a Next.js app backed by a read-only local Python API (FastAPI, `src/dllm_planners/api/`), per ADR-0012. The API, the trace logic and the viewer pages (runs list, single run viewer, comparator) are built (stage 1, on `main` since 2026-10-21). The Benchmarks section (experiments list, an experiment view with rates, intervals and paired differences, and a prompt view across every cell) and the viewer's sample selector are built too, pending human review; the API also reads `results/`, `configs/experiments/` and `datasets/` (ADR-0013, proposed), and every metric is shown as provisional. To run it: `uv run python scripts/serve.py` and `pnpm --dir web dev`, then open http://localhost:3000 (details in `web/README.md`). Stage 2 (chat that launches requests) is planned.
 
 ## Plan
 

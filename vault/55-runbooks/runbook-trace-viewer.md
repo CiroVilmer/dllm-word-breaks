@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-10-21
-updated: 2026-10-21
+updated: 2026-10-26
 author: ciro
 written_by: claude-code
 tags: [map, runbook, web, api, trace, viewer]
 stage: both
-related: ["[[ADR-0012-trace-viewer-architecture]]", "[[2026-10-20-trace-viewer-design]]", "[[2026-10-21-ciro-trace-viewer-stage1]]", "[[project-overview]]", "[[open-questions]]"]
+related: ["[[ADR-0012-trace-viewer-architecture]]", "[[ADR-0013-api-read-scope-results]]", "[[2026-10-26-benchmark-viewer]]", "[[2026-10-20-trace-viewer-design]]", "[[2026-10-21-ciro-trace-viewer-stage1]]", "[[project-overview]]", "[[open-questions]]"]
 ---
 
 # Runbook: levantar el trace viewer
@@ -60,12 +60,25 @@ Abrí http://localhost:3000.
 - **Viewer de una corrida**:
   - el prompt completo, con los tokens especiales como píldoras;
   - el canvas de tokens en el forward elegido: las posiciones enmascaradas son celdas esmeriladas y lo revelado en ese forward se "desempaña" y queda marcado; las piezas de una misma palabra reveladas juntas se subrayan, dato para [[H-001-co-reveal-broken-words]];
+  - el selector de muestras (anterior / siguiente, un desplegable y teclas P / N) cuando la corrida tiene más de una muestra, como las del banco; en una corrida de una sola muestra (todas las del CLI) no aparece y el visor queda como antes;
   - el timeline, con play y teclas ←/→/Home/End/Espacio;
   - el panel de decisión: candidatas contra τ, top-5 y motivo.
 - **Comparar (`/compare`)**:
   - 2 a 4 corridas del mismo grupo (modelo + revisión + prompt) con un timeline común, alineado por índice de forward;
   - dónde terminó cada corrida y una tabla de telemetría.
   - Sin parámetros, lista los grupos comparables.
+
+## Benchmarks
+
+Estado: construido en la rama `cv/feat-benchmark-viewer` el 2026-10-26, **sin revisión humana**. La API lee además `results/`, `configs/experiments/` y `datasets/` según [[ADR-0013-api-read-scope-results]] (propuesto, no aceptado). Plan: `docs/plans/2026-10-26-benchmark-viewer.md`.
+
+- **Datos**: cada experimento sale de `configs/experiments/<exp>.yaml` y de `results/<exp>/` (`report.json`, o `summary.csv`/`paired.csv` si no hay reporte). `uv run python scripts/bench.py report <spec>` rearma el reporte sin GPU (score + aggregate). Las flags de `serve.py` para otras carpetas: `--results-dir`, `--configs-dir`, `--datasets-dir`.
+- **`/benchmarks`**: una tarjeta por experimento con estado, progreso y modelos.
+- **`/benchmarks/<exp>`**: tasas por modelo y configuración (ocurrencias y tipos), gráfico contra paralelismo realizado, diferencias pareadas, progreso por celda y prompts con salidas. Un reporte viejo respecto del spec muestra un aviso en lugar de números silenciosamente viejos.
+- **`/benchmarks/<exp>/prompts/<id>`**: un prompt en todas las celdas, agrupadas por modelo, con las palabras OOV y duplicadas resaltadas, si se co-revelaron, y un enlace al visor de cada corrida.
+- **Sin `metrics/`**: `results/<exp>/metrics/` está en el `.gitignore`, así que un clon nuevo ve las salidas como "sin puntuar" hasta correr `bench.py score <spec>` [medido: 2026-10-26, h001-smoke con una copia de `results/` sin `metrics/`, las 6 celdas de es-hw-008 en "sin puntuar" sin errores].
+- **Todo es provisorio**: la métrica es `broken_words@1`, nadie la revisó, y los intervalos describen la variación entre prompts de ese conjunto y semilla; no son una prueba de [[H-001-co-reveal-broken-words]] [hipótesis: que los resaltados coincidan con lo que un humano llamaría palabra rota; la anotación humana es la que lo decide].
+- **Muchas celdas**: la vista de prompt usa una grilla que envuelve, una fila por modelo, en lugar de una tira horizontal. Solo se probó con las 6 celdas de h001-smoke; con las 21 del piloto solo hay tests de orden y agrupamiento [hipótesis: que siga siendo usable].
 
 ## Trazas viejas y tokenizer
 
