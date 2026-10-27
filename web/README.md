@@ -67,13 +67,13 @@ Pytest also fails if `openapi.json` drifts from the app.
 - `/runs/[runId]/[sampleId]`: single-run viewer, made of:
   - the full prompt as the model saw it, with special tokens as pills;
   - the **token canvas** at the selected forward. Masked positions are frosted cells; tokens revealed in this forward "defrost" (blur → sharp, with a violet glow) and stay marked. Pieces of one word revealed together share an underline, which is data for H-001;
-  - a **sample selector** (previous / next, a dropdown and keys P / N) over the run's finished samples; hidden when the run has one sample, as every CLI run does;
+  - a **sample selector** (previous / next, a dropdown with an "Ir" button that commits the choice, and keys P / N) over the run's finished samples; hidden when the run has one sample, as every CLI run does;
   - the **timeline**: one tick per forward, play/pause, and keys ←/→/Home/End/Space;
   - the **decision panel**: candidates with confidence against τ, top-5 alternatives and the reason (`why`) for each reveal.
 - `/compare?run_ids=a,b,…`: comparator. 2–4 runs of the same group (model + revision + prompt) share one timeline, aligned by forward index; each run shows where it ended, and a telemetry table sits below. Without `run_ids` it lists the groups that can be compared.
 - `/benchmarks`: one card per experiment (status, progress, models, flags such as a stale report).
 - `/benchmarks/[exp]`: one experiment: metadata and provenance, banners (stale, unscored, in progress, ...), the rate selector (token and type levels), the summary table, the rate chart against realized parallelism, the forest plot of paired differences, progress per cell and the prompts with outputs. Charts are hand-written SVG.
-- `/benchmarks/[exp]/prompts/[sampleId]`: one dataset item across every cell: previous / next prompt (among the prompts with outputs), one card per cell grouped by model (a wrapping grid, so 21 cells stay readable), the kept text with OOV / duplicate highlights and their co-reveal, a legend, and a link to the run viewer. Without metric rows (`results/<exp>/metrics/` is gitignored) the cells show plain text marked "sin puntuar".
+- `/benchmarks/[exp]/prompts/[sampleId]`: one dataset item across every cell: previous / next prompt (among the prompts with outputs), one card per cell grouped by model (a wrapping grid per model; checked with 6 cells, not yet with 21), the kept text with OOV / duplicate highlights and their co-reveal, a legend, and a link to the run viewer. Without metric rows (`results/<exp>/metrics/` is gitignored) the cells show plain text marked "sin puntuar".
 - Every metric on these pages is labelled provisional (`broken_words@1`, not reviewed by a human).
 - `not-found.tsx`: 404 page.
 

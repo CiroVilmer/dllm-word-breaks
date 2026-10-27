@@ -1,6 +1,12 @@
 import Link from "next/link";
 import type { TextSpan } from "@/lib/bench/highlight";
-import { formatCount, formatTokensPerStep } from "@/lib/bench/format";
+import {
+  formatCount,
+  formatTokensPerStep,
+  NFE_DECODE_LABEL,
+  NFE_DECODE_TITLE,
+  TOK_PER_FWD_LABEL,
+} from "@/lib/bench/format";
 import {
   columnStateLabel,
   columnStateNote,
@@ -39,7 +45,7 @@ function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }
   const note = columnStateNote(column.state);
   const seg = column.segmentation;
   return (
-    <article className={styles.column} data-state={column.state} aria-label={`${column.model} ${column.setting}`}>
+    <article className={styles.column} data-state={column.state} aria-label={`${column.model} ${column.setting} semilla ${column.seed}`}>
       <header className={styles.columnHead}>
         <span className={styles.setting}>
           <span className={styles.swatch} style={{ background: runHueVar(column.hue) }} aria-hidden="true" />
@@ -56,7 +62,10 @@ function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }
       {column.totals ? (
         <p className={styles.totals}>
           {formatCount(column.totals.n_kept)} tokens conservados de {formatCount(column.totals.n_generated)} ·{" "}
-          {formatCount(column.totals.nfe_decode)} NFE · {formatTokensPerStep(column.totals.kept_tokens_per_reveal_fwd)}
+          <span title={NFE_DECODE_TITLE}>
+            {formatCount(column.totals.nfe_decode)} {NFE_DECODE_LABEL}
+          </span>{" "}
+          · <span title={TOK_PER_FWD_LABEL}>{formatTokensPerStep(column.totals.kept_tokens_per_reveal_fwd)}</span>
         </p>
       ) : null}
       {column.state === "scored" && seg ? (
@@ -100,7 +109,7 @@ function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }
  * that goes with that flag was co-revealed (lib/bench/prompt.ts, revealedOf). */
 export function HighlightLegend() {
   return (
-    <ul className={styles.legend} aria-label="Leyenda de resaltados">
+    <ul className={styles.legend} aria-label="Leyenda">
       <li>
         <mark className={styles.word} data-flag="oov" data-co="no">
           subrayado ámbar
@@ -120,6 +129,10 @@ export function HighlightLegend() {
         OOV y duplicada
       </li>
       <li>
+        <span className={styles.subtle}>solo las palabras de varias piezas pueden ser OOV; en OOV y duplicada, el fondo
+        aparece si cualquiera de las dos co-revelaciones se cumple</span>
+      </li>
+      <li>
         <mark className={styles.word} data-flag="oov" data-co="yes">
           fondo violeta
         </mark>{" "}
@@ -129,6 +142,13 @@ export function HighlightLegend() {
       <li>
         <span className={styles.subtle}>sin fondo</span>: no co-revelada, o sin dato (el título de cada
         palabra lo dice)
+      </li>
+      <li>
+        <span className={styles.subtle}>
+          {NFE_DECODE_LABEL}: forwards del bucle de decode; tok/fwd: {TOK_PER_FWD_LABEL.toLowerCase()} (tokens
+          conservados sobre forwards distintos que revelan alguno, por eso no es tokens sobre {NFE_DECODE_LABEL}). La
+          tabla de corridas muestra nfe_total (con prefill y commit).
+        </span>
       </li>
     </ul>
   );

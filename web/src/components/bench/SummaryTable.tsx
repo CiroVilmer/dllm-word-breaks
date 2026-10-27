@@ -1,5 +1,12 @@
 import type { SummaryTableRow } from "@/lib/bench/experiments";
-import { formatCount, formatInterval, formatRate, formatTokensPerStep, MISSING } from "@/lib/bench/format";
+import {
+  formatCount,
+  formatInterval,
+  formatRate,
+  formatTokensPerStep,
+  MISSING,
+  TOK_PER_FWD_LABEL,
+} from "@/lib/bench/format";
 import { runHueVar } from "@/lib/theme/hues";
 import styles from "./SummaryTable.module.css";
 
@@ -38,7 +45,7 @@ export function SummaryTable({ rows, rateLabel }: Props) {
             <th scope="col" className={styles.numeric} title="Muestras puntuadas de la celda">
               n
             </th>
-            <th scope="col" className={styles.numeric} title="Tokens conservados por forward que revela">
+            <th scope="col" className={styles.numeric} title={TOK_PER_FWD_LABEL}>
               tok/fwd
             </th>
           </tr>

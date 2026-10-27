@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import type { PromptCell, PromptEntry, PromptWord } from "../api/client.ts";
 import {
   columnStateLabel,
+  columnStateNote,
   groupByModel,
   highlightSummary,
+  outputCount,
   promptColumns,
   promptNav,
   revealedOf,
@@ -107,24 +109,92 @@ test("stale rows are not drawn even if words came along, and are labelled apart 
   assert.notEqual(columnStateLabel("stale"), columnStateLabel("unscored"));
 });
 
-test("pending, excluded and unreadable cells have no text and no link", () => {
+test("pending and excluded cells have no text and no link", () => {
   const columns = promptColumns(
     [
       cell({ cell_id: "p", done: false, kept_text: null, totals: null, words: null, words_status: "unscored" }),
       cell({ cell_id: "x", included: false, done: false, kept_text: null, totals: null, words: null, words_status: "unscored" }),
-      cell({ cell_id: "e", kept_text: null, totals: null, words: null, words_status: "unscored", error: "bad json", done: false }),
     ],
     new Map(),
   );
   const byId = Object.fromEntries(columns.map((column) => [column.cellId, column]));
   assert.equal(byId.p.state, "pending");
   assert.equal(byId.x.state, "excluded");
-  assert.equal(byId.e.state, "error");
-  assert.equal(byId.e.error, "bad json");
   for (const column of columns) {
     assert.equal(column.segmentation, null);
     assert.equal(column.linkable, false);
   }
+});
+
+// The two shapes the API serves for a failed read (api/bench.py, _prompt_cell): `error` is set
+// only after `done`. An unreadable result.json leaves no text; an unreadable metrics file leaves
+// the text and totals with words_status "unscored".
+test("an unreadable result.json is an error with no viewer link", () => {
+  const [column] = promptColumns(
+    [
+      cell({
+        done: true,
+        kept_text: null,
+        totals: null,
+        words: null,
+        words_status: "unscored",
+        error: "result.json is unreadable (JSONDecodeError: boom)",
+      }),
+    ],
+    new Map(),
+  );
+  assert.equal(column.state, "error");
+  assert.equal(column.error, "result.json is unreadable (JSONDecodeError: boom)");
+  assert.equal(column.segmentation, null);
+  assert.equal(column.linkable, false);
+  assert.equal(columnStateNote(column.state), null);
+});
+
+test("unreadable metrics are an error that keeps the text, not 'sin puntuar'", () => {
+  const [column] = promptColumns(
+    [
+      cell({
+        done: true,
+        words: null,
+        words_status: "unscored",
+        error: "r.jsonl is unreadable (PermissionError: busy)",
+      }),
+    ],
+    new Map(),
+  );
+  assert.equal(column.state, "error");
+  assert.equal(column.error, "r.jsonl is unreadable (PermissionError: busy)");
+  assert.equal(column.keptText, TEXT);
+  assert.equal(column.highlighted, 0);
+  assert.deepEqual(
+    column.segmentation?.spans.map((span) => [span.flag, span.text]),
+    [[null, TEXT]],
+  );
+  assert.equal(column.linkable, true, "the sample exists, so its viewer link is fine");
+  assert.notEqual(columnStateLabel("error"), columnStateLabel("unscored"));
+  assert.equal(columnStateNote("error"), null);
+});
+
+test("a sample dir outside the run is an error with no link", () => {
+  const [column] = promptColumns(
+    [cell({ kept_text: null, totals: null, words: null, error: "sample 'x' resolves outside run 'r'" })],
+    new Map(),
+  );
+  assert.equal(column.state, "error");
+  assert.equal(column.linkable, false);
+});
+
+test("outputCount counts the cells with a usable output", () => {
+  const columns = promptColumns(
+    [
+      cell({ cell_id: "a" }),
+      cell({ cell_id: "b", kept_text: null, totals: null, words: null, error: "result.json is unreadable (X: y)" }),
+      cell({ cell_id: "c", words: null, error: "m.jsonl is unreadable (X: y)" }),
+      cell({ cell_id: "d", done: false, kept_text: null, totals: null, words: null }),
+    ],
+    new Map(),
+  );
+  assert.equal(outputCount(columns), 2);
 });
 
 test("21 cells are ordered by model, tag, seed and setting, and grouped by model", () => {

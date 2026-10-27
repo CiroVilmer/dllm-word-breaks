@@ -33,7 +33,8 @@ export function promptNav(entries: readonly PromptEntry[] | null | undefined, cu
 
 /** What a column can show:
  * - excluded: the cell's limit leaves this item out;
- * - error: result.json or the metric rows could not be read;
+ * - error: result.json or the metric rows could not be read (`error` is set; the text stays when
+ *   only the metric rows failed, so the cell shows plain text and the reason, never "sin puntuar");
  * - pending: not decoded yet;
  * - scored: text with highlights;
  * - unscored: text, no metric rows for it ("sin puntuar"; metrics/ is gitignored, so a clone has
@@ -57,14 +58,14 @@ export type PromptColumn = {
   segmentation: Segmentation | null;
   /** Highlighted spans in all (OOV, duplicated, both). Spans, not distinct words. */
   highlighted: number;
-  /** The run viewer link is offered only when the sample exists (done). */
+  /** The run viewer link is offered only when the sample was read: done, with a kept text. */
   linkable: boolean;
 };
 
 export type ModelGroup = { model: string; hue: number; columns: PromptColumn[] };
 
 function stateOf(cell: PromptCell): ColumnState {
-  if (cell.error !== null && cell.error !== undefined && cell.kept_text === null) return "error";
+  if (cell.error !== null && cell.error !== undefined) return "error";
   if (!cell.included) return "excluded";
   if (!cell.done) return "pending";
   if (cell.words_status === "scored") return "scored";
@@ -102,10 +103,14 @@ export function promptColumns(
         totals: cell.totals,
         segmentation,
         highlighted: segmentation ? total(segmentation.counts) : 0,
-        linkable: cell.done,
+        linkable: cell.done && text !== null,
       };
     });
 }
+
+/** How many columns have an output to show (a read text, whether or not it could be scored). */
+export const outputCount = (columns: readonly PromptColumn[]): number =>
+  columns.filter((column) => column.linkable).length;
 
 /** Columns grouped by model, keeping the column order. The comparisons a reader makes here are
  * mostly within one model across settings (the paired contrast is against that model's

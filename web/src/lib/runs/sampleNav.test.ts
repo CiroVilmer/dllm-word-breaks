@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sampleKeyDirection, sampleNav } from "./sampleNav.ts";
+import { sampleCommitTarget, sampleKeyDirection, sampleNav } from "./sampleNav.ts";
 
 test("a one-sample run has no selector", () => {
   assert.equal(sampleNav(["s0"], "s0"), null);
@@ -45,4 +45,12 @@ test("selector keys are plain letters and never the timeline's keys", () => {
   }
   assert.equal(sampleKeyDirection({ key: "n", ...plain, ctrlKey: true }), null);
   assert.equal(sampleKeyDirection({ key: "p", ...plain, altKey: true }), null);
+});
+
+test("the dropdown commits only a different sample the run lists", () => {
+  const options = ["a", "b", "c"];
+  assert.equal(sampleCommitTarget("c", options, "a"), "c");
+  assert.equal(sampleCommitTarget("a", options, "a"), null, "the current sample is not a navigation");
+  assert.equal(sampleCommitTarget("zzz", options, "a"), null, "an id outside the list is ignored");
+  assert.equal(sampleCommitTarget(null, options, "a"), null);
 });

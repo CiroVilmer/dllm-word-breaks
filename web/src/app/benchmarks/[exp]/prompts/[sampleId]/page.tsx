@@ -7,7 +7,7 @@ import { ProvisionalBadge } from "@/components/bench/ProvisionalBadge";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load } from "@/lib/api/client";
-import { groupByModel, promptColumns, promptNav } from "@/lib/bench/prompt";
+import { groupByModel, outputCount, promptColumns, promptNav } from "@/lib/bench/prompt";
 import { experimentHues } from "@/lib/bench/rateChart";
 import { benchmarkHref, benchmarkPromptHref, decodeSegment } from "@/lib/routes";
 import { hueSlots } from "@/lib/theme/hues";
@@ -51,7 +51,7 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
   const columns = promptColumns(prompt.cells, hues);
   const groups = groupByModel(columns);
   const position = prompts.ok ? promptNav(prompts.data, prompt.sample_id) : null;
-  const done = columns.filter((column) => column.linkable).length;
+  const done = outputCount(columns);
   const scored = columns.filter((column) => column.state === "scored").length;
 
   return (

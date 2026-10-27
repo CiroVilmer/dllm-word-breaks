@@ -48,3 +48,16 @@ export function sampleKeyDirection(event: {
   if (key === SAMPLE_KEYS.next) return "next";
   return null;
 }
+
+/** Where the dropdown's "Ir" action goes: the chosen id, or null when it is the current sample,
+ * not one of the run's, or missing (a FormData entry can be a File or absent). Moving the
+ * dropdown itself navigates nowhere: a keyboard user steps through the list with the arrows and
+ * only the explicit action commits. */
+export function sampleCommitTarget(
+  chosen: FormDataEntryValue | null,
+  options: readonly string[],
+  current: string,
+): string | null {
+  if (typeof chosen !== "string" || chosen === current || !options.includes(chosen)) return null;
+  return chosen;
+}

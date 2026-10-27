@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PromptWord } from "../api/client.ts";
-import { flagLabel, segmentText, type FlaggedSpan, type TextSpan } from "./highlight.ts";
+import { segmentText, type FlaggedSpan, type TextSpan } from "./highlight.ts";
 
 /** A word row over `text`; its `word` is the code-point slice, as the scorer writes it. */
 function wordIn(text: string) {
@@ -180,13 +180,4 @@ test("a row whose offsets do not slice its own word is skipped as a mismatch", (
   ]);
   assert.equal(skipped, 2);
   assert.equal(mismatched, 2);
-});
-
-test("flag labels are Spanish and name the co-reveal state", () => {
-  assert.equal(flagLabel({ flag: "oov", coRevealed: true }), "Palabra fuera de vocabulario, co-revelada");
-  assert.equal(flagLabel({ flag: "dup", coRevealed: false }), "Palabra duplicada, no co-revelada");
-  assert.equal(
-    flagLabel({ flag: "both", coRevealed: null }),
-    "Palabra fuera de vocabulario y duplicada, co-revelado desconocido",
-  );
 });

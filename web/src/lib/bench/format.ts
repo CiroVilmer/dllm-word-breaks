@@ -5,6 +5,16 @@
  * the comparator's telemetry table. */
 export const MISSING = "—";
 
+/** What "tok/fwd" is, on every Benchmarks page: n_kept over the distinct forwards that reveal
+ * those tokens (api: kept_tokens_per_reveal_fwd). Shared so the pages cannot word it twice. */
+export const TOK_PER_FWD_LABEL = "Tokens conservados por forward que revela";
+
+/** What the prompt card's NFE is. The prompts endpoint serves only nfe_decode; the runs table
+ * (home) shows nfe_total, which also counts prefill and commit forwards. */
+export const NFE_DECODE_LABEL = "NFE de decode";
+export const NFE_DECODE_TITLE =
+  "Forwards del bucle de decode (nfe_decode). La tabla de corridas muestra nfe_total, que suma además prefill y commit.";
+
 type Value = number | null | undefined;
 
 function finite(value: Value): value is number {

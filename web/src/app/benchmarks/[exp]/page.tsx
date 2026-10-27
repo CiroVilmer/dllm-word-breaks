@@ -21,13 +21,13 @@ import {
   summaryTableRows,
 } from "@/lib/bench/experiments";
 import { buildForest } from "@/lib/bench/forest";
-import { formatCount } from "@/lib/bench/format";
+import { formatCount, TOK_PER_FWD_LABEL } from "@/lib/bench/format";
 import { buildRateChart, experimentHues } from "@/lib/bench/rateChart";
 import { rateInfo, type RateKey } from "@/lib/bench/rates";
 import { shortRevision } from "@/lib/format";
 import { benchmarkPromptHref, decodeSegment } from "@/lib/routes";
 
-const X_LABEL = "Tokens conservados por forward que revela";
+const X_LABEL = TOK_PER_FWD_LABEL;
 
 /** "2026-10-26T22:21:54+00:00" -> "2026-10-26 22:21 UTC"; other shapes are shown as they come. */
 function shortTimestamp(value: string): string {

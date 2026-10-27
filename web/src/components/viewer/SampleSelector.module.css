@@ -20,6 +20,12 @@
   font-size: var(--text-sm);
 }
 
+.pickLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .label {
   color: var(--text-subtle);
   font-size: var(--text-2xs);

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isEditable } from "./isEditable";
 
 type Handlers = {
   onStep: (delta: number) => void;
@@ -23,13 +24,6 @@ function leavesKeyToTheTarget(target: EventTarget | null, key: string): boolean 
   if (!(target instanceof HTMLElement)) return false;
   if (target.matches("input[type='range'], [role='slider']")) return SLIDER_KEYS.has(key);
   return key === " " && target instanceof HTMLButtonElement;
-}
-
-/** Text-entry targets keep their keys: typing a space in a field must not start playback. */
-function isEditable(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  return target.matches("textarea, select, input:not([type='range'], [type='button'], [type='checkbox'], [type='radio'])");
 }
 
 export function useTimelineKeys({ onStep, onJump, onPlayToggle }: Handlers): void {

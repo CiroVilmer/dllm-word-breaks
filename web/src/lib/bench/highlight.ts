@@ -104,12 +104,3 @@ export function segmentText(text: string, words: readonly PromptWord[] | null | 
   if (cursor < length) spans.push({ flag: null, text: slice(cursor, length), start: cursor, end: length });
   return { spans, counts, skipped, mismatched };
 }
-
-/** Spanish label of a flagged span, for a title or a screen reader. */
-export function flagLabel(span: Pick<FlaggedSpan, "flag" | "coRevealed">): string {
-  const kind =
-    span.flag === "both" ? "fuera de vocabulario y duplicada" : span.flag === "oov" ? "fuera de vocabulario" : "duplicada";
-  const reveal =
-    span.coRevealed === true ? "co-revelada" : span.coRevealed === false ? "no co-revelada" : "co-revelado desconocido";
-  return `Palabra ${kind}, ${reveal}`;
-}

@@ -157,7 +157,7 @@ Values are the `:root` tokens in `web/src/app/globals.css`, written as OKLCH and
 - **`run-4` (2026-10-26, Benchmarks work):** added so five models get distinct hues. H = 175 sits in the widest gap of the hue circle when `amber` (80) is counted with the run hues (the gap 130 to 215); among the four older run hues alone the widest gap is 10 to 130, which `amber` occupies. In the clipped sRGB the documenter computed (OKLab distance, not perceptual testing), teal is the closest pair in the set (0.13 from lime, 0.14 from azure, while the four older hues are at least 0.19 apart); not checked for colour-vision deficiencies and not reviewed by a human.
 
 ### Tertiary
-- **Signal Amber** (`amber`, oklch(84% 0.16 80)): the threshold line on candidate bars (1px, overhanging the bar by 3px) and forced-reveal reason tags (60% border, amber text). Never a fill.
+- **Signal Amber** (`amber`, oklch(84% 0.16 80)): the threshold line on candidate bars (1px, overhanging the bar by 3px), forced-reveal reason tags (60% border, amber text) and, in the Benchmarks prompt view, the underline of an out-of-vocabulary (OOV) word (2px solid, 3px double for OOV and duplicated). Never a fill.
 
 ### Neutral
 Depth from the back: ground (sidebar) < stage (main panel) < surfaces on the stage (canvas, timeline).
@@ -173,14 +173,14 @@ Depth from the back: ground (sidebar) < stage (main panel) < surfaces on the sta
 
 **Fill ladder (tokens):** `fill-1` white 4% (pills, nav hover, sidebar card), `fill-2` 7% (current nav row, pill hover, icon-button hover, candidate bar track), `fill-3` 10% (hover on the current nav row). Literals remain for chips and token pills (3%), cards and info notices (3.5%) and the masked cell gradient.
 
-**Off-token colours (gaps):** the error notice uses a red hue, oklch(72% 0.16 25 / 0.5) for the border and oklch(30% 0.06 25 / 0.35) for the fill, and neither is in `:root`. The accent tints at 14%, 16%, 18%, 20% and 22% are literals. So is the telemetry table fill, oklch(24% 0.05 300 / 0.55).
+**Off-token colours (gaps):** the error notice uses a red hue, oklch(72% 0.16 25 / 0.5) for the border and oklch(30% 0.06 25 / 0.35) for the fill, and neither is in `:root`. The accent tints at 14%, 16%, 18%, 20% and 22% are literals. So is the telemetry table fill, oklch(24% 0.05 300 / 0.55), and the co-reveal fill of a highlighted word in the prompt view, oklch(72% 0.2 295 / 0.24) (`PromptCompare.module.css`).
 
 **Contrast.** `web/src/lib/theme/contrast.test.ts` asserts that `text`, `text-muted` and `text-subtle` reach 4.5:1 on `ground`, `ground-deep` and `stage` (the stage's solid base, before the translucent nebula). The ratios below were computed for the previous ground values and were not recomputed. The documenter computed the other pairs with the same formula on the two solid grounds, and these are not in the suite: `text` 17.6 and 17.9; `text-muted` 10.8 and 11.0; `accent` 7.4 and 7.5; `amber` 12.2 and 12.4; `run-1` 9.5 and 9.7; `run-2` 7.2 and 7.3; `run-3` 8.7 and 8.8; `accent-deep` 4.6 and 4.7; the error red 7.7 and 7.8. Since 2026-10-26 the suite also asserts 4.5:1 for `run-0` to `run-4` on `ground`, `ground-deep` and `stage`; `run-4` measured 9.4, 9.7 and 8.3 with the test's formula. Composited surfaces (translucent fills over the nebula) and the projector are not measured.
 
 ### Named Rules
-**The Violet Means State Rule.** Violet marks what is selected, revealed or best at the current forward: the play orb, the current link, the chosen candidate, fresh tokens, co-reveal underlines and the best telemetry value. Violet is also the color of run 0, so in the comparator a violet swatch and a violet "best" value share one hue.
+**The Violet Means State Rule.** Violet marks what is selected, revealed or best at the current forward: the play orb, the current link, the chosen candidate, fresh tokens, co-reveal underlines and the best telemetry value. Violet is also the color of run 0, so in the comparator a violet swatch and a violet "best" value share one hue, and in the Benchmarks prompt view the co-reveal fill of a word and the swatch of the model in slot 0 share it too (not separated; a non-hue fill such as white at about 12% would).
 
-**The Data-Only Hue Rule.** Amber and the five run hues encode data: a threshold, a forced reveal, a run's identity in the comparator, or a model's identity on the home and the Benchmarks pages. Nothing decorative takes them.
+**The Data-Only Hue Rule.** Amber and the five run hues encode data: a threshold, a forced reveal, an out-of-vocabulary word in the prompt view (amber as a 2px line), a run's identity in the comparator, or a model's identity on the home and the Benchmarks pages. Nothing decorative takes them.
 
 ## Typography
 
@@ -332,11 +332,11 @@ Quiet controls around one luminous object, and content in translucent cells.
 - **Column header:** a 10px run swatch and the run label. Missing values show an em dash.
 
 ### Prompt view (Benchmarks, 2026-10-26)
-- **Layout:** one wrapping grid per model (`repeat(auto-fill, minmax(min(100%, 320px), 1fr))`), each cell a flat card (14px radius, white 3.5%, hairline, no blur); not-decoded and out-of-limit cells use a dashed border and no fill. Chosen over a horizontal strip so a model's settings sit together and the text keeps a readable measure; checked with 6 cells, not with the pilot's 21.
+- **Layout:** one wrapping grid per model (`repeat(auto-fill, minmax(min(100%, 320px), 1fr))`), each cell a flat card (14px radius, white 3.5%, hairline, no blur); not-decoded and out-of-limit cells use a dashed border and no fill. Chosen over a horizontal strip so a model's settings sit together and the text keeps a readable measure; checked with 6 cells, not with the pilot's 21 (untested at that size).
 - **Word highlights** (`.word`, a `<mark>` with no fill of its own): the underline is the flag, 2px at 0.22em offset: `amber` solid for OOV, `text-muted` dashed for a duplicate, `amber` double (3px) for both. The fill is the co-reveal that goes with the flag (the word's own pieces for OOV, the pair with the previous word for a duplicate): accent at 24% when co-revealed, none otherwise. Amber stays a line, never a fill. Each mark has a title that spells out the flag and both co-reveal fields. Not checked for colour-vision deficiencies; not reviewed by a human.
 
 ### Sidebar (navigation)
-- **Places, not runs.** The sidebar lists where to go; the run list lives on the home page. Brand row, then the sections "Explorar" (Corridas `/`, current also on `/runs/*`; Comparar `/compare`) and "Laboratorio" (Nuevo pedido, disabled with a "pronto" tag: stage 2), a hairline divider between sections, and a small card pinned at the bottom ("Etapa 1 · solo lectura").
+- **Places, not runs.** The sidebar lists where to go; the run list lives on the home page. Brand row, then the sections "Explorar" (Corridas `/`, current also on `/runs/*`; Comparar `/compare`; Benchmarks `/benchmarks`, current also on `/benchmarks/*`) and "Laboratorio" (Nuevo pedido, disabled with a "pronto" tag: stage 2), a hairline divider between sections, and a small card pinned at the bottom ("Etapa 1 · solo lectura").
 - **Brand row:** the `.brand-mark` slot (a 40px square holding the 40px mascot, centred on the name), "dllm-planners" at 17px/600, and the collapse icon button (28px, 16px icon, `text-subtle`) at the right. In the rail the mascot is 32px. The phone bar uses a 28px mark.
 - **Section label** (`.side-section`): 12px, `text-subtle`, 24px above and 6px below.
 - **Nav row** (`.side-link`): 32px tall, 0 10px padding, radius 10px, a 16px line icon (`text-subtle`) and a 14px label (`text-muted`). Hover (fine pointer): `fill-1`, text colour. **Current** (`aria-current="page"`): text colour, `fill-2`, a 1px inset hairline ring, and the icon in accent (the Violet Means State rule). Disabled rows (`aria-disabled`) are spans, not links, in `text-subtle`.
