@@ -50,3 +50,57 @@ models:
     trust_remote_code: true
     default_dtype: auto
     note: vault/10-research/models/dream-7b.md
+
+  # Autoregressive baselines (one per dLLM family). Each lists the dLLMs it is the control for
+  # and, per pair, the stop set and the prompt source. Nothing is inferred from the model name.
+  # Generation params are never taken from the repo's generation_config.json (they are passed
+  # explicitly by the harness).
+  qwen3-0.6b-ar:
+    hf_id: Qwen/Qwen3-0.6B
+    revision: c1899de289a04d12100db370d81485cdf75e47ca
+    mask_token_id: null
+    paradigm: autoregressive
+    loader: AutoModelForCausalLM
+    trust_remote_code: false
+    default_dtype: auto
+    note: vault/10-research/investigations/2026-10-27-ar-baselines-harness.md
+    pairs:
+      qwen3-0.6b-mdlm: {stop_ids: [151645], prompt: dllm-ids}
+
+  qwen2.5-1.5b-instruct-ar:
+    hf_id: Qwen/Qwen2.5-1.5B-Instruct
+    revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+    mask_token_id: null
+    paradigm: autoregressive
+    loader: AutoModelForCausalLM
+    trust_remote_code: false
+    default_dtype: auto
+    note: vault/10-research/investigations/2026-10-27-ar-baselines-harness.md
+    pairs:
+      fast-dllm-v2-1.5b: {stop_ids: [151645], prompt: dllm-ids}
+
+  qwen2.5-7b-instruct-ar:
+    hf_id: Qwen/Qwen2.5-7B-Instruct
+    revision: a09a35458c702b33eeacc393d103063234e8bc28
+    mask_token_id: null
+    paradigm: autoregressive
+    loader: AutoModelForCausalLM
+    trust_remote_code: false
+    default_dtype: auto
+    note: vault/10-research/investigations/2026-10-27-ar-baselines-harness.md
+    pairs:
+      fast-dllm-v2-7b: {stop_ids: [151645], prompt: dllm-ids}
+      dream-7b-instruct: {stop_ids: [151645, 151643], prompt: dllm-ids}
+
+  llama-3-8b-instruct-ar:  # gated (manual approval); stop ids are [hypothesis] until access lands
+    hf_id: meta-llama/Meta-Llama-3-8B-Instruct
+    revision: 8afb486c1db24fe5011ec46dfbe5b5dccdb575c2
+    mask_token_id: null
+    paradigm: autoregressive
+    loader: AutoModelForCausalLM
+    trust_remote_code: false
+    default_dtype: auto
+    gated: true
+    note: vault/10-research/investigations/2026-10-27-ar-baselines-harness.md
+    pairs:
+      llada-8b-instruct: {stop_ids: [128009, 128001], prompt: own-template}

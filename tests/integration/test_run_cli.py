@@ -71,7 +71,10 @@ def test_run_id_gets_a_suffix_on_collision(tmp_path):
 
 
 def test_every_registry_model_has_a_profile():
-    assert set(run_cli.load_registry()) == set(run_cli.PROFILES)
+    # AR entries (paradigm: autoregressive) get their run path in a later task of the AR plan.
+    registry = run_cli.load_registry()
+    dllm_keys = {k for k, e in registry.items() if e.get("paradigm") != "autoregressive"}
+    assert dllm_keys == set(run_cli.PROFILES)
 
 
 def test_fast_dllm_v2_sizes_share_one_profile():
