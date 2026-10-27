@@ -1,0 +1,157 @@
+/* Dense data tables of the experiment page (summary, progress, chart fallbacks): 13px, 36px rows,
+   hairline dividers, tabular numbers, in a flat card. No blur (DESIGN.md, Glass Budget Rule). */
+
+.scroller {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: oklch(100% 0 0 / 0.03);
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  height: 36px;
+  padding: 0 12px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.table thead th {
+  height: 34px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: oklch(100% 0 0 / 0.025);
+}
+
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table th.numeric,
+.table td.numeric,
+.numeric {
+  text-align: right;
+}
+
+.rowHead {
+  font-weight: 400;
+}
+
+.model {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.value {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.subtle {
+  color: var(--text-subtle);
+}
+
+.outside {
+  color: var(--text-subtle);
+  font-family: var(--font-sans);
+}
+
+.table tr[data-outside="true"] td,
+.table tr[data-outside="true"] th {
+  color: var(--text-subtle);
+}
+
+.foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--hairline);
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid oklch(72% 0.16 25 / 0.5);
+  border-radius: var(--radius-pill);
+  background: oklch(30% 0.06 25 / 0.35);
+  color: var(--text);
+  font-size: var(--text-2xs);
+}
+
+.miniBar {
+  display: inline-block;
+  width: 64px;
+  height: 5px;
+  margin-right: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+  vertical-align: middle;
+}
+
+.miniFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: oklch(80% 0.06 300 / 0.7);
+}
+
+.miniFill[data-complete="true"] {
+  background: var(--accent);
+}
+
+.wrap {
+  white-space: normal;
+  min-width: 14rem;
+}
+
+.table a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--hairline);
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+
+.table a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

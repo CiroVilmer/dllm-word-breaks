@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Mascot } from "@/components/brand/Mascot";
 import type { Ref } from "react";
 import {
+  IconBenchmarks,
   IconClose,
   IconCompare,
   IconEye,
@@ -67,6 +68,14 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
           <li>
             <NavLink href="/compare" label="Comparar" icon={<IconCompare />} />
           </li>
+          <li>
+            <NavLink
+              href="/benchmarks"
+              label="Benchmarks"
+              icon={<IconBenchmarks />}
+              activePrefixes={["/benchmarks/"]}
+            />
+          </li>
         </ul>
         <hr className="side-divider" />
         <p className="side-section" id="side-section-lab">
@@ -90,7 +99,7 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
         </span>
         <p className="sidebar-card-title">Etapa 1 · solo lectura</p>
         <p className="sidebar-card-text">
-          Lee las corridas de <code>runs/</code> a través de la API local.
+          Lee <code>runs/</code> y <code>results/</code> a través de la API local.
         </p>
       </div>
     </aside>

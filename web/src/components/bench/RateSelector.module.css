@@ -1,0 +1,49 @@
+/* A segmented row of pills; the chosen rate is a state, so it takes the violet (Violet Means State). */
+
+.selector ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h);
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: var(--fill-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 180ms var(--ease-out-quint);
+}
+
+.option[aria-current="true"] {
+  border-color: oklch(72% 0.2 295 / 0.45);
+  background: oklch(72% 0.2 295 / 0.16);
+  color: var(--text);
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .option:hover {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option {
+    transition: none;
+  }
+}

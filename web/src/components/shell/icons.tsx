@@ -42,6 +42,18 @@ export function IconCompare() {
   );
 }
 
+/** Benchmarks: a baseline with three bars of different heights. */
+export function IconBenchmarks() {
+  return (
+    <Icon>
+      <path d="M3.5 16.5h13" />
+      <rect x="4.5" y="9.5" width="2.75" height="7" rx="1" />
+      <rect x="8.75" y="4" width="2.75" height="12.5" rx="1" />
+      <rect x="13" y="7" width="2.75" height="9.5" rx="1" />
+    </Icon>
+  );
+}
+
 /** A new request: a plus inside a rounded square. */
 export function IconNewRequest() {
   return (

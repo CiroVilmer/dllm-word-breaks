@@ -1,0 +1,121 @@
+/* The forest plot: one row per paired contrast, a neutral zero line, model hues on the marks only.
+   No colour means better or worse. */
+
+.figure {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.plotScroll {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 6px 14px 4px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: oklch(100% 0 0 / 0.03);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  max-width: 1080px;
+  min-width: 720px;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.colHead {
+  fill: var(--text-subtle);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.grid line {
+  stroke: oklch(80% 0.06 300 / 0.1);
+}
+
+.grid text {
+  fill: var(--text-subtle);
+  font-size: 11px;
+}
+
+.zero {
+  stroke: oklch(80% 0.06 300 / 0.55);
+  stroke-width: 1;
+}
+
+.rowRule {
+  stroke: var(--hairline);
+}
+
+.label {
+  fill: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.sublabel {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.reason {
+  fill: var(--text-muted);
+  font-size: 11.5px;
+  font-style: italic;
+}
+
+.value {
+  fill: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.whisker line {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.dot {
+  fill: currentColor;
+  stroke: var(--stage);
+  stroke-width: 1.5;
+}
+
+.dot[data-partial="true"] {
+  fill: var(--stage);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.note {
+  max-width: 90ch;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.fallback summary {
+  width: fit-content;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.fallback summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fallback[open] summary {
+  margin-bottom: 8px;
+}

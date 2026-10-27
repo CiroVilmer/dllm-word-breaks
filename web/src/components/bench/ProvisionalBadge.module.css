@@ -1,0 +1,31 @@
+/* A chip with a dashed hairline: a state of the data, not an action, so no accent fill and no
+   run hue or amber (DESIGN.md, Data-Only Hue Rule). */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 2px 9px;
+  border: 1px dashed oklch(80% 0.06 300 / 0.4);
+  border-radius: var(--radius-pill);
+  background: oklch(100% 0 0 / 0.03);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+}
+
+.mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--text-muted);
+}
+
+.badge[data-reviewed="true"] {
+  border-style: solid;
+}
+
+.badge[data-reviewed="true"] .mark {
+  background: var(--text-muted);
+}

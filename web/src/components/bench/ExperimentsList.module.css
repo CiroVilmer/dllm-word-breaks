@@ -1,0 +1,254 @@
+/* Experiment cards: flat translucent fills with a hairline (no blur, no shadow), one per row. */
+
+.list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  grid-template-areas:
+    "head progress"
+    "description progress"
+    "error error"
+    "facts facts";
+  gap: 10px 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: oklch(100% 0 0 / 0.035);
+}
+
+.head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.status,
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: oklch(100% 0 0 / 0.03);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-subtle);
+}
+
+.status[data-tone="done"] {
+  color: var(--text);
+}
+
+.status[data-tone="done"] .statusDot {
+  background: var(--accent);
+}
+
+.status[data-tone="error"],
+.flag[data-tone="error"] {
+  border-color: oklch(72% 0.16 25 / 0.5);
+  background: oklch(30% 0.06 25 / 0.35);
+  color: var(--text);
+}
+
+.status[data-tone="error"] .statusDot {
+  background: oklch(72% 0.16 25);
+}
+
+.description {
+  grid-area: description;
+  max-width: 80ch;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.error {
+  grid-area: error;
+  padding: 8px 10px;
+  border: 1px solid oklch(72% 0.16 25 / 0.5);
+  border-radius: var(--radius-control);
+  background: oklch(30% 0.06 25 / 0.35);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.errorLabel {
+  font-family: var(--font-sans);
+  font-weight: 600;
+}
+
+.facts {
+  grid-area: facts;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-sm);
+}
+
+.facts > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.facts dt {
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.facts code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.models {
+  flex: 1 1 280px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.progress {
+  grid-area: progress;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.progressHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.progressLabel {
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  align-self: center;
+}
+
+.bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--fill-2);
+}
+
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: oklch(80% 0.06 300 / 0.7);
+}
+
+.barFill[data-complete="true"] {
+  background: var(--accent);
+}
+
+.source {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--hairline);
+    text-underline-offset: 3px;
+  }
+}
+
+@media (max-width: 720px) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "description"
+      "error"
+      "progress"
+      "facts";
+    padding: 14px;
+  }
+}
