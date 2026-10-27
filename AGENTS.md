@@ -62,6 +62,7 @@ uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
 - `web/`: Next.js app (trace viewer + Benchmarks pages) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; read scope widened by ADR-0013, proposed; read-only API and pages built, pending human review); own rules in `web/AGENTS.md`.
+- `literature/`: dLLM paper index (`README.md`, start here for literature); PDFs gitignored, fetch with `uv run python scripts/fetch_literature.py`.
 - `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
 
 ## Stack
