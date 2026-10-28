@@ -32,3 +32,20 @@ def test_check_env_rejects_unknown_maskless_entry():
     module = load_script()
     with pytest.raises(SystemExit, match="not autoregressive"):
         module.forward_input_ids({"mask_token_id": None}, torch.tensor([[1]]))
+
+
+def test_snapshot_status_tells_weights_from_tokenizer_only(tmp_path, monkeypatch):
+    module = load_script()
+    entry = {"hf_id": "x/y", "revision": "r"}
+    monkeypatch.setattr(module, "snapshot_download", lambda *a, **k: str(tmp_path))
+    (tmp_path / "tokenizer.json").write_text("{}")
+    assert module.snapshot_status(entry)[0] == "no weights"
+    assert not module.is_downloaded(entry)
+    (tmp_path / "model.safetensors").write_bytes(b"0" * 10)
+    assert module.snapshot_status(entry)[0] == "present"
+
+    def missing(*_a, **_k):
+        raise OSError("not cached")
+
+    monkeypatch.setattr(module, "snapshot_download", missing)
+    assert module.snapshot_status(entry) == ("MISSING", 0.0)

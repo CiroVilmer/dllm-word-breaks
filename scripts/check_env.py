@@ -35,12 +35,27 @@ def choose_dtype() -> torch.dtype:
     return torch.bfloat16 if major >= BF16_MIN_COMPUTE_MAJOR else torch.float16
 
 
-def is_downloaded(entry: dict) -> bool:
+WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".gguf")
+
+
+def snapshot_status(entry: dict) -> tuple[str, float]:
+    """("present" | "no weights" | "MISSING", size in GiB) of the pinned snapshot in the local
+    cache. A snapshot with config and tokenizer files only (the tokenizer-only fetches) is
+    "no weights", not "present"."""
     try:
-        snapshot_download(entry["hf_id"], revision=entry["revision"], local_files_only=True)
+        path = Path(
+            snapshot_download(entry["hf_id"], revision=entry["revision"], local_files_only=True)
+        )
     except Exception:  # any failure means "not usable locally"
-        return False
-    return True
+        return "MISSING", 0.0
+    files = [f for f in path.rglob("*") if f.is_file()]
+    size = sum(f.stat().st_size for f in files) / 1024**3
+    has_weights = any(f.name.endswith(WEIGHT_SUFFIXES) for f in files)
+    return ("present" if has_weights else "no weights"), size
+
+
+def is_downloaded(entry: dict) -> bool:
+    return snapshot_status(entry)[0] == "present"
 
 
 def report_environment(models: dict) -> None:
@@ -58,7 +73,8 @@ def report_environment(models: dict) -> None:
         dtype = choose_dtype()
         print(f"Chosen dtype: {dtype} (bf16 native: {props.major >= BF16_MIN_COMPUTE_MAJOR})")
     for model_id, entry in models.items():
-        print(f"model {model_id}: snapshot {'present' if is_downloaded(entry) else 'MISSING'}")
+        status, size = snapshot_status(entry)
+        print(f"model {model_id}: snapshot {status} ({size:.2f} GiB)")
 
 
 def forward_input_ids(entry: dict, prompt_ids: torch.Tensor) -> torch.Tensor:

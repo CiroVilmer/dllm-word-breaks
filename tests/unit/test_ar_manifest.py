@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from dllm_planners.models.ar import ARAdapter, harness_generation_config
-from dllm_planners.models.registry import get_entry
+from dllm_planners.models.registry import get_entry, load_registry
 from dllm_planners.runs import (
     PROFILES,
     RunConfig,
@@ -46,7 +46,13 @@ def test_ar_manifest_effective_decoding():
     assert regime["decoding"]["repetition_penalty"] == 1.0
     assert regime["decoding"]["eos_token_id"] == [93, 94]
     assert regime["max_new_tokens"] == 32
-    assert regime["prompt_source"] == {"source": "dllm-ids", "dllm": PAIR}
+    assert regime["prompt_source"] == {
+        "source": "dllm-ids",
+        "dllm": PAIR,
+        "dllm_revision": load_registry()[PAIR]["revision"],
+    }
+    assert regime["n_blocks"] == 31  # one slot per decode forward; the prefill forces token 0
+    assert manifest["dtype"]["softmax_dtype"] == "float32"  # ARAdapter softmaxes in fp32
     assert regime["pairs_with"] == PAIR
     assert manifest["model"]["mask_token"] == ""
     assert manifest["model"]["paradigm"] == "autoregressive"

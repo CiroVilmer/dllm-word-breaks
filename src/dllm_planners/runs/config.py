@@ -272,7 +272,7 @@ def make_manifest(
         dtype={
             "requested": cfg.dtype,
             "effective": str(next(adapter.model.parameters()).dtype),
-            "softmax_dtype": "native",
+            "softmax_dtype": "float32" if profile.autoregressive else "native",
             "attn_impl": getattr(adapter.model.config, "_attn_implementation", None),
         },
         regime=regime,

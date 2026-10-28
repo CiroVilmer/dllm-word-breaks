@@ -188,7 +188,11 @@ def count_new_tokens(
 def timing_config(
     stop_ids: tuple[int, ...], pad_id: int, max_new_tokens: int, *, fixed_length: bool
 ) -> Any:
-    """The harness config; fixed-length mode forces N tokens (`min_new_tokens = N`, no eos)."""
+    """The harness config; fixed-length mode forces N tokens (`min_new_tokens = N`). Setting
+    `eos_token_id = None` here does not mean "no eos": under `use_model_defaults=False`
+    transformers 4.57.6 refills it from the repo's `generation_config` (`generation/utils.py`
+    1793-1794). It is harmless because `min_new_tokens == max_new_tokens` suppresses those ids
+    for all N steps; the suppressed set is the repo's eos list, not the pair's."""
     cfg = harness_generation_config(stop_ids, pad_id, max_new_tokens)
     if fixed_length:
         cfg.min_new_tokens = max_new_tokens

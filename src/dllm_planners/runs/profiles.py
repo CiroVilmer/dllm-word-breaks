@@ -17,7 +17,7 @@ from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, OneSlotWindow,
 from dllm_planners.models import dream, llada, qwen3_mdlm
 from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
-from dllm_planners.models.registry import get_entry
+from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
 WINDOW_SIZE = 8  # Fast-dLLM v2 only
@@ -187,7 +187,8 @@ def ar_regime(cfg) -> dict[str, Any]:
     return {
         "block_size": None,
         "window_size": 1,
-        "n_blocks": cfg.max_new_tokens,
+        # one slot per decode forward; the prefill forces token 0
+        "n_blocks": max(cfg.max_new_tokens - 1, 0),
         "cache_mode": "DynamicCache (prefill, then one token per forward)",
         "steps": None,
         "max_new_tokens": cfg.max_new_tokens,
@@ -197,7 +198,11 @@ def ar_regime(cfg) -> dict[str, Any]:
         ),
         "pairs_with": pair.dllm,
         "prompt_source": (
-            {"source": "dllm-ids", "dllm": pair.dllm}
+            {
+                "source": "dllm-ids",
+                "dllm": pair.dllm,
+                "dllm_revision": load_registry().get(pair.dllm, {}).get("revision"),
+            }
             if pair.prompt == "dllm-ids"
             else {"source": "own-template"}
         ),
