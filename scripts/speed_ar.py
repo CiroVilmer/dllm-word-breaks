@@ -1,0 +1,149 @@
+"""AR-only wall-clock timing of `model.generate` (scope: ar-only). Decodes on GPU: human-run.
+
+Usage:
+    uv run python scripts/speed_ar.py --model qwen3-0.6b-ar \
+        --spec configs/experiments/h001-smoke.yaml --pairs-with qwen3-0.6b-mdlm \
+        --max-batch 8 --warmup 2 --repeats 3
+
+Scope. Only autoregressive models are timed. The dLLM decode loop is instrumented (CUDA sync at
+every forward) and batch 1, so no dLLM speed is measured here and no dLLM-vs-AR number comes out
+of this script. Every output file says `"scope": "ar-only"`.
+
+Protocol. Model load is excluded; warmup generates are excluded from every statistic; CUDA is
+synced once before and once after each timed `generate` call and nowhere else; batches are
+left-padded and only real new tokens (up to the first stop id) count; the sweep runs batch 1, 2,
+4, ... --max-batch and stops cleanly at the first OOM. Prompts, `max_new_tokens`, dtype and stop
+ids come from the bench spec and the registry pair, so they match the bench cells this model
+pairs with. `--fixed-length` forces exactly N tokens (min_new_tokens = N, no eos).
+
+Output: runs/speed/<UTC timestamp>-<model>-b<batch>.json, one file per batch size (gitignored,
+never results/). Code: `dllm_planners.speed.ar`.
+"""
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
+
+import torch  # noqa: E402
+
+from dllm_planners.bench.spec import load_spec, select_items  # noqa: E402
+from dllm_planners.models.ar import ar_pair  # noqa: E402
+from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
+from dllm_planners.runs import RunConfig, prompt_encoder, resolve_dtype  # noqa: E402
+from dllm_planners.runs.profiles import PROFILES, resolve_defaults  # noqa: E402
+from dllm_planners.speed.ar import (  # noqa: E402
+    SCOPE,
+    ar_keys,
+    batch_ladder,  # noqa: E402
+    run_speed,
+)
+from dllm_planners.trace.manifest import git_info  # noqa: E402
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, choices=sorted(load_registry()))
+    parser.add_argument("--pairs-with", help="the dLLM this AR model is the control of")
+    parser.add_argument(
+        "--spec",
+        type=Path,
+        default=ROOT / "configs" / "experiments" / "h001-smoke.yaml",
+        help="bench spec: dataset, max_new_tokens and dtype are taken from it",
+    )
+    parser.add_argument("--limit", type=int, help="topic-stratified subset of the dataset")
+    parser.add_argument("--max-new-tokens", type=int, help="default: the spec's")
+    parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], help="default: the spec's")
+    parser.add_argument("--fixed-length", action="store_true", help="force exactly N new tokens")
+    parser.add_argument("--max-batch", type=int, default=1, help="sweep 1, 2, 4, ... this value")
+    parser.add_argument("--warmup", type=int, default=2)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "runs" / "speed")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if get_entry(args.model).get("paradigm") != "autoregressive":
+        parser.error(
+            f"{args.model!r} is not an autoregressive model; this script is AR-only "
+            f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
+        )
+    if args.max_batch < 1 or args.warmup < 0 or args.repeats < 1:
+        parser.error("--max-batch and --repeats must be >= 1 and --warmup >= 0")
+    if not torch.cuda.is_available():
+        parser.error("CUDA is required")
+    spec = load_spec(args.spec)
+    max_new = args.max_new_tokens or spec.max_new_tokens
+    dtype_name = args.dtype or spec.dtype
+    cfg = resolve_defaults(
+        RunConfig(
+            model=args.model,
+            pairs_with=args.pairs_with,
+            max_new_tokens=max_new,
+            dtype=dtype_name,
+            seed=args.seed,
+            chat=spec.items[0].chat,
+        )
+    )
+    pair = ar_pair(get_entry(args.model), cfg.pairs_with)
+    torch.manual_seed(args.seed)  # greedy draws nothing; recorded for completeness
+
+    profile = PROFILES[cfg.model]
+    entry = get_entry(cfg.model)
+    dtype = resolve_dtype(cfg.dtype)
+    adapter, tokenizer = profile.loader(entry, dtype, **profile.loader_kwargs(cfg))  # not timed
+    encode = prompt_encoder(cfg, tokenizer, "cpu")
+    items = select_items(spec.items, args.limit)
+    prompts = [encode(item.text, item.chat) for item in items]
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
+    git = git_info(ROOT)
+    for b in batch_ladder(args.max_batch):
+        result = run_speed(
+            adapter.model,
+            tokenizer,
+            prompts,
+            model_key=args.model,
+            pair=pair,
+            batch=b,
+            max_new_tokens=max_new,
+            fixed_length=args.fixed_length,
+            warmup=args.warmup,
+            repeats=args.repeats,
+            sync=torch.cuda.synchronize,
+            dtype=str(dtype).removeprefix("torch."),
+            seed=args.seed,
+            pad_id=adapter.pad_id,
+        )
+        result = {
+            **result,
+            "git": git,
+            "spec": {"path": str(args.spec), "name": spec.name, "dataset_sha": spec.dataset_sha},
+            "n_prompts_limit": args.limit,
+        }
+        path = args.out_dir / f"{stamp}-{args.model}-b{b}.json"
+        path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        tps, lat = result["tokens_per_s"], result["latency_s"]
+        if result["oom_at_batch"] is not None:
+            print(f"batch {b}: OOM, stopping the sweep -> {path}")
+            break
+        print(
+            f"batch {b}: {tps:.1f} tokens/s, latency p50 {lat['p50']:.3f} s "
+            f"p90 {lat['p90']:.3f} s, peak VRAM {result['peak_vram_gib']} GiB -> {path}"
+        )
+    print(f"scope: {SCOPE} (no dLLM numbers)")
+
+
+if __name__ == "__main__":
+    main()
