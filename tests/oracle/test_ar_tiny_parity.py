@@ -195,3 +195,17 @@ def test_ar_generation_config_leak_repetition_penalty_only():
             )[0].tolist()
         differs += raw != reference
     assert differs >= 1, "a repetition_penalty-only leak is never visible: the control is blind"
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_ar_prefill_computes_only_the_recorded_logit_positions(family):
+    """The prefill records `n_logit_pos == 1`, so it must compute one row of logits (as `generate`
+    does with `logits_to_keep=1`), not one per prompt token."""
+    model = tiny_ar_model(family)
+    shapes = []
+    model.register_forward_hook(lambda _m, _args, out: shapes.append(tuple(out.logits.shape)))
+    ids = prompt_ids(9)
+    adapter = ARAdapter(model, name="tiny", stop_ids=(VOCAB - 1,))
+    prefill = adapter.prefill(ids)
+    assert shapes == [(1, 1, model.config.vocab_size)]
+    assert prefill.cost.n_logit_pos == shapes[0][1]

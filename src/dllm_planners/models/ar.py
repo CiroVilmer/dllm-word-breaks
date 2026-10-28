@@ -155,7 +155,9 @@ class ARAdapter:
     def prefill(self, prompt_ids: torch.Tensor) -> Prefill:
         self._check_device(prompt_ids)
         n = int(prompt_ids.numel())
-        out = self.model(input_ids=prompt_ids.unsqueeze(0), use_cache=True)
+        # `logits_to_keep=1` computes the last position only, as `generate` does; it is what
+        # `n_logit_pos=1` below records (the default 0 would compute one row per prompt token)
+        out = self.model(input_ids=prompt_ids.unsqueeze(0), use_cache=True, logits_to_keep=1)
         probs = torch.softmax(out.logits[0, -1].float(), dim=-1)
         tok = int(torch.argmax(probs))
         forced = Forced(pos=n, token=tok, conf=float(probs[tok]), reason=REASON_PREFILL_ARGMAX)
@@ -221,4 +223,5 @@ def load_ar(
         raise ValueError(f"pad id {pad} is not a valid id of this tokenizer")
     loader = getattr(transformers, entry["loader"])
     model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device).eval()
-    return ARAdapter(model, name=pair, stop_ids=stop_ids, pad_id=pad, **adapter_kwargs), tokenizer
+    adapter = ARAdapter(model, name=entry["hf_id"], stop_ids=stop_ids, pad_id=pad, **adapter_kwargs)
+    return adapter, tokenizer
