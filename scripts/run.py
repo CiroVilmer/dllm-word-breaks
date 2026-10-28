@@ -36,6 +36,7 @@ from dllm_planners.runs import (  # noqa: E402
     check_dream_context,
     encode_prompt,
     make_manifest,
+    prompt_encoder,
     prompt_manifest,
     resolve_defaults,
     resolve_dtype,
@@ -120,6 +121,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         help=f"dream-7b-instruct only: nucleus sampling (default {DREAM_DEFAULTS['top_p']})",
     )
+    parser.add_argument(
+        "--pairs-with",
+        help=(
+            "autoregressive models only: the dLLM this model is the control of; fixes the stop "
+            "set and where the prompt ids come from (optional when the model has one pair). "
+            "An AR model takes none of --tau, --k, --steps, --block-size: one token per forward"
+        ),
+    )
     parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], default="auto")
     parser.add_argument("--max-new-tokens", type=int, default=128)
     parser.add_argument("--chat", action="store_true", help="wrap the prompt in the chat template")
@@ -166,7 +175,7 @@ def main(argv: list[str] | None = None) -> None:
     adapter, tokenizer = profile.loader(
         entry, resolve_dtype(cfg.dtype), **profile.loader_kwargs(cfg)
     )
-    ids = encode_prompt(tokenizer, prompt_text, cfg.chat, adapter.model.device, profile.chat_kwargs)
+    ids = prompt_encoder(cfg, tokenizer, adapter.model.device)(prompt_text, cfg.chat)
     if profile.check_context is not None:
         problem = profile.check_context(int(ids.numel()), cfg.max_new_tokens)
         if problem:

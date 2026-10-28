@@ -13,9 +13,11 @@ from typing import Any
 
 from dllm_planners.decoding.protocols import WindowPolicy
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, OneSlotWindow, SingleWindow
 from dllm_planners.models import dream, llada, qwen3_mdlm
+from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
+from dllm_planners.models.registry import get_entry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
 WINDOW_SIZE = 8  # Fast-dLLM v2 only
@@ -177,6 +179,58 @@ def dream_sampling(cfg) -> dict[str, Any]:
     return {"temperature": cfg.temperature, "top_p": cfg.top_p, "seed": cfg.seed}
 
 
+def ar_regime(cfg) -> dict[str, Any]:
+    """Regime of an AR run: one token per forward over a KV cache. `decoding` (the effective
+    generation parameters) is added by `make_manifest`, which has the adapter."""
+    cfg = resolve_defaults(cfg)
+    pair = ar_pair(get_entry(cfg.model), cfg.pairs_with)
+    return {
+        "block_size": None,
+        "window_size": 1,
+        "n_blocks": cfg.max_new_tokens,
+        "cache_mode": "DynamicCache (prefill, then one token per forward)",
+        "steps": None,
+        "max_new_tokens": cfg.max_new_tokens,
+        "stop_policy": (
+            "stop after the first stop id of the paired dLLM's set (kept in the output); one "
+            "token per forward, so no co-reveal by construction"
+        ),
+        "pairs_with": pair.dllm,
+        "prompt_source": (
+            {"source": "dllm-ids", "dllm": pair.dllm}
+            if pair.prompt == "dllm-ids"
+            else {"source": "own-template"}
+        ),
+    }
+
+
+def validate_ar(cfg) -> list[str]:
+    """The pair must be one of the entry's `pairs` (the sole one is the default)."""
+    cfg = resolve_defaults(cfg)
+    pairs = list(get_entry(cfg.model)["pairs"])
+    if cfg.pairs_with is None:
+        return [f"--pairs-with is required; one of {', '.join(pairs)}"]
+    if cfg.pairs_with not in pairs:
+        return [f"--pairs-with must be one of {', '.join(pairs)}, got {cfg.pairs_with!r}"]
+    return []
+
+
+def ar_loader_kwargs(cfg) -> dict[str, Any]:
+    return {"pair": resolve_defaults(cfg).pairs_with}
+
+
+def chat_kwargs_for(cfg) -> Mapping[str, Any]:
+    """The chat template kwargs the prompt of this run is rendered with. An AR model fed the
+    paired dLLM's ids uses the dLLM's kwargs (they rendered the prompt)."""
+    cfg = resolve_defaults(cfg)
+    profile = PROFILES[cfg.model]
+    if profile.autoregressive and cfg.pairs_with is not None:
+        pair = ar_pair(get_entry(cfg.model), cfg.pairs_with)
+        if pair.prompt == "dllm-ids":
+            return PROFILES[pair.dllm].chat_kwargs
+    return profile.chat_kwargs
+
+
 @dataclass(frozen=True)
 class ModelProfile:
     """Everything a run needs to know about one model besides its adapter."""
@@ -196,6 +250,7 @@ class ModelProfile:
     schedule_rule: str = "top-k-schedule"  # count rule behind `--planner topk --steps`
     sampling: Callable[[Any], dict[str, Any]] | None = None  # manifest.sampling
     check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
+    autoregressive: bool = False  # `--pairs-with`; fixed planner top-k k=1, no planner flags
 
 
 # The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
@@ -210,6 +265,27 @@ V2_PROFILE = ModelProfile(
     regime=v2_regime,
     supports_steps=False,
 )
+
+
+def ar_profile() -> ModelProfile:
+    """One profile for every AR entry: the model and its stop set come from the registry entry and
+    the pair (`--pairs-with`), nothing from the model name."""
+    return ModelProfile(
+        loader=load_ar,
+        check_new_tokens=check_qwen3_new_tokens,
+        make_windows=OneSlotWindow,
+        make_stop=lambda adapter: StopPolicy(
+            stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=True
+        ),
+        regime=ar_regime,
+        supports_steps=False,
+        loader_kwargs=ar_loader_kwargs,
+        validate=validate_ar,
+        autoregressive=True,
+    )
+
+
+AR_PROFILE = ar_profile()
 
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
@@ -256,17 +332,28 @@ PROFILES = {
         sampling=dream_sampling,
         check_context=check_dream_context,
     ),
+    "qwen3-0.6b-ar": AR_PROFILE,
+    "qwen2.5-1.5b-instruct-ar": AR_PROFILE,
+    "qwen2.5-7b-instruct-ar": AR_PROFILE,
+    "llama-3-8b-instruct-ar": AR_PROFILE,
 }
 
 
 def resolve_defaults(cfg):
-    """Fill the model defaults the flags leave open: the block size of full-diffusion models and
-    Dream's sampling recipe; other models keep None. Idempotent. Returns a new `RunConfig`; any
+    """Fill the model defaults the flags leave open: the block size of full-diffusion models,
+    Dream's sampling recipe, and for an AR model the planner (top-k, k=1) and its sole pair; other
+    models keep None. Idempotent. Returns a new `RunConfig`; any
     other object (an argparse namespace) is returned as given."""
     profile = PROFILES.get(cfg.model)
     if profile is None or not is_dataclass(cfg):
         return cfg
     changes: dict[str, Any] = {}
+    if profile.autoregressive:
+        # AR is the count rule top-k with k=1, whatever the planner default says
+        changes.update(planner="topk", k=1)
+        pairs = get_entry(cfg.model)["pairs"]
+        if cfg.pairs_with is None and len(pairs) == 1:
+            changes["pairs_with"] = next(iter(pairs))
     if profile.supports_blocks and cfg.block_size is None:
         changes["block_size"] = DEFAULT_BLOCK_SIZE
     if profile.supports_sampling:

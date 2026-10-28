@@ -15,8 +15,9 @@ sampling).
 Cell identity: `cell_id` is the first 12 hex chars of the sha256 of a canonical JSON of the
 dataset sha256, the model key and its registry revision, the resolved `RunConfig` without the
 seed (planner, rate, block size, loader-affecting fields, `max_new_tokens`, chat, dtype) and the
-seed. A changed dataset or config therefore always yields a different `cell_id`. `limit` is left
-out on purpose: raising it resumes the same cell. The run id is
+seed. A changed dataset or config therefore always yields a different `cell_id`. Fields added
+to `RunConfig` later (`OMIT_WHEN_DEFAULT`) are left out while at their default, so older ids
+hold. `limit` is left out on purpose: raising it resumes the same cell. The run id is
 `<exp>-<model>-<slug>-s<seed>`; it does not hash the cell, so `plan` refuses an existing run
 directory that belongs to another cell.
 """
@@ -26,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -272,9 +273,19 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
     )
 
 
+# RunConfig fields added after `cell_id` was first computed. They are left out of the hash while
+# they hold their default, so the ids of earlier cells (results/h001-smoke) do not change. Every
+# earlier field stays in the hash even at its default, as it was.
+OMIT_WHEN_DEFAULT = ("pairs_with",)
+
+
 def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunConfig) -> str:
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
+    defaults = {f.name: f.default for f in fields(RunConfig)}
+    for name in OMIT_WHEN_DEFAULT:
+        if resolved[name] == defaults[name]:
+            del resolved[name]
     payload = {
         "dataset_sha256": dataset_sha,
         "model": model,

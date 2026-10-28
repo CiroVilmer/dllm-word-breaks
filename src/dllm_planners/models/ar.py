@@ -11,7 +11,8 @@ never emit it, and the adapter refuses to feed it. Nothing branches on `ModelSpe
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 import torch
 
@@ -32,6 +33,24 @@ KNOWN_STOP_TOKENS = {
     151643: "<|endoftext|>",
     128009: "<|eot_id|>",
 }
+
+
+@dataclass(frozen=True)
+class PairSpec:
+    """What one registry `pairs` entry fixes for an AR model run as the control of a dLLM."""
+
+    stop_ids: tuple[int, ...]
+    prompt: Literal["dllm-ids", "own-template"]
+    dllm: str
+
+
+def ar_pair(entry: dict[str, Any], pairs_with: str) -> PairSpec:
+    """The stop set and prompt source the registry fixes for the pair (AR entry, dLLM key)."""
+    pairs = entry.get("pairs") or {}
+    if pairs_with not in pairs:
+        raise ValueError(f"{pairs_with!r} is not a paired dLLM of this entry: {sorted(pairs)}")
+    pair = pairs[pairs_with]
+    return PairSpec(stop_ids=tuple(pair["stop_ids"]), prompt=pair["prompt"], dllm=pairs_with)
 
 
 def harness_generation_config(stop_ids: tuple[int, ...], pad_id: int, max_new_tokens: int) -> Any:
@@ -188,9 +207,7 @@ def load_ar(
     id. Attention is the transformers default (`sdpa`)."""
     import transformers
 
-    if pair not in entry["pairs"]:
-        raise ValueError(f"{pair!r} is not a paired dLLM of this entry: {sorted(entry['pairs'])}")
-    stop_ids = tuple(entry["pairs"][pair]["stop_ids"])
+    stop_ids = ar_pair(entry, pair).stop_ids
     common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
     tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **common)
     for sid in stop_ids:

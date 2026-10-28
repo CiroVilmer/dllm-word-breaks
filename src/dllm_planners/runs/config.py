@@ -3,7 +3,7 @@ planner, windows, prompt ids and manifest. Shared by `scripts/run.py` and the be
 and record a run the same way."""
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -12,9 +12,12 @@ import torch
 from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.protocols import Planner, WindowPolicy
 from dllm_planners.decoding.windows import GenerationBlocks
+from dllm_planners.models.ar import ar_pair
+from dllm_planners.models.registry import get_entry
 from dllm_planners.runs.profiles import (
     PROFILES,
     ModelProfile,
+    chat_kwargs_for,
     effective_block_size,
     resolve_defaults,
 )
@@ -44,6 +47,7 @@ class RunConfig:
     temperature: float | None = None
     top_p: float | None = None
     no_eos_suppress: bool = False
+    pairs_with: str | None = None  # AR only: the dLLM this model is the control of
 
 
 def _steps_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -78,7 +82,16 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
         problem = profile.check_new_tokens(cfg.max_new_tokens)
         if problem:
             return problem
-    if cfg.planner == "threshold":
+    if cfg.pairs_with is not None and (profile is None or not profile.autoregressive):
+        return f"--pairs-with does not apply to {cfg.model} (it is not an autoregressive model)"
+    if profile is not None and profile.autoregressive:
+        # AR is top-k with k=1 by construction: one token per forward, nothing to tune
+        for flag, value in (("--tau", cfg.tau), ("--k", cfg.k), ("--steps", cfg.steps)):
+            if value is not None:
+                return (
+                    f"{flag} does not apply to {cfg.model} (autoregressive: one token per forward)"
+                )
+    elif cfg.planner == "threshold":
         if cfg.k is not None:
             return "--k does not apply to --planner threshold (use --tau)"
         if cfg.tau is not None and not math.isfinite(cfg.tau):
@@ -175,6 +188,40 @@ def encode_prompt(
     return ids.to(device)
 
 
+def default_tokenizer_loader(model_key: str, entry: Mapping[str, Any]) -> Any:
+    """Tokenizer only (no weights) of a registry entry, the same call the adapters use."""
+    from dllm_planners.api.tokenizers import load_registry_tokenizer
+
+    return load_registry_tokenizer(entry["hf_id"], entry["revision"], entry["trust_remote_code"])
+
+
+def prompt_encoder(
+    cfg,
+    tokenizer,
+    device: torch.device | str,
+    tokenizer_loader: Callable[[str, Mapping[str, Any]], Any] | None = None,
+) -> Callable[[str, bool], torch.Tensor]:
+    """`(text, chat) -> prompt ids` for the model of `cfg`, whose own tokenizer is `tokenizer`.
+
+    A dLLM, and an AR model with prompt source `own-template`, encode with `tokenizer` and the
+    profile's chat kwargs. An AR model with `dllm-ids` gets exactly the ids its paired dLLM would
+    get: the prompt is rendered with the dLLM's tokenizer (loaded tokenizer-only through
+    `tokenizer_loader(model_key, registry_entry)`, once) and the dLLM's chat kwargs, so the two
+    models read the same ids, including the system prompt the dLLM template adds. Never use this
+    route when the tokenizers differ (Llama vs LLaDA): the registry says `own-template` there."""
+    cfg = resolve_defaults(cfg)
+    profile = PROFILES[cfg.model]
+    if profile.autoregressive:
+        pair = ar_pair(get_entry(cfg.model), cfg.pairs_with)
+        if pair.prompt == "dllm-ids":
+            loader = tokenizer_loader or default_tokenizer_loader
+            dllm_tokenizer = loader(pair.dllm, get_entry(pair.dllm))
+            kwargs = PROFILES[pair.dllm].chat_kwargs
+            return lambda text, chat: encode_prompt(dllm_tokenizer, text, chat, device, kwargs)
+    kwargs = profile.chat_kwargs
+    return lambda text, chat: encode_prompt(tokenizer, text, chat, device, kwargs)
+
+
 def run_slug(cfg) -> str:
     if cfg.planner == "topk" and cfg.steps is not None:
         return f"{cfg.model}-{cfg.planner}-steps{cfg.steps}"
@@ -207,20 +254,26 @@ def make_manifest(
     """The run manifest. `dataset` replaces the one-prompt CLI dataset; `experiment` (a bench
     cell: name, cell_id, spec_sha) is added as a top-level key. The CLI passes neither."""
     cfg = resolve_defaults(cfg)
+    regime = profile.regime(cfg)
+    if profile.autoregressive:
+        regime = {**regime, "decoding": adapter.decoding_record(cfg.max_new_tokens)}
     return build_manifest(
         run_id=make_run_id(run_slug(cfg)),
         model_key=cfg.model,
         model_entry=entry,
         spec=adapter.spec,
         vocab_size=adapter.model.config.vocab_size,
-        mask_token=tokenizer.convert_ids_to_tokens(adapter.spec.mask_id),
+        # the AR mask id is a sentinel outside the vocabulary: there is no token to look up
+        mask_token=(
+            "" if profile.autoregressive else tokenizer.convert_ids_to_tokens(adapter.spec.mask_id)
+        ),
         dtype={
             "requested": cfg.dtype,
             "effective": str(next(adapter.model.parameters()).dtype),
             "softmax_dtype": "native",
             "attn_impl": getattr(adapter.model.config, "_attn_implementation", None),
         },
-        regime=profile.regime(cfg),
+        regime=regime,
         planner=planner.describe(),
         sampling=(
             profile.sampling(cfg)
@@ -232,6 +285,6 @@ def make_manifest(
             if dataset is not None
             else {"name": "cli", "split": None, "n": 1, "prompt_ids": [ids.tolist()]}
         ),
-        prompt=prompt_manifest(cfg, profile.chat_kwargs),
+        prompt=prompt_manifest(cfg, chat_kwargs_for(cfg)),
         experiment=experiment,
     )
