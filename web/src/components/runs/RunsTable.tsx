@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type MouseEvent } from "react";
+import { ParadigmMark } from "@/components/shell/ParadigmMark";
 import { formatDecimal, formatInt, formatSeconds, shortRevision } from "@/lib/format";
 import { runHref } from "@/lib/routes";
 import { modelHues } from "@/lib/runs/summary";
@@ -198,6 +199,7 @@ function Row({ row, share, hue, selected, dimmed, onToggle }: RowProps) {
         <span className={styles.modelName}>
           <span className={styles.modelDot} style={{ background: `var(--run-${hue})` }} aria-hidden="true" />
           <span className={styles.truncate}>{row.model}</span>
+          <ParadigmMark paradigm={row.paradigm} />
         </span>
       </td>
       <td className={styles.colPlanner}>

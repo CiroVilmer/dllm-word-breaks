@@ -12,6 +12,7 @@ import type {
 import { formatRate, formatRateDelta } from "./format.ts";
 import { compareGroup, compareText, finiteOrNull, RATES, type RateKey } from "./rates.ts";
 import { tagsByCell } from "./rateChart.ts";
+import { modelParadigms } from "../theme/label.ts";
 import { niceTicks, stepDecimals, tickStep } from "./scale.ts";
 
 export type ExperimentStatus = ExperimentSummary["status"];
@@ -85,6 +86,8 @@ export type SummaryTableRow = {
   model: string | null;
   /** Hue slot of the model, or null without a model. */
   hue: number | null;
+  /** Registry paradigm of the model (from the progress cells); null when unknown. */
+  paradigm: string | null;
   tag: string | null;
   seed: number | null;
   setting: string | null;
@@ -109,6 +112,7 @@ export function summaryTableRows(
   hues: ReadonlyMap<string, number>,
 ): SummaryTableRow[] {
   const tags = tagsByCell(report);
+  const paradigms = modelParadigms(report.progress);
   const xKey = report.definitions.chart_x_axis;
   const rows = report.summary.map((row: SummaryRow, index): SummaryTableRow => {
     const known = row.cell_id !== null && tags.has(row.cell_id);
@@ -119,6 +123,7 @@ export function summaryTableRows(
       key: `${row.cell_id ?? "?"}|${index}`,
       model: row.model,
       hue: row.model === null ? null : (hues.get(row.model) ?? null),
+      paradigm: row.model === null ? null : (paradigms.get(row.model) ?? null),
       tag: known ? (tags.get(row.cell_id as string) ?? null) : null,
       seed: row.seed,
       setting: row.setting,

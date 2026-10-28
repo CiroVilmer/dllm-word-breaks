@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { CellProgress, PairedRow, RateDefinitions, ReportCell, SummaryRow } from "../api/client.ts";
 import { buildRateChart } from "./rateChart.ts";
-import { UNDEFINED_DIFFERENCE, buildForest, statusReason, type ForestPoint } from "./forest.ts";
+import { UNDEFINED_DIFFERENCE, buildForest, rowLabel, statusReason, type ForestPoint } from "./forest.ts";
 
 function row(fields: Partial<PairedRow>): PairedRow {
   return {
@@ -237,4 +237,28 @@ test("the committed h001-smoke report flags no forest row, as its chart drops no
   const report = { ...JSON.parse(readFileSync(path, "utf8")), progress: [] };
   assert.equal(buildRateChart(report, "oov_rate").outsideSpec, 0);
   assert.ok(buildForest(report.paired, "oov_rate", report).rows.every((entry) => !entry.outsideSpec));
+});
+
+test("a forest row carries its model's paradigm; an AR row is marked and says AR is never a reference", () => {
+  const ar = { ...progressCell("c-ar", "ar"), paradigm: "autoregressive" } as CellProgress;
+  const dllm = { ...progressCell("c-d", "m"), paradigm: "full-diffusion" } as CellProgress;
+  const input = spec(["c-ar", "c-d"], [ar, dllm]);
+  const { rows } = buildForest(
+    [
+      row({ model: "ar", status: "no_reference", d_oov_rate: null }),
+      row({ model: "m", parallel_run_id: "par", reference_run_id: "ref" }),
+    ],
+    "oov_rate",
+    input,
+  );
+  const byModel = Object.fromEntries(rows.map((r) => [r.model, r]));
+  assert.equal(byModel.ar.paradigm, "autoregressive");
+  assert.equal(byModel.m.paradigm, "full-diffusion");
+  assert.equal(rowLabel(byModel.ar), "ar · AR · s0");
+  assert.equal(rowLabel(byModel.m), "m · s0");
+  assert.ok(byModel.ar.kind === "text" && byModel.ar.reason.startsWith("Autoregresivo: nunca es celda de referencia"));
+  // Without the spec there is no paradigm: the generic reason and no mark.
+  const bare = buildForest([row({ model: "ar", status: "no_reference" })], "oov_rate").rows[0];
+  assert.equal(bare.paradigm, null);
+  assert.equal(bare.kind === "text" && bare.reason, statusReason("no_reference"));
 });

@@ -2,6 +2,7 @@
 // reference, computed in analysis/paired.py) with its 95% CI. A row that is not paired, or whose
 // difference is undefined, becomes a text row with the reason in Spanish.
 import type { ExperimentReport, PairedRow } from "../api/client.ts";
+import { isAutoregressive, markedText, modelParadigms } from "../theme/label.ts";
 import { tagsByCell } from "./rateChart.ts";
 import { compareGroup, compareText, finiteOrNull, groupKey, type RateKey } from "./rates.ts";
 import { extent, includeValue, type Domain } from "./scale.ts";
@@ -9,6 +10,8 @@ import { extent, includeValue, type Domain } from "./scale.ts";
 type RowBase = {
   key: string;
   model: string | null;
+  /** Registry paradigm of the model (from the progress cells); null when unknown or without spec. */
+  paradigm: string | null;
   tag: string | null;
   seed: number | null;
   parallelSetting: string | null;
@@ -54,9 +57,17 @@ export type Forest = {
 };
 
 /** Why a paired.csv row is not paired (statuses of analysis/paired.py), in Spanish. */
-export function statusReason(status: string | null, referenceSetting: string | null = null): string {
+export function statusReason(
+  status: string | null,
+  referenceSetting: string | null = null,
+  paradigm: string | null = null,
+): string {
   switch (status) {
     case "no_reference":
+      // An autoregressive cell is a control: never a reference, never paired against one.
+      if (isAutoregressive(paradigm)) {
+        return "Autoregresivo: nunca es celda de referencia ni se parea contra una (es un control, un token por forward).";
+      }
       return "Sin celda de referencia en el grupo: no hay contra qué comparar.";
     case "ambiguous_reference":
       return referenceSetting
@@ -75,6 +86,15 @@ export function statusReason(status: string | null, referenceSetting: string | n
   }
 }
 
+/** Label of a forest row: model (with the AR mark of an autoregressive one), tag when present,
+ * seed. */
+export function rowLabel(row: Pick<RowBase, "model" | "paradigm" | "tag" | "seed">): string {
+  const parts = [markedText(row.model ?? "sin modelo", row.paradigm)];
+  if (row.tag !== null) parts.push(row.tag);
+  parts.push(`s${row.seed ?? "?"}`);
+  return parts.join(" · ");
+}
+
 export const UNDEFINED_DIFFERENCE = "Diferencia no definida para esta tasa.";
 
 /** What a paired row is checked against: summary.csv rows (they carry both run_id and cell_id,
@@ -82,7 +102,12 @@ export const UNDEFINED_DIFFERENCE = "Diferencia no definida para esta tasa.";
  * report.json cells), the same cell_id rule the rate chart uses. */
 export type ForestSpec = Pick<ExperimentReport, "summary" | "progress" | "cells">;
 
-type SpecIndex = { cellByRun: Map<string, string | null>; cellIds: Set<string>; models: Set<string> };
+type SpecIndex = {
+  cellByRun: Map<string, string | null>;
+  cellIds: Set<string>;
+  models: Set<string>;
+  paradigms: Map<string, string | null>;
+};
 
 function specIndex(spec: ForestSpec): SpecIndex {
   const cellByRun = new Map<string, string | null>();
@@ -94,6 +119,7 @@ function specIndex(spec: ForestSpec): SpecIndex {
     cellByRun,
     cellIds: new Set(tagsByCell(spec).keys()),
     models: new Set(cells.map((cell) => cell.model)),
+    paradigms: modelParadigms(spec.progress),
   };
 }
 
@@ -118,6 +144,7 @@ function base(row: PairedRow, index: SpecIndex | undefined): RowBase {
   return {
     key: `${groupKey(row.model, row.tag, row.seed)}|${row.parallel_setting ?? ""}|${row.reference_setting ?? ""}`,
     model: row.model,
+    paradigm: row.model === null ? null : (index?.paradigms.get(row.model) ?? null),
     tag: row.tag,
     seed: row.seed,
     parallelSetting: row.parallel_setting,
@@ -138,7 +165,11 @@ function toRow(row: PairedRow, rate: RateKey, index: SpecIndex | undefined): For
       ...base(row, index),
       kind: "text",
       status: row.status,
-      reason: statusReason(row.status, row.reference_setting),
+      reason: statusReason(
+        row.status,
+        row.reference_setting,
+        row.model === null ? null : (index?.paradigms.get(row.model) ?? null),
+      ),
     };
   }
   const estimate = column(row, `d_${rate}`);

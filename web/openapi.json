@@ -2713,6 +2713,18 @@
             "title": "Model Key",
             "type": "string"
           },
+          "paradigm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The manifest's model paradigm (e.g. autoregressive); null if it has none.",
+            "title": "Paradigm"
+          },
           "planner_name": {
             "title": "Planner Name",
             "type": "string"
@@ -2764,6 +2776,7 @@
           "group_key",
           "sample_ids",
           "totals",
+          "paradigm",
           "git_dirty"
         ],
         "title": "RunSummary",

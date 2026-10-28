@@ -339,3 +339,24 @@ test("the committed smoke report gives six summary rows, none outside the spec",
   assert.ok(rows.every((row) => !row.outsideSpec));
   assert.ok(rows.every((row) => row.value !== null && row.x !== null));
 });
+
+test("summary table rows carry the paradigm of their model, from the progress cells", () => {
+  const input = {
+    summary: [
+      { cell_id: "c0", model: "dllm", seed: 0, setting: "tau1.0", run_id: "r0", n_samples: 5, kept_tokens_per_reveal_fwd: 1, oov_rate: 0.1 } as SummaryRow,
+      { cell_id: "c1", model: "ar", seed: 0, setting: "ar", run_id: "r1", n_samples: 5, kept_tokens_per_reveal_fwd: 1, oov_rate: 0.2 } as SummaryRow,
+      { cell_id: "zz", model: null, seed: 0, setting: "x", run_id: null, n_samples: 1, kept_tokens_per_reveal_fwd: null, oov_rate: null } as SummaryRow,
+    ],
+    progress: [
+      cell({ cell_id: "c0", model: "dllm", paradigm: "full-diffusion" }),
+      cell({ cell_id: "c1", model: "ar", paradigm: "autoregressive" }),
+    ],
+    cells: [],
+    definitions: { chart_x_axis: "kept_tokens_per_reveal_fwd", chart_x_axis_note: "", columns: { summary: {}, paired: {}, per_sample: {} } },
+  };
+  const rows = summaryTableRows(input, "oov_rate", experimentHues(input));
+  const paradigm = (id: string) => rows.find((r) => r.cellId === id)?.paradigm;
+  assert.equal(paradigm("c0"), "full-diffusion");
+  assert.equal(paradigm("c1"), "autoregressive");
+  assert.equal(paradigm("zz"), null);
+});

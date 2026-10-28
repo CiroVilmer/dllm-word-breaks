@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { GroupSummary } from "@/lib/api/client";
+import { ParadigmMark } from "@/components/shell/ParadigmMark";
 import { shortRevision } from "@/lib/format";
 import { MAX_COMPARE_RUNS, MIN_COMPARE_RUNS, compareHrefForGroup } from "@/lib/routes";
 import { comparableGroups } from "@/lib/runs/selection";
@@ -39,6 +40,7 @@ export function GroupChooser({ groups }: { groups: readonly GroupSummary[] }) {
                 <span>
                   {group.model_key} · {shortRevision(group.revision)}
                 </span>
+                <ParadigmMark paradigm={group.runs[0]?.paradigm} />
                 <span className={styles.planners}>{runLabels(group.runs).join(" · ")}</span>
               </p>
             </div>

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RunSummary } from "../api/client.ts";
+import { paradigmLabel } from "../theme/label.ts";
 import {
   DEFAULT_SORT,
   NO_FILTERS,
@@ -22,6 +23,7 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
     created_at: "2026-10-21T14:00:00+00:00",
     git_dirty: false,
     group_key: "m@r#p",
+    paradigm: "full-diffusion",
     model_key: "qwen3-0.6b-mdlm",
     revision: "c8d24a3f4adaeef4",
     planner_name: "top-k x co-reveal",
@@ -46,6 +48,14 @@ function summary(overrides: Partial<RunSummary> = {}): RunSummary {
 function row(overrides: Partial<RunRow>): RunRow {
   return { ...toRow(summary(), NOW), ...overrides };
 }
+
+test("a run row carries the paradigm, so the runs list can mark an AR run", () => {
+  assert.equal(toRow(summary(), NOW).paradigm, "full-diffusion");
+  const ar = toRow(summary({ model_key: "qwen3-0.6b-ar", paradigm: "autoregressive" }), NOW);
+  assert.equal(ar.paradigm, "autoregressive");
+  assert.equal(paradigmLabel(ar.paradigm), "AR");
+  assert.equal(paradigmLabel(toRow(summary({ paradigm: null }), NOW).paradigm), null);
+});
 
 test("a run summary becomes a row with the planner label and first-sample totals", () => {
   const result = toRow(summary({ planner_name: "threshold x word-serial", planner_params: { tau: 0.3 } }), NOW);

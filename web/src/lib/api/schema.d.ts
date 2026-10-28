@@ -1038,6 +1038,11 @@ export interface components {
             group_key: string;
             /** Model Key */
             model_key: string;
+            /**
+             * Paradigm
+             * @description The manifest's model paradigm (e.g. autoregressive); null if it has none.
+             */
+            paradigm: string | null;
             /** Planner Name */
             planner_name: string;
             /**

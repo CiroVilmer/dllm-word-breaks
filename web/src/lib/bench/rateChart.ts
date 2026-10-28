@@ -3,6 +3,7 @@
 // series and are never averaged here (decision of the Benchmarks plan).
 import type { ExperimentReport, SummaryRow } from "../api/client.ts";
 import { hueSlots } from "../theme/hues.ts";
+import { markedText, modelParadigms } from "../theme/label.ts";
 import { compareGroup, compareText, finiteOrNull, groupKey, type RateKey } from "./rates.ts";
 import { extent, includeValue, type Domain } from "./scale.ts";
 
@@ -25,6 +26,8 @@ export type RateSeries = {
   seed: number | null;
   /** Hue slot of the model (`--run-N`). */
   hue: number;
+  /** Registry paradigm of the model (from the progress cells); null when unknown. */
+  paradigm: string | null;
   /** Sorted by x, then by setting. */
   points: RatePoint[];
 };
@@ -67,6 +70,7 @@ export function buildRateChart(
   const xKey = input.definitions.chart_x_axis;
   const tags = tagsByCell(input);
   const groups = new Map<string, RateSeries>();
+  const paradigms = modelParadigms(input.progress);
   let skipped = 0;
   let outsideSpec = 0;
 
@@ -87,7 +91,15 @@ export function buildRateChart(
     const key = groupKey(row.model, tag, row.seed);
     let series = groups.get(key);
     if (!series) {
-      series = { key, model: row.model, tag, seed: row.seed, hue: 0, points: [] };
+      series = {
+        key,
+        model: row.model,
+        tag,
+        seed: row.seed,
+        hue: 0,
+        paradigm: row.model === null ? null : (paradigms.get(row.model) ?? null),
+        points: [],
+      };
       groups.set(key, series);
     }
     const whisker = lo !== null && hi !== null;
@@ -122,9 +134,12 @@ export function buildRateChart(
   };
 }
 
-/** Spanish legend label of a series: model, tag when present, seed. */
-export function seriesLabel(series: Pick<RateSeries, "model" | "tag" | "seed">): string {
-  const parts = [series.model ?? "sin modelo"];
+/** Spanish legend label of a series: model (with the AR mark of an autoregressive one), tag when
+ * present, seed. */
+export function seriesLabel(
+  series: Pick<RateSeries, "model" | "tag" | "seed"> & { paradigm?: string | null },
+): string {
+  const parts = [markedText(series.model ?? "sin modelo", series.paradigm)];
   if (series.tag !== null) parts.push(series.tag);
   parts.push(series.seed === null ? "semilla ?" : `semilla ${series.seed}`);
   return parts.join(" · ");

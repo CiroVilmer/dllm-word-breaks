@@ -7,6 +7,7 @@ import {
   MISSING,
   TOK_PER_FWD_LABEL,
 } from "@/lib/bench/format";
+import { ParadigmMark } from "@/components/shell/ParadigmMark";
 import { runHueVar } from "@/lib/theme/hues";
 import styles from "./SummaryTable.module.css";
 
@@ -61,6 +62,7 @@ export function SummaryTable({ rows, rateLabel }: Props) {
                     aria-hidden="true"
                   />
                   {row.model ?? "sin modelo"}
+                  <ParadigmMark paradigm={row.paradigm} />
                 </span>
               </th>
               <td className={styles.mono}>

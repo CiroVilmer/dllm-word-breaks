@@ -7,6 +7,7 @@ import {
   statusTone,
 } from "@/lib/bench/experiments";
 import { formatCount } from "@/lib/bench/format";
+import { ParadigmMark } from "@/components/shell/ParadigmMark";
 import { benchmarkHref } from "@/lib/routes";
 import { hueSlots, runHueVar } from "@/lib/theme/hues";
 import styles from "./ExperimentsList.module.css";
@@ -112,6 +113,7 @@ function ExperimentCard({ exp, headingId }: { exp: ExperimentSummary; headingId:
                       aria-hidden="true"
                     />
                     {model}
+                    <ParadigmMark paradigm={exp.model_paradigms[model]} />
                   </li>
                 ))}
               </ul>

@@ -12,6 +12,7 @@ function row(overrides: Partial<RunRow>): RunRow {
     when: "hace 3 h",
     whenExact: "",
     model: "a",
+    paradigm: null,
     revision: "1",
     plannerRule: "top-k",
     planner: "top-k",

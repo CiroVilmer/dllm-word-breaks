@@ -2,11 +2,12 @@
 // metric). The offsets come from Python, so they count code points, not UTF-16 units: the text is
 // split with Array.from before slicing, or every word after an emoji would shift.
 import type { PromptWord } from "../api/client.ts";
+import { isAutoregressive } from "../theme/label.ts";
 
 /** Autoregressive models decode one token per forward with no masking, so no two tokens are ever
  * revealed in the same forward: the co-reveal fill does not apply to their cells (it would be
  * "no" by construction, not a measured effect). */
-export const coRevealApplies = (paradigm: string | null | undefined): boolean => paradigm !== "autoregressive";
+export const coRevealApplies = (paradigm: string | null | undefined): boolean => !isAutoregressive(paradigm);
 
 export const AR_CO_REVEAL_NOTE = "0 por construcción";
 

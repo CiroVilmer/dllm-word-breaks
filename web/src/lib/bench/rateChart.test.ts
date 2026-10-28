@@ -270,3 +270,21 @@ test("the committed h001-smoke report gives one series per model, sorted by x", 
     assert.equal(series.points.length, 3);
   }
 });
+
+test("a series carries its model's paradigm and the legend label marks an AR series", () => {
+  const rows = [
+    own({ model: "dllm", kept_tokens_per_reveal_fwd: 1, oov_rate: 0.1 }),
+    own({ model: "ar", kept_tokens_per_reveal_fwd: 1, oov_rate: 0.2 }),
+  ];
+  const progress = rows.map((entry) => ({
+    ...cell(entry.cell_id as string, null, entry.model as string),
+    paradigm: entry.model === "ar" ? "autoregressive" : "full-diffusion",
+  })) as CellProgress[];
+  const chart = buildRateChart(input(rows, progress), "oov_rate");
+  const byModel = Object.fromEntries(chart.series.map((series) => [series.model, series]));
+  assert.equal(byModel.ar.paradigm, "autoregressive");
+  assert.equal(byModel.dllm.paradigm, "full-diffusion");
+  assert.equal(seriesLabel(byModel.ar), "ar · AR · semilla 0");
+  assert.equal(seriesLabel(byModel.dllm), "dllm · semilla 0");
+  assert.equal(seriesLabel({ model: "x", tag: "t", seed: 1 }), "x · t · semilla 1");
+});

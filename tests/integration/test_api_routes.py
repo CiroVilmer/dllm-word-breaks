@@ -145,3 +145,18 @@ def test_sample_bundle_lists_sample_ids(tmp_path):
     (samples / "s4").mkdir()  # no result.json yet
     bundle = client_for(tmp_path).get("/api/runs/20261021-000010-a/samples/s1").json()
     assert bundle["sample_ids"] == ["s0", "s1", "s2"]
+
+
+def test_run_summary_carries_the_manifest_paradigm(tmp_path):
+    import json
+
+    run_dir = make_fake_run(tmp_path, "20261021-000006-a")
+    make_fake_run(tmp_path, "20261021-000007-b", k=3)
+    path = run_dir / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    original = manifest["model"]["paradigm"]
+    manifest["model"]["paradigm"] = "autoregressive"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    runs = {r["run_id"]: r for r in client_for(tmp_path).get("/api/runs").json()}
+    assert runs["20261021-000006-a"]["paradigm"] == "autoregressive"
+    assert runs["20261021-000007-b"]["paradigm"] == original != "autoregressive"

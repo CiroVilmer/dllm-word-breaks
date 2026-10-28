@@ -1,7 +1,7 @@
 import { layoutRows } from "@/lib/bench/chartLayout";
 import { deltaTicks } from "@/lib/bench/experiments";
 import { formatCount, formatInterval, formatRate, formatRateDelta, formatTokensPerStep } from "@/lib/bench/format";
-import type { Forest, ForestPoint, ForestRow } from "@/lib/bench/forest";
+import { rowLabel, type Forest, type ForestPoint, type ForestRow } from "@/lib/bench/forest";
 import { linearScale } from "@/lib/bench/scale";
 import { runHueVar } from "@/lib/theme/hues";
 import tables from "./SummaryTable.module.css";
@@ -18,13 +18,6 @@ const CAP = 4;
 /** Characters of reason text per line in the plot and value columns (--text-xs sans). */
 const WRAP = 88;
 const LAYOUT = { head: HEAD, row: ROW, line: LINE, wrap: WRAP };
-
-function rowLabel(row: ForestRow): string {
-  const parts = [row.model ?? "sin modelo"];
-  if (row.tag !== null) parts.push(row.tag);
-  parts.push(`s${row.seed ?? "?"}`);
-  return parts.join(" · ");
-}
 
 function contrastLabel(row: ForestRow): string {
   return `${row.parallelSetting ?? "?"} − ${row.referenceSetting ?? "?"}`;

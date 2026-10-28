@@ -105,6 +105,7 @@ def read_run_summary(run_dir: Path) -> RunSummary:
         group_key=group_key(manifest.model.key, manifest.model.revision, sha),
         sample_ids=sample_ids(run_dir),
         totals=Totals.model_validate(raw["totals"]),
+        paradigm=manifest.model.paradigm,
         git_dirty=manifest.git.dirty,
     )
 

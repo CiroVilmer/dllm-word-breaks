@@ -16,6 +16,8 @@ export type RunRow = {
   when: string;
   whenExact: string;
   model: string;
+  /** The manifest's model paradigm; the AR mark is shown for "autoregressive". */
+  paradigm: string | null;
   revision: string;
   /** Count rule of the planner ("top-k", "threshold", ...), the planner filter's value. */
   plannerRule: string;
@@ -36,6 +38,7 @@ export function toRow(run: RunSummary, now: number): RunRow {
     when: relativeTime(run.created_at, now),
     whenExact: exactTime(run.created_at),
     model: run.model_key,
+    paradigm: run.paradigm,
     revision: run.revision,
     plannerRule: run.planner_name.split(" x ")[0].trim(),
     planner: describePlanner(run.planner_name, run.planner_params),

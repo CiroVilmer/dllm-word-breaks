@@ -65,6 +65,9 @@ class RunSummary(ApiModel):
     )
     sample_ids: list[str]
     totals: Totals = Field(description="Totals of the first sample.")
+    paradigm: str | None = Field(
+        description="The manifest's model paradigm (e.g. autoregressive); null if it has none."
+    )
     git_dirty: bool | None
 
 
