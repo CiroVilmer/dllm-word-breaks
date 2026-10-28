@@ -15,8 +15,8 @@ from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.ar import ARAdapter
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runs import RunConfig, resolve_defaults, validate_config
-from dllm_planners.trace.io import read_manifest, read_result
-from dllm_planners.trace.schema import Manifest
+from dllm_planners.trace.io import read_manifest, read_result, read_steps
+from dllm_planners.trace.schema import Manifest, SampleResult, StepRow
 from tests.integration.test_bench import QWEN, make_spec
 from tests.support.bench_fakes import STOP_ID, BenchTokenizer, CountingLoader
 from tests.support.tiny_ar import tiny_ar_model
@@ -231,3 +231,18 @@ def test_ar_co_reveal_zero(tmp_path):
     with (results / spec.name / "summary.csv").open(encoding="utf-8", newline="") as handle:
         summary = {r["setting"]: r for r in csv.DictReader(handle)}
     assert float(summary["ar"]["kept_tokens_per_reveal_fwd"]) == 1.0
+
+
+def test_ar_trace_validates_trace0(tmp_path):
+    """AC1: an AR run's manifest, every `result.json` and every `steps.jsonl` row validate against
+    the unchanged trace/0 pydantic models (`TraceModel` forbids extra fields)."""
+    spec, runs, _results, _ = run_all(tmp_path)
+    ar_cell = next(c for c in expand(spec) if c.model == AR_KEY)
+    run_dir = runs / ar_cell.run_id
+    Manifest.model_validate(read_manifest(run_dir))
+    for item in spec.items:
+        sample_dir = run_dir / "samples" / item.id
+        result = SampleResult.model_validate(read_result(sample_dir))
+        rows = [StepRow.model_validate(row) for row in read_steps(sample_dir)]
+        assert result.totals.nfe_total == len(rows) == result.totals.n_generated
+        assert rows[0].role == "prefill" and all(r.role == "decode" for r in rows[1:])

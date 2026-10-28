@@ -154,3 +154,30 @@ def test_qwen25_7b_pairs_have_different_stop_sets():
     a = ar_pair(entry, "fast-dllm-v2-7b").stop_ids
     b = ar_pair(entry, "dream-7b-instruct").stop_ids
     assert a != b
+
+
+def dllm_stop_ids(dllm: str) -> tuple[int, ...]:
+    """The stop ids the paired dLLM's own adapter uses (code constants, not the registry)."""
+    from dllm_planners.models import dream, fast_dllm_v2, llada, qwen3_mdlm
+
+    return {
+        "qwen3-0.6b-mdlm": (qwen3_mdlm.STOP_TOKEN_ID,),
+        "fast-dllm-v2-1.5b": (fast_dllm_v2.STOP_TOKEN_ID,),
+        "fast-dllm-v2-7b": (fast_dllm_v2.STOP_TOKEN_ID,),
+        "dream-7b-instruct": dream.STOP_IDS,
+        "llada-8b-instruct": llada.STOP_IDS,
+    }[dllm]
+
+
+def test_ar_stop_set_matches_pair():
+    """Each Qwen pair's registry stop set equals the dLLM adapter's (as a set: Dream lists EOS
+    first). Llama has its own tokenizer, so its ids cannot equal LLaDA's: only the count (EOT and
+    EOS roles) and the order (EOT first, as LLaDA) are checked [code read; ids hypothesis]."""
+    for key, entry in load_registry().items():
+        for dllm in entry.get("pairs") or {}:
+            ids = ar_pair(entry, dllm).stop_ids
+            expected = dllm_stop_ids(dllm)
+            if key.startswith("llama"):
+                assert len(ids) == len(expected) and ids[0] == 128009  # <|eot_id|> first
+            else:
+                assert set(ids) == set(expected), (key, dllm)

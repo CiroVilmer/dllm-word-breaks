@@ -76,3 +76,44 @@ def test_parity_ar_gpu(key, pair):
             mismatches.append((text, first, len(got), len(ref)))
         assert result.counters.nfe_total == len(got) - len(ids)
     assert not mismatches, f"loop differs from generate (prompt, first diff, lens): {mismatches}"
+
+
+NO_THINK_ITEMS = 8
+NO_THINK_MAX_NEW = 256
+
+
+def test_qwen3_ar_no_think_block():
+    """AC3, real weights: Qwen3-0.6B fed the production prompt (the paired mdlm's ids, rendered
+    with `enable_thinking=False`, which ends in an empty `<think>` block) must not open a new
+    `<think>` or `</think>` in its output. Uses dataset items through `prompt_encoder`, the route
+    `bench.py run` takes (the parity test above uses its own template)."""
+    from pathlib import Path
+
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.runs import RunConfig, prompt_encoder
+
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA not available")
+    key, pair = CASES[0]
+    entry = get_entry(key)
+    if not snapshot_present(entry):
+        pytest.skip(f"{key} snapshot not in the local HF cache")
+    major, _minor = torch.cuda.get_device_capability()
+    dtype = torch.bfloat16 if major >= BF16_MIN_COMPUTE_MAJOR else torch.float16
+    adapter, tok = load_ar(entry, dtype, pair=pair)
+    think_ids = {tok.convert_tokens_to_ids("<think>"), tok.convert_tokens_to_ids("</think>")}
+    assert None not in think_ids and len(think_ids) == 2
+    root = Path(__file__).resolve().parents[2]
+    items, _sha = read_dataset(root / "datasets" / "es-handwritten-v1.jsonl")
+    encode = prompt_encoder(RunConfig(model=key, pairs_with=pair, chat=True), tok, "cuda")
+    stop = StopPolicy(stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id, early_exit=True)
+    leaks = []
+    for item in items[:NO_THINK_ITEMS]:
+        ids = encode(item.text, item.chat)
+        result = decode(
+            adapter, build_planner("top-k", k=1), OneSlotWindow(), stop, ids, NO_THINK_MAX_NEW
+        )
+        generated = list(result.output_ids)[len(ids) :]
+        if think_ids & set(generated):
+            leaks.append(item.id)
+    assert not leaks, f"Qwen3 emitted <think>/</think> for items: {leaks}"
