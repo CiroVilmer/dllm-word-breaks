@@ -172,3 +172,26 @@ def test_ar_generation_config_leak():
         differs_half += half != reference
     assert differs >= 1, "the leak control never differs: this test could not catch a leak"
     assert differs_half >= 1, "use_model_defaults=False is not what protects generate"
+
+
+def test_ar_generation_config_leak_repetition_penalty_only():
+    """Negative control that does not rely on `do_sample`: a repo default of only
+    `repetition_penalty` must leak into plain `generate` (so the check can see it) and must not
+    leak into the loop or `generate_greedy`."""
+    clean = tiny_ar_model("qwen2")
+    leaky = tiny_ar_model("qwen2")
+    leaky.generation_config.repetition_penalty = 1.1
+    stop = (VOCAB + 5,)
+    differs = 0
+    for seed in range(6):
+        ids = prompt_ids(seed=seed)
+        reference = run_generate(clean, ids, stop)
+        assert list(run_loop(leaky, ids, stop).output_ids) == reference
+        assert run_generate(leaky, ids, stop) == reference
+        with torch.no_grad():  # greedy generate with the repo default left in
+            raw = leaky.generate(
+                ids.unsqueeze(0),
+                generation_config=harness_generation_config(stop, PAD, N),
+            )[0].tolist()
+        differs += raw != reference
+    assert differs >= 1, "a repetition_penalty-only leak is never visible: the control is blind"

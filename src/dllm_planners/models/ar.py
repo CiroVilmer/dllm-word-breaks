@@ -157,11 +157,12 @@ class ARAdapter:
         out = self.model(input_ids=fed.unsqueeze(0), past_key_values=state.cache, use_cache=True)
         probs = torch.softmax(out.logits[0, -1].float(), dim=-1)  # logit at slot-1 predicts slot
         top_p, top_ids = torch.topk(probs, min(self.top_k, probs.shape[-1]))
+        tok = probs.argmax().reshape(1)  # as prefill and generate pick greedy (ties: first index)
         entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
         return StepView(
             pos=torch.tensor([slot], device=state.tokens.device),
-            tok=top_ids[:1].clone(),  # the argmax
-            conf=top_p[:1].clone(),
+            tok=tok,
+            conf=probs[tok],
             entropy=entropy.reshape(1),
             top_ids=top_ids.unsqueeze(0),
             top_p=top_p.unsqueeze(0),
