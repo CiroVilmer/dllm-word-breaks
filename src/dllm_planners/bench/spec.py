@@ -40,6 +40,7 @@ import yaml
 from dllm_planners.api.paths import RUN_ID_PATTERN
 from dllm_planners.data.io import read_dataset
 from dllm_planners.data.schema import DatasetItem
+from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import RunConfig, resolve_defaults
 
@@ -318,6 +319,22 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
 OMIT_WHEN_DEFAULT = ("pairs_with",)
 
 
+def _ar_pair_payload(model: str, pairs_with: str | None) -> dict[str, Any] | None:
+    """What the registry fixes for an AR cell through its pair (stop set, prompt source, the
+    paired dLLM and its revision), so changing any of it changes the id. None for a dLLM."""
+    registry = load_registry()
+    entry = registry.get(model)
+    if entry is None or entry.get("paradigm") != "autoregressive" or pairs_with is None:
+        return None
+    pair = ar_pair(entry, pairs_with)
+    return {
+        "stop_ids": list(pair.stop_ids),
+        "prompt": pair.prompt,
+        "dllm": pair.dllm,
+        "dllm_revision": registry.get(pair.dllm, {}).get("revision"),
+    }
+
+
 def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunConfig) -> str:
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
@@ -332,6 +349,9 @@ def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunCon
         "config": resolved,
         "seed": seed,
     }
+    pair = _ar_pair_payload(model, resolved.get("pairs_with"))
+    if pair is not None:  # AR only: dLLM payloads (and ids) are unchanged
+        payload["pair"] = pair
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 

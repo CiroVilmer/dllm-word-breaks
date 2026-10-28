@@ -1,11 +1,14 @@
 """`cell_id` must not change for cells that existed before `RunConfig.pairs_with`, or
 `results/h001-smoke/report.json` would be stale and resume would be refused."""
 
+import copy
 import json
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 from dllm_planners.bench.spec import expand, load_spec, make_cell_id
+from dllm_planners.models.registry import load_registry
 from dllm_planners.runs import RunConfig
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,3 +41,40 @@ def test_pairs_with_changes_the_id_only_when_set():
     a = make_cell_id("sha", ar.model, "rev", replace(ar, pairs_with="dream-7b-instruct"))
     b = make_cell_id("sha", ar.model, "rev", replace(ar, pairs_with="fast-dllm-v2-7b"))
     assert a != b
+
+
+# Pinned with the registry values of 2026-10-27 (stop set, prompt source, paired revision). It
+# changes, on purpose, when any of those changes.
+AR_PINNED_ID = "823b51558389"
+
+
+def _ar_id(registry: dict, model="qwen3-0.6b-ar", pair="qwen3-0.6b-mdlm") -> str:
+    cfg = RunConfig(model=model, pairs_with=pair, max_new_tokens=64)
+    with patch("dllm_planners.bench.spec.load_registry", return_value=registry):
+        return make_cell_id("sha", model, registry[model]["revision"], cfg)
+
+
+def test_ar_cell_id_pinned():
+    registry = load_registry()
+    assert _ar_id(registry) == AR_PINNED_ID
+
+
+def test_ar_cell_id_changes_with_the_pair_registry_values():
+    base = _ar_id(load_registry())
+    for mutate in (
+        lambda r: r["qwen3-0.6b-ar"]["pairs"]["qwen3-0.6b-mdlm"].update(stop_ids=[151645, 151643]),
+        lambda r: r["qwen3-0.6b-ar"]["pairs"]["qwen3-0.6b-mdlm"].update(prompt="own-template"),
+        lambda r: r["qwen3-0.6b-mdlm"].update(revision="0" * 40),
+    ):
+        registry = copy.deepcopy(load_registry())
+        mutate(registry)
+        assert _ar_id(registry) != base
+
+
+def test_dllm_cell_id_ignores_the_pair_registry():
+    registry = copy.deepcopy(load_registry())
+    cfg = RunConfig(model="fast-dllm-v2-1.5b", tau=0.9, max_new_tokens=64)
+    before = make_cell_id("sha", cfg.model, "rev", cfg)
+    registry["qwen3-0.6b-ar"]["pairs"]["qwen3-0.6b-mdlm"]["stop_ids"] = [1]
+    with patch("dllm_planners.bench.spec.load_registry", return_value=registry):
+        assert make_cell_id("sha", cfg.model, "rev", cfg) == before
