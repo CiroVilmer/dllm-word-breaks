@@ -55,6 +55,7 @@ from dllm_planners.bench.plan import (
     done_ids,
     plan,
     prompt_problems,
+    resolve_tokenizer_loader,
 )
 from dllm_planners.bench.spec import ExperimentSpec, expand, select_items
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
@@ -66,8 +67,8 @@ from dllm_planners.runs import (
     RunConfig,
     build_planner_for,
     build_windows_for,
-    encode_prompt,
     make_manifest,
+    prompt_encoder,
     resolve_dtype,
 )
 
@@ -121,13 +122,23 @@ def _todo(cell: PlannedCell, limit: int | None) -> tuple:
     return select_items(cell.items, limit)
 
 
-def _encode_all(spec: ExperimentSpec, cell: PlannedCell, adapter, tokenizer) -> dict:
-    profile = PROFILES[cell.model]
-    device = adapter.model.device
-    return {
-        item.id: encode_prompt(tokenizer, item.text, item.chat, device, profile.chat_kwargs)
-        for item in spec.items
-    }
+def _encode_all(
+    spec: ExperimentSpec,
+    cell: PlannedCell,
+    adapter,
+    tokenizer,
+    tokenizer_loader: TokenizerLoader | None = None,
+) -> dict:
+    """Prompt ids of every dataset item for the group of `cell`. `prompt_encoder` picks the route:
+    a dLLM encodes with its own tokenizer; an AR cell gets the ids of its paired dLLM (paired
+    tokenizer loaded tokenizer-only) or its own template, as its registry pair says."""
+    encode = prompt_encoder(
+        cell.cell.run_config,
+        tokenizer,
+        adapter.model.device,
+        resolve_tokenizer_loader(tokenizer_loader),
+    )
+    return {item.id: encode(item.text, item.chat) for item in spec.items}
 
 
 def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer, ids: dict):
@@ -358,7 +369,7 @@ def _run(
         adapter, tokenizer = loader(first.model, entry, first.cell.run_config)
         loads += 1
         try:
-            ids = _encode_all(spec, first, adapter, tokenizer)
+            ids = _encode_all(spec, first, adapter, tokenizer, tokenizer_loader)
             for cell in group:
                 if not todo_ids[cell.run_id]:
                     continue

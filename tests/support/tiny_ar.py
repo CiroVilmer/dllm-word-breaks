@@ -9,11 +9,11 @@ VOCAB = 96
 FAMILIES = ("qwen2", "qwen3", "llama")
 
 
-def tiny_ar_model(family: str, seed: int = 0) -> transformers.PreTrainedModel:
+def tiny_ar_model(family: str, seed: int = 0, vocab: int = VOCAB) -> transformers.PreTrainedModel:
     """A 2-layer fp32 random model of the given family, in eval mode, with the default
     (leaky-looking) `generation_config` of a freshly built model."""
     common = dict(
-        vocab_size=VOCAB,
+        vocab_size=vocab,
         hidden_size=32,
         intermediate_size=64,
         num_hidden_layers=2,

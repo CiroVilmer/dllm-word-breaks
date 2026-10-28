@@ -74,7 +74,7 @@ def test_pairs_with_rejected_for_a_dllm():
     [
         ({"tau": 0.9}, "--tau"),
         ({"k": 2}, "--k"),
-        ({"planner": "topk", "k": 1}, "--k"),
+        ({"planner": "topk", "k": 3}, "--k"),  # k=1 is what resolve_defaults sets: valid
         ({"steps": 8}, "--steps"),
         ({"block_size": 32}, "--block-size"),
         ({"alg": "entropy"}, "--alg"),

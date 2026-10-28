@@ -124,6 +124,7 @@ def make_manifest(
     regime: dict[str, Any] | None = None,
     temperature: float = 0.0,
     top_p: float | None = None,
+    paradigm: str = "full-diffusion",
 ) -> dict[str, Any]:
     """A schema-valid manifest.json dict. `count` ({"rule", "params"}) and `regime` replace the
     default top-k k=2 count rule and block-32 regime (to build reference cells: threshold tau 1.0,
@@ -137,7 +138,7 @@ def make_manifest(
             "key": model_key,
             "hf_id": f"fake/{model_key}",
             "revision": "0" * 40,
-            "paradigm": "full-diffusion",
+            "paradigm": paradigm,
             "mask_id": MASK_ID,
             "mask_token": "<|mask|>",
             "stop_ids": [STOP_ID],

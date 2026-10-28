@@ -36,7 +36,7 @@ from typing import Any
 from dllm_planners.analysis.aggregate import SUMMARY_COLUMNS, per_sample_rows
 from dllm_planners.analysis.paired import PAIRED_COLUMNS
 from dllm_planners.bench.plan import DEFAULT_RUNS_DIR, done_ids
-from dllm_planners.bench.spec import ExperimentSpec, expand, select_items
+from dllm_planners.bench.spec import AR_KIND, ExperimentSpec, expand, select_items
 from dllm_planners.metrics.broken_words import SCORER, cell_tag
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runner import current_session
@@ -52,6 +52,10 @@ PROVISIONAL_NOTES = (
     "analysis/paired.py; confidence intervals describe prompt-to-prompt variation of this prompt "
     "set and seed only, not a test of H-001.",
     "No conclusion in this file has been reviewed by a human.",
+)
+AR_CONTROL_NOTE = (
+    "AR cells are a control: co-reveal is zero by construction (one token per forward), "
+    "not a measured planner effect."
 )
 
 
@@ -191,6 +195,15 @@ def rate_definitions() -> dict[str, Any]:
     }
 
 
+def provisional_notes(spec: ExperimentSpec) -> list[str]:
+    """The provisional notes; a spec with an autoregressive cell adds the control note. Decided
+    by the spec's cells (rate kind), so an experiment without one gets exactly the base notes."""
+    notes = list(PROVISIONAL_NOTES)
+    if any(cell.rate_kind == AR_KIND for cell in expand(spec)):
+        notes.append(AR_CONTROL_NOTE)
+    return notes
+
+
 def _spec_path(spec: ExperimentSpec) -> str:
     path = Path(spec.path).resolve()
     try:
@@ -291,7 +304,7 @@ def build_report(
         "provisional": {
             "metric": SCORER,
             "reviewed": False,
-            "notes": list(PROVISIONAL_NOTES),
+            "notes": provisional_notes(spec),
         },
     }
 

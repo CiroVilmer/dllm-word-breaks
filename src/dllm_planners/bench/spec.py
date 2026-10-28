@@ -6,6 +6,10 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
 - `{kind: threshold, tau: [...]}`: `--planner threshold --tau t` (Fast-dLLM v2).
 - `{kind: steps_fraction, values: [...]}`: `--planner topk --steps max_new / v`, the official
   step schedule (Qwen3, LLaDA, Dream); `v` must divide `max_new_tokens`.
+- `{kind: autoregressive}` (no values): an AR model (`pairs_with` names its paired dLLM; optional
+  when the model has one pair), resolved to `--planner topk` with k=1, slug `ar`. Greedy decoding
+  ignores the seed, so the group must have exactly one seed. An AR cell is a control and never
+  the reference of a paired contrast (`metrics.broken_words.reference_kind`).
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -41,9 +45,15 @@ from dllm_planners.runs import RunConfig, resolve_defaults
 
 TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
-CELL_KEYS = {"model", "rate", "block_size", "sampling", "seeds", "limit", "tag"}
+CELL_KEYS = {"model", "rate", "block_size", "sampling", "seeds", "limit", "tag", "pairs_with"}
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
-RATE_KEYS = {"threshold": {"kind", "tau"}, "steps_fraction": {"kind", "values"}}
+RATE_KEYS = {
+    "threshold": {"kind", "tau"},
+    "steps_fraction": {"kind", "values"},
+    "autoregressive": {"kind"},
+}
+AR_KIND = "autoregressive"
+AR_SLUG = "ar"
 CELL_ID_LEN = 12
 
 
@@ -63,6 +73,7 @@ class CellGroup:
     seeds: tuple[int, ...] | None = None
     limit: int | None = None
     tag: str | None = None
+    pairs_with: str | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +103,7 @@ class Cell:
     run_id: str
     slug: str
     limit: int | None
+    rate_kind: str = "threshold"
 
     @property
     def run_config(self) -> RunConfig:
@@ -115,7 +127,7 @@ def _int_list(value: Any, where: str) -> tuple[int, ...]:
     return tuple(value)
 
 
-def _parse_group(raw: Any, index: int, max_new: int) -> CellGroup:
+def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, ...]) -> CellGroup:
     where = f"cells[{index}]"
     _check_keys(raw, CELL_KEYS, where)
     _require("model" in raw and "rate" in raw, where, "needs `model` and `rate`")
@@ -127,7 +139,9 @@ def _parse_group(raw: Any, index: int, max_new: int) -> CellGroup:
     )
     kind = rate["kind"]
     _check_keys(rate, RATE_KEYS[kind], f"{where}.rate")
-    if kind == "threshold":
+    if kind == AR_KIND:
+        values = (1.0,)  # one cell per seed; the rate has no values
+    elif kind == "threshold":
         taus = rate.get("tau")
         ok = (
             isinstance(taus, list)
@@ -160,15 +174,34 @@ def _parse_group(raw: Any, index: int, max_new: int) -> CellGroup:
     )
     block = raw.get("block_size")
     _require(block is None or type(block) is int, where, f"block_size must be an int: {block!r}")
+    pairs_with = raw.get("pairs_with")
+    _require(
+        pairs_with is None or (isinstance(pairs_with, str) and bool(pairs_with)),
+        where,
+        f"pairs_with must be a model key, got {pairs_with!r}",
+    )
+    _require(
+        pairs_with is None or kind == AR_KIND,
+        where,
+        "pairs_with only applies to rate kind autoregressive",
+    )
+    seeds = _int_list(raw["seeds"], f"{where}.seeds") if "seeds" in raw else None
+    _require(
+        kind != AR_KIND or len(seeds or default_seeds) == 1,
+        where,
+        "an autoregressive group needs exactly one seed (greedy decoding ignores the seed), "
+        f"got {list(seeds or default_seeds)}",
+    )
     return CellGroup(
         model=str(raw["model"]),
         rate_kind=kind,
         rate_values=values,
         block_size=block,
         sampling=dict(sampling),
-        seeds=_int_list(raw["seeds"], f"{where}.seeds") if "seeds" in raw else None,
+        seeds=seeds,
         limit=limit,
         tag=tag,
+        pairs_with=None if pairs_with is None else str(pairs_with),
     )
 
 
@@ -201,6 +234,7 @@ def load_spec(path: str | Path) -> ExperimentSpec:
     _require(type(max_new) is int and max_new >= 1, where, "max_new_tokens must be an int >= 1")
     cells = raw["cells"]
     _require(isinstance(cells, list) and bool(cells), where, "cells must be a non-empty list")
+    seeds = _int_list(raw["seeds"], f"{where}: seeds")
     dataset_path = resolve_path(raw["dataset"])
     items, dataset_sha = read_dataset(dataset_path)
     return ExperimentSpec(
@@ -212,9 +246,9 @@ def load_spec(path: str | Path) -> ExperimentSpec:
         items=tuple(sorted(items, key=lambda i: i.id)),
         dataset_sha=dataset_sha,
         max_new_tokens=max_new,
-        seeds=_int_list(raw["seeds"], f"{where}: seeds"),
+        seeds=seeds,
         dtype=str(raw.get("dtype", "auto")),
-        groups=tuple(_parse_group(c, i, max_new) for i, c in enumerate(cells)),
+        groups=tuple(_parse_group(c, i, max_new, seeds) for i, c in enumerate(cells)),
         description=None if raw.get("description") is None else str(raw["description"]),
     )
 
@@ -248,7 +282,9 @@ def dataset_chat(spec: ExperimentSpec) -> bool:
 
 
 def _slug(group: CellGroup, value: float, max_new: int) -> str:
-    if group.rate_kind == "threshold":
+    if group.rate_kind == AR_KIND:
+        slug = AR_SLUG
+    elif group.rate_kind == "threshold":
         slug = f"tau{float(value)}"
     else:
         slug = f"steps{max_new // int(value)}"
@@ -257,7 +293,10 @@ def _slug(group: CellGroup, value: float, max_new: int) -> str:
 
 def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
     rate: dict[str, Any]
-    if group.rate_kind == "threshold":
+    if group.rate_kind == AR_KIND:
+        # k stays None: `resolve_defaults` sets topk with k=1 (and the sole pair when unnamed)
+        rate = {"planner": "topk", "pairs_with": group.pairs_with}
+    elif group.rate_kind == "threshold":
         rate = {"planner": "threshold", "tau": float(value)}
     else:
         rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
@@ -318,6 +357,7 @@ def expand(spec: ExperimentSpec) -> list[Cell]:
                         run_id=f"{spec.name}-{group.model}-{slug}-s{seed}",
                         slug=slug,
                         limit=group.limit,
+                        rate_kind=group.rate_kind,
                     )
                 )
     return cells

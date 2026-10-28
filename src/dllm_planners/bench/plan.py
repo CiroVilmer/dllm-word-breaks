@@ -10,6 +10,9 @@ it before the first model load; `plan` does it only with `check_prompts=True`
 
 Time estimates pool the finished samples of every run under `runs_dir` (any spec, and CLI runs)
 with the same setting: model key, planner description, max_new_tokens, block size and Dream alg.
+An autoregressive cell has no fallback constant (none was measured, and none is invented): with
+no finished run of its setting its source is `unmeasured`, `s_per_sample` is None and it adds
+nothing to the estimated hours, which therefore cover the other cells only.
 """
 
 from __future__ import annotations
@@ -24,12 +27,12 @@ from pathlib import Path
 from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
-from dllm_planners.bench.spec import Cell, ExperimentSpec, expand, select_items
+from dllm_planners.bench.spec import AR_KIND, Cell, ExperimentSpec, expand, select_items
 from dllm_planners.data.schema import DatasetItem
 from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
-from dllm_planners.runs import PROFILES, build_planner_for, encode_prompt, validate_config
+from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder, validate_config
 from dllm_planners.runs.config import DTYPES
 
 TokenizerLoader = Callable[[str, dict[str, Any]], Any]
@@ -59,8 +62,8 @@ class PlannedCell:
     items: tuple[DatasetItem, ...]  # what the cell decodes (after its limit)
     done: int
     group_key: str  # cells with the same key share one model load
-    s_per_sample: float
-    estimate_source: str  # "measured" (median wall_s of finished samples) or "fallback"
+    s_per_sample: float | None  # None when unmeasured (AR cell without history)
+    estimate_source: str  # "measured" (median wall_s of finished samples), "fallback", "unmeasured"
 
     @property
     def run_id(self) -> str:
@@ -91,7 +94,12 @@ class Plan:
 
     @property
     def hours(self) -> float:
-        return sum(c.remaining * c.s_per_sample for c in self.cells) / 3600
+        return sum(c.remaining * c.s_per_sample for c in self.cells if c.s_per_sample) / 3600
+
+    @property
+    def unmeasured(self) -> list[PlannedCell]:
+        """Cells with samples left that the estimated hours leave out (AR without history)."""
+        return [c for c in self.cells if c.s_per_sample is None and c.remaining]
 
 
 def group_key(cell: Cell) -> str:
@@ -129,6 +137,11 @@ def default_tokenizer_loader(model_key: str, entry: dict[str, Any]) -> Any:
     from dllm_planners.api.tokenizers import load_registry_tokenizer
 
     return load_registry_tokenizer(entry["hf_id"], entry["revision"], entry["trust_remote_code"])
+
+
+def resolve_tokenizer_loader(loader: TokenizerLoader | None) -> TokenizerLoader:
+    """The given loader, else the module default (looked up at call time: a test can patch it)."""
+    return loader or default_tokenizer_loader
 
 
 def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
@@ -180,7 +193,7 @@ def prompt_problems(
 ) -> list[str]:
     """Prompts that do not fit the context of their model, checked with the tokenizer only.
     `item_ids` ({run_id: ids}) restricts each cell to the items still to decode."""
-    loader = tokenizer_loader or default_tokenizer_loader
+    loader = resolve_tokenizer_loader(tokenizer_loader)
     registry = load_registry()
     problems: list[str] = []
     tokenizers: dict[str, Any] = {}
@@ -202,8 +215,10 @@ def prompt_problems(
         tokenizer = tokenizers[cell.model]
         if tokenizer is None:
             continue
+        # An AR cell is encoded by its pairing route (the paired dLLM's ids), as `run` does.
+        encode = prompt_encoder(cell.run_config, tokenizer, "cpu", loader)
         for item in items:
-            ids = encode_prompt(tokenizer, item.text, item.chat, "cpu", profile.chat_kwargs)
+            ids = encode(item.text, item.chat)
             problem = profile.check_context(int(ids.numel()), cell.config.max_new_tokens)
             if problem:
                 problems.append(f"{cell.run_id} item {item.id}: {problem}")
@@ -275,6 +290,13 @@ def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> l
     problems = [f"{cell.run_id}: {p}" for p in found]
     if cell.model not in registry:
         problems.append(f"{cell.run_id}: model {cell.model!r} is not in configs/models.yaml")
+    profile = PROFILES.get(cell.model)
+    if profile is not None and profile.autoregressive != (cell.rate_kind == AR_KIND):
+        problems.append(
+            f"{cell.run_id}: rate kind {cell.rate_kind!r} does not fit {cell.model} "
+            f"({'an autoregressive' if profile.autoregressive else 'a diffusion'} model: "
+            f"{'use' if profile.autoregressive else 'not'} rate kind {AR_KIND!r})"
+        )
     if not RUN_ID_PATTERN.fullmatch(cell.run_id) or ".." in cell.run_id:
         problems.append(f"{cell.run_id}: not a valid run id for the trace API")
     if cell.limit is not None and cell.limit > n_items:
@@ -318,6 +340,12 @@ def plan(
     for cell, run_dir, items, done in staged:
         key = cell_setting_key(cell)
         times = measured.get(key, []) if key is not None else []
+        if times:
+            s_per_sample, source = statistics.median(times), "measured"
+        elif cell.rate_kind == AR_KIND:
+            s_per_sample, source = None, "unmeasured"
+        else:
+            s_per_sample, source = fallback_s_per_sample(cell), "fallback"
         planned.append(
             PlannedCell(
                 cell=cell,
@@ -325,8 +353,8 @@ def plan(
                 items=items,
                 done=len(done),
                 group_key=group_key(cell),
-                s_per_sample=statistics.median(times) if times else fallback_s_per_sample(cell),
-                estimate_source="measured" if times else "fallback",
+                s_per_sample=s_per_sample,
+                estimate_source=source,
             )
         )
     return Plan(spec=spec, cells=planned, problems=problems)
@@ -344,18 +372,24 @@ def plan_lines(p: Plan) -> list[str]:
         f"experiment {spec.name}  spec sha256 {spec.spec_sha[:12]}",
         f"dataset {spec.dataset_path.name}: {len(spec.items)} items, "
         f"sha256 {spec.dataset_sha[:12]}",
-        f"{'cell_id':<12}  {'done':>9}  {'s/sample':>8}  {'source':<8}  run_id",
+        f"{'cell_id':<12}  {'done':>9}  {'s/sample':>8}  {'source':<10}  run_id",
     ]
     for c in p.cells:
+        rate = "       -" if c.s_per_sample is None else f"{c.s_per_sample:>8.1f}"
         lines.append(
-            f"{c.cell.cell_id:<12}  {c.done:>4}/{c.total:<4}  {c.s_per_sample:>8.1f}  "
-            f"{c.estimate_source:<8}  {c.run_id}"
+            f"{c.cell.cell_id:<12}  {c.done:>4}/{c.total:<4}  {rate}  "
+            f"{c.estimate_source:<10}  {c.run_id}"
         )
     n_loads = len({c.group_key for c in p.cells if c.remaining})
     lines.append(
         f"cells {len(p.cells)}, model loads {n_loads}, samples left {p.remaining}, "
         f"estimated {p.hours:.2f} h [hypothesis: fallback constants are rough extrapolations]"
     )
+    if p.unmeasured:
+        lines.append(
+            f"{len(p.unmeasured)} AR cell(s) unmeasured: no finished run to estimate from, so "
+            "their hours are not in the total"
+        )
     if p.problems:
         lines.append(f"{len(p.problems)} problem(s):")
         lines += [f"  - {problem}" for problem in p.problems]

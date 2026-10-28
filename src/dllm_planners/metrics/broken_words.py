@@ -79,7 +79,12 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
       `int(n_left * (1 - s_j / t_j))`, 0 at some forwards (DreamScheduledTopK in
       decoding/planners/count.py), so other forwards reveal more than one.
       `kept_tokens_per_reveal_fwd` in paired.csv shows what each reference realized.
-    Other rules (plain top-k with k == 1 among them) are not detected."""
+    Other rules (plain top-k with k == 1 among them) are not detected.
+    An autoregressive run is never a reference, whatever its count rule says: it is a different
+    model, not the low-parallelism counterfactual of a dLLM, and its co-reveal is zero by
+    construction (one token per forward). The paradigm check comes first."""
+    if (manifest.get("model") or {}).get("paradigm") == "autoregressive":
+        return None
     count = manifest["planner"]["count"]
     rule = str(count["rule"])
     params = count.get("params") or {}
@@ -95,7 +100,7 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
 
 
 # A bench cell slug: the rate part (bench/spec.py `_slug`) then, optionally, "-<tag>".
-_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+)(?:-(?P<tag>.+))?$")
+_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+|ar)(?:-(?P<tag>.+))?$")
 DECODING_FIELDS = (
     "temperature",
     "top_p",

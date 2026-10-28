@@ -85,8 +85,10 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
     if cfg.pairs_with is not None and (profile is None or not profile.autoregressive):
         return f"--pairs-with does not apply to {cfg.model} (it is not an autoregressive model)"
     if profile is not None and profile.autoregressive:
-        # AR is top-k with k=1 by construction: one token per forward, nothing to tune
-        for flag, value in (("--tau", cfg.tau), ("--k", cfg.k), ("--steps", cfg.steps)):
+        # AR is top-k with k=1 by construction: one token per forward, nothing to tune. k == 1 is
+        # what `resolve_defaults` sets, so a resolved config stays valid.
+        k = None if cfg.k == 1 else cfg.k
+        for flag, value in (("--tau", cfg.tau), ("--k", k), ("--steps", cfg.steps)):
             if value is not None:
                 return (
                     f"{flag} does not apply to {cfg.model} (autoregressive: one token per forward)"

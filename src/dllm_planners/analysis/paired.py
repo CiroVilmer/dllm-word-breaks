@@ -16,6 +16,9 @@ PROVISIONAL definitions [hypothesis: chosen for the H-001 smoke, not reviewed by
   the run's manifest, `metrics.broken_words.reference_kind`): threshold tau == 1.0, or a
   `top-k-schedule*` rule with steps == max_new_tokens. For Dream the latter is the
   lowest-parallelism cell, NOT exactly one token per step; read `kept_tokens_per_reveal_fwd_ref`.
+- An autoregressive cell never carries `reference` (`reference_kind` returns None for it) and its
+  model differs from every dLLM's, so it sits in a group of its own and its row is
+  `no_reference`: it is never paired with, nor used as, a dLLM reference (AR is a control).
 - Every other cell of the group is a parallel cell, paired over the sample ids present in both.
 - Per prompt, the per-sample rates of `aggregate.sample_rates` (token-level oov_rate, dup_rate,
   combined_rate of that one sample; type-level oov_type_rate, combined_type_rate) in both cells,
