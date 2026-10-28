@@ -37,8 +37,8 @@ test("the summary counts runs, models and distinct prompts", () => {
   assert.equal(summary.runs, 4);
   assert.equal(summary.prompts, 2);
   assert.deepEqual(summary.models, [
-    { name: "a", hue: 0, runs: 2 },
-    { name: "b", hue: 1, runs: 2 },
+    { name: "a", hue: 0, runs: 2, paradigm: null },
+    { name: "b", hue: 1, runs: 2, paradigm: null },
   ]);
 });
 
@@ -68,4 +68,22 @@ test("a fifth model takes the fifth hue and a sixth reuses a hue slot", () => {
   const rows = ["a", "b", "c", "d", "e", "f"].map((model) => row({ model }));
   assert.equal(modelHues(rows).get("e"), 4);
   assert.equal(modelHues(rows).get("f"), 5 % MODEL_HUES);
+});
+
+test("the paradigm reaches the legend entry and the cost bars; a model's first non-null one wins", () => {
+  const rows = [
+    row({ runId: "r1", createdAt: "2026-10-21T10:00:00+00:00", model: "ar-m", paradigm: null }),
+    row({ runId: "r2", createdAt: "2026-10-21T11:00:00+00:00", model: "ar-m", paradigm: "autoregressive" }),
+    row({ runId: "r3", createdAt: "2026-10-21T12:00:00+00:00", model: "d-m", paradigm: "full-diffusion" }),
+  ];
+  const { models, bars } = summarizeRows(rows);
+  assert.deepEqual(models.map((m) => [m.name, m.paradigm]), [
+    ["ar-m", "autoregressive"],
+    ["d-m", "full-diffusion"],
+  ]);
+  assert.deepEqual(bars.map((b) => [b.runId, b.paradigm]), [
+    ["r1", null],
+    ["r2", "autoregressive"],
+    ["r3", "full-diffusion"],
+  ]);
 });

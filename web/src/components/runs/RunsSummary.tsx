@@ -1,6 +1,8 @@
 import { Mascot } from "@/components/brand/Mascot";
+import { ParadigmMark } from "@/components/shell/ParadigmMark";
 import { formatDecimal, formatInt } from "@/lib/format";
 import type { RunsSummary as Summary } from "@/lib/runs/summary";
+import { markedText } from "@/lib/theme/label";
 import styles from "./RunsSummary.module.css";
 
 function plural(count: number, one: string, many: string): string {
@@ -26,6 +28,7 @@ export function RunsSummary({ summary }: { summary: Summary }) {
             <li key={model.name} className={styles.legendItem} title={`${model.runs} ${plural(model.runs, "corrida", "corridas")}`}>
               <span className={styles.swatch} style={{ background: `var(--run-${model.hue})` }} aria-hidden="true" />
               {model.name}
+              <ParadigmMark paradigm={model.paradigm} />
             </li>
           ))}
         </ul>
@@ -53,7 +56,7 @@ export function RunsSummary({ summary }: { summary: Summary }) {
               <li
                 key={bar.runId}
                 className={styles.slot}
-                title={`${bar.planner} · ${bar.model} · ${formatDecimal(bar.nfePerToken)}`}
+                title={`${bar.planner} · ${markedText(bar.model, bar.paradigm)} · ${formatDecimal(bar.nfePerToken)}`}
               >
                 <span
                   className={styles.bar}
