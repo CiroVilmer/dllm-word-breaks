@@ -124,6 +124,12 @@ El núcleo del harness está implementado: un decode loop, adapters de Fast-dLLM
 | `qwen3-0.6b-mdlm` | sí | **sí** (oráculo en CPU y paridad en GPU: 38 casos en una RTX 2060, fp16) |
 | `llada-8b-instruct` | sí | **sí** (adapter MDLM generalizado; oráculo en CPU contra el sampler de dLLM; paridad en GPU: 14 de 14 en una L4, bf16) |
 | `dream-7b-instruct` | sí | **sí** (adapter propio con muestreo; necesita `--planner topk --steps N`; oráculos en CPU contra el `generate` oficial; paridad en GPU: 14 de 14 en una L4, bf16) |
+| `qwen3-0.6b-ar` | sí | **no probado con pesos reales** (adapter AR con oráculo en CPU; paridad en GPU escrita, no corrida) |
+| `qwen2.5-1.5b-instruct-ar` | sí | **no probado con pesos reales** (igual que el anterior; pesos descargados) |
+| `qwen2.5-7b-instruct-ar` | sí | no probado: los pesos no están descargados (solo tokenizer y config en cache) |
+| `llama-3-8b-instruct-ar` | sí (gated) | no probado: acceso aprobado el 2026-10-27; pesos no descargados; stop ids y template sin verificar |
+
+Baselines autoregresivos (`paradigm: autoregressive`, rama `cv/feat-ar-baselines`, plan en `docs/plans/2026-10-27-ar-baselines.md`): un adapter AR dentro del mismo loop, con un token por forward y sin máscara. Su co-revelado es cero por construcción: es un control, no un efecto medido. Un AR nunca es la referencia pareada de una celda dLLM, y ninguna celda dLLM se empareja contra un AR. En un experimento se declara con `rate: {kind: autoregressive}` y `pairs_with`. Para velocidad está `scripts/speed_ar.py`: solo AR, decodifica en GPU y la corre una persona; no da números de dLLM, porque el loop de trazas está instrumentado. Nada de esto corrió todavía con pesos reales: el smoke en la laptop, la paridad en GPU y la medición en L4 están pendientes (no corridos). Cómo correrlos: `vault/55-runbooks/runbook-ar-baselines.md`.
 
 Otras grouping rules, métricas y análisis están planificados, no implementados. Verificaciones medidas: la paridad con el `generate()` oficial de Fast-dLLM v2 1.5B (14 casos de generación en una RTX 2060, fp16, Windows; ver el tema 6 en [Harness explicado](#harness-explicado)) y, el 2026-10-24 en una NVIDIA L4 en bf16, la de Fast-dLLM v2 7B (15 de 15) y LLaDA-8B-Instruct (14 de 14), corridas por Ciro (`vault/10-research/investigations/2026-10-24-large-model-adapters.md`). Esas conclusiones todavía no fueron revisadas por otra persona del equipo. El adapter de Qwen3-0.6B MDLM se verificó contra una transcripción textual del sampler de dLLM sobre un stub en CPU (`tests/oracle/test_qwen3_mdlm_stub.py`), y en GPU con los pesos reales (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`): 38 de 38 casos iguales en tokens y NFE, en una RTX 2060, fp16, Windows (ver `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md` y `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-blocks.md`).
 
@@ -284,7 +290,7 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 ## Mapa del repo
 
-`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts; `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el trace viewer en Next.js (ver `web/README.md` y `web/AGENTS.md`); la API local de solo lectura que lo alimenta está en `src/dllm_planners/api/` (ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
+`ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts (incluido `scripts/speed_ar.py`, la velocidad de los baselines AR, que corre una persona en GPU); `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el trace viewer en Next.js (ver `web/README.md` y `web/AGENTS.md`); la API local de solo lectura que lo alimenta está en `src/dllm_planners/api/` (ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).
 
 ## Vault (Obsidian)
 

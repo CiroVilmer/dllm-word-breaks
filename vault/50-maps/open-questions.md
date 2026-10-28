@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-25
+updated: 2026-10-27
 author: ciro
 written_by: claude-code
 tags: [open-questions]
 stage: both
-related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[2026-10-17-cloud-gpu-options]]", "[[2026-10-17-compute-accounting]]", "[[runbook-gpu-4090]]", "[[2026-10-19-ciro-fast-dllm-v2-first-runs]]", "[[H-001-co-reveal-broken-words]]", "[[2026-10-20-ciro-qwen3-mdlm-gpu-parity]]", "[[2026-10-20-ciro-qwen3-mdlm-blocks]]"]
+related: ["[[project-overview]]", "[[ADR-0001-planner-naming]]", "[[nfe]]", "[[models-comparison]]", "[[ADR-0008-model-set]]", "[[ADR-0010-model-handling]]", "[[2026-10-17-model-handling]]", "[[2026-10-17-cloud-gpu-options]]", "[[2026-10-17-compute-accounting]]", "[[runbook-gpu-4090]]", "[[2026-10-19-ciro-fast-dllm-v2-first-runs]]", "[[H-001-co-reveal-broken-words]]", "[[2026-10-20-ciro-qwen3-mdlm-gpu-parity]]", "[[2026-10-20-ciro-qwen3-mdlm-blocks]]", "[[2026-10-27-ar-baselines-harness]]", "[[runbook-ar-baselines]]"]
 ---
 
 # Preguntas abiertas
@@ -102,3 +102,18 @@ Salen de [[2026-10-24-large-model-adapters]] y [[2026-10-25-ciro-gcp-l4-large-mo
 - **Repetición de frases no cuenta como duplicado.** En el smoke, `qwen3-0.6b-mdlm` con 128 pasos repite la oración "La fotosíntesis se produce con la luz de la natur…" muchas veces en es-hw-001 y la celda marca 0 dup, porque `dup` solo cuenta una palabra igual a la anterior [medido: 1 prompt, visto en la vista de prompt]. ¿Agregar una medida de repetición de n-gramas como secundaria de H-001?
 - **`aggregate` solo no tiene la guarda de achique.** `report` y `run` se niegan a pisar `results/` con menos corridas locales; `aggregate` a mano no. Sin decidir si debe tenerla.
 - **Textos en español del visor de benchmarks** (avisos, leyendas, cómo leer el forest plot): escritos por agentes, sin revisión humana.
+
+## Baselines autoregresivos (2026-10-27)
+
+Salen de [[2026-10-27-ar-baselines-harness]] (estado de cada pregunta en su última sección) y de la implementación en `cv/feat-ar-baselines`. Nada de esto se corrió con pesos reales; sin revisión humana.
+
+- **No hay contraste pareado AR contra dLLM.** Un grupo pareado es un modelo, así que la celda AR queda sola y sale `no_reference` [medido: prueba con un modelo AR chico, `test_ar_spec_plan_score_aggregate`]. Falta decidir cómo se compara un AR con un dLLM (misma semilla, mismo set de prompts, otro grupo) y escribir ese diseño. El experimento `h001-ar-smoke` tampoco está escrito.
+- **No hay velocidad justa de dLLM.** El camino sin trazas para dLLM (`timed=False` en el loop único) no está construido. `scripts/speed_ar.py` mide solo AR, y el `wall_s` del loop de trazas no sirve como velocidad. Sin esto no hay comparación de reloj AR contra dLLM.
+- **Dream con Qwen2.5-7B-Instruct.** Dream sale de Qwen2.5-7B base, según el blog de HKUNLP y el paper (§5.2) citados en la nota de research [fuente: `2026-10-27-ar-baselines-harness` §1, sin cotejar]. El par es un AR post-entrenado de la misma familia y tamaño, no el origen. Decidir cómo se nombra en el paper y cotejar a mano las tres frases marcadas (*).
+- **LLaDA no tiene AR propio.** LLaDA se entrena desde cero. Su comparador es Llama-3-8B-Instruct, con otro tokenizer (vocab del modelo 126464 contra 128256) [medido: vocab de `config.json` en las revisiones fijadas]. Solo es comparable el OOV a nivel palabra; los tokens por forward y las piezas no.
+- **Llama-3-8B-Instruct: stop ids y template sin verificar.** El acceso está aprobado (según Ciro, 2026-10-27). Los stop ids `[128009, 128001]` y `own-template` en `configs/models.yaml` son `[hipótesis]`. Verificarlos con el tokenizer real antes de la primera corrida; hoy su test se saltea porque el tokenizer no está en cache. No hay pesos descargados.
+- **Smoke y paridad AR pendientes.** `tests/gpu/test_parity_ar_gpu.py` y el smoke en la laptop (ver `runbook-ar-baselines`) no se corrieron. Hasta entonces, ningún número de AR con pesos reales existe.
+- **AR sin chequeo de contexto.** El perfil AR no tiene `check_context`: el prompt más `max_new_tokens` no se compara con el contexto del modelo. Aceptable para Qwen (contexto grande) `[hipótesis: no medido con prompts largos]`.
+- **Prompt del AR en la ruta `dllm-ids`.** El manifest registra `prompt.system: null` aunque el template del dLLM inyecte un system por defecto (Qwen2.5). El AR lee ese system. Ver ARCHITECTURE, "AR in trace/0".
+- **Nombre del planner AR.** `top-k` con k = 1 más `paradigm: autoregressive` es el default del plan. Ciro lo preguntó y no hay respuesta registrada.
+- **Script de velocidad: entorno incompleto.** No se registran `vram_gib` ni `gpu_exclusive` (la 4090 es compartida, así que la contención cambia el reloj). Además, el script repite el loop de `run_ladder` en vez de llamarlo. Ninguna corrida en L4 todavía; decidir la máquina para los números de reloj.

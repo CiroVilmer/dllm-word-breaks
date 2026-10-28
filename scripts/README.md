@@ -66,6 +66,28 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    uv run python scripts/export_openapi.py
    ```
 
+9. AR wall clock: `speed_ar.py` (GPU, human-run, not run yet). It times `model.generate` for one
+   autoregressive model and never a dLLM (every output says `"scope": "ar-only"`). The prompts, the
+   `max_new_tokens` and the dtype come from the paired bench cell in the spec (default
+   `configs/experiments/h001-smoke.yaml`); the stop ids come from the registry pair. Ask before a run on
+   the shared GPU; the L4 is the planned machine.
+
+   ```
+   uv run python scripts/speed_ar.py --model qwen3-0.6b-ar --pairs-with qwen3-0.6b-mdlm --max-batch 8 --warmup 2 --repeats 3
+   ```
+
+   `--spec PATH` picks another bench spec. `--limit N`, `--max-new-tokens N` and `--dtype` override the
+   bench values, and each override that differs is printed as a warning and recorded in the output.
+   `--fixed-length` forces exactly N new tokens. `--max-batch` sweeps batch 1, 2, 4, ... up to that value
+   and stops at the first OOM. `--warmup` and `--repeats` set the warmup generates and the timed
+   repeats (defaults 2 and 3); `--seed` (default 0) and `--out-dir` (default `runs/speed/`) are the
+   other options. Each batch size writes `runs/speed/<UTC>-<model>-b<batch>.json` (gitignored; nothing
+   goes to `results/`). Before quoting a number, read `scope`, `bench_alignment` (`matches_bench`),
+   `latency_unit` and `tokens_per_s_definition` in the file.
+
+   The AR run path, `scripts/run.py`, takes the same `--pairs-with` (optional when the model has one pair)
+   and rejects `--tau`, `--k`, `--steps` and `--block-size` for an AR model: it decodes one token per forward.
+
 ## Run layout (gitignored `runs/`)
 
 ```

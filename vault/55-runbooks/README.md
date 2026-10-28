@@ -19,6 +19,7 @@ Guías prácticas paso a paso para operar algo: una máquina, un servicio, una h
 | [[runbook-gcp-l4]] | GPU NVIDIA L4 en Google Cloud con los créditos de la materia: consola, cuota, VM, entorno, corridas y traer resultados. Probado por Ciro (2026-10-22 a 25). |
 | [[runbook-gpu-4090]] | La RTX 4090 compartida por SSH. Sin probar todavía. |
 | [[runbook-trace-viewer]] | Levantar el trace viewer (API local + web) y abrir corridas de `runs/`. |
+| [[runbook-ar-baselines]] | Los baselines autoregresivos: smoke en la laptop, paridad en GPU (la corre una persona) y el script de velocidad AR. Sin correr con pesos todavía. |
 
 Reglas:
 

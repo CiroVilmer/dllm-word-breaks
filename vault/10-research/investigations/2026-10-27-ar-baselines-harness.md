@@ -7,7 +7,7 @@ author: ciro
 written_by: claude-code
 tags: [research, ar-baseline, harness, wall-clock, tokenizer, batching, speculative-decoding]
 stage: 2
-related: ["[[2026-10-17-compute-accounting]]", "[[2026-10-19-harness-design]]", "[[2026-10-24-large-model-adapters]]", "[[2026-10-25-eval-bench-design]]", "[[fast-dllm-v2]]", "[[dream-7b]]", "[[llada-8b]]", "[[qwen3-0.6b-mdlm]]", "[[open-questions]]"]
+related: ["[[2026-10-17-compute-accounting]]", "[[2026-10-19-harness-design]]", "[[2026-10-24-large-model-adapters]]", "[[2026-10-25-eval-bench-design]]", "[[fast-dllm-v2]]", "[[dream-7b]]", "[[llada-8b]]", "[[qwen3-0.6b-mdlm]]", "[[open-questions]]", "[[runbook-ar-baselines]]"]
 ---
 
 # Baselines autoregresivos (AR) en el harness: procedencia, auditoría contra el issue #12 y cómo agregarlos
@@ -159,6 +159,39 @@ Marcada como `[hipótesis]` porque no está probada; nada de esto se midió toda
 3. **Después**: speculative decoding con `assistant_model` (Opción C) para Qwen2.5-1.5B y 7B con Qwen2.5-0.5B-Instruct como draft, solo en batch 1; pedir ya el acceso a Llama-3 si se quiere el par con LLaDA (aprobación manual, plazo desconocido); vLLM (D) solo si el equipo decide sostener la afirmación "motor optimizado", y solo en la L4.
 4. **Qué evitaría**: usar el `wall_s` del loop de trazas como número de velocidad AR vs dLLM, y llamar "baseline AR fuerte" al AR de A sin cache optimizado ni speculative decoding.
 
+## Qué se implementó (2026-10-27)
+
+Se implementó la opción A y el camino de velocidad B, según el plan `docs/plans/2026-10-27-ar-baselines.md`, en la rama `cv/feat-ar-baselines` (commits `dff50d3` registro y aviso de gated; `5490a6a` adapter AR y ventanas de un slot; `f388e46` argmax y control de fuga de repetición; `fb82599` perfiles, pareo y paridad de prompt; `5f8bcd7` tipo de tasa `autoregressive`; `d53696b` script de velocidad; `5296a39` y `326d4de` API y viewer; `5673505` prompts del script de velocidad; la documentación va en el commit `docs: AR baselines in the harness`). Sin revisión humana.
+
+**Desvío de la recomendación §5.** Se registraron cuatro entradas AR, no dos: `qwen3-0.6b-ar`, `qwen2.5-1.5b-instruct-ar`, `qwen2.5-7b-instruct-ar` y `llama-3-8b-instruct-ar`. Los pares son los del plan (decididos por Ciro): Qwen3-0.6B para `qwen3-0.6b-mdlm`; Qwen2.5-1.5B-Instruct para `fast-dllm-v2-1.5b`; Qwen2.5-7B-Instruct para `fast-dllm-v2-7b` y `dream-7b-instruct`; Llama-3-8B-Instruct para `llada-8b-instruct`. El 7B y Llama quedaron solo en el registro: sin pesos y sin corridas.
+
+**Decisiones de implementación:**
+
+- Trace/0 sin cambios de schema. `mask_id` es `vocab_size` como centinela (fuera del rango de logits; el adapter nunca lo alimenta), `mask_token` es `""` y `paradigm` es `autoregressive`. El co-revelado es cero por construcción.
+- El planner es `top-k` con k = 1 más `paradigm: autoregressive`, como dice el plan. Ver la pregunta 3.
+- Generación greedy por `generate_greedy` (ver el hallazgo de abajo).
+- Pareo de prompts: en los pares Qwen el AR recibe los `prompt_ids` del dLLM pareado (ruta `dllm-ids`); Llama usa su propio template (`own-template`). Un AR nunca es referencia pareada (`reference_kind` devuelve None), y en un grupo AR hay una sola celda, así que sus filas salen `no_reference`.
+- Declaración en un experimento: `rate: {kind: autoregressive}`, `pairs_with` y una sola semilla. `bench plan` marca la celda como `unmeasured` y no suma sus horas.
+- Velocidad: `scripts/speed_ar.py` es solo AR. Carga, warmup y repeticiones quedan fuera del cronómetro; hay un `sync` antes y otro después de cada `generate`. Prompts, `max_new_tokens` y dtype vienen de la celda del bench (la AR del modelo o la del dLLM pareado). No da números de dLLM.
+
+**Hallazgo del generation config [medido].** En transformers 4.57.6, al pasar un `GenerationConfig` explícito a `generate`, los campos iguales al default de la librería se reemplazan por los valores del `generation_config` del modelo (la advertencia dice "default values have been modified to match model-specific defaults"). Con un Qwen2 chico de prueba, 6 prompts y 16 tokens nuevos: `repetition_penalty=1.05` sola cambió la salida greedy en 4 de 6 prompts, y `1.1` en 5 de 6; el `eos` del modelo no se reemplaza porque no es default (0 de 6). [medido: probe de la Task 2, sin commitear; reproducido por el revisor, 2026-10-27] [fuente: transformers 4.57.6 `generation/utils.py` L1756-1790, leído por quien escribe esta nota; la sobreescritura aplica cuando `use_model_defaults` es None y el `generation_config` del modelo registra transformers >= 4.50].
+*Cómo lo evitamos:* `generate(..., generation_config=cfg, use_model_defaults=False)` en `models/ar.py` (`generate_greedy`) y en el script de velocidad, sin depender de la versión. `tests/oracle/test_ar_tiny_parity.py` tiene controles negativos: sin el flag la salida cambia. [hipótesis: no probamos otras versiones de transformers.]
+
+**Medido en CPU (tokenizers y modelos chicos):**
+
+- Pares Qwen: los `prompt_ids` del AR y del dLLM son iguales en los 50 ítems de `es-handwritten-v1`, en los cuatro pares Qwen [medido: `test_ar_prompt_ids_equal_dllm`, revisión de la Task 3; para el 7B se bajaron solo tokenizer y config]. Llama: sin verificar, su tokenizer no está en cache.
+- Diferencia de system prompt: el template del dLLM Qwen2.5 inyecta `You are a helpful assistant.`; el del Qwen2.5-Instruct diría `You are Qwen, created by Alibaba Cloud.`. El AR lee así el system del dLLM [medido: prompt renderizado]. El `prompt.system` del manifest sigue en `null` en esa ruta.
+- Qwen3: ambos lados terminan en `<think>\n\n</think>\n\n` [medido: plantillas en las revisiones fijadas].
+- h001-smoke: `summary.csv` y `paired.csv` quedan idénticos byte a byte tras el cambio, y los 6 ids de celda no cambian [medido: revisor de la Task 4 y de la Task 1].
+- Tests de la rama en la última ronda (`326d4de`): 1494 pasaron, 2 saltados [medido: informe de la Task 5].
+- Pesos en la caché: `Qwen3-0.6B` y `Qwen2.5-1.5B-Instruct` tienen safetensors; `Qwen2.5-7B-Instruct` y Llama solo config y tokenizer [medido: `check_env.py` y búsqueda de archivos, 2026-10-27].
+
+**No corrido (pendiente, lo corre una persona):**
+
+- `tests/gpu/test_parity_ar_gpu.py` (3 prompts por modelo, Qwen3-0.6B y Qwen2.5-1.5B-Instruct). No corrido.
+- Smoke en la laptop con `scripts/run.py` (ver `vault/55-runbooks/runbook-ar-baselines.md`). No corrido. No existe ninguna celda AR en `configs/experiments/` (el `h001-ar-smoke` no está escrito).
+- `scripts/speed_ar.py` en GPU. No corrido: no hay ningún número de velocidad AR todavía.
+
 ## Preguntas abiertas para una persona
 
 1. LLaDA vs Llama-3-8B-Instruct: ¿se mantiene como comparador solo de la literatura (otro tokenizer, otra arquitectura, gated), se agrega o se reemplaza por Qwen2.5-7B-Instruct (compartido con Dream y Fast-dLLM v2-7B, ya sin gating)? Si se mantiene: ¿quién pide el acceso de Meta y se usa el espejo NousResearch mientras tanto (con la salvedad de que sus pesos no están cotejados)?
@@ -171,6 +204,20 @@ Marcada como `[hipótesis]` porque no está probada; nada de esto se midió toda
 8. Si algún día se traza AR+speculative: ¿se acepta marcar la exposición de co-reveal como "no comparable" y agregar un rol `draft`?
 9. ¿Se quiere batch real en el loop de trazas para la Etapa 2 (refactor del contrato compartido), o alcanza con el camino B de velocidad?
 
+### Estado de las preguntas (2026-10-27, sin revisión humana)
+
+| # | Estado | Qué quedó |
+|---|---|---|
+| 1 | Parcial | Llama queda como comparador de LLaDA (decidido en el plan). Acceso aprobado el 2026-10-27, según Ciro. Abierto: stop ids `[128009, 128001]` y template `own-template` sin verificar `[hipótesis]`. El espejo NousResearch no se usó. |
+| 2 | Parcial | El par Dream con Qwen2.5-7B-Instruct está decidido en el plan. Abierto: la redacción (origen base contra par post-entrenado) y el cotejo a mano de las tres frases (*). |
+| 3 | Resuelta, nombre provisional | Sin cambio de schema (centinela `vocab_size`, `mask_token` `""`). Nombre: `top-k` con k = 1 y `paradigm: autoregressive`, default del plan. Ciro lo preguntó y no hay respuesta registrada; si quiere otro nombre, se cambia antes del PR. |
+| 4 | Abierta | Solo hay velocidad en tokens por segundo (`speed_ar.py`). Sin métrica de calidad y sin unidad de palabras o caracteres por segundo. |
+| 5 | Parcial | Los AR corren siempre en greedy (`generate_greedy`). Abierto: si además se corre el AR con la receta de Dream (T 0.1). |
+| 6 | Abierta | No existe el camino de velocidad sin trazas para dLLM (`timed=False`). Sin él no hay reloj justo de dLLM. |
+| 7 | Abierta | El plan prevé la L4 para los números de reloj; no hay ninguna corrida. `gpu_exclusive` y `vram_gib` no se registran todavía. |
+| 8 | Abierta | Speculative decoding está fuera de alcance del plan. |
+| 9 | Parcial | El batch se mide solo en `speed_ar.py` (camino B); el loop de trazas sigue en batch 1. La decisión para la Etapa 2 sigue abierta. |
+
 ## Qué sigue sin saberse
 
 - Costo real del AR dentro del loop de trazas (overhead por token) y su `t_forward` con KV cache en la 4050 y la L4: no medido.
@@ -179,3 +226,5 @@ Marcada como `[hipótesis]` porque no está probada; nada de esto se midió toda
 - Diff completo del template de `Qwen3-0.6B-diffusion-mdlm` contra el de `Qwen3-0.6B`; pre-tokenizer/regex de los pares.
 - Condiciones exactas de la licencia llama3 y plazo de aprobación del acceso.
 - Todas las afirmaciones sobre papers vienen del resumen de WebFetch, y las del issue #12 no se verificaron.
+- Llama-3-8B-Instruct: stop ids y template sin verificar (`[hipótesis]`). El acceso está aprobado (según Ciro, 2026-10-27), pero no hay pesos descargados ni se corrió nada con ese modelo.
+- Corridas AR reales: ninguna en GPU. La paridad, el smoke en la laptop y la medición en L4 están pendientes, así que el costo real del AR y su velocidad son `[no medido]`.
