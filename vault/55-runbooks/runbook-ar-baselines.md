@@ -22,7 +22,7 @@ El smoke de un AR con `scripts/run.py`, el test de paridad GPU (`tests/gpu/test_
 
 | Paso | Estado |
 |---|---|
-| Pesos de Qwen3-0.6B y Qwen2.5-1.5B-Instruct en la caché de la laptop | presentes `[medido: check_env.py, 2026-10-27]` |
+| Pesos de Qwen3-0.6B y Qwen2.5-1.5B-Instruct en la caché de la laptop | presentes (`model.safetensors` en el snapshot) `[medido: listado de archivos de la caché, 2026-10-27]`; `check_env.py` solo comprueba que exista el directorio del snapshot |
 | Pesos de Qwen2.5-7B-Instruct | no descargados (solo config y tokenizer en cache) |
 | Llama-3-8B-Instruct | acceso aprobado el 2026-10-27 (según Ciro); pesos no descargados; stop ids y template sin verificar |
 | Smoke AR con `scripts/run.py` | no ejecutado |
@@ -33,6 +33,7 @@ El smoke de un AR con `scripts/run.py`, el test de paridad GPU (`tests/gpu/test_
 ## 0. Antes de correr
 
 - Una corrida corta de un prompt en la laptop no necesita permiso. Las corridas largas, cualquier job en la 4090 compartida y cualquier corrida en la L4 sí: preguntar antes (AGENTS.md, "Ask first").
+- Clon nuevo u otra máquina: correr `uv sync` antes de `check_env.py`. La ruta `dllm-ids` carga también el tokenizer del dLLM pareado (`runs/config.py`): en esta laptop está en la caché, pero en otra máquina baja de la red la primera vez.
 - `HF_HOME` no está definido en `.env` de esta máquina (`check_env.py` lo informa como `<unset, default cache>`), así que los pesos están en la caché por defecto.
 
 ## 1. Smoke en la laptop (`qwen3-0.6b-ar`, `qwen2.5-1.5b-instruct-ar`)
@@ -100,7 +101,8 @@ Trace (`steps.jsonl`, `result.json`):
 - Una fila de prefill y después una fila de decode por token; cada decode tiene un solo candidato, una sola posición elegida y `why` del `top-k` con k = 1.
 - `nfe_total` igual a la cantidad de tokens generados; `nfe_per_token` igual a 1.0.
 - `stopped_by` es `stop_token` o `length`. Si es `stop_token`, la salida termina en el primer stop id de la stop set del par.
-- Ningún token co-revelado: `co_revealed` falso en todas las filas.
+- Un token por forward: cada fila de `tokens` en `result.json` tiene un `reveal_fwd` distinto y `totals.nfe_per_token` es 1.0. `co_revealed` **no** es un campo de la traza: es una columna de las filas de métricas de palabras (`results/<exp>/metrics/*.jsonl`, solo para palabras multi-token), que escribe `bench.py score`; `run.py` no puntúa. Si se corre un experimento AR, ahí `co_revealed` debería salir falso en todas las filas `[hipótesis: no corrido]`.
+- Qwen3 AR: la salida no debería traer bloque `<think>` (ids 151667/151668 ausentes de `output_ids`). Mirarlo a ojo en el smoke de `qwen3-0.6b-ar`; el test de GPU `test_qwen3_ar_no_think_block` lo cubre (nombre según `final-review-core.md`; lo escribe el arreglo del core, no corrido).
 - El texto en español es `[hipótesis]` hasta leerlo: la calidad no está medida.
 
 Speed (`runs/speed/*.json`):
@@ -117,7 +119,7 @@ Speed (`runs/speed/*.json`):
 - `--k does not apply to ...`: es el comportamiento esperado de un AR, no un error de instalación.
 - `--pairs-with is required` o `None is not a paired dLLM`: el modelo tiene más de un par (`qwen2.5-7b-instruct-ar` tiene `fast-dllm-v2-7b` y `dream-7b-instruct`). Pasá `--pairs-with`.
 - El test de Llama se saltea: su tokenizer no está en la caché. No es un fallo; los routing tests con tokenizers falsos sí corren.
-- `speed_ar.py` no encuentra celda AR en el spec: avisa y toma la del dLLM pareado; si el spec no tiene ninguna de las dos, mide el dataset completo y lo avisa.
+- `speed_ar.py` no encuentra celda AR en el spec: toma la del dLLM pareado en silencio (se ve en `bench_alignment.bench_cell.source`, que dice `paired-dllm-cell`); solo si el spec no tiene ninguna de las dos (`source` en `none`) avisa y mide el dataset completo.
 
 ## 6. Qué no se probó (checklist para quien lo corra primero)
 

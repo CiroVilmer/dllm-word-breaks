@@ -53,7 +53,7 @@ SHA de commit y parámetros: API de HF (`https://huggingface.co/api/models/<id>`
 
 ### Tokenizer: ¿es el mismo que el del dLLM?
 
-Medido sobre los archivos en las revisiones fijadas de `models.yaml` (AR en las revisiones de la tabla de arriba) `[medido: comparación de vocab/merges/added tokens, 2026-10-27]`. No comparé el pre-tokenizer/regex ni el normalizer (la nota [[open-questions]] ya dice que Fast-dLLM v2, Dream y Qwen3-MDLM comparten regex).
+Pares Qwen y LLaDA: medido sobre los archivos en las revisiones fijadas de `models.yaml` (AR en las revisiones de la tabla de arriba) `[medido: comparación de vocab/merges/added tokens, 2026-10-27]`. **El lado Llama de la última fila no se midió en `meta-llama` a la revisión fijada** (gated, su `config.json` y su tokenizer no están en la caché): salió del espejo NousResearch `[fuente: espejo NousResearch, no verificado en el repo oficial]`; re-medir en la revisión fijada ahora que el acceso está aprobado. No comparé el pre-tokenizer/regex ni el normalizer (la nota [[open-questions]] ya dice que Fast-dLLM v2, Dream y Qwen3-MDLM comparten regex).
 
 | Par (dLLM vs AR propuesto) | Vocab base | Merges | Tokens agregados | `vocab_size` del modelo | ¿Mismo tokenizer? |
 |---|---|---|---|---|---|
@@ -73,7 +73,7 @@ Lo que implica para las métricas:
   - Dream y los dos Fast-dLLM v2 llevan el **mismo** template (hash `44d5f08f3f`), cuyo system por defecto es `You are a helpful assistant.`. Qwen2.5-Instruct (hash `cd8e9439f0`) difiere **solo** en esa línea: su system por defecto es `You are Qwen, created by Alibaba Cloud. You are a helpful assistant.` (diff de dos líneas).
   - `encode_prompt` solo manda un mensaje `user` y deja el system al template (`runs/config.py:162-175`, `manifest.prompt.system: null` en `runs/config.py:185-192`). Si se usara cada tokenizer con su template, el AR y el dLLM verían **prompts distintos** sin que el manifest lo diga. Solución: renderizar una vez y alimentar los mismos `prompt_ids` (los tres pares Qwen lo permiten), o pasar un system explícito a ambos.
   - Qwen3: el template de la card del MDLM (hash `87a2728cb8`, archivo `chat_template.jinja`) difiere del de `Qwen/Qwen3-0.6B` (hash `a55ee1b166`, dentro de `tokenizer_config.json`); no lo diff completo `[hipótesis: difieren en el manejo de thinking, sin comprobar]`. La card del dLLM recomienda `enable_thinking=False` `[fuente: model card]`; Qwen3 AR tiene modo thinking por defecto, así que hay que fijarlo igual en ambos.
-  - Llama-3-Instruct y LLaDA tienen cada uno el suyo (hashes `ba03a121d0` y `b48c47f644`); stop del Llama: `<|eot_id|>` (eos de `tokenizer_config`). Sin system por defecto en el Llama `[medido: espejo; no se diff]`.
+  - Llama-3-Instruct y LLaDA tienen cada uno el suyo (hashes `ba03a121d0` y `b48c47f644`); stop del Llama: `<|eot_id|>` (eos de `tokenizer_config`). Sin system por defecto en el Llama, y los hashes de arriba son del espejo `[fuente: espejo NousResearch, no verificado en el repo oficial; no se hizo diff]`.
 
 ## 3. Auditoría del harness contra las cantidades del issue #12
 
@@ -184,7 +184,7 @@ Se implementó la opción A y el camino de velocidad B, según el plan `docs/pla
 - Qwen3: ambos lados terminan en `<think>\n\n</think>\n\n` [medido: plantillas en las revisiones fijadas].
 - h001-smoke: `summary.csv` y `paired.csv` quedan idénticos byte a byte tras el cambio, y los 6 ids de celda no cambian [medido: revisor de la Task 4 y de la Task 1].
 - Tests de la rama en la última ronda (`326d4de`): 1494 pasaron, 2 saltados [medido: informe de la Task 5].
-- Pesos en la caché: `Qwen3-0.6B` y `Qwen2.5-1.5B-Instruct` tienen safetensors; `Qwen2.5-7B-Instruct` y Llama solo config y tokenizer [medido: `check_env.py` y búsqueda de archivos, 2026-10-27].
+- Pesos en la caché: `Qwen3-0.6B` y `Qwen2.5-1.5B-Instruct` tienen safetensors; `Qwen2.5-7B-Instruct`: solo config y tokenizer; Llama: solo `generation_config.json` (ni su tokenizer ni su `config.json` están en la caché) [medido: listado de los archivos de cada snapshot, 2026-10-27]. `check_env.py` no sirve de evidencia: solo comprueba que exista el directorio del snapshot.
 
 **No corrido (pendiente, lo corre una persona):**
 

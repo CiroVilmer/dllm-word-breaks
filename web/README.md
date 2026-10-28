@@ -100,7 +100,7 @@ Pytest also fails if `openapi.json` drifts from the app.
 - Next 16.4.2 has breaking changes. Read `node_modules/next/dist/docs/` before changing Next code (see `AGENTS.md`).
 - Dynamic route params arrive percent-encoded in this Next version; `lib/routes.ts` decodes them.
 - `next.config.ts` keeps CSS modules out of the Tailwind Turbopack loader. Without that, `*.module.css` imports come back empty.
-- AR baselines (`paradigm: autoregressive`) carry a neutral `AR` mark next to the model key: runs list, group chooser, run viewer, Benchmarks lists, summary and progress tables, charts, forest plot and prompt view. Their co-reveal is shown as "0 por construcción" (zero by construction, a control), never as a measured value. The mark comes from the API's `paradigm` field (registry lookup).
+- AR baselines (`paradigm: autoregressive`) carry a neutral `AR` mark next to the model key: runs list, group chooser, run viewer, Benchmarks lists, summary and progress tables, charts, forest plot and prompt view. Their co-reveal is shown as "0 por construcción" (zero by construction, a control), never as a measured value. The mark comes from the API's `paradigm` field: runs read it from the manifest (`manifest.model.paradigm`), bench cells and experiments from the registry.
 - Dependencies: `motion`, `@base-ui/react`, and `openapi-typescript` (dev).
 
 ## Troubleshooting

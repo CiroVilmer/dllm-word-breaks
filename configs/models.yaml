@@ -92,7 +92,7 @@ models:
       fast-dllm-v2-7b: {stop_ids: [151645], prompt: dllm-ids}
       dream-7b-instruct: {stop_ids: [151645, 151643], prompt: dllm-ids}
 
-  llama-3-8b-instruct-ar:  # gated (manual approval); stop ids are [hypothesis] until access lands
+  llama-3-8b-instruct-ar:  # gated (manual approval; access granted 2026-10-27); stop ids and template are [hypothesis] until checked with the real tokenizer
     hf_id: meta-llama/Meta-Llama-3-8B-Instruct
     revision: 8afb486c1db24fe5011ec46dfbe5b5dccdb575c2
     mask_token_id: null

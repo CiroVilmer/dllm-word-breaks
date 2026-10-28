@@ -53,7 +53,7 @@ uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
 uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first (AR parity: tests/gpu/test_parity_ar_gpu.py; not run yet)
-uv run python scripts/speed_ar.py --model <ar-key> --pairs-with <dllm-key> [--spec <spec.yaml>] [--limit N] [--max-new-tokens N] [--dtype auto|fp16|bf16] [--fixed-length] [--max-batch N] [--warmup N] [--repeats N] [--out-dir DIR]   # AR-only wall clock (scope ar-only, no dLLM numbers): decodes on GPU, human-run, ask first; writes runs/speed/ (gitignored)
+uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--spec <spec.yaml>] [--limit N] [--max-new-tokens N] [--dtype auto|fp16|bf16] [--fixed-length] [--max-batch N] [--warmup N] [--repeats N] [--seed N] [--out-dir DIR]   # AR-only wall clock (scope ar-only, no dLLM numbers): decodes on GPU, human-run, ask first; writes runs/speed/ (gitignored)
 ```
 
 ## Where things live
