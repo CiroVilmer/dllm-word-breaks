@@ -102,7 +102,7 @@ Trace (`steps.jsonl`, `result.json`):
 - `nfe_total` igual a la cantidad de tokens generados; `nfe_per_token` igual a 1.0.
 - `stopped_by` es `stop_token` o `length`. Si es `stop_token`, la salida termina en el primer stop id de la stop set del par.
 - Un token por forward: cada fila de `tokens` en `result.json` tiene un `reveal_fwd` distinto y `totals.nfe_per_token` es 1.0. `co_revealed` **no** es un campo de la traza: es una columna de las filas de métricas de palabras (`results/<exp>/metrics/*.jsonl`, solo para palabras multi-token), que escribe `bench.py score`; `run.py` no puntúa. Si se corre un experimento AR, ahí `co_revealed` debería salir falso en todas las filas `[hipótesis: no corrido]`.
-- Qwen3 AR: la salida no debería traer bloque `<think>` (ids 151667/151668 ausentes de `output_ids`). Mirarlo a ojo en el smoke de `qwen3-0.6b-ar`; el test de GPU `test_qwen3_ar_no_think_block` lo cubre (nombre según `final-review-core.md`; lo escribe el arreglo del core, no corrido).
+- Qwen3 AR: la salida no debería traer bloque `<think>` (ids 151667/151668 ausentes de `output_ids`). Mirarlo a ojo en el smoke de `qwen3-0.6b-ar`; el test de GPU `test_qwen3_ar_no_think_block` (`tests/gpu/test_parity_ar_gpu.py`) lo cubre `[no corrido]`.
 - El texto en español es `[hipótesis]` hasta leerlo: la calidad no está medida.
 
 Speed (`runs/speed/*.json`):
