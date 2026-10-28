@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-10-25
+updated: 2026-10-28
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -92,6 +92,7 @@ Si el campo de valor no deja pasar de 0, o la respuesta es un rechazo o "contact
   gcloud config set project <PROJECT_ID>
   gcloud config set compute/zone us-central1-a
   ```
+- En Linux o WSL: tarball oficial `google-cloud-cli-linux-x86_64.tar.gz` (URL en la página de instalación de Google; la ruta sin `/downloads/` da 404), extraer en `~`, `~/google-cloud-sdk/install.sh --quiet` y poner `gcloud` en el PATH; no necesita sudo [medido: 2026-10-28, Franco, SDK 591.0.0]. `gcloud auth login` es interactivo: correrlo en una terminal propia.
 - Con eso se entra por SSH (`gcloud compute ssh`) y se copian archivos (`gcloud compute scp`) sin manejar claves a mano. Alternativa sin CLI: el botón **SSH** de la consola abre una terminal en el navegador.
 
 ## Parte B: crear la VM (cada vez que se vaya a usar, o una sola vez y apagarla)
@@ -185,5 +186,5 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 - [x] Corridas de `run.py` en bf16 con los tres modelos grandes y paridad 15/15 (Fast-dLLM v2 7B), 14/14 (LLaDA), 14/14 (Dream, 585 s) [medido: 2026-10-24 y 25, Ciro]. Falta anotar la memoria pico.
 - [x] Traer corridas a la laptop con `gcloud compute scp` (ver Parte D) [medido: 2026-10-25].
 - [ ] Precio real de Spot en la factura y costo de disco e IP del primer día.
-- [ ] Que los otros tres integrantes obtengan la cuota.
+- [ ] Que los otros tres integrantes obtengan la cuota. Franco: `GPUs (all regions)` = 1 pedida y aprobada; las dos de L4 en `us-central1` están en 1 (no se registró si venían así) [medido: 2026-10-28, `gcloud compute project-info describe` y `regions describe`]. Faltan Baltasar y Lorenzo.
 - [ ] Corrida de referencia L4 vs 4090 (tokens y NFE iguales o no).
