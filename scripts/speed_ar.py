@@ -14,7 +14,11 @@ synced once before and once after each timed `generate` call and nowhere else; b
 left-padded and only real new tokens (up to the first stop id) count; the sweep runs batch 1, 2,
 4, ... --max-batch and stops cleanly at the first OOM. Prompts, `max_new_tokens`, dtype and stop
 ids come from the bench spec and the registry pair, so they match the bench cells this model
-pairs with. `--fixed-length` forces exactly N tokens (min_new_tokens = N, no eos).
+pairs with: the prompt set is the cell-level `limit` of the spec's autoregressive cell of the
+model (else of the paired dLLM's cell), selected by the bench's own `select_items`, not the whole
+dataset. `--limit`, `--max-new-tokens` and `--dtype` override that; each override that differs
+from the bench cell is warned about and recorded in `bench_alignment` (`matches_bench: false`).
+`--fixed-length` forces exactly N tokens (min_new_tokens = N, no eos).
 
 Output: runs/speed/<UTC timestamp>-<model>-b<batch>.json, one file per batch size (gitignored,
 never results/). Code: `dllm_planners.speed.ar`.
@@ -37,11 +41,13 @@ from dllm_planners.bench.spec import load_spec, select_items  # noqa: E402
 from dllm_planners.models.ar import ar_pair  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runs import RunConfig, prompt_encoder, resolve_dtype  # noqa: E402
+from dllm_planners.runs.config import validate_config  # noqa: E402
 from dllm_planners.runs.profiles import PROFILES, resolve_defaults  # noqa: E402
 from dllm_planners.speed.ar import (  # noqa: E402
     SCOPE,
     ar_keys,
-    batch_ladder,  # noqa: E402
+    batch_ladder,
+    bench_alignment,
     run_speed,
 )
 from dllm_planners.trace.manifest import git_info  # noqa: E402
@@ -55,11 +61,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--spec",
         type=Path,
         default=ROOT / "configs" / "experiments" / "h001-smoke.yaml",
-        help="bench spec: dataset, max_new_tokens and dtype are taken from it",
+        help="bench spec: dataset, prompt subset, max_new_tokens and dtype come from it",
     )
-    parser.add_argument("--limit", type=int, help="topic-stratified subset of the dataset")
-    parser.add_argument("--max-new-tokens", type=int, help="default: the spec's")
-    parser.add_argument("--dtype", choices=["auto", "fp16", "bf16"], help="default: the spec's")
+    parser.add_argument(
+        "--limit", type=int, help="default: the limit of the paired bench cell (override: warned)"
+    )
+    parser.add_argument("--max-new-tokens", type=int, help="default: the spec's (override: warned)")
+    parser.add_argument(
+        "--dtype", choices=["auto", "fp16", "bf16"], help="default: the spec's (override: warned)"
+    )
     parser.add_argument("--fixed-length", action="store_true", help="force exactly N new tokens")
     parser.add_argument("--max-batch", type=int, default=1, help="sweep 1, 2, 4, ... this value")
     parser.add_argument("--warmup", type=int, default=2)
@@ -83,7 +93,7 @@ def main(argv: list[str] | None = None) -> None:
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
-    max_new = args.max_new_tokens or spec.max_new_tokens
+    max_new = spec.max_new_tokens if args.max_new_tokens is None else args.max_new_tokens
     dtype_name = args.dtype or spec.dtype
     cfg = resolve_defaults(
         RunConfig(
@@ -95,6 +105,22 @@ def main(argv: list[str] | None = None) -> None:
             chat=spec.items[0].chat,
         )
     )
+    problems = validate_config(cfg)
+    if problems:
+        parser.error(problems[0])
+    try:
+        alignment = bench_alignment(
+            spec,
+            args.model,
+            cfg.pairs_with,
+            limit=args.limit,
+            max_new_tokens=args.max_new_tokens,
+            dtype=args.dtype,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    for warning in alignment["warnings"]:
+        print(f"warning: {warning}", file=sys.stderr)
     pair = ar_pair(get_entry(args.model), cfg.pairs_with)
     torch.manual_seed(args.seed)  # greedy draws nothing; recorded for completeness
 
@@ -103,7 +129,7 @@ def main(argv: list[str] | None = None) -> None:
     dtype = resolve_dtype(cfg.dtype)
     adapter, tokenizer = profile.loader(entry, dtype, **profile.loader_kwargs(cfg))  # not timed
     encode = prompt_encoder(cfg, tokenizer, "cpu")
-    items = select_items(spec.items, args.limit)
+    items = select_items(spec.items, alignment["limit"])  # the bench's own selection
     prompts = [encode(item.text, item.chat) for item in items]
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -130,7 +156,8 @@ def main(argv: list[str] | None = None) -> None:
             **result,
             "git": git,
             "spec": {"path": str(args.spec), "name": spec.name, "dataset_sha": spec.dataset_sha},
-            "n_prompts_limit": args.limit,
+            "bench_alignment": alignment,
+            "attn_implementation": getattr(adapter, "attn_implementation", None),
         }
         path = args.out_dir / f"{stamp}-{args.model}-b{b}.json"
         path.write_text(json.dumps(result, indent=2), encoding="utf-8")

@@ -19,12 +19,16 @@ import math
 import sys
 import time
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import torch
 
+from dllm_planners.bench.spec import AR_KIND
 from dllm_planners.models.ar import PairSpec, harness_generation_config
 from dllm_planners.models.registry import get_entry, load_registry
+
+if TYPE_CHECKING:
+    from dllm_planners.bench.spec import ExperimentSpec
 
 SCOPE = "ar-only"
 SCOPE_NOTE = (
@@ -78,6 +82,75 @@ def require_ar_key(model_key: str) -> dict[str, Any]:
             f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
         )
     return entry
+
+
+def bench_alignment(
+    spec: ExperimentSpec,
+    model_key: str,
+    pairs_with: str,
+    *,
+    limit: int | None,
+    max_new_tokens: int | None,
+    dtype: str | None,
+) -> dict[str, Any]:
+    """What the speed run times, against the bench cell it pairs with. The bench decodes the
+    first `limit` items of `select_items` (cell-level `limit`), spec-level `max_new_tokens` and
+    `dtype`. The reference cell is the spec's autoregressive cell of `model_key` (and `pairs_with`),
+    else the paired dLLM's cell(s). `limit`, `max_new_tokens` and `dtype` are the user's overrides
+    (None = take the bench's). Each override that differs is recorded and warned about; two cells
+    with different limits cannot be matched without an explicit `--limit`."""
+    ar_groups = [
+        g
+        for g in spec.groups
+        if g.rate_kind == AR_KIND and g.model == model_key and g.pairs_with in (None, pairs_with)
+    ]
+    if ar_groups:
+        source, groups = "ar-cell", ar_groups
+    else:
+        dllm = [g for g in spec.groups if g.rate_kind != AR_KIND and g.model == pairs_with]
+        source, groups = ("paired-dllm-cell", dllm) if dllm else ("none", [])
+    limits = {g.limit for g in groups}
+    if len(limits) > 1:
+        shown = sorted(("all" if v is None else str(v)) for v in limits)
+        if limit is None:
+            raise ValueError(
+                f"the {source} of {model_key!r} in {spec.name} have different limits "
+                f"({', '.join(shown)}): pass --limit to choose the prompt set"
+            )
+        bench_limit = None  # no single bench value: any explicit limit is a mismatch
+    else:
+        bench_limit = next(iter(limits)) if limits else None
+    bench = {
+        "source": source,
+        "limit": bench_limit,
+        "max_new_tokens": spec.max_new_tokens,
+        "dtype": spec.dtype,
+    }
+    used = {
+        "limit": bench_limit if limit is None else limit,
+        "max_new_tokens": spec.max_new_tokens if max_new_tokens is None else max_new_tokens,
+        "dtype": spec.dtype if dtype is None else dtype,
+    }
+    overrides: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    if source == "none":
+        warnings.append(
+            f"no bench cell for {model_key!r} paired with {pairs_with!r} in {spec.name}: "
+            "nothing to match, the whole dataset is timed unless --limit is given"
+        )
+    for name in ("limit", "max_new_tokens", "dtype"):
+        if source != "none" and used[name] != bench[name]:
+            overrides.append({"field": name, "bench": bench[name], "used": used[name]})
+            warnings.append(
+                f"{name}={used[name]} differs from bench cell ({source}: {bench[name]})"
+            )
+    return {
+        **used,
+        "bench_cell": bench,
+        "overrides": overrides,
+        "warnings": warnings,
+        "matches_bench": None if source == "none" else not overrides,
+    }
 
 
 def left_pad(prompts: Sequence[torch.Tensor], pad_id: int) -> tuple[torch.Tensor, torch.Tensor]:
@@ -220,8 +293,12 @@ def run_speed(
         "n_requests_per_repeat": len(batches) * batch,
         "padding": "left",
         "token_count": "real new tokens up to and including the first stop id; fixed-length: N",
-        "timing": "wall clock of one generate call, sync() before and after, model load and "
-        "warmup excluded",
+        "timing": "wall clock of one generate call (host-to-device copy of the ids included), "
+        "sync() before and after, model load and warmup excluded",
+        "latency_unit": "per batch (static batch: each request returns when the whole batch does)",
+        "tokens_per_s_definition": "sum of real new tokens / sum of timed walls, over all "
+        "batches and repeats (aggregate throughput, includes waiting for the slowest row)",
+        "duplicated_prompts_in_batch": batch > len(prompts),
         "tokens_per_s": None,
         "latency_s": None,
         "per_request": [],
