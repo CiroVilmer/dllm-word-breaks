@@ -31,6 +31,7 @@ function cell(fields: Partial<CellProgress> = {}): CellProgress {
     run_id: "r0",
     model: "m",
     revision: null,
+    paradigm: null,
     setting: "s",
     seed: 0,
     tag: null,

@@ -2,7 +2,7 @@
 // the totals and the scorer's word rows come from the API (PROVISIONAL metric); this file only
 // orders the cells, names each one's state and wires the highlight spans.
 import type { PromptCell, PromptCellTotals, PromptEntry } from "../api/client.ts";
-import { segmentText, type FlagKind, type Segmentation } from "./highlight.ts";
+import { coRevealApplies, segmentText, type FlagKind, type Segmentation } from "./highlight.ts";
 import { compareGroup, compareText } from "./rates.ts";
 
 export type PromptNav = {
@@ -47,6 +47,10 @@ export type PromptColumn = {
   runId: string;
   model: string;
   hue: number;
+  /** Registry paradigm of the model; null when the registry does not list it. */
+  paradigm: string | null;
+  /** False for an autoregressive cell: no co-reveal fill (0 por construcción). */
+  coReveal: boolean;
   setting: string;
   seed: number;
   tag: string | null;
@@ -62,7 +66,7 @@ export type PromptColumn = {
   linkable: boolean;
 };
 
-export type ModelGroup = { model: string; hue: number; columns: PromptColumn[] };
+export type ModelGroup = { model: string; hue: number; paradigm: string | null; columns: PromptColumn[] };
 
 function stateOf(cell: PromptCell): ColumnState {
   if (cell.error !== null && cell.error !== undefined) return "error";
@@ -94,6 +98,8 @@ export function promptColumns(
         runId: cell.run_id,
         model: cell.model,
         hue: hues.get(cell.model) ?? 0,
+        paradigm: cell.paradigm,
+        coReveal: coRevealApplies(cell.paradigm),
         setting: cell.setting,
         seed: cell.seed,
         tag: cell.tag,
@@ -120,7 +126,7 @@ export function groupByModel(columns: readonly PromptColumn[]): ModelGroup[] {
   for (const column of columns) {
     const last = groups[groups.length - 1];
     if (last && last.model === column.model) last.columns.push(column);
-    else groups.push({ model: column.model, hue: column.hue, columns: [column] });
+    else groups.push({ model: column.model, hue: column.hue, paradigm: column.paradigm, columns: [column] });
   }
   return groups;
 }

@@ -43,6 +43,18 @@
             "title": "N Scored",
             "type": "integer"
           },
+          "paradigm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model registry's paradigm (e.g. autoregressive); null if not listed.",
+            "title": "Paradigm"
+          },
           "report_done": {
             "anyOf": [
               {
@@ -115,6 +127,7 @@
           "run_id",
           "model",
           "revision",
+          "paradigm",
           "setting",
           "seed",
           "tag",
@@ -639,6 +652,21 @@
             "title": "Has Paired",
             "type": "boolean"
           },
+          "model_paradigms": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Registry paradigm of each model in models; null if the registry lacks it.",
+            "title": "Model Paradigms",
+            "type": "object"
+          },
           "models": {
             "items": {
               "type": "string"
@@ -716,6 +744,7 @@
           "dataset_name",
           "n_items",
           "models",
+          "model_paradigms",
           "n_cells",
           "done",
           "total",
@@ -1990,6 +2019,18 @@
             "title": "Model",
             "type": "string"
           },
+          "paradigm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model registry's paradigm; autoregressive cells have no co-reveal.",
+            "title": "Paradigm"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -2053,6 +2094,7 @@
           "run_id",
           "cell_id",
           "model",
+          "paradigm",
           "setting",
           "seed",
           "tag",

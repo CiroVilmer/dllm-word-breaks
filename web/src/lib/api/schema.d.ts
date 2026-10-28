@@ -210,6 +210,11 @@ export interface components {
             /** N Scored */
             n_scored: number;
             /**
+             * Paradigm
+             * @description The model registry's paradigm (e.g. autoregressive); null if not listed.
+             */
+            paradigm: string | null;
+            /**
              * Report Done
              * @description done as report.json recorded it, if listed.
              */
@@ -440,6 +445,13 @@ export interface components {
              * @description paired rows with status ok exist.
              */
             has_paired: boolean;
+            /**
+             * Model Paradigms
+             * @description Registry paradigm of each model in models; null if the registry lacks it.
+             */
+            model_paradigms: {
+                [key: string]: string | null;
+            };
             /** Models */
             models: string[];
             /** N Cells */
@@ -775,6 +787,11 @@ export interface components {
             kept_text: string | null;
             /** Model */
             model: string;
+            /**
+             * Paradigm
+             * @description The model registry's paradigm; autoregressive cells have no co-reveal.
+             */
+            paradigm: string | null;
             /** Run Id */
             run_id: string;
             /** Seed */

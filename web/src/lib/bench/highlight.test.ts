@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PromptWord } from "../api/client.ts";
-import { segmentText, type FlaggedSpan, type TextSpan } from "./highlight.ts";
+import { AR_CO_REVEAL_NOTE, coRevealApplies, segmentText, type FlaggedSpan, type TextSpan } from "./highlight.ts";
 
 /** A word row over `text`; its `word` is the code-point slice, as the scorer writes it. */
 function wordIn(text: string) {
@@ -180,4 +180,11 @@ test("a row whose offsets do not slice its own word is skipped as a mismatch", (
   ]);
   assert.equal(skipped, 2);
   assert.equal(mismatched, 2);
+});
+
+test("highlight_skips_ar_cell: co-reveal fill is off and the legend says 0 por construcción", () => {
+  assert.equal(coRevealApplies("autoregressive"), false);
+  assert.equal(coRevealApplies("full-diffusion"), true);
+  assert.equal(coRevealApplies(null), true);
+  assert.equal(AR_CO_REVEAL_NOTE, "0 por construcción");
 });

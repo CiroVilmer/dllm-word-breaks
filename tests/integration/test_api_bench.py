@@ -172,6 +172,54 @@ def test_lists_experiments_with_progress(layout, scored):
     assert sc["status"] == "complete" and sc["done"] == 6 and sc["scored"] == 4
 
 
+def _ar_spec(layout):
+    dataset = layout.datasets / "data.jsonl"
+    if not dataset.exists():
+        write_dataset(dataset, IDS)
+    body = {
+        "name": "arx",
+        "description": "dllm and its AR control",
+        "dataset": str(dataset),
+        "max_new_tokens": 64,
+        "seeds": [0],
+        "cells": [
+            {"model": QWEN, "block_size": 32, "rate": {"kind": "threshold", "tau": [0.9]}},
+            {
+                "model": "qwen3-0.6b-ar",
+                "pairs_with": QWEN,
+                "rate": {"kind": "autoregressive"},
+            },
+        ],
+    }
+    path = layout.configs / "arx.yaml"
+    path.write_text(yaml.safe_dump(body), encoding="utf-8")
+    bump(path)
+    return load_spec(path)
+
+
+def test_api_experiment_lists_paradigm(layout):
+    _ar_spec(layout)
+    client = layout.client()
+    entry = by_name(client.get("/api/experiments").json())["arx"]
+    assert entry["model_paradigms"] == {
+        QWEN: "full-diffusion",
+        "qwen3-0.6b-ar": "autoregressive",
+    }
+    body = client.get("/api/experiments/arx").json()
+    paradigms = {c["model"]: c["paradigm"] for c in body["progress"]}
+    assert paradigms == {QWEN: "full-diffusion", "qwen3-0.6b-ar": "autoregressive"}
+    assert bench_api.paradigm_of({}, "no-such-model") is None
+
+
+def test_api_prompt_cell_carries_paradigm(layout):
+    _ar_spec(layout)
+    body = layout.client().get(f"/api/experiments/arx/prompts/{IDS[0]}").json()
+    assert {c["model"]: c["paradigm"] for c in body["cells"]} == {
+        QWEN: "full-diffusion",
+        "qwen3-0.6b-ar": "autoregressive",
+    }
+
+
 def test_experiment_report_from_report_json(layout, scored):
     spec, ref, fast, report = scored
     client = layout.client()

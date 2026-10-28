@@ -266,6 +266,9 @@ class CellProgress(ApiModel):
     run_id: str
     model: str
     revision: str | None
+    paradigm: str | None = Field(
+        description="The model registry's paradigm (e.g. autoregressive); null if not listed."
+    )
     setting: str
     seed: int
     tag: str | None
@@ -302,6 +305,9 @@ class ExperimentSummary(ApiModel):
     dataset_name: str | None
     n_items: int | None
     models: list[str]
+    model_paradigms: dict[str, str | None] = Field(
+        description="Registry paradigm of each model in models; null if the registry lacks it."
+    )
     n_cells: int
     done: int
     total: int
@@ -409,6 +415,9 @@ class PromptCell(ApiModel):
     run_id: str
     cell_id: str
     model: str
+    paradigm: str | None = Field(
+        description="The model registry's paradigm; autoregressive cells have no co-reveal."
+    )
     setting: str
     seed: int
     tag: str | None

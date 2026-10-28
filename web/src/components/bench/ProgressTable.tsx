@@ -5,6 +5,7 @@ import { formatCount } from "@/lib/bench/format";
 import { compareGroup, compareText } from "@/lib/bench/rates";
 import { runHref } from "@/lib/routes";
 import { runHueVar } from "@/lib/theme/hues";
+import { AR_TITLE, paradigmLabel } from "@/lib/theme/label";
 import styles from "./SummaryTable.module.css";
 
 type Props = {
@@ -56,6 +57,11 @@ export function ProgressTable({ progress, hues, firstSample }: Props) {
                       aria-hidden="true"
                     />
                     {cell.model}
+                    {paradigmLabel(cell.paradigm) !== null ? (
+                      <span className="chip" title={AR_TITLE}>
+                        {paradigmLabel(cell.paradigm)}
+                      </span>
+                    ) : null}
                   </span>
                 </th>
                 <td className={styles.mono}>{cell.setting}</td>

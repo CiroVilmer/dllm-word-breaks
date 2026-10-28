@@ -565,6 +565,7 @@ class ExperimentStore:
         run_id: str,
         model: str,
         revision: str | None,
+        paradigm: str | None,
         setting: str,
         seed: int,
         tag: str | None,
@@ -601,6 +602,7 @@ class ExperimentStore:
             run_id=run_id,
             model=model,
             revision=revision,
+            paradigm=paradigm,
             setting=setting,
             seed=seed,
             tag=tag,
@@ -622,9 +624,9 @@ class ExperimentStore:
             for row in files.summary:
                 if row.cell_id is not None:
                     csv_scored[row.cell_id] = csv_scored.get(row.cell_id, 0) + (row.n_samples or 0)
+        registry = load_registry(self.roots.registry)
         if entry is not None and entry.spec is not None:
             spec = entry.spec
-            registry = load_registry(self.roots.registry)
             rows = []
             for cell in entry.cells:
                 items = {i.id for i in select_items(spec.items, cell.limit)}
@@ -634,6 +636,7 @@ class ExperimentStore:
                         run_id=cell.run_id,
                         model=cell.model,
                         revision=registry.get(cell.model, {}).get("revision"),
+                        paradigm=paradigm_of(registry, cell.model),
                         setting=cell.slug,
                         seed=cell.seed,
                         tag=cell_tag(cell.slug),
@@ -652,6 +655,7 @@ class ExperimentStore:
                 run_id=c.run_id,
                 model=c.model,
                 revision=c.revision,
+                paradigm=paradigm_of(registry, c.model),
                 setting=c.setting,
                 seed=c.seed,
                 tag=c.tag,
@@ -823,6 +827,7 @@ class ExperimentStore:
             "run_id": cell.run_id,
             "cell_id": cell.cell_id,
             "model": cell.model,
+            "paradigm": paradigm_of(load_registry(self.roots.registry), cell.model),
             "setting": cell.slug,
             "seed": cell.seed,
             "tag": cell_tag(cell.slug),
@@ -898,11 +903,19 @@ class ExperimentStore:
         return out
 
 
+def paradigm_of(registry: Mapping[str, Any], model: str) -> str | None:
+    """The registry's paradigm of a model key; null for a key the registry does not list."""
+    paradigm = (registry.get(model) or {}).get("paradigm")
+    return paradigm if isinstance(paradigm, str) else None
+
+
 def summarize(report: ExperimentReport) -> ExperimentSummary:
     experiment = report.experiment
     models = list(dict.fromkeys(c.model for c in report.progress))
     if not models:
         models = list(dict.fromkeys(r.model for r in report.summary if r.model is not None))
+    model_paradigms = {c.model: c.paradigm for c in reversed(report.progress)}
+    model_paradigms = {m: model_paradigms.get(m) for m in models}
     if report.progress:
         scored = sum(c.n_scored for c in report.progress)
     else:
@@ -915,6 +928,7 @@ def summarize(report: ExperimentReport) -> ExperimentSummary:
         dataset_name=experiment.dataset_name if experiment else None,
         n_items=experiment.n_items if experiment else None,
         models=models,
+        model_paradigms=model_paradigms,
         n_cells=len(report.progress),
         done=sum(c.done for c in report.progress),
         total=sum(c.total for c in report.progress),
@@ -946,6 +960,7 @@ def error_summary(name: str, message: str) -> ExperimentSummary:
         dataset_name=None,
         n_items=None,
         models=[],
+        model_paradigms={},
         n_cells=0,
         done=0,
         total=0,

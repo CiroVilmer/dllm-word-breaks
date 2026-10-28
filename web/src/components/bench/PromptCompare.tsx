@@ -18,11 +18,13 @@ import {
 } from "@/lib/bench/prompt";
 import { runHref } from "@/lib/routes";
 import { runHueVar } from "@/lib/theme/hues";
+import { AR_CO_REVEAL_NOTE } from "@/lib/bench/highlight";
+import { AR_TITLE, paradigmLabel } from "@/lib/theme/label";
 import styles from "./PromptCompare.module.css";
 
 const coValue = (value: boolean | null) => (value === true ? "yes" : value === false ? "no" : "unknown");
 
-function Spans({ spans }: { spans: readonly TextSpan[] }) {
+function Spans({ spans, coReveal }: { spans: readonly TextSpan[]; coReveal: boolean }) {
   return spans.map((span) =>
     span.flag === null ? (
       <span key={span.start}>{span.text}</span>
@@ -31,8 +33,8 @@ function Spans({ spans }: { spans: readonly TextSpan[] }) {
         key={span.start}
         className={styles.word}
         data-flag={span.flag}
-        data-co={coValue(revealedOf(span))}
-        title={highlightTitle(span)}
+        data-co={coReveal ? coValue(revealedOf(span)) : "no"}
+        title={coReveal ? highlightTitle(span) : `${highlightTitle(span)} · AR: co-revelación ${AR_CO_REVEAL_NOTE}`}
       >
         {span.text}
       </mark>
@@ -52,6 +54,11 @@ function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }
           {column.setting}
         </span>
         <span className="chip">semilla {column.seed}</span>
+        {paradigmLabel(column.paradigm) !== null ? (
+          <span className="chip" title={AR_TITLE}>
+            {paradigmLabel(column.paradigm)}
+          </span>
+        ) : null}
         {column.tag !== null ? <span className="chip">{column.tag}</span> : null}
         {stateLabel !== null ? (
           <span className={styles.state} data-state={column.state}>
@@ -82,7 +89,7 @@ function Column({ column, sampleId }: { column: PromptColumn; sampleId: string }
       ) : null}
       {seg ? (
         <div className={styles.text}>
-          {seg.spans.length > 0 ? <Spans spans={seg.spans} /> : <span className={styles.subtle}>(texto vacío)</span>}
+          {seg.spans.length > 0 ? <Spans spans={seg.spans} coReveal={column.coReveal} /> : <span className={styles.subtle}>(texto vacío)</span>}
         </div>
       ) : null}
       {note ? <p className={styles.note}>{note}</p> : null}
@@ -140,6 +147,12 @@ export function HighlightLegend() {
         anterior comparte un forward
       </li>
       <li>
+        <span className={styles.subtle}>
+          celdas AR: nunca hay fondo; la co-revelación es {AR_CO_REVEAL_NOTE} (un token por forward), no un efecto
+          medido
+        </span>
+      </li>
+      <li>
         <span className={styles.subtle}>sin fondo</span>: no co-revelada, o sin dato (el título de cada
         palabra lo dice)
       </li>
@@ -163,6 +176,11 @@ export function PromptCompare({ groups, sampleId }: { groups: readonly ModelGrou
           <h2 id={`model-${index}`} className={styles.groupTitle}>
             <span className={styles.swatch} style={{ background: runHueVar(group.hue) }} aria-hidden="true" />
             {group.model}
+            {paradigmLabel(group.paradigm) !== null ? (
+              <span className="chip" title={AR_TITLE}>
+                {paradigmLabel(group.paradigm)}
+              </span>
+            ) : null}
             <span className={styles.subtle}> · {group.columns.length} celdas</span>
           </h2>
           <div className={styles.grid}>

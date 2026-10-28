@@ -20,6 +20,7 @@ import { SampleSelector } from "./SampleSelector";
 import { Timeline } from "./Timeline";
 import { TokenCanvas } from "./TokenCanvas";
 import { usePlayback } from "./usePlayback";
+import { AR_TITLE, paradigmLabel } from "@/lib/theme/label";
 
 type Props = {
   bundle: SampleBundle;
@@ -84,6 +85,11 @@ export function RunViewer({ bundle, compareHref }: Props) {
         <h1 className="viewer-title">{plannerLabel}</h1>
         <div className="chips">
           <span className="chip">{manifest.model.key}</span>
+          {paradigmLabel(manifest.model.paradigm) !== null ? (
+            <span className="chip" title={AR_TITLE}>
+              {paradigmLabel(manifest.model.paradigm)}
+            </span>
+          ) : null}
           <span className="chip">{describeRegime(manifest.regime)}</span>
           {sampling !== null ? <span className="chip">{sampling}</span> : null}
           <span className="chip chip-mono">{manifest.run_id}</span>

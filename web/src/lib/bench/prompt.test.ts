@@ -40,6 +40,7 @@ function cell(fields: Partial<PromptCell> = {}): PromptCell {
     cell_id: "c",
     run_id: "r",
     model: "m",
+    paradigm: "full-diffusion",
     setting: "tau0.9",
     seed: 0,
     tag: null,
@@ -261,4 +262,20 @@ test("a highlight title names the flag and the co-reveal field it uses", () => {
     "Palabra fuera de vocabulario: piezas co-reveladas (recortada: se superpone con la anterior)",
   );
   assert.match(highlightTitle({ flag: "both", coRevealed: null, pairCoRevealed: true }), /una sola pieza\); par con la anterior co-revelado$/);
+});
+
+test("an AR cell keeps its paradigm and its underlines but never a co-reveal fill", () => {
+  const ar = cell({
+    model: "qwen3-0.6b-ar",
+    paradigm: "autoregressive",
+    kept_text: TEXT,
+    words_status: "scored",
+    words: [word(4, 7, { dup: true, co_revealed: null, pair_co_revealed: false })],
+  });
+  const [column] = promptColumns([ar], new Map([["qwen3-0.6b-ar", 0]]));
+  assert.equal(column.paradigm, "autoregressive");
+  assert.equal(column.coReveal, false);
+  assert.equal(column.highlighted, 1);
+  const [other] = promptColumns([cell()], new Map());
+  assert.equal(other.coReveal, true);
 });
