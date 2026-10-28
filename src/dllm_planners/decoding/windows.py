@@ -108,3 +108,23 @@ class GenerationBlocks:
         start = region_start + block_idx * self.block_size
         end = min(start + self.block_size, canvas_end)
         return opened, (Window(start, end, start, canvas_end, region_start),)
+
+
+@dataclass(frozen=True)
+class OneSlotWindow:
+    """Autoregressive schedule: one new slot per block, one window per slot.
+
+    The first generated token is revealed by the adapter's prefill (append at position P), so a
+    run of `max_new_tokens` tokens needs `max_new_tokens - 1` blocks. Each block extends the canvas
+    by one sentinel slot (`mask_id`) and the window covers exactly that slot, so the loop keeps
+    its "candidates are the masked slots" contract. The sentinel is never fed to the model."""
+
+    def n_blocks(self, max_new_tokens: int) -> int:
+        return max(max_new_tokens - 1, 0)
+
+    def open_block(
+        self, state: DecodeState, block_idx: int, mask_id: int, max_new_tokens: int
+    ) -> tuple[DecodeState, tuple[Window, ...]]:
+        slot = int(state.tokens.numel())
+        opened = state.extend(1, mask_id)
+        return opened, (Window(slot, slot + 1, slot, slot + 1, slot),)

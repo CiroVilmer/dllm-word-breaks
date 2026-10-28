@@ -61,6 +61,17 @@ def report_environment(models: dict) -> None:
         print(f"model {model_id}: snapshot {'present' if is_downloaded(entry) else 'MISSING'}")
 
 
+def forward_input_ids(entry: dict, prompt_ids: torch.Tensor) -> torch.Tensor:
+    """The [1, n] ids of the check forward: prompt plus masks for a dLLM, the bare prompt for an
+    autoregressive model (its registry `mask_token_id` is null: there is no mask to append)."""
+    if entry["mask_token_id"] is None:
+        if entry.get("paradigm") != "autoregressive":
+            raise SystemExit("registry entry has no mask_token_id and is not autoregressive")
+        return prompt_ids
+    masks = torch.full((1, NUM_MASKS), entry["mask_token_id"], dtype=prompt_ids.dtype)
+    return torch.cat([prompt_ids, masks], dim=1)
+
+
 def run_forward(model_id: str, entry: dict) -> None:
     dtype = choose_dtype()
     kwargs = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
@@ -72,8 +83,7 @@ def run_forward(model_id: str, entry: dict) -> None:
         model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **kwargs).to("cuda").eval()
 
     prompt_ids = tokenizer(PROMPT, return_tensors="pt").input_ids
-    masks = torch.full((1, NUM_MASKS), entry["mask_token_id"], dtype=prompt_ids.dtype)
-    input_ids = torch.cat([prompt_ids, masks], dim=1).to("cuda")
+    input_ids = forward_input_ids(entry, prompt_ids).to("cuda")
 
     torch.cuda.reset_peak_memory_stats()
     torch.cuda.synchronize()
