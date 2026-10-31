@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-10-27
-updated: 2026-10-27
+updated: 2026-10-31
 author: ciro
 written_by: claude-code
 tags: [research, ar-baseline, harness, wall-clock, tokenizer, batching, speculative-decoding]
@@ -53,7 +53,7 @@ SHA de commit y parámetros: API de HF (`https://huggingface.co/api/models/<id>`
 
 ### Tokenizer: ¿es el mismo que el del dLLM?
 
-Pares Qwen y LLaDA: medido sobre los archivos en las revisiones fijadas de `models.yaml` (AR en las revisiones de la tabla de arriba) `[medido: comparación de vocab/merges/added tokens, 2026-10-27]`. **El lado Llama de la última fila no se midió en `meta-llama` a la revisión fijada** (gated, su `config.json` y su tokenizer no están en la caché): salió del espejo NousResearch `[fuente: espejo NousResearch, no verificado en el repo oficial]`; re-medir en la revisión fijada ahora que el acceso está aprobado. No comparé el pre-tokenizer/regex ni el normalizer (la nota [[open-questions]] ya dice que Fast-dLLM v2, Dream y Qwen3-MDLM comparten regex).
+Pares Qwen y LLaDA: medido sobre los archivos en las revisiones fijadas de `models.yaml` (AR en las revisiones de la tabla de arriba) `[medido: comparación de vocab/merges/added tokens, 2026-10-27]`. **El lado Llama de la última fila:** el `vocab_size` 128256 se midió el 2026-10-31 en el `config.json` de `meta-llama` a la revisión fijada `[medido: config.json @ 8afb486c, 2026-10-31]`. El resto de ese lado (vocab base, merges, tokens agregados, template) sigue viniendo del espejo NousResearch `[fuente: espejo NousResearch, no verificado en el repo oficial]` y no se volvió a medir. No comparé el pre-tokenizer/regex ni el normalizer (la nota [[open-questions]] ya dice que Fast-dLLM v2, Dream y Qwen3-MDLM comparten regex).
 
 | Par (dLLM vs AR propuesto) | Vocab base | Merges | Tokens agregados | `vocab_size` del modelo | ¿Mismo tokenizer? |
 |---|---|---|---|---|---|
@@ -61,7 +61,7 @@ Pares Qwen y LLaDA: medido sobre los archivos en las revisiones fijadas de `mode
 | Fast-dLLM v2 1.5B vs Qwen2.5-1.5B-Instruct | 151643, iguales | iguales (tras normalizar el formato lista-de-pares vs string) | +1: `\|<MASK>\|` id 151665 (23 vs 22) | 151936 = 151936 | **Sí** (más máscara) |
 | Fast-dLLM v2 7B vs Qwen2.5-7B-Instruct | 151643, iguales | iguales | +1: `\|<MASK>\|` id 151665 | 152064 = 152064 | **Sí** (más máscara) |
 | Dream-v0-Instruct-7B vs Qwen2.5-7B-Instruct | `vocab.json` idéntico (151643) | `merges.txt` idéntico salvo la línea de cabecera `#version` | no comparados (Dream usa `DreamTokenizer` lento, sin `tokenizer.json`) | 152064 = 152064 | **Sí** (vocab y merges) |
-| LLaDA-8B-Instruct vs Llama-3-8B-Instruct (espejo NousResearch) | **126080 vs 128000**, distintos | distintos | 269 vs 256, otros contenidos (`<\|startoftext\|>`, `[gMASK]` ...) | **126464 vs 128256** | **No** |
+| LLaDA-8B-Instruct vs Llama-3-8B-Instruct (espejo NousResearch) | **126080 vs 128000**, distintos | distintos | 269 vs 256, otros contenidos (`<\|startoftext\|>`, `[gMASK]` ...) | **126464 vs 128256** (128256 `[medido: config.json @ 8afb486c, 2026-10-31]`) | **No** |
 
 Para el LLaDA, el paper lo dice: "the vocabulary size differs due to a tokenizer adapted on our data" (§2.2) `[fuente: paper LLaDA (*)]`.
 
@@ -73,7 +73,7 @@ Lo que implica para las métricas:
   - Dream y los dos Fast-dLLM v2 llevan el **mismo** template (hash `44d5f08f3f`), cuyo system por defecto es `You are a helpful assistant.`. Qwen2.5-Instruct (hash `cd8e9439f0`) difiere **solo** en esa línea: su system por defecto es `You are Qwen, created by Alibaba Cloud. You are a helpful assistant.` (diff de dos líneas).
   - `encode_prompt` solo manda un mensaje `user` y deja el system al template (`runs/config.py:162-175`, `manifest.prompt.system: null` en `runs/config.py:185-192`). Si se usara cada tokenizer con su template, el AR y el dLLM verían **prompts distintos** sin que el manifest lo diga. Solución: renderizar una vez y alimentar los mismos `prompt_ids` (los tres pares Qwen lo permiten), o pasar un system explícito a ambos.
   - Qwen3: el template de la card del MDLM (hash `87a2728cb8`, archivo `chat_template.jinja`) difiere del de `Qwen/Qwen3-0.6B` (hash `a55ee1b166`, dentro de `tokenizer_config.json`); no lo diff completo `[hipótesis: difieren en el manejo de thinking, sin comprobar]`. La card del dLLM recomienda `enable_thinking=False` `[fuente: model card]`; Qwen3 AR tiene modo thinking por defecto, así que hay que fijarlo igual en ambos.
-  - Llama-3-Instruct y LLaDA tienen cada uno el suyo (hashes `ba03a121d0` y `b48c47f644`); stop del Llama: `<|eot_id|>` (eos de `tokenizer_config`). Sin system por defecto en el Llama, y los hashes de arriba son del espejo `[fuente: espejo NousResearch, no verificado en el repo oficial; no se hizo diff]`.
+  - Llama-3-Instruct y LLaDA tienen cada uno el suyo (hashes `ba03a121d0` y `b48c47f644`); stop del Llama: `<|eot_id|>` (eos de `tokenizer_config`). El 2026-10-31, en la revisión fijada `8afb486c`, el Llama no tiene system por defecto y su eos está confirmado en `tokenizer_config.json` y `generation_config.json` `[medido: 2026-10-31]` (ver [[2026-10-28-ar-laptop-smoke]]). Los hashes de arriba siguen siendo del espejo `[fuente: espejo NousResearch, no verificado en el repo oficial; no se hizo diff]`.
 
 ## 3. Auditoría del harness contra las cantidades del issue #12
 
@@ -179,18 +179,18 @@ Se implementó la opción A y el camino de velocidad B, según el plan `docs/pla
 
 **Medido en CPU (tokenizers y modelos chicos):**
 
-- Pares Qwen: los `prompt_ids` del AR y del dLLM son iguales en los 50 ítems de `es-handwritten-v1`, en los cuatro pares Qwen [medido: `test_ar_prompt_ids_equal_dllm`, revisión de la Task 3; para el 7B se bajaron solo tokenizer y config]. Llama: sin verificar, su tokenizer no está en cache.
+- Pares Qwen: los `prompt_ids` del AR y del dLLM son iguales en los 50 ítems de `es-handwritten-v1`, en los cuatro pares Qwen [medido: `test_ar_prompt_ids_equal_dllm`, revisión de la Task 3; para el 7B se bajaron solo tokenizer y config]. Llama: verificado el 2026-10-31 con su tokenizer en caché: `test_ar_prompt_parity.py`, 10 de 10, incluido `test_llama_prompt_own_template` `[medido: 2026-10-31]`.
 - Diferencia de system prompt: el template del dLLM Qwen2.5 inyecta `You are a helpful assistant.`; el del Qwen2.5-Instruct diría `You are Qwen, created by Alibaba Cloud.`. El AR lee así el system del dLLM [medido: prompt renderizado]. El `prompt.system` del manifest sigue en `null` en esa ruta.
 - Qwen3: ambos lados terminan en `<think>\n\n</think>\n\n` [medido: plantillas en las revisiones fijadas].
 - h001-smoke: `summary.csv` y `paired.csv` quedan idénticos byte a byte tras el cambio, y los 6 ids de celda no cambian [medido: revisor de la Task 4 y de la Task 1].
 - Tests de la rama en la última ronda (`326d4de`): 1494 pasaron, 2 saltados [medido: informe de la Task 5].
-- Pesos en la caché: `Qwen3-0.6B` y `Qwen2.5-1.5B-Instruct` tienen safetensors; `Qwen2.5-7B-Instruct`: solo config y tokenizer; Llama: solo `generation_config.json` (ni su tokenizer ni su `config.json` están en la caché) [medido: listado de los archivos de cada snapshot, 2026-10-27]. `check_env.py` no sirve de evidencia: solo comprueba que exista el directorio del snapshot.
+- Pesos en la caché: `Qwen3-0.6B` y `Qwen2.5-1.5B-Instruct` tienen safetensors; `Qwen2.5-7B-Instruct`: solo config y tokenizer; Llama: solo `generation_config.json` el 2026-10-27 (ni su tokenizer ni su `config.json` estaban en la caché) [medido: listado de los archivos de cada snapshot, 2026-10-27]; el 2026-10-31 ya están el tokenizer y el `config.json`, pero no los pesos `[medido: 2026-10-31]`. `check_env.py` no sirve de evidencia: solo comprueba que exista el directorio del snapshot.
 
-**No corrido (pendiente, lo corre una persona):**
+**Corrido el 2026-10-28 en la laptop de Ciro (nota [[2026-10-28-ar-laptop-smoke]]); pendiente en L4 y para 7B y 8B:**
 
-- `tests/gpu/test_parity_ar_gpu.py` (3 prompts por modelo, Qwen3-0.6B y Qwen2.5-1.5B-Instruct). No corrido.
-- Smoke en la laptop con `scripts/run.py` (ver `vault/55-runbooks/runbook-ar-baselines.md`). No corrido. No existe ninguna celda AR en `configs/experiments/` (el `h001-ar-smoke` no está escrito).
-- `scripts/speed_ar.py` en GPU. No corrido: no hay ningún número de velocidad AR todavía.
+- `tests/gpu/test_parity_ar_gpu.py` (3 prompts por modelo, Qwen3-0.6B y Qwen2.5-1.5B-Instruct). Corrido el 2026-10-28: 3 de 3 funciones pasaron `[medido]`.
+- Smoke en la laptop con `scripts/run.py` (ver `vault/55-runbooks/runbook-ar-baselines.md`). Corrido el 2026-10-28 para Qwen3-0.6B y Qwen2.5-1.5B-Instruct `[medido]`. Sigue sin existir ninguna celda AR en `configs/experiments/` (el `h001-ar-smoke` no está escrito).
+- `scripts/speed_ar.py` en GPU. Corrido en la laptop el 2026-10-28 (Qwen3-0.6B, batch 1 a 8) `[medido]`; en L4 no corrido.
 
 ## Preguntas abiertas para una persona
 
@@ -208,7 +208,7 @@ Se implementó la opción A y el camino de velocidad B, según el plan `docs/pla
 
 | # | Estado | Qué quedó |
 |---|---|---|
-| 1 | Parcial | Llama queda como comparador de LLaDA (decidido en el plan). Acceso aprobado el 2026-10-27, según Ciro. Abierto: stop ids `[128009, 128001]` y template `own-template` sin verificar `[hipótesis]`. El espejo NousResearch no se usó. |
+| 1 | Parcial | Llama queda como comparador de LLaDA (decidido en el plan). Acceso aprobado el 2026-10-27, según Ciro. Stop ids y template verificados el 2026-10-31 en la revisión fijada `[medido]`: `[128009, 128001]` es el mismo conjunto que el `generation_config`, sin system por defecto, y `own-template` pasa su test. Abierto: si se mantiene como comparador (pregunta 1 de arriba). El espejo NousResearch no se usó para stop ids ni template; sus hashes siguen en la tabla. |
 | 2 | Parcial | El par Dream con Qwen2.5-7B-Instruct está decidido en el plan. Abierto: la redacción (origen base contra par post-entrenado) y el cotejo a mano de las tres frases (*). |
 | 3 | Resuelta, nombre provisional | Sin cambio de schema (centinela `vocab_size`, `mask_token` `""`). Nombre: `top-k` con k = 1 y `paradigm: autoregressive`, default del plan. Ciro lo preguntó y no hay respuesta registrada; si quiere otro nombre, se cambia antes del PR. |
 | 4 | Abierta | Solo hay velocidad en tokens por segundo (`speed_ar.py`). Sin métrica de calidad y sin unidad de palabras o caracteres por segundo. |
@@ -226,5 +226,5 @@ Se implementó la opción A y el camino de velocidad B, según el plan `docs/pla
 - Diff completo del template de `Qwen3-0.6B-diffusion-mdlm` contra el de `Qwen3-0.6B`; pre-tokenizer/regex de los pares.
 - Condiciones exactas de la licencia llama3 y plazo de aprobación del acceso.
 - Todas las afirmaciones sobre papers vienen del resumen de WebFetch, y las del issue #12 no se verificaron.
-- Llama-3-8B-Instruct: stop ids y template sin verificar (`[hipótesis]`). El acceso está aprobado (según Ciro, 2026-10-27), pero no hay pesos descargados ni se corrió nada con ese modelo.
-- Corridas AR reales: ninguna en GPU. La paridad, el smoke en la laptop y la medición en L4 están pendientes, así que el costo real del AR y su velocidad son `[no medido]`.
+- Llama-3-8B-Instruct: stop ids y template verificados el 2026-10-31 en la revisión fijada (`[medido]`). El acceso está aprobado (según Ciro, 2026-10-27); no hay pesos descargados ni se corrió nada con ese modelo.
+- Corridas AR reales: el 2026-10-28, en la laptop de Ciro, corrieron el smoke de Qwen3-0.6B y Qwen2.5-1.5B-Instruct, la paridad GPU (3 de 3 funciones) y la velocidad de Qwen3-0.6B (batch 1 a 8) (nota [[2026-10-28-ar-laptop-smoke]], `[medido]`). La medición en L4 y los 7B y 8B siguen pendientes, así que el costo real del AR en L4 y su velocidad frente a un dLLM son `[no medido]`.

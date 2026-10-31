@@ -66,7 +66,7 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    uv run python scripts/export_openapi.py
    ```
 
-9. AR wall clock: `speed_ar.py` (GPU, human-run, not run yet). It times `model.generate` for one
+9. AR wall clock: `speed_ar.py` (GPU, human-run; run once on Ciro's laptop on 2026-10-28 for `qwen3-0.6b-ar`, batch 1 to 8; not run on L4). It times `model.generate` for one
    autoregressive model and never a dLLM (every output says `"scope": "ar-only"`). The prompts, the
    `max_new_tokens` and the dtype come from the paired bench cell in the spec (default
    `configs/experiments/h001-smoke.yaml`); the stop ids come from the registry pair. Ask before a run on

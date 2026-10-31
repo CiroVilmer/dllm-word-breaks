@@ -52,13 +52,13 @@ uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --rando
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
-uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first (AR parity: tests/gpu/test_parity_ar_gpu.py; not run yet)
+uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first (AR parity: tests/gpu/test_parity_ar_gpu.py; passed on Ciro's laptop 2026-10-28)
 uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--spec <spec.yaml>] [--limit N] [--max-new-tokens N] [--dtype auto|fp16|bf16] [--fixed-length] [--max-batch N] [--warmup N] [--repeats N] [--seed N] [--out-dir DIR]   # AR-only wall clock (scope ar-only, no dLLM numbers): decodes on GPU, human-run, ask first; writes runs/speed/ (gitignored)
 ```
 
 ## Where things live
 
-- `ARCHITECTURE.md`: codemap, data flow, invariants (the harness core, the read-only trace API and the AR baselines are built; the AR baselines have not run on real weights yet; the rest is marked planned).
+- `ARCHITECTURE.md`: codemap, data flow, invariants (the harness core, the read-only trace API and the AR baselines are built; the AR baselines ran on real weights on Ciro's laptop on 2026-10-28 (GPU parity passed for `qwen3-0.6b-ar` and `qwen2.5-1.5b-instruct-ar`; the 7B and 8B have not run and there is no L4 timing yet) [measured: vault/30-experiments/2026-10-28-ar-laptop-smoke.md, not reviewed by a human]; the rest is marked planned).
 - `vault/README.md`: how to use the vault (Spanish).
 - `vault/40-decisions/`: ADRs (read before changing a convention).
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
