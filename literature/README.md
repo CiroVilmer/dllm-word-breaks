@@ -248,3 +248,7 @@ Judgement calls to review:
 | 2610.30068 | Loopholing All the Way: LM with Pure Self-Conditioning | [arXiv](https://arxiv.org/abs/2610.30068) | Continuous self-conditioning model. |
 | 2610.31215 | Trion-1: Unifying Language, Protein Sequence, and Structure with Diffusion Language Models | [arXiv](https://arxiv.org/abs/2610.31215) | Protein dLLM; deleted per scope change. |
 | 2610.35201 | DTCA: Denoising Token Credit Assignment for RL in DLMs | [arXiv](https://arxiv.org/abs/2610.35201) | RL credit assignment for reasoning. |
+
+## Summaries
+
+- Full study summaries, written in English by request of the team, are indexed in [`vault/10-research/paper-summaries/`](../vault/10-research/paper-summaries/README.md); Kim et al. 2025 (2510.04146) is at [`2510.04146-performance-characterization/summary.md`](../vault/10-research/paper-summaries/2510.04146-performance-characterization/summary.md).
