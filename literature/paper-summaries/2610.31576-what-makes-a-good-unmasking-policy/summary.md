@@ -15,7 +15,7 @@ related: ["[[fast-dllm-v1]]", "[[llada-8b]]", "[[nfe]]", "[[count-rule]]", "[[gr
 
 # Sakurai et al. (2026): what makes a good unmasking policy?
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (arXiv v1: 11 pages of main text plus the supplement to page 32). The second-agent review against the PDF has not been run yet. No conclusion here has been checked by a person.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (arXiv v1: 11 pages of main text plus the supplement to page 32). A second agent reviewed it against the PDF (2026-10-31) and its fixes were applied; a human review is still pending. The CC BY 4.0 licence could not be re-checked offline by the reviewer. No conclusion here has been checked by a person.
 
 Claim markers used in this note:
 
@@ -43,7 +43,7 @@ Claim markers used in this note:
 | Hardware | One NVIDIA H200 (141 GB). Throughput: bf16 backbone, FlashAttention-2, batch size 1. Training: about 3 h 15 min on one H200. `[sourced: App. C.2, C.5]` |
 | Benchmarks | GSM8K and MATH-500 (in-domain math); HumanEval and MBPP (out-of-domain code). `[sourced: §5.1]` |
 | Training data | GSM8K train (7,473) and MATH train (7,485 after excluding 15 unparseable answers), concatenated into 14,958 problems. Only the 9,169 reference trajectories with a correct final answer are kept. `[sourced: App. C.1, C.3, Table 9]` |
-| Metrics | Accuracy (GSM8K, MATH-500), Pass@1 (HumanEval, MBPP), NFE, and tokens per second (TPS). `[sourced: §5.1]` |
+| Metrics | Accuracy (GSM8K, MATH-500), Pass@1 (HumanEval, MBPP), NFE, and tokens per second (TPS). `[sourced: §5.1]` Evaluation set sizes: GSM8K 1,319; MATH-500 500; HumanEval 164; MBPP 257 (sanitized test split). `[sourced: Table 9, App. C.1]` `[hypothesis: my arithmetic]` One HumanEval problem is 0.61 points of Pass@1 and one MBPP problem is 0.39, so a gap of one or two points on code is only about 2 to 3 HumanEval problems or 3 to 5 MBPP problems. |
 | Why we read it | It is the closest recent study to a Stage 2 planner: a learned count rule with a clear teacher, and a matched-compute protocol (NFE against a reference) that we also need. |
 
 ---
@@ -77,7 +77,7 @@ With the one-token-per-step rule ("one-by-one decoding"), NFE = L = 256. Paralle
 
 Fast-dLLM (Wu et al., arXiv 2505.22618) is a training-free decoder. In each step, inside the current block, it commits every masked position whose confidence is above a threshold τ. The confidence is the largest token probability at that position. If no position is above τ, it commits the single most confident one, so decoding always advances. `[sourced: Wu et al., Fast-dLLM, §3.3]` A full summary is in [the Fast-dLLM summary](../2505.22618-fast-dllm/summary.md).
 
-The default threshold in its experiments is 0.9. `[sourced: Wu et al., Fast-dLLM, §4.1]` Fast-dLLM also uses an approximate KV cache over blocks (a prefix cache or a dual cache). The paper here uses the prefix cache in its speed tests. `[sourced: Wu et al., Fast-dLLM, §3.2; Sakurai et al. 2026, §5.3]`
+The default threshold in its experiments is 0.9. `[sourced: Wu et al., Fast-dLLM, §4.1]` Fast-dLLM also uses an approximate KV cache over blocks (a prefix cache or a dual cache). In the paper here the main GSM8K TPS results (Table 17) equal the "no cache" columns of Table 19. The prefix cache appears only in the GSM8K cache study (§5.3, Tables 3, 19, 20) and in the latency profile (Tables 2 and 8). `[sourced: Wu et al., Fast-dLLM, §3.2; Sakurai et al. 2026, §5.3]`
 
 **Worked example (illustrative, my numbers).** Four masked positions in the block have confidences 0.95, 0.40, 0.92, 0.60, and τ = 0.9. Fast-dLLM commits positions 1 and 3 in this step (0.95 and 0.92). Positions 2 and 4 stay masked, and the backbone runs again. If instead the confidences were 0.50, 0.60, 0.70, 0.80, nothing passes τ, so Fast-dLLM commits position 4 alone (the highest, 0.80). `[hypothesis: illustrative arithmetic, not from the paper]`
 
@@ -94,7 +94,7 @@ LUP is the policy this paper calls "LUP-conf" and "LUP-hidden". Read here: its �
 
   R(y, y_t) = r(y, y_t) · (1 − (T − t)/T)^α if the answer is finished (at step t = T̂), and 0 otherwise. `[sourced: Jazbec et al. 2026, Eq. 3.1]`
 
-  Here r is 1 for a correct answer, T is the step budget, and α ≥ 0 controls the trade-off between speed and accuracy. The paper says an additive penalty led to reward hacking: a policy that unmasks everything at once. `[sourced: Jazbec et al. 2026, §3.3, §4.4]`
+  Here r is 1 for a correct answer, T is the step budget, and α ≥ 0 controls the trade-off between speed and accuracy. In LUP's notation the index t counts down from T (the paper calls the penalty "based on the number of steps, T − T̂"), so T − t̂ is the number of steps used and the factor shrinks as more steps are used. The temperature τ_π is applied only at generation; training samples with σ(b). `[sourced: Jazbec et al. 2026, §3.2, Eq. 3.1, §3.3]` The paper says an additive penalty led to reward hacking: a policy that unmasks everything at once. `[sourced: Jazbec et al. 2026, §3.3, §4.4]`
 - **Results.** On LLaDA with block length 32, the learned policies match the Fast-dLLM frontier. With block length 256 (no semi-AR blocks), they degrade less than the heuristics. `[sourced: Jazbec et al. 2026, §4.1, §4.2]`
 - **Hidden states.** A 300M-parameter head on the backbone's hidden state performed worse than the confidence-based policy. `[sourced: Jazbec et al. 2026, §4.4]`
 
@@ -107,6 +107,20 @@ Learn2PD is a supervised learned filter. Read here: its §3–4. `[sourced: Bao 
 - **End-of-text.** Learn2PD also introduces End-of-Text Prediction (EoTP): once an end-of-text token is committed, the rest of the sequence is discarded. `[sourced: Bao et al. 2026, §3.3]`
 
 Sakurai et al. classify Learn2PD as using **terminal agreement** labels, **teacher-induced** training states, and **confidence** input. `[sourced: Sakurai et al. 2026, Table 1]`
+
+### 3.4b TraceLock and Table 1 (Sun et al., 2026; not in our PDF folder, so everything here is "as reported by Sakurai et al.")
+
+TraceLock is a supervised policy that derives commitment labels retrospectively from completed decoding traces and uses richer hidden-state inputs. `[sourced: Sakurai et al. 2026, §2]` Table 1 puts the existing methods side by side:
+
+| Method | #Params | Input | Commitment target | Training states |
+|---|---|---|---|---|
+| Learn2PD | 2.1K | confidence | terminal agreement | teacher-induced |
+| TraceLock | 7.5M (estimated from the released configuration; not in the original paper) | hidden states | terminal agreement | reference |
+| LUP-conf | 300K | confidence | reinforcement learning | on-policy rollouts |
+| LUP-hidden | 300M | hidden states | reinforcement learning | on-policy rollouts |
+| Candidates studied here | 331K to 856K | c, h, [c, margin], [c, h] | terminal agreement, contraction | reference, teacher-induced |
+
+`[sourced: Sakurai et al. 2026, Table 1]` The paper's motivation: these methods differ in several axes at once. For example, LUP-hidden underperforms LUP-conf despite roughly 1000x more parameters, so "hidden states help or not" cannot be judged from the reported results. `[sourced: §3.2]`
 
 ### 3.5 Measurement words used by the paper
 
@@ -129,7 +143,7 @@ Terminal agreement (section 4.4) compares a prediction with the *supervision* re
 
 ### 4.2 What a policy decides, and when
 
-At each step the policy gives every position a commitment score. The positions with a score above threshold are committed in this step. The number of positions per step is not set in advance. It is whatever the threshold yields. Easy parts of the answer commit many tokens at once, and hard parts commit one at a time. This is why the paper says the policy can reduce NFE without a fixed schedule. `[sourced: §3.2, A.3]`
+At each step the policy gives every position a commitment score. The positions with a score above threshold are committed in this step. The number of positions per step is not set in advance. It is whatever the threshold yields. My expectation, not the paper's statement: easy parts of the answer commit many tokens at once and hard parts commit few. Sakurai et al. do not report commit counts per step. LUP reports NFE per block for its own policy (Jazbec et al. 2026, Fig. 5). `[hypothesis]` `[sourced: §3.2, A.3]`
 
 The paper's threshold rule has the same shape as Fast-dLLM's, but the score is a learned function of the policy's inputs, not raw confidence. The fallback is the same: if no eligible position passes, the highest-scoring one is committed. `[sourced: §4, Eq. 5 and A.3]`
 
@@ -281,7 +295,7 @@ Two readings follow.
 
 `[sourced: Sakurai et al. 2026, Table 2]`
 
-Table 2 agrees with Table 8 to within 0.6 percentage points, so I use the Table 8 milliseconds. Table 8 itself is reproduced in section 6.4.
+Table 2 agrees with the overheads computed from Table 8 to within 0.7 percentage points (the largest gap is the 300M policy at prompt 1024 with prefix cache: 33.3% computed against 34% printed; the paper rounds), so I use the Table 8 milliseconds. Table 8 itself is reproduced in section 6.4.
 
 ### 4.9 The accuracy-at-98/95/90% protocol and NFE-to-target
 
@@ -401,13 +415,13 @@ The evaluation sets for the controlled study are GSM8K (in-domain) and MBPP (out
 
 *Figure 1 from Sakurai et al. 2026, arXiv 2610.31576, CC BY 4.0. Cropped from the PDF, content unchanged.*
 
-**Figure 1 explained.** Panel (a) is the worked example from section 4.5. The first row is the reference's state sequence, s_1 to s_4, with masked positions as [M]. A blue arrow marks a "can jump here" transition, and the orange cross marks a jump that fails because the model predicts "is" where the reference has "=". The two rows at the bottom are the labels: terminal agreement disagrees with trajectory contraction on the "5" and "·" positions (boxed as "labels disagree"). Panel (b) shows the states. The reference (top row) has states s_0 to s_6. The teacher-induced trajectory (second row) makes "teacher jumps" and visits only s_0, s_1, s_3 and s_6. The dots show which states each training regime uses. The teacher skips s_2, s_4 and s_5. `[sourced: Sakurai et al. 2026, Fig. 1]`
+**Figure 1 explained.** Panel (a) is the worked example from section 4.5. The first row is the reference's state sequence, s_1 to s_4, with masked positions as [M]. Grey arrows link consecutive states. Under s_2 and s_3 a blue check mark says "s_1 can jump here", and under s_4 an orange cross says "s_1 cannot jump here" because the model predicts "is" where the reference has "=". s_3 is boxed in blue as the furthest reachable state, and a blue curved arrow carries that jump to the contraction label row. In panel (b) the teacher jumps run s_0 to s_1 to s_3 to s_6 (s_6 is terminal). Filled grey dots show the six states reference supervision uses (s_0 to s_5). Teacher-induced supervision uses only s_0, s_1 and s_3 (blue filled dots), and hollow dots mark s_2, s_4 and s_5 as skipped. The two rows at the bottom are the labels: terminal agreement disagrees with trajectory contraction on the "5" and "·" positions (boxed as "labels disagree"). Panel (b) shows the states. The reference (top row) has states s_0 to s_6. The teacher-induced trajectory (second row) makes "teacher jumps" and visits only s_0, s_1, s_3 and s_6. The dots show which states each training regime uses. The teacher skips s_2, s_4 and s_5. `[sourced: Sakurai et al. 2026, Fig. 1]`
 
 ![Figure 2 from Sakurai et al., accuracy-NFE frontiers for the 2x2 supervision designs](figures/fig2-supervision-frontiers.png)
 
 *Figure 2 from Sakurai et al. 2026, arXiv 2610.31576, CC BY 4.0. Cropped from the PDF, content unchanged.*
 
-**Figure 2 explained.** Both panels plot accuracy (y, percent) against mean NFE (x, on a log-like scale with ticks at 32, 64, 128, 256). Each line is one of the four combinations, and each point is one threshold. The dotted lines are the reference (Ref) and the 98%, 95% and 90% targets. Faded markers are dominated operating points. Teacher and Reference refer to the training states. Terminal and Contraction refer to the label. The reading the paper gives: replacing terminal agreement with contraction moves the frontier to the left, mainly at low NFE, in both state constructions. On GSM8K the two state constructions are close under contraction. On MBPP the reference states are better, reaching the 98% target at 48.6 NFE against 64.8 for the teacher-induced states. `[sourced: §3.3, Fig. 2]` Values read off the plot are approximate; I use the tables for the numbers below.
+**Figure 2 explained.** Both panels plot accuracy (y, percent) against mean NFE (x, on a log-like scale with ticks at 32, 64, 128, 256). Each line is one of the four combinations, and each point is one threshold. The dotted lines are the reference (Ref) and the 98%, 95% and 90% targets. Faded markers are dominated operating points. Teacher and Reference refer to the training states. Terminal and Contraction refer to the label. The reading the paper gives: replacing terminal agreement with contraction moves the frontier to the left, mainly at low NFE, in both state constructions. On GSM8K the two state constructions are close under contraction. On MBPP, under contraction, the reference states are better, reaching the 98% target at 48.6 NFE (Reference + contraction) against 64.8 (Teacher + contraction). At the 95% and 90% targets the two contraction variants differ little (48.6 against 50.7 NFE in both cases). Under terminal agreement the reference states are not better on MBPP (see the table below). `[sourced: §3.3, Fig. 2]` Values read off the plot are approximate; I use the tables for the numbers below.
 
 **NFE-to-target from Table 13 (my calculation).** The table below applies the section 4.9 rule to the four combinations in Table 13. Values are mean NFE.
 
@@ -420,7 +434,7 @@ The evaluation sets for the controlled study are GSM8K (in-domain) and MBPP (out
 
 `[hypothesis: my calculation from Table 13; the 98% MBPP values match the text in §3.3 (48.6 and 64.8)]`
 
-Reading the table: under terminal agreement, the reference states are better than the teacher-induced states on MBPP and on GSM8K at 98% (51.8 against 55.9). Under contraction the two state constructions are close on GSM8K (41.7 against 42.1). The largest effect is the switch from terminal to contraction at 98% on GSM8K (55.9 → 41.7 for teacher states, 51.8 → 42.1 for reference states). The "not reached" entry is because no grid point reaches 51.84: the best reference + terminal point on MBPP is 51.8. `[hypothesis: my calculation]`
+Reading the table: under terminal agreement the picture is mixed. On GSM8K the reference states need fewer NFE at every target (98%: 51.8 against 55.9; 95%: 39.8 against 46.8; 90%: 33.6 against 37.1). On MBPP the teacher-induced states are better at 98% (reached at 100.5 NFE; Reference + terminal never reaches 51.84) and at 95% (70.4 against 81.3), and the reference states are better only at 90% (54.1 against 56.6). Under contraction the two state constructions are close on GSM8K (41.7 against 42.1). The largest effect is the switch from terminal to contraction at 98% on GSM8K (55.9 → 41.7 for teacher states, 51.8 → 42.1 for reference states). The "not reached" entry is because no grid point reaches 51.84: the best reference + terminal point on MBPP is 51.8. `[hypothesis: my calculation]`
 
 **Commitment targets, in one sentence each.**
 
@@ -430,6 +444,10 @@ Reading the table: under terminal agreement, the reference states are better tha
 **Why contraction helps mainly at low NFE.** The paper's explanation is in section 4.5: the terminal labels include positions that would be committed early into states the reference never visits, and contraction removes them. `[sourced: §3.3]` The statement that the contraction gain is "concentrated at low NFE" is read from Figure 2 and Table 13. `[sourced: §3.3, App. B.6]`
 
 The paper also reports that at the highest targets terminal agreement can be more accurate. On MATH-500, reference + terminal reaches 39.8 at τ = 0.99 and 39.4 at τ = 0.98, above the 38.8 reference. `[sourced: App. B.6, Table 15]` Trajectory contraction is therefore not better everywhere. The paper's Finding 1 says so: the gain is mainly in the low-NFE regime.
+
+**Figure 8 and Table 15 (MATH-500 and HumanEval, App. B.6, not embedded).** On HumanEval, Reference + contraction has the best frontier throughout. It reaches the 90% target with the fewest NFE and is the only configuration that reaches 95% (43.9 accuracy at 176.5 NFE). Reference + terminal never reaches 90% (best accuracy 39.0). On MATH-500 the same combination is best up to the 95% target but saturates just below 98%. The other configurations reach 98% at larger NFE, and Reference + terminal exceeds the reference accuracy. `[sourced: App. B.6, Table 15]`
+
+**Figure 9 and Table 16 (inputs on MATH-500 and HumanEval).** Hidden alone stays below 95% on MATH-500 and below 90% on HumanEval. On MATH-500, Confidence + hidden is best up to 95% but saturates below 98%. Confidence + margin reaches 98% with the fewest NFE and exceeds the reference (39.8 at 122.3 NFE). On HumanEval all confidence-based inputs are comparable up to 90%. Only the margin and hidden combinations reach 95%, and none reaches 98%. So the benefit of adding hidden states is less consistent than on GSM8K and MBPP, and the margin is competitive at the highest targets. `[sourced: §3.4, App. B.6, Table 16]`
 
 `[hypothesis]` Why does the student beat its teacher on NFE? The contraction label allows the policy to jump to the furthest reachable reference state and to skip intermediate ones, which is why it can commit positions the teacher's threshold would not. The paper does not explain its gain over Fast-dLLM in these words, so this remains a hypothesis.
 
@@ -484,7 +502,7 @@ Table 8 gives the absolute per-step latency. The setup is an H200, batch size 1,
 Three facts from the table, with the paper's text.
 
 - Prefix caching cuts the backbone's step time by 73% at 2048 tokens (85.1 → 23.4 ms) and by only 5% at 128 tokens (16.9 → 16.0). `[sourced: §3.5, Table 8; the 73% is the paper's, my check: 1 − 23.4/85.1 = 72.5%]`
-- The 331K and 856K policies cost about the same. The 331K policy is even slower in the 128-token uncached row (18.5 against 18.3). The overhead difference between them is within run-to-run noise. `[hypothesis: my reading of Table 8]`
+- Note on the "No policy" column: App. B.5 says that within each row the backbone latency is the median over all policy configurations, so the first column is a derived backbone-only step time, not a separate policy-free run, and bookkeeping is counted in the policy columns. The break-even numbers in section 4.8 use that median as the policy-free step. `[sourced: App. B.5]` The 331K and 856K policies cost about the same. The 331K policy is even slower in the 128-token uncached row (18.5 against 18.3). The overhead difference between them is within run-to-run noise. `[hypothesis: my reading of Table 8]`
 - The 7.5M policy adds about 1.5 ms per step at short prompts. The paper says this is "nearly constant" and "at most 10%" across the tested settings. `[sourced: §3.5]`
 
 **Finding 3 (sourced).** Policies of up to 7.5M parameters can improve throughput with a 10% NFE reduction across prompt lengths and caching. `[sourced: §3.5, Finding 3]`
@@ -554,7 +572,7 @@ The paper's reading, by dataset (all `[sourced: §5.2]`):
 
 **What the table says about significance.** The paper's text says the GSM8K NFE gains "exceed evaluation noise against all baselines except EB-Sampler at the 98% target". The table also shows Learn2PD at 98% with the interval [1.00, 5.00], which is not bold. So the exceptions are two baselines, not one (section 13). `[sourced: §5.2, Table 27]`
 
-Every HumanEval and MBPP entry at 90% and 95% has an interval that includes 1. The paper's "fewest NFE" statements on those datasets are point estimates, not significant differences. `[hypothesis: my reading of Table 27]`
+Every HumanEval and MBPP entry (all columns that have a number, MBPP 98% included) has an interval that includes 1. On MATH-500 only Fast-dLLM at 90% is bold; 95% is [1.00, 2.02], not bold. By the paper's own intervals, then, OnTrack's NFE advantage is significant on GSM8K (7 of 9 entries bold) and in one MATH-500 entry. Elsewhere the "fewest NFE" statements are point estimates. Plain-language note on the method (general bootstrap definition, not a detail from the paper): the evaluation problems are resampled with replacement 10,000 times, the NFE ratio is recomputed each time, and the 2.5th to 97.5th percentiles give the bracket. `[sourced: Table 27 caption and page image; hypothesis: my reading of what the intervals imply]` `[hypothesis: my reading of Table 27]`
 
 **Table 17 check (LLaDA, GSM8K, selected points, sourced).** The table shows accuracy, NFE and TPS at each threshold.
 
@@ -664,7 +682,7 @@ This section lists how the numbers in the paper were measured. It matters for co
 - **Accuracy scoring.** GSM8K and MATH by extracting the final boxed answer and checking it with math-verify v0.8.0. HumanEval and MBPP with the prompts from lm-eval. Pass@1.
 - **EoTP.** Applied to all methods only in the length-transfer runs (L = 512). This is why NFE can be below L there.
 - **Seeds and variance.** The policy is trained with seed 123 (Table 10). The paper reports paired bootstrap intervals over evaluation problems (Table 27). I found no report of variance over several training seeds in the text. `[hypothesis: my search of the text; no seed study found]`
-- **Code.** The paper says its implementation builds on the public LUP codebase, with its own changes. It does not state a public release of its policy code or checkpoints. `[sourced: §8]`
+- **Code.** The paper says its implementation builds on the public LUP codebase, with its own changes. The first page of the PDF carries a "Code" link, a hyperlink annotation to https://github.com/jinya1013/ontrack. Nobody has opened the repository yet, so whether it includes trained checkpoints is unknown. `[sourced: PDF page 1 link annotation; §8 for the LUP codebase]`
 
 **Consequence for our use.** The TPS values are single-request latency on one H200, not throughput under load. A comparison with our RTX 4090 or laptop numbers needs the same measurement rules, and the overhead of a policy will differ on other hardware. `[hypothesis]`
 
@@ -743,7 +761,7 @@ The policy has **no grouping rule of its own**. The eligible set is the masked p
 
 Under our taxonomy, a threshold rule with per-position commitment is the `co-reveal` grouping (as in our concept note, the baseline). So the policy co-reveals whatever positions pass the score. That is the same as Fast-dLLM's per-position threshold. `[hypothesis]`
 
-The brief describes the policy as inheriting "Fast-dLLM's adjacent co-reveal". I cannot support the word "adjacent". Fast-dLLM's threshold, as described in its §3.3, is also per-position, with no adjacency rule. Whether the positions the policy co-reveals are adjacent sub-word pieces is not reported and not measured. Our H-001 question is exactly this, so it would need a measurement with the broken-word metric before any claim. `[hypothesis]`
+The brief describes the policy as inheriting "Fast-dLLM's adjacent co-reveal". I cannot support the word "adjacent". Fast-dLLM's threshold, as described in its §3.3, is also per-position, with no adjacency rule. Whether the positions the policy co-reveals are adjacent sub-word pieces is not reported in this paper. The LUP paper does report a related number for Fast-dLLM: on GSM8K, semi-AR with block length 32 and 100 samples, about 65% of tokens have their right-adjacent token unmasked in the same step, against about 20% for LUP's RL policy (App. C.1, Fig. 24; the text says the policy "unmasks adjacent tokens much less frequently", also in §4.1). `[sourced: Jazbec et al. 2026, §4.1, App. C.1]` These are adjacent tokens, not pieces of one word. The policy in this paper is supervised, not LUP, so the 20% figure does not transfer. `[hypothesis: relevance to H-001]` Our H-001 question is exactly this, so it would need a measurement with the broken-word metric before any claim. `[hypothesis]`
 
 ### 12.3 What is reusable for the Stage 2 matched-compute comparison [hypothesis]
 
@@ -755,7 +773,7 @@ The brief describes the policy as inheriting "Fast-dLLM's adjacent co-reveal". I
 
 ### 12.4 What is not reusable
 
-- The trained checkpoints and the policy weights (LLaDA and Dream only, and no public release is stated).
+- The trained policy weights (LLaDA and Dream only). A code link is on page 1 (github.com/jinya1013/ontrack); whether checkpoints are published there is unchecked.
 - The result numbers, which are for GSM8K, MATH-500, HumanEval and MBPP on LLaDA and Dream.
 - The overhead numbers, which are for an H200 with 8B backbones.
 - Any claim about Spanish or about word-level errors.
@@ -766,7 +784,7 @@ The brief describes the policy as inheriting "Fast-dLLM's adjacent co-reveal". I
 
 1. **Learn2PD's reference.** Learn2PD's §3.1.2 and §3.1.3 define the reference as LLaDA's standard decoding output. Its §1 calls it the ground truth. The paper here classifies Learn2PD as using terminal agreement. The first reading is consistent with that classification, but the wording in Learn2PD is not. `[sourced: Bao et al. 2026, §1, §3.1.2]`
 2. **Significance of the GSM8K gains.** The text says the gains exceed noise against all baselines "except EB-Sampler at the 98% target". Table 27 also shows Learn2PD at 98% with the interval [1.00, 5.00], not bold. Learn2PD is an exception too. `[sourced: §5.2, Table 27]`
-3. **Table 2 against Table 8.** The overheads agree to within 0.6 points. I use Table 8 milliseconds. `[hypothesis: my check]`
+3. **Table 2 against Table 8.** The overheads agree to within 0.7 points (rounding). I use Table 8 milliseconds. `[hypothesis: my check]`
 4. **The "about 10%" rule.** It is a rounded ceiling. The exact per-row break-even ranges from 1.8% to 8.8% for the three policies up to 7.5M, and it reaches 27.9% for the 300M policy. `[hypothesis: my calculation]`
 5. **Baseline for the break-even.** The paper does not say which policy-free run the NFE reduction is measured against. `[hypothesis]`
 6. **Capacity in the input study.** §3.4 says the input is isolated from capacity. The hidden projection adds 524,416 parameters. `[sourced: §3.4, Table 4] [hypothesis: my reading]`
@@ -842,7 +860,7 @@ Checked by agents only. `verified_against_pdf` stays `false` until a human check
 - [x] **Break-even arithmetic.** Checked against Table 8 (all eight rows, four policies) and against the text's "about 28%".
 - [x] **Learn2PD and LUP.** Read in their PDFs (§3–4 of LUP, §3–4 of Learn2PD, §3.1–3.3 and §4.1 of Fast-dLLM for the threshold rule).
 - [x] **Issue #12.** Read with `gh issue view 12 --json body`. Used for the context in section 2 and section 10.2 only.
-- [ ] **Second-agent review against the PDF:** not run yet.
+- [x] **Second-agent review against the PDF:** done 2026-10-31 (Sonnet, high effort); its fixes were applied. Open from that review: the licence was not re-checked, the loss cited as "Eq. 5" is unnumbered in §4.2, and the Figure 7 description appears twice.
 - [ ] **Human review:** pending.
 
 Verification date: 2026-10-31. Verified by: agent (Claude Code), no human review.

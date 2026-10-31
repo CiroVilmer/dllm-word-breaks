@@ -15,7 +15,7 @@ related: ["[[llada-8b]]", "[[nfe]]", "[[count-rule]]", "[[stage-2-efficient-plan
 
 # Peng et al. (2025): how efficient are diffusion language models?
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (18 pages, arXiv v3). A second-agent review against the PDF has not been run yet. No conclusion here has been checked by a person. Numbers read off a plot are marked "approximate reading" and have not been re-measured.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (18 pages, arXiv v3). A second agent reviewed it against the PDF (2026-10-31) and its fixes were applied; a human review is still pending. No conclusion here has been checked by a person. Numbers read off a plot are marked "approximate reading" and have not been re-measured.
 
 Claim markers used in this note:
 
@@ -50,7 +50,7 @@ Claim markers used in this note:
 
 **The paper's question.** Open diffusion language models (dLLMs) are reported to be slower than autoregressive (AR) models of similar size, even though a dLLM can in principle produce several tokens per forward pass. The authors ask three research questions: how DLMs compare with AR in efficiency (RQ1), how the throughput differences can be explained theoretically (RQ2), and how acceleration strategies change the picture under different conditions (RQ3). `[sourced: §4.1]`
 
-**Short answer from the paper.** Under the default implementations, AR models have the highest throughput, block diffusion is in the middle, and the full (non-block) DLM is the slowest. The DLM's throughput falls as generation length grows and stays flat as batch size grows. Two acceleration methods, dual cache and confidence-aware parallel decoding, help a lot at batch size 1, and in some settings they beat AR at batch size 1 to 4. Their advantage shrinks as batch size grows. `[sourced: Abstract; §5.1.1, §5.1.2 Summary boxes; §5.3 Summary]`
+**Short answer from the paper.** Under the default implementations, AR models have the highest throughput, block diffusion is in the middle, and the full (non-block) DLM is the slowest. The DLM's throughput falls as generation length grows and stays flat as batch size grows. Two acceleration methods, dual cache and confidence-aware parallel decoding, help a lot at batch size 1. Only parallel decoding beats AR in the paper's figures, and only at small batch (Fast-dLLM v2 up to batch 2 to 4, LLaDA at batch 1 with 0-shot prompts). LLaDA with dual cache stays below AR in every panel (approximate reading, Figs. 5 and 6). Their advantage shrinks as batch size grows. `[sourced: Abstract; §5.1.1, §5.1.2 Summary boxes; §5.3 Summary]`
 
 **Why it matters for us.**
 
@@ -201,7 +201,7 @@ So the same method wins or loses depending on the scope chosen. A paper that rep
 
 **What the paper does about it.** It uses one framework (Hugging Face Transformers), one attention kernel for all models (SDPA), one GPU, one dtype, and one environment `[sourced: §4.2.1]`. This is a fair attempt at controlled conditions, but two gaps remain. First, the three models are three released checkpoints with different architectures and training histories, and the paper does not say which modelling code it ran for each one (official repositories or a shared implementation) `[not stated]`. Second, SDPA is used for attention only; the linear layers, normalization and sampling loop are not described `[hypothesis: the paper states only the attention kernel; other differences are possible]`.
 
-**A consequence the paper does not discuss.** The AR baseline is also plain Hugging Face code, not an optimized serving engine. The paper's AR numbers are therefore "eager transformers" numbers, not best-case AR numbers. This matters for the baseline issue in §11.
+**A consequence the paper does not discuss.** The AR baseline is also plain Hugging Face code, not an optimized serving engine. The paper states only that it uses Hugging Face Transformers (§4.2.1), so its AR numbers are probably not best-case AR numbers [hypothesis: "eager" is our word; the paper does not say whether torch.compile or other optimizations were used]. This matters for the baseline issue in §11.
 
 ### 4.3 Efficiency Metrics
 
@@ -243,7 +243,7 @@ The paper's default for LLaDA is "optimal performance when the number of samplin
 
 **What "5-shot" means here.** Five solved examples are placed in the prompt before the question, so the prompt is much longer. The paper uses this to change prompt length, not the task `[sourced: §4.2.2, "The prompt length is controlled by adjusting the number of examples"]`.
 
-**Why sample 100 examples?** The paper does not give a reason beyond the sample size `[not stated]`. The throughput numbers are per-configuration averages over these examples, and the paper does not say how many times each configuration was run.
+**Why sample 100 examples?** The paper does not give a reason beyond the sample size `[not stated]`. The paper does not say how the 100 examples are aggregated into one throughput number per configuration (mean of per-example rates, or total tokens over total time), nor how many times each configuration was run.
 
 ### 5.4 Acceleration settings
 
@@ -277,6 +277,10 @@ The paper's default for LLaDA is "optimal performance when the number of samplin
 
 Our protocol should report both modes with labels (§11).
 
+### 5.6.1 How the paper groups acceleration methods (§2.2, background only)
+
+The paper sorts acceleration work into two families `[sourced: §2.2]`. (1) Cheaper steps: sequence-level KV cache (Fast-dLLM DualCache, DPad, Sparse-dLLM) and step-level feature reuse (dKV-Cache, dLLM-Cache, FreeCache). (2) Fewer steps: parallel decoding (Fast-dLLM's confidence threshold) and distillation (Progressive Distillation, Di4C, DLM-One). For block diffusion it names BD3-LM (trained from scratch), D2F (from a diffusion backbone) and Fast-dLLM v2 (from an AR model) `[sourced: §2.1.3]`. The experiments test only two of these methods, both from Fast-dLLM: dual cache and parallel decoding `[sourced: §4.2.3]`. The paper does not benchmark any other method it lists.
+
 ### 5.7 What the paper does not state
 
 - Whether prefill is included in the timer (§3.1 of this note).
@@ -292,7 +296,7 @@ Our protocol should report both modes with labels (§11).
 
 ## 6. Results, section by section
 
-Each subsection gives the paper's text claim, the figure, approximate readings, and what the figure shows. The readings are from the PDF's vector graphics, rendered at high resolution. They are typically within a few tokens/s of the true value and are for orientation only.
+Each subsection gives the paper's text claim, the figure, approximate readings, and what the figure shows. The readings were made by eye from the rendered PDF plots. Their error was not measured (the paper gives no data tables), so treat them as orientation only and do not quote them as results.
 
 ### 6.1 Effect of sequence length (§5.1.1, Figure 1)
 
@@ -386,7 +390,7 @@ Notation as in the paper: L = L_p + L_g (prompt plus generated); B = batch; d = 
 
 **The block-diffusion analysis (§5.2.4, Eq. 10).** Block diffusion's AI is O(B·G), which is higher than AR's for the same B, so it reaches the compute roof at a smaller batch than AR `[sourced: §5.2.4]`. Its throughput has the same form as AR's, with G where AR has one new token per step (each term carries a factor G), so AI at a given batch is larger by about a factor of G `[sourced: §5.2.4, Eq. 10; reading: hypothesis: my comparison of Eq. 5 and Eq. 10]`.
 
-**The key interpretive point of §5.2.** The DLM has the highest FLOP/s of the three (it keeps the GPU busy), but its FLOPs per token are the largest, so its throughput is the lowest. Put another way, the DLM is busy, and much of that work does not add tokens `[hypothesis: my gloss on the paper's argument]`. The paper's summary: "Improving DLM efficiency requires reducing FLOPs per token while maintaining high arithmetic intensity" `[sourced: §5.2.3, Summary]`.
+**The key interpretive point of §5.2.** The DLM has the highest FLOP/s of the three (it keeps the GPU busy), but its FLOPs per token are the largest, so its throughput is the lowest. Put another way, the DLM is busy, and much of that work does not add tokens `[hypothesis: my gloss on the paper's argument]`. The paper's summary: "Improving DLM efficiency requires reducing FLOPs per token while maintaining high arithmetic intensity" `[sourced: §5.2, Summary box after §5.2.4]`.
 
 **Appendix A (estimated AI expressions).** Eqs. 11 to 13 give AI for each architecture with the constants restored `[sourced: Peng et al. 2025, App. A, Eqs. 11–13]`. Symbols: N = total parameters; B = batch; n_l = number of layers; n_h = number of attention heads; n_d = head dimension; α = FFN expansion ratio; L = sequence length; d = hidden size; G = block size `[sourced: App. A notation table]`. The equations, transcribed from the rendered page:
 
@@ -410,7 +414,7 @@ Three reading notes, all [hypothesis: my reading]:
 
 **What it shows.** Log-scale AI (FLOPs/Byte) against generation length, with a dashed ridge at 153.02. `[sourced: Peng et al. 2025, Fig. 3 caption and labels]` The caption says these are the estimates from Appendix A, not profiler measurements. `[sourced: §5.2.1, "estimated values"]`
 
-- **LLaDA (blue)**, 0-shot: about 90 at length 64, about 250 at 256, about 900 at 1024 and about 2,000 at 2048 (approximate reading). It crosses the ridge at roughly 100 to 150 tokens. The 5-shot line starts higher, at about 800, and rises to about 2,000 at 2048 (approximate reading).
+- **LLaDA (blue)**, 0-shot: about 90 at length 64, about 250 at 256, about 900 at 1024 and about 2,000 at 2048 (approximate reading). It crosses the ridge at roughly 150 tokens (the 128-token point is just below 153.02, the 256-token point is well above) (approximate reading). The 5-shot line starts higher, at about 800, and rises to about 2,500 at 2048 (approximate reading).
 - **Fast-dLLM v2 (green)**: flat near 25 for all lengths, in both panels (approximate reading). It stays below the ridge.
 - **LLaMA-3.1 (orange)**: flat near 1 for all lengths. At batch 1 it is strongly memory-bound.
 - **(c) long generation**: LLaMA near 1 and Fast-dLLM v2 near 25, flat from 1k to 10k tokens.
@@ -425,8 +429,8 @@ Three reading notes, all [hypothesis: my reading]:
 
 **What it shows.** Log-scale AI against batch size, 1 to 256, with the same ridge.
 
-- **LLaDA**, 0-shot: about 200 at batch 1, rising to several thousand by batch 32 (approximate reading). It is above the ridge from the start (approximate reading). The 5-shot curve starts near 800 and reaches about 8,000 by batch 12 (approximate reading).
-- **Fast-dLLM v2**, 0-shot: about 25 at batch 1, rising to about 150 near batch 8 and about 1,500 at 128 (approximate reading). It crosses the ridge at a batch of about 8 in the 0-shot panel and about 4 to 6 in the 5-shot panel (approximate reading).
+- **LLaDA**, 0-shot: about 200 at batch 1, rising to several thousand by batch 32 (approximate reading). It is above the ridge from the start (approximate reading). The 5-shot curve starts near 900 and reaches about 9,500 by batch 12 (approximate reading).
+- **Fast-dLLM v2**, 0-shot: about 25 at batch 1, about 50 at batch 2, about 100 at 4, about 170 to 200 at 8, and about 1,500 at 128 (approximate reading). It crosses the 153.02 ridge between batch 4 and batch 8 in both panels (about 100 at 4, about 170 to 200 at 8). The 5-shot curve reaches about 650 at 128 (approximate reading).
 - **LLaMA-3.1**, 0-shot: about 1 at batch 1, about 30 at batch 32, about 55 at 64 and about 100 at 128 (approximate reading), reaching the ridge at about batch 200 (approximate reading). 5-shot: about 110 at batch 256, staying below the ridge (approximate reading).
 
 **The check the paper's own data invite.** The AR line in Figure 4 should be the batch scaling that Figure 2 shows. In Figure 2(a) the AR throughput is still rising at batch 64 to 128, but only slowly, from about 1,870 to about 2,010. Under the paper's own roofline, the AR workload at batch 128 is still memory-bound (its AI is still below the ridge in Figure 4a). A memory-bound workload should keep scaling with B, so the plateau is not what the roofline predicts. The paper does not discuss this. [hypothesis: the plateau may come from overhead, kernel efficiency, or memory pressure near OOM, none tested; see §9]
@@ -474,7 +478,7 @@ The Fast-dLLM v2 baseline (no acceleration) is also in the panel: about 47 to 49
 
 - **Fast-dLLM v2 + parallel (block, accelerated).** 0-shot: about 110 at batch 1, about 160 at 2, about 225 at 4, about 250 at 8, about 290 by 24 to 32, about 305 at 64 and about 335 at 128. 5-shot: about 103 at batch 1, about 135 at 2, about 150 at 4, about 145 at 8, about 160 from 24 to 64, about 175 at 128.
 - **LLaMA (AR).** 0-shot: about 60 at batch 1, about 230 at 4, about 400 at 8, about 720 at 16, about 1,190 at 32, about 2,010 at 128. 5-shot: about 55 at batch 1, about 90 at 2, about 150 at 4, about 225 at 8, about 358 at 32, about 425 at 128.
-- **LLaDA + dual cache.** 0-shot: about 60 at batch 1, about 100 at 8, about 110 to 120 at 16 to 32 (rising). 5-shot: about 28 at batch 1, about 54 at 4, about 60 at 8, about 63 at 12 (ends at 12, OOM beyond).
+- **LLaDA + dual cache.** 0-shot: about 30 at batch 1 (it agrees with Fig. 5a at length 256, about 31), about 75 at 4, about 100 at 8, then roughly flat at about 110 to 120 from 12 to 32. 5-shot: about 28 at batch 1, about 54 at 4, about 60 at 8, about 63 at 12 (ends at 12, OOM beyond).
 - **LLaDA + parallel.** 0-shot: falls from about 80 at batch 1 to about 40 to 50 at batch 8 to 32. 5-shot: about 18 at batch 1, about 14 at 8, ending at batch 8.
 - **LLaDA (baseline).** 0-shot: about 20 to 30, flat to batch 32. 5-shot: about 5 to 8, flat to batch 8.
 
@@ -505,7 +509,7 @@ The Fast-dLLM v2 baseline (no acceleration) is also in the panel: about 47 to 49
 
 - "AR models generally achieve higher throughput, while DLMs consistently lag" (Abstract). The "consistently" applies to default implementations (§5.1, Summary).
 - Acceleration "mainly offer[s] gains at small batch sizes, with their benefits diminishing upon scaling" (Abstract; §5.3.2).
-- "The higher arithmetic intensity of DLMs enables more effective utilization of GPU computational resources, resulting in higher FLOPs than AR models of comparable scale," but FLOPs per token make the throughput lower (§5.2.3, Summary).
+- "The higher arithmetic intensity of DLMs enables more effective utilization of GPU computational resources, resulting in higher FLOPs than AR models of comparable scale," but FLOPs per token make the throughput lower (§5.2, Summary box after §5.2.4).
 - In the conclusion, the paper says "existing evaluations remain limited in scope and consistency" and calls its work "a preliminary investigation" (§7).
 
 **Recommendations and future directions** (§3 and §6).
@@ -562,6 +566,8 @@ Each item says what the paper says, what the figure or equation shows, and what 
 15. **Issue #12's reading of §3.** Issue #12 says the paper recommends "reporting FLOPs per token next to throughput" `[sourced: issue #12 body]`. The paper suggests "standardized metrics... [e.g.] FLOPs per token or throughput under fixed resource constraints" `[sourced: §3]`. It is a suggestion, not a recommendation to report both. `[hypothesis: my reading]`
 16. **Prefill policy.** Whether the timer includes prefill is not stated (§3.1). `[not stated]`
 17. **Repeats, seeds and error bars.** Not stated. `[not stated]`
+18. **Fig. 5b vs. Fig. 6b disagree for one series.** LLaDA+parallel, 5-shot, generation length 256, batch 1 reads about 27 in Fig. 5b but about 17 in Fig. 6b (approximate readings). The other series that appear in both agree. The paper does not explain the gap (different run or different prompt length is possible). `[sourced: Figs. 5b, 6b, approximate reading; hypothesis: cause]`
+19. **AR scaling, text vs. text.** §5.2.2 says AR throughput levels off once compute-bound, while §5.1.2 says AR "keeps increasing". `[sourced: §5.1.2, §5.2.2]`
 
 ---
 
@@ -598,7 +604,7 @@ All items are [hypothesis]. Each one ties to something in the repo.
 1. **Speed with no quality numbers.** The paper reports speed and says accuracy was verified, without numbers (§8.1). Every speed point in our protocol gets a quality number next to it, as issue #12 asks.
 2. **A plain-eager AR baseline as the only baseline.** The paper's AR is plain Hugging Face code. Issue #12's point 4 asks for a strong AR baseline. The paper does not provide one. Our protocol should state which AR baseline it uses (plain KV cache, an engine, or speculative decoding), or say "out of scope" with a reason, as issue #12 allows.
 3. **Single runs with no spread.** The paper reports no repeats. Our laptop run used 3 repeats and 2 warmup generates `[measured: 2026-10-28-ar-laptop-smoke, "3 repeticiones"]`. Keep that, and report the spread.
-4. **The 3.1× figure as a claim.** It is not reproducible from the paper's text (§9, item 1).
+4. **The 3.1× figure as a bare claim.** Quote it only as "reported by Peng et al., 142.33 vs. 46.20 tokens/s; it matches the 5-shot panel at generation length 1024 (approximate reading)". The same figure shows a larger ratio in the 0-shot panel (§9, item 1). It is not our result.
 
 **Add beyond the paper.**
 
@@ -660,7 +666,7 @@ Checked by agents only. `verified_against_pdf` stays `false` until a human check
 - [x] Figures 1 to 6 cropped from the PDF and re-read to check that each shows its plot and nothing else.
 - [x] Numbers in the text checked against the figures where the paper gives them (for example 75% and 50% in §5.1.1; the 3.1× pair in §5.3.1, which does not match the 0-shot panel).
 - [x] Kim et al. statements in §2 and §3.5 checked in the Kim PDF (`literature/pdfs/2510.04146-perf-characterization-dlm-vs-arm.pdf`), not in the Kim summary.
-- [ ] Second-agent review against the PDF (README step 2). Not run.
+- [x] Second-agent review against the PDF (README step 2): done 2026-10-31 (Sonnet, high effort); its fixes were applied, except a recalled-from-memory A800 datasheet value, which was left out.
 - [ ] Human review of every `[sourced]` and `[hypothesis]` label. Required before any of this feeds a decision or the paper.
 - [ ] Approximate readings from Figures 1 to 6 re-read by a person, with the plot at full size.
 - [ ] §9 item 1 (the 3.1× pair): check which panel and length the authors used, if the data are released.

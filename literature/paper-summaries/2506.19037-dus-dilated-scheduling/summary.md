@@ -15,7 +15,7 @@ related: ["[[H-001-co-reveal-broken-words]]", "[[grouping-rule]]", "[[count-rule
 
 # Luxembourg et al. (2026): Dilated Unmasking Scheduler (DUS) for masked diffusion LMs
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (24 pages: main body, appendices A to D, and references; arXiv v5). A second agent will review it against the PDF; a human review is still pending. No conclusion here has been checked by a person. Do not cite this summary as a source: cite the paper.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (24 pages: main body, appendices A to D, and references; arXiv v5). A second agent reviewed it against the PDF (2026-10-31) and its fixes were applied; a human review is still pending. No conclusion here has been checked by a person. Do not cite this summary as a source: cite the paper.
 
 Claim markers used in this note:
 
@@ -58,7 +58,7 @@ Figure captions: the figures in this folder are cropped from the PDF. Their capt
 
 **Why it matters for us.**
 
-1. **H-001 is about co-revealing pieces of one word.** H-001 says that when pieces of the same Spanish word are revealed in one step, the word breaks. DUS is the cleanest published rule that forbids co-revealing *adjacent* positions, which is a close relative of our `one-per-word` grouping. The paper also measures how often co-revealed tokens are adjacent (Appendix B.7, Table 11), which is the kind of measurement we would make for H-001 `[sourced: §B.7]`. See [H-001](../../../vault/20-hypotheses/H-001-co-reveal-broken-words.md).
+1. **H-001 is about co-revealing pieces of one word.** H-001 says that when pieces of the same Spanish word are revealed in one step, the word breaks. DUS never co-reveals *adjacent* positions by construction, which makes it a relative of our `one-per-word` grouping (we have not surveyed other papers, so we do not claim it is the cleanest or the only such rule `[hypothesis]`). The paper also measures how often co-revealed tokens are adjacent (Appendix B.7, Table 11), which is the kind of measurement we would make for H-001 `[sourced: §B.7]`. See [H-001](../../../vault/20-hypotheses/H-001-co-reveal-broken-words.md).
 2. **The paper defines planners as count rule times grouping rule, in its own terms.** It separates "how many positions per step" (the schedule) from "which positions" (the spacing). That matches the split in our taxonomy, although the paper does not use our names `[sourced: §3.1, §3.5; hypothesis: that it maps to our split is ours, see §8]`. See [count-rule](../../../vault/10-research/concepts/count-rule.md) and [grouping-rule](../../../vault/10-research/concepts/grouping-rule.md).
 3. **A post-filter that can sit on top of any count rule.** Section 4.4 turns the spacing idea into a filter that rejects candidates too close to already-accepted ones, and applies it to adaptive samplers (EB and CB). That is the form we would use if we wanted a grouping rule on top of `threshold` `[sourced: §4.4, Algorithm 1]`.
 4. **Our NFE rule.** DUS's speedup is computed from a formula (Eq. 12), not counted in the loop. Our AGENTS.md says to count NFE in the decode loop, never by formula. The paper's Table 1 speedups are the formula's values; Table 12 shows that the measured NFE is lower, most likely because of early stopping (Appendix A.3 says early stop is implemented for all planners; the Table 12 caption does not say so) `[hypothesis]`. See §7, item 2 `[sourced: §3.7, §A.3, Table 12; the AGENTS.md rule is the repo's]`.
@@ -120,7 +120,7 @@ Then H(X_1) = 1 bit, H(X_2) = 1 bit (marginally "York" and "Angeles" are 50/50),
 
 If both positions are revealed in one step by parallel sampling, the sampler draws each independently. It produces (New, Angeles) or (Los, York), each with probability 1/4, which are the invalid pairs. So half of the parallel draws are invalid `[hypothesis: my calculation]`. Revealing position 1 first, then position 2 given position 1, always gives a valid pair. This is why the gap matters.
 
-**Subword analogue (illustrative, for H-001; not from the paper).** Suppose a Spanish word is split into two pieces, "prob" or "pro" for the first and "lema" or "blema" for the second, with the combinations "problema" and "probblema" / "prolema" possible. If both pieces are drawn independently in one step, half the time the result is a broken word such as "probblema" or "prolema". This is the same mechanism as the toy above, with pieces of one word instead of two words. The paper does not study this case `[hypothesis: my illustration]`.
+**Subword analogue (illustrative, for H-001; not from the paper).** Suppose the model splits "problema" either as "prob"+"lema" or as "pro"+"blema", 50/50. The valid pairs are (prob, lema) and (pro, blema). If both pieces are drawn independently in one step, the invalid pairs (prob, blema) and (pro, lema) appear half the time, giving the broken words "probblema" and "prolema". This is the same mechanism as the toy above, with pieces of one word instead of two words. The paper does not study this case `[hypothesis: my illustration]`.
 
 ### 3.5 Mutual information and "fast mixing" (informal)
 
@@ -157,7 +157,7 @@ I reproduced this schedule with a short script that implements eq. 8 and eq. 9. 
 
 `[hypothesis: my calculation from eq. 8-9]`. The same simulation gives these step sizes for other block sizes: B = 32 gives sizes 2, 2, 4, 8, 16 (five steps); B = 64 gives 2, 2, 4, 8, 16, 32 (six steps). In every case the last step reveals half of the block, and its positions are at distance 2 from each other.
 
-**Average parallelism.** Eq. 12 and §3.7 state that the average number of calls per block is log2 B, so the average parallelism is B / log2 B `[sourced: §3.7]`. The paper also says that, "unless otherwise specified", DUS unmasks k = log2 B tokens per iteration on average `[sourced: §4, §A.3]`. These two statements differ; see §7, item 1.
+**Average parallelism.** Eq. 12 and §3.7 state that the average number of calls per block is log2 B, so the average parallelism is B / log2 B `[sourced: §3.7]`. §3.7 item 3 says DUS "unmasks on average k = log2 B tokens in denoiser iteration, across a block", and §A.3 says "the unmasking parameter is set as k = log2 B unless otherwise specified" `[sourced: §3.7 item 3, §A.3]`. These two statements differ; see §7, item 1.
 
 ### 3.7 NFE and the speedup formula
 
@@ -221,7 +221,7 @@ DUS fixes I_t in advance, from B and a, and ignores the model's outputs (eq. 8-9
 
 The paper adds an optional **skip** heuristic: positions in I_t whose confidence is below a threshold c are deferred to the next step. The default is c = 0 (no skip). It is ablated in Appendix B.2 (Table 7) `[sourced: §3.5, §B.2]`.
 
-**Important structural point (my reading; also a limit of the Table 11 result).** Because all steps use step sizes ≥ 2 except the last, and the last step reveals positions at distance 2, DUS can never reveal two adjacent positions in one step (for B a power of two and a = 2). This is why Table 11 reports 100% isolated tokens for DUS. The result is a property of the schedule, not something the experiment tested `[hypothesis: my calculation from eq. 8-9; see §7, item 10]`.
+**Important structural point (my reading; also a limit of the Table 11 result).** Because all steps use step sizes ≥ 2 except the last, and the last step reveals positions at distance 2, DUS can never reveal two adjacent positions in one step (for B a power of two, a = 2, and the core schedule with no skip; the skip heuristic and the later-start variant of Tables 6 and 8 merge or defer steps and can put adjacent positions together `[hypothesis: my calculation]`). Eq. 9 also merges the last step into the previous one if it is smaller (|I_R| < |I_{R-1}|); that never happens for B a power of two with a = 2. This is why Table 11 reports 100% isolated tokens for DUS. The result is a property of the schedule, not something the experiment tested `[hypothesis: my calculation from eq. 8-9; see §7, item 10]`.
 
 **Limits stated by the paper.** When long-range dependencies are strong (global constraints in code or poetry), "any parallel unmasking scheme can still sample dependent tokens together", so DUS "should be viewed as a heuristic that trades fewer denoiser evaluations for approximate parallel decisions" `[sourced: §3.6]`.
 
@@ -280,7 +280,7 @@ Abbreviations: B = LLaDA-Base, I = Instruct. Bold in the paper marks the better 
 - **(a), left.** Two rows: GSM8K (top) and MBPP (bottom); three columns for LLaDA-Base-8B, LLaDA-Instruct-8B and Dream-Instruct-7B. Blue: self-confidence. Orange: DUS. Speedups are 2.7×, 4.0×, 6.4× and 10.7×, plus the token-by-token point at 1.0×. The dashed grey line is the AR LLaMA3-8B reference. Approximate reading: at 10.7× on GSM8K, self-confidence is near 8 for LLaDA-Base, and DUS is near 35. The caption mentions MATH500 and HumanEval too, but the figure shows only GSM8K and MBPP `[sourced: Fig. 1 caption; the figure content read by us]`.
 - **(b) and (c), right.** A GSM8K problem with B = 32 and a 6.4× speedup. The text is coloured by the iteration at which each token was revealed (blue is early, orange is late). (b) DUS produces a full reasoning trace and the final answer 50 (the correct answer, since 150 miles over 3 hours is 50 mph). (c) Self-confidence produces a short, wrong chain and the answer 30. The paper uses this to argue that self-confidence "truncates its chain-of-thought prematurely" `[sourced: Fig. 1 caption; the arithmetic check is ours: hypothesis: my calculation]`. One example is an illustration, not a measurement.
 
-**Speed-quality by dataset (Figure 3, approximate readings).** The same comparison across datasets, with four models (DiffuCoder is not plotted).
+**Speed-quality by dataset (Figure 3, approximate readings).** The same comparison across datasets, with three models (LLaDA-Base-8B, LLaDA-Instruct-8B and Dream-Instruct-7B; DiffuCoder is not plotted, although §B.5 says "all tested models").
 
 ![Figure 3. Speed-quality trade-off on GSM8K, HumanEval and MBPP by block size, for self-confidence (solid) and DUS (dashed)](figures/fig3-speed-quality-by-dataset.png)
 
@@ -321,7 +321,7 @@ The paper says gains are smaller than for math and code. In Table 2 the largest 
 
 `[sourced: Luxembourg et al. 2026, Table 3, p. 9]`. Accuracy in %. Column headers as in the paper (inc. = incremental, dilated-incremental schedule).
 
-The paper's reading: "DUS performs best overall. For self-confidence, fixed-k slightly outperforms dilated-incremental ... For random planners, dilated-incremental recovers much of the fixed-k accuracy loss and can even surpass fixed-k self-confidence" `[sourced: §4.3]`. Our checks: DUS is the best column in all four rows. The "slightly" for self-confidence is a 5.7-point gap at B=16 for Base. The "can even surpass" holds at B=32 for both models, but not at B=16 (Random inc. 43.67 against Conf. fixed 55.00 for Base; 61.33 against 62.33 for Instruct) `[hypothesis: my calculation]`. This table is the basis for our `random-paced` control in H-001 (§8).
+The paper's reading: "DUS performs best overall. For self-confidence, fixed-k slightly outperforms dilated-incremental ... For random planners, dilated-incremental recovers much of the fixed-k accuracy loss and can even surpass fixed-k self-confidence" `[sourced: §4.3]`. Our checks: DUS is the best column in all four rows. The "slightly" for self-confidence is a 5.7-point gap for Base (B=16 and B=32), but 14.7 points (B=16) and 16.0 points (B=32) for Instruct. Reading the columns as controls `[hypothesis: our reading of the §4.3 argument]`: Random-inc against Random-fixed isolates the schedule effect, and DUS against Random-inc isolates the position effect (for Instruct B = 32: 23.33, 53.67, 66.67). The "can even surpass" holds at B=32 for both models, but not at B=16 (Random inc. 43.67 against Conf. fixed 55.00 for Base; 61.33 against 62.33 for Instruct) `[hypothesis: my calculation]`. This table is the basis for our `random-paced` control in H-001 (§8).
 
 **Guaranteed speedups on IFEval (Figure 2, approximate readings).** IFEval score (higher is better) against NFE until the first <EOS>, for CB-Sampler (blue), EB-Sampler (orange) and DUS (green), on three models. Generation length 1024. The star is token-by-token decoding `[sourced: §4.3, Fig. 2]`.
 
@@ -365,13 +365,13 @@ The step reveals {3, 7} `[hypothesis: my illustration, following Algorithm 1]`.
 
 **What the table also shows** `[hypothesis: my calculation]`: NFE rises with the filter, by +35% to +91% across the twelve cells (for example, LLaDA-Inst. HumanEval EB 35 to 59; CB 22 to 42). The paper's conclusion says the filter improves accuracy "at matched or modestly higher NFE" `[sourced: §5]`. An increase of 35-91% is not "modest", and the comparison in Table 4 is not at matched NFE. Appendix B.10 says that "the post-filter generally requires equal or slightly more denoiser iterations" and that "in most cases this additional NFE translates into higher accuracy" `[sourced: §B.10]`. The fair comparison is accuracy against NFE as curves, which Figure 6 gives.
 
-**Figure 6 (approximate readings).** EB and CB with and without the filter, on LLaDA-Instruct-8B and Dream-Instruct-7B, for HumanEval, MATH500 and IFEval at B = 32. Colour shade is the base parameter (γ or τ; lighter is a looser setting). Marker size is g_0 (off, 4, 8, 16). Each line is one scheduler parameter setting with the filter applied at each g_0 `[sourced: Fig. 6 caption]`.
+**Figure 6 (approximate readings).** EB and CB with and without the filter, on LLaDA-Instruct-8B and Dream-Instruct-7B, for HumanEval, MATH500 and IFEval at B = 32. Colour shade is the base parameter (γ for EB, τ for CB), lighter to darker as the value increases. A larger γ is a more aggressive EB setting, but a larger τ is a more conservative CB setting, so the lightest CB line (τ = 0.3) is the most aggressive. Marker size is g_0 (off, 4, 8, 16). Each line is one scheduler parameter setting with the filter applied at each g_0 `[sourced: Fig. 6 caption]`.
 
 ![Figure 6. EB and CB samplers with and without the dilated spacing post-filter, on LLaDA-Instruct-8B and Dream-Instruct-7B, for HumanEval, MATH500 and IFEval](figures/fig6-eb-cb-with-dilated-postfilter.png)
 
 *Figure 6 from Luxembourg et al. 2026, arXiv 2506.19037, CC BY 4.0. Cropped from the PDF, content unchanged.*
 
-- **Top row (LLaDA-Instruct).** For HumanEval, the spaced points (larger markers) of CB τ = 0.5 and τ = 0.7 reach about 36-39 pass@1 at 30-70 NFE. The unspaced light CB points reach about 27 at about 35 NFE. The paper's claim is that spacing moves the curves up at a given NFE `[approximate reading]`.
+- **Top row (LLaDA-Instruct).** For HumanEval, spacing helps most where the base setting is aggressive. CB τ = 0.5 goes from about 22 pass@1 at about 22 NFE (no spacing) to about 34-36 at about 40-65 NFE (g0 = 8 and 16). CB τ = 0.3 goes from about 6 at about 17 NFE to about 22-30. CB τ = 0.7 is already near 36 at about 28 NFE without spacing, and spacing adds little there (about 35-38 at 40-70 NFE). The paper's claim is that spacing moves the curves up at a given NFE `[approximate reading]`.
 - **Bottom row (Dream-Instruct).** For HumanEval the spaced points are near 13-16, and the unspaced ones near 5-9 at low NFE. For MATH500 and IFEval the gains are smaller and the curves overlap more `[approximate reading]`.
 - The paper says that "for every (model, dataset) at least one g_0 improves both accuracy and NFE for EB and CB" `[sourced: §4.4]`. This is a claim about the best g_0 for each setting, which the figure does not show directly.
 
@@ -402,6 +402,7 @@ This is the part of the paper closest to H-001.
 - EB is about 34-38% adjacent and CB about 29-30% adjacent (100 minus their isolated shares).
 - The width ratio DUS / SC is 2.07, 2.33, 2.21 and 3.12. The ratio DUS / EB is 1.42 to 2.03, and DUS / CB is 1.32 to 1.39. So "2-3× wider than every alternative" holds against self-confidence only. Against EB and CB the ratio is about 1.3 to 2.0.
 - "100% isolated" is a structural property of the schedule (§4.3, Structural point), so it is not evidence about the planner's quality.
+- The DUS distance column is also fixed by the schedule. The mean over all pairs revealed in the same step (eq. 8-9, a = 2) is 6.22 for B = 16 and 11.59 for B = 32 `[hypothesis: my calculation]`. That reproduces three of the four DUS cells (6.22, 6.22, 11.59). The MATH500 B = 32 cell (9.62) does not match, and the paper does not say why (early stop or truncated blocks are possible; unknown).
 
 **Figure 4 (single-block illustration).** The paper shows how three rules pick positions on one block at B = 16: entropy with incremental k (left), entropy with fixed k (centre), and DUS (right). The rows are the iterations.
 
@@ -416,7 +417,7 @@ This is the part of the paper closest to H-001.
 
 ### 4.10 §B.8: wall-clock throughput (Table 12) and per-step costs (Table 10)
 
-**Table 12, reproduced.** End-to-end wall-clock on a single RTX 6000 Ada, LLaDA-8B-Base, GSM8K, G = 256. Median per-sample wall-clock over 105 samples after 5 warm-up runs. NFE is the empirical value, which includes early stopping. Speedup is relative to token-by-token. `[sourced: Luxembourg et al. 2026, Table 12, p. 16]`
+**Table 12, reproduced.** End-to-end wall-clock on a single RTX 6000 Ada, LLaDA-8B-Base, GSM8K, G = 256. Median per-sample wall-clock over 105 samples after 5 warm-up runs. NFE is the empirical value (the caption does not say whether early stopping is included; §A.3 says early stop is implemented for all planners). Speedup is relative to token-by-token, which here is run with B=256, one block for the whole generation. `[sourced: Luxembourg et al. 2026, Table 12, p. 16]`
 
 | Method | Config | Median (ms) | NFE | Speedup | GSM8K (%) |
 |---|---|---|---|---|---|
@@ -436,6 +437,8 @@ What the paper says: "The model forward pass dominates per-step cost (≈ 99%), 
 - Token-by-token uses 124 NFE, not 256. The stopping rule (early EOS) most likely shortens the generation `[hypothesis]`; the nominal formula assumes all G positions are generated. So the NFE column and the nominal speedup in Table 1 are measured on different bases.
 - The AR baseline's implementation is not described (cache, engine, precision, batch size, base or instruct). Its 0.69× speed is lower than token-by-token LLaDA, which suggests a slow AR implementation, but the paper does not say so. The "5.6× faster than Llama-3-8B" claim therefore depends on an unstated AR setup.
 - Wall-clock here is batch size 1 (a single sample; the paper does not say so explicitly, but it reports per-sample medians `[hypothesis]`).
+- At B = 16 the two planners have the same NFE (32.9 and 32.8) and similar time (5,783 ms self-confidence, 6,314 ms DUS), so DUS has no wall-clock advantage over self-confidence there. Its advantage is accuracy (59.51 against 51.23). EB (γ = 1.0) and CB (τ = 0.7) keep 71.72 and 72.02, close to token-by-token 72.63, at 2.8x and 3.4x, while DUS B = 16 gives 59.51 at 3.9x `[hypothesis: my reading of Table 12; one model, one dataset]`.
+- The AR row has NFE 257, so it appears to decode all 256 tokens, while LLaDA token-by-token averages 124 NFE. The "5.6x faster than Llama-3-8B" comparison may therefore set a full-length AR decode against diffusion runs with early stop `[hypothesis]`.
 
 **Table 10, reproduced.** Per-step runtime breakdown for LLaDA-8B-Base on the RTX 6000 Ada, in milliseconds `[sourced: Table 10, p. 14]`. The header says "Steps log2(B)".
 
@@ -462,7 +465,7 @@ The paper compares DUS (B in {8, 16, 32, 64}) with EB (γ in {4.0, 1.0, 0.1, 0.0
 *Figure 5 from Luxembourg et al. 2026, arXiv 2506.19037, CC BY 4.0. Cropped from the PDF, content unchanged.*
 
 - Rows: LLaDA-Base-8B, LLaDA-Instruct-8B, Dream-Instruct-7B, DiffuCoder-Base-7B, DiffuCoder-Instruct-7B. Columns: GSM8K, MATH500, HumanEval, MBPP (DiffuCoder rows are code only). Green: DUS; orange: EB; blue: CB. Parameter extremes are labelled next to their markers.
-- In most panels the green DUS curve lies at lower NFE than the EB and CB curves. At a matched NFE the DUS points are usually below the EB and CB curves, not above them. Example: DiffuCoder-Instruct on HumanEval, where DUS at B = 8 reaches about 22 at about 90 NFE, and EB at about 90 NFE is about 40 `[approximate reading]`.
+- In most panels the green DUS curve lies at lower NFE than the EB and CB curves. At a matched NFE the DUS points are usually below the EB and CB curves, not above them. Example: DiffuCoder-Instruct on HumanEval, where DUS at B = 8 reaches about 22 at about 90 NFE, and EB at about 90 NFE is about 35 `[approximate reading]`. The pattern has exceptions: on Dream-Instruct HumanEval, DUS (about 7-15 across 10-70 NFE) lies above EB (about 5-8) and close to CB (about 13-15 at 40-90 NFE) `[approximate reading]`.
 - This is the paper's own evidence that DUS is not the best accuracy at a matched NFE. The paper's "outperforms" claims are against self-confidence (Table 1), not against EB or CB.
 
 ### 4.12 Appendix B: other ablations (Tables 5-9)
@@ -568,9 +571,9 @@ The paper's conclusions `[sourced: §5]`:
 
 Each item lists what the paper says, what the paper's own numbers say, and what remains open. Items are ordered by importance for our project. None of them is resolved by this summary.
 
-1. **The value of k is not consistent.** §3.7 states that DUS's average parallelism is k = B / log2 B (since NFE_block = log2 B). Other places say the same planners run "k = log2 B": §3.7 item 1 (self-confidence "k = log2 B, unless stated otherwise"), §3.7 item 3 (DUS "unmasks on average k = log2 B tokens"), §A.3 ("the unmasking parameter is set as k = log2 B unless otherwise specified") and §4.3. These coincide only at B = 4 and B = 16, where B / log2 B = log2 B. Table 5 defines NFE_block = B/k with one k for every planner, which fits the self-confidence reading. So the self-confidence baseline at B = 8, 32 and 64 would use a different NFE per block from DUS, if the paper's formulas are right: under k = log2 B, self-confidence uses B / log2 B calls per block (2.67, 6.4 and 10.7), while DUS uses 3, 5 and 6. This would make the comparison in Table 1 unmatched at B = 8, 32 and 64. Table 12 measures matched NFE only at B = 16 (32.9 for self-confidence against 32.8 for DUS). **Open question:** what k does the self-confidence baseline use in Table 1, and what NFE does it measure at each B? We cannot resolve this from the text.
+1. **The value of k is not consistent.** §3.7 states that DUS's average parallelism is k = B / log2 B (since NFE_block = log2 B). Other places say the same planners run "k = log2 B": §3.7 item 1 (self-confidence "k = log2 B, unless stated otherwise"), §3.7 item 3 (DUS "unmasks on average k = log2 B tokens"), §A.3 ("the unmasking parameter is set as k = log2 B unless otherwise specified") and §4.3. These coincide only at B = 4 and B = 16, where B / log2 B = log2 B. Table 5 defines NFE_block = B/k with one k for every planner, which fits the self-confidence reading. So the self-confidence baseline at B = 8, 32 and 64 would use a different NFE per block from DUS, if the paper's formulas are right: under k = log2 B, self-confidence uses B / log2 B calls per block (2.67, 6.4 and 10.7), while DUS uses 3, 5 and 6. This would make the comparison in Table 1 unmatched at B = 8, 32 and 64. Table 12 measures matched NFE only at B = 16 (32.9 for self-confidence against 32.8 for DUS). **Partial evidence from Appendix D `[sourced: Appendix D step counts; hypothesis: my calculation]`:** the paper prints the step count and generated length for each qualitative example. For the "Fixed" (self-confidence) runs at B = 32, steps divided by number of blocks is 5 every time (15 steps for 72 tokens = 3 blocks; 10 for 44 = 2; 10 for 53 = 2; 35 for 198 = 7; 40 for 256 = 8). At B = 64 it is 6 (24 steps for 253 tokens = 4 blocks; 6 steps for 1 block in the other four examples). That is log2 B steps per block, the same as DUS (for example 15 steps for 96 tokens = 3 blocks at B = 32). So the baseline may well be NFE-matched at B = 32 and 64, and "k = log2 B" in the text may really mean log2 B calls per block (k = B / log2 B tokens per step). Table 5's last row, as printed on page 12, reads "NFE / NFE_block = B / k" under "NFE speedup factor compared to token-by-token", which is not self-consistent. The paper stays inconsistent, and the examples are single runs, so this is evidence, not proof. **Open question:** confirm in the code (github.com/omerlux/DUS) which k the baseline uses, especially at B = 8.
 
-2. **Table 1 speedups are nominal; measured NFE differs.** The speedup columns (2.7, 4, 6.4, 10.7) are B / log2 B from the formula (§3.7, §4). The NFE values the paper measures differ: token-by-token has 124 NFE in Table 12, not 256 (early stopping); DUS at B = 16 has 32.8 NFE in Table 12, against a nominal 64 for MATH500 in Table 9 (G = 256). The stopping rule changes the NFE, so nominal and measured speedups are not interchangeable. Our repo rule says to count NFE in the loop, never by formula; any DUS comparison of ours must report counted NFE and early stop.
+2. **Table 1 speedups are nominal; measured NFE differs.** The speedup columns (2.7, 4, 6.4, 10.7) are B / log2 B from the formula (§3.7, §4). The NFE values the paper measures differ: token-by-token has 124 NFE in Table 12, not 256 (early stopping); DUS at B = 16 has 32.8 NFE in Table 12, against 64 in Table 9 for the same model, dataset and block size (GSM8K, LLaDA-Base, B = 16; accuracy 59.51 in Table 12 and 59.5 in Table 9; 64 is the nominal formula for G = 256). The paper itself says DUS is "often beating the nominal (G/B) log B budget" (§4.3). The stopping rule changes the NFE, so nominal and measured speedups are not interchangeable. Our repo rule says to count NFE in the loop, never by formula; any DUS comparison of ours must report counted NFE and early stop.
 
 3. **Table 7 does not match Tables 1 and 9, though its caption says it does.** The caption says c = 0 "matches Tables 1–2". The c = 0 cell for LLaDA-Base MATH500 at B = 16 is 16.8 / 36 in Table 7, but 19.2 / 64 in Table 9 (default) and 19.2 (DUS) in Table 1. The c = 0 cell for LLaDA-Base HumanEval at B = 32 is 9.8 / 43 in Table 7 and 14.02 in Table 1. The LLaDA-Instruct MATH500 c = 0 cell is 21.0 in Table 7 and 22.8 in Table 1. The LLaDA-Instruct HumanEval c = 0 cell is 13.4 in Table 7 and 10.37 in Table 1. Either the configurations differ (the caption gives B = 16 and B = 32 with G = 256 and 512), or one table is wrong. The paper does not say.
 
@@ -597,7 +600,7 @@ Each item lists what the paper says, what the paper's own numbers say, and what 
 
 13. **Hardware statements conflict.** §A.3: "All experiments were conducted on NVIDIA Tesla V100 GPUs." §B.6 and §B.8: all timings on an RTX 6000 Ada. Probably both are true (V100 for accuracy, RTX 6000 Ada for timing), but the paper does not say so.
 
-14. **DiffuCoder baselines use a different protocol.** For DiffuCoder, the ×1 baselines and the self-confidence rows are run without semi-AR decoding (§3.7). DUS for DiffuCoder uses semi-AR. The two are not the same protocol, which matters for the code rows of Table 1.
+14. **DiffuCoder baselines may use a different protocol.** §3.7 says only: "for DiffuCoder baselines (without DUS) we disable semi-AR inference". The paper does not say whether this covers the Conf. columns at B = 8 to 64 (which would then have no block structure) or only the ×1 column. It also does not say that DUS runs semi-AR (our inference: DUS needs blocks) `[hypothesis]`. The DiffuCoder code rows of Table 1 may therefore not compare like with like.
 
 15. **Mixed sources in the ×1 column.** Table 1 marks reruns with an asterisk (∗). Some ×1 numbers are not starred: Dream-I HumanEval (57.90), and all DiffuCoder ×1 values. The text does not say where these came from. The DiffuCoder authors' own reported numbers may be the source, but the paper does not say so.
 
@@ -606,6 +609,10 @@ Each item lists what the paper says, what the paper's own numbers say, and what 
 17. **Table 3 wording.** "Slightly" is used for a 5.7-point gap (55.00 against 49.33), and "can even surpass" holds only at B = 32 (§4.7 above).
 
 18. **The theory is for a VLMC with fast mixing.** The theory assumes a finite-order Markov chain with fast mixing. The paper says this is an "analytical device". Lemma 3.5 is an existence statement with no threshold D_ε, so it gives no guidance for the distances DUS actually uses (2, 4, 8). The paper's empirical results are the evidence, not the theory.
+
+19. **§3.6 "equal or higher accuracy" is not backed by Appendix B.7.** §3.6 says DUS attains 2-3x wider spacing "while achieving equal or higher accuracy on HumanEval and MATH500 (Appendix B.7)". B.7 and Table 11 report no accuracy. Against self-confidence at equal B the claim fits Table 1. Against EB and CB, Fig. 5 (approximate reading, LLaDA-Base, HumanEval and MATH500) shows them above DUS at their NFE. So it holds only against self-confidence `[hypothesis: my reading of Fig. 5]`.
+
+20. **§4.4 vs §B.10.** §4.4 says "at least one g0 improves both accuracy and NFE", while §B.10 says the filter needs "equal or slightly more" iterations at the same (γ, τ). These are only compatible if the comparison is across different base parameters `[hypothesis]`.
 
 ---
 
@@ -731,7 +738,7 @@ Checked by agents only. `verified_against_pdf` stays `false` until a human check
 - [x] Claims about the paper's text ("up to 27%", "40%", "20%", "+1-5%", "2-3× wider", "matched or modestly higher NFE", "monotonic", "consistently") checked against the tables; see §7.
 - [x] License: CC BY 4.0 (arXiv abstract page, "view license" link, checked via WebFetch on 2026-10-31).
 - [x] Dates and version: arXiv v5 (25 May 2026); v1 submitted 23 June 2025 (from the arXiv page via WebFetch).
-- [ ] Second-agent review against the PDF: pending.
+- [x] Second-agent review against the PDF: done 2026-10-31 (Sonnet, high effort); Tables 1-12 re-read from the page images and confirmed; its fixes were applied.
 - [ ] Human review: pending.
 - [ ] Not read in full: the proof bodies in Appendix C (C.1 to C.3 are summarised by their statements and the proof outlines). Appendix D (qualitative trajectories) was skimmed, not read in full.
 - [ ] Not verified: whether the AR baseline details or the DUS code (github.com/omerlux/DUS) resolve §7 items 1, 2, 3 or 16. We did not open the repository.

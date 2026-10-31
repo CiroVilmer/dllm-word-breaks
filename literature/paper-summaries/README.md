@@ -27,10 +27,16 @@ One folder per paper, named `<arxiv-id>-<short-slug>/`, with:
 
 Claims follow the repo rule (`AGENTS.md`, "Claims and evidence"): `[sourced: paper, section / figure / table]`, `[measured: link to our run]` or `[hypothesis]` (our interpretation). Values read off a plot are marked "approximate reading".
 
-Figures are reproduced only from papers whose license allows it (for example CC BY 4.0), with attribution under each figure.
+Figures carry their license and source under each one. For papers whose license does not allow redistribution (CC BY-NC-ND, the arXiv non-exclusive license), the team decided on 2026-10-31 to include the crops anyway, because the repo is private. Those captions say "for private team study only". **Before this repo or any summary is made public, remove the `figures/` folders of those papers** (Fast-dLLM 2505.22618, ParallelBench 2510.04767, and any other whose caption says "private team study only").
 
 ## Summaries
 
 | Paper | arXiv | Status | Summary |
 |---|---|---|---|
 | Kim et al. 2025, *Beyond Next-Token Prediction: A Performance Characterization of Diffusion versus Autoregressive Language Models* | [2510.04146](https://arxiv.org/abs/2510.04146) | draft; agent-reviewed; no human review | [summary.md](2510.04146-performance-characterization/summary.md) |
+| Peng et al. 2025, *How efficient are diffusion language models?* | [2510.18480](https://arxiv.org/abs/2510.18480) | draft; agent-reviewed; no human review | [summary.md](2510.18480-how-efficient-are-dlms/summary.md) |
+| Fayyaz et al. 2026, diffusion LM speed across tasks and languages | [2610.25835](https://arxiv.org/abs/2610.25835) | draft; agent-reviewed; no human review | [summary.md](2610.25835-dlm-speed-across-tasks-and-languages/summary.md) |
+| Wu et al. 2025, *Fast-dLLM* (KV cache and confidence-aware parallel decoding) | [2505.22618](https://arxiv.org/abs/2505.22618) | draft; agent-reviewed; no human review; figures private-only | [summary.md](2505.22618-fast-dllm/summary.md) |
+| Luxembourg et al. 2026, *Dilated Unmasking Scheduler (DUS)* | [2506.19037](https://arxiv.org/abs/2506.19037) | draft; agent-reviewed; no human review | [summary.md](2506.19037-dus-dilated-scheduling/summary.md) |
+| Kang et al. 2025, *ParallelBench* | [2510.04767](https://arxiv.org/abs/2510.04767) | draft; agent-reviewed; no human review; figures private-only | [summary.md](2510.04767-parallelbench/summary.md) |
+| Sakurai et al. 2026, *What makes a good unmasking policy?* | [2610.31576](https://arxiv.org/abs/2610.31576) | draft; agent-reviewed; no human review | [summary.md](2610.31576-what-makes-a-good-unmasking-policy/summary.md) |

@@ -15,7 +15,7 @@ related: ["[[fast-dllm-v1]]", "[[count-rule]]", "[[grouping-rule]]", "[[nfe]]", 
 
 # Wu et al. (2025): Fast-dLLM, a training-free KV cache and confidence-aware parallel decoding for diffusion LLMs
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (22 pages, arXiv v3, 3 July 2025). Numbers in the tables were copied from the PDF text layer and checked against rendered pages. Values read off a plot are marked "approximate reading". No figure is embedded, for the licence reason in §1. A second-agent review against the PDF and a human review are still pending. Do not cite this summary as a source: cite the paper.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (22 pages, arXiv v3, 3 July 2025). Numbers in the tables were copied from the PDF text layer and checked against rendered pages. Values read off a plot are marked "approximate reading". Figures 1, 2, 3, 4, 5, 7, 8 and 9 are cropped from the PDF into `figures/` for private team study only (see §1). A second agent reviewed this summary against the PDF (2026-10-31) and its fixes were applied; a human review is still pending. Do not cite this summary as a source: cite the paper.
 
 Claim markers used in this note:
 
@@ -45,7 +45,7 @@ Companion notes: the code-level reading of the same paper is in [fast-dllm-v1](.
 | Seeds and repeats | None reported. No "seed", "repeat" or "variance" appears in the main text. The only confidence interval is in Fig. 7 (App. C.4), and it is across samples within one run `[sourced: text search]`. |
 | Why we read it | It defines the `threshold` and `factor` count rules that our planners use, and it is the reference for the threshold rule (the team glossary calls threshold the co-reveal baseline). It also defines the speed metric most dLLM papers use. |
 
-**Licence and figures.** The licence is CC BY-NC-ND 4.0. The brief allows figures only from licences such as CC BY, CC BY-SA or CC0. So no figure is reproduced in this folder: no PNG is embedded, and the figures are described in words in §5 with their axes and printed values. Whether a crop counts as an unadapted reproduction under NC and ND terms is a call for a human, and I have not made it. The PDF is in `literature/pdfs/`, where anyone on the team can open the figures.
+**Licence and figures.** The licence is CC BY-NC-ND 4.0. The team decided to include figures even for NC/ND papers, because the repo is private and these summaries will not be published. Figures 1, 2, 3, 4, 5, 7, 8 and 9 are therefore cropped from the PDF into `figures/` (Fig. 6, a LLaDA-V captioning example, is not included), and each is also described in words in §5. The licence does not allow redistribution: remove `figures/` before any publication of this repo or note. The PDF is in `literature/pdfs/`, where anyone on the team can open the figures.
 
 ---
 
@@ -74,7 +74,7 @@ Companion notes: the code-level reading of the same paper is in [fast-dllm-v1](.
 
 A masked diffusion model (MDM) is trained to recover masked tokens. At generation time, the answer starts as a run of `[MASK]` tokens after the prompt. The model then fills them in over several steps. At each step, for every masked position, it outputs a probability distribution over the vocabulary. The decoder chooses some positions and fills them; the rest stay masked and are predicted again at the next step. `[sourced: §2.1–2.2]`
 
-Standard LLaDA decoding fills the **k most confident** masked positions per step, with k fixed. The paper calls this top-k: "Instead of selecting the tokens with top K confidence to decode as in LLaDA" `[sourced: §1]`. With k = 1 the model is effectively an AR decoder that generates one token per forward pass, but it still predicts all positions in each pass.
+Standard LLaDA decoding fills the **k most confident** masked positions per step, with k fixed. The paper calls this top-k: "Instead of selecting the tokens with top K confidence to decode as in LLaDA" `[sourced: §1]`. With k = 1 the model reveals one token per forward pass, as an AR decoder does, but it still predicts every masked position in each pass and picks the position by confidence, not left to right. Figs. 5 and 8 call this the "non-parallel baseline (1 token/step)".
 
 ### 3.2 Confidence
 
@@ -113,7 +113,7 @@ Diffusion models use full (bidirectional) attention: every position attends to e
 
 ### 3.5 Block-wise decoding
 
-The answer is split into blocks of consecutive positions; Alg. 1 calls the block size `B` (p.6). Blocks are decoded left to right, as in an AR model. Inside a block, the positions are filled in parallel over several steps, as in a diffusion model. This makes the prefix (prompt plus finished blocks) fixed, which is what makes caching possible. The paper uses a default block size of 32 `[sourced: §4.1]`.
+The answer is split into blocks of consecutive positions; Alg. 1 calls the block size `B` (p.6). The paper credits Block Diffusion (Arriola et al., ref. [1]) with generating block by block so keys and values of finished blocks can be stored and reused `[sourced: §5.2]`. Blocks are decoded left to right, as in an AR model. Inside a block, the positions are filled in parallel over several steps, as in a diffusion model. This makes the prefix (prompt plus finished blocks) fixed, which is what makes caching possible. The paper uses a default block size of 32 `[sourced: §4.1]`.
 
 ### 3.6 Two ways to measure speed: tokens per second and forward passes
 
@@ -121,7 +121,7 @@ The answer is split into blocks of consecutive positions; Alg. 1 calls the block
 - **Forward passes (NFE, number of function evaluations)**: how many times the model is called. The paper reports steps in Fig. 5(b), in Table 8 (one example) and in Fig. 1(c). It never reports forward passes as its main metric.
 - **Tokens per step**: output tokens divided by the number of steps. Reported in Fig. 1(b) and Fig. 5(a).
 
-Example of why the metric matters. Method X produces 10 tokens in 2 steps, each step costing 0.1 s: 0.2 s, so 50 tokens/s. Method Y produces the same 10 tokens in 10 steps, each step costing 0.05 s: 0.5 s, so 20 tokens/s. Method X has the lower tokens-per-second figure only if each step costs more. In the paper, parallel decoding reduces steps and the cache reduces cost per step, so the two effects are not separated by tokens per second. §5.2 shows how to separate them with the paper's own printed values.
+Example of why the metric matters. Method X produces 10 tokens in 2 steps, each step costing 0.1 s: 0.2 s, so 50 tokens/s. Method Y produces the same 10 tokens in 10 steps, each step costing 0.05 s: 0.5 s, so 20 tokens/s. Here X is faster (50 against 20 tokens/s) even though each of its steps costs twice as much. Tokens per second alone does not tell which effect (fewer steps or cheaper steps) produced a speedup. In the paper, parallel decoding reduces steps and the cache reduces cost per step, so the two effects are not separated by tokens per second. §5.2 shows how to separate them with the paper's own printed values.
 
 ### 3.7 Notation of Theorem 1
 
@@ -153,7 +153,19 @@ The LLaDA-V variant does something different. It keeps one block of 96 tokens an
 
 **The evidence the paper gives (Fig. 3).** The heat maps show the cosine similarity between the K/V of two inference steps, for LLaDA-Instruct, averaged over prompt tokens (Fig. 3a) or over the last block (Fig. 3b, used to stand in for suffix tokens). Approximate readings from the colour bars: the prompt block runs from about 0.84 to 1.00, the last block from about 0.88 to 1.00. Similarity is high near the diagonal, that is, for adjacent steps (red boxes). The prompt heat map is annotated "Cosine similarity is very low when (i, j) are far apart". `[sourced: Fig. 3, approximate reading]` So the approximation is good for adjacent steps and poor for distant ones. The paper does not say how far apart two steps must be before the cache error matters for accuracy.
 
+![Figure 3: KV activation cosine-similarity heatmaps across inference steps (a: prompt block, b: last block)](figures/fig3-kv-similarity-heatmaps.png)
+
+*Figure 3 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Reading guide: both axes are inference steps (about 0–128 in (a), 0–96 in (b)). Colour is the cosine similarity between the K/V activations of step i and step j, so the dashed diagonal compares each step with itself. The figure's own annotation "very low when (i, j) are far apart" corresponds to roughly 0.84–0.90 on the colour bar. So "low" here is still high in absolute terms. `[sourced: Fig. 3, approximate reading]`
+
 **Figure 2 (p.4), in words.** Schematic. Panel (a) shows PrefixCache: the prompt and finished blocks are "cached", the current block is "decode", the rest are "MASK". Panel (b) shows DualCache: the suffix blocks are also marked as cached. The colour key separates prompt, cached, MASK, decoded, compute-cache and decode-token positions.
+
+![Figure 2: block-wise KV cache, (a) PrefixCache and (b) DualCache](figures/fig2-kv-cache-blockwise.png)
+
+*Figure 2 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+How to read it: time runs from t = 1 (top, everything after the prompt is MASK) to t = 0 (bottom, everything decoded). Pink arrows are "compute cache" and green arrows are "decode token". In (b) the suffix (Block 1) is already blue (cached) while Block 0 is being decoded. In (a) it stays grey (MASK) until its own turn. `[sourced: Fig. 2]`
 
 ### 4.2 The threshold rule (§3.3, Alg. 1 lines 7–9)
 
@@ -295,6 +307,12 @@ Points to notice:
 
 Figure 1 has three panels. `[sourced: Fig. 1 caption, p.2]`
 
+![Figure 1: Effectiveness of the components of Fast-dLLM (a: accuracy vs throughput, b: throughput and tokens per step, c: end-to-end speedup)](figures/fig1-speedup-breakdown.png)
+
+*Figure 1 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Panel (c) also prints the GSM8K 8-shot accuracy at generation length 1024: 77.3 for vanilla LLaDA and 76.0 for DualCache (the same as Table 4). `[sourced: Fig. 1(c)]`
+
 - **(a)** GSM8K 5-shot accuracy (vertical) against throughput (horizontal), generation length 256. Points: LLaDA (about 79% accuracy, about 7 tokens/s), LLaDA+KVCache, LLaDA+Parallel, LLaDA+KVCache+Parallel (about 79% and about 54 tokens/s), Dream and its variants, LLaMA-3-8B (about 78% and about 37 tokens/s, approximate reading) and Qwen2.5-7B (about 83–84% and about 40 tokens/s, approximate reading). The arrows are labelled 8.1× (LLaDA) and 5.3× (Dream). `[sourced: Fig. 1(a), approximate reading for the unlabelled points]` The caption says the combination "provides up to an 8.1× increase in throughput with negligible accuracy reduction."
 - **(b)** Bars are throughput and the line is tokens per step, for GSM8K 5-shot, generation length 256. Printed values:
 
@@ -357,7 +375,7 @@ Check: 13.0/9.3 = 1.40 and 19.3/9.3 = 2.08, so the 1.4× and 2.1× are relative 
 
 - The cache alone gives 1.3–3.6×, and the parallel rule alone gives 1.6–5.8×. Both are measured against the same baseline.
 - The combination gives 3.7–11.0× for LLaDA and 2.8–7.8× for Dream.
-- Accuracy stays close to the baseline in these two tables. The largest drop in Table 1 is 1.2 points (MBPP 256: 29.4 to 28.2). The largest gain is 4.9 points on Dream HumanEval 256 (49.4 to 54.3, which is the paper's "+Cache+Parallel" column against the baseline) `[sourced: Tables 1–2; my calculation]`.
+- Accuracy stays close to the baseline in these two tables. In the Fast-dLLM column of Table 1 the largest drops are 1.2 points (MATH 512: 37.2 to 36.0; MBPP 256: 29.4 to 28.2). Across all Table 1 columns the largest is 1.4 (MBPP 512 +Cache: 14.8 to 13.4). The largest gain is 4.9 points on Dream HumanEval 256 (49.4 to 54.3, which is the paper's "+Cache+Parallel" column against the baseline) `[sourced: Tables 1–2; my calculation]`.
 - **Multiplicative or not?** For each cell, the table below divides the combined speedup by the product of the two separate speedups. A ratio of 1 means the gains multiply. `[hypothesis: my calculation from the printed speedups, rounded to 0.1×]`
 
 | Model, benchmark, gen | Cache × | Parallel × | Both × | Product | Both ÷ product |
@@ -379,17 +397,21 @@ Check: 13.0/9.3 = 1.40 and 19.3/9.3 = 2.08, so the 1.4× and 2.1× are relative 
 | Dream MBPP 256 | 3.1 | 2.8 | 6.8 | 8.7 | 0.78 |
 | Dream MBPP 512 | 2.8 | 4.0 | 7.8 | 11.2 | 0.70 |
 
-Reading: the ratio ranges from 0.57 to 1.05. The gains are roughly multiplicative in most cells, and the combination is sub-multiplicative by 10–40% in most of the rest. The clearest case is LLaDA GSM8K 512: the cache alone gives 3.3× and parallel alone 5.8×, but together they give 11.0× rather than about 19×. The paper does not explain the shortfall. `[hypothesis]`
+Reading: the ratio ranges from 0.57 to 1.05. Only 4 of the 16 cells are within about 8% of the product (ratios 1.01, 0.92, 0.93, 1.05). The other 12 fall short of it by 11% to 43% (ratios 0.57 to 0.89). So the gains are usually sub-multiplicative, not multiplicative. The clearest case is LLaDA GSM8K 512: the cache alone gives 3.3× and parallel alone 5.8×, but together they give 11.0× rather than about 19×. The paper does not explain the shortfall. `[hypothesis]`
 
 **The claim "often pushing speedups to 4×–6×" (§4.2)** applies to only four of the sixteen parallel-only cells: LLaDA GSM8K 512 (5.8×), LLaDA MBPP 256 (4.1×), LLaDA MBPP 512 (5.1×) and Dream MBPP 512 (4.0×). The rest are between 1.6× and 3.3× `[hypothesis: my count from Tables 1–2]`.
 
-**The "within 1–2 points" claim (§4.2)** holds in Tables 1 and 2. It does not hold in Table 5 (§5.7), where caching drops accuracy by 3.5–4.1 points at generation length 512.
+**The "within 1–2 points" claim (§4.2)** holds for the combined Fast-dLLM column of Tables 1 and 2 (largest drops: 1.2 in Table 1; 2.0 in Table 2, Dream GSM8K 512, 76.0 to 74.0). It does not hold for every column. In Table 2 the single-component columns lose up to 3.4 points (Dream MBPP 256 +Cache, 56.6 to 53.2; +Parallel: 2.8 on MBPP 256, 2.6 on GSM8K 512, 2.5 on HumanEval 512). In Table 1, +Cache loses 1.4 on MBPP 512. It also does not hold in Table 5 (§5.7), where caching drops accuracy by 3.5–4.1 points at generation length 512. `[sourced: Tables 1, 2, 5; my calculation]`
 
 ### 5.4 Figure 4: cache block size (§4.3, p.7)
 
 Figure 4 shows GSM8K 5-shot accuracy (blue, left axis, roughly 55–80) and throughput (orange, right axis, roughly 6–22 tokens/s) against cache block size, on a log-scaled horizontal axis from 4 to 256. A dashed "No cache" line sits near 6.7 tokens/s on the right axis and near 79% on the left, and a "3.3× Speedup" arrow runs from the no-cache throughput to block 32, which is marked "Selected". `[sourced: Fig. 4, p.7]`
 
-Approximate readings: accuracy is about 79.5 at block 4, about 80 at block 8, about 78.5 at 16, about 79 at 32 (Selected), about 77.5 at 64, about 72 at 128 and about 53 at 256. Throughput rises from about 15 tokens/s at block 4 to about 20–22 from block 8 upward. `[sourced: Fig. 4, approximate reading]`
+![Figure 4: impact of cache block size on accuracy and throughput](figures/fig4-cache-block-size.png)
+
+*Figure 4 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Approximate readings: accuracy is about 79.5 at block 4, about 80 at block 8, about 78.5 at 16, about 79 at 32 (Selected), about 77.5 at 64, about 72 at 128 and about 53 at 256. Throughput rises from about 15 tokens/s at block 4 to about 18 at block 8 and about 21–22 from block 16 upward (about 22 at block 32, the Selected point). `[sourced: Fig. 4, approximate reading]`
 
 **What it shows.** Small blocks keep accuracy high but add update overhead. Large blocks lower accuracy because "increased context mismatch". The paper says "Block size of 32 achieves the best trade-off" `[sourced: §4.3]`. `[hypothesis: the dashed line is the vanilla baseline (6.7 tokens/s in Table 1), so Fig. 4 is cache-only, without the parallel rule]`. The paper does not say how the block-256 point is defined.
 
@@ -401,17 +423,25 @@ Approximate readings: accuracy is about 79.5 at block 4, about 80 at block 8, ab
 - **(b)** Inference steps against threshold.
 - **(c)** Accuracy against average tokens per step: the threshold curve, the fixed-step points (2, 4, 8) and the one-token-per-step baseline.
 
+![Figure 5: threshold rule vs fixed tokens per step on GSM8K 5-shot (a: accuracy vs threshold, b: steps vs threshold, c: accuracy vs tokens per step)](figures/fig5-threshold-vs-fixed-k.png)
+
+*Figure 5 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 Printed tokens per step on the threshold curve: τ = 0.5: 7.01, 0.6: 6.17, 0.7: 5.12, 0.8: 4.24, 0.9: 3.25, 1.0: 1.00 `[sourced: Fig. 5(a), printed labels]`.
 
 Approximate readings:
 
-- Accuracy along the threshold curve, from τ = 0.5 to 1.0: about 66, 72, 75, 77, 79, 80.
+- Accuracy along the threshold curve, from τ = 0.5 to 1.0: about 66.5, 72, 76, 77.5, 79, 79.5. At τ = 0.5 (7.01 tokens per step) the accuracy is about the same as fixed k = 4 (4 tokens per step), so the threshold rule gets nearly twice the parallelism at that accuracy.
 - Fixed-k lines: about 75 (k = 2), about 66 (k = 4), about 31 (k = 8). `[sourced: Fig. 5(a), approximate reading]`
 - Steps: about 37, 41, 50, 60, 79 and 256. These fit `256 / average tokens per step` at every point (for example 256 / 3.25 = 79), which suggests the generation length is 256, although the caption does not say so. `[hypothesis: my check]`
 
-**What it shows.** At about four tokens per step, the threshold rule (τ = 0.8, 4.24 tokens per step, about 77%) beats fixed k = 4 (about 66%) by roughly 11 points. At about two tokens per step, the threshold rule at τ = 0.9 (3.25 tokens per step, about 79%) beats fixed k = 2 (about 75%), but the two points do not have the same tokens per step. These readings are approximate; the paper states that the curve "consistently outperforms" the fixed baselines (§4.3) `[sourced: Fig. 5(c) caption]`.
+**What it shows.** At about four tokens per step, the threshold rule (τ = 0.8, 4.24 tokens per step, about 77%) beats fixed k = 4 (about 66%) by roughly 11 points. The threshold rule at τ = 0.9 reveals more tokens per step than fixed k = 2 (3.25 against 2) and is also more accurate (about 79% against about 75%), so in Fig. 5(c) that point lies above and to the right of the k = 2 point. These readings are approximate; the paper states that the curve "consistently outperforms" the fixed baselines (§4.3) `[sourced: Fig. 5(c) caption]`.
 
-**Figure 8 (p.19; App. C.2), factor against fixed k.** GSM8K 5-shot, for the factor rule with f from 0.7 to 1.9. `[sourced: Fig. 8 caption]` Printed tokens per step: 3.79, 4.41, 4.92, 5.26, 5.68. The Selected point is at factor 1.0, which is 4.41 tokens per step (approximate reading of the factor axis; the text does not give f). Approximate accuracies: about 78 at f = 0.7, about 76–77 at f = 1.0 (Selected), about 77 at 1.3, about 75 at 1.6, about 74 at 1.9. Steps: about 68, 58, 52, 49, 45 (computed as 256 divided by tokens per step, which matches the readings). The dashed baselines are about 75 (k = 2), about 66 (k = 4) and about 79 (one token per step). `[sourced: Fig. 8, approximate reading; steps by my check]`
+**Figure 8 (p.19; App. C.2), factor against fixed k.** GSM8K 5-shot, for the factor rule with f from 0.7 to 1.9. `[sourced: Fig. 8 caption]` Printed tokens per step: 3.79, 4.41, 4.92, 5.26, 5.68. The Selected point is at factor 1.0, which is 4.41 tokens per step (approximate reading of the factor axis; the text does not give f). Approximate accuracies: about 78 at f = 0.7, about 77.5 at f = 1.0 (Selected), about 76 at 1.3, about 74.5 at 1.6, about 73.5 at 1.9. The Selected accuracy (about 77.5) equals the factor accuracy printed in Table 11 for GSM8K 256 (77.5), so Table 11 probably uses f = 1.0 `[hypothesis: matching numbers]`. Steps: about 68, 58, 52, 49, 45 (computed as 256 divided by tokens per step, which matches the readings). The dashed baselines are about 75 (k = 2), about 66 (k = 4) and about 79 (one token per step). `[sourced: Fig. 8, approximate reading; steps by my check]`
+
+![Figure 8: factor rule vs fixed tokens per step on GSM8K 5-shot (a: accuracy vs factor, b: steps vs factor, c: accuracy vs tokens per step)](figures/fig8-factor-vs-fixed-k.png)
+
+*Figure 8 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 ### 5.6 LLaDA-V: block size and refresh (§4.2, App. C.1; Table 3, Tables 9–10)
 
@@ -467,7 +497,7 @@ The Table 3 Fast-dLLM row matches the r = 32 row of Table 10 (56.6% and 28.2 tok
 
 ### 5.8 Table 12: LLaDA-1.5 (App. C.3)
 
-`[sourced: Table 12, p.19]`. Accuracy, then throughput with speedup over the LLaDA baseline in brackets. Speedups are relative to LLaDA with the same rule.
+`[sourced: Table 12, p.19]`. Accuracy, then throughput with speedup over the LLaDA baseline in brackets. The caption says the speedups are "relative to the LLaDA baseline". The printed numbers suggest vanilla LLaDA for both columns, not a LLaDA-1.5 baseline: 59.4/8.9 = 6.7, 33.0/10.3 = 3.2, 53.7/5.9 = 9.1 and 41.1/5.1 = 8.1 tok/s match the vanilla LLaDA throughputs of Table 1 (6.7, 3.2, 9.1, 8.0). So these speedups do not measure how much Fast-dLLM accelerates LLaDA-1.5 itself `[hypothesis: my calculation]`.
 
 | Benchmark | Gen length | LLaDA (Fast-dLLM) | LLaDA-1.5 (Fast-dLLM) |
 |---|---|---|---|
@@ -489,7 +519,7 @@ LLaDA-1.5 is more accurate on GSM8K (by 2.2 and 3.2 points, as the text says) an
 | MATH (4-shot) | 256 | 33.2 / 51.7 (5.7×) | 32.0 / 78.3 (8.6×) |
 | | 512 | 36.0 / 47.1 (5.9×) | 35.2 / 64.6 (8.1×) |
 
-**What it shows.** The threshold rule is marginally more accurate in all four settings (by 0.8 to 2.4 points). The factor rule is faster by a factor of 1.33 to 1.51 (the ratios are 1.44, 1.51, 1.33 and 1.37). The text says "1.4–1.5× higher throughput ... across all settings" and "40–50% higher" (App. C.2). Two of the four ratios are below 1.4, so the text overstates the range (see §8). `[sourced: Table 11; my calculation]`
+**What it shows.** The threshold rule is marginally more accurate in all four settings (by 0.8 to 2.4 points). The factor rule is faster by a factor of 1.33 to 1.51 (in row order: GSM8K 256 1.44, GSM8K 512 1.33, MATH 256 1.51, MATH 512 1.37). The text says "1.4–1.5× higher throughput ... across all settings" and "40–50% higher" (App. C.2). Two of the four ratios are below 1.4, so the text overstates the range (see §8). `[sourced: Table 11; my calculation]`
 
 **Figure 8 (p.19).** Described in §5.5. Its message is that the factor rule's accuracy-against-tokens-per-step curve is at or above the fixed-k baselines, and that accuracy falls only slowly as f grows from 0.7 to 1.9.
 
@@ -497,7 +527,11 @@ LLaDA-1.5 is more accurate on GSM8K (by 2.2 and 3.2 points, as the text says) an
 
 Figure 7 plots the average number of tokens revealed at each step (vertical, 0 to about 12) against step index (horizontal, 1 to about 100), with a 95% confidence interval across samples as a shaded band. `[sourced: Fig. 7 caption]`
 
-Approximate readings: the mean starts near 1.5 at step 1, rises to about 4 by step 5, dips to about 2.5 around steps 7–10, then climbs to about 4–5 by step 20–30. It stays roughly in the 4–6 band through about step 70, with no sharp peak. After about step 70 the confidence band widens sharply, reaching about 12 near step 97. `[sourced: Fig. 7, approximate reading]`
+![Figure 7: average number of tokens revealed per decoding step, with 95% confidence band](figures/fig7-tokens-per-step.png)
+
+*Figure 7 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Approximate readings: the mean is about 1.6 at step 1, jumps to about 4.3 at step 2, falls to about 3 at steps 4–5 and to a minimum of about 2.6 at steps 6–7. It then climbs to about 4 by step 17–20 and to 4.5–5.5 from about step 22. It stays roughly between 4 and 5.5 through about step 70, with local maxima of about 5.8 (step 32) and about 5.5–5.6 (steps 50–55), and no sharp peak. After about step 70 it oscillates between about 3 and 6 (spike of about 6.5 at step 97) and the confidence band widens, reaching about 12.5 at step 97. The mean ends at about 2 at steps 99–100. `[sourced: Fig. 7, approximate reading]`
 
 The text says the mean "peak[s] roughly between step 30 to step 60" and that "tail-end decoding steps" are more variable (App. C.4). The figure shows a plateau more than a peak. The caption does not give the benchmark, generation length or factor used. So the figure cannot be tied to a row of any table. `[hypothesis]`
 
@@ -505,9 +539,13 @@ The text says the mean "peak[s] roughly between step 30 to step 60" and that "ta
 
 Figure 9 plots throughput (tokens/s, vertical, 0 to about 650) against batch size (horizontal, 1 to 32) for three methods: PrefixCache, LLaDA (vanilla) and LLaMA (AR). Generation lengths are 16, 32 and 64. Prefill is 256. Hardware is A100. `[sourced: App. C.5, Fig. 9]`
 
+![Figure 9: throughput vs batch size for PrefixCache, LLaDA and LLaMA (AR) at generation lengths 16, 32, 64](figures/fig9-batch-throughput.png)
+
+*Figure 9 from Wu et al. 2025, arXiv 2505.22618, CC BY-NC-ND 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 Printed values in the text: at generation 16 and batch 32, PrefixCache reaches "over 211 tokens/s" and vanilla LLaDA reaches "only 43 tokens/s", which the paper calls "nearly 5×" `[sourced: App. C.5]`. Approximate readings at batch 32: LLaMA about 435 (length 16), about 560 (length 32) and about 650 (length 64). PrefixCache about 211, about 177 and about 140 (the same order of lengths). Vanilla LLaDA is nearly flat at about 40 across all lengths. At batch 1, all curves start near 25–30 tokens/s `[sourced: Fig. 9, approximate reading]`.
 
-**The paper's reading.** LLaDA "plateaus after batch size 8", because a dLLM is "compute-bound by nature". LLaMA "benefits greatly from large batch sizes" and moves from memory-bound to compute-bound `[sourced: App. C.5]`. The conclusion: PrefixCache "bridge[s] the gap" at small batch and short generations, but at large batch PrefixCache is about half of LLaMA (about 211 against about 435 at length 16) `[sourced: §4.3 and App. C.5; my calculation of the ratio from approximate readings]`.
+**The paper's reading.** LLaDA "plateaus after batch size 8", because a dLLM is "compute-bound by nature". LLaMA "benefits greatly from large batch sizes" and moves from memory-bound to compute-bound `[sourced: App. C.5]`. The conclusion: PrefixCache "bridge[s] the gap" at small batch and short generations, but at batch 32 the gap depends on the generation length: PrefixCache is about half of LLaMA at length 16 (about 211 against about 435), about a third at length 32 (about 177 against about 560) and about a fifth at length 64 (about 140 against about 650). §4.3 says that at small batch sizes PrefixCache is "comparable to or even exceeding" the AR model, and that as the batch grows "PrefixCache struggles to match LLaMA" `[sourced: §4.3 and App. C.5; my calculation of the ratio from approximate readings]`.
 
 **Caveats, all from the paper's own setup.**
 
@@ -623,7 +661,7 @@ H-001 (see [H-001](../../../vault/20-hypotheses/H-001-co-reveal-broken-words.md)
 1. **The mechanism H-001 proposes is the one the paper's theory describes.** The paper's error is the gap between the product of marginals and the joint, which is largest when the co-revealed positions depend on each other. Pieces of one word are about as dependent as positions get in subword text `[hypothesis]`. So H-001's direction is consistent with the paper's framing. The paper does not test that claim, and its bound is worst-case.
 2. **The threshold rule does not look at word boundaries or adjacency.** It reveals any positions in the block that pass `τ`. Two pieces of one word are co-revealed only if both pass `τ` in the same step. Whether that is common depends on the model's confidence over sub-word pieces. H-001 must measure this rather than assume it. `[hypothesis]` A note in the team glossary says `co-reveal` groups "piezas contiguas" for top-k; the threshold rule does not do that.
 3. **The worst-case cap gives a number to check.** At τ = 0.9 the bound covers up to n = 9 positions per step; at τ = 0.7, n = 2. The H-001 analysis could record, per step, the size of the co-revealed set and whether it exceeds the cap, and whether the excess positions are pieces of the same word. `[hypothesis]`
-4. **Parallelism is model-dependent at the same τ.** LLaDA on GSM8K 5-shot reaches 3.25 tokens per step at τ = 0.9 (Fig. 5a). Our smoke with Fast-dLLM v2 1.5B on 10 Spanish prompts reached 1.15 tokens per step at τ = 0.9 and 1.27 at τ = 0.7 `[measured: [2026-10-26-h001-smoke](../../../vault/30-experiments/2026-10-26-h001-smoke.md)]`. These are different models and different tasks, so the numbers are not comparable `[hypothesis]`. The practical point: a threshold value does not fix how much parallelism a model produces, so H-001 must report realized tokens per step for each model, as its design already does.
+4. **Parallelism is model-dependent at the same τ.** LLaDA on GSM8K 5-shot reaches 3.25 tokens per step at τ = 0.9 (Fig. 5a). Our smoke with Fast-dLLM v2 1.5B on 10 Spanish prompts reached 1.15 tokens per step at τ = 0.9 and 1.27 at τ = 0.7 (10 prompts, one seed) `[measured: [2026-10-26-h001-smoke](../../../vault/30-experiments/2026-10-26-h001-smoke.md)]`. These are different models and different tasks, so the numbers are not comparable `[hypothesis]`. The practical point: a threshold value does not fix how much parallelism a model produces, so H-001 must report realized tokens per step for each model, as its design already does.
 
 **What the paper does not give us for H-001.** Any measurement of co-revealed pieces, of their adjacency, or of their dependence. The paper is about a different question (speed and accuracy on English reasoning and code) and does not test sub-word structure.
 
@@ -636,7 +674,7 @@ H-001 (see [H-001](../../../vault/20-hypotheses/H-001-co-reveal-broken-words.md)
 ### 9.4 Batch size and the AR comparison (issue #12)
 
 - Fig. 9 shows the same shape we would expect from issue #12: at batch 1 cached dLLM and AR throughput are close, and at batch 32 the AR model pulls well ahead (approximately 435 against 211 at length 16). That is cache-only, short generation, one A100, and an unnamed model (§5.11).
-- Our measured AR run on the laptop (Qwen3-0.6B) rose from 20.9 tokens/s at batch 1 to 143.2 at batch 8, a factor of 6.9 `[measured: [2026-10-28-ar-laptop-smoke](../../../vault/30-experiments/2026-10-28-ar-laptop-smoke.md)]`. We do not have the same batch range for dLLMs, so we cannot yet place the two on one curve.
+- Our measured AR run on the laptop (Qwen3-0.6B) rose from 20.9 tokens/s at batch 1 to 143.2 at batch 8, a factor of 6.9 (10 prompts, one run per batch size) `[measured: [2026-10-28-ar-laptop-smoke](../../../vault/30-experiments/2026-10-28-ar-laptop-smoke.md)]`. We do not have the same batch range for dLLMs, so we cannot yet place the two on one curve.
 
 ### 9.5 Practical settings to fix for Stage 2
 
@@ -698,7 +736,7 @@ The factor rule enforces the theorem's bound for f = 1, and gives a single knob 
 
 Checked by agents only. `verified_against_pdf` stays `false` until a human checks it.
 
-- [x] Full text read: all 22 pages, text layer plus rendered pages 1, 2, 4–8, 17–20 (rendered at 110 dpi, reading only; nothing embedded).
+- [x] Full text read: all 22 pages, text layer plus rendered pages 1, 2, 4–8, 17–20 (rendered at 110 dpi for reading).
 - [x] Licence: arXiv abstract page checked on 2026-10-31; CC BY-NC-ND 4.0. NVIDIA copyright line on p.1.
 - [x] Tables 1, 2, 3, 4, 5, 9, 10, 11 and 12 transcribed from the PDF text layer; Table 1 and Table 2 cross-checked against the rendered pages. Speedups recomputed where the text gives a ratio (Table 11 ratios, Table 5 differences, Fig. 1 arithmetic).
 - [x] Theorem 1 and Algorithm 1 checked on rendered p.5–6.
@@ -709,8 +747,8 @@ Checked by agents only. `verified_against_pdf` stays `false` until a human check
 - [x] The vault note [fast-dllm-v1](../../../vault/10-research/papers/fast-dllm-v1.md): paper-number claims cross-checked; code claims not checked.
 - [x] Our measured numbers (H-001 smoke and AR laptop run) copied from the vault notes after reading them directly. Links given.
 - [x] Issue #12 read (`gh issue view 12`).
-- [ ] Second-agent review against the PDF: not done.
+- [x] Second-agent review against the PDF: done 2026-10-31 (Sonnet, high effort); its fixes were applied.
 - [ ] Human review: pending.
-- [ ] Figures: none included, because of the licence. Whether a crop counts as an unadapted reproduction under NC and ND terms is for a human to decide.
+- [x] Figures 1, 2, 3, 4, 5, 7, 8, 9 cropped from the PDF at 180 dpi into `figures/` (team decision; private repo; the licence forbids redistribution). Each crop was checked against its caption and panel labels. Fig. 6 is not included.
 
 Verification date: 2026-10-31. Verified by: agent (Claude Code), no human review.

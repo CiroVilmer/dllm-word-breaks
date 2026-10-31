@@ -15,7 +15,7 @@ related: ["[[H-001-co-reveal-broken-words]]", "[[2026-10-26-h001-smoke]]", "[[fe
 
 # Fayyaz et al. (2026): diffusion language models change speed across tasks and languages
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (16 pages, arXiv v1). A second agent's review against the PDF is still pending, and a human review is pending too. No conclusion here has been checked by a person. Cite the paper, not this summary, until a human has reviewed it.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (16 pages, arXiv v1). A second agent reviewed it against the PDF (2026-10-31) and its fixes were applied; a human review is still pending. No conclusion here has been checked by a person. Cite the paper, not this summary, until a human has reviewed it.
 
 Claim markers used in this note:
 
@@ -23,7 +23,7 @@ Claim markers used in this note:
 - `[measured: link]`: our own measurement, with a link to the experiment note.
 - `[hypothesis]`: our interpretation, not verified. Our own arithmetic on the paper's numbers is marked `[hypothesis: my calculation]`. Background that the paper does not state is marked `[background, not from the paper]`.
 
-**Figures.** This paper is licensed CC BY-NC-SA 4.0 (see §1). We therefore embed **no figures** in this folder. Each figure is described in words, from its caption, the surrounding text, and a visual check of the page render. The figure descriptions say which figures were checked visually.
+**Figures.** This paper is licensed CC BY-NC-SA 4.0 (see §1), which does not allow redistribution. The team decided to include figures anyway, because the repo is private and the summaries will not be published if it ever becomes public. Figures 1–7, D.1 and F.1 are cropped from the PDF into `figures/` (content unchanged), each marked with its source and license, and each is also described in words. Remove `figures/` and the embeds before any publication of this repo.
 
 ---
 
@@ -36,7 +36,7 @@ Claim markers used in this note:
 | Version read | arXiv **v1**, submitted 19 Oct 2026. The arXiv page says "Submitted on 19 Oct 2026", version v1, 367 KB. The PDF stamp reads `arXiv:2610.25835v1 [cs.CL] 19 Oct 2026`. `[sourced: arXiv abstract page, checked 2026-10-31; PDF p.1]` |
 | Link | https://arxiv.org/abs/2610.25835. Local PDF: `literature/pdfs/2610.25835-dlm-speed-tasks-languages.pdf` (git-ignored). |
 | License | **CC BY-NC-SA 4.0.** The arXiv "view license" link points to `creativecommons.org/licenses/by-nc-sa/4.0/`. Checked 2026-10-31 on the arXiv abstract page. |
-| Consequence of the license | The brief allows figures under CC BY, CC BY-SA, CC0 "and similar". The NC term restricts commercial use, and the brief's list does not name it, so we treat NC-SA as **not covered** and include no figures. Whether the team wants to reproduce NC-SA figures for non-commercial research is a decision for a human. |
+| Consequence of the license | The brief allows figures under CC BY, CC BY-SA, CC0 "and similar". The NC term restricts commercial use, and the brief's list does not name it, so NC-SA is not covered by the default rule. The team has since decided to include figures for private study only (private repo; summaries not to be published), so Figures 1–7, D.1 and F.1 are embedded. Remove them if the repo or summaries are ever made public. |
 | Venue | None visible on the first page of the PDF. `[sourced: PDF p.1]` |
 | Paper type | Empirical measurement study with analysis. The paper does not propose a planner or a model. It has one small application: weighting votes by decoding speed (§6). |
 | Models | **DiffusionGemma-26B-A4B-it** (`google/diffusiongemma-26B-A4B-it`): 25.8B parameters in total, about 3.8B used per token, mixture of experts; blocks of 256 tokens; up to 48 steps per block; "trained with uniform diffusion". **DreamReasoner-8B** (`Dream-org/DreamReasoner-8B`): 8.2B, dense; masked diffusion; blocks of 32 tokens; up to 32 steps per block. `[sourced: Table A.1; §2 "Models"]` |
@@ -59,7 +59,7 @@ Claim markers used in this note:
 
 **Why it matters for us.**
 
-1. **It is the only paper in our literature folder with Spanish data on dLLM decoding cost.** One row of Table D.1 covers Spanish: 36.4 tokens and 5.33 passes per sentence, 15.7 passes per 100 tokens, fertility 1.71, chrF++ 54.5 `[sourced: Table D.1]`. The paper covers only DiffusionGemma for languages.
+1. **It is, as far as we know, the only paper in our literature folder with Spanish data on dLLM decoding cost** `[hypothesis: not checked against every paper; literature/README.md lists no other Spanish or fertility result]`. One row of Table D.1 covers Spanish: 36.4 tokens and 5.33 passes per sentence, 15.7 passes per 100 tokens, fertility 1.71, chrF++ 54.5 `[sourced: Table D.1]`. The paper covers only DiffusionGemma for languages.
 2. **It is the closest antecedent we have to H-001 (tokenizer fertility times parallel decoding).** It measures fertility and per-token pass cost across languages. It does **not** measure word breakage, and it does not compare planners. Our H-001 is about co-revealing several sub-word pieces of one word in the same step. The paper does not test that directly.
 3. **Its cost metric is the inverse of the "tokens per forward pass" that our smoke runs report.** Our smoke note reports tokens per step. §13 gives a bridge between the two `[hypothesis: my calculation]`.
 4. **It separates the language effect from the tokenizer effect, partly.** For autoregressive (AR) models the cost is 100 by definition, so AR passes do not show any language effect. The paper's language effect for dLLMs is what our Spanish AR-versus-dLLM comparison has to account for (§13).
@@ -155,7 +155,7 @@ With thinking on, a model writes a reasoning trace ("thinking") and then a final
 Two consequences that matter for reading the tables:
 
 1. **Averaging rule.** The cost is an average of per-output ratios. That is not the same as passes divided by tokens for the averages. Table C.1's "tokens/pass" column is total tokens over total passes, a ratio of totals. The two can differ, and §9.8 shows that Table D.1's cost column differs from passes/tokens by 1.1 to 2.1 points. `[sourced: §2; Table C.1 caption; hypothesis: my calculation, §9.8]`
-2. **Excluded outputs.** Outputs that were still writing when they reached the token limit are left out of the averages, and so are outputs shorter than 5 tokens. §6.3 gives the counts. `[sourced: App. C]`
+2. **Excluded outputs.** Outputs that were still writing when they reached the token limit are left out of the averages, and so are outputs shorter than 5 tokens. §6.3 gives the counts. Protocol: one generation per item with seed 1. A generation that hit the 16,384-token limit was rerun with a 32,768 limit and the same seed, and an empty one was rerun with a new seed. The excluded outputs are those that "still hit the limit" after that, so DreamReasoner's 143 excluded stories probably ran past 32,768 tokens `[hypothesis: my reading of App. C]`. The paper says almost all long outputs are repetition loops. For DiffusionGemma, keeping its 5 excluded code-generation outputs would move that task from 6.21 to 6.4, up and not down. `[sourced: App. C]`
 
 ### 4.2 Why passes and not wall-clock time
 
@@ -213,7 +213,7 @@ Table B.1, condensed. The item count is what was used in the runs. `[sourced: Ta
 | Chained | Math | MathArena, problems with a final answer, excluding image and proof problems (AIME 2025/2026, HMMT, BRUMO, SMT, CMIMC, APEX) | 255 |
 | Open-ended | WildBench | WildBench v2, single-turn items (Lin et al. 2025) | 294 |
 | Open-ended | Story | WritingPrompts test set; 300 sampled rows, 280 distinct premises (Fan et al. 2018) | 300 |
-| Rewriting (from §3.1) | Translation | WMT23 German-to-English; documents of 40+ words | 118 (the table text is ambiguous about the denominator) |
+| Rewriting (from §3.1) | Translation | WMT23 German-to-English; all documents of 40+ words ("118 of 210" documents) | 118 |
 | Rewriting | Clinical note | ACI-Bench, full test sets (MEDIQA-Chat 2023 Task B, Task C, CLEF Task C) | 120 |
 | Rewriting | Abstractive summarization | BookSum chapter level; 300 of 669 chapters | 300 |
 
@@ -229,7 +229,11 @@ Two design checks the authors report: 96.2% of the words in a corrected essay an
 
 **Reading.** DiffusionGemma (solid line) rises from about 3.7 on grammar correction to about 11.4 on story generation. DreamReasoner (dashed line) runs from about 22 to about 95, close to the AR line at 100. Both lines rise in the same order across the groups. The paper's conclusion is that "both models follow the same monotonic cost progression from reproducing to open-ended tasks", although the absolute levels differ `[sourced: Fig. 1 caption; §3]`. The cost level differs by model because the block size differs (32 versus 256) `[sourced: §3]`.
 
-Figure 1 was **not visually checked** against the data beyond its caption, tick labels and the numbers in Table C.1. Values from it are approximate.
+![Figure 1: Forward passes per 100 output tokens for seven tasks and two diffusion models](figures/fig1-cost-by-task.png)
+
+*Figure 1 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Figure 1 was checked in the crop above, and its points match Table C.1. DiffusionGemma is a solid blue line with circles, and DreamReasoner a dash-dot green line with triangles. Within the chained group the two models order the tasks differently (see §6.5), so the "monotonic progression" is across the three groups. Values read from the plot are approximate.
 
 ### 6.3 Table C.1, reproduced in full
 
@@ -264,13 +268,13 @@ Two things to notice:
 `[sourced: §3 "Effort across tasks"]`
 
 - DiffusionGemma: average cost 4.0 for reproducing, 5.8 for chained and 9.8 for open-ended tasks. Grammar correction 3.72, story generation 11.43: story tokens are 3.1 times as expensive. `[sourced: §3; Table C.1]`
-- DreamReasoner: 22.1, 56.2 and 87.0. The spread from cheapest to most expensive is 4.3 times. `[sourced: §3]`
+- DreamReasoner: 22.1, 56.2 and 87.0. The paper writes "a 4.3× spread from cheapest to most expensive". The group values give 87.0 / 22.1 = 3.9, so 4.3 is not a ratio of these three numbers. It matches the task extremes in Table C.1 (story 95.47 / extractive 22.05 = 4.33) `[hypothesis: my calculation]`. `[sourced: §3]`
 
 Our check `[hypothesis: my calculation]`: these group values follow Table C.1's per-task values (for example, DreamReasoner open-ended = (78.57 + 95.47)/2 = 87.02). They do **not** follow Table 1's values for DreamReasoner, which differ for two tasks (§6.6, §14).
 
 ### 6.5 Cross-model agreement
 
-The paper's point: two dLLMs with different architectures, sizes and training recipes rank the tasks the same way. The absolute levels differ, but "the relative cost ranking remains identical." `[sourced: §3 "Cross-model agreement"]` Our reading: the agreement is on ranking across seven tasks, from two models. It does not show that other dLLMs would agree.
+The paper's point: two dLLMs with different architectures, sizes and training recipes rank the tasks the same way. The absolute levels differ, but "the relative cost ranking remains identical." `[sourced: §3 "Cross-model agreement"]` Caution `[hypothesis: my calculation from Table C.1]`: the agreement is at the level of the three task groups (reproducing < chained < open-ended), not an identical ranking of the seven tasks. Within the chained group DiffusionGemma orders code edit (5.03) < math (6.18) < code gen. (6.21), while DreamReasoner orders math (52.24) < code gen. (56.50) < code edit (59.94). The two reproducing tasks also swap (DG grammar 3.72 < extractive 4.34; DR extractive 22.05 < grammar 22.21, a gap inside the overlapping CIs). Spearman rho over the seven task costs is about 0.86. Two models and seven tasks do not show that other dLLMs would agree.
 
 ### 6.6 Novelty, surprisal and NI (§3.1), with Table 1 reproduced
 
@@ -295,11 +299,15 @@ Table 1 caption: for both models, cost correlates most strongly with NI. The p-v
 
 **Interpretation.** Novelty (how much is new relative to the input) and surprisal (how rare the words are within the task) are only weakly related to each other. For example, math and code generation have high novelty (83% and 85%) but low surprisal (7.0 and 7.9 bits), while abstractive summarization has similar novelty (83%) and higher surprisal (9.2). Their costs differ accordingly (6.2 and 6.2 against 9.5 for DiffusionGemma). `[sourced: §3.1]` The combined NI tracks cost better than novelty alone (r = +0.76 against +0.72 for DiffusionGemma; +0.85 against +0.79 for DreamReasoner). `[sourced: §3.1; Table 1]`
 
+![Figure 2: Decoding cost against new information (NI) for DiffusionGemma](figures/fig2-cost-vs-ni.png)
+
+*Figure 2 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 **Figure 2, explained.** This figure plots DiffusionGemma's cost (vertical axis, passes per 100 tokens, roughly 4 to 12, linear) against NI (horizontal axis, bits per word, 0 to 10). Each point is one task, coloured by task type. A least-squares dashed line is drawn. The paper's reading: "Tasks that produce more new information cost more to decode." Points near the bottom-left are grammar fix and extractive summarization. The top-right point is story generation. `[sourced: Fig. 2 caption; approximate reading of the axes]` Figure 2 was visually checked.
 
 **Where the fit fails.** Translation sits below the fit line. Its NI matches story generation (8.90 against 8.86) but it costs 6.0 against 11.4. The paper's explanation: novelty measures surface copying, and translation "reuses the input's content but not its words". Story generation and abstractive summarization sit above the line, because their unpredictability is at the discourse level, which word-level surprisal does not capture. `[sourced: §3.1 "Where it does not fit"]`
 
-**Table 1 check** `[hypothesis: my calculation]`: I recomputed each DiffusionGemma correlation with cost from Table 1's values and reproduced the paper's +0.72, +0.18 and +0.76. The DreamReasoner novelty correlation (+0.79) also reproduces. Table 1's DreamReasoner cost column differs from Table C.1 for two tasks (§14).
+**Table 1 check** `[hypothesis: my calculation]`: I recomputed each DiffusionGemma correlation with cost from Table 1's values and reproduced the paper's +0.72, +0.18 and +0.76. The DreamReasoner novelty (+0.79), surprisal (−0.09) and NI (+0.85; 0.855 unrounded) correlations also reproduce. Table 1's DreamReasoner cost column differs from Table C.1 for two tasks (§14). Replacing Table 1's 21.6 and 77.6 by Table C.1's 22.05 and 78.57 leaves the DreamReasoner correlations unchanged at two decimals (novelty 0.786, NI 0.855 either way), so the discrepancy does not affect them.
 
 ---
 
@@ -307,11 +315,19 @@ Table 1 caption: for both models, cost correlates most strongly with NI. The p-v
 
 **Question.** With thinking on, the final answer is generated after the thinking trace. Can the final answer "copy from its own thinking", the way a reproducing task copies from its input? `[sourced: §4]`
 
+![Figure 3: Forward passes per 256-token block in one generation with thinking on](figures/fig3-thinking-blocks.png)
+
+*Figure 3 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 **Figure 3, explained.** One generation with thinking on: DiffusionGemma on AIME 2025 problem 2, answered correctly. The horizontal axis is the block index (blocks of 256 tokens, in order). The vertical axis is the number of forward passes spent on that block (0 to about 22). Green bars are thinking blocks, a grey bar is the block where thinking ends, and blue bars are answer blocks. Thinking blocks are uneven, with peaks around 20 passes. The answer blocks are lower and flatter, about 3 to 7. The caption states the averages: 9.8 passes per thinking block and 5.8 per answer block. `[sourced: Fig. 3 caption, §4; approximate reading of the bars]` Figure 3 was visually checked.
 
 Numbers from the example: the model thinks for 10,339 tokens (40 blocks, plus one block shared with the answer), then writes a 1,241-token answer (5 more blocks). Thinking costs 3.81 and the answer costs 2.88. The answer's novelty against the question is 87%, but against the thinking only 15%. The answer "largely rewords parts of the thinking". `[sourced: §4 "An example"]`
 
-**Figure 4, explained.** Each point is one task. The horizontal axis is the answer's novelty relative to the thinking (eq. 2), in percent, 0 to 80. The vertical axis is how much more an answer token costs than a thinking token, in passes per 100 tokens, from about −2 to +2.5. Negative values mean answer tokens are cheaper. The dashed fit line rises. Pearson r = +0.89 (p = 0.001). The reading: the less novel the answer, the cheaper it is compared with the thinking. Grammar fix and extractive summarization are at the bottom-left (about −1.8 and −1.6), with novelty near 1 to 3%. Story generation is at the top-right (about +2.3, novelty about 76%). `[sourced: Fig. 4 caption; §4.1; approximate reading]` Figure 4 was visually checked.
+![Figure 4: The answer is cheap when it copies the thinking](figures/fig4-answer-vs-thinking.png)
+
+*Figure 4 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+**Figure 4, explained.** Each point is one task. The horizontal axis is the answer's novelty relative to the thinking (eq. 2), in percent, 0 to 80. The vertical axis is how much more an answer token costs than a thinking token, in passes per 100 tokens, from about −2 to +2.5. Negative values mean answer tokens are cheaper. The dashed fit line rises. Pearson r = +0.89 (p = 0.001). The reading: the less novel the answer, the cheaper it is compared with the thinking. Grammar fix and extractive summarization are at the bottom-left (about −1.8 and −1.4; §4.1 gives 3.52 − 5.32 = −1.80 and 2.07 − 3.50 = −1.43), with novelty near 1 to 3%. Story generation is at the top-right (about +2.3, novelty about 76%). `[sourced: Fig. 4 caption; §4.1; approximate reading]` Figure 4 was visually checked.
 
 **Across tasks (§4.1).** For grammar correction and extractive summarization, the final answer has novelty of 1% and 3% against the thinking. Its cost is 3.52 against 5.32 for the thinking, and 2.07 against 3.50. Translation, abstractive summarization, math and code generation show the same pattern more weakly. `[sourced: §4.1]`
 
@@ -329,11 +345,15 @@ Not every task is cheap: code edit and clinical notes (novelty 45% and 30%) cost
 
 **Accuracy by third.** 79% on easy, 57% on middle, 44% on hard. `[sourced: §4.2]`
 
+![Figure 5: Harder problems cost more, and wrong answers cost the most](figures/fig5-difficulty.png)
+
+*Figure 5 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 **Figure 5, explained.** Three panels, each plotted against position in round (0 = easiest, 1 = hardest), with 95% bootstrap intervals over problems.
 
 - **(a)** Output tokens. Thinking grows from about 5,000 to about 10,500 tokens (approximate reading). The answer stays near 1,000. So on harder problems the model thinks much longer, while the answer stays about the same length. `[sourced: Fig. 5 caption; approximate reading]`
 - **(b)** Passes per 100 tokens. Both thinking and answer become more expensive toward the hard end: thinking from about 5 to about 6, answer from about 4.1 to about 5.5 (approximate readings). Unlike AR models, where every token costs one pass, the cost per token rises with difficulty. `[sourced: §4.2; approximate reading]`
-- **(c)** The answer alone, split into correct and wrong. Correct answers stay near 3.9 to 4.2 passes per 100 tokens at every difficulty. Wrong answers rise from about 5 to about 6.3 (approximate reading). So the rise in (b) comes mostly from wrong answers. `[sourced: Fig. 5 caption; §4.2; approximate reading]` Figure 5 was visually checked.
+- **(c)** The answer alone, split into correct and wrong. Correct answers stay near 3.9 to 4.2 passes per 100 tokens at every difficulty. Wrong answers start at about 5.7 in the first bin (very wide interval, roughly 4.4 to 6.9), dip to about 4.8, then rise to about 6.3, so the curve is not monotonic (approximate readings). The text's thirds give 5.16 to 6.13. So the rise in (b) comes mostly from wrong answers. `[sourced: Fig. 5 caption; §4.2; approximate reading]` Figure 5 was visually checked.
 
 **Numbers from the text.** The median thinking length grows from 4,416 to 9,710 tokens from easy to hard. Thinking cost rises from 5.00 to 5.89, and answer cost from 4.15 to 5.21. Correct answers cost 3.88 (easy) and 4.02 (hard). Wrong answers cost 5.16 (easy) to 6.13 (hard). `[sourced: §4.2]`
 
@@ -341,7 +361,7 @@ Not every task is cheap: code edit and clinical notes (novelty 45% and 30%) cost
 
 **Controls.** Controlling for contest, problem position and token counts, incorrect answers need +1.20 extra passes per 100 tokens. With the problem and output length held fixed across seeds, incorrect runs still need +0.83 more. `[sourced: §4.2]`
 
-**Qualitative observation.** When the thinking solves the problem, the final answer retraces the solution. When it does not, the model "seems to keep working while it outputs the final answer". Wrong final answers stop to correct themselves ("wait", "let me re-check") about five times as often as right ones. Appendix F gives one example pair, same problem and two seeds: the correct answer (4529) costs 3.8 passes per 100 tokens, the wrong answer (4584) costs 7.0. `[sourced: §4.2; App. F, Fig. F.1; caption]`
+**Qualitative observation.** When the thinking solves the problem, the final answer retraces the solution. When it does not, the model "seems to keep working while it outputs the final answer". Wrong final answers stop to correct themselves ("wait", "let me re-check") about five times as often as right ones. The appendix section headed "E An Example of Self-Correction" (its figure is numbered F.1; the paper's appendix lettering is inconsistent) gives one example pair, same problem (`brumo_2025-15`) and two seeds: the correct answer (4529) costs 3.8 passes per 100 tokens, the wrong answer (4584) costs 7.0. `[sourced: §4.2; App. F, Fig. F.1; caption]`
 
 ---
 
@@ -358,11 +378,23 @@ Not every task is cheap: code edit and clinical notes (novelty 45% and 30%) cost
 
 ### 9.2 Figure 6 and Figure D.1, explained
 
-**Figure 6.** Each point is one target language, for the 20 languages that separate words with spaces. The horizontal axis is fertility (tokens per word, about 1.5 to 4.0). The vertical axis is forward passes per 100 tokens (about 15 to 30). Colour encodes chrF++ (red = low, green = high, colour bar from about 35 to 65). A dashed fit line rises. Title: "r = +0.65 (p = 0.002)". The paper's caption: "Languages that the tokenizer splits into more pieces also cost more per token." Labels show the languages. Spanish sits at the bottom-left, with fertility about 1.7 and cost about 15.7, and it is green. Armenian sits at the top-right, with fertility about 4.1 and cost about 24.7, and it is red. `[sourced: Fig. 6 caption; §5; approximate readings of positions]` Figure 6 was visually checked.
+![Figure 6: Languages that the tokenizer splits into more pieces also cost more per token](figures/fig6-fertility-cost.png)
 
-**Figure D.1.** The same 25 languages, plotted as tokens per sentence (horizontal, about 30 to 80) against forward passes per sentence (vertical, about 6 to 18). Points are coloured by script. Dashed lines of constant cost mean a point on a higher line needs more passes per token. A vertical line marks English at 28 tokens per sentence, for reference only. The caption says English is "the source language, so it has no cost." `[sourced: Fig. D.1 caption]` Figure D.1 was **not visually checked**; its description rests on the caption and Table D.1.
+*Figure 6 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
-**Figure F.1** is a text figure, not a plot. It shows two answers to the same math problem, with the start and end of each answer and highlighted self-correction phrases. `[sourced: Fig. F.1 caption]`
+**Figure 6.** Each point is one target language, for the 20 languages that separate words with spaces. The horizontal axis is fertility (tokens per word, about 1.5 to 4.0). The vertical axis is forward passes per 100 tokens (about 15 to 30). Colour encodes chrF++ (red = low, green = high, colour bar from about 35 to 65). A dashed fit line rises. Title: "r = +0.65 (p = 0.002)". The paper's caption: "Languages that the tokenizer splits into more pieces also cost more per token." Labels show the languages. Spanish sits at the bottom-left, with fertility about 1.7 and cost about 15.7. Its dot is grey, not green: chrF++ 54.5 is mid-scale on the colour bar, while Portuguese and French right beside it are dark green. A vertical line labelled "English" at fertility about 1.4 (approximate reading) marks the source language, which has no cost value. The printed plot title is cut off in the original PDF ("per token: r = +0.65 (p = 0.002)"). Armenian sits at the top-right, with fertility about 4.1 and cost about 24.7, and it is red. `[sourced: Fig. 6 caption; §5; approximate readings of positions]` Figure 6 was visually checked.
+
+**Figure D.1.** The same 25 languages, plotted as tokens per sentence (horizontal, about 30 to 80) against forward passes per sentence (vertical, about 4 to 19). Points are coloured by script. Dashed lines of constant cost mean a point on a higher line needs more passes per token. A vertical line marks English at 28 tokens per sentence, for reference only. The caption says English is "the source language, so it has no cost." `[sourced: Fig. D.1 caption]` ![Figure D.1: Some languages cost more twice: more tokens, and more passes per token](figures/figD1-languages.png)
+
+*Figure D.1 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+Figure D.1 was checked in the crop above. The legend has six script colours: Latin, Cyrillic, CJK, Indic, Arabic/Hebrew and other. The dashed lines are labelled 15, 20, 25 and "30 per 100 tokens". Spanish is the lowest point, at (36.4, 5.33).
+
+**Figure F.1** is a text figure, not a plot. It shows two answers to the same math problem, with the start and end of each answer and highlighted self-correction phrases ("Wait", "Actually"). `[sourced: Fig. F.1 caption]`
+
+![Figure F.1: One problem, answered correctly with one seed and incorrectly with another](figures/figF1-self-correction.png)
+
+*Figure F.1 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 ### 9.3 Table D.1, reproduced in full
 
@@ -398,7 +430,7 @@ Results for each language, averaged over the same 200 FLORES sentences, sorted b
 
 ### 9.4 The Spanish row, column by column
 
-- **Tokens 36.4 per sentence.** The tokenizer produces 36.4 tokens for a sentence that English produces 28 tokens for (Fig. D.1 caption). The "vs. En" column gives 1.29 `[sourced: Table D.1; Fig. D.1]`.
+- **Tokens 36.4 per sentence.** The model's Spanish output averages 36.4 tokens per sentence (Fig. D.1 x-axis is "output tokens per sentence"). The English line in Fig. D.1 is at 28 tokens per sentence, "for reference". 36.4/28 = 1.30, close to the "vs. En" value of 1.29, which is measured on the reference translations. The "vs. En" column gives 1.29 `[sourced: Table D.1; Fig. D.1]`.
 - **Passes 5.33 per sentence.** Five forward passes per 200-sentence-average Spanish sentence. Spanish is the lowest value in the passes column (Portuguese 5.52 is next) `[sourced: Table D.1; my reading of the column]`.
 - **Cost 15.7 per 100 tokens.** The lowest value in the cost column of Table D.1 (Portuguese 15.9 is next) `[sourced: Table D.1; my reading]`.
 - **Fertility 1.71.** The lowest fertility of the 20 space-delimited languages in the table (French 1.75, Hindi 1.79 are next) `[sourced: Table D.1; my reading]`.
@@ -410,7 +442,7 @@ Spanish is therefore the cheapest language in the table on both passes-per-sente
 
 **Definition.** Languages whose words split into more tokens need more tokens per sentence. The paper's claim is that they also need **more passes per token**, so the cost compounds. In the paper's words: "These findings reveal a double multilingual tax in diffusion decoding." `[sourced: §5]`
 
-**The worked example from the paper.** Armenian needs 3.2 times as many passes as Spanish per sentence (16.9 against 5.3). Most of this is token count: 75 against 36 tokens, a ratio of 2.1. The rest is passes per token: 24.7 against 15.7 per 100 tokens, a ratio of 1.57. `[sourced: §5]` `[hypothesis: my calculation]` Multiplying 2.1 by 1.57 gives 3.3, close to the 3.2 quoted (the small difference comes from rounding).
+**The worked example from the paper.** Armenian needs 3.2 times as many passes as Spanish per sentence (16.9 against 5.3). Most of this is token count: 75 against 36 tokens, a ratio of 2.1. The rest is passes per token: 24.7 against 15.7 per 100 tokens, a ratio of 1.57. `[sourced: §5]` `[hypothesis: my calculation]` Multiplying the rounded 2.1 by 1.57 gives 3.3, against 3.2 quoted. Unrounded, 74.8/36.4 = 2.05 and 24.7/15.7 = 1.57 multiply to 3.23, while the passes ratio is 16.93/5.33 = 3.18. The remaining gap is not rounding: the cost column is not exactly 100 × passes / tokens (§9.8).
 
 **What the paper does not measure here.** Its per-token cost is only available for target languages. English is the source and "has no cost" (Fig. D.1 caption). So the paper cannot say how much more a Spanish dLLM output costs than the same content in English. That English comparison is the one our Spanish study needs (§13.3).
 
@@ -472,6 +504,10 @@ Our explanation `[hypothesis]`: the cost is the average of per-output ratios (§
 
 **Setup.** All 255 competition-math problems, five runs each, thinking on, shipped settings. `[sourced: §6; Fig. 7 caption]`
 
+![Figure 7: Weighting each answer by how fast it was decoded beats the plain majority vote](figures/fig7-weighted-vote.png)
+
+*Figure 7 from Fayyaz et al. 2026, arXiv 2610.25835, CC BY-NC-SA 4.0. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 **Figure 7, explained.** The horizontal axis is the number of answers sampled per problem (1 to 5). The vertical axis is accuracy (%), about 61 to 74. Four lines:
 
 - **one answer** (grey, flat at about 61): no voting, the baseline for a single sample.
@@ -479,9 +515,9 @@ Our explanation `[hypothesis]`: the cost is the average of per-output ratios (§
 - **vote weighted by 1 / thinking tokens** (pink triangles): the control that weights by inverse thinking length.
 - **vote weighted by answer tokens per forward pass** (orange diamonds): the authors' method.
 
-The orange line is highest at every number of answers. The paper says the weighted vote "beats the plain majority vote at every number of answers, by 4.2 points with two answers and 2.3 with five." `[sourced: §6; Fig. 7 caption]` Figure 7 was visually checked; the orange value at two answers reads about 65.6 and the blue about 61.4 (approximate readings).
+From two answers on, the orange line is highest at every number of answers. At one answer all lines coincide at about 61, since there is nothing to vote on. The paper says the weighted vote "beats the plain majority vote at every number of answers, by 4.2 points with two answers and 2.3 with five." `[sourced: §6; Fig. 7 caption]` Figure 7 was visually checked; the orange value at two answers reads about 65.6 and the blue about 61.4 (approximate readings).
 
-**Numbers from the text.** With five answers, accuracy rises from 71.4% (majority) to 73.7% (weighted). Across 10,000 bootstrap resamples, the 95% interval for the gain is [0.3, 4.5] points. `[sourced: §6]` Weighting by 1 / thinking tokens gives 71.0% with five answers, close to plain majority. The paper's conclusion: "answer decoding speed serves as a reliable, cost-free measure of model certainty." `[sourced: §6]`
+**Numbers from the text.** With five answers, accuracy rises from 71.4% (majority) to 73.7% (weighted). Across 10,000 bootstrap resamples, the 95% interval for the gain is [0.3, 4.5] points. `[sourced: §6]` Weighting by 1 / thinking tokens gives 71.0% with five answers, close to plain majority. At two answers this control sits above plain majority too (approximate reading: about 63.3 against 61.4), so part of the two-answer gain is tie-breaking. A plain majority cannot decide a 1-1 split, and any weight that breaks the tie helps `[hypothesis: my reading of Fig. 7; the paper says the weight "decides it", §6]`. The paper does not say how the plain majority vote breaks ties. The paper's conclusion: "answer decoding speed serves as a reliable, cost-free measure of model certainty." `[sourced: §6]`
 
 **Limits.** One model, one benchmark (math), 255 problems. The interval is reported for the five-answer gain only; the two-answer gain's interval is not in the text. The cost of the weighting is zero only because passes are counted during decoding anyway. `[sourced: §6; our reading]`
 
@@ -576,7 +612,7 @@ The paper says cost = 100 / TPF (§2). Our smoke note reports tokens per step as
 | Fast-dLLM v2 1.5B, τ = 0.9 | 1.15 | 87.0 |
 | Fast-dLLM v2 1.5B, τ = 0.7 | 1.27 | 78.7 |
 
-Caveat: these numbers are on 10 prompts, one seed, and the broken-word metric is unvalidated (see the smoke note). The conversion does tell us where our settings sit on the paper's scale. For example, our Qwen3 64-step run is at about 25 passes per 100 tokens, which is in the range the paper reports for DiffusionGemma on reproducing tasks (3.7 to 6.2) only for much more constrained text. `[hypothesis: my calculation]`
+Caveat: these numbers are on 10 prompts, one seed, and the broken-word metric is unvalidated (see the smoke note). The conversion does tell us where our settings sit on the paper's scale. For example, our Qwen3 64-step run is at about 25 passes per 100 tokens, which is far above every DiffusionGemma task cost in Table C.1 (3.7 to 11.4) and close to DreamReasoner's reproducing-task costs (about 22). The models, block sizes and decoders differ, so this places our setting on the scale and is not a like-for-like comparison. `[hypothesis: my calculation]`
 
 ### 13.3 An AR-versus-dLLM Spanish comparison
 
@@ -608,7 +644,7 @@ Each item is either a discrepancy within the paper, a point the paper does not a
 1. **Table 1 versus Table C.1, two DreamReasoner values.** Table 1 gives 21.6 for extractive summarization and 77.6 for WildBench. Table C.1 gives 22.05 and 78.57. Both tables say they exclude items that hit the token limit. The paper's text group averages (22.1 for reproducing, 87.0 for open-ended) match Table C.1's values, not Table 1's. `[sourced: Table 1; Table C.1; §3; hypothesis: my calculation from the group averages]` The paper does not explain the difference. We suggest the Table 1 values may come from a different item set or an earlier run `[hypothesis]`.
 2. **Table D.1 cost column versus passes over tokens.** As §9.8 shows, the printed cost is 1.1 to 2.1 points above passes/tokens on every row. The likely cause is the averaging rule (mean of per-output ratios) `[hypothesis]`. The paper does not state this.
 3. **"3,860 generations in total" (App. C).** This equals 7 tasks × 2 models × the Table C.1 item totals (1,930 × 2). The three rewriting tasks add 538 items per model (Table B.1), which the paper does not add to this count. Whether the rewriting runs are included elsewhere is not stated `[hypothesis: my calculation]`.
-4. **Table B.1, translation row.** The table text reads "118 of 118 210" in the extraction. We read it as 118 items from 210 documents of 40+ words, but the extraction is ambiguous `[approximate reading; check the PDF image if it matters]`.
+4. **Table B.1, translation row.** Resolved against the page image: the row reads "all documents of 40 words or more (118 of 210), grouped into documents", n = 118. `[sourced: Table B.1]`
 5. **Cost above 100 for DreamReasoner abstractive summarization (Table 1: 101.0).** Above the AR value of 100, which a hard cap of 32 steps per 32 tokens would not allow (§5). The paper does not comment `[sourced: Table 1; hypothesis: my calculation]`.
 6. **DreamReasoner story: 143 of 300 items excluded** (Table C.1). The paper keeps the main figure at 95.47 but does not discuss how much a different exclusion rule would change the task average `[sourced: Table C.1; App. C]`.
 7. **Spanish chrF++ 54.5, unexplained.** §9.7.
@@ -662,13 +698,13 @@ Each item is either a discrepancy within the paper, a point the paper does not a
 Checked against the PDF (by the writing agent, 2026-10-31):
 
 - [x] Title, authors, arXiv identifier, version (v1) and date (19 Oct 2026), from the PDF first page and the arXiv abstract page.
-- [x] License: CC BY-NC-SA 4.0, from the arXiv abstract page "view license" link. Consequence: no figures reproduced.
+- [x] License: CC BY-NC-SA 4.0, from the arXiv abstract page "view license" link. Consequence: figures embedded for private team study only.
 - [x] Table A.1 (decoder settings), read from the rendered page.
 - [x] Table 1, read from the rendered page; the Pearson values reproduced from the table values.
 - [x] Table C.1, values read from the text extraction; the group averages (4.0, 5.8, 9.8; 22.1, 56.2, 87.0) reproduced from it.
 - [x] Table D.1, read from the rendered page. The Spanish row (36.4, 5.33, 15.7, 1.71, 1.29, 54.5) confirmed visually.
 - [x] Table B.1 totals (2,468 per model) reproduced from the item counts.
-- [x] Figures 2, 3, 4, 5, 6 and 7 viewed in the render. Figure 1 described from its caption, tick labels and Table C.1. Figure D.1 not viewed (described from its caption and Table D.1).
+- [x] Figures 1–7, D.1 and F.1 cropped from the PDF and checked against their captions and the text descriptions (second-agent review).
 - [x] r = +0.65 (cost against fertility) and r = −0.81 (chrF++ against fertility) reproduced from Table D.1 (20 languages).
 - [x] Armenian/Spanish ratios (3.2, 2.1, 1.57) reproduced from Table D.1.
 - [x] Averaging rule for cost (§2) and the cost-column gap (§9.8) checked against Table D.1 arithmetic.
@@ -676,11 +712,11 @@ Checked against the PDF (by the writing agent, 2026-10-31):
 
 Not checked, or checked only partly:
 
-- [ ] Figure D.1 visually.
-- [ ] The second Table B.1 denominator (translation row) against the PDF image.
+- [x] Figure D.1 visually (second-agent review).
+- [x] The second Table B.1 denominator (translation row): "118 of 210" (second-agent review).
 - [ ] Exact values on the axes of Figures 4 and 5 (we give approximate readings only).
 - [ ] The 2-answer interval in §6 (not reported in the text).
-- [ ] Second-agent review. Pending.
+- [x] Second-agent review against the PDF: done 2026-10-31 (Sonnet, high effort); its fixes were applied.
 - [ ] Human review. Not yet done.
 
 Not verified by us, and cited only as the paper's own claim: all the reference-list citations (for example, Arriola et al. 2025, Muennighoff et al. 2024), the external benchmark construction, and the DreamReasoner and DiffusionGemma model details beyond Table A.1.

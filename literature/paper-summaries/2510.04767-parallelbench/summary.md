@@ -15,7 +15,7 @@ related: ["[[count-rule]]", "[[grouping-rule]]", "[[nfe]]", "[[H-001-co-reveal-b
 
 # Kang et al. (2025): ParallelBench, the quality cost of parallel decoding in diffusion LLMs
 
-> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (arXiv v2, 39 PDF pages including Appendices A to I and the references). A second agent review is pending, and no person has checked anything here yet. Do not cite this summary as a source: cite the paper.
+> **No human review yet.** An agent (Claude Code) wrote this summary from a full read of the PDF (arXiv v2, 39 PDF pages including Appendices A to I and the references). A second agent reviewed it against the PDF (2026-10-31) and its fixes were applied; no person has checked anything here yet. Do not cite this summary as a source: cite the paper.
 
 Claim markers used in this note:
 
@@ -24,7 +24,7 @@ Claim markers used in this note:
 - `[hypothesis]`: our interpretation or design idea, not verified. Our own arithmetic is marked `[hypothesis: my calculation]`.
 - `[background, not checked]`: a general definition from outside the paper that I did not verify in this session.
 
-Figures are not embedded because the paper's license does not allow reuse (see §1). Each figure is described in words in §7 and §4.4, with its axes and what it shows.
+Figures 1 to 8 and 25 are embedded as unchanged crops of the PDF, for private team study only (see the license row in §1). Each is also described in words in §3.3, §4.4 and §7, with its axes and what it shows. Other figures are not embedded.
 
 ---
 
@@ -37,7 +37,7 @@ Figures are not embedded because the paper's license does not allow reuse (see �
 | Version read | arXiv v2. The arXiv stamp reads "23 Jun 2026", and the header reads "Published as a conference paper at ICLR 2026". The abstract page shows v1 as "Submitted on 6 Oct 2025" (checked 2026-10-31). I read v2 only, so I cannot say what changed from v1. |
 | Citation key | "Kang et al. 2025", using the arXiv year, the same rule as the Kim et al. note. |
 | Link | https://arxiv.org/abs/2510.04767. Local PDF: `../../pdfs/2510.04767-parallelbench-understanding-the-trade-offs-of.pdf` (git-ignored). The first page also lists a project page (parallelbench.github.io), a leaderboard, and code at github.com/furiosa-ai/ParallelBench. I did not open these. |
-| License | **arXiv non-exclusive distribution license.** The abstract page's "view license" link points to `licenses/nonexclusive-distrib/1.0/` (checked 2026-10-31 with curl). This license does not allow us to reproduce the figures, so the summary describes them in words. Tables are reproduced as numbers with citation. If the team reads the license as also excluding tables, drop §5.1, §5.2 and §7.6 to descriptions. |
+| License | **arXiv non-exclusive distribution license.** The abstract page's "view license" link points to `licenses/nonexclusive-distrib/1.0/` (checked 2026-10-31 with curl). This license does not allow redistribution, so the figure crops embedded here (Figs. 1 to 8 and 25, in `figures/`) are for private team study only. They must be removed before this repo or this summary is ever made public. Tables are reproduced as numbers with citation. If the team reads the license as also excluding tables, reduce §5.1, §5.2 and §7.6 to descriptions. |
 | Venue | ICLR 2026 (conference paper, per the v2 header). |
 | Paper type | Benchmark plus analysis. Three parts: (i) an information-theoretic bound on the error of parallel decoding (§4); (ii) controlled synthetic list-operation case studies (§4, §6, Appendix E.2); (iii) a benchmark, ParallelBench, of 17 tasks, evaluated on dLLMs and AR LLMs (§5, §6). **The paper does not propose a new decoding method.** `[sourced: Kang et al. 2025, §1, §5]` |
 | Models | dLLMs: LLaDA 8B (Nie et al. 2025), LLaDA 1.5 8B (Zhu et al. 2025), Dream 7B (Ye et al. 2025b), DiffuCoder (Gong et al. 2025), and Mercury (closed-source, Inception Labs; the authors had no control over its parallel setting). AR: Llama 3.1 8B, Llama 3.2 3B, Qwen2.5 3B, Qwen2.5 7B, Qwen3 4B, and Claude 3.5 Haiku (called "Claude Haiku 3.5" in the tables). Also: LLaDA 1.0 (Appendix H.2, Fig. 28), Vicuna-1.5-7B with Medusa heads (Appendix I), and a 90M SEDD model (Appendix E.5). `[sourced: Kang et al. 2025, §6, §C, App. E.5, App. H.1, App. I]` |
@@ -96,7 +96,11 @@ Speed: App. F.4 measures latency on one A100 at batch size 1 and finds that the 
 
 Within a step, the model samples the revealed tokens from a product of independent marginals. For a step that reveals positions S_t given the context, the model's distribution is P(S_t | X, S_<t) = ∏ P(y_i | X, S_<t). The paper's assumption is conditional independence within the step: the product form. `[sourced: Kang et al. 2025, §3]`
 
-A product distribution cannot represent a dependency. The true joint P is a product only if its tokens are independent. The paper's key example: a waiting-line answer where "New York" and "Mexico City" are both valid, but "New City" is not (Fig. 1). `[sourced: Kang et al. 2025, §1, Fig. 1]`
+A product distribution cannot represent a dependency. The true joint P is a product only if its tokens are independent. The paper's key example is a travel question, "Pick a random city for travel: New York, New Orleans, Mexico City, or Panama City?". "New York" and "Mexico City" are valid answers, but "New City" is not (Fig. 1, left). Fig. 1 also shows, for lists of three items, 44.4% one-step accuracy for Replace Random and 22.2% for Shuffle (middle), and the three benchmark categories (right). `[sourced: Kang et al. 2025, §1, Fig. 1]`
+
+![Figure 1: ParallelBench overview. Left: parallel decoding can produce "New City". Middle: list-operation accuracies 44.4% and 22.2%. Right: the benchmark covers easy- to hard-to-parallelize tasks](figures/fig1-parallelbench-overview.png)
+
+*Figure 1 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 **Worked example.** Suppose the true distribution over two positions (first and second word of a city) is P(New York) = 0.5 and P(Mexico City) = 0.5, with no other mass. The marginals are P(y1 = New) = 0.5, P(y1 = Mexico) = 0.5, P(y2 = York) = 0.5, and P(y2 = City) = 0.5.
 
@@ -207,30 +211,34 @@ with three limiting cases: k = n gives n!/n^n → 0; k = 2 gives (n−1)!!/n!! �
 
 Checks (my arithmetic, using the formula above):
 - k = n = 3: 3!/3³ = 22.2%. This matches the Fig. 1 number for parallel Shuffle with three items.
-- k = 2, n = 6: (5)!!/(6)!! = 15/48 ≈ 31.3%. The k = 2 point at n = 6 in Fig. 2a reads about 33 (approximate reading). Consistent.
+- k = 2, n = 6: (5)!!/(6)!! = 15/48 ≈ 31.3%. The k = 2 point at n = 6 in Fig. 2a reads about 31 (approximate reading). Consistent with the 31.3% predicted.
 - k = 2, n = 16: 15!!/16!! ≈ 19.6%. The k = 2 point at n = 16 in Fig. 2a reads about 19 (approximate reading). Consistent.
 
 `[hypothesis: my calculation]`
 
-**Top-k on Replace Random.** Under greedy decoding, each position keeps its original token with a higher score than the replacement. With k = 2, one step succeeds with probability 0.5 × 0.5 + 0.5 × 0.5 = 0.5. With k > 2, all positions are kept, so the task fails. `[sourced: Kang et al. 2025, §4.2.1]` Under temperature sampling, one-step accuracy is Acc(n) = ((n−1)/n)^(n−1), which tends to 1/e ≈ 0.37. `[sourced: Kang et al. 2025, §4.2.1]` Check (my arithmetic): for n = 3 this gives (2/3)² = 44.4%, which matches the Fig. 1 number. `[hypothesis: my calculation]`
+**Top-k on Replace Random.** Under greedy decoding (assuming k divides n), at every step before the last each position keeps its original token, because its keep probability exceeds the replace probability. Only at the final step, when k positions remain, can the replacement happen. With k = 2 it succeeds with probability 0.5 × 0.5 + 0.5 × 0.5 = 0.5 (one of the two replaced, the other kept). With k > 2 all remaining positions are kept, so the task fails. `[sourced: Kang et al. 2025, §4.2.1]` Under temperature sampling, one-step accuracy is Acc(n) = ((n−1)/n)^(n−1), which tends to 1/e ≈ 0.37. `[sourced: Kang et al. 2025, §4.2.1]` Check (my arithmetic): for n = 3 this gives (2/3)² = 44.4%, which matches the Fig. 1 number. `[hypothesis: my calculation]`
 
 **Threshold on Shuffle.** With γ > 0.5, the confidence of each item is 1/m when m tokens remain masked. Since 1/m ≤ 0.5 < γ for m ≥ 2, the threshold never fires for more than one token, so decoding becomes one-by-one and accuracy is 1. `[sourced: Kang et al. 2025, §4.2.2]`
 
 **Threshold on Replace Random.** Under greedy decoding, each position's original token has confidence (n−1)/n, and the replacement has 1/n. If (n−1)/n > γ, all positions pass at once, the list is returned unchanged, and the task fails. If γ ≥ (n−1)/n, no position passes, so one token is revealed per step, and the task succeeds. `[sourced: Kang et al. 2025, §4.2.2, Table 1]`
 
-**What this means for a threshold rule.** On Replace Random the rule either goes fully parallel and fails, or fully sequential and succeeds. It never finds an intermediate parallelism that is still correct. The safe γ depends on the list length n: γ ≥ (n−1)/n, so n ≤ 1/(1−γ). For example, γ = 0.9 is safe only up to n = 10, and γ = 0.95 up to n = 20 (my arithmetic). `[hypothesis: my calculation from the sourced condition]` Shuffle is safe for any n once γ > 0.5. `[sourced: Kang et al. 2025, §4.2.2]` **So a single fixed threshold does not stay safe across list lengths for both tasks.** This is the paper's concrete argument that threshold rules are not adaptive in the sense that matters. `[hypothesis: the reading is ours; the conditions are sourced]`
+**What this means for a threshold rule.** On Replace Random the rule either goes fully parallel and fails, or fully sequential and succeeds. It never finds an intermediate parallelism that is still correct. The safe γ depends on the list length n: γ ≥ (n−1)/n, so n ≤ 1/(1−γ). For example, γ = 0.9 is safe only up to n = 10, and γ = 0.95 up to n = 20 (my arithmetic). `[hypothesis: my calculation from the sourced condition]` Shuffle is safe for any n once γ > 0.5. `[sourced: Kang et al. 2025, §4.2.2]` **So a single fixed threshold does not stay safe across list lengths for both tasks.** This is our reading, not an argument the paper makes in these words: the paper only says that Shuffle and Replace Random show opposite trends with γ (Fig. 2e), "indicating the difficulty of achieving high accuracy for both tasks". Note also that in both idealized tasks the "safe" setting is one-by-one decoding (Shuffle with γ > 0.5, Replace Random with γ ≥ (n−1)/n), so safety here means no speedup. `[hypothesis: the reading is ours; the conditions are sourced]`
 
 **A boundary inconsistency.** §4.2 says threshold rules unmask positions "exceeding" γ. Table 1 writes "γ ≥ (n−1)/n". The equality case γ = (n−1)/n is therefore ambiguous. `[sourced: Kang et al. 2025, §4.2, Table 1]`
 
 ### 4.4 Empirical validation (Fig. 2)
 
-Fig. 2 is not embedded. It shows five panels on synthetic list tasks, with LLaDA 1.5 fine-tuned on each task and then tested with infilling (formatting tokens pre-filled). The x-axis is the list length n, except in panel (e), where it is the threshold γ. `[sourced: Kang et al. 2025, Fig. 2, §4.2.3]`
+Fig. 2 (below) shows five panels on synthetic list tasks, with LLaDA 1.5 fine-tuned on each task and then tested with infilling (formatting tokens pre-filled). The x-axis is the list length n, except in panel (e), where it is the threshold γ. `[sourced: Kang et al. 2025, Fig. 2, §4.2.3]`
 
-- **(a) Shuffle, temperature 1, top-k.** k = 1 stays near 100%. k = 2 falls from about 33% at n = 6 to about 19% at n = 16. k = n is near 0. (approximate reading) The k = 2 curve decreases slowly and is not yet at zero at n = 16, which fits the claim that the limit is zero as n grows. `[sourced: Kang et al. 2025, Fig. 2a, approximate reading; §4.2.3]`
+![Figure 2: Empirical validation on list operations. (a) Shuffle, temperature 1; (b) Shuffle, greedy; (c) Replace Random, temperature 1; (d) Replace Random, greedy; (e) Confidence Threshold, n = 10](figures/fig2-synthetic-list-validation.png)
+
+*Figure 2 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+- **(a) Shuffle, temperature 1, top-k.** k = 1 stays near 100%. k = 2 falls from about 31% at n = 6 to about 19% at n = 14 and 16 (roughly 31, 25, 24, 22, 19, 19 for n = 6 to 16). k = n is near 0. (approximate reading) The k = 2 curve decreases slowly and is not yet at zero at n = 16, which fits the claim that the limit is zero as n grows. `[sourced: Kang et al. 2025, Fig. 2a, approximate reading; §4.2.3]`
 - **(b) Shuffle, greedy, top-k.** k = 1 is near 100%. k = 2 is close to 0 across the range. k = n is 0. `[sourced: Kang et al. 2025, Fig. 2b, approximate reading]`
 - **(c) Replace Random, temperature 1, top-k.** k = 1 is near 100%. k = 2 stays around 80 to 90%. k = n is around 30 to 40%, close to the 1/e prediction. `[sourced: Kang et al. 2025, Fig. 2c, approximate reading; §4.2.3]`
-- **(d) Replace Random, greedy, top-k.** k = 1 is near 100%. k = 2 is around 50%, matching the 0.5 prediction. k = n is 0. `[sourced: Kang et al. 2025, Fig. 2d, approximate reading]`
-- **(e) Threshold, n = 10.** Shuffle is about 20% at γ = 0.5 and 100% from γ = 0.6. Replace Random is 0 up to about γ = 0.8, then rises steeply to 100% at γ = 1.0. At γ = 0.9, the plotted value is clearly above 0, around 20 to 40% (approximate reading). Table 1 predicts 1 at γ = 0.9 for n = 10, so the curve does not step where the table says it should. The paper does not discuss this. The sampling setting for panel (e) is not stated. `[sourced: Kang et al. 2025, Fig. 2e, approximate reading; hypothesis: the mismatch may come from the unstated sampling setting or from the ideal-model assumption]`
+- **(d) Replace Random, greedy, top-k.** k = 1 is near 100%. k = 2 is noisy, between about 33% (n = 12) and 53% (n = 6 and 10), roughly in line with the 0.5 prediction but not exact. k = n is 0. `[sourced: Kang et al. 2025, Fig. 2d, approximate reading]`
+- **(e) Threshold, n = 10.** Shuffle is about 20% at γ = 0.5 and 100% from γ = 0.6. Replace Random is 0 up to about γ = 0.8, then rises steeply to 100% at γ = 1.0. At γ = 0.9, the plotted value is about 40% (approximate reading). Table 1 predicts 1 at γ = 0.9 for n = 10 (γ ≥ (n−1)/n = 0.9), so the curve does not step where the table says it should. Note that γ = 0.9 is exactly the equality case of Table 1's "γ ≥ (n−1)/n". Likewise Shuffle at γ = 0.5, exactly the equality case of "γ > 0.5", is about 20%, not 100%. The paper discusses neither point. Its only sentence on panel (e) says Shuffle and Replace Random show "opposite trends" with γ. `[hypothesis: at an equality case, a fine-tuned model with noisy confidences is sometimes above γ and sometimes below it, so an intermediate value is expected; untested]` The sampling setting for panel (e) is not stated. `[sourced: Kang et al. 2025, Fig. 2e, approximate reading; hypothesis: the mismatch may come from the unstated sampling setting or from the ideal-model assumption]`
 
 ### 4.5 What the theory does not show
 
@@ -324,7 +332,7 @@ Why W2S is hard: the output is free, so the input gives little context. Each wor
 
 ### 6.1 Models and where they appear
 
-- **LLaDA 1.5 (main focus).** Fig. 3 (all 17 tasks), Fig. 5 (semi-AR), Fig. 7 (speed-quality), Fig. 8 (advanced techniques), and most of Appendices D and E. `[sourced: Kang et al. 2025, §6, §7, App. D–F]`
+- **LLaDA 1.5 (main focus).** Fig. 3 (10 of the 17 tasks; all 17 are in Fig. 29), Fig. 5 (semi-AR), Fig. 7 (speed-quality), Fig. 8 (advanced techniques), and most of Appendices D and E. `[sourced: Kang et al. 2025, §6, §7, App. D–F]`
 - **Dream 7B.** Averaged with LLaDA 1.5 for the task-characterization analysis (App. F.1). Full results in Fig. 30. Also the APD method (App. E.1). `[sourced: Kang et al. 2025, App. E.1, F.1, Fig. 30]`
 - **DiffuCoder.** Full results in Fig. 31. `[sourced: Kang et al. 2025, Fig. 31]`
 - **LLaDA 1.0.** Full results in Fig. 28. `[sourced: Kang et al. 2025, App. H.2]`
@@ -353,11 +361,15 @@ The paper reports point values only. It gives no seeds, no number of runs, and n
 
 ## 7. Results, section by section
 
-No figures are embedded (see §1). Each figure is described below with its axes, the conditions shown, and what it shows.
+Figures 1 to 8 and 25 are embedded as crops (see §1 for the license). Each figure is also described below with its axes, the conditions shown, and what it shows.
 
-### 7.1 Figure 3: LLaDA 1.5 on all 17 tasks (the main result)
+### 7.1 Figure 3: LLaDA 1.5 on 10 of the 17 tasks (the main result)
 
-**Layout.** Ten panels for Waiting Line (a–e), three for Text Writing (f–h), and two for Puzzles (i–j). In each panel, the x-axis is "# Tokens per Step" (1, 2, 4, 8, 16, 32) and the y-axis runs 0 to 100. Four curves: Random Top-k, Left-to-Right Top-k, Confidence Top-k, and Confidence Threshold (stars). The y-axis is labelled "Accuracy" in all panels. For the Text Writing panels (f–h), the plotted value is the grammar score, as the text describes. `[sourced: Kang et al. 2025, Fig. 3, §6; §C for the grammar score]` The panels show no error bars. `[sourced: Kang et al. 2025, Fig. 3]`
+**Layout.** Figure 3 has ten panels in total, not all 17 tasks: five Waiting Line tasks (a–e: Copy, Reverse, Replace Index, Replace Random, Shuffle), three Text Writing tasks (f–h: Paraphrasing, W2S easy, W2S hard) and two Puzzles (i–j). The other seven tasks (Sort, Insert Index, Insert Random, Remove Index, Remove Random, Summarization, W2S medium) appear only in the appendix (full LLaDA 1.5 results are Fig. 29, not read numerically in this summary). In each panel, the x-axis is "# Tokens per Step" (1, 2, 4, 8, 16, 32) and the y-axis runs 0 to 100. Four curves: Random Top-k, Left-to-Right Top-k, Confidence Top-k, and Confidence Threshold (stars). The y-axis is labelled "Accuracy" in all panels. For the Text Writing panels (f–h), the plotted value is the grammar score, as the text describes. `[sourced: Kang et al. 2025, Fig. 3, §6; §C for the grammar score]` The panels show no error bars. `[sourced: Kang et al. 2025, Fig. 3]`
+
+![Figure 3: LLaDA 1.5 on ParallelBench: five Waiting Line, three Text Writing and two Puzzle tasks, accuracy versus tokens per step for Random, Left-to-Right and Confidence Top-k and Confidence Threshold](figures/fig3-llada15-all-tasks.png)
+
+*Figure 3 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 **Panel by panel (approximate readings).**
 
@@ -368,7 +380,7 @@ No figures are embedded (see §1). Each figure is described below with its axes,
 - **(e) Shuffle.** The steepest drop of the Waiting Line panels, reaching near 0 by about 8 to 16 tokens per step. `[sourced: Kang et al. 2025, Fig. 3e, §6, approximate reading]`
 - **(f) Paraphrasing (grammar).** Near 100% at one token per step, then a gradual decline. At 32 tokens per step the best top-k curve is roughly 25%. `[sourced: Kang et al. 2025, Fig. 3f, §6, approximate reading]`
 - **(g) W2S (easy), grammar.** Starts near 100% and drops faster than Paraphrasing. `[sourced: Kang et al. 2025, Fig. 3g, §6, approximate reading]`
-- **(h) W2S (hard), grammar.** The steepest of the Text Writing panels. It is close to 0 by 16 to 32 tokens per step. `[sourced: Kang et al. 2025, Fig. 3h, §6, approximate reading]`
+- **(h) W2S (hard), grammar.** The steepest of the Text Writing panels. Left-to-Right Top-k is near 0 from 4 tokens per step and Confidence Top-k near 0 from 16, but Random Top-k stays at about 13 to 14% at 16 and 32 tokens per step. `[sourced: Kang et al. 2025, Fig. 3h, §6, approximate reading]`
 - **(i) Sudoku.** One-by-one accuracy is low (between about 5 and 40%, depending on the method), and all top-k curves fall to near zero. `[sourced: Kang et al. 2025, Fig. 3i, §6, approximate reading]`
 - **(j) Latin Square.** Starts at about 40 to 50%, and drops to near 0 by 16 to 32 tokens per step. `[sourced: Kang et al. 2025, Fig. 3j, §6, approximate reading]`
 
@@ -396,11 +408,19 @@ The paper's reading of Fig. 3 is:
 - W2S (easy) rises from about 40 at block 2 to about 92 at block 32. `[sourced: Kang et al. 2025, Fig. 5, approximate reading]`
 - W2S (hard) rises from about 8 at block 2 to about 85 at block 32. `[sourced: Kang et al. 2025, Fig. 5, approximate reading]`
 - Replace (Random) starts near 81, dips to about 51 at block 4, and reaches about 73 at 16 and 32. `[sourced: Kang et al. 2025, Fig. 5, approximate reading]`
-- Shuffle starts near 98, dips to about 47 at block 4, and reaches about 82 at 32. `[sourced: Kang et al. 2025, Fig. 5, approximate reading]`
+- Shuffle starts near 98, dips to about 47 at block 4, and reaches about 81 at 32. `[sourced: Kang et al. 2025, Fig. 5, approximate reading]`
+
+![Figure 5: Semi-AR results, accuracy versus block length, for W2S (easy), W2S (hard), Replace (Random) and Shuffle](figures/fig5-semi-ar-block-length.png)
+
+*Figure 5 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 **Reading.** Text Writing prefers large blocks, which allow any-order decoding. Waiting Line prefers block length 2, which is left to right and helps match formatting tokens around the names. `[sourced: Kang et al. 2025, §6, App. D.4]` The paper concludes that "optimizing both tasks simultaneously" is difficult. `[sourced: Kang et al. 2025, §6]`
 
-**Figure 6 (broad coverage, App. F.1).** A scatter plot. The x-axis is parallelizability: the center of mass of the score across tokens per step, so points further right are harder to parallelize. The y-axis is order preference: the slope of performance against block length at k = 2, so points higher up prefer left-to-right, and points lower down prefer any-order decoding. `[sourced: Kang et al. 2025, App. F.1, Fig. 6]` Shuffle is at the far right, and Words-to-Sentence, Latin Square, Insert Random and Sort sit toward the right as well. GSM8K, MATH, IFEval and HumanEval sit on the left, in a narrow cluster. `[sourced: Kang et al. 2025, App. F.1, Fig. 6, approximate reading from the text description]` The paper's point: the existing benchmarks occupy a narrow range, and ParallelBench spans a broad range of difficulty. `[sourced: Kang et al. 2025, §6]`
+**Figure 6 (broad coverage, App. F.1).** A scatter plot. The x-axis is labelled "Parallelizability (Easier → Harder)", and §6 says rightward means greater degradation. App. F.1 defines it as the center of mass Σ k·score_k / Σ score_k of the score over tokens per step, and then says "a smaller value on the x-axis therefore indicates that the task is harder to parallelize". Read literally, a larger center of mass means the score holds up to larger k (easier), which is the opposite of the plot label. The paper is therefore inconsistent about the axis direction (the plot label and §6 agree with each other; F.1 contradicts them). `[hypothesis: the plotted x is probably a flipped or rescaled version of this metric; the paper does not say]` The y-axis is order preference: the slope of performance against block length at k = 2, so points higher up prefer left-to-right, and points lower down prefer any-order decoding. `[sourced: Kang et al. 2025, App. F.1, Fig. 6]` Shuffle is at the far right, and Words-to-Sentence, Latin Square, Insert Random and Sort sit toward the right as well. IFEval, GSM8K and MATH sit in the left half and HumanEval near the middle (about level with Paraphrasing), so the cluster is only loosely "narrow". GSM8K and MATH are at the very top (they prefer left-to-right), and HumanEval is near the bottom (any-order). `[sourced: Kang et al. 2025, App. F.1, Fig. 6, approximate reading from the figure]` The paper's point: the existing benchmarks occupy a narrow range, and ParallelBench spans a broad range of difficulty. `[sourced: Kang et al. 2025, §6]`
+
+![Figure 6: Broad coverage of ParallelBench: tasks plotted by parallelizability (x) and order preference (y)](figures/fig6-benchmark-coverage.png)
+
+*Figure 6 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 ### 7.5 Speed-quality trade-off and the oracle (Fig. 7, App. F.2)
 
@@ -410,7 +430,11 @@ The paper's reading of Fig. 3 is:
 2. Model: LLaDA 1.5 only. `[sourced: Kang et al. 2025, App. F.2]`
 3. Speed is tokens per step, not wall-clock time. App. F.4 shows the latency curve has the same shape. `[sourced: Kang et al. 2025, App. F.4]`
 
-**Curves (approximate readings).** Random, Left-to-Right and Confidence top-k start at about 70 to 80% at one token per step, and fall to about 12 to 15% at 32 tokens per step. Confidence Threshold starts near 80%, stays above about 60% up to about 5 tokens per step, and falls to about 43% near 14 to 16 tokens per step. The oracle star sits at about 12 tokens per step and about 82% accuracy. `[sourced: Kang et al. 2025, Fig. 7, approximate reading]` An arrow in the figure marks the gap between the threshold curve and the oracle.
+**Curves (approximate readings).** Random, Left-to-Right and Confidence top-k start at about 70 to 80% at one token per step, and fall to about 12 to 15% at 32 tokens per step. Confidence Threshold starts near 80%, stays above about 60% up to about 10 tokens per step (about 72% near 9 and about 62% near 10.5), and falls to about 43% near 14.5 tokens per step. The oracle star sits at about 12 tokens per step and about 82% accuracy. `[sourced: Kang et al. 2025, Fig. 7, approximate reading]` An arrow in the figure marks the gap between the threshold curve and the oracle. Roughly, the threshold curve gives about 80% at about 3 tokens per step, while the oracle gives about 82% at about 12 to 13, a factor of about 4 in tokens per step at similar accuracy (approximate reading). `[hypothesis: my calculation from the plot]`
+
+![Figure 7: Speed-quality trade-off, accuracy averaged over tasks versus tokens per step, with the oracle star](figures/fig7-speed-quality-oracle.png)
+
+*Figure 7 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 
 **What the figure shows.** The top-k curves drop steeply. The threshold curve is better at the same tokens per step. The oracle shows room for improvement: at a given accuracy, it reaches much higher parallelism than the threshold curve. `[sourced: Kang et al. 2025, §6, App. F.2]`
 
@@ -420,15 +444,19 @@ The paper's reading of Fig. 3 is:
 
 ### 7.6 AR LLMs and Mercury vs dLLMs (Fig. 4, Tables 7–9, App. H.1)
 
-**Figure 4.** Waiting Line with n from 5 to 20. Five panels: (a) Mercury, (b) Claude 3.5 Haiku, (c) Qwen2.5 3B, (d) Qwen3 4B, (e) Qwen2.5 7B. Two curves per panel: Reverse (open red circles) and Shuffle (filled blue triangles). The y-axis is accuracy. `[sourced: Kang et al. 2025, Fig. 4]` The figure does not state the number of samples per point. Approximate readings:
+**Figure 4.** Waiting Line with n from 5 to 20. Five panels: (a) Mercury, (b) Claude 3.5 Haiku, (c) Qwen2.5 3B, (d) Qwen3 4B, (e) Qwen2.5 7B. Two curves per panel: Reverse (open red circles) and Shuffle (open blue triangles). The y-axis is accuracy. `[sourced: Kang et al. 2025, Fig. 4]` The figure does not state the number of samples per point. Approximate readings:
 
-- **Mercury.** Reverse stays near 100 across all n. Shuffle stays near 100 up to about n = 15, then drops to about 40 at n = 20. `[sourced: Kang et al. 2025, Fig. 4a, approximate reading]`
+- **Mercury.** Reverse stays near 100 across all n. Shuffle is near 100 up to about n = 11, about 85 to 95 for n = 12 to 16 (Table 7 gives 92.0 at n = 15), then falls to about 67 at n = 17 and 18, about 50 at n = 19 and about 40 at n = 20. `[sourced: Kang et al. 2025, Fig. 4a, approximate reading]`
 - **Claude 3.5 Haiku.** Both curves stay at about 100 across all n. `[sourced: Kang et al. 2025, Fig. 4b, approximate reading]`
 - **Qwen2.5 3B.** Both curves fall from about 100 at n = 5 to near 0 by n = 17 to 20. `[sourced: Kang et al. 2025, Fig. 4c, approximate reading]`
 - **Qwen3 4B.** Reverse falls to about 40 at n = 20. Shuffle stays near 100 until about n = 15, then falls to about 75 at n = 20. `[sourced: Kang et al. 2025, Fig. 4d, approximate reading]`
 - **Qwen2.5 7B.** Reverse falls to about 30 at n = 20. Shuffle falls to about 22. `[sourced: Kang et al. 2025, Fig. 4e, approximate reading]`
 
-**The paper's reading.** Mercury is near-perfect on Reverse but falls on Shuffle, while the AR models score higher on Shuffle than on Reverse. The paper concludes that Mercury "struggles to adaptively adjust its parallelism". `[sourced: Kang et al. 2025, §6]` Note that the text's "fails with Shuffle" is stronger than the figure at n = 15 (see §10).
+![Figure 4: Waiting Line accuracy versus number of names, Reverse and Shuffle, for Mercury, Haiku 3.5, Qwen2.5 3B, Qwen3 4B and Qwen2.5 7B](figures/fig4-mercury-vs-ar-waiting-line.png)
+
+*Figure 4 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
+**The paper's reading.** Mercury is near-perfect on Reverse but falls on Shuffle, while the AR models score higher on Shuffle than on Reverse. In the figure this holds clearly only for Qwen3 4B (at n = 20, Shuffle about 78 vs Reverse about 42). For Qwen2.5 7B, Shuffle is below Reverse at n = 20 (about 22 vs 31), Qwen2.5 3B is about equal (both near 0), and Haiku is 100 on both (approximate readings). The paper concludes that Mercury "struggles to adaptively adjust its parallelism". `[sourced: Kang et al. 2025, §6]` Note that the text's "fails with Shuffle" is stronger than the figure at n = 15 (see §10).
 
 **Table 7 (Waiting Line, n = 15, 128 output tokens), reproduced from the page-33 image.** The paper says dLLMs use k = 2 and no semi-AR, and that Mercury's setting is not controlled. Bold and underline marks are dropped because the paper does not define them.
 
@@ -498,10 +526,20 @@ On GSM8K, IFEval and MATH, with LLaDA 1.5, accuracy declines slightly as tokens 
 
 ### 7.8 Additional techniques (§7, App. E)
 
+Figure 8 shows Waiting Line with LLaDA 1.5 and Random Top-k (Replace Idx. red circles, Replace Rand. blue triangles, Shuffle green squares; x = tokens per step, y = accuracy): (a) pretrained, (b) fine-tuning, (c) chain-of-thought, (d) ReMDM, (e) RCR. Approximate readings in (b): Replace Idx. is about 100 at 1 token per step, about 77 at 8 and about 100 at 32. Replace Rand. falls from about 100 to about 0 at 32, and Shuffle is about 9 at 4 and about 0 beyond. `[sourced: Kang et al. 2025, Fig. 8, approximate reading]`
+
+![Figure 8: Waiting Line results with LLaDA 1.5 (Random Top-k): (a) pretrained, (b) fine-tuning, (c) chain-of-thought, (d) ReMDM, (e) RCR](figures/fig8-advanced-techniques.png)
+
+*Figure 8 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
+
 - **Fine-tuning (App. E.2, Figs. 8b, 20, 21).** LLaDA 1.5 was fine-tuned on each Waiting Line task with 20,000 training and 5,000 validation examples, for 10 epochs, with AdamW at batch size 32, learning rate 1e-5, and LoRA (rank 128; the second LoRA setting's symbol is lost in the text layer, with the value 256). `[sourced: Kang et al. 2025, App. E.2]` Result: one-by-one accuracy reaches near 100% on all tasks, including Replace Index, which went from below 50% to nearly 100%. Replace Index stays high under parallelism. Replace Random and Shuffle still degrade. The paper's reading: an ideal model can learn the target distribution when C = 0, but cannot fix the dependency problem when C > 0. `[sourced: Kang et al. 2025, §7, App. E.2, Fig. 8b, approximate reading; hypothesis: the mechanism is the paper's own claim]`
 - **Chain-of-thought (App. E.3, Figs. 8c, 22; Table 4).** One-shot examples were generated with GPT-4.1 mini. The output limit rose from 32 to 256 tokens. CoT improves results, especially under parallel decoding. `[sourced: Kang et al. 2025, App. E.3, §7]` The paper says CoT cannot be a fundamental fix "due to using 8 more output tokens". The text layer may have lost a multiplication sign here, since 32 to 256 is eight times. `[sourced: Kang et al. 2025, §7; hypothesis: "8×" is likely the intended meaning]` A CoT run also changes the output length, so it is not a compute-matched comparison. `[hypothesis: our reading]`
 - **Remasking (App. E.4, Figs. 8d, 8e, 23, 24).** ReMDM and RCR, training-free. A single ReMDM revision step (n = 1) was best. Neither improved Waiting Line results. `[sourced: Kang et al. 2025, §7, App. E.4]`
-- **Uniform transition matrix (App. E.5, Fig. 25).** SEDD (90M) with absorbing vs uniform noise, fine-tuned for 32 epochs. The text gives the setup but no result sentence. Approximate readings, which I have not verified against any statement in the paper: Replace Index is about 80 to 87% for both at 4 to 128 steps. Replace Random is higher for uniform at 16 to 128 steps (about 82 vs 74 at 128). Shuffle reaches about 53 for uniform and 39 for absorbing at 128 steps. `[sourced: Kang et al. 2025, Fig. 25, approximate reading; result not described in the text]`
+- **Uniform transition matrix (App. E.5, Fig. 25).** SEDD (90M) with absorbing vs uniform noise, fine-tuned for 32 epochs. The text gives the setup but no result sentence. Approximate readings, which I have not verified against any statement in the paper: Replace Index rises from near 0 at the fewest steps to about 76 to 85% by 8 to 32 steps and about 87% at 64 and 128 for both. Replace Random is higher for uniform at 16 to 128 steps (about 82 vs 74 at 128). Shuffle reaches about 53 for uniform and 39 for absorbing at 128 steps, but at 64 steps absorbing is higher (about 42 vs 34), so uniform is not better at every step count. `[sourced: Kang et al. 2025, Fig. 25, approximate reading; result not described in the text]`
+
+![Figure 25: SEDD 90M, absorbing vs uniform, on Replace Index, Replace Random and Shuffle versus total steps](figures/fig25-sedd-absorb-vs-uniform.png)
+
+*Figure 25 from Kang et al. 2025, arXiv 2510.04767, arXiv non-exclusive license. Reproduced for private team study only (license does not allow redistribution). Cropped from the PDF, content unchanged.*
 - **Other unmasking methods (App. E.1, Fig. 19).** SlowFast Sampling (Wei et al. 2025) and DUS (Luxembourg et al. 2025) are worse than confidence threshold. WINO (Hong et al. 2025) is better. APD (Israel et al. 2025, on Dream) beats threshold at high parallelism but not at low. `[sourced: Kang et al. 2025, App. E.1]` The paper says all of them remain far below the oracle. `[sourced: Kang et al. 2025, App. E.1]`
 
 ### 7.9 Other appendix results (App. D)
@@ -550,7 +588,7 @@ The paper does not test any rule that uses dependency information, and it does n
 - **Compute.** None of the comparisons is matched in forward passes or wall-clock time.
 - **Medusa.** The only parallel AR experiment shows the same parallelism penalty on AR models when they are forced to decode several tokens per step. `[sourced: Kang et al. 2025, App. I]`
 
-What the comparison does support, with caveats: at the paper's settings, AR models do well on Shuffle, Replace Random and Latin Square (Table 7 and Table 9), while LLaDA-type dLLMs score low on Shuffle (18 to 21) and Replace Random (58 to 70). Dream 7B is the strongest open dLLM on Sudoku (95.4). `[sourced: Kang et al. 2025, Tables 7, 9]` These numbers are one configuration each, from one run each, with no CIs. `[observation]`
+What the comparison does support, with caveats: at the paper's settings, the strongest AR models (Llama 3.1 8B, Qwen3 4B, Claude Haiku 3.5) score 96 to 100 on Shuffle and 88 to 100 on Replace Random, and Qwen2.5 7B, Qwen3 4B and Haiku score 88 to 98 on Latin Square (Tables 7, 9). This does not hold for every AR model: Qwen2.5 3B scores 10 on Shuffle and 16 on Latin Square, and Llama 3.1 8B and Llama 3.2 3B score 24 and 12 on Latin Square. LLaDA and LLaDA 1.5 score low on Shuffle (21, 18) and Replace Random (58, 70), but Dream 7B, also a dLLM at k = 2, scores 87 and 99, so the weakness is not shared by every dLLM here. Dream 7B is also the strongest open dLLM on Sudoku (95.4). `[sourced: Kang et al. 2025, Tables 7, 9]` These numbers are one configuration each, from one run each, with no CIs. `[observation]`
 
 ---
 
@@ -595,7 +633,7 @@ Everything here is our interpretation. The numbers from the paper are sourced. N
 1. **A quality-vs-tokens-per-step curve per count rule.** Each planner gets one curve, as in Fig. 7. The x-axis is tokens per step, which equals L / NFE, so it fits our NFE count (AGENTS.md). `[hypothesis]`
 2. **An upper bound per task, from an oracle.** The oracle gives a bound on what a per-sample rule could gain. It needs correctness labels, so it is an analysis tool, not a planner. `[hypothesis]`
 3. **Tasks chosen to vary dependency.** The paper picks tasks at each dependency level (Table 5 and 6). We can do the same for Spanish (§9.3). `[hypothesis]`
-4. **A one-by-one reference that is high quality.** The paper says it keeps n small so that parallel effects are not confounded with capacity (§6). For us, the H-001 smoke's one-by-one reference was already low, with 31% broken words for Fast-dLLM v2 1.5B at τ = 1.0. `[measured: ../../../vault/30-experiments/2026-10-26-h001-smoke.md]` `[hypothesis: with a low reference, a parallel effect is hard to read]`
+4. **A one-by-one reference that is high quality.** The paper says it keeps n small so that parallel effects are not confounded with capacity (§6). For us, the H-001 smoke's one-by-one reference was already low, with 30.9% out-of-dictionary words (the smoke's proxy for broken words) for Fast-dLLM v2 1.5B at τ = 1.0. `[measured: ../../../vault/30-experiments/2026-10-26-h001-smoke.md]` `[hypothesis: with a low reference, a parallel effect is hard to read]`
 
 ### 9.2 Fixed vs adaptive count rules for our planners
 
@@ -676,7 +714,7 @@ Ask first (AGENTS.md "Ask first" and "Never" rules) `[hypothesis]`:
 
 The following do not close. Each is a question to check against the paper's code or authors, not a finding.
 
-1. **Fig. 2e vs Table 1.** At γ = 0.9 with n = 10, Table 1 predicts 1 for Replace Random, but the plotted value is clearly between 0 and 100 (approximate reading, around 20 to 40). The sampling setting for panel (e) is not stated. `[sourced: Kang et al. 2025, Fig. 2e, Table 1]`
+1. **Fig. 2e vs Table 1.** At γ = 0.9 with n = 10, Table 1 predicts 1 for Replace Random, but the plotted value is about 40 (approximate reading); γ = 0.9 is the equality case of Table 1 (see §4.4(e)). The sampling setting for panel (e) is not stated. `[sourced: Kang et al. 2025, Fig. 2e, Table 1]`
 2. **The boundary condition for threshold.** §4.2 says "exceeding" γ, while Table 1 writes "γ ≥ (n−1)/n". The equality case is ambiguous. `[sourced: Kang et al. 2025, §4.2, Table 1]`
 3. **"8 more output tokens" in §7.** Possibly "8×", since App. E.3 raises the limit from 32 to 256. `[sourced: Kang et al. 2025, §7, App. E.3; hypothesis: the multiplication sign was lost]`
 4. **"Fails with Shuffle" for Mercury (§6).** Table 7 gives Mercury 92.0 on Shuffle at n = 15. Fig. 4 suggests the drop happens between n = 15 and n = 20, so "fails" is stronger than the data at n = 15. `[sourced: Kang et al. 2025, §6, Table 7, Fig. 4, approximate reading]`
@@ -747,14 +785,14 @@ Checked by agents only. `verified_against_pdf` stays `false` until a human check
 
 - [x] **Full text read.** `pdftotext -layout` of the whole PDF, including Appendices A to I and the references. The text layer shows tables and equations in garbled form, so the tables and equations were checked against page images.
 - [x] **Tables read from page images.** Table 1 (p. 6), Table 5 and Table 6 (p. 30; Table 5 was also in the text layer), Tables 7, 8 and 9 (p. 33), and Eq. (5) (p. 5). Bold and underline marks are dropped, since the paper does not define them.
-- [x] **Figures viewed as images.** Fig. 2 (p. 6), Fig. 3 (p. 7), Fig. 4 (p. 8), Figs. 5, 6, 7 and 8 (p. 9), and Fig. 25 (p. 29). Fig. 1 is described from its caption and the text layer. Figs. 9–24, 26–33 are described from captions and text only, not numerically read.
+- [x] **Figures viewed as images.** Figs. 1 (p. 2), 2 (p. 6), 3 (p. 7), 4 (p. 8), 5, 6, 7 and 8 (p. 9), and 25 (p. 29), cropped from the PDF and embedded in `figures/` (a second-agent review checked each crop against its caption). Figs. 9–24 and 26–33 are described from captions and text only, not numerically read.
 - [x] **Approximate readings.** Every value read off a plot is marked "approximate reading".
-- [x] **License.** arXiv non-exclusive distribution license, checked 2026-10-31. No figures reproduced.
+- [x] **License.** arXiv non-exclusive distribution license, checked 2026-10-31. Figures 1 to 8 and 25 are reproduced as unchanged crops for private team study only. Remove `figures/` and the embeds before any public release.
 - [x] **Arithmetic.** Checked: Fig. 1 values (44.4%, 22.2%); Eq. (3) at n = 2 and n = 3; Eq. (4) at n = 3; the two-per-step formula at n = 4; Eq. (5) at k = n = 3, k = 2 at n = 6 and n = 16; the one-step temperature value at n = 3; the New York KL and C; the safe γ per n.
 - [x] **Grammar tool.** PyPI description for `language-tool-python` 3.4.0 (version, Java requirement, Spanish example, categories). LanguageTool homepage (Spanish among main languages). Checked 2026-10-31. The paper's reference is version 2.9.4.
 - [x] **Vault and repo paths.** All links in this summary were checked for existence on 2026-10-31.
 - [x] **Negative claims.** The paper never mentions "English", "Spanish", seeds, confidence intervals or hardware for the main runs (grep of the text layer). The paper never names "LanguageTool" in its text.
 - [ ] **Human review.** Pending.
-- [ ] **Second-agent review against the PDF.** Pending.
+- [x] **Second-agent review against the PDF.** Done 2026-10-31 (Sonnet, high effort); its fixes were applied.
 
 Verification date: 2026-10-31. Verified by: agent (Claude Code), no human review.
