@@ -31,7 +31,7 @@ Claim markers used in this note:
 |---|---|
 | Title | Beyond Next-Token Prediction: A Performance Characterization of Diffusion versus Autoregressive Language Models |
 | Authors | Minseo Kim (Seoul National University); Coleman Hooper, Aditya Tomar, Chenfeng Xu (UC Berkeley, UT Austin); Mehrdad Farajtabar (Apple); Michael W. Mahoney (UC Berkeley, ICSI, LBNL); Kurt Keutzer (UC Berkeley); Amir Gholami (UC Berkeley, ICSI) |
-| Date | Version read: **v2, 15 December 2025**. v1 is dated 5 October 2025 (per [literature/README.md](../../../../literature/README.md), section 4.D). |
+| Date | Version read: **v2, 15 December 2025**. v1 is dated 5 October 2025 (per [literature/README.md](../../README.md), section 4.D). |
 | Link | https://arxiv.org/abs/2510.04146. Local PDF: `literature/pdfs/2510.04146-perf-characterization-dlm-vs-arm.pdf` (git-ignored). |
 | License | **CC BY 4.0.** The arXiv abstract page links "Rights to this article" to `licenses/by/4.0/`; checked 2026-10-31. |
 | Venue | None. The first page says "Preprint". |
@@ -53,7 +53,7 @@ Claim markers used in this note:
 
 1. **Issue #12** asks us to compare dLLMs and ARs on quality against wall-clock speed, as a curve rather than a single point. This paper shows what has to be fixed (batch, cache, length, GPU) before a measurement means anything.
 2. **Our planners count forward passes (NFE).** The paper names two bottlenecks for open DLMs: poor scaling with context and the high cost of iterative refinement, i.e. the number of diffusion steps K `[sourced: §4 p.6-7]`. The count rules `threshold` and `factor` are the adaptive way to lower K. That is the central link to our project.
-3. **Our AR run on the laptop** shows throughput rising with batch size `[measured: [[2026-10-28-ar-laptop-smoke]]]`. This paper gives a frame for reading that shape, although the models and hardware are not comparable.
+3. **Our AR run on the laptop** shows throughput rising with batch size `[measured: [2026-10-28-ar-laptop-smoke](../../../vault/30-experiments/2026-10-28-ar-laptop-smoke.md)]`. This paper gives a frame for reading that shape, although the models and hardware are not comparable.
 
 **Limits of applicability.** The paper uses LLaDA-8B, English, and GSM8K/HumanEval. It does not study planners, languages other than English, or adaptive count rules; it uses a fixed K, or K = Lg. What we can take from it is a performance framework, not a result about planners in Spanish.
 
@@ -468,9 +468,9 @@ Table 3 `[sourced: Kim et al. 2025, Table 3 p.11]`:
 
 This is the closest thing in the paper to our planners.
 
-- **Count rules are how we lower K.** The `threshold` and `factor` count rules (see [[count-rule]]) choose how many tokens to reveal per step, based on confidence. Appendix C says a mechanical reduction costs a lot of quality. The question for Stage 2 is whether an adaptive rule keeps quality at a given NFE, which is what the paper says the field needs.
+- **Count rules are how we lower K.** The `threshold` and `factor` count rules (see [count-rule](../../../vault/10-research/concepts/count-rule.md)) choose how many tokens to reveal per step, based on confidence. Appendix C says a mechanical reduction costs a lot of quality. The question for Stage 2 is whether an adaptive rule keeps quality at a given NFE, which is what the paper says the field needs.
 - **Compare at matched quality, not matched K.** Table 3 shows quality against K. The equivalent for us is quality against NFE, for each planner, at matched NFE.
-- **The h001 smoke run shows the same direction, with our metric.** In [measured: [[2026-10-26-h001-smoke]]], Qwen3-0.6B with a fixed step schedule had its broken-word (OOV) token rate go from 4.8% at 256 steps (reference) to 29.8% at 128 steps and 50.2% at 64 steps. That is 10 Spanish prompts, one seed, a draft dataset, and an unvalidated metric, so it is a smoke result, not evidence. The direction matches the paper's quality drop with fewer steps, but the paper measures GSM8K and HumanEval, not broken words. [hypothesis: the link between the paper's K-reduction result and our broken-word rate is our inference]
+- **The h001 smoke run shows the same direction, with our metric.** In [measured: [2026-10-26-h001-smoke](../../../vault/30-experiments/2026-10-26-h001-smoke.md)], Qwen3-0.6B with a fixed step schedule had its broken-word (OOV) token rate go from 4.8% at 256 steps (reference) to 29.8% at 128 steps and 50.2% at 64 steps. That is 10 Spanish prompts, one seed, a draft dataset, and an unvalidated metric, so it is a smoke result, not evidence. The direction matches the paper's quality drop with fewer steps, but the paper measures GSM8K and HumanEval, not broken words. [hypothesis: the link between the paper's K-reduction result and our broken-word rate is our inference]
 - **Batch 1 is where step count should translate into speed.** If Stage 2 measures only batch 1, the NFE gain should show up as wall-clock gain on this reading. Whether it does is a measurement we have not made.
 
 ---
@@ -517,7 +517,7 @@ The paper has no limitations section. **Stated by the paper as limits of its ana
 
 Everything in this section is our interpretation. Measured values are marked.
 
-**What we have measured.** Qwen3-0.6B autoregressive decoding on an RTX 4050 laptop GPU, bf16, HF eager, 10 prompts, 256 tokens, 3 repeats `[measured: [[2026-10-28-ar-laptop-smoke]]]`:
+**What we have measured.** Qwen3-0.6B autoregressive decoding on an RTX 4050 laptop GPU, bf16, HF eager, 10 prompts, 256 tokens, 3 repeats `[measured: [2026-10-28-ar-laptop-smoke](../../../vault/30-experiments/2026-10-28-ar-laptop-smoke.md)]`:
 
 | Batch | tok/s | p50 latency (s) |
 |---|---|---|
@@ -532,17 +532,17 @@ Caveats from the laptop note: a single run per batch size; batch 8 over 10 promp
 
 **Comparison with the paper, with caution.** Kim et al. (LLaMA-3-8B, A100, prompt 128, $L_g = 128$) show, read approximately from Fig. 4a, about 25-28 tok/s at batch 1 and about 230 at batch 8, or about ×8-9 `[sourced: Fig. 4a, approximate reading]`. [hypothesis] With four points of ours against approximate readings, the most we can say is that both rise strongly with batch. The absolute numbers are not comparable: different model size (0.6B vs. 8B), GPU, engine, and generated length (256 vs. 128). [hypothesis: only the shape is comparable]
 
-Our batch-1 number is about 1000/20.9 ≈ 48 ms per token, for a model roughly 13 times smaller. This fits the overhead hypothesis in the laptop note: at batch 1, per-token Python overhead may be the bottleneck, not memory `[hypothesis: not profiled; see [[2026-10-28-ar-laptop-smoke]]]`.
+Our batch-1 number is about 1000/20.9 ≈ 48 ms per token, for a model roughly 13 times smaller. This fits the overhead hypothesis in the laptop note: at batch 1, per-token Python overhead may be the bottleneck, not memory `[hypothesis: not profiled; see [2026-10-28-ar-laptop-smoke](../../../vault/30-experiments/2026-10-28-ar-laptop-smoke.md)]`.
 
 **Implications.**
 
-1. **At batch 1, DLM cost is forward passes times cost per forward.** If per-forward cost is roughly constant at batch 1 (as Fig. 5 suggests for block-wise LLaDA with cache, prompt 128), lowering NFE with count rules should lower wall-clock time roughly in proportion. This needs measuring. It connects directly to [[nfe]] and to the Stage 2 metric.
+1. **At batch 1, DLM cost is forward passes times cost per forward.** If per-forward cost is roughly constant at batch 1 (as Fig. 5 suggests for block-wise LLaDA with cache, prompt 128), lowering NFE with count rules should lower wall-clock time roughly in proportion. This needs measuring. It connects directly to [nfe](../../../vault/10-research/concepts/nfe.md) and to the Stage 2 metric.
 2. **K = L_g is the worst case, not the typical planner.** A `threshold` or `factor` planner reveals several tokens per step, so its NFE is below $L_g$. The paper names this as the main lever `[sourced: §4 p.6-7]`. The informative Stage 2 contrast is adaptive NFE against fixed K, at matched quality.
 3. **Quality is a curve.** Table 3 shows that reducing K without a rule drops GSM8K from 73.6 to 6.1. A planner that lowers NFE but loses quality is not useful. This matches the "curve, not a point" protocol in issue #12.
 4. **Report the cache configuration.** The naive DLM is 2 to 3 times slower than the block-wise DLM with KV cache (Fig. 3a) at the same K, so the same NFE, and it has higher AI. So neither AI nor NFE alone predicts speed: NFE is comparable only at a fixed cache and block configuration, and wall-clock must be measured too (this matches the AGENTS.md rule to report wall-clock when a KV cache is used). [hypothesis]
 5. **Batch.** If Stage 2 measures only batch 1, the paper says the comparison can change at large batch, where the ARM has more throughput (Fig. 4). A planner with variable steps per sequence may also lose part of its advantage in batch, because the batch waits for the slowest sequence. Issue #12 already states this as the author's own hypothesis (the last bullet of its "what it implies" section).
-6. **Memory.** LLaDA-8B has 8.02 billion parameters in BF16 (per the vault note [[llada-8b]]), roughly 16 GB of weights. That does not fit in a 6 GiB laptop GPU, but does fit a 24 GB shared RTX 4090. With blocks and long prompts, OOM (Fig. 4b) arrives sooner. [hypothesis: my calculation from the vault note]
-7. **Spanish.** The paper uses English. Token count for the same text varies by language (fertility, see [[fertility]]), so the cost per word may differ. The paper does not measure this `[hypothesis]`.
+6. **Memory.** LLaDA-8B has 8.02 billion parameters in BF16 (per the vault note [llada-8b](../../../vault/10-research/models/llada-8b.md)), roughly 16 GB of weights. That does not fit in a 6 GiB laptop GPU, but does fit a 24 GB shared RTX 4090. With blocks and long prompts, OOM (Fig. 4b) arrives sooner. [hypothesis: my calculation from the vault note]
+7. **Spanish.** The paper uses English. Token count for the same text varies by language (fertility, see [fertility](../../../vault/10-research/concepts/fertility.md)), so the cost per word may differ. The paper does not measure this `[hypothesis]`.
 
 **Cheap checks we could run [hypothesis].**
 
@@ -600,9 +600,9 @@ The following do not close, and none has been resolved. Each is a question to ch
 | $d$ | Hidden dimension. Not reported by the paper. |
 | $K$ | Number of diffusion steps. |
 | $G$ | Block size. |
-| NFE | Number of forward passes. See [[nfe]]. |
+| NFE | Number of forward passes. See [nfe](../../../vault/10-research/concepts/nfe.md). |
 | GEMM / GEMV | Matrix-matrix / matrix-vector product. |
-| Broken-word (OOV) token rate | Our h001 metric, as defined in [[2026-10-26-h001-smoke]]. |
+| Broken-word (OOV) token rate | Our h001 metric, as defined in [2026-10-26-h001-smoke](../../../vault/30-experiments/2026-10-26-h001-smoke.md). |
 
 ---
 

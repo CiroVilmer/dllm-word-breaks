@@ -251,4 +251,4 @@ Judgement calls to review:
 
 ## Summaries
 
-- Full study summaries, written in English by request of the team, are indexed in [`vault/10-research/paper-summaries/`](../vault/10-research/paper-summaries/README.md); Kim et al. 2025 (2510.04146) is at [`2510.04146-performance-characterization/summary.md`](../vault/10-research/paper-summaries/2510.04146-performance-characterization/summary.md).
+- Long study summaries of selected papers (committed, with figures) are in [`paper-summaries/`](paper-summaries/README.md); Kim et al. 2025 (2510.04146) is at [`paper-summaries/2510.04146-performance-characterization/summary.md`](paper-summaries/2510.04146-performance-characterization/summary.md).
