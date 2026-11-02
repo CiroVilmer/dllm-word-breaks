@@ -9,9 +9,18 @@ VOCAB = 96
 FAMILIES = ("qwen2", "qwen3", "llama")
 
 
-def tiny_ar_model(family: str, seed: int = 0, vocab: int = VOCAB) -> transformers.PreTrainedModel:
+def tiny_ar_model(
+    family: str,
+    seed: int = 0,
+    vocab: int = VOCAB,
+    *,
+    attn_implementation: str | None = None,
+    **overrides: int,
+) -> transformers.PreTrainedModel:
     """A 2-layer fp32 random model of the given family, in eval mode, with the default
-    (leaky-looking) `generation_config` of a freshly built model."""
+    (leaky-looking) `generation_config` of a freshly built model. `overrides` replace config
+    fields (e.g. `num_key_value_heads=4` for MHA, `head_dim=16` for Qwen3); `attn_implementation`
+    (e.g. "eager") is passed to `from_config` (None: the transformers default)."""
     common = dict(
         vocab_size=vocab,
         hidden_size=32,
@@ -21,16 +30,22 @@ def tiny_ar_model(family: str, seed: int = 0, vocab: int = VOCAB) -> transformer
         num_key_value_heads=2,
         max_position_embeddings=256,
     )
+    if family == "qwen3":
+        common["head_dim"] = 8
+    common.update(overrides)
     if family == "qwen2":
         config = transformers.Qwen2Config(**common)
     elif family == "qwen3":
-        config = transformers.Qwen3Config(head_dim=8, **common)
+        config = transformers.Qwen3Config(**common)
     elif family == "llama":
         config = transformers.LlamaConfig(**common)
     else:
         raise ValueError(f"unknown family {family!r}; known: {', '.join(FAMILIES)}")
     torch.manual_seed(seed)
-    return transformers.AutoModelForCausalLM.from_config(config, dtype=torch.float32).eval()
+    extra = {} if attn_implementation is None else {"attn_implementation": attn_implementation}
+    return transformers.AutoModelForCausalLM.from_config(
+        config, dtype=torch.float32, **extra
+    ).eval()
 
 
 def prompt_ids(n: int = 7, seed: int = 0) -> torch.Tensor:

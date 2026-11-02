@@ -1,0 +1,12 @@
+{
+  "_source": "Parameter counts read on 2026-11-02 at the registry's pinned revisions: huggingface_hub.get_safetensors_metadata(hf_id, revision).parameter_count (safetensors headers, no weights); llama-3-8b-instruct-ar from model.safetensors.index.json metadata.total_size / 2 (all tensors BF16), because that call ran without the token. All tensors are BF16.",
+  "fast-dllm-v2-1.5b": 1543714304,
+  "fast-dllm-v2-7b": 7615616512,
+  "qwen3-0.6b-mdlm": 751632384,
+  "llada-8b-instruct": 8015581184,
+  "dream-7b-instruct": 7615616512,
+  "qwen3-0.6b-ar": 751632384,
+  "qwen2.5-1.5b-instruct-ar": 1543714304,
+  "qwen2.5-7b-instruct-ar": 7615616512,
+  "llama-3-8b-instruct-ar": 8030261248
+}
