@@ -2,7 +2,9 @@
 
 Canonical bytes: items sorted by id, one JSON object per line (UTF-8, ensure_ascii=False, sorted
 keys, compact separators), "\n" line endings, trailing newline. The sha256 is taken over that
-form, so re-saving or reformatting the file does not change it.
+form, so re-saving or reformatting the file does not change it. Fields in
+`schema.OMIT_WHEN_DEFAULT` are left out while at their default (None), so a dataset written before
+they existed keeps its sha256.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from dllm_planners.data.schema import DatasetItem
+from dllm_planners.data.schema import OMIT_WHEN_DEFAULT, DatasetItem
 
 
 def canonical_bytes(items: Sequence[DatasetItem]) -> bytes:
@@ -21,6 +23,9 @@ def canonical_bytes(items: Sequence[DatasetItem]) -> bytes:
     for item in sorted(items, key=lambda i: i.id):
         obj = dataclasses.asdict(item)
         obj["tags"] = list(item.tags)
+        for name in OMIT_WHEN_DEFAULT:
+            if obj[name] is None:
+                del obj[name]
         lines.append(json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return "".join(line + "\n" for line in lines).encode("utf-8")
 
