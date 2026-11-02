@@ -6,6 +6,7 @@ results, not experiment results."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -361,7 +362,7 @@ def _fake(estimate, lo, hi, eq_lo, eq_hi, kind="accuracy", p=0.5):
         eq_high=eq_hi,
         se=0.01,
         p_value=p,
-        n_items={"a": 10},
+        n_items={"a": 100},
         dropped={},
         n_resamples=100,
         n_defined=100,
@@ -591,3 +592,259 @@ def test_seed_resample_stream_does_not_depend_on_chunking(monkeypatch):
     monkeypatch.setattr(C, "_CHUNK_VALUES", 7 * 60)
     chunked = C.bootstrap_contrast(rows, C.difference("A", "B"), C.mean_metric(), **kw)
     np.testing.assert_allclose(full.replicates, chunked.replicates)
+
+
+# --- per-question signs, from NAMED cells in the order 01 words each question -------------------
+#
+# Each case: the builder's named cells, and per-cell offsets that make the question's answer
+# "yes" as 01 phrases it (comments quote the prose). Values: shared item base + offset + noise,
+# mean_metric(kind="chrf") (delta 2), offsets of several points. The mirrored data (offsets
+# negated) must give "reverse"; for the non-inferiority rules (Q3a.5, Q3b.1-guard) "yes" means
+# the harm happened, so `noninferior` is False, and True on the mirrored data.
+
+QUESTION_CASES = {
+    # "is the score difference dLLM - AR more negative in Spanish than in English"
+    "Q2.1": (
+        {
+            "dllm_es": ("llada", "es"),
+            "ar_es": ("llama", "es"),
+            "dllm_en": ("llada", "en"),
+            "ar_en": ("llama", "en"),
+        },
+        {("llada", "es"): -6.0},
+    ),
+    # "is the score difference diffusion mode - AR mode (same weights) more negative in es"
+    "Q2.8": (
+        {
+            "dllm_es": ("nemotron-diffusion", "es"),
+            "ar_es": ("nemotron-ar", "es"),
+            "dllm_en": ("nemotron-diffusion", "en"),
+            "ar_en": ("nemotron-ar", "en"),
+        },
+        {("nemotron-diffusion", "es"): -6.0},
+    ),
+    # "does a dLLM ... need more forward passes per problem in Spanish than in English"
+    "Q2.2": (
+        {"es": ("fast-dllm-v2", "es"), "en": ("fast-dllm-v2", "en")},
+        {("fast-dllm-v2", "es"): 5.0},
+    ),
+    # "does the dLLM take less time per item than its AR"
+    "Q2.3-speed": (
+        {"dllm": ("llada", "es"), "ar": ("llama", "es")},
+        {("llada", "es"): -5.0},
+    ),
+    # "and is that speedup smaller in Spanish than in English": both faster, less so in es
+    "Q2.3-lang": (
+        {
+            "dllm_es": ("llada", "es"),
+            "ar_es": ("llama", "es"),
+            "dllm_en": ("llada", "en"),
+            "ar_en": ("llama", "en"),
+        },
+        {("llada", "es"): -2.0, ("llada", "en"): -8.0},
+    ),
+    # "does the ratio LLaDA / Llama grow more from 0-shot to 8-shot in Spanish than in English"
+    "Q2.9": (
+        {
+            "dllm_long_es": ("llada", "8shot", "es"),
+            "ar_long_es": ("llama", "8shot", "es"),
+            "dllm_short_es": ("llada", "0shot", "es"),
+            "ar_short_es": ("llama", "0shot", "es"),
+            "dllm_long_en": ("llada", "8shot", "en"),
+            "ar_long_en": ("llama", "8shot", "en"),
+            "dllm_short_en": ("llada", "0shot", "en"),
+            "ar_short_en": ("llama", "0shot", "en"),
+        },
+        {("llada", "8shot", "es"): 6.0, ("llada", "8shot", "en"): 1.0},
+    ),
+    # "does its score drop more in Spanish than in English, each against its own k = 1"
+    "Q3a.1": (
+        {
+            "k_es": ("llada", "k4", "es"),
+            "k1_es": ("llada", "k1", "es"),
+            "k_en": ("llada", "k4", "en"),
+            "k1_en": ("llada", "k1", "en"),
+        },
+        {("llada", "k4", "es"): -10.0, ("llada", "k4", "en"): -3.0},
+    ),
+    # "does the broken-word rate per 100 words rise more with k in Spanish than in English"
+    "Q3a.2": (
+        {
+            "k_es": ("llada", "k4", "es"),
+            "k1_es": ("llada", "k1", "es"),
+            "k_en": ("llada", "k4", "en"),
+            "k1_en": ("llada", "k1", "en"),
+        },
+        {("llada", "k4", "es"): 7.0, ("llada", "k4", "en"): 1.0},
+    ),
+    # "how much Spanish score is lost" choosing by English: the es-chosen planner scores higher
+    "Q3a.5": (
+        {"chosen_by_es": ("eb-sampler", "es"), "chosen_by_en": ("dus", "es")},
+        {("eb-sampler", "es"): 5.0},
+    ),
+    # "does one-per-word leave fewer broken words per 100 words than co-reveal"
+    "Q3b.1": (
+        {"arm": ("one-per-word", "es"), "reference": ("co-reveal", "es")},
+        {("one-per-word", "es"): -5.0},
+    ),
+    # "without lowering the guard scores beyond the margin": harm = the guard score drops
+    "Q3b.1-guard": (
+        {"arm": ("one-per-word", "es"), "reference": ("co-reveal", "es")},
+        {("one-per-word", "es"): -5.0},
+    ),
+    # "is that reduction larger than the reductions from two controls at the same k"
+    "Q3b.2": (
+        {"arm": ("one-per-word", "es"), "reference": ("no-adjacent-pair", "es")},
+        {("one-per-word", "es"): -6.0, ("no-adjacent-pair", "es"): -1.0},
+    ),
+    # "is the one-per-word reduction larger in Spanish than in English"
+    "Q3b.3": (
+        {
+            "arm_es": ("one-per-word", "es"),
+            "coreveal_es": ("co-reveal", "es"),
+            "arm_en": ("one-per-word", "en"),
+            "coreveal_en": ("co-reveal", "en"),
+        },
+        {("one-per-word", "es"): -6.0, ("one-per-word", "en"): -1.0},
+    ),
+}
+
+
+def _question_rows(cells, offsets, sign):
+    rng = np.random.default_rng(21)
+    n = 60
+    base = rng.normal(50, 5, n)
+    rows = []
+    for cell in cells:
+        vals = base + sign * offsets.get(cell, 0.0) + rng.normal(0, 0.3, n)
+        rows += _rows(cell, vals)
+    return rows
+
+
+def test_every_question_has_a_sign_case():
+    assert set(QUESTION_CASES) == set(C.QUESTIONS)
+
+
+@pytest.mark.parametrize("qid", sorted(QUESTION_CASES))
+def test_question_sign_from_named_cells(qid):
+    rule = C.QUESTIONS[qid]
+    named, offsets = QUESTION_CASES[qid]
+    weights = rule.build(**named)
+    assert set(weights) <= set(named.values())
+    m = C.mean_metric(kind="chrf")
+    for sign, expected in ((1.0, "yes"), (-1.0, "reverse")):
+        rows = _question_rows(list(named.values()), offsets, sign)
+        r = C.bootstrap_contrast(rows, weights, m, n_resamples=500)
+        if rule.rule == "noninferior":
+            assert C.noninferior(r, rule.yes_when) is (expected == "reverse"), (qid, sign)
+        else:
+            assert C.decide(r, rule.yes_when).label.value == expected, (qid, sign, r.estimate)
+
+
+def test_builders_are_keyword_only():
+    with pytest.raises(TypeError):
+        C.q_language_gap(("a", "es"), ("b", "es"), ("a", "en"), ("b", "en"))
+
+
+def test_decide_uses_95_ci_for_yes_not_90():
+    """The 90% CI excludes 0 but the 95% does not: neither yes nor reverse."""
+    r = _fake(-0.03, -0.07, 0.004, -0.06, -0.001)
+    for direction in ("negative", "positive"):
+        d = C.decide(r, direction)
+        assert d.label is C.Label.INCONCLUSIVE and not d.significant
+
+
+# --- review fixes -------------------------------------------------------------------------------
+
+
+def test_broken_words_per_100_scale_is_fixed():
+    with pytest.raises(ValueError, match="scale=100"):
+        C.pooled_ratio("broken_per_100")
+    rows = []
+    for item, words in (("a", 50), ("b", 150), ("c", 100)):
+        rows.append({"item": item, "cell": "co", "stats": (0.2 * words, words)})
+        rows.append({"item": item, "cell": "opw", "stats": (0.02 * words, words)})
+    r = C.bootstrap_contrast(
+        rows, C.difference("opw", "co"), C.broken_words_per_100(), n_resamples=100
+    )
+    assert r.estimate == pytest.approx(-18.0)
+    d = C.decide(r, "negative", min_items=1)
+    assert d.delta == 1.0 and not d.equivalent and d.label is C.Label.YES
+
+
+def test_seeds_resample_shares_seed_draws_across_cells():
+    """Dream's design: the same seed per item in every cell. With a seed effect shared by both
+    cells, the two-stage SE stays close to the seed-averaged one (independent seed draws per
+    cell inflated it about 12x in the review's probe)."""
+    rng = np.random.default_rng(0)
+    n = 250
+    base = rng.normal(0, 1, n)
+    rows = []
+    for s in (0, 1):
+        seed_effect = rng.normal(0, 1.5, n)
+        rows += _rows("k4", base + seed_effect + rng.normal(0, 0.1, n) - 0.1, seed=s)
+        rows += _rows("k1", base + seed_effect + rng.normal(0, 0.1, n), seed=s)
+    w, m = C.difference("k4", "k1"), C.mean_metric(kind="chrf")
+    mean = C.bootstrap_contrast(rows, w, m, n_resamples=2000)
+    two = C.bootstrap_contrast(rows, w, m, n_resamples=2000, seeds="resample")
+    assert two.se < 1.5 * mean.se
+    lab_mean = C.decide(mean, "negative", delta=0.05).label
+    assert lab_mean is C.decide(two, "negative", delta=0.05).label
+    other = [dict(r, seed=r["seed"] + 10) if r["cell"] == "k1" else r for r in rows]
+    with pytest.raises(ValueError, match="same seed labels"):
+        C.bootstrap_contrast(other, w, m, n_resamples=10, seeds="resample")
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+def test_non_finite_stats_raise(bad):
+    rows = _rows("A", [1.0, bad, 0.0]) + _rows("B", [1.0, 0.0, 0.0])
+    with pytest.raises(ValueError, match="non-finite"):
+        C.bootstrap_contrast(rows, C.difference("A", "B"), C.mean_metric(), n_resamples=10)
+
+
+def test_q3a5_same_planner_is_a_zero_loss():
+    rule = C.QUESTIONS["Q3a.5"]
+    w = rule.build(chosen_by_es=("dus", "es"), chosen_by_en=("dus", "es"))
+    assert w == {("dus", "es"): 0.0}
+    rows = _rows(("dus", "es"), np.random.default_rng(1).random(50))
+    r = C.bootstrap_contrast(rows, w, C.mean_metric(), n_resamples=200)
+    assert r.estimate == 0.0 and r.ci_low == 0.0 and r.ci_high == 0.0
+    assert r.p_value == 1.0
+    assert C.noninferior(r, rule.yes_when) is True
+
+
+def test_relative_change_option():
+    rows = (
+        _rows(("k4", "es"), [0.3] * 30)
+        + _rows(("k1", "es"), [0.6] * 30)
+        + _rows(("k4", "en"), [0.6] * 30)
+        + _rows(("k1", "en"), [0.8] * 30)
+    )
+    w = C.q_parallelism_change(
+        k_es=("k4", "es"), k1_es=("k1", "es"), k_en=("k4", "en"), k1_en=("k1", "en")
+    )
+    absolute = C.bootstrap_contrast(rows, w, C.mean_metric(), n_resamples=50)
+    relative = C.bootstrap_contrast(rows, w, C.log_of_mean(), n_resamples=50)
+    assert absolute.estimate == pytest.approx(-0.3 - (-0.2))
+    assert relative.estimate == pytest.approx(math.log(0.5) - math.log(0.75))
+    with pytest.raises(ValueError, match="margin"):
+        C.decide(relative, "negative")
+    assert C.decide(relative, "negative", delta=0.1).label is C.Label.YES
+
+
+def test_holm_family_counts_undefined_p():
+    defined = _fake(-0.1, -0.2, -0.05, -0.18, -0.06, p=0.02)
+    undefined = dataclasses.replace(_fake(0, None, None, None, None), p_value=None)
+    out = C.decide_family({"m1": defined, "m2": undefined}, "Q2.1")
+    assert out["m1"].holm_m == 2 and out["m2"].holm_m == 2
+    assert out["m1"].p_holm == pytest.approx(0.04)
+    assert out["m2"].label is C.Label.INCONCLUSIVE and out["m2"].reason.startswith("undefined")
+
+
+def test_min_items_guard():
+    rows = _rows("A", [1.0] * 5) + _rows("B", [0.0] * 5)
+    r = C.bootstrap_contrast(rows, C.difference("A", "B"), C.mean_metric(), n_resamples=200)
+    d = C.decide(r, "positive")
+    assert d.label is C.Label.INCONCLUSIVE and d.reason == "too few items (5 < 20)"
+    assert C.decide(r, "positive", min_items=5).label is C.Label.YES
+    assert C.noninferior(r, "negative") is None

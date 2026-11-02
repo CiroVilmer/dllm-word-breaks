@@ -22,19 +22,28 @@ agent's choice [hypothesis: not reviewed by a human], argued in
 - Missing items (paired): the contrast uses the ids present in EVERY cell of the contrast; the
   ids left out of each cell are returned in `dropped`; `strict=True` raises instead.
 - Seeds: `seeds="mean"` (default) averages a cell's per-seed stats per item before resampling
-  (Miller 2411.00640 §3.1); `seeds="resample"` also redraws seeds with replacement inside every
-  drawn item, independently per cell (two-stage; unverified, expected to be more conservative).
+  (Miller 2411.00640 §3.1); with chrF++ that pools both seeds' sentence statistics into ONE
+  corpus chrF++ (not the mean of per-seed corpus scores). `seeds="resample"` also redraws seeds
+  with replacement inside every drawn item (two-stage; no source read). The seed draw is made
+  once per drawn item and shared by every multi-seed cell of the contrast (they must carry the
+  same seed labels), so Dream's same-seed-per-item design across cells is kept.
 - Ratios (forward passes, time): `log_mean()`, the mean per item of log(x); a difference of two
   cells is the mean per-item log ratio (log of the ratio of geometric means). The margin is
   +-log(1.1): a ratio within [1/1.1, 1.1].
 - CI: percentile, numpy linear interpolation. p-value: two-sided percentile inversion,
   p = min(1, 2 * min(1 + #{t* <= 0}, 1 + #{t* >= 0}) / (B + 1)), over the defined replicates.
   It is NOT sacrebleu's p-value (that one tests a centred |difference|).
+- Inputs: every stat must be finite (a NaN or inf raises). A contrast whose cells have zero
+  weight (the Q3a.5 builder when both languages choose the same planner) is exactly 0.
 - Labels: "yes" = 95% CI entirely on the predicted side of 0; "reverse" = 95% CI entirely on the
   other side; "no" = 90% CI inside (-delta, +delta); "inconclusive" otherwise. "yes"/"reverse"
   win over "no" when both hold (Lakens 2017's "different and equivalent"); the `significant`
   and `equivalent` flags show that case. The Holm label requires the Holm-adjusted p < alpha
-  for "yes"/"reverse"; Holm does not adjust the equivalence ("no") call.
+  for "yes"/"reverse"; Holm does not adjust the equivalence ("no") call. Below `MIN_ITEMS`
+  resampled items a contrast is "inconclusive" (reason "too few items"): with tiny n the
+  percentile bootstrap gives near-zero-width CIs.
+- Question builders (`QUESTIONS[qid].build(**named_cells)`) fix the weight order of each
+  question family as `01` words it, so the sign of every contrast is executable, not prose.
 
 numpy is needed at runtime (it is a dev dependency and comes in with the scoring group; it is not
 in `[project] dependencies`); it is imported inside the functions, so importing this module
@@ -56,6 +65,7 @@ CI_LEVEL = 0.95
 EQUIVALENCE_CI_LEVEL = 0.90
 ALPHA = 0.05
 POWER = 0.80
+MIN_ITEMS = 20
 # Largest number of float64 values held per chunk of replicates (keeps memory near 160 MB).
 _CHUNK_VALUES = 20_000_000
 
@@ -124,7 +134,10 @@ def mean_metric(kind: str = "accuracy", scale: float = 1.0, name: str = "mean") 
 def pooled_ratio(kind: str, scale: float = 1.0, name: str = "pooled_ratio") -> Metric:
     """Ratio of sums, stats = (numerator, denominator), times `scale`: IFEval instruction-level
     accuracy (followed, instructions), broken words per 100 words (broken, words; scale 100).
-    A resample whose denominator is 0 is undefined (nan)."""
+    A resample whose denominator is 0 is undefined (nan). The kind "broken_per_100" needs
+    scale 100 (its margin, 1, is per 100 words): use `broken_words_per_100()`."""
+    if kind == "broken_per_100" and scale != 100:
+        raise ValueError("kind 'broken_per_100' needs scale=100; use broken_words_per_100()")
 
     def agg(sums: Any, n: Any) -> Any:
         import numpy as np
@@ -134,6 +147,27 @@ def pooled_ratio(kind: str, scale: float = 1.0, name: str = "pooled_ratio") -> M
             return np.where(den > 0, scale * sums[:, 0] / den, np.nan)
 
     return Metric(name, 2, kind, agg)
+
+
+def broken_words_per_100() -> Metric:
+    """Broken words per 100 words, pooled over items: stats = (broken words, words)."""
+    return pooled_ratio("broken_per_100", scale=100.0, name="broken_per_100")
+
+
+def log_of_mean(kind: str = "relative", name: str = "log_of_mean") -> Metric:
+    """log of a cell's mean score (stats = (score,)): a difference of two cells is the log of
+    the ratio of their mean scores, a RELATIVE change (e.g. Q3a.1 relative to each language's
+    k = 1). `02` defines no margin for it: `decide` needs an explicit delta. A resample whose
+    mean is <= 0 is undefined (nan)."""
+
+    def agg(sums: Any, n: Any) -> Any:
+        import numpy as np
+
+        mean = sums[:, 0] / n
+        safe = np.where(mean > 0, mean, 1.0)
+        return np.where(mean > 0, np.log(safe), np.nan)
+
+    return Metric(name, 1, kind, agg)
 
 
 def _log_stats(stats: tuple[float, ...]) -> tuple[float, ...]:
@@ -260,6 +294,10 @@ def _collect(
                 f"{metric.name} needs {metric.n_stats} stats per row, got {len(r.stats)} "
                 f"(item {r.item!r}, cell {r.cell!r})"
             )
+        if not all(math.isfinite(v) for v in r.stats):
+            raise ValueError(
+                f"non-finite stats {r.stats!r} (item {r.item!r}, cell {r.cell!r}, seed {r.seed!r})"
+            )
         stats = metric.transform(r.stats) if metric.transform else r.stats
         seeds = out[r.cell].setdefault(r.item, {})
         if r.seed in seeds:
@@ -338,12 +376,19 @@ def _arrays(
     ks = {len(data[item]) for item in ids}
     if len(ks) != 1:
         raise ValueError(f"cell {cell!r}: seeds='resample' needs the same number of seeds per item")
+    labels = {tuple(sorted(data[item], key=repr)) for item in ids}
+    if len(labels) != 1:
+        raise ValueError(f"cell {cell!r}: seeds='resample' needs the same seed labels per item")
     k = ks.pop()
     out = np.empty((len(ids), k, d))
     for i, item in enumerate(ids):
         per_seed = data[item]
         out[i] = [per_seed[s] for s in sorted(per_seed, key=repr)]
     return out
+
+
+def _seed_labels(data: Mapping[str, Mapping[Any, Any]], ids: Sequence[str]) -> tuple:
+    return tuple(sorted(data[ids[0]], key=repr))
 
 
 def _counts(idx: Any, n: int) -> Any:
@@ -354,13 +399,14 @@ def _counts(idx: Any, n: int) -> Any:
     return np.bincount(flat, minlength=c * n).reshape(c, n).astype(np.float64)
 
 
-def _chunk_sums(rng: Any, arr: Any, idx: Any) -> Any:
-    """Summed stats [c, d] of one chunk of resamples for one cell, given the item draws."""
+def _chunk_sums(arr: Any, idx: Any, seed_idx: Any = None) -> Any:
+    """Summed stats [c, d] of one chunk of resamples for one cell, given the item draws and,
+    for a multi-seed cell under seeds='resample', the seed draws [c, n, K]."""
     n = idx.shape[1]
     if arr.ndim == 2:
         return _counts(idx, n) @ arr
-    k = arr.shape[1]
-    seed_idx = rng.integers(0, k, size=(idx.shape[0], n, k))
+    if arr.shape[1] == 1:
+        return _counts(idx, n) @ arr[:, 0]
     picked = arr[idx[:, :, None], seed_idx]  # [c, n, k, d]
     return picked.mean(axis=2).sum(axis=1)
 
@@ -449,8 +495,14 @@ def bootstrap_contrast(
         unit_contrasts = tuple(float(v) for v in per_item)
 
     rng = np.random.default_rng(seed)  # item draws: the same stream as sacrebleu
-    # seed draws (seeds='resample'): one stream per cell, so they do not depend on chunking
-    seed_rngs = {c: np.random.default_rng([seed, i]) for i, c in enumerate(cells)}
+    # seeds='resample': the multi-seed cells must share their seed labels; paired, one seed draw
+    # per drawn item is shared by all of them (separate stream, so chunking does not change it).
+    multi = [c for c in cells if arrays[c].ndim == 3 and arrays[c].shape[1] > 1]
+    if multi and paired:
+        labels = {_seed_labels(data[c], ids[c]) for c in multi}
+        if len(labels) != 1:
+            raise ValueError(f"seeds='resample' needs the same seed labels in every cell: {labels}")
+    seed_rng = np.random.default_rng([seed, 1])
     biggest = max(a.size for a in arrays.values())
     chunk = max(1, min(n_resamples, _CHUNK_VALUES // max(1, biggest)))
     reps = np.empty(n_resamples)
@@ -466,8 +518,17 @@ def bootstrap_contrast(
             draws = {
                 c: rng.choice(len(ids[c]), size=(c_size, len(ids[c])), replace=True) for c in cells
             }
+        seed_draws: dict[Hashable, Any] = {}
+        if multi and paired:
+            k = arrays[multi[0]].shape[1]
+            shared = seed_rng.integers(0, k, size=(c_size, len(ids[cells[0]]), k))
+            seed_draws = dict.fromkeys(multi, shared)
+        elif multi:
+            for c in multi:
+                k = arrays[c].shape[1]
+                seed_draws[c] = seed_rng.integers(0, k, size=(*draws[c].shape, k))
         for c in cells:
-            sums = _chunk_sums(seed_rngs[c], arrays[c], draws[c])
+            sums = _chunk_sums(arrays[c], draws[c], seed_draws.get(c))
             n_units = np.full(c_size, float(draws[c].shape[1]))
             total += weights[c] * metric.aggregate(sums, n_units)
         reps[done : done + c_size] = total
@@ -522,12 +583,81 @@ class QuestionRule:
     is built (text, from `specs/comparison_experiment/decisions/01`). `rule` is "label" (yes /
     no / reverse / inconclusive) or "noninferior": a margin check where `yes_when` is the
     harmful side, i.e. call `noninferior(result, rule.yes_when)` (Q3b.1-guard: the guard score
-    must not drop below -delta; Q3a.5: the Spanish loss must stay below +delta)."""
+    must not drop below -delta; Q3a.5: the Spanish loss must stay below +delta).
+    `build(**cells)` returns the contrast weights from NAMED cells (keyword-only), in the order
+    `01` words the question; see the `q_*` builders."""
 
     qid: str
     contrast: str
     yes_when: Direction
+    build: Callable[..., dict[Hashable, float]] = field(repr=False)
     rule: str = "label"
+
+
+def q_language_gap(
+    *, dllm_es: Hashable, ar_es: Hashable, dllm_en: Hashable, ar_en: Hashable
+) -> dict[Hashable, float]:
+    """(dLLM - AR)_es - (dLLM - AR)_en (Q2.1; Q2.8 with diffusion mode as dllm and AR mode as
+    ar; Q2.3-lang on log seconds)."""
+    return interaction(dllm_es, ar_es, dllm_en, ar_en)
+
+
+def q_spanish_vs_english(*, es: Hashable, en: Hashable) -> dict[Hashable, float]:
+    """es - en of one model (Q2.2: log forward passes per item)."""
+    return difference(es, en)
+
+
+def q_dllm_vs_ar(*, dllm: Hashable, ar: Hashable) -> dict[Hashable, float]:
+    """dLLM - AR in one language (Q2.3-speed: log seconds per item)."""
+    return difference(dllm, ar)
+
+
+def q_prompt_length(
+    *,
+    dllm_long_es: Hashable,
+    ar_long_es: Hashable,
+    dllm_short_es: Hashable,
+    ar_short_es: Hashable,
+    dllm_long_en: Hashable,
+    ar_long_en: Hashable,
+    dllm_short_en: Hashable,
+    ar_short_en: Hashable,
+) -> dict[Hashable, float]:
+    """Q2.9 on log seconds: growth of log(dLLM / AR) from the short (0-shot) to the long (8-shot)
+    prompt, es minus en."""
+    growth_es = interaction(dllm_long_es, ar_long_es, dllm_short_es, ar_short_es)
+    growth_en = interaction(dllm_long_en, ar_long_en, dllm_short_en, ar_short_en)
+    return subtract(growth_es, growth_en)
+
+
+def q_parallelism_change(
+    *, k_es: Hashable, k1_es: Hashable, k_en: Hashable, k1_en: Hashable
+) -> dict[Hashable, float]:
+    """(score_k - score_k1)_es - (score_k - score_k1)_en: the change from each language's k = 1
+    point (Q3a.1 on score, Q3a.2 on broken words per 100 words)."""
+    return interaction(k_es, k1_es, k_en, k1_en)
+
+
+def q_spanish_regret(*, chosen_by_es: Hashable, chosen_by_en: Hashable) -> dict[Hashable, float]:
+    """Q3a.5 on Spanish cells: score of the planner chosen on Spanish minus the one chosen on
+    English (the loss). The same planner gives the zero contrast {cell: 0.0}, a loss of exactly
+    0. The planners are chosen before the bootstrap, so the loss is biased upward."""
+    if chosen_by_es == chosen_by_en:
+        return {chosen_by_es: 0.0}
+    return difference(chosen_by_es, chosen_by_en)
+
+
+def q_arm_vs_reference(*, arm: Hashable, reference: Hashable) -> dict[Hashable, float]:
+    """arm - reference at the same k (Q3b.1 and its guard: reference = `co-reveal`; Q3b.2:
+    arm = `one-per-word`, reference = a control)."""
+    return difference(arm, reference)
+
+
+def q_arm_language_gap(
+    *, arm_es: Hashable, coreveal_es: Hashable, arm_en: Hashable, coreveal_en: Hashable
+) -> dict[Hashable, float]:
+    """(arm - co-reveal)_es - (arm - co-reveal)_en (Q3b.3)."""
+    return interaction(arm_es, coreveal_es, arm_en, coreveal_en)
 
 
 QUESTIONS: dict[str, QuestionRule] = {
@@ -537,25 +667,32 @@ QUESTIONS: dict[str, QuestionRule] = {
             "Q2.1",
             "score, interaction(dLLM_es, AR_es, dLLM_en, AR_en); dLLM at its operating point",
             Direction.NEGATIVE,
+            q_language_gap,
         ),
         QuestionRule(
             "Q2.8",
             "score, interaction(diffusion_es, ARmode_es, diffusion_en, ARmode_en), same weights",
             Direction.NEGATIVE,
+            q_language_gap,
         ),
         QuestionRule(
-            "Q2.2", "log forward passes per item, difference(dLLM_es, dLLM_en)", Direction.POSITIVE
+            "Q2.2",
+            "log forward passes per item, difference(dLLM_es, dLLM_en)",
+            Direction.POSITIVE,
+            q_spanish_vs_english,
         ),
         QuestionRule(
             "Q2.3-speed",
             "log seconds per item, difference(dLLM, AR) per language",
             Direction.NEGATIVE,
+            q_dllm_vs_ar,
         ),
         QuestionRule(
             "Q2.3-lang",
             "log seconds per item, interaction(dLLM_es, AR_es, dLLM_en, AR_en):"
             " speedup smaller in es",
             Direction.POSITIVE,
+            q_language_gap,
         ),
         QuestionRule(
             "Q2.9",
@@ -563,45 +700,54 @@ QUESTIONS: dict[str, QuestionRule] = {
             "interaction(LLaDA8_es, Llama8_es, LLaDA0_es, Llama0_es),"
             " interaction(LLaDA8_en, Llama8_en, LLaDA0_en, Llama0_en))",
             Direction.POSITIVE,
+            q_prompt_length,
         ),
         QuestionRule(
             "Q3a.1",
-            "score, interaction(k_es, k1_es, k_en, k1_en): drop = score_k - score_k1",
+            "score, interaction(k_es, k1_es, k_en, k1_en): change = score_k - score_k1 (absolute;"
+            " log_of_mean() gives the relative change, no margin in 02)",
             Direction.NEGATIVE,
+            q_parallelism_change,
         ),
         QuestionRule(
             "Q3a.2",
             "broken words per 100 words, interaction(k_es, k1_es, k_en, k1_en)",
             Direction.POSITIVE,
+            q_parallelism_change,
         ),
         QuestionRule(
             "Q3a.5",
             "Spanish score, difference(planner chosen on es, planner chosen on en): the loss;"
             " the planners are fixed before the bootstrap (not re-selected per resample)",
             Direction.POSITIVE,
+            q_spanish_regret,
             rule="noninferior",
         ),
         QuestionRule(
             "Q3b.1",
             "broken words per 100 words in es, difference(one-per-word, co-reveal)",
             Direction.NEGATIVE,
+            q_arm_vs_reference,
         ),
         QuestionRule(
             "Q3b.1-guard",
             "guard score in es, difference(one-per-word, co-reveal): must not drop beyond delta",
             Direction.NEGATIVE,
+            q_arm_vs_reference,
             rule="noninferior",
         ),
         QuestionRule(
             "Q3b.2",
             "broken words per 100 words, difference(one-per-word, control) at the same k",
             Direction.NEGATIVE,
+            q_arm_vs_reference,
         ),
         QuestionRule(
             "Q3b.3",
             "broken words per 100 words, interaction(one-per-word_es, co-reveal_es,"
             " one-per-word_en, co-reveal_en)",
             Direction.NEGATIVE,
+            q_arm_language_gap,
         ),
     )
 }
@@ -622,6 +768,8 @@ class Decision:
     delta: float
     p_value: float | None
     p_holm: float | None
+    reason: str | None = None
+    holm_m: int | None = None
 
 
 def _margin(result: ContrastResult, delta: float | None) -> float:
@@ -639,14 +787,32 @@ def decide(
     delta: float | None = None,
     p_holm: float | None = None,
     alpha: float = ALPHA,
+    min_items: int = MIN_ITEMS,
+    holm_m: int | None = None,
 ) -> Decision:
-    """Decision label of one contrast (module doc). `delta` defaults to the metric's margin."""
+    """Decision label of one contrast (module doc). `delta` defaults to the metric's margin.
+    Fewer than `min_items` resampled items, or undefined CIs, give "inconclusive" with a
+    `reason`."""
     direction = Direction(direction)
     delta = _margin(result, delta)
     lo, hi = result.ci_low, result.ci_high
-    if lo is None or hi is None or result.eq_low is None or result.eq_high is None:
+    reason = None
+    if result.n_units < min_items:
+        reason = f"too few items ({result.n_units} < {min_items})"
+    elif lo is None or hi is None or result.eq_low is None or result.eq_high is None:
+        reason = "undefined CI (fewer than half of the replicates defined)"
+    if reason is not None:
         return Decision(
-            Label.INCONCLUSIVE, None, False, False, direction, delta, result.p_value, p_holm
+            Label.INCONCLUSIVE,
+            Label.INCONCLUSIVE if p_holm is not None else None,
+            False,
+            False,
+            direction,
+            delta,
+            result.p_value,
+            p_holm,
+            reason,
+            holm_m,
         )
     below, above = hi < 0, lo > 0
     significant = below or above
@@ -659,19 +825,35 @@ def decide(
     if p_holm is not None:
         label_holm = label if (label in (Label.YES, Label.REVERSE) and p_holm < alpha) else fallback
     return Decision(
-        label, label_holm, significant, equivalent, direction, delta, result.p_value, p_holm
+        label,
+        label_holm,
+        significant,
+        equivalent,
+        direction,
+        delta,
+        result.p_value,
+        p_holm,
+        None,
+        holm_m,
     )
 
 
 def noninferior(
-    result: ContrastResult, worse: Direction | str, *, delta: float | None = None
+    result: ContrastResult,
+    worse: Direction | str,
+    *,
+    delta: float | None = None,
+    min_items: int = MIN_ITEMS,
 ) -> bool | None:
     """One-sided margin check with the 90% CI (one-sided 5% each way): with `worse` NEGATIVE
     (e.g. a guard score must not drop) True iff eq_low > -delta; with `worse` POSITIVE (e.g. a
-    loss must stay within the margin) True iff eq_high < delta. None if the CI is undefined."""
+    loss must stay within the margin) True iff eq_high < delta. None if the CI is undefined or
+    fewer than `min_items` items were resampled. A zero contrast (Q3a.5, same planner) is True."""
     worse = Direction(worse)
     delta = _margin(result, delta)
-    if result.eq_low is None or result.eq_high is None:
+    if result.weights and all(w == 0 for _, w in result.weights):
+        return True
+    if result.eq_low is None or result.eq_high is None or result.n_units < min_items:
         return None
     if worse is Direction.NEGATIVE:
         return result.eq_low > -delta
@@ -697,9 +879,11 @@ def decide_family(
     *,
     delta: float | Mapping[Hashable, float] | None = None,
     alpha: float = ALPHA,
+    min_items: int = MIN_ITEMS,
 ) -> dict[Hashable, Decision]:
     """Labels for one question over its family (model x benchmark keys): Holm over the
-    p-values of the results whose p is defined, then `decide` with that p_holm. `delta` may be
+    p-values of every result (an undefined p counts as 1, so m is the whole family and never
+    shrinks), then `decide` with that p_holm; `Decision.holm_m` is the m used. `delta` may be
     one value or one per key; by default each result's metric margin. Raises for a
     "noninferior" rule (Q3a.5, Q3b.1-guard): there "yes" would mean the harm happened; use
     `noninferior(result, rule.yes_when)` for those."""
@@ -708,12 +892,20 @@ def decide_family(
         raise ValueError(
             f"{rule.qid} is a {rule.rule!r} rule; use noninferior(result, {rule.yes_when.value!r})"
         )
-    ps = {k: r.p_value for k, r in results.items() if r.p_value is not None}
+    ps = {k: (r.p_value if r.p_value is not None else 1.0) for k, r in results.items()}
     adjusted = holm(ps) if ps else {}
     out = {}
     for k, r in results.items():
         d = delta.get(k) if isinstance(delta, Mapping) else delta
-        out[k] = decide(r, rule.yes_when, delta=d, p_holm=adjusted.get(k), alpha=alpha)
+        out[k] = decide(
+            r,
+            rule.yes_when,
+            delta=d,
+            p_holm=adjusted[k],
+            alpha=alpha,
+            min_items=min_items,
+            holm_m=len(ps),
+        )
     return out
 
 
