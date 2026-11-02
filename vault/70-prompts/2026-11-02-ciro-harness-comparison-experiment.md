@@ -65,7 +65,7 @@ Get the harness ready to run and measure everything the comparison experiment pl
   - `bench.py plan` hour estimates for the new cells.
   - The Nemotron-Labs-Diffusion adapter and its same-weights AR pair.
 - **Decisions only Ciro can take** (raise them, do not choose them):
-  - `ARCHITECTURE.md:74` forbids pairing a dLLM cell with an AR cell, and `analysis/paired.py` pairs each cell with a one-token-per-step reference that E2 no longer has. The plan needs dLLM−AR and es−en contrasts. New pairing should go in a new module; the H-001 path stays as is.
+  - *(Resolved 2026-11-02: Ciro removed the `ARCHITECTURE.md` rule that forbade pairing a dLLM cell with an AR cell.)* `analysis/paired.py` still pairs each cell with a one-token-per-step reference that E2 no longer has. The dLLM−AR and es−en pairing should go in a new module; the H-001 path stays as is.
   - Whether AR quality outputs come from HF `generate` (today it saves no outputs) or from our loop.
   - Names for grouping rules that are not in ADR-0001 (provisional), such as no-adjacent-pair and the shifted-boundary placebo.
 - **Parallel session.** It writes the experiment spec from the same decisions: [[2026-11-02-ciro-comparison-spec-plan]]. Its `results-schema.md` will eventually define the CSV columns. **Do not wait for it:**

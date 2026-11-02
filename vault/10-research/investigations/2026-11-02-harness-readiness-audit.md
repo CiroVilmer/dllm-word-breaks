@@ -105,7 +105,7 @@ Varios huecos están en el formato del spec de bench y en contratos compartidos 
 |---|---|---|---|---|
 | CSV único de columnas fijas | falta | solo `summary.csv`, `paired.csv`, `report.json`; el #14 no lista columnas | definir columnas (lo hace el spec, `results-schema.md`) y escribirlo | M |
 | Bootstrap pareado de 10k | parcial | 2000 remuestreos, por prompt (`aggregate.py:26-31`, `paired.py:35-36`) | parametrizar a 10k | S |
-| Contrastes pareados dLLM−AR y es−en | falta, **choca con una regla** | `ARCHITECTURE.md:74`: "no dLLM cell is paired against an AR cell" | pareo entre modelos e idiomas por id de ítem alineado. Cambiar esa regla es decisión humana (ADR o PR) | M |
+| Contrastes pareados dLLM−AR y es−en | falta (la regla que lo prohibía se eliminó el 2026-11-02, decisión de Ciro) | `ARCHITECTURE.md:74`: "no dLLM cell is paired against an AR cell" | pareo entre modelos e idiomas por id de ítem alineado. Cambiar esa regla es decisión humana (ADR o PR) | M |
 | chrF++ de corpus por remuestreo, Holm, equivalencia | falta | — | módulo de estadística | M |
 | Plots y tablas desde el CSV | falta | plotting "planned" (`ARCHITECTURE.md:25`) | un script por ítem de `05-plots-and-tables.md` | M |
 | Manifest: SHA, revisión del modelo, GPU, versiones | existe | `manifest.py:70-104,124-148` | sumar revisión HF del dataset, dimensiones de arquitectura, `gpu_exclusive` (hoy siempre None, `:88`) y versiones de paquetes nuevos | S |

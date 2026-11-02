@@ -104,7 +104,7 @@ Decidir con Ciro, punto por punto y con respaldo en papers, qué va en el spec d
 - La corrida del spec-writer usa la configuración normal de Claude Code de Ciro.
 - Los cambios al harness van en una sesión paralela, no en esta.
 
-**Sin ADR.** Candidato a proponerle al equipo: cambiar la regla de `ARCHITECTURE.md:74`, que prohíbe parear una celda dLLM con una AR. El plan necesita esos contrastes, y es una decisión de equipo cara de revertir.
+**Pareo dLLM vs AR:** Ciro eliminó la regla de `ARCHITECTURE.md` que prohibía parear una celda dLLM con una AR. Se ajustaron los dos README. Sin ADR.
 
 ## Hallazgos
 
@@ -152,7 +152,6 @@ Ningún humano revisó estos hallazgos ni las notas que los respaldan.
 - **Pasos humanos:**
   - pedir acceso a FLORES+ en HF;
   - asignar quién etiqueta las palabras rotas, en español y en inglés;
-  - decidir la regla de `ARCHITECTURE.md:74`;
   - agregar a [[open-questions]] la hipótesis del #12 sobre threshold y batching (o descartarla con motivo);
   - correr la prueba de Nemotron en GPU;
   - revisar las notas de investigación y los resúmenes de papers.

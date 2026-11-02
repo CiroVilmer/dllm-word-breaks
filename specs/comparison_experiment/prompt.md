@@ -110,7 +110,6 @@ Also include the following sections.
   - approve every [proposed] threshold;
   - resolve every `CONFLICT-n`;
   - add issue #12's batching hypothesis for `threshold` (stragglers) to `vault/50-maps/open-questions.md`, or drop it with a reason;
-  - decide the `ARCHITECTURE.md:74` rule that forbids pairing a dLLM cell with an AR cell. The plan needs those contrasts.
 - **Relation to H-001.** If the change is approved, H-001's main contrast would move to Q3a.2 and Q3b.1, on standard benchmarks with an English control. Whether that happens, and whether `datasets/es-handwritten-v1.jsonl` becomes exploratory, is open.
 - **Literature comparability (issue #13).** The dataset survey of #13 is an open team dependency (`decisions/04` §6). Statements such as "no paper does X" are hypotheses: state the search behind each one.
 - **Out of scope.** The #14 "next week" questions are out of scope here: an agent that improves another agent's planner, and checking which claims carry over between English and Spanish.

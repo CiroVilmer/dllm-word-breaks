@@ -23,6 +23,7 @@
   - Ciro then said he sees no value in reference runs, because the comparison is AR vs dLLMs as used in real life. So they are dropped from E2 [decided: Ciro, 2026-11-02].
   - E3a keeps k = 1 as one point of its sweep [decided: Ciro, 2026-11-02] (see E3a-1).
 - **E2 tells the full story.** It reports quality, speed and cost together, at several batch sizes. It does not reduce to one number or only to "at equal quality". [decided: Ciro, 2026-10-31]
+- **Pairing dLLM vs AR is allowed.** Ciro removed the `ARCHITECTURE.md` rule that forbade pairing a dLLM cell with an AR cell; the READMEs were updated to match. [decided: Ciro, 2026-11-02]
 - **Phrasing.** Every question names the model, benchmark, language, measured quantity, comparison, and what result means yes or no. [decided: Ciro, 2026-10-31]
 
 ## 2. Experiments and order
