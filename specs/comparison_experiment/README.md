@@ -48,7 +48,9 @@ The research behind the decisions is in:
 - **Before committing a trace:** give it a quick pass for API keys and personal data, as issue #14 asks. Keep the raw trace locally and commit the redacted copy, listing what was redacted.
 - **Failure classification, fixed before the one-shot** [decided: Ciro, 2026-11-02]:
   - If the run ends without the seven files, for example on a question to the human, it is a model failure.
-  - It is our side instead if the trace shows a permission denial, an auth or network error, or a missing input file. Those are fixed and the run is repeated, with the reason recorded here.
+  - It is our side instead if the trace shows a permission denial, an auth or network error, or a missing input file. The same holds if the run stopped on a plan usage limit or because the process was killed (window closed, machine asleep). Those are fixed and the run is repeated, with the reason recorded here.
+  - If the process dies before `run.json` is written, recover the session id from the newest `.jsonl` in the worktree's folder under `~/.claude/projects/`.
+  - Subagent transcripts, if any, are stored apart from the top-level `<session_id>.jsonl`, in that session's folder. Collect and redact all of them.
 
 ## If a run fails
 
