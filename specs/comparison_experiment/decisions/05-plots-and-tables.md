@@ -17,7 +17,7 @@
 | ID | Type | Content | Answers | Style source |
 |---|---|---|---|---|
 | T2.1 | Table | Pair × benchmark × language: dLLM score, AR score, Δ, es−en contrast with 95% CI, truncation %, words per item, language fidelity, broken words per 100 words | Q2.1 | reviewer E0/E2 |
-| F2.1 | Plot | Quality vs speed at batch 1: x = seconds per item (log), y = score. Each dLLM's speed points form a line, the AR is a point. Panels benchmark × language | Q2.1, Q2.3 | LLaDA 2502.09992 Fig. 5; Lafa 2610.28559 Fig. 8; TiDAR 2511.08923 Fig. 4 |
+| F2.1 | Plot | Quality vs speed at batch 1: x = seconds per item (log), y = score. LLaDA and Dream: a line through their two speed points; Fast-dLLM v2 and Nemotron: one point each (τ = 0.9 only, `03-models.md` §2); the AR is a point. Panels benchmark × language | Q2.1, Q2.3 | LLaDA 2502.09992 Fig. 5; Lafa 2610.28559 Fig. 8; TiDAR 2511.08923 Fig. 4 |
 | F2.2 | Plot | Throughput vs batch: x = batch (log2) up to OOM, y = output words/s (tokens/s as a secondary panel). dLLM vs AR per pair, es and en; Fast-dLLM v2 cache on/off; crossover band and OOM marked | Q2.4 | Kim 2510.04146 Fig. 4; Peng 2510.18480 Fig. 2; Fast-dLLM v2 Fig. 5 |
 | F2.3 | Plot | Latency vs output length at batch 1 (forced lengths): stacked prefill/decode for AR and block models, total for full-canvas models; per word and per token | Q2.3 | Kim Fig. 1 and Fig. 3 |
 | F2.4 | Plot | Short vs long prompt interaction: x = 0-shot / 8-shot, y = dLLM/AR time ratio per problem, one line per language, panels per pair; accuracy in a second row | Q2.9 | new (Peng §5.1 and Kim Fig. 1 vary prompt length in English only) |

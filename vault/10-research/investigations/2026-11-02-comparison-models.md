@@ -88,3 +88,28 @@ related: ["[[2026-10-31-experiment-spec-research]]", "[[2026-10-31-dllm-candidat
 - **DiffusionGemma:** ~52 GB.
 - **DreamReasoner-8B:** 1 paper; guardado con transformers 5.7.
 - **dParallel:** un modelo destilado a pocos pasos; responde otra pregunta.
+
+## 6. Puntos de velocidad sin un token por paso (sesión del spec, 2026-11-02)
+
+> Dos subagentes de solo lectura (`paper-researcher`), 2026-11-02. Sin revisión humana. Lo que vino por WebFetch pasa por un resumidor: es `[fuente]` de segunda mano hasta chequearlo en el PDF o el código. Decisiones que salieron de acá: `specs/comparison_experiment/decisions/01` (Q2.2) y `03` §2.
+
+### LLaDA-8B-Instruct y Dream-v0-Instruct-7B en full diffusion
+
+- **Corren siempre todos los pasos.** Ni el `generate()` oficial de LLaDA ni `_sample` de Dream cortan en el EOS, así que los forwards por ítem son largo / tokens por paso, iguales en es y en `[fuente: código oficial vía WebFetch, sin números de línea]`. Nuestro harness hace lo mismo `[fuente: runs/profiles.py:303,315,329, early_exit=False; decoding/stop.py:32-38, leído en la sesión]`. Por eso Q2.2 queda decidida solo para los modelos con umbral.
+- **No hay regla adaptativa de los autores con resultados en full diffusion.** Fast-dLLM v1 trae `threshold` y `factor` para LLaDA (con bloques) y un `confidence_threshold` para Dream, sin números reportados `[fuente vía WebFetch]`. Jazbec et al. (2512.09106, App. J, Tablas 2 y 4) reportan que el umbral de Fast-dLLM colapsa fuera de bloques: 38,7 % en GSM8K con bloque 256, contra 79,7 % con bloque 32 `[fuente vía WebFetch]`.
+- **No hay calidad publicada del modelo Instruct a 2 o 4 tokens por paso en full diffusion.**
+  - La Fig. 5 de LLaDA es del modelo Base; el subagente no pudo leer sus valores.
+  - Lo más cercano es Kim et al. (2510.04146), Tabla 3: LLaDA con bloque 32 (no full diffusion), Lg 128, GSM8K 4-shot, 73,6 con 128 pasos y 70,6 con 64 `[fuente: Tabla 3, leída con pdftotext en la sesión]`.
+  - Que 2 tokens por paso conserve la calidad del Instruct en full diffusion es `[hipótesis]`; lo mide el piloto.
+- **Dream:** `eval_instruct/eval.sh` usa `diffusion_steps = max_new_tokens`, T 0,1, top-p 0,9, `alg=entropy`, sin top-k `[fuente vía WebFetch]`. El top-k 50 y las 2 semillas de nuestra config no tienen fuente de los autores.
+
+### Fast-dLLM v2 7B y Nemotron-Labs-Diffusion-8B
+
+- **Fast-dLLM v2, Fig. 4 (GSM8K, barrido de umbral)** `[fuente: 2509.26328 §4.2, Fig. 4, leída en el PDF]`.
+  - Throughput: 152,8 / 138,2 / 127,2 / 114,7 / 101,7 / 39,1 tok/s para τ = 0,5 / 0,6 / 0,7 / 0,8 / 0,9 / 1,0.
+  - Etiquetas 4,06 / 3,66 / 3,36 / 3,00 / 2,64 / 1,00. Que sean tokens por paso es `[hipótesis]`: la leyenda no lo dice.
+  - Exactitud leída del gráfico, aproximada: ≈ 65 / 71 / 75,5 / 78 / 80,5 / 81.
+  - La figura no dice modelo ni GPU.
+  - Los autores eligen τ = 0,9. Los puntajes de su Tabla 1 usan umbral 1 (§4.1, App. A.4), así que no se comparan directo con nuestro τ = 0,9.
+- **Nemotron:** el paper no da exactitud por umbral para el modelo de texto. La Tabla 5 reporta el modo difusión con 2,57 tokens por forward y 63,18 de promedio, contra 63,61 del modo AR, sin decir el umbral `[fuente: 2607.05722 Tabla 5, leída en el PDF por el subagente]`.
+- **Decisión de Ciro (2026-11-02):** los dos corren solo con τ = 0,9, sin segundo punto. Ver `decisions/03` §2.

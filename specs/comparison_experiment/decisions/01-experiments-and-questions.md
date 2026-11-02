@@ -77,10 +77,15 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
     - Language fidelity, broken words, grammar errors, and output words per item.
   - **Gate:** a dLLM whose Spanish score at the operating point falls below a floor fixed in advance does not go on to E3 for that benchmark.
 - **Q2.2 [decided: Ciro, 2026-11-01].** On the same MGSM problems, does a dLLM with an adaptive count rule (Fast-dLLM v2 at threshold 0.9, and the threshold cells of the other dLLMs) need more forward passes per problem in Spanish than in English?
+  - **Scope of the decision rule** [decided: Ciro, 2026-11-02, spec session]: only the threshold models, Fast-dLLM v2 and Nemotron (if its gate passes), both at τ = 0.9.
+    - LLaDA and Dream run in full diffusion with a fixed number of tokens per step. Their forward passes per item are cap / k in both languages, so Q2.2 would answer "no" by construction. [sourced: our harness runs full-diffusion profiles until no mask is left, `runs/profiles.py:303,315,329` (`early_exit=False`) and `decoding/stop.py:32-38`; the official LLaDA `generate()` and Dream `_sample` also run all steps with no EOS check, via subagent WebFetch summary, 2026-11-02, not checked line by line]
+    - For LLaDA and Dream, forward passes per output word, es vs en, are reported as descriptive only.
+    - No author documents an adaptive count rule under full diffusion with results; Jazbec et al. 2512.09106 (App. J, Tables 2 and 4) report that Fast-dLLM's threshold collapses outside semi-AR blocks. [sourced via subagent]
   - **Also reported:** the decomposition into tokens per word × forward passes per token.
   - **Why:** it tests the "double multilingual tax" of Fayyaz et al. (2610.25835) with English as a measured condition. They had no English output.
 - **Q2.3 [decided: Ciro, 2026-11-01].** At batch 1, does the dLLM take less time per item than its AR, and is that speedup smaller in Spanish than in English?
   - **Reported at every point of each dLLM's quality-vs-cost curve:** p50 and p95 seconds per item, seconds per output word, words/s, tokens/s, analytic FLOPs per output word, peak memory.
+  - **Pairs:** Fast-dLLM v2 vs Qwen2.5-7B, LLaDA vs Llama-3-8B, Dream vs Qwen2.5-7B, and Nemotron diffusion vs AR mode if its gate passes. Dream is timed at batch 1 only, with no batch sweep (Q2.4 keeps its two families) [decided: Ciro, 2026-11-02, on the agent's recommendation]. Reason: Dream vs Qwen2.5-7B is the only full-canvas pair that shares its AR's tokenizer, so it helps separate full diffusion from a tokenizer change, which go together in LLaDA vs Llama-3 [hypothesis: design argument].
 - **Q2.4 [decided: Ciro, 2026-11-01, extended on his request].** On the L4, from which batch size does the AR produce more output words per second than the dLLM, in Spanish and in English? Two dLLM families:
   - **Block diffusion:** Fast-dLLM v2 7B at threshold 0.9, with the sub-block cache on and off, vs Qwen2.5-7B-Instruct.
   - **Full canvas:** LLaDA-8B-Instruct at its operating point vs Llama-3-8B-Instruct. Ciro asked for a full-canvas dLLM as a base. LLaDA is [agent's call]: it is the most-cited dLLM in our papers folder (64 of 84 PDFs mention it).
@@ -141,7 +146,7 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
 
 **E3a-1. Fixed tokens per step** (top-k with k ∈ {1, 2, 4, 8}). Block length and token cap are fixed.
 
-k = 1 stays in the sweep [decided: Ciro, 2026-11-02]. For LLaDA and Dream it is also the authors' own quality setting:
+k = 1 stays in the sweep [decided: Ciro, 2026-11-02; reconfirmed in the spec session after weighing keep / drop / subsample]. It is the costliest point: for LLaDA and Dream, which always run every step, about 53% of the {1, 2, 4, 8} sweep's forward passes per model and benchmark (1 / (1 + ½ + ¼ + ⅛)) [hypothesis: cost proportional to forward passes]. **Budget cut option, not decided:** keep k = 1 only on a fixed subsample, e.g. 100 items per language, at the price of a larger smallest detectable effect for Q3a.1 and Q3a.2. For LLaDA and Dream it is also the authors' own quality setting:
 - **Why it is there:** it is the only point with no co-revealed pieces in the same model, so it separates the broken words the model makes anyway from those that parallel decoding adds (Q3a.2, H-001).
 - **If it is dropped:** Q3a.1 and Q3a.2 become slopes from k = 2 to k = 8.
 

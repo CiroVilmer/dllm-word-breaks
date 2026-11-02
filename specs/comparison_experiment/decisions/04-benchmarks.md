@@ -158,7 +158,9 @@ For full-canvas models, which have no separate prefill, the split is reported as
 
 ## 8. Decisions recorded 2026-11-02
 
-After the agent's question listing the open protocol items, Ciro answered "Agreguemos ambas cosas. Sigamos". The agent reads that as approving the items below. Ciro can object.
+After the agent's question listing the open protocol items, Ciro answered "Agreguemos ambas cosas. Sigamos". The agent read that as approving the items below.
+
+**Confirmed explicitly** [decided: Ciro, 2026-11-02, spec session]: asked whether these items are decided, Ciro answered "lo que recomiendes"; the agent recommended confirming all five as written, so they stand as decided.
 
 - MGSM: 0-shot, chat template, cap 512 (the pilot may lower it to 384) [decided].
 - MMLU-ProX-Lite: 0-shot CoT, chat template, cap 512; a recorded deviation from lm-eval's 5-shot [decided].
