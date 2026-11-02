@@ -30,6 +30,7 @@ api = [
 scoring = [
     "lm-eval[ifeval]==0.4.13",
     "sacrebleu==2.6.0",
+    "spylls==0.1.7",
 ]
 
 [tool.uv]

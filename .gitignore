@@ -64,6 +64,9 @@ results/*/metrics/
 results/*/annotation_key.csv
 # Pool sizes per stratum and condition (they name the conditions, so they can unblind)
 results/*/annotation_pools.csv
+# The same two files of the broken_words@2 sheets (one per language)
+results/*/annotation_key_v2_*.csv
+results/*/annotation_pools_v2_*.csv
 
 # arXiv PDFs for literature/ (large, third-party): re-fetch with scripts/fetch_literature.py
 literature/pdfs/

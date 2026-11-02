@@ -39,6 +39,14 @@ scoring error is printed and does not change the exit status; --no-report skips 
 `export-annotation` writes a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
+
+`score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
+is broken_words@1, and `report` / `run` only ever use broken_words@1): Spanish and English, with
+each sample's language from its dataset item (`dllm_planners.metrics.broken_words_v2`). Its rows
+go to results/<exp>/metrics/broken_words@2/, its summary to
+results/<exp>/summary_broken_words_v2.csv, its sheet (one language, --lang) to
+results/<exp>/annotation_v2_<lang>.csv; it needs the Hunspell dictionaries
+(`uv run python scripts/fetch_dictionaries.py`).
 """
 
 import argparse
@@ -56,6 +64,8 @@ from dllm_planners.bench.execute import BenchError, run  # noqa: E402
 from dllm_planners.bench.plan import plan, plan_lines, status_lines  # noqa: E402
 from dllm_planners.bench.spec import SpecError, load_spec  # noqa: E402
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT  # noqa: E402
+
+V1, V2 = "broken_words@1", "broken_words@2"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,9 +95,18 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if name != "export-annotation":
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name in ("score", "aggregate", "export-annotation"):
+            cmd.add_argument(
+                "--metric",
+                choices=(V1, V2),
+                default=V1,
+                help=f"which broken-word scorer (default {V1}; {V2} is opt-in)",
+            )
         if name == "export-annotation":
             cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
             cmd.add_argument("--random", type=int, required=True, help="other multi-token words")
+            cmd.add_argument("--lang", choices=("es", "en"), help=f"{V2} only: sheet language")
+            cmd.add_argument("--tau", type=float, help=f"{V2} only: Zipf tau of the flags")
         if name == "plan":
             cmd.add_argument(
                 "--check-prompts",
@@ -130,7 +149,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def score(args: argparse.Namespace, spec) -> int:
     from dllm_planners.api.errors import TokenizerUnavailable
-    from dllm_planners.metrics.broken_words import score_experiment
+
+    if getattr(args, "metric", V1) == V2:
+        from dllm_planners.metrics.broken_words_v2 import score_experiment
+    else:
+        from dllm_planners.metrics.broken_words import score_experiment
 
     try:
         report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
@@ -151,6 +174,8 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
 
     if args.command == "score":
         return score(args, spec)
+    if getattr(args, "metric", V1) == V2:
+        return analyse_v2(args, spec, parser)
     if args.command == "report":
         from dllm_planners.bench.execute import finalize
 
@@ -178,6 +203,8 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
             return 0
         if args.flagged < 0 or args.random < 0:
             parser.error("--flagged and --random must be >= 0")
+        if args.lang is not None or args.tau is not None:
+            parser.error(f"--lang and --tau need --metric {V2}")
         path = export_annotation(
             spec.name,
             args.flagged,
@@ -192,6 +219,36 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
         f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv; "
         "pool sizes: annotation_pools.csv)"
     )
+    return 0
+
+
+def analyse_v2(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
+    from dllm_planners.analysis.broken_words_v2 import aggregate_v2, export_annotation_v2
+    from dllm_planners.metrics.broken_words import spec_cells
+    from dllm_planners.metrics.broken_words_v2 import TAU
+
+    try:
+        if args.command == "aggregate":
+            path = aggregate_v2(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+            print(f"wrote {path}")
+            return 0
+        if args.flagged < 0 or args.random < 0:
+            parser.error("--flagged and --random must be >= 0")
+        if args.lang is None:
+            parser.error(f"--lang is required with --metric {V2}")
+        path = export_annotation_v2(
+            spec.name,
+            args.lang,
+            args.flagged,
+            args.random,
+            tau=TAU if args.tau is None else args.tau,
+            results_root=args.results_dir,
+            cells=spec_cells(spec),
+        )
+    except (FileNotFoundError, KeyError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"wrote {path} (key, pool sizes and labels next to it, suffixed _v2_{args.lang})")
     return 0
 
 
