@@ -4,7 +4,7 @@
 >
 > - **Created:** 2026-11-02 by Claude Code.
 > - **Research:** `vault/10-research/investigations/2026-11-02-comparison-models.md`.
-> - **Status labels:** as in file 01. Everything below is **[proposed]** until Ciro decides.
+> - **Status labels:** as in file 01. Each item carries its own label; unlabelled items are [proposed].
 > - **Ciro's decisions so far (2026-11-02):**
 >   - Small models (Fast-dLLM v2 1.5B, Qwen3-0.6B MDLM, Qwen2.5-1.5B-Instruct, Qwen3-0.6B) are removed from the plan, including the pilot.
 >   - The LLaDA partner stays **Llama-3-8B-Instruct**, the LLaDA paper's own comparison. The Llama 3 card's "intended for English" goes into the spec as a stated caveat.
@@ -49,15 +49,15 @@ This table replaces the earlier version, which had a "reference cell" column and
 - **Primary point:** the single setting used for the decision rules of Q2.1, Q2.3 and Q2.4.
   - **Decided:** τ = 0.9 for Fast-dLLM v2 and Nemotron [decided: Ciro, 2026-11-02].
   - **Rejected:** 1 token per step for LLaDA and Dream [rejected: Ciro, 2026-11-02: "a dLLM without its advantages"; the result is known in advance, since without a KV cache it is slower].
-  - **Proposed for LLaDA and Dream:** 2 tokens per step, the parallel setting that loses least in the only published curve. For LLaDA Base, Fig. 5, GSM8K: 70 → 65.5 at 2 tokens per step and 52 at 4 [sourced, approximate reading, via subagent]. The pilot checks the Instruct quality at 2 tokens per step [pending: Ciro].
+  - **Proposed for LLaDA and Dream:** 2 tokens per step, the parallel setting that loses least in the only published curve. For LLaDA Base, Fig. 5, GSM8K: 70 → 65.5 at 2 tokens per step and 52 at 4 [sourced, approximate reading, via subagent]. The pilot checks the Instruct quality at 2 tokens per step. Decided [decided: Ciro, 2026-11-02].
   - **1 token per step:** stays only as the k = 1 point of E3a, so E2 can plot it from those runs at no extra cost, but it carries no E2 decision.
 - **E3a:** keeps k = 1 in its own sweep (decided).
 
-| Model | Canvas / block | Count rule and speed points | Primary point [pending] | Decoding | Source |
+| Model | Canvas / block | Count rule and speed points | Primary point | Decoding | Source |
 |---|---|---|---|---|---|
 | Fast-dLLM v2 7B | block 32, sub-block 8, prefix KV cache, stops at `<|im_end|>` | confidence threshold; τ = 0.9 (the authors' speed setting); τ = 1.0 (the paper's quality setting, one token per step) as the low end of the curve | τ = 0.9 [decided] | greedy | remote `generate()` L653-666, L810-812; card; paper §4, Fig. 4 |
-| LLaDA-8B-Instruct | **pure diffusion: block = generation length**; no KV cache; EOS-confidence suppression per task (§4) | fixed tokens per step, low-confidence order: 2 and 4 tokens per step in E2 (1 token per step from E3a's k = 1 runs). Optional: block 32 + threshold 0.9 (E2 only, if budget allows) | 2 tokens per step [pending] | greedy, T 0, no CFG | §4 of this file |
-| Dream-v0-Instruct-7B | full canvas (no blocks), no KV cache, 2048-token context | top-k schedule, entropy order: 2 and 4 tokens per step in E2 (1 token per step only if Dream enters E3) | 2 tokens per step [pending] | sampled: T 0.1, top-p 0.9, top-k 50; 2 seeds, the same seed per item in every cell | `eval_instruct/eval.sh`; issue #56 |
+| LLaDA-8B-Instruct | **pure diffusion: block = generation length**; no KV cache; EOS-confidence suppression per task (§4) | fixed tokens per step, low-confidence order: 2 and 4 tokens per step in E2 (1 token per step from E3a's k = 1 runs). Optional: block 32 + threshold 0.9 (E2 only, if budget allows) | 2 tokens per step [decided] | greedy, T 0, no CFG | §4 of this file |
+| Dream-v0-Instruct-7B | full canvas (no blocks), no KV cache, 2048-token context | top-k schedule, entropy order: 2 and 4 tokens per step in E2 (1 token per step only if Dream enters E3) | 2 tokens per step [decided] | sampled: T 0.1, top-p 0.9, top-k 50; 2 seeds, the same seed per item in every cell | `eval_instruct/eval.sh`; issue #56 |
 | Nemotron-Labs-Diffusion-8B (gated) | block 32, position 0 of each block forced by the AR head, exact KV cache between blocks | confidence threshold 0.9; k = 1 per step (`threshold=None`) as the low end | τ = 0.9 [decided] | greedy | card; remote code L412, L442, L835-862 |
 | AR baselines (Qwen2.5-7B-Instruct, Llama-3-8B-Instruct, Nemotron AR mode) | — | one token per forward, KV cache, HF `generate` (plus our loop as a check) | — | greedy | file 01, Q2.7 |
 
@@ -69,7 +69,7 @@ This table replaces the earlier version, which had a "reference cell" column and
 ## 3. Shortfall rule for E3b [decided: Ciro, 2026-11-02: option A] (open since 2026-10-17 in `vault/50-maps/open-questions.md`)
 
 When a grouping arm leaves fewer than k eligible positions in a step, the step reveals fewer.
-- **Recommended** [proposed]: report the shortfall and the resulting NFE per arm.
+- **Decided, option A** [decided: Ciro, 2026-11-02]: reveal fewer and report the shortfall and the resulting NFE per arm.
 - **The alternative,** filling up to k with other positions, changes what the planner is.
 
 ## 4. LLaDA-8B-Instruct under pure diffusion
@@ -120,7 +120,7 @@ The reason: SFT padding with EOS makes pure diffusion produce "extremely short g
 |---|---|
 | Canvas | Pure diffusion: block = generation length |
 | Count rule | Fixed tokens per step, low-confidence order (the authors' remasking) |
-| Points | 1 token per step (the authors' quality setting), 2 and 4 tokens per step (faster) |
+| Points | E2: 2 tokens per step (primary) and 4. 1 token per step (the authors' quality setting) only as E3a's k = 1 point (consistency fix 2026-11-02) |
 | Decoding | Greedy, temperature 0, no CFG |
 | EOS suppression | Per task, as EVAL.md: on for math; off for multiple choice (MMLU-ProX). No source exists for IFEval or translation, so the pilot decides there |
 | Threshold | Not used under pure diffusion: the evidence above shows it collapses |
@@ -131,4 +131,4 @@ The reason: SFT padding with EOS makes pure diffusion produce "extremely short g
 Same pattern:
 - The authors' recipe is one token per step (`diffusion_steps = max_new_tokens`).
 - Fewer steps is the documented way to go faster (README).
-- Points: 1, 2 and 4 tokens per step with the sampled recipe (entropy order, T 0.1, top-p 0.9, 2 seeds) [decided: Ciro, 2026-11-02].
+- Points: 2 tokens per step (primary) and 4 in E2; 1 token per step only if Dream enters E3 (k = 1). Sampled recipe: entropy order, T 0.1, top-p 0.9, 2 seeds [decided: Ciro, 2026-11-02; E2 points per the later primary-point decision].

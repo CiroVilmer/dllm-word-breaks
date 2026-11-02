@@ -5,7 +5,7 @@
 > - **Created:** 2026-11-02 by Claude Code.
 > - **Evidence:** a read-only subagent (Opus, medium effort), 2026-11-02. Token counts are planning estimates from tokenizer files only, labeled [planning], not experiment results. Scripts are in the session scratchpad.
 > - **Review:** not human-reviewed.
-> - **Status:** the benchmark list was accepted by Ciro on 2026-10-31. Everything else below is **[proposed]** until Ciro decides.
+> - **Status:** the benchmark list was accepted by Ciro on 2026-10-31. Each item carries its own label; §8 records the decisions taken on 2026-11-02.
 
 ## 1. Context limits that bind
 
@@ -120,7 +120,7 @@
 - At 8-shot the Spanish exemplars are longer: 1.13× (Qwen), 1.33× (LLaDA). The es/en full-canvas cost ratio becomes ≈ 1.09 (Qwen) and ≈ 1.22 (LLaDA).
 
 **New question Q2.9:** on MGSM at batch 1, does the per-problem wall-clock ratio LLaDA-8B-Instruct / Llama-3-8B-Instruct grow more from 0-shot to 8-shot in Spanish than in English?
-- LLaDA runs at 1 token per step with cap 512.
+- LLaDA runs at its primary point, 2 tokens per step, with cap 512 (consistency fix 2026-11-02: first written as 1 token per step, before E2 dropped those runs).
 - **Secondary:**
   - the same interaction for Dream vs Qwen2.5-7B and Fast-dLLM v2 vs Qwen2.5-7B (expected near zero for block and AR models);
   - MGSM accuracy, 8-shot vs 0-shot, per language.

@@ -23,19 +23,15 @@ The research behind the decisions is in:
 
 ## Frozen inputs
 
-- **Commit the spec-writer reads:** `TO FILL: commit SHA after the inputs are committed and pushed`.
+- **Commit the spec-writer reads:** `run.sh` and `run-codex.sh` refuse to run on a dirty tree. They inject `git rev-parse HEAD` into the prompt as `FROZEN_COMMIT` and print it; copy that SHA here after a run.
 - **Papers:** `literature/pdfs/` is gitignored; fetch the PDFs with `uv run python scripts/fetch_literature.py` before running.
 
 ## Fairness and harness notes
 
-- **Claude run settings:**
-  - project settings only (`--setting-sources project`);
-  - no MCP servers (`--strict-mcp-config`);
-  - no skills or slash commands (`--disable-slash-commands`);
-  - tools limited to Read, Glob, Grep, Write and Edit: no shell, no web, no subagents, so the trace is one file;
-  - edits auto-accepted inside the repo.
-- **Possible remaining leak:** Claude Code may still load the user-level `~/.claude/CLAUDE.md`. Check the trace for it, and record what you find under "Not verified".
-- **Codex** has a shell by default, which is a known difference in tools between the two runs.
+- **Claude run settings:** the runner's normal Claude Code configuration (decided by Ciro, 2026-11-02). It loads the runner's settings, MCP servers, skills and hooks; only edits are auto-accepted (`--permission-mode acceptEdits`).
+  - An earlier version restricted the run to project settings and to the Read/Glob/Grep/Write/Edit tools, for fairness with Codex and reproducibility across machines. That was dropped.
+  - The trade-off: the run depends on the runner's setup. Record which plugins, MCP servers and CLAUDE.md files were loaded; the trace shows them.
+- **Codex** has a shell by default and none of the runner's Claude configuration. That difference in context and tools goes in the comparison of the two runs.
 - **2026-11-02 dry run:** with a trivial prompt and the same flags, the run failed with "Credit balance is too low". The cause was an `ANTHROPIC_API_KEY` without credit in the shell, which takes precedence over the claude.ai login. That is a harness issue on our side, not a model failure.
 - **Before committing a trace:** give it a quick pass for API keys and personal data, as issue #14 asks.
 

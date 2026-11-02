@@ -93,7 +93,7 @@ Kim et al. 2510.04146 and Peng et al. 2510.18480 set the minimum. The other rows
 
 ## 4. Tooling
 
-- **Scoring** [proposed]: lm-eval `0.4.13` through a "replay" model that returns our generations for lm-eval's exact rendered prompts.
+- **Scoring** [decided: Ciro, 2026-11-02; test later]: lm-eval `0.4.13` through a "replay" model that returns our generations for lm-eval's exact rendered prompts.
   - Pin `sacrebleu==2.6.0` and spaCy `es_core_news_sm` (needed by IFEval_es and missing from lm-eval's `ifeval` extra).
   - First test it on CPU (`mgsm_native_cot_es --limit 3`). Fallback: re-implement the scorers by copying lm-eval's regex and checkers.
 - **New dependencies to approve (AGENTS.md: ask first):**

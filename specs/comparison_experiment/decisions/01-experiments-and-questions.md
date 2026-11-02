@@ -42,7 +42,7 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
 ## 3. Terms used in the questions
 
 - **Reference cell (E3a only):** the k = 1 point of the E3a sweep, i.e. one token per step in the same model. E2 has no reference runs (decided 2026-11-02). For LLaDA and Dream this point is also their authors' documented default.
-- **Operating point / primary point:** the single speed point per dLLM used for E2's decision rules, defined in `03-models.md` §2 [pending: Ciro].
+- **Operating point / primary point:** the single speed point per dLLM used for E2's decision rules, defined in `03-models.md` §2: τ = 0.9 for Fast-dLLM v2 and Nemotron, 2 tokens per step for LLaDA and Dream [decided: Ciro, 2026-11-02].
 - **Tokens per forward (TPF):** committed tokens / forward passes, both counted in the decode loop.
 - **Broken-word rate:** broken words per 100 words (out-of-vocabulary candidate, splice, adjacent duplicate). It feeds a decision only after validation against human labels in both languages (decision point 2).
 - **es / en on FLORES:** the output language. en→es gives Spanish output, es→en gives English output, so the input language flips with it.
@@ -89,7 +89,11 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
     - Peng et al. (2510.18480): the dLLM wins only up to batch 2–4.
     - Fast-dLLM v2 (2509.26328): the dLLM is ahead up to batch 64.
     - Kim et al. (2510.04146): LLaDA throughput stops growing with batch.
-- **Q2.9 [decided: Ciro, 2026-11-02] (short vs long prompt; details in `04-benchmarks.md` §7).** On MGSM at batch 1, does the per-problem wall-clock ratio LLaDA-8B-Instruct / Llama-3-8B-Instruct grow more from 0-shot to 8-shot native CoT in Spanish than in English?
+- **Q2.8 [agent's call: conditional on the Nemotron GPU gate, `03-models.md`] (same-weights paradigm contrast).** If Nemotron-Labs-Diffusion-8B passes its GPU smoke test: on the E2 benchmarks, is the score difference diffusion mode − AR mode (same weights) more negative in Spanish than in English, and how do speed and cost compare? Diffusion mode runs at τ = 0.9, block 32; AR mode is greedy with KV cache.
+  - Same contrast form and decision rule as Q2.1.
+  - It is the only contrast that isolates the decoding paradigm from training differences.
+  - If the gate fails, Q2.8 is dropped and recorded in the deviation log.
+- **Q2.9 [decided: Ciro, 2026-11-02] (short vs long prompt; details in `04-benchmarks.md` §7).** On MGSM at batch 1, does the per-problem wall-clock ratio LLaDA-8B-Instruct / Llama-3-8B-Instruct grow more from 0-shot to 8-shot native CoT in Spanish than in English? LLaDA runs at its primary point, 2 tokens per step (consistency fix 2026-11-02: `04` §7 first said 1 token per step, before E2 dropped those runs).
   - **Secondary:**
     - the same interaction for Dream vs Qwen2.5-7B and Fast-dLLM v2 vs Qwen2.5-7B;
     - MGSM accuracy, 8-shot vs 0-shot, per language.
@@ -170,7 +174,33 @@ Top-k with k = 4. Arms are matched on the number of positions per step; if fewer
 
 [decided: Ciro, 2026-11-01, together with E3a and E3b]
 
-The table with each planner's applicability per model, and the exclusion reasons, is in `../drafts/questions-v3.md` §6.
+Applicability per model (copied here from `../drafts/questions-v3.md` §6, so this file is self-contained; Nemotron behaves like Fast-dLLM v2 as a block model, [agent's call]):
+
+| Planner | Changes | Fast-dLLM v2 / Nemotron (block) | LLaDA (pure diffusion) | Dream (full canvas) | Tier | In harness |
+|---|---|---|---|---|---|---|
+| Model default | — | threshold 0.9 | low-confidence top-k schedule | entropy top-k schedule | 1 | yes |
+| top-k, k ∈ {1,2,4,8} | count | yes | yes | yes | 1 | yes (bench `topk` rate missing for block models) |
+| top-k, random order | order | yes | yes | yes | 2 | no |
+| Fast-dLLM threshold τ | count | yes | not under pure diffusion (it collapses; `03` §4) | needs a confidence order | 1 | yes |
+| Fast-dLLM factor | count | yes | yes | yes | 1 | no |
+| EB-Sampler | count | yes | yes | yes | 1 | no |
+| PARD (static leftmost-k) | grouping (contiguous prefix) | yes | no | no | 1 in E3a-2, 2 in E3b | no |
+| DUS | count + anti-adjacency | unknown with sub-block 8 | yes | yes | 1 in E3a-2, 2 in E3b | no |
+| `one-per-word`, `word-serial`, `word-gated`, `random-paced` | grouping | yes | yes | yes | 1 / 2 | no |
+| no-adjacent-pair, shifted-boundary placebo | grouping control | yes | yes | yes | 1 | no |
+| SetCommit (selection only) | grouping (soft anti-adjacency) | unknown | yes | yes | 2 | no |
+| LSP | prefix cut at delimiters | unknown | yes | yes | 3 | no |
+| Learn2PD | learned count | no | public checkpoint | no | 3 | no |
+| CoDR, ReMDM | remasking | conflicts with prefix cache | yes | yes | backlog | no |
+
+Excluded:
+- needing training: dSpark, D2F, UPO, dUltra, TIPS, ADJUST, CoDD; the Jazbec et al. policy only if checkpoints exist;
+- extra forward passes: RPS, LookUM, DARD, APD;
+- model-specific: OBA, PACE;
+- theory only;
+- early exit, a separate "when to stop" axis: Prophet, C⁴.
+
+New grouping rules that are not ADR-0001 names (no-adjacent-pair, shifted-boundary placebo) need names agreed with Ciro. Published planners keep their published names.
 
 | Group | Planners |
 |---|---|
@@ -199,5 +229,18 @@ These are proposals in `../drafts/questions-v3.md` §1 and §7–9. None of them
   - the shortfall rule.
 - **Point 4, benchmarks:** token cap per model × benchmark, identical in both languages; FLORES subsample size; the pilot split.
 - **Point 5, plots and tables:** reviewers' minimal sets in `../drafts/review-e0-e2-v1.md` and `../drafts/review-e3-v1.md`.
-- **Cost:** the first estimate is about 550 L4-hours against about 260–280 available. [hypothesis: only Dream's time per generation is measured] A pilot measures real times, then the grid is cut by the priority order in `../drafts/questions-v3.md` §7.
+- **Cost:** the first estimate was about 550 L4-hours against about 260–280 available [hypothesis]. That estimate (drafts v3 §7) is stale: it assumed FLORES subsampled to 300 sentences and IFEval on LLaDA, both since reversed. A pilot measures real times; then the grid is cut by this priority order [agent's call]:
+  1. E0 and the pilot.
+  2. E2 quality: Q2.1, Q2.2.
+  3. E3a-1 and the Q3a.3 exposure gate.
+  4. E3b tier-1 arms where the gates pass.
+  5. E3a-2 on Fast-dLLM v2, then LLaDA.
+  6. E2 timing (Q2.3, Q2.4, Q2.6, Q2.9) once timing mode and batching exist.
+  7. Tier 2.
+- **Results that make later runs unnecessary** [agent's call]:
+  - Q2.1 gate fails → the model leaves E3 for that benchmark.
+  - Q3a.3 exposure below the threshold → no E3b for that model.
+  - Q3a.1 and Q3a.2 both "No" → E3b loses its Spanish motivation.
+  - Q2.6 fails → no speed claims until the loop is optimized.
+  - The Nemotron gate fails → Q2.8 is dropped.
 - **H-001:** whether it moves to the standard benchmarks, with `datasets/es-handwritten-v1.jsonl` becoming exploratory.

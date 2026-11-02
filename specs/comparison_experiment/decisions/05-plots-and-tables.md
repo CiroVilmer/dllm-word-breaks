@@ -1,6 +1,6 @@
 # Comparison experiment: plots and tables (decision point 5)
 
-> Orchestrator phase of issue #14; follows files 01–04. Created 2026-11-02 by Claude Code, from the two reviewers' minimal sets (`../drafts/review-e0-e2-v1.md`, `../drafts/review-e3-v1.md`) and the papers' figures. Status: **[proposed]** until Ciro decides.
+> Orchestrator phase of issue #14; follows files 01–04. Created 2026-11-02 by Claude Code, from the two reviewers' minimal sets (`../drafts/review-e0-e2-v1.md`, `../drafts/review-e3-v1.md`) and the papers' figures. Status: **[decided: Ciro, 2026-11-02]** ("sí, me parece bien").
 >
 > **The spec-writer must:**
 > - draw each item as an empty shell before any run (title, axes or columns, the question it answers, the result that means yes or no);
