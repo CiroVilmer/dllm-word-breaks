@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-25
+updated: 2026-11-02
 author: ciro
 written_by: claude-code
 tags: [stage-1, moc]
@@ -48,3 +48,7 @@ Los tres grandes (Fast-dLLM v2 7B, LLaDA-8B-Instruct, Dream-7B-Instruct) corren 
 - Notas de papers de los demás planners publicados, con verificación contra el PDF (`10-research/papers/`); ya existe [[fast-dllm-v1]] (cotejo parcial contra el PDF).
 - Medición de fertility propia sobre el corpus paralelo.
 - Hipótesis (`20-hypotheses/`) y experimentos (`30-experiments/`): piloto de observación, pasos de fallback, contrafactual.
+
+## Spec del experimento de comparación (issue #14)
+
+La Etapa 1 queda dentro del spec de comparación (E0, E2): decisiones en `specs/comparison_experiment/decisions/`, investigación en [[2026-10-31-experiment-spec-research]] y [[2026-11-02-comparison-metrics]], log [[2026-11-02-ciro-comparison-experiment-spec]]. Borradores sin revisión humana.

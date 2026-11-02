@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-17
+updated: 2026-11-02
 author: ciro
 written_by: claude-code
 tags: [stage-2, moc]
@@ -45,3 +45,7 @@ Notas de modelo (borradores sin revisión humana; selección propuesta en [[ADR-
 - Definición de la métrica de cómputo con cache (opciones en [[2026-10-17-compute-accounting]]) y del placebo `random-paced` (ver [[open-questions]]).
 - Experimentos de comparación a cómputo igualado y análisis de robustez.
 - Diseño y evaluación de `word-gated`.
+
+## Spec del experimento de comparación (issue #14)
+
+Decisiones en `specs/comparison_experiment/decisions/` (2026-11-02). Investigación: [[2026-10-31-experiment-spec-research]], [[2026-11-02-comparison-metrics]], [[2026-11-02-comparison-models]], [[2026-11-02-harness-readiness-audit]]. Sesiones siguientes: [[2026-11-02-ciro-harness-comparison-experiment]], [[2026-11-02-ciro-comparison-spec-plan]]. Log: [[2026-11-02-ciro-comparison-experiment-spec]]. Borradores sin revisión humana.
