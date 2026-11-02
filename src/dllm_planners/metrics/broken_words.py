@@ -100,7 +100,9 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
 
 
 # A bench cell slug: the rate part (bench/spec.py `_slug`) then, optionally, "-<tag>".
-_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+|ar)(?:-(?P<tag>.+))?$")
+# The EOS marker (`noeos`) stays in the tag on purpose: the tag is a pairing field, so cells with
+# and without LLaDA's EOS-confidence suppression never share a paired group.
+_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+|k\d+|ar)(?:-(?P<tag>.+))?$")
 DECODING_FIELDS = (
     "temperature",
     "top_p",
@@ -115,7 +117,9 @@ DECODING_FIELDS = (
 
 def cell_tag(setting: Any) -> str | None:
     """The spec `tag` of a bench cell, parsed from its setting slug (`tau0.9-greedy` ->
-    `greedy`); None for an untagged slug or a setting that is not a bench slug (CLI runs)."""
+    `greedy`), prefixed by the `noeos` marker when the cell has LLaDA's EOS-confidence
+    suppression off (`k2-noeos-greedy` -> `noeos-greedy`, `k2-noeos` -> `noeos`); None for an
+    untagged slug or a setting that is not a bench slug (CLI runs)."""
     match = _SLUG_RE.match(str(setting)) if setting is not None else None
     return match.group("tag") if match else None
 
@@ -124,7 +128,8 @@ def decoding_fields(manifest: Mapping[str, Any], setting: Any = None) -> dict[st
     """What identifies a run's decoding apart from its parallelism level (the paired contrast
     groups cells by these plus model and seed): sampling temperature and top_p, the regime's
     max_new_tokens, block_size and alg, the chat flag (None in runs older than
-    manifest.prompt), the requested dtype, and the cell's spec tag. PROVISIONAL [hypothesis:
+    manifest.prompt), the requested dtype, and the cell's tag (`cell_tag`: the spec tag, with the
+    `noeos` marker). PROVISIONAL [hypothesis:
     chosen for H-001; a field that differs between cells of one group would mix conditions]."""
     regime = manifest.get("regime") or {}
     sampling = manifest.get("sampling") or {}

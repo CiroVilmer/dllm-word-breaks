@@ -6,6 +6,11 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
 - `{kind: threshold, tau: [...]}`: `--planner threshold --tau t` (Fast-dLLM v2).
 - `{kind: steps_fraction, values: [...]}`: `--planner topk --steps max_new / v`, the official
   step schedule (Qwen3, LLaDA, Dream); `v` must divide `max_new_tokens`.
+- `{kind: topk, k: [...]}`: `--planner topk --k k`, a fixed k tokens per step (count rule
+  `top-k`), slug `k<k>`. Each k is an integer >= 1. Which models take it is decided per cell by
+  `validate_config` and the profiles in `plan` (Dream, for one, runs only its schedule; an AR
+  model only rate kind `autoregressive`). With fewer than k masks left in the window the step
+  reveals all of them (`TopK`), so the realized tokens per step can be below k.
 - `{kind: autoregressive}` (no values): an AR model (`pairs_with` names its paired dLLM; optional
   when the model has one pair), resolved to `--planner topk` with k=1, slug `ar`. Greedy decoding
   ignores the seed, so the group must have exactly one seed. An AR cell is a control and never
@@ -13,8 +18,16 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
-`select_items`) and `tag` (appended to the run id slug, to tell apart cells that differ only in
-sampling).
+`select_items`), `tag` (appended to the run id slug, to tell apart cells that differ only in
+sampling) and `eos_suppress` (true or false: LLaDA's EOS-confidence suppression,
+`confidence_eos_eot_inf`, set per task; `false` is `--no-eos-suppress`). An absent
+`eos_suppress` keeps the model default (on for LLaDA) and so does `true`: both are the same
+`RunConfig`, hence the same cell. `false` adds the marker `noeos` to the slug before the tag
+(`k2-noeos`, `steps128-noeos-greedy`): the run id differs from the suppressed cell's, and the
+scorer, which reads the tag back from the slug (`metrics.broken_words.cell_tag`), keeps the two
+in different paired groups. `plan` rejects the key on a model whose profile has no suppression
+and prints the effective setting on every row of a model that has it (`eos_suppress=on
+(default)` when the key is absent).
 
 Cell identity: `cell_id` is the first 12 hex chars of the sha256 of a canonical JSON of the
 dataset sha256, the model key and its registry revision, the resolved `RunConfig` without the
@@ -46,15 +59,28 @@ from dllm_planners.runs import RunConfig, resolve_defaults
 
 TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
-CELL_KEYS = {"model", "rate", "block_size", "sampling", "seeds", "limit", "tag", "pairs_with"}
+CELL_KEYS = {
+    "model",
+    "rate",
+    "block_size",
+    "sampling",
+    "seeds",
+    "limit",
+    "tag",
+    "pairs_with",
+    "eos_suppress",
+}
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
     "threshold": {"kind", "tau"},
     "steps_fraction": {"kind", "values"},
+    "topk": {"kind", "k"},
     "autoregressive": {"kind"},
 }
 AR_KIND = "autoregressive"
 AR_SLUG = "ar"
+TOPK_KIND = "topk"
+NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
 CELL_ID_LEN = 12
 
 
@@ -75,6 +101,7 @@ class CellGroup:
     limit: int | None = None
     tag: str | None = None
     pairs_with: str | None = None
+    eos_suppress: bool | None = None  # None: the key is absent (the model default)
 
 
 @dataclass(frozen=True)
@@ -105,6 +132,7 @@ class Cell:
     slug: str
     limit: int | None
     rate_kind: str = "threshold"
+    eos_suppress: bool | None = None  # as the spec wrote it; None: absent (the model default)
 
     @property
     def run_config(self) -> RunConfig:
@@ -151,6 +179,9 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         )
         _require(bool(ok), f"{where}.rate", f"tau must be a non-empty list of numbers: {taus!r}")
         values = tuple(float(t) for t in taus)
+    elif kind == TOPK_KIND:
+        values = _int_list(rate.get("k"), f"{where}.rate.k")
+        _require(all(v >= 1 for v in values), f"{where}.rate", f"k must be >= 1: {list(values)}")
     else:
         values = _int_list(rate.get("values"), f"{where}.rate.values")
         for v in values:
@@ -186,6 +217,12 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         "pairs_with only applies to rate kind autoregressive",
     )
+    eos_suppress = raw.get("eos_suppress")
+    _require(
+        "eos_suppress" not in raw or type(eos_suppress) is bool,
+        where,
+        f"eos_suppress must be true or false, got {eos_suppress!r}",
+    )
     seeds = _int_list(raw["seeds"], f"{where}.seeds") if "seeds" in raw else None
     _require(
         kind != AR_KIND or len(seeds or default_seeds) == 1,
@@ -203,6 +240,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         limit=limit,
         tag=tag,
         pairs_with=None if pairs_with is None else str(pairs_with),
+        eos_suppress=eos_suppress,
     )
 
 
@@ -287,8 +325,12 @@ def _slug(group: CellGroup, value: float, max_new: int) -> str:
         slug = AR_SLUG
     elif group.rate_kind == "threshold":
         slug = f"tau{float(value)}"
+    elif group.rate_kind == TOPK_KIND:
+        slug = f"k{int(value)}"
     else:
         slug = f"steps{max_new // int(value)}"
+    if group.eos_suppress is False:
+        slug = f"{slug}-{NO_EOS_SLUG}"
     return f"{slug}-{group.tag}" if group.tag else slug
 
 
@@ -299,6 +341,8 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
         rate = {"planner": "topk", "pairs_with": group.pairs_with}
     elif group.rate_kind == "threshold":
         rate = {"planner": "threshold", "tau": float(value)}
+    elif group.rate_kind == TOPK_KIND:
+        rate = {"planner": "topk", "k": int(value)}
     else:
         rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
     return RunConfig(
@@ -310,6 +354,9 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
         seed=0,
         dtype=spec.dtype,
         **group.sampling,
+        # absent and `true` are the RunConfig default (the same cell); `plan` rejects the key on a
+        # model whose profile has no suppression
+        no_eos_suppress=group.eos_suppress is False,
     )
 
 
@@ -378,6 +425,7 @@ def expand(spec: ExperimentSpec) -> list[Cell]:
                         slug=slug,
                         limit=group.limit,
                         rate_kind=group.rate_kind,
+                        eos_suppress=group.eos_suppress,
                     )
                 )
     return cells
