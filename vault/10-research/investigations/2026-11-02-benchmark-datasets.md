@@ -60,12 +60,12 @@ Ninguna de las cards de MGSM, IFEval, IFEval_es ni MMLU-ProX-Lite menciona crawl
 - `tags[0]` es el idioma, así `limit` (round-robin sobre el primer tag) toma pares alineados con un límite par. Con un límite impar sobra un ítem en inglés (`en` ordena antes que `es`).
 - FLORES+: `lang` es el idioma de SALIDA (en→es es `es`).
 
-### Prompts (defaults que el humano puede cambiar en un solo lugar del código)
+### Prompts (defaults que el humano puede cambiar; dónde se cambia cada uno, en `data/benchmarks.py`)
 
-- MGSM 0-shot y 8-shot: el render de lm-eval sin chat template. El 8-shot es single-turn y sale de **una pasada sobre los 250 docs en orden**, como `simple_evaluate` sin `limit`; los subconjuntos copian el texto guardado y nunca se re-renderizan.
-- MMLU-ProX-Lite: el render 0-shot plano de lm-eval, con la `description` dentro del mensaje `user` (con chat template lm-eval la pondría en `system`). Es un desvío registrado.
-- IFEval / IFEval_es: el campo `prompt` del jsonl crudo en la revisión fijada (no se puede cargar `ifeval_es` sin spaCy, e `ifeval` baja `punkt_tab` de nltk al importarse).
-- FLORES+: el `doc_to_text` de `spanish_bench_flores_{en-es,es-en}` renderizado con `lm_eval.utils.apply_template`; `reference` = la oración destino. Es una elección abierta (la alternativa es un prompt de instrucción). El corte en el primer `\n` es del paquete de scoring/stop y no se implementa acá.
+- MGSM 0-shot y 8-shot (`build_mgsm` → `render_lm_eval`; cambiarlo es cambiar la tarea o `num_fewshot`): el render de lm-eval sin chat template. El 8-shot es single-turn y sale de **una pasada sobre los 250 docs en orden**, como `simple_evaluate` sin `limit`; los subconjuntos copian el texto guardado y nunca se re-renderizan.
+- MMLU-ProX-Lite (`build_mmlu` → `render_lm_eval`): el render 0-shot plano de lm-eval, con la `description` dentro del mensaje `user` (con chat template lm-eval la pondría en `system`). Es un desvío registrado.
+- IFEval / IFEval_es (`ifeval_items`): el campo `prompt` del jsonl crudo en la revisión fijada (no se puede cargar `ifeval_es` sin spaCy, e `ifeval` baja `punkt_tab` de nltk al importarse).
+- FLORES+ (`FLORES_TEMPLATE_TASKS` + `build_flores`; un prompt estilo instrucción reemplazaría el `render` que recibe `flores_items`): el `doc_to_text` de `spanish_bench_flores_{en-es,es-en}` renderizado con `lm_eval.utils.apply_template`; `reference` = la oración destino. Es una elección abierta (la alternativa es un prompt de instrucción). El corte en el primer `\n` es del paquete de scoring/stop y no se implementa acá.
 
 ### Splits
 
@@ -90,7 +90,8 @@ Ninguna de las cards de MGSM, IFEval, IFEval_es ni MMLU-ProX-Lite menciona crawl
 
 - Código: `src/dllm_planners/data/benchmarks.py` (builders, splits, metadata, verificación de revisión), `src/dllm_planners/data/prompt_lengths.py`, `scripts/build_benchmarks.py build|lengths`, campos `pair`/`task`/`doc_id` en `data/schema.py` y su omisión en `data/io.py`. Formato documentado en `datasets/README.md`.
 - El sha256 de `es-handwritten-v1.jsonl` sigue siendo `8bb3a54b...` y los `cell_id` de h001 no cambian `[medido: tests/unit/test_datasets.py, test_cell_id_stability.py]`.
-- Los renders de MGSM y MMLU-ProX salen de los requests de un `simple_evaluate` real con un LM de captura. Un test los compara con una ruta independiente (`build_all_requests` sobre tareas recién cargadas): iguales en los 250 × 2 ítems de MGSM 0-shot y 8-shot, y en math + law de MMLU-ProX en los dos idiomas `[medido: tests/integration/test_benchmark_datasets_files.py]`. IFEval en: `text` = `doc_to_text` de lm-eval y `doc_id` ↔ `key` coinciden en los 541 `[medido]`.
+- Los renders de MGSM y MMLU-ProX salen de los requests de un `simple_evaluate` real con un LM de captura. Un test los compara con una ruta independiente (`build_all_requests` sobre tareas recién cargadas): iguales en los 250 × 2 ítems de MGSM 0-shot y 8-shot, y en math + law de MMLU-ProX en los dos idiomas `[medido: tests/integration/test_benchmark_datasets_files.py]`. IFEval en: `text` = `doc_to_text` de lm-eval y `doc_id` ↔ `key` coinciden en los 541 `[medido]`. IFEval_es: la tarea de lm-eval no carga sin spaCy, pero no tiene `process_docs`, así que sus docs son `load_dataset("BSC-LT/IFEval_es", revision, split="test")`; `doc_id` ↔ `key` y `text` = `prompt` coinciden en los 541 `[medido]`.
+- Un spec de prueba (scratchpad) sobre `mgsm-cot-8shot-v1-sub100.jsonl` con Dream, LLaDA, Fast-dLLM v2 7B y Qwen2.5-7B-AR pasa `bench.py plan --check-prompts` sin problemas `[medido]`. Los ítems nunca se serializan en trazas ni manifests (solo `id`, `text`, `tags`, `chat`), así que los campos nuevos no llegan ahí `[fuente: grep de bench/, trace/, api/]`.
 - **Orden de ejemplares 8-shot es/en:** en los 250 docs, la secuencia de respuestas de los 8 ejemplares es la misma en es y en `[medido: mismo test]`. El 8-shot queda emparejado también en los ejemplares.
 - Cada build verifica que los archivos cargados por `datasets` estén bajo la carpeta del SHA congelado. `datasets` puede caer en "la última versión cacheada" sin red (aviso del revisor del paquete anterior).
 - **Determinismo** `[medido]`: `build --offline --check` (con `HF_HUB_OFFLINE=1`, `HF_DATASETS_OFFLINE=1`) reproduce el sha256 de los 18 archivos, FLORES+ incluido.
@@ -124,4 +125,3 @@ Mediana / p95 / máximo de tokens del prompt; ningún ítem supera prompt + cap 
 - FLORES+ `spa_Latn` es español de América (`amer1254`): ¿afecta la comparación con IFEval_es/MGSM-es, que no declaran variedad?
 - ¿Se commitean 9,2 MB de JSONL derivados (los splits duplican texto) o se prefiere que el bench filtre por pares dentro de un archivo (cambio de `bench/spec.py`)?
 - ¿Se agrega `check_context` para LLaDA (4096) y Llama (8192) en `runs/profiles.py`?
-- IFEval_es: el orden de docs de lm-eval no se pudo cargar sin spaCy; `doc_id` = fila del jsonl. Que `datasets` respete ese orden está verificado para IFEval en, no para es `[hipótesis para es]`.

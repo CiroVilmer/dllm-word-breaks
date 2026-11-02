@@ -168,3 +168,44 @@ def test_ifeval_en_text_and_doc_ids_equal_lm_eval():
         doc = docs[item.doc_id]
         assert item.id == f"ifeval-en-{doc['key']:04d}"
         assert item.text == task.doc_to_text(doc)
+
+
+needs_ifeval_es = pytest.mark.skipif(
+    not cached("BSC-LT/IFEval_es", "data/test-00000-of-00001.jsonl"),
+    reason="IFEval_es not in the HF cache",
+)
+
+
+@needs_ifeval_es
+def test_ifeval_es_doc_ids_follow_lm_eval_doc_order():
+    """lm-eval's ifeval_es has no process_docs, so its docs are `load_dataset(...)["test"]` in
+    order (the task itself needs spaCy to load, so it is not loaded here)."""
+    import datasets
+
+    repo = "BSC-LT/IFEval_es"
+    docs = datasets.load_dataset(repo, revision=bm.REVISIONS[repo], split="test")
+    bm.verify_revision("ifeval_es", {"test": docs}, bm.REVISIONS[repo])
+    items, _ = load("ifeval")
+    for item in (i for i in items if i.lang == "es"):
+        doc = docs[item.doc_id]
+        assert item.id == f"ifeval-es-{doc['key']:04d}" and item.text == doc["prompt"]
+
+
+def test_a_spec_on_a_new_dataset_expands(tmp_path):
+    from dllm_planners.bench.spec import expand, load_spec
+
+    spec_path = tmp_path / "s.yaml"
+    spec_path.write_text(
+        "name: benchdata-test\n"
+        f"dataset: {(DATASETS / 'mgsm-cot-8shot-v1-sub100.jsonl').as_posix()}\n"
+        "max_new_tokens: 512\nseeds: [0]\n"
+        "cells:\n  - model: dream-7b-instruct\n    rate: {kind: steps_fraction, values: [2]}\n",
+        encoding="utf-8",
+    )
+    spec = load_spec(spec_path)
+    assert (
+        len(spec.items) == 200
+        and spec.dataset_sha
+        == meta("mgsm-cot-8shot")["files"]["mgsm-cot-8shot-v1-sub100.jsonl"]["sha256"]
+    )
+    assert len(expand(spec)) == 1

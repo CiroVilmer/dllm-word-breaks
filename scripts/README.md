@@ -88,6 +88,20 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    The AR run path, `scripts/run.py`, takes the same `--pairs-with` (optional when the model has one pair)
    and rejects `--tau`, `--k`, `--steps` and `--block-size` for an AR model: it decodes one token per forward.
 
+10. Benchmark datasets (no GPU, no weights): `build_benchmarks.py` downloads the frozen revisions
+    of MGSM, IFEval / IFEval_es, MMLU-ProX-Lite and FLORES+ (gated: needs an HF token with access)
+    and writes the datasets, their splits and `<name>-v1.meta.json` under `datasets/`
+    (`datasets/README.md`). FLORES+ text goes to the gitignored `datasets/gated/`.
+
+    ```
+    uv run python scripts/build_benchmarks.py build [NAME ...] [--offline]   # write the files
+    uv run python scripts/build_benchmarks.py build --check                 # verify the recorded sha256
+    uv run python scripts/build_benchmarks.py lengths [NAME ...] [--json PATH]   # prompt tokens per model
+    ```
+
+    `lengths` loads tokenizers only and reports median / p95 / max prompt tokens with the chat
+    template, per model x benchmark x language, and the items whose prompt + cap exceed the context.
+
 ## Run layout (gitignored `runs/`)
 
 ```
