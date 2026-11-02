@@ -14,6 +14,9 @@ The measurement spec for Stage 1 and Stage 2 of the project: dLLMs vs AR models,
 | `run.sh` | The Claude one-shot command. Pinned model `claude-opus-5-5`, effort `xhigh`. `run.sh --dry-run` runs the same command with `dry-run-prompt.md` into `runs/spec-dryrun/` (gitignored), to check auth, permissions and context before the one-shot. |
 | `dry-run-prompt.md` | The harness-check prompt for `run.sh --dry-run`. |
 | `run-env.txt` | Written by `run.sh`: date, frozen commit, Claude Code version, allowed tools, session id. |
+| `trace-claude/` | The one-shot's session trace, redacted. |
+| `attempts/` | Earlier attempts that stopped on our side, with their redacted traces (see "Runs"). |
+| `redact_trace.py` | Removes the runner's global CLAUDE.md, emails and key-like tokens from a trace before it is committed. |
 | `run-codex.sh` | The same prompt for Codex (`gpt-5.6-sol`, xhigh), ready for Juan. Not run by us. |
 | `spec-claude/`, `spec-codex/` | Outputs of each run. Created by the scripts. |
 | `run.json`, `run-codex.jsonl` | Run metadata and traces. The Claude session trace is `~/.claude/projects/<cwd-folder>/<session_id>.jsonl`; `run.sh` prints its path. |
@@ -26,6 +29,25 @@ The research behind the decisions is in:
 ## Frozen inputs
 
 - **Commit the spec-writer reads:** `run.sh` and `run-codex.sh` refuse to run on a dirty tree. They inject `git rev-parse HEAD` into the prompt as `FROZEN_COMMIT` and print it; copy that SHA here after a run.
+- **Claude one-shot, 2026-11-02:** frozen commit `ea75b8c7b0a9411c96e9d6d0853003cb93a051b0`, on branch `cv/docs-comparison-spec`, run in a separate worktree [measured: `run-env.txt`, `run.json`].
+
+## Runs
+
+| Attempt | Session | Result | Files |
+|---|---|---|---|
+| 1 | `13e3bcad` | **Stopped by our side.** After 44 turns and 6 min, the API returned 429 ("You've hit your 5-hour limit"): the plan's usage limit, already partly used by the orchestrator session. It wrote no files. Under the failure rule below, this is ours, so the run was repeated without changing the prompt or the flags. | `attempts/01-usage-limit/`: `run.json`, `run-env.txt`, redacted trace |
+| 2 | `41010b09` | **Completed:** all seven files, 85 turns, 35 min. `run.json` reports 11.82 USD at list price; the run used plan usage, not a paid key. | `spec-claude/`, `run.json`, `run-env.txt`, `trace-claude/` (redacted trace and its offloaded tool result) |
+
+- **Same frozen commit, model and flags** in both attempts.
+- **Attempt 2 ran under a different Claude account** (after a `/login`), so the account email in its context differs. Nothing else in the context changed.
+- **Permission denials in attempt 2** (`run.json`, `permission_denials`): three. None stopped the run.
+  - A `for` loop over the PDFs with `pdftotext`.
+  - A compound command starting with `cd`.
+  - A multi-line `python -c` containing a `#` comment.
+
+  Claude Code's own command checker refuses all three, independent of the allowlist. The agent retried the calculation without the comment, and it ran.
+- **Subagents:** none spawned (`subagent_stats`).
+- **Redaction:** with `redact_trace.py`. It removes the runner's global CLAUDE.md, email addresses (including author emails that `pdftotext` printed) and key-like tokens. The raw traces stay on the runner's machine.
 - **Papers:** `literature/pdfs/` is gitignored; fetch the PDFs with `uv run python scripts/fetch_literature.py` before running.
 
 ## Fairness and harness notes

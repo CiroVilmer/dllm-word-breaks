@@ -1,0 +1,83 @@
+# Numbers and claims taken from papers and agent-written notes
+
+> Every number and factual claim that this spec takes from a paper or from an agent-written note (decision files, research notes, drafts, code comments written by agents), with where it comes from and whether the spec-writer read it in the source. Issue #14 asks a human to check a sample and record who checked what (human step H8). Written 2026-11-02; no human has checked any row yet.
+>
+> - **"Read in source: yes"** = I read it in the PDF text (`pdftotext`, this session) or the file, at the location given. Table values read from garbled PDF text layouts are marked "yes (layout garbled)".
+> - **"No"** = taken from an agent-written note; reported by agent, unverified by me.
+> - Own calculations (SDEs, costs, Wilson bound) are not listed; they are recorded in `spec.md` §2.8 and §12.
+
+## 1. Claims used
+
+| # | Value or claim | Source and location | Read in source by spec-writer? | Used in | Checked by (human) | Result |
+|---|---|---|---|---|---|---|
+| 1 | Only 2.511 s (24.4%) of a 10.28 s single-request generation is GPU kernel time; LLaDA-8B-Instruct + D2F LoRA, one H200, 512-token budget | 2608.23807v1 §IV-C (profiling paragraph) | yes | spec.md Q2.6 | | |
+| 2 | `torch.profiler` `key_averages()` returned "exactly twice the true value" in the authors' profiler build; kernel time taken by summing the Chrome trace | 2608.23807v1 §IV-C, App. A | yes | spec.md Q2.6, §9 | | |
+| 3 | "benchmarks with short generation budgets (< 320 tokens) understate serving variance"; 320 is about the GSM8K average output length (317.4 tokens at the 512 budget, 323.5 at 1024) | 2608.23807v1 abstract and §III-D | yes | spec.md §17 | | |
+| 4 | Peng et al. run all models in HF Transformers with PyTorch SDPA on one A800 80 GB in FP16; AR and block-diffusion models are forced to continue to the target length "even after an '<eos>' token is produced" | 2510.18480v3 §4.2.1-4.2.2 | yes | spec.md Q2.4, §2.4 | | |
+| 5 | Block diffusion with "+parallel" beats AR only at small batch ("batch size of 2 for 5-shot and batch size of 4 for 0-shot"); beyond that the trend reverses | 2510.18480v3 §5.3, p. 13 | yes | spec.md Q2.4 | | |
+| 6 | Fast-dLLM v2 7B vs Qwen2.5-7B-Instruct on GSM8K, threshold 0.9 with sub-block cache: "up to 1.5× higher throughput at batch size 64" on A100, up to 1.8× on H100 | 2509.26328v1, text describing Fig. 5 | yes | spec.md Q2.4 | | |
+| 7 | Fast-dLLM v2 evaluation default: block size 32, sub-block size 8, "Parallel decoding disabled (threshold = 1)" | 2509.26328v1 appendix setup list (App. A.4 per the agent note; I read the list, not its heading) | yes | spec.md §17, deviation-log.md | | |
+| 8 | Fast-dLLM v2 at threshold 0.9: throughput 39.1 → 101.7 tokens/s (2.6×) on GSM8K with a marginal accuracy drop | 2509.26328v1 §4.2, Fig. 4 text | yes | not used as a number; context for spec.md §2.1 (τ = 0.9 is the authors' speed setting) | | |
+| 9 | Fig. 4 point labels 4.06 / 3.66 / 3.36 / 3.00 / 2.64 / 1.00 for τ = 0.5-1.0; whether they are tokens per step is not stated in the legend | 2509.26328v1 Fig. 4, via `vault/10-research/investigations/2026-11-02-comparison-models.md` §6 | partly (I saw "4.06" in the extracted text, not the rest) | spec.md §12 (A3: TPF 2.5 assumption) | | |
+| 10 | LLaDA-8B-Instruct, pure diffusion: heavy EOS padding in SFT gives "extremely short generations"; confidence of EOS set to zero for HumanEval, MBPP, GSM8K, Math and GPQA | 2502.09992v3 App. B.4 | yes | spec.md §17, deviation-log.md | | |
+| 11 | EOS suppression per task per EVAL.md: on for GSM8K, Math, GPQA, MBPP; `logits_eos_inf` for HumanEval; off for MMLU, MMLU-Pro, HellaSwag, ARC-C; pure diffusion (block = generation length, steps = length) is the authors' scoring setting | LLaDA repo `EVAL.md` and 2502.09992 App. B.6, via `decisions/03` §4 (subagent) | no (App. B.4 list read, row 10; EVAL.md not read) | spec.md §2.1, deviation-log.md | | |
+| 12 | Fast-dLLM threshold at block length 256 on GSM8K peaks at 38.7% (NFE 32.1); random unmasking reaches 51.6 ± 1.2% at NFE 256 | 2512.09106v4 Table 4 (BL = 256, GSM8K) | yes (layout garbled; column assignment inferred) | spec.md §17 | | |
+| 13 | Fayyaz et al. describe a "double multilingual tax" in diffusion decoding; Spanish is one of their 25 languages (DiffusionGemma); they have no English output | 2610.25835v1 abstract/§1, Fig. D.1, Table D.1; "no English output" via `drafts/review-e0-e2-v1.md` | partly (phrase and Spanish rows read; "no English output" not checked) | spec.md Q2.2, §15 | | |
+| 14 | Of the 84 PDFs, only 2610.25835 and 2603.12996 contain the string "spanish"; in DAPD it is an English example question about the Spanish Civil War (Figs. 8-14) | my keyword count (`pdftotext \| grep -c -i spanish`) over `literature/pdfs/`, and the DAPD context | yes | spec.md §15 | | |
+| 15 | arXiv versions of the 84 PDFs | page-1 stamps of the local PDFs | yes | spec.md Appendix A | | |
+| 16 | About 37 s per 256-token Dream answer at about one token per step on the L4; LLaDA 25 s, Fast-dLLM v2 7B 45 s are "rough linear extrapolations"; no AR constant | `src/dllm_planners/bench/plan.py:41-52` (agent-written comment, labelled hypothesis; the run behind 37 s is not linked) | yes (the comment); the underlying run: no | spec.md §12 | | |
+| 17 | Dream: temperature 0 collapses Dream-v0-Instruct (GSM8K 81.80 → 34.95, DreamLM/Dream issue #56) | `vault/10-research/investigations/2026-11-02-comparison-models.md` §1 (subagent) | no | spec.md §7, deviation-log.md | | |
+| 18 | Dream's official eval recipe: `alg=entropy`, T 0.1, top-p 0.9, `diffusion_steps = max_new_tokens` (`eval_instruct/eval.sh`); top-k 50 and 2 seeds have no authors' source | same note §1 and §6 (WebFetch, second hand) | no | spec.md §2.1, deviation-log.md | | |
+| 19 | The official Dream sampler applies an implicit top-k of 50 (legacy `PretrainedConfig` default) unless `top_k` is passed | `src/dllm_planners/models/dream.py:57-58` comment and `runs/profiles.py:112-117`; `vault/50-maps/open-questions.md` | yes (the code comments; the official sampler not read) | spec.md §2.1, open-decisions.md | | |
+| 20 | Dream's total context is 2048 tokens (input + output) | Dream README L82, via `decisions/04` §1; the harness enforces it (`check_dream_context`, `runs/profiles.py:126-133`) | partly (harness check read; README not) | spec.md §2.1, Q2.9 | | |
+| 21 | The official LLaDA `generate()` and Dream `_sample` run every step with no EOS check | `decisions/01` Q2.2 (subagent WebFetch summary, "not checked line by line") | no (our harness's `early_exit=False` read: `runs/profiles.py:315, 329`) | spec.md Q2.2 | | |
+| 22 | Nemotron-Labs-Diffusion-8B: block 32, position 0 of each block forced by the AR head, exact KV cache between blocks; `ar_generate` is standard greedy with `DynamicCache`; no attention mask for batches | `decisions/03` §2, models note §3 (card and remote code via subagent) | no | spec.md §2.1 | | |
+| 23 | Nemotron loads on `transformers==4.57.6` (CPU: meta-device config, tokenizer, tiny random-weight model) | models note §3 ([medido] by subagent) | no | spec.md §11.2 | | |
+| 24 | Nemotron revision `16c67f0560b912e93e0cabb6e0c4f5c3086d95fc`; 16.98 GB bf16 (+ 0.14 GB LoRA); 3B 7.66 GB; license allows research, publication and a private repo | models note §3 (subagent) | no | spec.md §8.2, §11.2, §13 | | |
+| 25 | Llama 3 card: intended for English, other languages out of scope; Llama 3.1 card lists Spanish; Peng et al. use Llama-3.1-8B-Instruct | `decisions/03` §1, models note §2 (model cards via subagent) | no | spec.md §17, deviation-log.md | | |
+| 26 | GSM1k (2405.00332, App. F): Llama-3-8B-Instruct 75.2 on GSM8K vs 69.0 on GSM1k | `decisions/04` §5 (WebFetch summary; paper not in the folder) | no | spec.md §17 | | |
+| 27 | MGSM-en: 96 of its first 100 questions match GSM8K test rows exactly | `decisions/04` §4 [planning] | no | spec.md §15 | | |
+| 28 | MMLU-ProX-Lite: 588 test + 70 validation items per language; es/en match on ids, category and answer for all 588 | `decisions/04` §4 [planning], metrics note §2 | no | spec.md §2.2, §2.3 | | |
+| 29 | IFEval_es: all 541 keys match; 64 instruction lists differ; 18 of 31 `response_language` targets differ; words counted with spaCy (es) vs nltk (en) | `decisions/04` §4, `decisions/02` §1.1, metrics note §2 | no | spec.md §17 | | |
+| 30 | MMLU-ProX 5-shot overflows Dream's context in 40% (es) / 15% (en) of items even at cap 256; cap 2048 ≈ 190× an MGSM cell on full-canvas models | `decisions/04` §2-3 [planning] | no | deviation-log.md | | |
+| 31 | IFEval on full-canvas models: ≈ 41× an MGSM cell at cap 1280; ≈ 22-37 L4-hours per cell at cap 512 | `decisions/04` §2-3 [planning/hypothesis] | no | deviation-log.md | | |
+| 32 | Prompt-token medians (Qwen tokenizer, es / en): MGSM 112 / 94; MMLU-ProX 0-shot 293 / 241; FLORES 61 / 74; IFEval 82 / 70; Dream 8-shot Spanish ≈ 1250 + 512 tokens | `decisions/04` §2, §7 [planning] | no | spec.md §12 (A5), Q2.9 | | |
+| 33 | Tokens per word on FLORES references: Qwen 1.26 en / 1.61 es; LLaDA 1.26 / 1.92; Nemotron 1.27 / 1.41 | `decisions/04` §2 [planning] | no | spec.md Q0.1 | | |
+| 34 | es/en full-canvas cost ratio ≈ 1.03 at 0-shot; ≈ 1.09 (Qwen) and ≈ 1.22 (LLaDA) at 8-shot | `decisions/04` §7 [planning arithmetic] | no | spec.md Q2.9 (expected ≈ 18% interaction) | | |
+| 35 | lm-eval 0.4.13 defaults: MGSM 0-shot, 256 tokens; IFEval 0-shot, 1280; MMLU-ProX 5-shot CoT, 2048; FLORES `facebook/flores` with chrF | `decisions/04` §2, metrics note §2 (lm-eval YAMLs via subagent) | no | spec.md §2.2, deviation-log.md | | |
+| 36 | NVIDIA L4: 242 TFLOPS bf16 "with sparsity" (121 dense), 300 GB/s; ridge ≈ 403 FLOP/B; A100 ridge ≈ 153 | metrics note §3; experiment-spec research note §6 (nvidia.com via subagent) | no | spec.md §2.6, §17, shells.md F2.6 | | |
+| 37 | Analytic FLOPs per forward: 2Bq·n_l·P_l + 4Bq·n·d_q·n_l + 2B·n_logit·d·V, P_l = 2d·d_q + 2d·d_kv + 3d·d_ff | metrics note §3 (subagent derivation, labelled hypothesis) | no | spec.md §2.6 (by reference) | | |
+| 38 | dInfer reports 10× over Fast-dLLM from systems work alone | `decisions/01` Q2.7 (2510.08666 via subagent) | no | spec.md Q2.7 | | |
+| 39 | Uno argues a practical dLLM must beat a speculative AR | `decisions/01` Q2.7; issue #12 (2609.04010) | no | spec.md Q2.7 | | |
+| 40 | Kim et al.: LLaDA throughput stops growing with batch | `decisions/01` Q2.4 (2510.04146 via subagent) | no | spec.md Q2.4 | | |
+| 41 | LLaDA is mentioned in 64 of the 84 PDFs (most-cited dLLM in the folder) | `decisions/01` Q2.4; dLLM candidates note (agent grep, approximate) | no | spec.md Q2.4 (reason for the agent's call) | | |
+| 42 | Language Confusion Benchmark settings: fastText `lid.176`, lines ≥ 5 words, threshold 0.3; LCB excluded math prompts | `decisions/02` §1.2 (2406.20052 §2.2 and `compute_metrics.py` via subagent; paper not in the folder) | no | spec.md §2.6 | | |
+| 43 | Splice detection: prefix of one in-lexicon word joined to the continuation of another word that appears whole in the same output | `decisions/02` §1.2 (2610.16516 §4.6 via subagent) | no | spec.md §2.6 | | |
+| 44 | Cohen's kappa < 0.60 is inadequate (McHugh 2012) | `decisions/02` §5, metrics note §4 (PMC3900052 via subagent; not in the folder) | no | spec.md §11.3 | | |
+| 45 | Known adjacency effect: confidence co-reveals 49-58% adjacent tokens and DUS separates them (2506.19037 Table 11); dispersed SetCommit beats grouped top-k by +4.27 pp (2610.31120 Fig. 3) | `decisions/01` Q3b.2; experiment-spec research note §5 (subagent) | no | spec.md Q3b.2 | | |
+| 46 | Random grouping can beat confidence grouping (2608.25505 §6.2; ParallelBench 2510.04767 §5) | experiment-spec research note §9; `drafts/review-e3-v1.md` | no | spec.md §6.0 | | |
+| 47 | "Forwards to reach X%" = smallest measured mean NFE that meets the target, no interpolation | Sakurai 2610.31576 Table 27, via `drafts/review-e3-v1.md` | no | shells.md T3a.3 | | |
+| 48 | Fast-dLLM v2 adds extra SFT data over Qwen2.5-Instruct; the authors' Nemo-FT control is not published; Dream is Qwen2.5-7B + diffusion training + SFT; LLaDA is trained from scratch with its own tokenizer (vocab 126464) | experiment-spec research note §2 (2509.26328, 2508.15487, 2502.09992 via subagent); vocab: `vault/50-maps/open-questions.md` [medido: config.json] | no | spec.md §17 | | |
+| 49 | No paper compares planners in Spanish; only Entropy-Valley (2608.22274) compares planners outside English (en-zh) | experiment-spec research note §4, §7 (non-systematic subagent search) | no (consistent with row 14) | spec.md §15 | | |
+| 50 | No paper in the folder crosses prompt length with language | `decisions/04` §7 (keyword search by a subagent, "not airtight") | no | spec.md Q2.9, §15 | | |
+| 51 | No paper in the folder reports L4 timing | `decisions/04` §7 | no | spec.md §15 | | |
+| 52 | No batched dLLM-vs-AR measurement on a Spanish task; no paper measures the batch-wait cost of a threshold planner | `literature/README.md` §6 (agent manifests) | no | spec.md §15 | | |
+| 53 | No paper links tokenizer fertility to non-existent words in generated text | experiment-spec research note §3 (subagent) | no | spec.md §15 | | |
+| 54 | Planner papers evaluate GSM8K, MATH, HumanEval, MBPP, IFEval in English; LLaDA and Dream also report MMLU-Pro | `decisions/04` §6 | no | spec.md §15 | | |
+| 55 | MGSM is a human translation of GSM8K; IFEval_es was translated by a native translator with some instructions adapted; MMLU-ProX was translated by an LLM with expert review (ES 4.59/5) | `vault/10-research/investigations/2026-10-31-bilingual-benchmarks.md`; issue #14 (MGSM abstract) | no | spec.md §8.6, §17 | | |
+| 56 | Dataset revision SHAs, licenses, gating and split sizes (MGSM, IFEval, IFEval_es, MMLU-ProX-Lite, FLORES+) | `decisions/04` §4 (HF API via subagent, 2026-11-02) | no | spec.md §8.3 | | |
+| 57 | 0 of 50 Spanish human labels exist; no English sheet | `decisions/02` §5; issue #14 ([medido] 2026-10-27) | no | spec.md §11.3 | | |
+| 58 | Harness gaps at the frozen commit (loaders, scorers, timing mode, batched dLLM, grouping rules, CSV, statistics) | `vault/10-research/investigations/2026-11-02-harness-readiness-audit.md` (subagent at `9f7305f`) | partly (re-read: `loop.py:36, 253-260`; `bench/spec.py:47-55`; `aggregate.py:52`; `speed/ar.py:41-52, 347`; `metrics/words.py:90, 98`; `grouping.py:10`; `count.py` classes; `plan.py:41-52`; `profiles.py`) | spec.md §10 | | |
+| 59 | On 24 GB, LLaDA is expected to run out of memory at about batch 4 | `decisions/01` Q2.4 [hypothesis: arithmetic] | no | spec.md Q2.4 | | |
+| 60 | Team budget about 260-280 L4-hours; the first estimate of about 550 L4-hours is stale | `decisions/01` §6 [hypothesis: credit arithmetic] | no | spec.md §0, §12 | | |
+| 61 | 1 / (1 + ½ + ¼ + ⅛) ≈ 53% of the k sweep's forwards are at k = 1 for LLaDA and Dream | `decisions/01` E3a-1 [hypothesis] | yes (arithmetic re-done: 0.533) | spec.md §5 | | |
+
+## 2. Checked in the source but not used, or found to differ
+
+| # | What I found | Source and location | Why it matters | Checked by (human) | Result |
+|---|---|---|---|---|---|
+| C1 | Nemotron Table 5: the "Average over All Tasks" row reads 63.61, 63.18, 62.81, 64.04 over TPF 1.00, 2.57, 5.99, 6.38, and the text says "The diffusion mode decodes 2.57× TPF while achieving +0.43% higher average accuracy than Qwen3-8B". `decisions/03` §2 reads it as AR mode 63.61 vs diffusion mode 63.18 at 2.57 TPF. Which column is which is not clear from the extracted layout | 2607.05722v1 Table 5 and the text next to Fig. 8 | The reported AR-vs-diffusion gap for Nemotron (context for Q2.8) | | |
+| C2 | LLaDA Table 8 (Instruct, sampling ablation): the values 77.5, 69.4, 31.9, 42.2, 46.3, 49.4, ... appear, but the row/column layout is garbled; the caption says "The block length is set to 32 for efficiency. Pure diffusion sampling achieves the best overall performance" | 2502.09992v3 App. B.4, Table 8 | The pure-diffusion vs block-32 table in `decisions/03` §4 | | |
+| C3 | LLaDA App. B.4 lists HumanEval among the tasks whose EOS confidence is set to zero; `decisions/03` §4 (from EVAL.md) says HumanEval uses `logits_eos_inf` instead | 2502.09992v3 App. B.4 | Minor; HumanEval is not in this experiment | | |
+| C4 | Kim et al. Table 3 shows 73.6 (128 steps) and 70.6 (64 steps), and 29.7 at 16 steps | 2510.04146v2 Table 3 | Consistent with the models note; not used | | |
+| C5 | The serving paper's 24.4% figure is for one request profiled at a 512-token budget on an H200 with a D2F LoRA; it is not a general dLLM number | 2608.23807v1 §IV-C | Context for the Q2.6 bar | | |
