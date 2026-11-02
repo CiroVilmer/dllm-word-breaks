@@ -18,12 +18,17 @@ related: ["[[2026-11-02-comparison-metrics]]", "[[ADR-0007-claims-and-evidence]]
 
 ¿Se puede puntuar la calidad (MGSM, IFEval/IFEval_es, MMLU-ProX-Lite) con las definiciones de tareas de lm-evaluation-harness v0.4.13 aplicadas a NUESTRAS salidas guardadas, mediante un LM registrado con `register_model` cuyo `generate_until` devuelve la salida guardada en vez de generar? ¿Cómo se mapea cada `Instance` a nuestro ítem si cada modelo aplica su propio chat template?
 
-**Respuesta corta: sí** `[medido]`, con tres cuidados: (1) la clave es `(task_name, doc_id)` pero lm-eval renumera `doc_id` en los requests cuando se usa `samples=`; (2) lm-eval no aplica `until` en el evaluador, lo aplica el backend del modelo, así que el replay decide; (3) la revisión del dataset se fija con un grupo inline por tarea hoja.
+**Respuesta corta: sí para MGSM (es, en), IFEval (en) y MMLU-ProX-Lite (es, en)** `[medido]`. **IFEval_es quedó fuera de alcance**: nunca se cargó, porque necesita spaCy, `es_core_news_sm`, `xx_sent_ud_sm` y `python-iso639`, y los dos últimos no están aprobados. El módulo rechaza `ifeval_es` con un error explícito hasta que un humano decida. Cuatro cuidados:
+
+1. la clave es `(task_name, doc_id)`, pero lm-eval renumera `doc_id` en los requests cuando se usa `samples=`;
+2. lm-eval no aplica `until` en el evaluador; lo aplica el backend del modelo, así que el replay decide;
+3. la revisión del dataset se fija con un grupo inline por tarea hoja;
+4. `datasets` puede ignorar la revisión pedida en silencio, así que hay que verificarla después de cargar.
 
 ## Notas del vault y código existente consultados
 
 - [[2026-11-02-comparison-metrics]] §2 (propuesta del replay, antes `[hipótesis: no probado]`), `specs/comparison_experiment/decisions/02-metrics.md` §1.1 y §4, `04-benchmarks.md` §2, §4, §7, §8.
-- Código: `src/dllm_planners/data/schema.py` (`DatasetItem`: `id`, `lang`, `text`, `system`, `reference`, `answer`, `tags`), `runs/config.py::encode_prompt` (un solo mensaje `user` + `apply_chat_template`), `bench/plan.py::_dataset_problems` (rechaza ítems con `system`), `trace/sample.py` (`result.json`: `output_text` se decodifica sin `skip_special_tokens`, así que trae la cola de EOS/padding de los dLLMs).
+- Código: `src/dllm_planners/data/schema.py` (`DatasetItem`: `id`, `lang`, `text`, `system`, `reference`, `answer`, `tags`), `runs/config.py::encode_prompt` (un solo mensaje `user` + `apply_chat_template`), `bench/plan.py::_dataset_problems` (rechaza ítems con `system`), `trace/sample.py` (`result.json`: `output_text` se decodifica sin `skip_special_tokens`). El loop corta la salida justo después del primer stop token (`decoding/loop.py` ~L285, `stop.py::truncate`, inclusivo), así que `output_text` termina con exactamente un string de stop token (p. ej. `<|eot_id|>`), sin cola de EOS/padding `[fuente: código]`. `metrics/words.py::cut_at_stop(result, stop_ids)` ya implementa la regla del proyecto (texto antes del primer stop token, el stop excluido); la usan `broken_words.py` y `api/bench.py`. Corrección de una versión anterior de esta nota, que hablaba de una cola de EOS/padding.
 - Búsqueda en el repo: no había uso previo de `lm_eval`, `sacrebleu` ni `register_model` fuera de `specs/` y `literature/`.
 
 ## Fuentes externas
@@ -51,7 +56,7 @@ Todo el código de lm-eval se leyó en el wheel instalado `lm-eval==0.4.13` (mis
 
 ### Dependencias
 
-- Agregadas en un **grupo nuevo `scoring`** (`lm-eval[ifeval]==0.4.13`, `sacrebleu==2.6.0`) incluido en `default-groups`, igual que el grupo `api` (precedente: la API es parte del repo y está en un grupo default). Motivo: puntuar es una herramienta del repo que corre en CPU sobre `runs/`, no parte del contrato de decodificación; el grupo se puede sacar de `default-groups` en una VM de solo-GPU sin tocar `[project]`. El extra `ifeval` se incluyó porque IFEval (en) importa langdetect y nltk al cargar la tarea.
+- Agregadas en un **grupo nuevo `scoring`** (`lm-eval[ifeval]==0.4.13`, `sacrebleu==2.6.0`) incluido en `default-groups`, igual que el grupo `api` (precedente: la API es parte del repo y está en un grupo default). Motivo: puntuar es una herramienta del repo que corre en CPU sobre `runs/`, no parte del contrato de decodificación; el grupo se puede sacar de `default-groups` en una VM de solo-GPU sin tocar `[project]`. El extra `ifeval` (trae `langdetect`, `immutabledict` y `nltk`) se incluyó porque IFEval (en) los importa al cargar la tarea.
 - `uv.lock` `[medido: diff de versiones del lock antes/después]`: `torch 2.9.1 / 2.9.1+cu128`, `transformers 4.57.6`, `tokenizers 0.22.2`, `huggingface-hub 0.36.2` y `numpy` **no cambian**. Nuevos notables: `datasets 5.0.1`, `evaluate 0.4.6`, `pyarrow 26.0.0`, `pandas 3.1.0`, `scikit-learn 1.9.1`, `scipy 1.17.1/1.18.1`, `nltk 3.10.4`, `langdetect 1.0.9`, `rouge-score 0.1.2`, `aiohttp`, `lxml`. **No entran `accelerate` ni `peft`** (son del extra `hf`, que no instalamos). Único paquete existente que se mueve: `fsspec 2026.9.0 → 2026.6.0` (lo baja `datasets`).
 
 ### Tareas de lm-eval 0.4.13 (nombres y configs exactos)
@@ -72,6 +77,9 @@ Fuente de toda la tabla: los YAML y utils citados arriba `[fuente: lm-eval 0.4.1
 - `TaskConfig.dataset_kwargs` se pasa a `load_dataset`, así que `revision` se puede fijar. Un dict `{"task": "mgsm_native_cot_es", "dataset_kwargs": ...}` suelto es una tarea inline nueva (pierde el YAML). Lo que funciona es un grupo inline: `{"group": "pinned", "task": [{"task": "mgsm_native_cot_es", "dataset_kwargs": {"revision": SHA}}]}` `[medido]`: con el SHA congelado carga 250 docs con sus dos filtros; con un SHA inventado falla con `DatasetNotFoundError` (control negativo).
 - **Trampa:** hacer lo mismo con el grupo `mmlu_prox_lite_es` renombra las 14 subtareas a `mmlu_prox_lite_es` y quedan 40 docs en vez de 588 `[medido]`. Hay que listar las 14 tareas hoja; así carga 588 docs en es y en `[medido]`.
 - Hoy el HEAD de los cuatro datasets coincide con el SHA congelado `[fuente: API del Hub, 2026-11-02]`, así que sin el pin el resultado sería el mismo hoy, pero no mañana.
+- **La revisión puede ignorarse en silencio** `[fuente: datasets 5.0.1 load.py ~L1199-1203; medido]`. Ante cualquier error del Hub que no sea "revision not found" (modo offline, timeouts, 5xx), `datasets` carga "the latest cached version" por fecha de archivo, sin mirar `revision`. En modo offline, un SHA inventado cargó los 250 docs de MGSM desde el caché `b2f13d42...`, mientras `task.config.dataset_kwargs` seguía mostrando el SHA inventado (prueba del revisor, reproducida en esta sesión).
+- **Arreglo:** después de cargar, `load_tasks` exige que el directorio de cada archivo Arrow del caché (`.../<config>/<versión>/<sha>/*.arrow`) sea el SHA pedido, en todos los splits. Si no lo es, lanza `RevisionMismatchError`. Se verificó que el directorio es el SHA para los cuatro datasets `[medido: load_dataset con el SHA congelado de juletxara/mgsm, google/IFEval, BSC-LT/IFEval_es (vía datasets directo; lm-eval no lo carga) y li-lab/MMLU-ProX-Lite]`. Con el SHA inventado en offline, el chequeo rechaza `[medido: test y probe del revisor]`. Cada `ItemScore` registra la `revision`.
+- **Grupos y tags con revisión:** se rechazan con un mensaje que lista sus hojas (`leaf_tasks`), y además se exige que las tareas cargadas sean exactamente las pedidas.
 
 ### Prompts que arma lm-eval (un ítem, doc 0) `[medido]`
 
@@ -114,7 +122,7 @@ Respuesta: Pensemos paso a paso.
 
 - `Instance` trae `task_name`, `doc_id` y `doc`; el replay devuelve la salida guardada por `(task_name, doc_id)` sin mirar el prompt `[medido]`.
 - **El puntaje no depende del prompt.** En MGSM `[medido: mismas filas por ítem con 0-shot plano y con 8-shot multiturn, 3 ítems × es/en]`. En IFEval y MMLU-ProX, porque sus filtros y `process_results` leen solo el doc y la respuesta, no el contexto `[fuente: ifeval/utils.py, filtros regex]`. Por eso el replay puntúa con `num_fewshot=0` y sin chat template, aunque la generación haya usado otro formato.
-- **`samples=` renumera `doc_id` en los requests pero no en el log** `[medido: tarea toy, samples=[1, 3]]`: el request del k-ésimo doc elegido llega con `doc_id = k` (0, 1), mientras que `log_samples` registra el `doc_id` original (1, 3). Coincide con `task.py` L593 `[fuente]`. El módulo sirve por posición, arma las filas por `doc_id` original y verifica que el doc logueado sea el elegido.
+- **`samples=` renumera `doc_id` en los requests pero no en el log** `[medido: tarea toy, samples=[1, 3]]`: el request del k-ésimo doc elegido llega con `doc_id = k` (0, 1), mientras que `log_samples` registra el `doc_id` original (1, 3). Coincide con `task.py` L593 `[fuente]`. Con `samples` desordenado o con repetidos, el log **mal-etiqueta** los docs: con `[3, 1]` loguea `doc_id` 3 para Q1 `[medido: probe del revisor]`. Precondición: listas de `samples` ordenadas y sin repetidos, que el módulo arma así siempre. Además, el módulo sirve por posición, `ReplayLM` verifica que el doc de cada request sea el esperado para esa posición, y las filas se arman por `doc_id` original con una segunda verificación sobre el doc logueado.
 - **Subconjuntos que no son prefijo, con el módulo final** `[medido]`: MMLU-ProX es en una sola llamada con tres subtareas (math doc 3, law doc 5, biology doc 0); IFEval docs 7 y 300; MGSM es docs 1, 2 y 4 (test cacheado). Todos devuelven el `doc_id` original y el doc correcto.
 - **Filas por ítem** `[medido]`: `log_samples=True` devuelve una fila por (doc, filtro) con `doc_id`, `target`, `resps`, `filtered_resps`, la métrica por muestra y hashes. MGSM da `exact_match` 0/1 por filtro; MMLU-ProX `exact_match` por `custom-extract`; IFEval `prompt_level_*` como bool e `inst_level_*` como **lista de bools por instrucción** (sirve para recalcular la razón agregada en cada remuestreo del bootstrap).
 - **Prueba de 3 salidas fabricadas, MGSM es y en** `[medido]`: (1) "... La respuesta es 18." → strict 1, flexible 1; (2) número solo al final ("en total 3") → strict `[invalid]` = 0, flexible 1; (3) "La respuesta es 5000.\n\nPregunta: otra cosa. La respuesta es 70000." (oro 70000) → strict 0 (toma la primera, 5000) y **flexible 1** (toma el último número, 70000, de la pregunta inventada). Agregados: strict 0,333, flexible 1,0. Lo mismo en en.
@@ -122,7 +130,8 @@ Respuesta: Pensemos paso a paso.
 
 ### `until` contra nuestro corte en EOS
 
-- lm-eval **no** corta en el evaluador: el backend HF corta en `until` + el EOS del tokenizer (`handle_stop_sequences`) `[fuente]`. Con el replay, lo que entra es lo que se puntúa `[medido: ítem 3 de arriba]`.
+- lm-eval **no** corta en el evaluador: el backend HF corta en `until` + el EOS del tokenizer (`handle_stop_sequences`, y después `postprocess_generated_text`) `[fuente]`. Con el replay, lo que entra es lo que se puntúa `[medido: ítem 3 de arriba]`.
+- Con `apply_until=True`, el módulo usa el propio `postprocess_generated_text` de lm-eval y normaliza un `until` de un solo string a lista, como lm-eval. Ojo: para un dLLM, el texto anterior al stop se generó con el canvas completo presente, así que cortar en `until` no reproduce lo que habría generado lm-eval `[hipótesis]`.
 - Nuestra regla: cortar en el primer token de fin de texto, igual para dLLM y AR (02-metrics §1.1). Donde difieren:
   - **MGSM:** `"Pregunta:"` / `"Question:"`. Si el modelo sigue inventando otra pregunta después de responder, lm-eval corta ahí y nosotros no. Con `flexible-extract` (último número) esa cola puede cambiar el resultado en cualquier dirección `[medido en el ítem fabricado; frecuencia real desconocida]`. Si el modelo repite "Pregunta: ..." al principio, `until` deja la respuesta vacía `[hipótesis]`.
   - **MMLU-ProX:** `"Q:"` y `"Pregunta:"` / `"Question:"`. Con `take_first`, la cola solo importa si no hubo "La respuesta es (X)" antes `[hipótesis]`.
@@ -138,17 +147,20 @@ Respuesta: Pensemos paso a paso.
 
 ## Enfoque elegido
 
-- **Replay sí** `[medido]`. Módulo `src/dllm_planners/scoring/lm_eval_replay.py`:
+- **Replay sí para MGSM, IFEval (en) y MMLU-ProX-Lite** `[medido]`; IFEval_es fuera de alcance. Módulo `src/dllm_planners/scoring/lm_eval_replay.py`:
   - `ReplayLM`, registrado como `dllm-planners-replay`;
-  - `cut_at_stops`;
-  - `pinned_spec` / `load_tasks` (pin por tarea hoja);
-  - `score_outputs(tasks, outputs, key=..., revision=..., apply_until=False)`, que devuelve `ItemScore` por ítem (`item_id`, `task`, `doc_id` original, `response`, `stop_cut`, `scores["metric,filter"]`, `extracted[filter]`, `doc`). `doc` es el doc de lm-eval: trae `instruction_id_list` de IFEval, alineada con las listas `inst_level_*`, y `category` de MMLU-ProX.
+  - `cut_at_until`, un corte por strings de `until` (`cut_at_stops` queda como alias deprecado); `scoring_text(result, manifest)`, que aplica la regla del proyecto vía `metrics.words.cut_at_stop`;
+  - `pinned_spec` / `load_tasks` (pin por tarea hoja, verificación de la revisión, rechazo de grupos y tags y de `ifeval_es`), `leaf_tasks`, `loaded_revision`;
+  - `score_results(tasks, [(result, manifest), ...], key=..., revision=...)`: punto de entrada desde trazas, que corta antes del primer stop token;
+  - `score_outputs(tasks, outputs, key=..., revision=..., apply_until=False)` (con nombres registrados, `revision` es obligatoria), que devuelve `ItemScore` por ítem (`item_id`, `task`, `doc_id` original, `response`, `stop_cut`, `scores["metric,filter"]`, `extracted[filter]`, `doc`, `revision`). `doc` es el doc de lm-eval: trae `instruction_id_list` de IFEval, alineada con las listas `inst_level_*`, y `category` de MMLU-ProX.
 - **Clave:** el caller pasa `key(task_name, doc_id, doc) -> item_id`. El módulo recorre los docs de test de la revisión fijada y elige los que tienen salida. Es error que una salida no corresponda a ningún doc, y también que dos docs den el mismo id. Claves estables recomendadas:
   - MGSM: índice de fila de test en la revisión fijada (= `doc_id`);
   - IFEval: `doc["key"]`;
   - MMLU-ProX: `doc["question_id"]`, único (588) y paralelo es/en con la misma respuesta `[medido]`.
 - Siembra `langdetect.DetectorFactory.seed = 0` antes de evaluar (lm-eval no lo hace).
-- `bootstrap_iters=0`, porque el bootstrap pareado es nuestro. Cada evaluación tarda unos 9 s en CPU aunque sean 3 ítems, y armar el índice de tareas (`TaskManager`) unos 10 s una vez por proceso `[medido: pytest --durations]`; se sospecha que el tiempo fijo viene de `add_env_info` `[hipótesis]`.
+- `bootstrap_iters=0`, porque el bootstrap pareado es nuestro.
+- **Costo:** de los ~9,4 s de una evaluación de 4 ítems, 8,7 s eran `add_env_info` (el `collect_env` de torch: subprocesos en Windows) `[medido: cProfile]`. El módulo lo reemplaza por un no-op durante la llamada, porque ese reporte no se usa. Armar el índice de tareas (`TaskManager`) cuesta unos 10 s, una vez por proceso.
+- **Efectos globales:** `simple_evaluate` re-siembra Python, numpy y torch, y el módulo siembra langdetect. No se debe llamar dentro de un proceso que decodifica `[fuente: evaluator.py]`.
 - **Fallback descartado por ahora:** no hace falta re-implementar regex ni checkers.
 
 ### Qué deben guardar los conversores de datasets (paquete siguiente) `[hipótesis: propuesta]`
@@ -164,14 +176,14 @@ Respuesta: Pensemos paso a paso.
   - con chat, lm-eval pone la `description` como `system`, y el bench hoy rechaza `system` (`bench/plan.py`), así que va dentro del mensaje `user`, como desvío registrado;
   - `answer`: la letra, como control; materia en `tags` si se quiere estratificar.
 - **FLORES+:** sin lm-eval. `text` = prompt de traducción (se puede tomar el de `flores_es`), `reference` = oración destino; dirección y `id` de oración en `id`/`tags`. Se puntúa con sacrebleu `CHRF(word_order=2)` sobre estadísticas por oración.
-- **Salidas:** la entrada a `score_outputs` es `output_text` **ya cortado en el primer EOS** (a partir de `output_ids`, porque `output_text` incluye la cola de EOS de los dLLMs). Ese corte es responsabilidad del caller; el módulo no lo hace.
+- **Salidas:** desde trazas se usa `score_results`, que corta el `output_text` de cada `result.json` antes del primer stop token del run (`manifest.model.stop_ids`, vía `cut_at_stop`), así que el string del stop token no llega a los filtros. `score_outputs` recibe texto que ya cumple esa regla.
 
 ## Preguntas abiertas
 
 - **¿`apply_until` sí o no para la métrica primaria?** Nuestra regla (solo EOS) contra la de lm-eval (EOS + `until`) difieren en MGSM y MMLU-ProX. Propuesta: primaria con solo EOS y reportar la tasa de `stop_cut` y el puntaje con `until` como sensibilidad en el piloto. Decide Ciro.
 - **8-shot multiturn contra single-turn:** el default de lm-eval con chat es multiturn. Single-turn no requiere cambiar el esquema. Decide Ciro.
 - **MMLU-ProX `description` en `user` en vez de `system`:** ¿se acepta como desvío, o se agrega soporte de `system` al harness?
-- **IFEval_es:** ¿se aprueban `xx_sent_ud_sm` y `python-iso639`, además de spaCy y `es_core_news_sm`?
+- **IFEval_es (fuera de alcance hasta decidir):** ¿se aprueban `xx_sent_ud_sm` y `python-iso639`, además de spaCy y `es_core_news_sm`?
 - **FLORES+:** `openlanguagedata/flores_plus` es gated (falta pedir acceso). `facebook/flores` (el que usa lm-eval) también es gated hoy; no se probó.
 - **nltk `punkt_tab`** en las VMs: hay que pre-descargarlo o fijar `NLTK_DATA`.
 - Que el orden de ejemplares 8-shot de una pasada completa coincida con el de corridas parciales solo se verificó para el prefijo de 3 docs.
