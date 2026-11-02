@@ -560,3 +560,34 @@ def test_sde_simulated_power():
         hits += r.ci_low > 0
     # power depends on the pilot's SD estimate (noisy at n = 50): wide band
     assert 0.55 <= hits / reps <= 0.97
+
+
+def test_decide_family_refuses_noninferior_rules():
+    results = {"m": _fake(0.0, -0.02, 0.02, -0.01, 0.01)}
+    for qid in ("Q3a.5", "Q3b.1-guard"):
+        with pytest.raises(ValueError, match="noninferior"):
+            C.decide_family(results, qid)
+
+
+def test_incomplete_seed_sets_are_reported_or_raise():
+    rows = (
+        _rows("dream", [1, 0, 1, 0], seed=0)
+        + _rows("dream", [1, 1, 0], seed=1)  # i0003 lacks seed 1
+        + _rows("ar", [1, 1, 1, 0])
+    )
+    w, m = C.difference("dream", "ar"), C.mean_metric()
+    r = C.bootstrap_contrast(rows, w, m, n_resamples=20)
+    assert r.incomplete_seeds == {"dream": ("i0003",)}
+    assert r.n_units == 4
+    with pytest.raises(ValueError, match="incomplete seed"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=20, strict=True)
+
+
+def test_seed_resample_stream_does_not_depend_on_chunking(monkeypatch):
+    rows = _rows("A", np.arange(30) % 3, seed=0) + _rows("A", np.arange(30) % 4, seed=1)
+    rows += _rows("B", np.arange(30) % 5)
+    kw = {"n_resamples": 60, "seeds": "resample", "keep_replicates": True}
+    full = C.bootstrap_contrast(rows, C.difference("A", "B"), C.mean_metric(), **kw)
+    monkeypatch.setattr(C, "_CHUNK_VALUES", 7 * 60)
+    chunked = C.bootstrap_contrast(rows, C.difference("A", "B"), C.mean_metric(), **kw)
+    np.testing.assert_allclose(full.replicates, chunked.replicates)

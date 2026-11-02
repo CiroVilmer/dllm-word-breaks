@@ -284,6 +284,9 @@ class ContrastResult:
     `n_items[cell]` items used per cell (all equal when paired); `dropped[cell]` ids of that cell
     left out because another cell lacks them (paired only). `unit_contrasts`: the per-item
     contrast (seed-averaged), for decomposable metrics when paired; None otherwise.
+    `incomplete_seeds[cell]`: used items whose seed set differs from the cell's most common one
+    (e.g. one of Dream's two seeds missing); with seeds='mean' they are averaged over the seeds
+    they have, and `strict=True` raises instead.
     CIs and p are None when fewer than half of the replicates are defined."""
 
     metric: str
@@ -306,6 +309,7 @@ class ContrastResult:
     paired: bool
     ci_level: float
     equivalence_ci_level: float
+    incomplete_seeds: dict[Hashable, tuple[str, ...]] = field(default_factory=dict)
     unit_contrasts: tuple[float, ...] | None = field(default=None, repr=False)
     replicates: Any = field(default=None, repr=False)
 
@@ -418,6 +422,16 @@ def bootstrap_contrast(
         ids = {c: common for c in cells}
     else:
         ids = {c: sorted(data[c]) for c in cells}
+    incomplete: dict[Hashable, tuple[str, ...]] = {}
+    for c in cells:
+        sets = [frozenset(data[c][i]) for i in ids[c]]
+        modal = max(set(sets), key=lambda s: (sets.count(s), sorted(map(repr, s))))
+        bad = tuple(i for i, s in zip(ids[c], sets, strict=True) if s != modal)
+        if bad:
+            incomplete[c] = bad
+    if incomplete and strict:
+        detail = {repr(c): len(v) for c, v in incomplete.items()}
+        raise ValueError(f"items with an incomplete seed set (per cell: {detail})")
     arrays = {c: _arrays(data[c], ids[c], metric.n_stats, seeds, c) for c in cells}
     means = {
         c: (a if a.ndim == 2 else a.mean(axis=1)) for c, a in arrays.items()
@@ -434,7 +448,9 @@ def bootstrap_contrast(
         per_item = sum(weights[c] * means[c][:, 0] for c in cells)
         unit_contrasts = tuple(float(v) for v in per_item)
 
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)  # item draws: the same stream as sacrebleu
+    # seed draws (seeds='resample'): one stream per cell, so they do not depend on chunking
+    seed_rngs = {c: np.random.default_rng([seed, i]) for i, c in enumerate(cells)}
     biggest = max(a.size for a in arrays.values())
     chunk = max(1, min(n_resamples, _CHUNK_VALUES // max(1, biggest)))
     reps = np.empty(n_resamples)
@@ -451,7 +467,7 @@ def bootstrap_contrast(
                 c: rng.choice(len(ids[c]), size=(c_size, len(ids[c])), replace=True) for c in cells
             }
         for c in cells:
-            sums = _chunk_sums(rng, arrays[c], draws[c])
+            sums = _chunk_sums(seed_rngs[c], arrays[c], draws[c])
             n_units = np.full(c_size, float(draws[c].shape[1]))
             total += weights[c] * metric.aggregate(sums, n_units)
         reps[done : done + c_size] = total
@@ -491,6 +507,7 @@ def bootstrap_contrast(
         paired=paired,
         ci_level=ci_level,
         equivalence_ci_level=equivalence_ci_level,
+        incomplete_seeds=incomplete,
         unit_contrasts=unit_contrasts,
         replicates=reps if keep_replicates else None,
     )
@@ -683,8 +700,14 @@ def decide_family(
 ) -> dict[Hashable, Decision]:
     """Labels for one question over its family (model x benchmark keys): Holm over the
     p-values of the results whose p is defined, then `decide` with that p_holm. `delta` may be
-    one value or one per key; by default each result's metric margin."""
+    one value or one per key; by default each result's metric margin. Raises for a
+    "noninferior" rule (Q3a.5, Q3b.1-guard): there "yes" would mean the harm happened; use
+    `noninferior(result, rule.yes_when)` for those."""
     rule = QUESTIONS[question] if isinstance(question, str) else question
+    if rule.rule != "label":
+        raise ValueError(
+            f"{rule.qid} is a {rule.rule!r} rule; use noninferior(result, {rule.yes_when.value!r})"
+        )
     ps = {k: r.p_value for k, r in results.items() if r.p_value is not None}
     adjusted = holm(ps) if ps else {}
     out = {}
