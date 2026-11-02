@@ -1,0 +1,90 @@
+---
+type: research
+status: draft
+created: 2026-11-02
+updated: 2026-11-02
+author: ciro
+written_by: claude-code
+tags: [research, models, experiment-spec, issue-14, nemotron, sdar, llada, dream, fast-dllm-v2, ar-baseline]
+stage: both
+related: ["[[2026-10-31-experiment-spec-research]]", "[[2026-10-31-dllm-candidates-for-harness]]", "[[2026-11-02-comparison-metrics]]", "[[ADR-0008-model-set]]", "[[models-comparison]]", "[[sdar]]", "[[llada-8b]]", "[[dream-7b]]", "[[fast-dllm-v2]]"]
+---
+
+# Modelos y baselines del experimento de comparación (punto 3 del spec del issue #14)
+
+> Tres subagentes de solo lectura (Opus, esfuerzo medio) investigaron el 2026-11-02:
+> 1. los puntos de uso y el decodificado;
+> 2. SDAR y otros candidatos;
+> 3. Nemotron-Labs-Diffusion.
+>
+> No se descargaron pesos. `[medido]` = pruebas chicas en CPU de un subagente (config en meta, tokenizer, modelo diminuto con pesos aleatorios), no experimentos del proyecto. **Ningún humano revisó esta nota.** Las decisiones van a `specs/comparison_experiment/decisions/03-models.md`.
+
+## 1. Punto de uso y decodificado por modelo
+
+**Fast-dLLM v2 (1.5B / 7B).** `[fuente: HF modeling.py L653-666, L810-812; card L85-91; paper 2509.26328 §4 L304, Fig. 4, App. A.4; vía subagente]`
+- El `generate()` remoto usa por defecto threshold = 1 con `>` estricto y argmax forzado, o sea un token por paso.
+- La card y el README usan threshold 0,9.
+- El paper reporta calidad con threshold 1 y elige 0,9 para velocidad (2,6×; 39,1 → 101,7 tok/s en GSM8K, A100).
+- No hay fuente para 0,95.
+- La caché de sub-bloque no cambia la accuracy (Fig. 6a). Nuestro harness sin esa caché reproduce calidad y NFE; solo cambia el tiempo.
+- Corta temprano en `<|im_end|>`.
+- `eval_script.sh` usa threshold 1 en gsm8k, math e ifeval, y 0,9 por defecto en mmlu y gpqa: es inconsistente con el paper.
+
+**LLaDA-8B-Instruct.** `[fuente: paper 2502.09992 L1546, L1616, L1621, L1734; EVAL.md; chat.py L32; generate.py L261; Fast-dLLM v1 v1/llada/eval_gsm8k.sh, generate.py L337; vía subagente]`
+- Los resultados del paper son con difusión pura, steps = largo y supresión de la confianza de EOS solo en algunas tareas.
+- El bloque 32 semi-AR está documentado: GSM8K 77,5 contra 69,4 con difusión pura (Tabla 8).
+- `chat.py` usa steps 128, gen 128, bloque 32, greedy, low-confidence y **sin** supresión de EOS.
+- Lo rápido de Fast-dLLM v1 es threshold 0,9 con bloque 32 (sin caché: "+Parallel").
+- **Nuestro piloto prende la supresión de EOS con bloque 32, combinación que no está documentada** (`models/llada.py` L51).
+- Jazbec et al.: las heurísticas de confianza "degrade significantly" fuera del régimen semi-AR (2512.09106 L107, Fig. 10).
+
+**Dream-v0-Instruct-7B.** `[fuente: eval_instruct/eval.sh; README L82-86; issue #56 y #84 de DreamLM/Dream; vía subagente]`
+- Receta oficial de evaluación: `alg=entropy`, T 0,1, top_p 0,9, steps = max_new_tokens.
+- **Con T = 0 y `entropy`, GSM8K cae de 81,80 a 34,95** (#56). Según el mantenedor, el modelo genera primero los EOS y el padding.
+- Contexto: 2048 tokens en total.
+- No tiene bloques.
+- Fast-dLLM v1 solo documenta Dream-Base.
+- `threshold` no acepta el puntaje de entropía; solo funciona `top-k-schedule`.
+
+**Qwen3-0.6B MDLM.** La card usa bloque 64, steps 256 y T 0. El eval usa bloque 256. Nuestro piloto usa 32, que no está documentado `[fuente: card; examples/a2d/mdlm/eval.sh; vía subagente]`.
+
+## 2. Pares AR
+
+- **Llama-3 contra Llama-3.1.** La card de Llama 3 dice "Intended … in English" y deja "Use in languages other than English" fuera de alcance. La de **Llama 3.1 lista el español** entre sus 8 idiomas `[fuente: MODEL_CARD de Meta, vía subagente]`. Peng et al. y 2610.19855 usan LLaMA-3.1-8B-Instruct; el paper de LLaDA usa LLaMA 3 `[fuente]`. Para medir una brecha español-inglés, un AR solo inglés la exageraría `[hipótesis]`.
+- **Fast-dLLM v2:** sale de Qwen2.5-Instruct; el par es correcto. El control Nemo-FT no está publicado.
+- **Dream:** se mantiene Qwen2.5-7B-Instruct (el paper compara contra Qwen2.5 7B con SFT+RL).
+
+## 3. Nemotron-Labs-Diffusion 8B
+
+`[fuente/medido: vía subagente]`
+- **Repo y revisión:** `nvidia/Nemotron-Labs-Diffusion-8B` (chat), revisión `16c67f0560b912e93e0cabb6e0c4f5c3086d95fc`.
+- **Tamaño:** 16,98 GB bf16, más un LoRA de 0,14 GB. El 3B pesa 7,66 GB.
+- **Licencia** (NVIDIA Nemotron Open Model License, 15/12/2025): uso comercial e investigación permitidos. Las condiciones aplican solo al redistribuir. Investigar, publicar y tener un repo privado está bien.
+- **Corre con transformers 4.57.6** `[medido: CPU, config en meta sin claves faltantes; tokenizer; `ar_generate` y `generate` en un modelo diminuto con pesos aleatorios]`. El código remoto tiene compatibilidad con la 4.x. Esto **corrige** la nota del 31/10, que pedía ≥ 5.0.
+- **Costura para el planner:**
+  - los logits por paso salen de L477-481;
+  - la elección de posiciones va en `_get_transfer_index` (L835-862);
+  - la posición 0 de cada bloque la fija el modo AR, así que el planner elige 31 de 32;
+  - `ar_generate` es greedy estándar con `DynamicCache`;
+  - `ar_generate` deja `diffusion_lm=False` sin restaurarlo.
+- **Batch:** sin máscara de atención; los batches tienen que ser de prompts de igual largo.
+- **Español:** sin afirmaciones. Parte de Ministral3-8B; la mezcla de idiomas no se reporta.
+- **Reportado por NVIDIA (Tabla 5):** modo AR 63,61 contra difusión 63,18 a 2,57 tokens por forward.
+- **Margen para planners:** el threshold de confianza llega a ~3 tokens por forward contra un techo de 7,60 (11,26 en la categoría "multilingual"). El paper mismo dice que hay margen para samplers mejores (§4, Tabla 4).
+
+## 4. SDAR
+
+`[fuente: modeling_sdar.py de JetLM/SDAR-8B-Chat @ac4528d2 L46, L49, L83-93, L276-289, L736; JetAstra/SDAR generate.py; paper §5.1-5.2; vía subagente]`
+- **No carga en 4.57.6:** importa `LossKwargs`, que no existe en esa versión, e importa el RMSNorm de flash-attn sin `try`. flash-attn 2.8.3 no tiene wheel para torch 2.9.1.
+- **Solución:** una copia parcheada, que cambie a SDPA, al RMSNorm de torch y a `TransformersKwargs`. La paridad numérica no está verificada.
+- **Uso en la literatura:** 6 papers locales lo corren, casi siempre 8B con bloque 32.
+- **Par AR:** Qwen3-8B sin thinking. Es la misma inicialización con otro post-entrenamiento; el AR-Chat del paper no está publicado.
+- **Ojo:** 1.7B y 4B son sensibles al tamaño de bloque.
+
+## 5. Otros
+
+- **LLaDA-1.5:** misma arquitectura y tokenizer que LLaDA-8B-Instruct, con VRPO encima. Sirve solo como chequeo de robustez del ranking de planners.
+- **LLaDA2.x-mini:** ~32,5 GB, no entra en bf16, aunque 6 papers lo usan.
+- **DiffusionGemma:** ~52 GB.
+- **DreamReasoner-8B:** 1 paper; guardado con transformers 5.7.
+- **dParallel:** un modelo destilado a pocos pasos; responde otra pregunta.
