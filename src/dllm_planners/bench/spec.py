@@ -9,7 +9,9 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
 - `{kind: topk, k: [...]}`: `--planner topk --k k`, a fixed k tokens per step (count rule
   `top-k`), slug `k<k>`. Each k is an integer >= 1. Which models take it is decided per cell by
   `validate_config` and the profiles in `plan` (Dream, for one, runs only its schedule; an AR
-  model only rate kind `autoregressive`). With fewer than k masks left in the window the step
+  model only rate kind `autoregressive`), and `plan` rejects a k above the model's window
+  (`regime.window_size`: the Fast-dLLM v2 sub-block of 8, the block of a full-diffusion model),
+  which would repeat the k = window decode. With fewer than k masks left in the window the step
   reveals all of them (`TopK`), so the realized tokens per step can be below k.
 - `{kind: autoregressive}` (no values): an AR model (`pairs_with` names its paired dLLM; optional
   when the model has one pair), resolved to `--planner topk` with k=1, slug `ar`. Greedy decoding
@@ -25,9 +27,10 @@ sampling) and `eos_suppress` (true or false: LLaDA's EOS-confidence suppression,
 `RunConfig`, hence the same cell. `false` adds the marker `noeos` to the slug before the tag
 (`k2-noeos`, `steps128-noeos-greedy`): the run id differs from the suppressed cell's, and the
 scorer, which reads the tag back from the slug (`metrics.broken_words.cell_tag`), keeps the two
-in different paired groups. `plan` rejects the key on a model whose profile has no suppression
-and prints the effective setting on every row of a model that has it (`eos_suppress=on
-(default)` when the key is absent).
+in different paired groups; a `tag` equal to `noeos` or starting with `noeos-` is therefore
+rejected (it would fake the marker). `plan` rejects the key on a model whose profile has no
+suppression and prints the effective setting on every row of a model that has it
+(`eos_suppress=on (default)` when the key is absent).
 
 Cell identity: `cell_id` is the first 12 hex chars of the sha256 of a canonical JSON of the
 dataset sha256, the model key and its registry revision, the resolved `RunConfig` without the
@@ -203,6 +206,14 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         tag is None or (isinstance(tag, str) and tag.isascii() and tag.replace("-", "").isalnum()),
         where,
         f"tag must be ascii letters, digits and dashes, got {tag!r}",
+    )
+    # The scorer reads `noeos` in the tag as "suppression off": a user tag must not fake it, or
+    # a suppressed cell would pair with an unsuppressed reference.
+    _require(
+        tag is None or (tag != NO_EOS_SLUG and not tag.startswith(f"{NO_EOS_SLUG}-")),
+        where,
+        f"tag must not be {NO_EOS_SLUG!r} or start with '{NO_EOS_SLUG}-' (reserved: the slug "
+        f"marker of eos_suppress: false), got {tag!r}",
     )
     block = raw.get("block_size")
     _require(block is None or type(block) is int, where, f"block_size must be an int: {block!r}")
