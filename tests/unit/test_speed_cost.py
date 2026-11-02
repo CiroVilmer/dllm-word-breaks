@@ -150,3 +150,10 @@ def test_roofline():
     assert bound(10.0, L4) == "memory" and bound(1e3, L4) == "compute"
     assert roofline_time_s(flops=121e12, bytes_moved=0.0, hw=L4) == 1.0
     assert roofline_time_s(flops=0.0, bytes_moved=600e9, hw=L4) == 2.0
+
+
+def test_llada_rope_is_not_a_matmul():
+    llada = ArchDims(**{**DIMS.__dict__, "family": "llada"})
+    est = cost.forward_cost(llada, q_tokens=16, n_ctx=16, n_logit_pos=16)
+    assert est.flops.rope == 0
+    assert cost.forward_cost(DIMS, 16, 16, 16).flops.rope == 16 * DIMS.head_dim

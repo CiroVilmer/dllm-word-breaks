@@ -106,6 +106,13 @@ def test_no_content_tokens_gives_none():
     assert s.flops_per_word is None
 
 
+def test_zero_forwards_give_none_ratios():
+    s = cost.sample_cost([], make_result([]), DIMS, cost.KV_NO_CACHE, stop_ids=(STOP_ID,))
+    assert s.n_forwards == 0
+    assert s.ai_core is None and s.ai_all is None
+    assert s.flops_per_revealed_token is None
+
+
 def test_read_sample_cost_from_disk(tmp_path):
     steps, result = ar_trace()
     sdir = tmp_path / "samples" / "p1"

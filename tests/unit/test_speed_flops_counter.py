@@ -1,7 +1,9 @@
 """The analytic FLOPs of `speed/cost.py` against `torch.utils.flop_counter.FlopCounterMode` on tiny
-random models with EAGER attention, on CPU (with SDPA on CPU the counter misses attention: the
-2026-10-31 audit measured 0.749 at 512 tokens). The counter counts matmuls only (mm, addmm as a
-plain matmul, bmm); the analytic model counts the same ops, including HF's rotary
+random models with EAGER attention, on CPU. With SDPA the counter misses attention only under the
+default CPU kernel (the 2026-10-31 audit measured 0.749 at 512 tokens); forced to the MATH backend
+(`torch.nn.attention.sdpa_kernel(SDPBackend.MATH)`) it counts it, which the real-remote-code tests
+in tests/integration/test_speed_cost_{trace,canvas}.py use. The counter counts matmuls only (mm,
+addmm as a plain matmul, bmm); the analytic model counts the same ops, including HF's rotary
 `inv_freq @ position_ids` product (`rope`), so the match is exact."""
 
 import pytest

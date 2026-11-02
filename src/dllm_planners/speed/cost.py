@@ -3,14 +3,19 @@
 loads a model. Research note (derivation, sources, what is measured):
 vault/10-research/investigations/2026-11-02-analytic-forward-cost.md.
 
-FLOPs (matmuls only, as `torch.utils.flop_counter.FlopCounterMode` counts them; exact against it on
-tiny eager models [measured: tests/unit/test_speed_flops_counter.py]), per forward of B sequences
-of q query tokens attending to n = n_ctx keys, with l = n_logit_pos LM-head rows:
+FLOPs (matmuls only, as `torch.utils.flop_counter.FlopCounterMode` counts them), per forward of B
+sequences of q query tokens attending to n = n_ctx keys, with l = n_logit_pos LM-head rows. Exact
+against the counter on CPU, tiny random models [measured: tests/unit/test_speed_flops_counter.py
+(HF Qwen2, Qwen3, Llama, eager); tests/integration/test_speed_cost_trace.py (AR adapter + loop,
+eager; Fast-dLLM v2 real remote code, SDPA MATH backend); tests/integration/
+test_speed_cost_canvas.py (LLaDA, Dream, Qwen3 MDLM real remote code, SDPA MATH backend)]. The
+counter misses attention under the default CPU SDPA kernel, not under the MATH backend.
     linear    = 2 B q L P_l,  P_l = 2 d d_q + 2 d d_kv + 3 d d_ff (gated MLP; 2 d d_ff if not)
     attention = 4 B q n d_q L  (QK^T and AV; GQA does not reduce it)
     lm_head   = 2 B l d V
     rope      = q d_h          (HF rotary `inv_freq @ position_ids`, once per forward; the default
-                               position_ids have batch 1, so it does not scale with B; negligible)
+                               position_ids have batch 1, so it does not scale with B; negligible.
+                               0 for LLaDA: its rotary table is cached, not a per-forward matmul)
 Biases, norms, activations and softmax are left out (not matmuls).
 
 Bytes (each element `bytes_per_param` bytes; components kept apart):
@@ -35,6 +40,10 @@ from typing import Any
 from dllm_planners.decoding.types import ROLE_COMMIT, ROLE_DECODE, ROLE_PREFILL
 from dllm_planners.speed.arch import ArchDims
 from dllm_planners.trace.io import read_result, read_steps
+
+# Families whose rotary embedding does no per-forward matmul [measured: LLaDA real remote code,
+# tiny config, CPU: the counter was exactly d_h * q below the HF-style count].
+NO_ROPE_MATMUL_FAMILIES = frozenset({"llada"})
 
 
 @dataclass(frozen=True)
@@ -146,7 +155,9 @@ def forward_cost(
         linear=2 * b * q * n_l * dims.layer_matmul_params,
         attention=4 * b * q * n * dims.d_q * n_l,
         lm_head=2 * b * n_logit_pos * dims.d_model * dims.vocab_size,
-        rope=q * dims.head_dim,  # HF default position_ids have batch 1, so no factor B
+        # HF default position_ids have batch 1, so no factor B; LLaDA caches its rotary table
+        # (modeling_llada.py L363-395, an einsum outer product computed once), so no matmul
+        rope=0 if dims.family in NO_ROPE_MATMUL_FAMILIES else q * dims.head_dim,
     )
     kv_per_token = 2 * n_l * dims.d_kv * b * bytes_per_param
     weights = dims.non_embedding_params + dims.vocab_size * dims.d_model + b * q * dims.d_model
@@ -239,7 +250,12 @@ def kv_policy_for(key: str, *, paradigm: str | None = None) -> str:
 
 
 def step_cost(
-    dims: ArchDims, policy: str, row: Mapping[str, Any], *, batch: int = 1, bytes_per_param=2
+    dims: ArchDims,
+    policy: str,
+    row: Mapping[str, Any],
+    *,
+    batch: int = 1,
+    bytes_per_param: float = 2,
 ) -> ForwardCostEstimate:
     """Cost of the forward of one `steps.jsonl` row."""
     c = row["cost"]
@@ -276,10 +292,14 @@ class SampleCost:
     """Analytic totals of one sample. Token counts:
     - `n_content`: output tokens before the first stop token (the `n_kept` of
       analysis/aggregate.py);
-    - `n_generated`: `result.json` `output_ids` (cut after the first stop, stop included);
+    - `n_generated`: `result.json` `output_ids` (cut after the first stop, stop included), so it
+      is `n_content + 1` whenever the sample stopped on a stop token, also for LLaDA / Dream;
     - `n_revealed`: distinct positions revealed in the steps (`chosen`), which for full-canvas
       models includes the positions after the stop that the decode also filled.
-    Per-token and per-word ratios are None when their denominator is 0 (or no word count)."""
+    The spec's "content and raw" (02-metrics.md §1.3, as for TPF) map to
+    `flops_per_content_token` and `flops_per_revealed_token`; `flops_per_generated_token` is
+    neither for full-canvas models. Ratios (per token, per word, AI) are None when their
+    denominator is 0 (or no word count)."""
 
     n_forwards: int
     flops: FlopsBreakdown
@@ -291,12 +311,12 @@ class SampleCost:
     n_words: int | None
 
     @property
-    def ai_core(self) -> float:
-        return self.flops.total / self.bytes.core
+    def ai_core(self) -> float | None:
+        return _ratio(self.flops.total, self.bytes.core)
 
     @property
-    def ai_all(self) -> float:
-        return self.flops.total / self.bytes.total
+    def ai_all(self) -> float | None:
+        return _ratio(self.flops.total, self.bytes.total)
 
     @property
     def flops_per_content_token(self) -> float | None:
