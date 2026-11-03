@@ -1,6 +1,6 @@
 ---
 type: log
-status: draft
+status: active
 created: 2026-11-02
 updated: 2026-11-03
 author: ciro
@@ -8,13 +8,13 @@ written_by: claude-code
 tags: [log, harness, experiment-spec, issue-14, issue-12, scoring, datasets, broken-words, statistics, cost, ar-generate, language-metrics]
 stage: both
 branch: "cv/docs-harness-log"
-prompt: "[[2026-11-02-ciro-harness-comparison-experiment]]"
+prompt: "[[2026-11-03-ciro-harness-wave2]]"
 related: ["[[2026-11-02-harness-readiness-audit]]", "[[2026-11-02-ar-quality-output-path]]", "[[2026-11-02-lm-eval-replay]]", "[[2026-11-02-bench-topk-eos-suppress]]", "[[2026-11-02-analytic-forward-cost]]", "[[2026-11-02-benchmark-datasets]]", "[[2026-11-02-broken-words-v2]]", "[[2026-11-02-contrast-statistics]]", "[[2026-11-02-ar-generate-quality-path]]", "[[2026-11-02-results-rows]]", "[[2026-11-02-language-fidelity-grammar]]"]
 ---
 
 # 2026-11-02 Harness para el experimento de comparación: primera tanda
 
-> Sesión en curso (log en borrador, se completa al cierre). Arrancó desde el prompt [[2026-11-02-ciro-harness-comparison-experiment]]. El trabajo lo hicieron subagentes en worktrees separados, cada paquete con nota de investigación, TDD, revisión independiente y corrección. **Ningún humano revisó el código ni las conclusiones de esta sesión.**
+> Sesión del 2026-11-02 al 2026-11-03. Arrancó desde el prompt [[2026-11-02-ciro-harness-comparison-experiment]] (consumido); deja el prompt de relevo [[2026-11-03-ciro-harness-wave2]]. El trabajo lo hicieron subagentes en worktrees separados, cada paquete con nota de investigación, TDD, revisión independiente y corrección. **Ningún humano revisó el código ni las conclusiones de esta sesión.**
 
 ## Objetivo de la sesión
 
@@ -35,7 +35,7 @@ Dejar el harness listo para correr y medir el experimento de comparación (dLLM 
 - Integración: la rama A (nota AR + Tasks 3 y 4 + docs) entró a `main` por fast-forward (`d4fe4f4`); la rama B (Tasks 2, 5, 6, 7 + docs, incluye `AGENTS.md`) es el PR #17.
 - Segunda tanda (2026-11-02/03), mismo proceso (nota, TDD, revisión independiente, corrección):
   - **Task 8, IFEval_es:** spaCy 3.8.18 con `es_core_news_sm`, `xx_sent_ud_sm` y `ca_core_news_sm` 3.8.0, e `iso639-lang` 2.6.3; `ifeval_es` se puntúa y coincide con el `process_results` de lm-eval en documentos reales [medido: CPU]. Va en el PR #17.
-  - **Task 9, salidas AR con HF `generate`:** diseño aprobado por Ciro, [[2026-11-02-ar-generate-quality-path]]; `engine: hf-generate` con cualquier lista de batches, replay a través de `decode()`, celdas derivadas para el par Dream, `scripts/ar_gate.py compare`. `generate` + replay da los mismos tokens que el loop a batch 1 y en batch [medido: CPU fp32, modelos chicos; nada dice de bf16 en la L4]. En corrección tras la revisión al cierre de este log.
+  - **Task 9, salidas AR con HF `generate`:** diseño aprobado por Ciro, [[2026-11-02-ar-generate-quality-path]]; `engine: hf-generate` con cualquier lista de batches, replay a través de `decode()`, celdas derivadas para el par Dream, `scripts/ar_gate.py compare`. `generate` + replay da los mismos tokens que el loop a batch 1 y en batch [medido: CPU fp32, modelos chicos; nada dice de bf16 en la L4]. Revisada, corregida (gate rechaza corridas parciales, celdas sin memoria marcadas, reanudación con `limit` a batch 1) y en el PR #21.
   - **Task 10, filas por ítem:** `items/0` (111 columnas), `bench.py rows`, chrF++ de FLORES+ con corte en el primer salto de línea, test de punta a punta en CPU, [[2026-11-02-results-rows]]. Reconciliada con el borrador `spec-claude/results-schema.md`, todavía no con `spec-final/results-schema.md`.
   - **Task 11, fidelidad y gramática:** `language_fidelity@1` (LCB con fastText lid.176, verificado contra el `compute_metrics.py` de LCB) y `grammar@1` (LanguageTool 6.8, nunca corrió acá: no hay Java), [[2026-11-02-language-fidelity-grammar]].
   - Las Tasks 10 y 11 son el PR #19, apilado sobre el #17.
@@ -80,7 +80,7 @@ Dejar el harness listo para correr y medir el experimento de comparación (dLLM 
 - Worktrees (desde `main` 9a5a844): `../dllm-planners-harness` (rama `cv/integrate-ff`), `../dllm-planners-wt-integrate` (`cv/integrate-pr`), y uno por paquete: `wt-bench` (`cv/feat-bench-topk-eos`), `wt-cost` (`cv/feat-analytic-cost`), `wt-lmeval` (`cv/feat-lmeval-replay`), `wt-data` (`cv/feat-benchmark-datasets`), `wt-words` (`cv/feat-broken-words-v2`), `wt-stats` (`cv/feat-contrast-stats`).
 - Ramas por paquete (SHA final): Task 3 `423beab`; Task 4 `4ebd756`; Task 2 `adadd58`; Task 5 `11a71aa`; Task 6 `9b081b0`; Task 7 `a567dd4` (5, 6 y 7 rebaseadas sobre `adadd58`).
 - Rama A `cv/integrate-ff`: f237451 (nota AR), Tasks 3 y 4, docs `bea64d7`. Rama B `cv/integrate-pr`: A + Tasks 2, 5, 7, 6 + docs `3fc1c08`.
-- `main`: `d4fe4f4` (rama A). PR #17 `cv/feat-scoring-datasets-metrics` (Tasks 2, 5, 6, 7, 8 + docs). PR #19 `cv/feat-results-rows-language` (Tasks 10 y 11 + docs, base: el PR #17). Task 9: `cv/feat-ar-generate-quality` en `../dllm-planners-wt-argen`, sin PR todavía (va a uno propio).
+- `main`: `d4fe4f4` (rama A). PR #17 `cv/feat-scoring-datasets-metrics` (Tasks 2, 5, 6, 7, 8 + docs). PR #19 `cv/feat-results-rows-language` (Tasks 10 y 11 + docs, base: el PR #17). PR #21 `cv/feat-ar-generate-quality` (Task 9 + docs, base: el PR #17). Los PRs #19 y #21 editan las mismas líneas de `tests/README.md` y `ARCHITECTURE.md`: el segundo en mergearse necesita rebase de docs.
 - Worktrees de la segunda tanda: `wt-integrate` (rama del PR #17), `wt-rows` (PR #19), `wt-lang` (`cv/feat-language-metrics`), `wt-argen` (Task 9).
 
 ## Problemas / bloqueos
@@ -91,7 +91,8 @@ Dejar el harness listo para correr y medir el experimento de comparación (dLLM 
 
 ## Próximos pasos
 
-- **Revisión humana:** PR #17 y PR #19; después el PR de la Task 9.
+- **Revisión humana:** PR #17, PR #19 y PR #21. Las notas de investigación enlazadas acá viven en esas ramas hasta el merge.
+- **Para Ciro (mapas compartidos):** enlazar las notas nuevas en `vault/50-maps/stage-2-efficient-planners.md` y pasar las preguntas abiertas de cada nota a `vault/50-maps/open-questions.md`.
 - **Ciro decide antes del piloto:** si el piloto queda apartado (los archivos `-pilot`/`-main` ya existen); MGSM 8-shot en un turno (implementado) o multi-turn; descripción de MMLU-ProX en el mensaje del usuario (implementado) o `system`; prompt de FLORES+; corte `until` como sensibilidad; margen del gate AR (propuesto 0,03); qué hacer con una celda AR que se quedó sin memoria a mitad (hoy: se marca); si `items.csv` se commitea (OD-58).
 - **Ciro decide antes de usar las métricas:** la regla de rescate por wordfreq; enclíticos; duplicados entre oraciones; es_UY; la regla de `$…$` inline en fidelidad; Q3a.1 absoluta o relativa; mínimo de 20 ítems; "yes" sobre "no"; etiqueta cruda o Holm; definiciones de TPF y de palabra en las filas.
 - **Para la sesión del spec:** enmiendas a `02-metrics.md` (§1.2 gramática por idioma y lecturas de fidelidad; §4 dependencias de IFEval_es; el replay empareja por id de documento, no por prompt renderizado). `spec-final` lista `logits_eos_inf` como trabajo del bench; esta sesión lo dejó fuera porque solo lo usa HumanEval.
