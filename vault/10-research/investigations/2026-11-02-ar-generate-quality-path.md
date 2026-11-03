@@ -63,7 +63,7 @@ Todas en CPU, sin pesos; scripts en el scratchpad de la sesión (no commiteados)
 4. **Regla de derivación del par Dream.**
    - "Generar con stop {a} y cortar en el primero de {a, b}" == "generar con stop {a, b}", a b1 y a b8, en las 6 combinaciones.
    - En 1-2 filas por familia la segunda parada cambió de verdad la salida, así que el caso se ejercitó `[medido: sonda CPU]`.
-5. **Fuga del eos del modelo.** Se puso en el `generation_config` del modelo chico `eos_token_id = [a, b]` y `pad = b`, como Qwen, con `transformers_version` 4.37.0 y 4.57.6. `generate` con la config del harness (stop `(a,)`) **no paró en b**: la fila siguió después de b, con `use_model_defaults=False` y también sin el flag (qwen2 y llama) `[medido: sonda CPU]`. Sin esto, la celda del par Fast-dLLM se cortaría en 151643 y la derivación no valdría.
+5. **Fuga del eos del modelo.** Se puso en el `generation_config` del modelo chico `eos_token_id = [a, b]` y `pad = b`, como Qwen, con `transformers_version` 4.37.0 y 4.57.6. `generate` con la config del harness (stop `(a,)`) **no paró en b**: la fila siguió después de b, con `use_model_defaults=False` y también sin el flag (qwen2 y llama). Además, en las 4 filas, la salida cortada en el primer `a` es igual a la de una corrida sin eos del modelo, y todo lo que sigue a una fila terminada es el pad del harness (0), no el `pad_token_id` del modelo (b) `[medido: sonda CPU, re-corrida con chequeo de todas las filas]`. Una primera versión de la sonda dio "salida distinta" en qwen2: eran otras filas que contenían `a` y paraban ahí, como corresponde. Sin esto, la celda del par Fast-dLLM se cortaría en 151643 y la derivación no valdría.
 
 ## Enfoque elegido (propuesta, a aprobar)
 
@@ -184,7 +184,8 @@ class ReplayARAdapter:      # cumple ModelAdapter; no llama a ningún modelo
   - La celda derivada es una celda real: su cell id incluye `derive_from`, su `pairs_with` es `dream-7b-instruct` y su `manifest.model.stop_ids` es [151645, 151643]. Los scorers cortan por ese stop set (`scoring_text`) y `analysis/` la parea con Dream como cualquier celda AR.
   - Se construye por replay de los `steps.jsonl` de la fuente con el `StopPolicy` del par Dream. No es un relabel: se recalculan tokens, totals, `stopped_by` y NFE.
   - `regime.derived_from = {run_id, cell_id, source_stop_ids: [151645], rule: "prefix up to the first stop of this cell's stop set, or the cap"}`. Va en `regime` (dict libre) y no en `ExperimentInfo` ni `SampleResult`, que son estrictos (`extra="forbid"`) y pedirían cambiar el esquema y regenerar `web/openapi.json`.
-  - `plan` exige, antes de derivar: misma `model`, engine, batch, dtype y cap; stop set que contenga al de la fuente; ruta `dllm-ids` en ambos pares; y **prompt ids iguales ítem por ítem**, chequeados con los tokenizers como en la sonda 1 (obligatorio, no solo con `--check-prompts`).
+  - `plan` exige, antes de derivar: misma `model`, engine, batch, dtype y cap; stop set que contenga al de la fuente; ruta `dllm-ids` en ambos pares; y **prompt ids iguales ítem por ítem**, chequeados con los tokenizers como en la sonda 1 (obligatorio, no solo con `--check-prompts`); **mismo conjunto de ítems** (mismo `limit`) y **mismos lotes canónicos**, comparando `regime.engine.batches` de los dos manifests (con B > 1 una derivada con otro `limit` pediría filas que la fuente no generó, o tendría otra composición de lote).
+  - Timing de una muestra derivada: `totals.wall_s = t_forward_s = 0.0`, con `regime.derived_from.timing: "none (no GPU work; see the source run)"`; `plan` la cuenta en 0 h.
 - **Ahorro:** unas 11 h de L4 a b1 `[hipótesis: §7]`.
 - **Chequeo en GPU:** el gate corre la celda Dream directa sobre la submuestra (§7, brazo G4) y la compara con la derivada.
 
@@ -254,11 +255,12 @@ class ReplayARAdapter:      # cumple ModelAdapter; no llama a ningún modelo
   - Backend SDPA y memoria pico.
 - Herramienta: un comparador CPU de dos run dirs (`scripts/ar_gate.py compare <run_a> <run_b>`), nuevo.
 - Umbrales de aceptación de B > 1 para producción: los fija Ciro antes de correr (decisión abajo).
+- **Potencia del gate** `[hipótesis: aritmética]`: con 50 ítems por celda, la diferencia pareada de un score 0/1 tiene error estándar ≈ √(d/50), donde d es la fracción de ítems discordantes. Con d = 4 % (2 ítems), el IC 95 % es ≈ ±5,5 puntos. Un criterio "IC dentro de ±2 puntos" solo pasaría con 0 ítems discordantes. Por eso el criterio propuesto (decisión 8) es de discordancia, no de equivalencia de score.
 
 **Estimación de horas de L4** `[hipótesis: aritmética del agente, nada medido]`:
 - Cota de bandwidth a b1: pesos bf16 / 300 GB/s (`speed/hardware.py`). Qwen2.5-7B ~15,2 GB → 51 ms/token; Llama-3-8B ~16,1 GB → 54 ms/token. Suponiendo ~70 % de esa cota: ~75 ms/token.
 - Largos medios supuestos (de [[2026-11-02-ar-quality-output-path]]): MGSM 200, IFEval 350, MMLU 300, FLORES 50 tokens. Submuestra por modelo: 100 × (200 + 350 + 300 + 50) = 90 k tokens.
-- Un lote cuesta (largo máximo del lote) pasos de ~75 ms. Supuesto máx/medio: 1,3 (b2), 1,6 (b4), 1,8 (b8), 2,0 (b16).
+- Un lote cuesta (largo máximo del lote) pasos de ~75 ms. Supuesto máx/medio: 1,3 (b2), 1,6 (b4), 1,8 (b8), 2,0 (b16). Es optimista para IFEval (cap 1280): si un ítem por lote llega al cap, el factor sube a ~3-4 y el brazo b16 de IFEval se duplica, aproximadamente.
 
 | Brazo | Cuenta | h por modelo |
 |---|---|---|
@@ -269,7 +271,7 @@ class ReplayARAdapter:      # cumple ModelAdapter; no llama a ningún modelo
 | Suma por modelo | | ~7,2-7,7 |
 | G4 (solo Qwen): Dream directo b1 + b16 | 100 × (200 + 300 + 50) = 55 k × 75 ms; más ~0,15 | ~1,3 |
 
-- **Total: ~16 h para los dos modelos**, ~13 h sin b2. Con la carga de modelos (dos cargas de unos 2-5 min cada una) no cambia el orden.
+- **Total: ~16 h para los dos modelos** (rango ~14-19 h con factores máx/medio de 2-4), ~13 h sin b2. Con la carga de modelos (dos cargas de unos 2-5 min cada una) no cambia el orden.
 - **Producción** (para dimensionar el ahorro):
   - Por modelo: 500 × 200 + 1082 × 350 + 1176 × 300 + 2024 × 50 ≈ 0,93 M tokens → **~19 h a b1**. Los dos AR, con Qwen una sola vez gracias a la derivación: ~39 h. Sin derivar, ~50 h, y el par Dream suma ~11,5 h.
   - A b16, si el gate lo acepta: ~2,4 h por modelo.
@@ -293,6 +295,17 @@ class ReplayARAdapter:      # cumple ModelAdapter; no llama a ningún modelo
 
 Orden: 1 → 2 → 3 → (4, 5 en paralelo) → 6 → 8. La 7 es independiente. PR único: cambia un contrato compartido (spec y `RunConfig`).
 
+## Riesgos
+
+- Greedy en bf16 con batch puede no ser batch-invariante: bB distinto de b1 `[hipótesis; fuente general: Thinking Machines]`. Si es así, producción vuelve a b1 (~39 h en vez de ~5 h) `[hipótesis]`.
+- El cambio de kernel SDPA (máscara explícita con padding vs `is_causal` a b1) está confundido con B `[fuente: masking_utils.py]`. Sirve para decidir, no para explicar.
+- El gate tiene poca potencia para diferencias de score a n = 50. Se decide por discordancia (decisión 8).
+- El overhead del loop en 7B y 8B no está medido. El brazo G1 lo mide de paso.
+- Independencia entre filas para la derivada con B > 1 `[hipótesis]`. G4 la chequea.
+- El invariante "un solo loop es dueño del forward" pasa a "el loop cuenta y traza; con `hf-generate` los forwards reales los hace `generate` y el loop los reproduce". Es una reescritura del invariante que tiene que aprobar una persona.
+- Las horas dependen del factor máx/medio por lote (2-4) y de los largos medios supuestos. El piloto los reemplaza.
+- El grabador agrega softmax y top-k sobre V por paso y por fila. No cambia tokens (es pasivo), pero sí el wall del camino de calidad, que de todos modos no es una medición.
+
 ## Decisiones para Ciro antes de implementar
 
 1. Opción A (`RunConfig` con `engine`, `batch_size`, `derive_from`) u opción B (payload aparte).
@@ -302,7 +315,11 @@ Orden: 1 → 2 → 3 → (4, 5 en paralelo) → 6 → 8. La 7 es independiente. 
 5. Lotes canónicos (largo descendente, id); con B > 1, `limit` dentro del cell id y `--limit` de sesión como prefijo de lotes.
 6. Derivar el par Dream de Qwen en vez de correrlo, con G4 como chequeo.
 7. Tamaños del barrido de calidad en el gate: {1, 2, 4, 8, 16} o el recorte {1, 4, 16}.
-8. Umbrales para aceptar B > 1 en producción, fijados antes del gate. Propuesta del agente: por benchmark × idioma, IC 95 % de la diferencia pareada dentro de ±2 puntos (exactitud) y ±0,5 chrF++, y el contraste es−en sin cambio de signo ni de etiqueta. Si no pasa, producción a b1.
+8. Umbrales para aceptar B > 1 en producción, fijados antes del gate. Un margen de score a n = 50 no tiene potencia (ver "Potencia del gate"). Propuesta del agente:
+   - criterio de discordancia sobre los 400 ítems por modelo, agrupados: la tasa de ítems no token-idénticos de bB contra b1 no supera la de b1 contra b1 repetido (G2) más un margen fijado de antemano (por ejemplo 2 puntos porcentuales; cota superior binomial exacta);
+   - y entre los ítems que cambian, que no se vea una dirección: test exacto de McNemar sobre los aciertos que se ganan y se pierden;
+   - el cambio de score queda como dato descriptivo, con el margen de lo que E2 puede detectar (7-15 puntos a 250 ítems de MGSM, según `01`).
+   - Si no pasa, producción a b1.
 9. Submuestra del gate = splits `-pilot` (50 por idioma).
 10. Q2.4: N forzado, definición del bucket, y palabras/s vía palabras por token de las salidas de calidad.
 11. Que las celdas AR `loop` queden solo en el gate (G1) y no en producción.
