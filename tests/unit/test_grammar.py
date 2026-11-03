@@ -1,5 +1,5 @@
-"""`grammar@1`: LanguageTool GRAMMAR + CONFUSED_WORDS matches per 100 words, with a fake checker
-(no Java, no LanguageTool server)."""
+"""`grammar@1`: LanguageTool matches of the per-language category sets per 100 words, with a
+fake checker (no Java, no LanguageTool server)."""
 
 import zipfile
 
@@ -12,7 +12,7 @@ from tests.support.word_traces import make_manifest, make_result, toks
 WORDS = "Los niños juega en el parque con su perros".split()
 
 
-def test_counts_only_the_decided_categories_per_100_words():
+def test_counts_the_per_language_categories_per_100_words():
     checker = FakeChecker(
         {
             "es": [
@@ -26,16 +26,26 @@ def test_counts_only_the_decided_categories_per_100_words():
     result = make_result(toks(*WORDS))
     (row,) = grammar.score_sample(result, make_manifest("r1"), lang="es", checker=checker)
     assert row["scorer"] == grammar.SCORER and row["kind"] == "sample"
+    # es (primary, per_language): GRAMMAR + AGREEMENT_* + CONFUSIONS*; CONFUSED_WORDS is not one
     assert row["n_words"] == 9 and row["n_matches"] == 4 and row["n_counted"] == 2
     assert row["counted_per_100_words"] == pytest.approx(200 / 9)
-    assert row["counted_categories"] == ["CONFUSED_WORDS", "GRAMMAR"]
+    assert row["category_set"] == "per_language"
+    assert row["counted_categories"] == [
+        "AGREEMENT_NOUNS",
+        "AGREEMENT_VERBS",
+        "CONFUSIONS",
+        "CONFUSIONS2",
+        "GRAMMAR",
+    ]
+    # the literal set (GRAMMAR + CONFUSED_WORDS) is counted too
+    assert row["counted_by_set"] == {"per_language": 2, "literal": 2}
     assert row["category_counts"] == {
         "AGREEMENT_VERBS": 1,
         "CONFUSED_WORDS": 1,
         "GRAMMAR": 1,
         "TYPOS": 1,
     }
-    assert [m["counted"] for m in row["matches"]] == [False, True, False, True]
+    assert [m["counted"] for m in row["matches"]] == [True, True, False, False]
     first = row["matches"][0]
     assert first["rule_id"] == "AGREEMENT_VERBS_X" and first["text"] == "juega"
     assert row["lt_version"] == "fake" and row["lt_language"] == "es"
@@ -129,6 +139,8 @@ def test_a_server_that_does_not_start_is_an_oserror(tmp_path, monkeypatch):
     monkeypatch.setattr(languagetool, "installed", lambda dest: True)
     monkeypatch.setattr(languagetool, "java_status", lambda: (True, "Java 17"))
     monkeypatch.setattr(languagetool, "package_version", lambda: languagetool.LT_PACKAGE_VERSION)
+    monkeypatch.setattr(languagetool, "verify_release", lambda dest: None)
+    monkeypatch.setattr(languagetool, "java_version", lambda: (17, "openjdk 17"))
     monkeypatch.delenv("LTP_JAR_DIR_PATH", raising=False)
     monkeypatch.setenv("LTP_PATH", str(tmp_path))  # restored after the test
     monkeypatch.setattr(language_tool_python, "LanguageTool", boom)
@@ -141,3 +153,41 @@ def test_without_java_the_checker_fails_with_the_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(languagetool, "java_status", lambda: (False, "no `java` on the PATH"))
     with pytest.raises(OSError, match="no `java`"):
         languagetool.LanguageToolChecker(tmp_path).check("text", "es")
+
+
+def test_a_folder_without_a_stamp_is_refused(tmp_path):
+    (languagetool.release_dir(tmp_path)).mkdir(parents=True)
+    (languagetool.release_dir(tmp_path) / "languagetool-server.jar").write_bytes(b"jar")
+    assert not languagetool.installed(tmp_path)
+    with pytest.raises(ValueError, match="without a stamp"):
+        languagetool.fetch(tmp_path, opener=lambda url: [b"never"], log=lambda m: None)
+
+
+def test_categories_can_be_switched_when_scoring():
+    checker = FakeChecker(
+        {"es": [match("A", "AGREEMENT_VERBS", 10, 5), match("G", "GRAMMAR", 0, 3)]}
+    )
+    result = make_result(toks(*WORDS))
+    (row,) = grammar.score_sample(
+        result,
+        make_manifest("r1"),
+        lang="es",
+        checker=checker,
+        categories=grammar.CATEGORY_SETS["literal"],
+    )
+    assert row["n_counted"] == 1 and row["counted_categories"] == ["CONFUSED_WORDS", "GRAMMAR"]
+    assert row["category_set"] == "custom"
+
+
+def test_english_per_language_set_is_grammar_and_confused_words():
+    assert grammar.CATEGORY_SETS["per_language"]["en"] == {"GRAMMAR", "CONFUSED_WORDS"}
+    assert grammar.COUNTED_CATEGORIES is grammar.CATEGORY_SETS[grammar.PRIMARY_SET]
+
+
+def test_special_token_strings_are_blanked_before_checking():
+    checker = FakeChecker({})
+    tokens = toks(*WORDS) + [("<|endoftext|>", 20)]
+    grammar.score_sample(make_result(tokens), make_manifest("r1"), lang="es", checker=checker)
+    ((text, _),) = checker.calls
+    assert "<|endoftext|>" not in text and text.rstrip() == " ".join(WORDS)
+    assert len(text) == len(" ".join(WORDS)) + len("<|endoftext|>")  # offsets preserved

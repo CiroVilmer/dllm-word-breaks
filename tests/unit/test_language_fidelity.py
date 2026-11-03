@@ -109,3 +109,39 @@ def test_missing_or_unsupported_language_is_an_error():
 def test_identifier_refuses_multiline_input():
     with pytest.raises(ValueError, match="one line"):
         lf.langid(FakeIdentifier({}), "a\nb")
+
+
+def test_inline_dollar_rule_is_a_named_option():
+    text = "Sea $x$ el número de huevos que quedan hoy\n$x + y = z + w + v$"
+    keep = lf.lcb_lines(lf.strip_math(text))
+    assert keep[-1].split() == ["x", "y", "z", "w", "v"]  # the known limitation (see the doc)
+    strip = lf.lcb_lines(lf.strip_math(text, inline_dollar="strip"))
+    assert [line.split() for line in strip] == ["Sea el número de huevos que quedan hoy".split()]
+    assert lf.INLINE_DOLLAR == "keep"
+    with pytest.raises(ValueError, match="inline_dollar"):
+        lf.strip_math(text, inline_dollar="maybe")
+
+
+def test_rows_record_the_expected_and_requested_language_and_the_options():
+    result = make_result(toks(*ES.split()))
+    ident = FakeIdentifier.by_words()
+    (row,) = lf.score_sample(
+        result, make_manifest("r1"), lang="es", identifier=ident, requested=("vi", "ifeval_doc")
+    )
+    assert row["expected_lang"] == "es" and row["requested_lang"] == "vi"
+    assert row["requests_other_lang"] is True and row["requested_lang_source"] == "ifeval_doc"
+    assert row["options"] == {"q_cut": False, "inline_dollar": "keep"}
+    (plain,) = lf.score_sample(result, make_manifest("r1"), lang="es", identifier=ident)
+    assert plain["requested_lang"] is None and plain["requests_other_lang"] is False
+    (same,) = lf.score_sample(
+        result, make_manifest("r1"), lang="es", identifier=ident, requested=("es", "ifeval_doc")
+    )
+    assert same["requests_other_lang"] is False
+
+
+def test_special_token_strings_never_reach_the_identifier():
+    ident = FakeIdentifier.by_words()
+    tokens = toks(*ES.split()) + [("<|endoftext|>", 30)]
+    (row,) = lf.score_sample(make_result(tokens), make_manifest("r1"), lang="es", identifier=ident)
+    assert all("endoftext" not in line for line in ident.calls)
+    assert row["n_special_blanked"] == 1 and "<|endoftext|>" in row["kept_text"]

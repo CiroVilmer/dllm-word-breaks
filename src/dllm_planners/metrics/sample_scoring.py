@@ -3,7 +3,9 @@ the text each one scores, the fields every sample row carries, and the run / exp
 Same rules as `broken_words@2` (`metrics/broken_words_v2.py`): the language of a sample comes from
 its dataset item (`DatasetItem.lang`, no default), the output is cut at the first stop token, and
 every cell is scored in memory before any file is written or deleted. Rows go to
-`results/<exp>/metrics/<scorer>/<run_id>.jsonl`, a folder `aggregate` of v1 never reads."""
+`results/<exp>/metrics/<scorer>/<run_id>.jsonl`, a folder `aggregate` of v1 never reads. The text
+these scorers see has the strings of special tokens (mask, pad, <|endoftext|>, ...) left before
+the stop token blanked with spaces (`blank_special`), as `broken_words` excludes special words."""
 
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ from dllm_planners.metrics.broken_words import (
     reference_kind,
     sample_dirs,
 )
-from dllm_planners.metrics.words import EXCLUDED, cut_at_stop, sample_words
+from dllm_planners.metrics.words import EXCLUDED, cut_at_stop, is_special_piece, sample_words
 from dllm_planners.trace import io as trace_io
 
 # (result, manifest, lang, meta) -> rows of one sample
@@ -31,25 +33,46 @@ SampleScorer = Callable[[Mapping[str, Any], Mapping[str, Any], str, Mapping[str,
 
 @dataclass
 class SampleText:
-    """What a scorer sees of one sample: the text before the first stop token and its word count
-    (words not excluded by `metrics/words.py`, the denominator of `broken_words@2`)."""
+    """What a scorer sees of one sample: the text before the first stop token with its special
+    tokens blanked (`text`; `raw_text` is the text before blanking), and its word count (words
+    not excluded by `metrics/words.py`, the denominator of `broken_words@2`)."""
 
     text: str
     n_words: int
     n_kept: int
     n_kept_fwds: int
+    raw_text: str = ""
+    n_special: int = 0
+
+
+def blank_special(text: str, tokens: Sequence[Mapping[str, Any]], special_ids) -> tuple[str, int]:
+    """`text` with the span of every special token (an id in `special_ids`, or a special-token
+    piece such as <|endoftext|>, the rule `metrics/words.py` uses for `special` words) replaced
+    by as many spaces, so offsets into it are offsets into the original; and how many there
+    were."""
+    chars = list(text)
+    n = 0
+    for tok in tokens:
+        if tok["id"] in special_ids or is_special_piece(tok["piece"]):
+            start, end = tok["char_span"]
+            chars[start:end] = " " * (end - start)
+            n += 1
+    return "".join(chars), n
 
 
 def sample_text(result: Mapping[str, Any], manifest: Mapping[str, Any]) -> SampleText:
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
-    kept, text = cut_at_stop(result, stop_ids)
+    kept, raw = cut_at_stop(result, stop_ids)
+    text, n_special = blank_special(raw, kept, special)
     words = sample_words(result, stop_ids=stop_ids, special_ids=special)
     return SampleText(
         text=text,
         n_words=sum(1 for w in words if w.skip not in EXCLUDED),
         n_kept=len(kept),
         n_kept_fwds=len({int(t["reveal_fwd"]) for t in kept}),
+        raw_text=raw,
+        n_special=n_special,
     )
 
 
@@ -84,7 +107,9 @@ def base_fields(
         "n_words": st.n_words,
         "reference": reference_kind(manifest),
         **decoding_fields(manifest, meta.get("setting")),
-        "kept_text": st.text,
+        "kept_text": st.raw_text,
+        "scored_text": st.text,
+        "n_special_blanked": st.n_special,
     }
 
 

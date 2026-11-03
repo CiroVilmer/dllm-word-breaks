@@ -1,8 +1,10 @@
 """Summary of the `language_fidelity@1` rows (`metrics/language_fidelity.py`).
 
 `aggregate_language_fidelity(exp)` -> `results/<exp>/summary_language_fidelity.csv`: one row per
-(model, setting, seed, lang, reading), for both readings (`strip_math`, the primary one, and
-`lcb`, LCB verbatim):
+(model, setting, seed, lang, reading, subset), for both readings (`strip_math`, the primary one,
+and `lcb`, LCB verbatim) and two subsets: `all` items, and `same_lang` (without the items whose
+prompt requests another response language, `requests_other_lang`, e.g. 62 of IFEval's 1,082;
+`n_requests_other_lang` counts them in the `all` rows):
 - `lpr`: responses whose every kept line passes / responses not skipped (LCB's line-level pass
   rate, a response-level number);
 - `line_acc_mean`: mean over non-skipped responses of the share of their lines that pass (LCB's
@@ -37,12 +39,14 @@ from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, experiment_dir, rea
 from dllm_planners.metrics.language_fidelity import READINGS, SCORER
 
 SUMMARY_NAME = "summary_language_fidelity.csv"
-KEYS = (*GROUP_KEYS, "lang", "reading")
+KEYS = (*GROUP_KEYS, "lang", "reading", "subset")
+SUBSETS = ("all", "same_lang")
 META_KEYS = ("experiment", "run_id", "cell_id", "git_sha", "scorer", "lid_model", "lid_package")
 RATES = ("lpr", "line_acc_mean", "line_pass_rate")
 SUMMARY_COLUMNS = (
     *KEYS,
     "n_samples",
+    "n_requests_other_lang",
     "n_skipped",
     "n_evaluated",
     "n_pass",
@@ -86,20 +90,26 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     units: dict[tuple, dict[str, dict[str, float]]] = defaultdict(dict)
     fails: dict[tuple, Counter] = defaultdict(Counter)
     meta: dict[tuple, dict[str, Any]] = {}
-    for row in rows:
-        for reading in READINGS:
-            key = (*(row[k] for k in GROUP_KEYS), row["lang"], reading)
-            meta.setdefault(
-                key,
-                {
-                    **{k: row.get(k) for k in META_KEYS},
-                    "threshold": row["threshold"],
-                    "min_words": row["min_words"],
-                },
-            )
-            r = row["readings"][reading]
-            units[key][row["sample_id"]] = sample_counts(r)
-            fails[key].update(line["detected"] for line in r["lines"] if not line["pass"])
+    other: dict[tuple, int] = defaultdict(int)
+    for row, reading, subset in (
+        (row, reading, subset) for row in rows for reading in READINGS for subset in SUBSETS
+    ):
+        requests_other = bool(row.get("requests_other_lang"))
+        if subset == "same_lang" and requests_other:
+            continue
+        key = (*(row[k] for k in GROUP_KEYS), row["lang"], reading, subset)
+        other[key] += int(requests_other)
+        meta.setdefault(
+            key,
+            {
+                **{k: row.get(k) for k in META_KEYS},
+                "threshold": row["threshold"],
+                "min_words": row["min_words"],
+            },
+        )
+        r = row["readings"][reading]
+        units[key][row["sample_id"]] = sample_counts(r)
+        fails[key].update(line["detected"] for line in r["lines"] if not line["pass"])
     out = []
     for key, per_sample in units.items():
         total = _sum(list(per_sample.values()))
@@ -107,6 +117,7 @@ def summary_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
         summary.update(meta[key])
         summary.update(
             n_samples=len(per_sample),
+            n_requests_other_lang=other[key],
             n_skipped=int(total["skipped"]),
             n_evaluated=int(total["evaluated"]),
             n_pass=int(total["pass"]),

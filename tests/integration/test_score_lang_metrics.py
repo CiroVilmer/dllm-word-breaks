@@ -65,21 +65,68 @@ def test_fidelity_rows_per_sample_with_the_dataset_language(experiment):
     assert rows["en-a"]["skipped"] is True
 
 
-def test_fidelity_summary_per_language_and_reading(experiment):
+def test_fidelity_summary_per_language_reading_and_subset(experiment):
     spec, runs, results, _ = experiment
     lf.score_experiment(
         spec, runs_dir=runs, results_root=results, identifier=FakeIdentifier.by_words()
     )
     path = aggregate_language_fidelity(spec.name, results_root=results, cells=spec_cells(spec))
-    rows = {(r["lang"], r["reading"]): r for r in read_csv(path)}
-    assert set(rows) == {("es", "strip_math"), ("es", "lcb"), ("en", "strip_math"), ("en", "lcb")}
-    es = rows["es", "strip_math"]
+    rows = {(r["lang"], r["reading"], r["subset"]): r for r in read_csv(path)}
+    assert set(rows) == {
+        (lang, reading, subset)
+        for lang in ("es", "en")
+        for reading in ("strip_math", "lcb")
+        for subset in ("all", "same_lang")
+    }
+    es = rows["es", "strip_math", "all"]
     assert (es["n_samples"], es["n_evaluated"], es["n_pass"]) == ("2", "2", "1")
     assert es["lpr"] == "0.5" and es["line_acc_mean"] == "0.75"
     assert es["n_lines"] == "3" and es["line_pass_rate"] == "0.666667"
     assert json.loads(es["fail_labels"]) == {"en": 1}
-    en = rows["en", "strip_math"]
+    assert es["n_requests_other_lang"] == "0"
+    en = rows["en", "strip_math", "all"]
     assert (en["n_skipped"], en["n_evaluated"], en["lpr"]) == ("1", "0", "")
+
+
+def test_items_requesting_another_language_are_left_out_of_same_lang(experiment):
+    spec, runs, results, cell = experiment
+    requested = {"es-b": ("en", "ifeval_doc"), "es-a": ("es", "ifeval_doc")}
+    lf.score_experiment(
+        spec,
+        runs_dir=runs,
+        results_root=results,
+        identifier=FakeIdentifier.by_words(),
+        requested=requested,
+    )
+    path = results / "sc2" / "metrics" / lf.SCORER / f"{cell.run_id}.jsonl"
+    by_id = {r["sample_id"]: r for r in map(json.loads, path.read_text("utf-8").splitlines())}
+    assert by_id["es-b"]["requests_other_lang"] is True and by_id["es-b"]["requested_lang"] == "en"
+    assert by_id["es-a"]["requests_other_lang"] is False
+    assert by_id["en-a"]["requested_lang_source"] is None
+    out = aggregate_language_fidelity(spec.name, results_root=results, cells=spec_cells(spec))
+    rows = {(r["lang"], r["reading"], r["subset"]): r for r in read_csv(out)}
+    every, same = rows["es", "strip_math", "all"], rows["es", "strip_math", "same_lang"]
+    assert (every["n_samples"], every["n_requests_other_lang"], every["lpr"]) == ("2", "1", "0.5")
+    assert (same["n_samples"], same["n_requests_other_lang"], same["lpr"]) == ("1", "0", "1")
+
+
+def test_requested_languages_of_a_dataset_file(tmp_path):
+    """IFEval items read from a dataset file get `requested_lang` through `doc_loader` (lm-eval
+    in real use), at the revision in their `source`."""
+    from dllm_planners.data.io import read_dataset
+    from tests.unit.test_response_language import DOCS, REV
+
+    base = {"task": "ifeval", "source": f"google/IFEval@{REV}:x.jsonl", "license": "x"}
+    rows = [
+        {**base, "id": "ifeval-en-0000", "lang": "en", "text": "Write a poem.", "doc_id": 0},
+        {**base, "id": "ifeval-en-0002", "lang": "en", "text": "Write a list.", "doc_id": 2},
+    ]
+    dataset = tmp_path / "data.jsonl"
+    lines = [json.dumps({**r, "author": "t", "chat": True}) for r in rows]
+    dataset.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    items, _ = read_dataset(dataset)
+    got = lf.requested_languages(items, doc_loader=lambda task, rev: DOCS)
+    assert got == {"ifeval-en-0000": ("vi", "ifeval_doc"), "ifeval-en-0002": (None, "ifeval_doc")}
 
 
 def test_grammar_rows_and_summary(experiment):
@@ -88,16 +135,31 @@ def test_grammar_rows_and_summary(experiment):
     grammar.score_experiment(spec, runs_dir=runs, results_root=results, checker=checker)
     assert sorted(lang for _, lang in checker.calls) == ["en", "es", "es"]
     path = aggregate_grammar(spec.name, results_root=results, cells=spec_cells(spec))
-    rows = {r["lang"]: r for r in read_csv(path)}
-    es, en = rows["es"], rows["en"]
+    rows = {(r["lang"], r["category_set"]): r for r in read_csv(path)}
+    assert set(rows) == {(lang, s) for lang in ("es", "en") for s in ("per_language", "literal")}
+    es, en = rows["es", "per_language"], rows["en", "per_language"]
     # es: 8 + 16 words, one GRAMMAR match per sample counted, the TYPOS ones not
     assert (es["n_words"], es["n_matches"], es["n_counted"]) == ("24", "4", "2")
     assert float(es["counted_per_100_words"]) == pytest.approx(200 / 24)
     assert json.loads(es["category_counts"]) == {"GRAMMAR": 2, "TYPOS": 2}
-    assert es["counted_categories"] == "CONFUSED_WORDS,GRAMMAR" and es["lt_language"] == "es"
+    assert es["counted_categories"] == (
+        "AGREEMENT_NOUNS,AGREEMENT_VERBS,CONFUSIONS,CONFUSIONS2,GRAMMAR"
+    )
+    assert es["lt_language"] == "es"
+    assert rows["es", "literal"]["counted_categories"] == "CONFUSED_WORDS,GRAMMAR"
     # en: "the dog 16" has 2 words (the number has no letter), one CONFUSED_WORDS match
     assert (en["n_words"], en["n_counted"], en["counted_per_100_words"]) == ("2", "1", "50")
     assert en["lt_language"] == "en-US"
+
+
+def test_grammar_literal_reading_recounts_the_stored_matches(experiment):
+    spec, runs, results, _ = experiment
+    checker = FakeChecker({"es": [match("A", "AGREEMENT_NOUNS", 0, 2)]})
+    grammar.score_experiment(spec, runs_dir=runs, results_root=results, checker=checker)
+    path = aggregate_grammar(spec.name, results_root=results, cells=spec_cells(spec))
+    rows = {(r["lang"], r["category_set"]): r for r in read_csv(path)}
+    assert rows["es", "per_language"]["n_counted"] == "2"  # one per Spanish sample
+    assert rows["es", "literal"]["n_counted"] == "0"
 
 
 def test_unsupported_language_writes_nothing(tmp_path):
@@ -172,4 +234,19 @@ def test_fidelity_without_the_model_fails_before_writing(experiment, monkeypatch
     cli = load_bench_cli()
     common = ["--runs-dir", str(runs), "--results-dir", str(results)]
     assert cli.main(["score", str(spec.path), *common, "--metric", lf.SCORER]) == 1
+    assert not results.exists()
+
+
+def test_cli_grammar_without_java_exits_1_and_writes_nothing(experiment, monkeypatch, capsys):
+    from dllm_planners.metrics import languagetool
+
+    spec, runs, results, _ = experiment
+    monkeypatch.setattr(languagetool, "installed", lambda dest=None: True)
+    monkeypatch.setattr(
+        languagetool, "java_status", lambda: (False, "no `java` on the PATH (needs Java >= 17)")
+    )
+    cli = load_bench_cli()
+    common = ["--runs-dir", str(runs), "--results-dir", str(results)]
+    assert cli.main(["score", str(spec.path), *common, "--metric", grammar.SCORER]) == 1
+    assert "no `java` on the PATH" in capsys.readouterr().err
     assert not results.exists()

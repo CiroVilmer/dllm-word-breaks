@@ -66,9 +66,11 @@ the sheet can only use those (any other tau needs a rescore).
 Spanish and English, one row per sample, language from the dataset item; no annotation sheet).
 `language_fidelity@1` (`dllm_planners.metrics.language_fidelity`): LCB's line-level language check
 with fastText lid.176, rows in results/<exp>/metrics/language_fidelity@1/, summary
-results/<exp>/summary_language_fidelity.csv; it needs the model
-(`uv run python scripts/fetch_lid.py`). `grammar@1` (`dllm_planners.metrics.grammar`):
-LanguageTool GRAMMAR + CONFUSED_WORDS matches per 100 words on a local server, rows in
+results/<exp>/summary_language_fidelity.csv (readings strip_math and lcb, subsets all and
+same_lang); it needs the model (`uv run python scripts/fetch_lid.py`) and, for IFEval items, the
+lm-eval docs (HF datasets cache) to know which ones ask for another response language.
+`grammar@1` (`dllm_planners.metrics.grammar`): LanguageTool matches per 100 words of a per-language
+category set on a local server (primary set `per_language`, secondary `literal`), rows in
 results/<exp>/metrics/grammar@1/, summary results/<exp>/summary_grammar.csv; it needs Java >= 17
 and the pinned release (`uv run python scripts/fetch_languagetool.py`).
 """

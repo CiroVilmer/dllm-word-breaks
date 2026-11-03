@@ -39,3 +39,15 @@ def test_predictions_are_deterministic(ident):
 def test_info_records_the_model_and_package(ident):
     info = ident.info()
     assert info["lid_model"] == "lid.176.bin" and info["lid_package"] == "fasttext-wheel==0.9.2"
+
+
+def test_known_limitation_inline_math_line_is_detected_as_another_language(ident):
+    """Documented in metrics/language_fidelity.py: with the default inline_dollar="keep", a line
+    of one-letter variables in a Spanish answer keeps 5 tokens and lid.176 calls it Polish. The
+    "strip" rule drops the line. Pending the human's decision on the rule."""
+    text = "Sea x el número de huevos que quedan cada día.\n$x + y = z + w + v$"
+    keep = lf.score_text(text, "es", ident, reading="strip_math")
+    assert [line["text"].split() for line in keep["lines"]][-1] == ["x", "y", "z", "w", "v"]
+    assert keep["lines"][-1]["label"] == "pl" and keep["response_pass"] is False
+    strip = lf.score_text(text, "es", ident, reading="strip_math", inline_dollar="strip")
+    assert strip["n_lines"] == 1 and strip["response_pass"] is True

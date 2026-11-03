@@ -8,14 +8,20 @@ Source [sourced: fasttext.cc/docs/en/language-identification.html, read 2026-11-
 `DEFAULT_LID_PATH` (gitignored .cache/) and checks `LID_SHA256` (pinned from our download on
 2026-11-02, Last-Modified 2019-01-18; Meta publishes no hash); loading checks it again.
 
-Package: `fasttext-wheel==0.9.2`, not the official `fasttext` (LCB pins 0.9.3). The official
-package has only an sdist plus a macOS wheel, fails to compile on Windows with MSVC 2019
-[measured: 2026-11-02], and its one-line `predict` does `np.array(probs, copy=False)`, which
-raises with numpy 2 (also in 0.9.3) [sourced: FastText.py of the 0.9.3 sdist]. `fasttext-wheel`
-has wheels for Windows and Linux; its `predict` has the same numpy-2 bug, so the wrapper calls the
-C++ binding directly: `model.f.predict(line + "\\n", 1, 0.0, "strict")`, which is what
-`predict(line)` does inside with LCB's arguments (k = 1, threshold 0.0) [needs the human's
-confirmation: package choice; no numerical parity check of 0.9.2 against 0.9.3 was run]."""
+Package: `fasttext-wheel==0.9.2` [approved by Ciro, 2026-11-02], not the official `fasttext`
+(LCB pins 0.9.3). The official package has only an sdist plus a macOS wheel and fails to compile
+on Windows with MSVC 2019 [measured: 2026-11-02]. `fasttext-wheel` 0.9.2 has wheels for Windows
+and Linux, and its C++ `src/` is identical to the official 0.9.2 sdist's; the official 0.9.3
+differs from both in about 10 files of `src/` (args, densematrix, dictionary, fasttext, model,
+...) and in the pybind file [measured: diff -rq of the three sdists, 2026-11-02]. In all of them
+the one-line `predict(str)` does `np.array(probs, copy=False)`, which raises with numpy 2
+[sourced: FastText.py of the sdists]. The list form `predict([line], k=1, threshold=0.0)` goes
+through `multilinePredict` without that call, and `Identifier.predict` uses it: it gives the
+same label and the same float as the one-line C++ call `model.f.predict(line + "\\n", 1, 0.0,
+"strict")` that LCB's `lid_model.predict(line)` makes, on 3,672 lines (MGSM + IFEval prompts and
+the smoke strings, both readings) [measured: 2026-11-02]. Switching package means changing
+`LID_PACKAGE` and the pyproject line; the wrapper needs only `predict(list, k, threshold)`. No
+numerical parity check of 0.9.2 against 0.9.3 was run."""
 
 from __future__ import annotations
 
@@ -78,11 +84,10 @@ class FastTextIdentifier:
     def predict(self, line: str) -> tuple[str, float]:
         if "\n" in line:
             raise ValueError("predict processes one line at a time (remove '\\n')")
-        predictions = self._model.f.predict(line + "\n", 1, 0.0, "strict")
-        if not predictions:
+        (labels,), (probs,) = self._model.predict([line], k=1, threshold=0.0)
+        if len(labels) == 0:
             return "unknown", 0.0
-        ((prob, label),) = predictions
-        return label.removeprefix(LABEL_PREFIX), float(prob)
+        return labels[0].removeprefix(LABEL_PREFIX), float(probs[0])
 
     def info(self) -> dict[str, str]:
         return {
