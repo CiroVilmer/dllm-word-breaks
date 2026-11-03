@@ -95,7 +95,7 @@ The reason: SFT padding with EOS makes pure diffusion produce "extremely short g
 | Benchmark | Pure diffusion | Block 32 | Better |
 |---|---|---|---|
 | GSM8K | 69.4 | 77.5 | block 32 |
-| Math | 31.9 | 42.2 | block 32 |
+| Math | 31.9 | 42.2 (not confirmable: Table 8 prints 42.2 in the block-32 row, but §3 pairs 42.2 with GSM8K 78.6, which App. B.4 places at block length 8; erratum note 2026-11-02, spec re-review) | block 32? |
 | HumanEval | 49.4 | 46.3 | pure |
 | MBPP | 41.0 | 34.2 | pure |
 | GPQA | 33.3 | 31.3 | pure |

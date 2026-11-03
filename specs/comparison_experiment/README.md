@@ -15,6 +15,8 @@ The measurement spec for Stage 1 and Stage 2 of the project: dLLMs vs AR models,
 | `dry-run-prompt.md` | The harness-check prompt for `run.sh --dry-run`. |
 | `run-env.txt` | Written by `run.sh`: date, frozen commit, Claude Code version, allowed tools, session id. |
 | `trace-claude/` | The one-shot's session trace, redacted. |
+| `reviews/` | `2026-11-02-spec-claude-review.md`: three independent reviews of `spec-claude/` and Ciro's decisions D1–D6. `2026-11-02-proposals/`: per-file change proposals, Ciro's 23 decisions (`01-ciro-decisions.md`), the re-review fixes (`02-…`) and the per-task logs of applied changes (`applied/`). |
+| `spec-final/` | The reviewed spec. It starts from `spec-claude/`, which stays untouched; every change is in the revision log at the top of `spec-final/deviation-log.md`. |
 | `attempts/` | Earlier attempts that stopped on our side, with their redacted traces (see "Runs"). |
 | `redact_trace.py` | Removes the runner's global CLAUDE.md, emails and key-like tokens from a trace before it is committed. |
 | `run-codex.sh` | The same prompt for Codex (`gpt-5.6-sol`, xhigh), ready for Juan. Not run by us. |

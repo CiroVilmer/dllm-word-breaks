@@ -172,7 +172,7 @@ Top-k with k = 4. Arms are matched on the number of positions per step; if fewer
 - **Q3b.2 [decided: Ciro, 2026-11-01].** Is that reduction larger than the reductions from two controls at the same k?
   - **The controls:** a rule that only forbids revealing two neighbouring positions together, and `one-per-word` applied to fake word boundaries.
   - **Yes:** word identity matters beyond adjacency. That would be new.
-  - **No:** the effect is the known adjacency effect (DUS 2506.19037 Table 11; SetCommit 2610.31120 Fig. 3).
+  - **No:** the effect is explained by adjacency alone. DUS (2506.19037, Table 11, LLaDA-8B-Base) reports that self-confidence planners leave 49–58% of co-decoded tokens adjacent. SetCommit (2610.31120, Fig. 3) reports a gain for a dispersed rule in a branch experiment. Neither measures broken words, so the link to broken words is our hypothesis. [Erratum 2026-11-02, spec review R3: this first called it "the known adjacency effect".]
 - **Q3b.3 [decided: Ciro, 2026-11-01] (tier 2).** Is the `one-per-word` reduction larger in Spanish than in English?
 - **Q3b.4 (backlog).** Is preventing broken words (word-level grouping) as good as repairing them (remasking methods such as CoDR)? This needs revocable commits, a change to the shared planner interface.
 
