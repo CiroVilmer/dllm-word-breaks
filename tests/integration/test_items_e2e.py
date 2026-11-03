@@ -418,6 +418,8 @@ def test_cost_columns_follow_the_trace(chain):
             else:
                 assert r["nfe_prefill"] == 0 and r["nfe_total"] == 32  # 64 / steps_fraction 2
                 assert r["n_revealed"] == 64 and r["tpf_raw"] == 2.0
+                assert r["tpf_content"] == pytest.approx(r["n_content"] / r["nfe_to_last_content"])
+                assert r["nfe_to_last_content"] >= r["n_content_fwds"]
             assert r["truncated"] is False
 
 

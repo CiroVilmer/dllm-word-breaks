@@ -22,10 +22,11 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   NOT at the newline, unlike chrF++).
 - Cost: NFE from `result.json` totals (counted in the loop); tokens from the trace; analytic
   FLOPs and bytes from `speed/cost.py` over `steps.jsonl`. Content tokens are those before the
-  first stop token. `tpf_content` = n_content / n_content_fwds (distinct forwards that revealed
-  a content token: the `kept_tokens_per_reveal_fwd` of report.json); `tpf_raw` = n_revealed /
-  nfe_total. `nfe_to_last_content` (forwards up to the one revealing the last content token) is
-  stored for the draft schema's other TPF definition.
+  first stop token. `tpf_content` = n_content / nfe_to_last_content (forwards up to and
+  including the one that revealed the last content token: the draft schema's definition and
+  02 §1.3's "committed tokens / forwards"); `tpf_raw` = n_revealed / nfe_total. The
+  `kept_tokens_per_reveal_fwd` of report.json (n_content / n_content_fwds, distinct forwards
+  that revealed a content token) is NOT stored as a ratio; both counts are.
 - Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
   denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two
   definitions on purpose; neither is the draft's `\\p{L}+`.
@@ -543,7 +544,7 @@ def build_item_rows(
                 nfe_decode=nfe_by_role.get("decode", 0),
                 nfe_commit=nfe_by_role.get("commit", 0),
                 **counts,
-                tpf_content=_ratio(counts["n_content"], counts["n_content_fwds"]),
+                tpf_content=_ratio(counts["n_content"], counts["nfe_to_last_content"]),
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
                 **_quality_columns(quality.get(item.id)),
                 **(sample_bw or {}),

@@ -59,7 +59,7 @@ Descartado: JSONL (contradice `05`); escribir el texto de las salidas en el CSV 
 
 - ¿`lstrip` antes del corte por salto de línea en FLORES? (decisión humana; hoy no).
 - Tres definiciones de "palabra" conviven: `totals.words_out` (`\S+`), `n_words` de broken_words@2 (sin excluidas) y `\p{L}+` del borrador. Se usa `words_out` para costo por palabra y la de v2 para broken words.
-- TPF de contenido: `report.json` usa tokens de contenido / forwards de revelado distintos; el borrador usa forwards hasta el último token de contenido. Se guardan ambos insumos.
+- TPF de contenido: `report.json` usa tokens de contenido / forwards de revelado distintos (`kept_tokens_per_reveal_fwd`); el borrador y `02` §1.3 usan forwards hasta el último token de contenido. `tpf_content` sigue al borrador; los insumos de ambos (`n_content_fwds`, `nfe_to_last_content`) quedan como conteos. En la fila dLLM del test e2e dan 1,25 vs 5/9 `[medido: datos fabricados]`.
 - ¿Se commitea `items.csv`? (OD-58 del borrador; `results/` se commitea y `items.csv` no está en `.gitignore`).
 - Broken words en FLORES se calcula sobre la salida cortada en el stop, no en el salto de línea: el texto de chrF++ y el de broken words difieren.
 
@@ -69,7 +69,7 @@ Construido en `cv/feat-item-rows` (sin revisión humana; el CSV es un borrador d
 
 - `scoring/flores.py`: `flores_text`, `score_flores(samples, references)`, `score_hypotheses(...)` -> `FloresScore(rows, corpus_chrf, signature, n_newline_cut, n_empty)`; por fila `chrf_stats` (24 enteros), `chrf` de oración, `newline_cut`, `newline_chars_dropped`, `empty`.
 - `scoring/quality.py`: `score_cell(items, samples, benchmark, task_configs=...)` enruta replay / chrF++ / sin scorer; una llamada a lm-eval por config inline y una por revisión de dataset para tareas registradas (las 14 hojas de MMLU-ProX van en una sola pasada) `[hipótesis: el ahorro de tiempo no está medido]`.
-- `analysis/items.py`: `RESULTS_COLUMNS_V0` (104 columnas, versión `items/0`), `build_item_rows`, `write_items_csv` / `read_items_csv` (tipado), `contrast_rows`.
+- `analysis/items.py`: `RESULTS_COLUMNS_V0` (103 columnas, versión `items/0`), `build_item_rows`, `write_items_csv` / `read_items_csv` (tipado), `contrast_rows`.
 - `scripts/bench.py rows <spec.yaml>` -> `results/<exp>/items.csv`. Ningún otro comando lo lee ni lo escribe.
 
 Lo medido acá son tests de CPU con salidas **fabricadas** por un adaptador guionado (`tests/support/scripted.py`), no experimentos:
@@ -88,7 +88,11 @@ Desajustes entre módulos encontrados:
 7. El manifest real guarda `dtype.effective = "torch.float16"`; el fixture `tests/support/word_traces.make_manifest` usa `"float16"`. Se aceptan ambos.
 8. `scripts/bench.py run` exige CUDA y no acepta loader: el test llama a `bench.execute.run`; `rows` sí se prueba por la CLI.
 9. Para AR, `make_manifest` llama a `adapter.decoding_record()`: los fakes del bench (`RngAdapter`) no lo tienen; el adaptador guionado sí.
-10. Tres definiciones de palabra y dos de TPF de contenido (ver preguntas abiertas); broken words en FLORES se mide sobre el texto cortado en el stop, chrF++ sobre el cortado en el salto de línea.
+10. Tres definiciones de palabra y dos de TPF de contenido (`tpf_content` = n_content / nfe_to_last_content) (ver preguntas abiertas); broken words en FLORES se mide sobre el texto cortado en el stop, chrF++ sobre el cortado en el salto de línea.
 11. IFEval_es: el replay la rechaza; las filas quedan con calidad null y `quality_status = unsupported`.
+12. Un AR compartido (Qwen2.5-7B emparejado con Fast-dLLM v2 7B y con Dream) da dos grupos con el mismo modelo y slug `ar`: mismo `run_id`, así que la spec necesita un `tag`; las claves de celda por defecto de `contrast_rows` no incluyen `pairs_with` (pasar `cell_keys` con `pairs_with` o `setting` con tag). Listado, no arreglado.
+13. `score_cell` llama a `score_flores` con los dos idiomas juntos, así que el `corpus_chrf` de esa llamada mezcla es y en; las filas no lo guardan. El chrF++ de corpus se calcula por (celda, idioma) sumando `chrf_stats` (`contrast_rows(..., "chrf")` + `chrf_metric`).
 
-Verificaciones: `uv run pytest` 1888 passed, 5 skipped, 84 deselected; `ruff check` y `ruff format --check` limpios `[medido: esta sesión]`.
+El 2 de 8 del corte por salto de línea es por construcción: las salidas guionadas se escribieron con saltos de línea. No dice nada de la frecuencia real.
+
+Verificaciones: `uv run pytest` 1894 passed, 5 skipped, 84 deselected (30 tests nuevos); `ruff check` y `ruff format --check` limpios `[medido: esta sesión]`.
