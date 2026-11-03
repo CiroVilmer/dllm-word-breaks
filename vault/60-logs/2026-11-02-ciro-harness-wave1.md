@@ -43,6 +43,10 @@ Dejar el harness listo para correr y medir el experimento de comparación (dLLM 
 - Nombres de los controles de E3b: `no-adjacent-pair` (`NoAdjacentPair`) y `one-per-word-shifted` (`OnePerWordShifted`) (delegado por Ciro al agente).
 - Commits locales en las ramas de cada paquete: aprobado por Ciro; push y merge solo cuando él lo pida.
 - FLORES+ no se commitea: sus términos piden no re-hostearlo donde lo levanten crawlers (`datasets/gated/`, gitignored).
+- Merge: fast-forward de la rama A a `main`; la rama B va por PR (Ciro).
+- Dependencias aprobadas por Ciro, además de las del 2026-11-02: langdetect, immutabledict y nltk (extra `lm-eval[ifeval]`), numpy en tiempo de ejecución, y spaCy + `es_core_news_sm` + `xx_sent_ud_sm` + `python-iso639` para IFEval_es.
+- Datasets del benchmark: se commitean como están (~9,2 MB de JSONL) (Ciro).
+- Salidas AR de calidad: HF `generate`, con barrido de batch (Ciro). Nuestro loop queda como chequeo.
 
 ## Hallazgos
 
