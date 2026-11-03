@@ -26,6 +26,9 @@ from dllm_planners.trace.manifest import build_manifest, make_run_id
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
 PLANNERS = ("threshold", "topk")
+ENGINE_LOOP = "loop"
+ENGINE_HF_GENERATE = "hf-generate"
+ENGINES = (ENGINE_LOOP, ENGINE_HF_GENERATE)
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,14 @@ class RunConfig:
     top_p: float | None = None
     no_eos_suppress: bool = False
     pairs_with: str | None = None  # AR only: the dLLM this model is the control of
+    # AR only. `loop`: our decode loop (one forward per token, batch 1). `hf-generate`: the
+    # quality outputs come from HF `generate` (static batches of `batch_size`, left padded) and
+    # the loop replays them into the trace (models/ar_generate.py).
+    engine: str = ENGINE_LOOP
+    batch_size: int = 1
+    # AR + hf-generate only: build this cell from the run of the same model paired with
+    # `derive_from` (same prompt ids, a stop set that contains the source's), with no model load
+    derive_from: str | None = None
 
 
 def _steps_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -77,7 +88,38 @@ def _block_size_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | N
     return None
 
 
+def _engine_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
+    engine = getattr(cfg, "engine", ENGINE_LOOP)
+    batch = getattr(cfg, "batch_size", 1)
+    derive = getattr(cfg, "derive_from", None)
+    if (engine, batch, derive) == (ENGINE_LOOP, 1, None):
+        return None
+    if profile is None or not profile.autoregressive:
+        return (
+            f"--engine, --batch-size and --derive-from do not apply to {cfg.model} "
+            "(they are for autoregressive models only)"
+        )
+    if engine not in ENGINES:
+        return f"--engine must be one of {', '.join(ENGINES)}, got {engine!r}"
+    if isinstance(batch, bool) or not isinstance(batch, int) or batch < 1:
+        return f"--batch-size must be an integer >= 1, got {batch!r}"
+    if engine != ENGINE_HF_GENERATE and batch != 1:
+        return f"--batch-size only applies to --engine {ENGINE_HF_GENERATE}"
+    if derive is not None:
+        if engine != ENGINE_HF_GENERATE:
+            return f"--derive-from only applies to --engine {ENGINE_HF_GENERATE}"
+        pairs = list(get_entry(cfg.model).get("pairs") or {})
+        if derive not in pairs:
+            return f"--derive-from must be one of {', '.join(pairs)}, got {derive!r}"
+        if derive == cfg.pairs_with:
+            return f"--derive-from {derive!r} is the cell's own pair"
+    return None
+
+
 def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
+    problem = _engine_problem(cfg, profile)
+    if problem:
+        return problem
     if profile is not None:
         problem = profile.check_new_tokens(cfg.max_new_tokens)
         if problem:

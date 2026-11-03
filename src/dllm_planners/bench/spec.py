@@ -17,6 +17,13 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   when the model has one pair), resolved to `--planner topk` with k=1, slug `ar`. Greedy decoding
   ignores the seed, so the group must have exactly one seed. An AR cell is a control and never
   the reference of a paired contrast (`metrics.broken_words.reference_kind`).
+  `{kind: autoregressive, engine: hf-generate, batch: [1, 16]}`: the quality outputs come from
+  HF `generate` in static, left-padded batches of each listed size (any positive integers,
+  distinct), one cell per batch size, slug `ar-gen-b<B>`; the loop replays them into the same
+  trace (`models/ar_generate.py`). `engine: loop` (or no engine) is the cell above, same id.
+  Group key `derive_from: <dLLM key>` (hf-generate only, `tag` required): the cell is built
+  from the run of the same model paired with that dLLM, cut at this cell's stop set, with no
+  model load (`bench/derive.py`); `plan` checks that it is exact.
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -59,6 +66,7 @@ from dllm_planners.data.schema import DatasetItem
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import RunConfig, resolve_defaults
+from dllm_planners.runs.config import ENGINE_HF_GENERATE, ENGINE_LOOP, ENGINES
 
 TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
@@ -72,16 +80,18 @@ CELL_KEYS = {
     "tag",
     "pairs_with",
     "eos_suppress",
+    "derive_from",
 }
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
     "threshold": {"kind", "tau"},
     "steps_fraction": {"kind", "values"},
     "topk": {"kind", "k"},
-    "autoregressive": {"kind"},
+    "autoregressive": {"kind", "engine", "batch"},
 }
 AR_KIND = "autoregressive"
 AR_SLUG = "ar"
+AR_GEN_SLUG = "ar-gen"
 TOPK_KIND = "topk"
 NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
 CELL_ID_LEN = 12
@@ -105,6 +115,8 @@ class CellGroup:
     tag: str | None = None
     pairs_with: str | None = None
     eos_suppress: bool | None = None  # None: the key is absent (the model default)
+    engine: str = ENGINE_LOOP  # autoregressive only; rate_values are then the batch sizes
+    derive_from: str | None = None
 
 
 @dataclass(frozen=True)
@@ -171,8 +183,22 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
     )
     kind = rate["kind"]
     _check_keys(rate, RATE_KEYS[kind], f"{where}.rate")
+    engine = rate.get("engine", ENGINE_LOOP)
     if kind == AR_KIND:
-        values = (1.0,)  # one cell per seed; the rate has no values
+        _require(
+            engine in ENGINES, f"{where}.rate", f"engine must be one of {list(ENGINES)}: {engine!r}"
+        )
+        if engine == ENGINE_HF_GENERATE:
+            _require("batch" in rate, f"{where}.rate", "engine hf-generate needs `batch: [...]`")
+            values = _int_list(rate["batch"], f"{where}.rate.batch")
+            _require(
+                all(v >= 1 for v in values) and len(set(values)) == len(values),
+                f"{where}.rate",
+                f"batch must be distinct integers >= 1: {list(values)}",
+            )
+        else:
+            _require("batch" not in rate, f"{where}.rate", "batch needs engine hf-generate")
+            values = (1.0,)  # one cell per seed; the rate has no values
     elif kind == "threshold":
         taus = rate.get("tau")
         ok = (
@@ -228,6 +254,22 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         "pairs_with only applies to rate kind autoregressive",
     )
+    derive_from = raw.get("derive_from")
+    _require(
+        derive_from is None or (kind == AR_KIND and engine == ENGINE_HF_GENERATE),
+        where,
+        "derive_from only applies to rate kind autoregressive with engine hf-generate",
+    )
+    _require(
+        derive_from is None or (isinstance(derive_from, str) and derive_from != pairs_with),
+        where,
+        f"derive_from must name another pair of the model, got {derive_from!r}",
+    )
+    _require(
+        derive_from is None or tag is not None,
+        where,
+        "a derive_from group needs a `tag` (it shares model and slug with its source)",
+    )
     eos_suppress = raw.get("eos_suppress")
     _require(
         "eos_suppress" not in raw or type(eos_suppress) is bool,
@@ -252,6 +294,8 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         tag=tag,
         pairs_with=None if pairs_with is None else str(pairs_with),
         eos_suppress=eos_suppress,
+        engine=engine if kind == AR_KIND else ENGINE_LOOP,
+        derive_from=None if derive_from is None else str(derive_from),
     )
 
 
@@ -332,7 +376,9 @@ def dataset_chat(spec: ExperimentSpec) -> bool:
 
 
 def _slug(group: CellGroup, value: float, max_new: int) -> str:
-    if group.rate_kind == AR_KIND:
+    if group.rate_kind == AR_KIND and group.engine == ENGINE_HF_GENERATE:
+        slug = f"{AR_GEN_SLUG}-b{int(value)}"
+    elif group.rate_kind == AR_KIND:
         slug = AR_SLUG
     elif group.rate_kind == "threshold":
         slug = f"tau{float(value)}"
@@ -350,6 +396,8 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
     if group.rate_kind == AR_KIND:
         # k stays None: `resolve_defaults` sets topk with k=1 (and the sole pair when unnamed)
         rate = {"planner": "topk", "pairs_with": group.pairs_with}
+        if group.engine == ENGINE_HF_GENERATE:
+            rate.update(engine=group.engine, batch_size=int(value), derive_from=group.derive_from)
     elif group.rate_kind == "threshold":
         rate = {"planner": "threshold", "tau": float(value)}
     elif group.rate_kind == TOPK_KIND:
@@ -374,7 +422,7 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
 # RunConfig fields added after `cell_id` was first computed. They are left out of the hash while
 # they hold their default, so the ids of earlier cells (results/h001-smoke) do not change. Every
 # earlier field stays in the hash even at its default, as it was.
-OMIT_WHEN_DEFAULT = ("pairs_with",)
+OMIT_WHEN_DEFAULT = ("pairs_with", "engine", "batch_size", "derive_from")
 
 
 def _ar_pair_payload(model: str, pairs_with: str | None) -> dict[str, Any] | None:
@@ -393,7 +441,16 @@ def _ar_pair_payload(model: str, pairs_with: str | None) -> dict[str, Any] | Non
     }
 
 
-def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunConfig) -> str:
+def make_cell_id(
+    dataset_sha: str,
+    model: str,
+    revision: str | None,
+    cfg: RunConfig,
+    *,
+    limit: int | None = None,
+) -> str:
+    """`limit` (the cell-level one) enters the hash only when `batch_size > 1`: the batches, and
+    so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell."""
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
     defaults = {f.name: f.default for f in fields(RunConfig)}
@@ -410,6 +467,8 @@ def make_cell_id(dataset_sha: str, model: str, revision: str | None, cfg: RunCon
     pair = _ar_pair_payload(model, resolved.get("pairs_with"))
     if pair is not None:  # AR only: dLLM payloads (and ids) are unchanged
         payload["pair"] = pair
+    if resolved.get("batch_size", 1) > 1:
+        payload["limit"] = limit
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 
@@ -430,7 +489,11 @@ def expand(spec: ExperimentSpec) -> list[Cell]:
                         config=cfg,
                         seed=seed,
                         cell_id=make_cell_id(
-                            spec.dataset_sha, group.model, revision, replace(cfg, seed=seed)
+                            spec.dataset_sha,
+                            group.model,
+                            revision,
+                            replace(cfg, seed=seed),
+                            limit=group.limit,
                         ),
                         run_id=f"{spec.name}-{group.model}-{slug}-s{seed}",
                         slug=slug,
