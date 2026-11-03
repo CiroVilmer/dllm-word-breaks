@@ -59,6 +59,13 @@ from typing import Any
 
 import torch
 
+from dllm_planners.bench.derive import (
+    derive_sample,
+    derived_manifest,
+    fresh_provenance,
+    is_derived,
+    source_of,
+)
 from dllm_planners.bench.plan import (
     DEFAULT_RUNS_DIR,
     Plan,
@@ -72,6 +79,7 @@ from dllm_planners.bench.plan import (
 from dllm_planners.bench.spec import ExperimentSpec, expand, select_items
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
+from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.ar_generate import generate_batch
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one, replay_one
@@ -409,6 +417,47 @@ def _run(
             log(f"{cell.run_id}: skipped, ran out of memory before ({cell.run_dir / OOM_NAME})")
             oom.append(cell.run_id)
             todo[cell.run_id] = set()
+    derived = [c for c in cells if is_derived(c.cell)]
+    stopped_by = _run_groups(
+        spec,
+        [c for c in cells if not is_derived(c.cell)],
+        todo,
+        oom,
+        counts := {"decoded": 0, "loads": 0},
+        loader=loader,
+        tokenizer_loader=tokenizer_loader,
+        limit=limit,
+        allow_provenance_change=allow_provenance_change,
+        start=start,
+        max_hours=max_hours,
+        clock=clock,
+        log=log,
+    )
+    decoded, loads = counts["decoded"], counts["loads"]
+    for cell in derived:  # no GPU work: also after a --max-hours stop
+        decoded += _run_derived_cell(
+            spec, cell, p.cells, tokenizer_loader, limit, allow_provenance_change, log
+        )
+    return RunReport(decoded=decoded, loads=loads, stopped_by=stopped_by, oom=tuple(oom))
+
+
+def _run_groups(
+    spec,
+    cells,
+    todo,
+    oom,
+    counts,
+    *,
+    loader,
+    tokenizer_loader,
+    limit,
+    allow_provenance_change,
+    start,
+    max_hours,
+    clock,
+    log,
+) -> str:
+    """Decode the model-loading cells group by group; returns "done" or "max_hours"."""
     for group in _groups(cells):
         todo_ids = {cell.run_id: todo[cell.run_id] for cell in group}
         if not any(todo_ids.values()):
@@ -417,7 +466,7 @@ def _run(
         entry = get_entry(first.model)
         log(f"loading {first.model} for {len(group)} cell(s)")
         adapter, tokenizer = loader(first.model, entry, first.cell.run_config)
-        loads += 1
+        counts["loads"] += 1
         try:
             ids = _encode_all(spec, first, adapter, tokenizer, tokenizer_loader)
             for cell in group:
@@ -443,14 +492,90 @@ def _run(
                     n, out_of_time = _run_cell(
                         cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log
                     )
-                decoded += n
+                counts["decoded"] += n
                 if out_of_time:
-                    return RunReport(decoded, loads, "max_hours", tuple(oom))
+                    return "max_hours"
         finally:
             del adapter, tokenizer
             ids = None
             _release_memory()
-    return RunReport(decoded=decoded, loads=loads, stopped_by="done", oom=tuple(oom))
+    return "done"
+
+
+def _run_derived_cell(spec, cell, planned, tokenizer_loader, limit, allow_provenance_change, log):
+    """Build the missing samples of a derived cell from its source run (bench/derive.py)."""
+    from dllm_planners.trace.io import read_manifest
+
+    source_cell = source_of(cell.cell, [c.cell for c in planned])
+    source = next(c for c in planned if c.cell is source_cell)
+    if not (source.run_dir / "manifest.json").is_file():
+        log(f"{cell.run_id}: source {source.run_id} has no run yet; nothing to derive")
+        return 0
+    src_manifest = read_manifest(source.run_dir)
+    if (src_manifest.get("experiment") or {}).get("cell_id") != source.cell.cell_id:
+        raise BenchError(f"{cell.run_id}: {source.run_dir} belongs to another cell")
+    own_stops = set(ar_pair(get_entry(cell.model), cell.cell.run_config.pairs_with).stop_ids)
+    if not set(src_manifest["model"]["stop_ids"]) <= own_stops:
+        raise BenchError(
+            f"{cell.run_id}: the source run stopped on {src_manifest['model']['stop_ids']}, not "
+            f"a subset of this cell's stop set {sorted(own_stops)}: it cannot be derived"
+        )
+    load_tok = resolve_tokenizer_loader(tokenizer_loader)
+    entry = get_entry(cell.model)
+    tokenizer = load_tok(cell.model, entry)
+    encode = prompt_encoder(cell.cell.run_config, tokenizer, "cpu", load_tok)
+    ids = {item.id: encode(item.text, item.chat) for item in spec.items}
+    recorded = src_manifest["dataset"]["prompt_ids"]
+    bad = [i.id for i, rec in zip(spec.items, recorded, strict=True) if ids[i.id].tolist() != rec]
+    if bad:
+        raise BenchError(
+            f"{cell.run_id}: prompt ids differ from the source run {source.run_id} on "
+            f"{len(bad)} item(s) ({', '.join(bad[:5])}): it cannot be derived"
+        )
+    batches = cell_batches(cell, ids)
+    if batches != src_manifest["regime"]["engine"]["batches"]:
+        raise BenchError(f"{cell.run_id}: its batches differ from the source run's")
+    experiment = {"name": spec.name, "cell_id": cell.cell.cell_id, "spec_sha": spec.spec_sha}
+    manifest = derived_manifest(
+        src_manifest, cell.cell, run_id=cell.run_id, experiment=experiment, fresh=fresh_provenance()
+    )
+    check_batches(cell, manifest)
+    try:
+        writer = RunWriter.open(
+            cell.run_dir, manifest, allow_provenance_change=allow_provenance_change
+        )
+    except ProvenanceChanged as err:
+        raise BenchError(str(err)) from err
+    cfg = cell.cell.run_config
+    stop_ids = tuple(manifest["model"]["stop_ids"])
+    items = {item.id: item for item in cell.items}
+    n = waiting = 0
+    for batch in session_batches(cell, batches, limit):
+        for item_id in batch:
+            if writer.has_sample(item_id):
+                continue
+            src_dir = source.run_dir / "samples" / item_id
+            if not (src_dir / "result.json").is_file():
+                waiting += 1
+                continue
+            result, sample = derive_sample(
+                src_dir,
+                stop_ids=stop_ids,
+                vocab_size=int(manifest["model"]["mask_id"]),
+                name=entry["hf_id"],
+                tokenizer=tokenizer,
+                prompt_ids=ids[item_id],
+                prompt_text=items[item_id].text,
+                max_new_tokens=cfg.max_new_tokens,
+                sample_id=item_id,
+                replay=replay_one,
+            )
+            writer.write_sample(
+                item_id, result.steps, {**sample, "seed": sample_seed(cell.cell.seed, item_id)}
+            )
+            n += 1
+    log(f"{cell.run_id}: derived {n} sample(s) from {source.run_id}; {waiting} not generated yet")
+    return n
 
 
 def cell_batches(cell: PlannedCell, ids: dict) -> list[list[str]]:

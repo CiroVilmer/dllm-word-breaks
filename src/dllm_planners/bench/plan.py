@@ -27,6 +27,12 @@ from pathlib import Path
 from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
+from dllm_planners.bench.derive import (
+    derive_problems,
+    is_derived,
+    prompt_id_problems,
+    source_of,
+)
 from dllm_planners.bench.spec import (
     AR_KIND,
     TOPK_KIND,
@@ -233,6 +239,35 @@ def prompt_problems(
     return problems
 
 
+def derived_prompt_problems(
+    spec: ExperimentSpec, cells: list[Cell], tokenizer_loader: TokenizerLoader | None = None
+) -> list[str]:
+    """Derived cells whose prompt ids differ from their source's on any of their items
+    (tokenizer only). `run` checks it again against the ids the source run recorded."""
+    loader = resolve_tokenizer_loader(tokenizer_loader)
+    registry = load_registry()
+    problems: list[str] = []
+    for cell in cells:
+        source = source_of(cell, cells) if is_derived(cell) else None
+        if source is None:
+            continue
+        try:
+            tokenizer = loader(cell.model, registry[cell.model])
+        except Exception as err:  # missing cache, no network
+            problems.append(f"{cell.model}: cannot load the tokenizer to check prompts: {err}")
+            continue
+        mine = prompt_encoder(cell.run_config, tokenizer, "cpu", loader)
+        theirs = prompt_encoder(source.run_config, tokenizer, "cpu", loader)
+        problems += prompt_id_problems(
+            cell,
+            source,
+            select_items(spec.items, cell.limit),
+            lambda i, f=mine: f(i.text, i.chat),
+            lambda i, f=theirs: f(i.text, i.chat),
+        )
+    return problems
+
+
 def _number_problem(name: str, value: Any) -> str | None:
     if value is None:
         return None
@@ -392,8 +427,10 @@ def plan(
         done = (done_ids(run_dir) & {i.id for i in items}) if ok else set()
         staged.append((cell, run_dir, items, done))
 
+    problems += derive_problems(cells)
     if check_prompts and not problems:
         problems += prompt_problems(spec, cells, tokenizer_loader)
+        problems += derived_prompt_problems(spec, cells, tokenizer_loader)
 
     measured = measured_wall_times(runs_dir)
     planned = []
