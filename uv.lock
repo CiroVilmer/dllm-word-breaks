@@ -319,6 +319,8 @@ default-groups = ["api", "dev", "scoring"]
 dependencies = [
     { name = "einops" },
     { name = "huggingface-hub" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pyspellchecker" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -335,8 +337,6 @@ api = [
 ]
 dev = [
     { name = "httpx" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
@@ -351,6 +351,7 @@ scoring = [
 requires-dist = [
     { name = "einops" },
     { name = "huggingface-hub" },
+    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pyspellchecker", specifier = ">=0.9.1" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
@@ -367,7 +368,6 @@ api = [
 ]
 dev = [
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },

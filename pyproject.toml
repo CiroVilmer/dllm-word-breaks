@@ -13,6 +13,7 @@ dependencies = [
     "einops",
     "pyspellchecker>=0.9.1",
     "wordfreq>=3.1.1",
+    "numpy>=2.4.6",  # analysis/contrasts.py at runtime (approved by Ciro, 2026-11-02)
 ]
 
 [dependency-groups]
@@ -20,7 +21,6 @@ dev = [
     "pytest",
     "ruff",
     "pre-commit",
-    "numpy>=2.4.6",
     "httpx>=0.28.1",
 ]
 api = [
