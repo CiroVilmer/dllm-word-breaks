@@ -187,3 +187,12 @@ def test_prompt_ids_must_match(tmp_path, monkeypatch):
     assert any("prompt ids differ" in p for p in plan(spec, check_prompts=True).problems)
     with pytest.raises(BenchError, match="prompt ids differ"):
         run(spec, runs_dir=tmp_path / "runs", loader=PairLoader())
+
+
+def test_plan_counts_a_derived_cell_as_zero_hours(tmp_path, monkeypatch):
+    use_registry(monkeypatch, tmp_path, dream_stops=(STOP_ID, 7))
+    cells = [gen(V2, [2]), gen(DREAM, [2], derive_from=V2, tag="dream")]
+    spec = make_spec(tmp_path, cells, max_new=10, name="z", dataset=dataset(tmp_path))
+    source, derived = plan(spec, runs_dir=tmp_path / "runs").cells
+    assert (derived.estimate_source, derived.s_per_sample) == ("derived", 0.0)
+    assert source.estimate_source == "unmeasured"

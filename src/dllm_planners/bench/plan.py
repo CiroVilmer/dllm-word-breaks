@@ -12,7 +12,10 @@ Time estimates pool the finished samples of every run under `runs_dir` (any spec
 with the same setting: model key, planner description, max_new_tokens, block size and Dream alg.
 An autoregressive cell has no fallback constant (none was measured, and none is invented): with
 no finished run of its setting its source is `unmeasured`, `s_per_sample` is None and it adds
-nothing to the estimated hours, which therefore cover the other cells only.
+nothing to the estimated hours, which therefore cover the other cells only. Engine
+`hf-generate` cells pool only with runs of the same engine and batch size (their `wall_s` is the
+batch wall clock over its rows); a derived cell (`derive_from`) does no GPU work: 0 s per sample,
+source `derived`. A cell whose run directory holds `oom.json` is marked `OOM` in the plan lines.
 """
 
 from __future__ import annotations
@@ -77,7 +80,8 @@ class PlannedCell:
     done: int
     group_key: str  # cells with the same key share one model load
     s_per_sample: float | None  # None when unmeasured (AR cell without history)
-    estimate_source: str  # "measured" (median wall_s of finished samples), "fallback", "unmeasured"
+    # "measured" (median wall_s of finished samples), "fallback", "unmeasured", "derived"
+    estimate_source: str
 
     @property
     def run_id(self) -> str:
@@ -160,6 +164,7 @@ def resolve_tokenizer_loader(loader: TokenizerLoader | None) -> TokenizerLoader:
 
 def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
     """What sets the cost of a sample, read the same way from a cell and from a manifest."""
+    engine = regime.get("engine") or {}
     return json.dumps(
         [
             model_key,
@@ -167,6 +172,9 @@ def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
             regime.get("max_new_tokens"),
             regime.get("block_size"),
             regime.get("alg"),
+            engine.get("name"),
+            engine.get("batch_size"),
+            regime.get("derived_from") is not None,
         ],
         sort_keys=True,
     )
@@ -179,6 +187,8 @@ def cell_setting_key(cell: Cell) -> str | None:
         if _sampling_problems(cell) or validate_config(cfg):
             return None
         regime = PROFILES[cell.model].regime(cfg)
+        if cfg.derive_from is not None:
+            regime = {**regime, "derived_from": {"pairs_with": cfg.derive_from}}
         return setting_key(cell.model, build_planner_for(cfg).describe(), regime)
     except (KeyError, TypeError, ValueError):
         return None
@@ -437,7 +447,9 @@ def plan(
     for cell, run_dir, items, done in staged:
         key = cell_setting_key(cell)
         times = measured.get(key, []) if key is not None else []
-        if times:
+        if is_derived(cell):
+            s_per_sample, source = 0.0, "derived"
+        elif times:
             s_per_sample, source = statistics.median(times), "measured"
         elif cell.rate_kind == AR_KIND:
             s_per_sample, source = None, "unmeasured"
@@ -474,6 +486,8 @@ def plan_lines(p: Plan) -> list[str]:
     for c in p.cells:
         rate = "       -" if c.s_per_sample is None else f"{c.s_per_sample:>8.1f}"
         note = eos_note(c.cell)
+        if (c.run_dir / "oom.json").is_file():
+            note = "OOM (oom.json)" if note is None else f"{note}  OOM (oom.json)"
         lines.append(
             f"{c.cell.cell_id:<12}  {c.done:>4}/{c.total:<4}  {rate}  "
             f"{c.estimate_source:<10}  {c.run_id}" + (f"  {note}" if note else "")
