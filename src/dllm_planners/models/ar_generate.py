@@ -62,16 +62,6 @@ class RowRecord:
         if lengths != {n}:
             raise ValueError(f"RowRecord fields disagree in length: tokens {n}, others {lengths}")
 
-    def to_json(self) -> dict[str, Any]:
-        return {
-            "prompt_len": self.prompt_len,
-            "tokens": list(self.tokens),
-            "conf": list(self.conf),
-            "entropy": list(self.entropy),
-            "top_ids": [list(r) for r in self.top_ids],
-            "top_p": [list(r) for r in self.top_p],
-        }
-
 
 class StepRecorder(transformers.LogitsProcessor):
     """Passive logits processor: returns `scores` unchanged. Per call it computes the fp32

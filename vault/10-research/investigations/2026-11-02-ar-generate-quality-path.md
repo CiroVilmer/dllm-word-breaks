@@ -12,7 +12,13 @@ related: ["[[2026-11-02-ar-quality-output-path]]", "[[2026-10-27-ar-baselines-ha
 
 # Camino de calidad AR por HF `generate` (con barrido de batch): diseño
 
-> Nota de "research before doing" ([[ADR-0004-research-before-doing]]). **Es diseño: no se implementó nada.** Cambia el formato del spec del bench y (según la opción elegida) `RunConfig`, que es una interfaz pública: necesita la aprobación de Ciro antes de escribir código. Escrita por un agente el 2026-11-02 en la rama `cv/feat-ar-generate-quality` (desde 671ffa0). Las sondas de CPU las corrió el agente; no se usó GPU ni pesos. **Ningún humano revisó esta nota.**
+> Nota de "research before doing" ([[ADR-0004-research-before-doing]]). Escrita por un agente el 2026-11-02 en la rama `cv/feat-ar-generate-quality` (desde 671ffa0). Las sondas de CPU las corrió el agente; no se usó GPU ni pesos. **Ningún humano revisó esta nota.**
+>
+> **Estado (2026-11-02, más tarde):**
+> - Ciro aprobó el diseño: opción A, la sintaxis del spec, replay, timing amortizado, la regla de lotes, la derivación del par Dream "por ahora" y la regla de aceptación de la decisión 8.
+> - Agregó dos pedidos: aceptar cualquier lista de batch sizes positivos, y registrar un OOM por celda sin cortar la corrida.
+> - El diseño se implementó (Task 9). Lo construido y medido está en la sección "Implementación" al final.
+> - Las secciones de diseño quedan como estaban, salvo donde la implementación las corrige.
 
 ## Pregunta
 
@@ -334,3 +340,61 @@ Orden: 1 → 2 → 3 → (4, 5 en paralelo) → 6 → 8. La 7 es independiente. 
 - Para agregar a [[open-questions]] cuando Ciro lo revise: las dos primeras.
 
 *Sin revisión humana: ninguna conclusión de esta nota fue revisada por una persona del equipo.*
+
+## Implementación (Task 9, 2026-11-02)
+
+Rama `cv/feat-ar-generate-quality`, commits locales 89f48d3 (Task 1), 78288a8 (Task 2), a65395b (Task 3), 2bb4e26 (Task 4), 8ac76c4 (Task 5) y ffa23b6 (Task 6). Hay un commit más con esta nota. Todo corre en CPU; no se corrió nada en GPU. **Sin revisión humana.**
+
+**Qué se construyó:**
+- `RunConfig` tiene `engine` (`loop` | `hf-generate`), `batch_size` y `derive_from`, los tres en `OMIT_WHEN_DEFAULT`.
+- El spec acepta `rate: {kind: autoregressive, engine: hf-generate, batch: [..]}`, con cualquier lista de enteros >= 1 distintos, y `derive_from` + `tag` obligatorio. Slug `ar-gen-b<B>[-tag]`. Con B > 1, el `limit` de la celda entra al cell id.
+- `models/ar_generate.py`: `generate_batch`, `StepRecorder`, `RowRecord`, `ReplayARAdapter`, `hf_generate` (wrapper compartido con `speed/ar.py`) y `row_from_steps`. `speed/batching.py`: `left_pad` (movido desde `speed/ar.py`, que lo re-exporta) y `canonical_batches`. `runner.replay_one`.
+- `bench/execute.py`:
+  - corre por lote canónico y guarda los lotes en `manifest.regime.engine.batches`;
+  - al reanudar regenera el lote entero y deja las diferencias en `regen_mismatch.jsonl`;
+  - `--limit` de sesión con B > 1 toma los primeros ⌈N/B⌉ lotes, y `--max-hours` se chequea entre lotes;
+  - un OOM queda en `oom.json`: la corrida sigue con las otras celdas y las sesiones siguientes saltan esa celda hasta que se borre el archivo.
+- `bench/derive.py`: celdas derivadas, sin carga de modelo, replay desde `steps.jsonl` de la fuente.
+- `bench/plan.py`:
+  - la clave de estimación incluye engine, batch y derivada;
+  - las derivadas cuentan 0 h y las celdas con OOM aparecen marcadas;
+  - chequea la estructura de las derivadas, y los prompt ids con `--check-prompts`.
+- `analysis/ar_gate.py` y `scripts/ar_gate.py compare`.
+- Specs `configs/experiments/ar-gate-{mgsm,ifeval,mmlu,flores}.yaml` y sus `-rep.yaml`. La lista de batch [1, 2, 4, 8, 16] es provisoria (la fija el plan del experimento).
+- `tests/gpu/test_ar_generate_gpu.py` (marcado `gpu`).
+
+**Medido en CPU** `[medido: uv run pytest, 2026-11-02, rama de arriba; modelos aleatorios chicos fp32, sin pesos reales]`:
+- Traza del camino `hf-generate` + replay contra el loop, en qwen2, qwen3 y llama, b1 (`tests/oracle/test_ar_generate_parity.py`):
+  - ids, strings, conteos de costo, NFE y `stopped_by` iguales;
+  - floats dentro de 1e-6;
+  - `sample_cost` de `speed/cost.py` idéntico.
+- b2, b3 (último lote corto), b4 y b8 == b1 token por token, con SDPA y eager.
+- Pad dentro del stop set y pad como token de contenido: sin cambios en la salida.
+- El eos del `generation_config` del modelo no corta, con `transformers_version` 4.37.0 y 4.57.6.
+- Control negativo de `repetition_penalty` en el call site nuevo: plain `generate` cambia y `generate_batch` no.
+- Derivada == directa a b1 y b8 (también reconstruida desde la traza escrita). En el bench, con un registro temporal de stops dentro del vocabulario chico, la derivada y la directa coinciden en `output_ids`, `stopped_by`, `tokens` y totals a b1 y b3 (`tests/integration/test_bench_ar_derived.py`).
+- En el bench (`tests/integration/test_bench_ar_generate.py`):
+  - las celdas `hf-generate` b1 y b3 dan las mismas salidas que la celda loop, con una sola carga de modelo;
+  - un OOM falso a B = 4 queda registrado y las celdas b1 y b2 se completan;
+  - `score_results` (lm-eval, tarea de juguete) corre sobre celdas `hf-generate`.
+- Cell ids: h001-smoke sin cambio; las celdas loop de Qwen2.5-7B (los dos pares) y de Llama-3-8B fijadas con el código de 671ffa0 y sin cambio (`tests/unit/test_cell_id_stability.py`).
+- `bench.py plan --check-prompts` sobre `ar-gate-mgsm.yaml` y `ar-gate-mmlu.yaml`, con los tokenizers reales en caché: sin problemas. Eso incluye el chequeo de prompt ids iguales entre la derivada Dream y su fuente. `ar-gate-flores*.yaml` no se pudo planear acá, porque el archivo gated no existe en el worktree `[no verificado]`.
+- Suite completa: 1931 passed, 4 skipped, 86 deselected. `ruff check` y `ruff format --check` limpios.
+
+**Margen propuesto para `scripts/ar_gate.py compare --margin`** (no tiene default: lo fija Ciro antes del gate) `[hipótesis: criterio del agente]`:
+- `--margin 0.03`, aplicado a los ~400 ítems agrupados por modelo (los cuatro benchmarks, los dos idiomas).
+- Con piso de repetición 0, acepta hasta 6 ítems discordantes de 400. La cota superior Clopper-Pearson unilateral al 95 % es <= 0,03 `[medido: cálculo con analysis/ar_gate.py]`.
+- Motivo: un ítem cuyo score cambia tiene que ser discordante, así que la discordancia acota el cambio de score por arriba. 3 puntos es menos de la mitad de la diferencia más chica que E2 detecta en MGSM (7-15 puntos con 250 ítems, según `01`).
+- Por benchmark (n = 100) ese margen solo acepta 0 discordantes. Por eso la decisión se toma agrupada y lo de cada benchmark e idioma es descriptivo.
+
+**Desvíos del diseño:**
+- `scripts/run.py` ahora toma los campos nuevos de `RunConfig` por su default (`getattr(args, name, default)`), porque no tienen flag.
+- La probabilidad del token generado se lee exacta de la distribución del paso anterior (el grabador guarda un paso), y no como "máximo de p".
+- Las muestras derivadas tienen también `t_forward_s = 0.0`.
+- El manifest derivado copia de la fuente el modelo, dtype, planner, `decoding` (con el eos de la celda) y los prompt ids, y usa la procedencia (git, versiones, hardware) del proceso actual.
+- Las celdas derivadas corren después de los grupos con modelo, también después de un corte por `--max-hours`.
+- El chequeo de prompt ids de la derivada se hace en `plan` solo con `--check-prompts`. `run` lo hace siempre, contra los prompt ids que grabó la corrida fuente.
+- G2 va en specs `-rep` separados: un `tag` en el mismo spec daría el mismo cell id con dos run ids.
+- McNemar en `compare` necesita `--score --dataset ... --metric`. Los nombres de métrica de MGSM por idioma no los verifiqué (`--list-metrics` los imprime).
+- El test GPU usa el chat template propio de cada modelo, no la ruta `dllm-ids`. Es un smoke test; el gate usa el bench.
+- Q2.4 (largo forzado, buckets, palabras/s) no se tocó. `speed/ar.py` solo pasó a usar `hf_generate` y `speed/batching.left_pad`.
