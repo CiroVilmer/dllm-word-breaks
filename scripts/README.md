@@ -109,7 +109,12 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
     uv run python scripts/broken_words_floor.py [--model KEY]   # clean-text false-positive floor of v1/v2 on MGSM; tokenizer only
     uv run python scripts/broken_words_probes.py [--spec <spec.yaml> --runs-dir DIR]   # v2 smoke probes: synthetic truncations, enclitics, empty-text pieces
     uv run python scripts/time_contrasts.py   # CPU wall clock of analysis.contrasts.bootstrap_contrast on synthetic data; writes nothing
+    uv run python scripts/fetch_lid.py   # fastText lid.176.bin for language_fidelity@1 into .cache/ (sha256-checked)
+    uv run python scripts/fetch_languagetool.py   # LanguageTool 6.8 for grammar@1 into .cache/ (sha256 + stamp); running it needs Java >= 17
+    uv run python scripts/language_metrics_smoke.py [--no-grammar] [--no-requested]   # sanity check on prompts + hand-made strings
     ```
+
+    `bench.py score|aggregate --metric language_fidelity@1|grammar@1` are opt-in (no export-annotation for them). `bench.py rows <spec.yaml>` writes the per-item rows `results/<exp>/items.csv`.
 
 ## Run layout (gitignored `runs/`)
 

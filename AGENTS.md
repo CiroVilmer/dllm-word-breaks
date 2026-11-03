@@ -52,6 +52,10 @@ uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --rando
 # score|aggregate|export-annotation also take [--metric broken_words@1|broken_words@2]; v2: score [--tau T --taus T1,T2], export-annotation [--lang es|en --tau T]
 uv run python scripts/build_benchmarks.py build [NAME ...] [--offline] [--check] | lengths [NAME ...] [--json PATH]   # benchmark datasets from frozen revisions (FLORES+ to gitignored datasets/gated/); lengths loads tokenizers only
 uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries for broken_words@2 into .cache/ (sha256-checked); no GPU
+uv run python scripts/fetch_lid.py   # fastText lid.176.bin for language_fidelity@1 into .cache/ (sha256-checked); no GPU
+uv run python scripts/fetch_languagetool.py   # LanguageTool 6.8 for grammar@1 into .cache/ (sha256 + stamp); running it needs Java >= 17
+# score|aggregate also take --metric language_fidelity@1|grammar@1 (opt-in; fidelity reads IFEval docs from the HF cache)
+uv run python scripts/bench.py rows <spec.yaml> [--allow-shrink] [--datasets-dir DIR]   # per-item rows, results/<exp>/items.csv (gitignored); refuses missing/partial cells or a shrinking file; no GPU
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
