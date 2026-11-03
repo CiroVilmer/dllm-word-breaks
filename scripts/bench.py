@@ -12,6 +12,7 @@ Usage:
     uv run python scripts/bench.py report configs/experiments/h001-smoke.yaml    # score + aggregate
     uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
         --flagged 100 --random 100
+    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml          # no GPU
 
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
@@ -39,6 +40,13 @@ scoring error is printed and does not change the exit status; --no-report skips 
 `export-annotation` writes a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
+
+`rows` writes results/<exp>/items.csv, one row per (cell, item) behind the versioned column list
+`dllm_planners.analysis.items.RESULTS_COLUMNS_V0` (a draft contract, not reviewed): it scores task
+quality now (lm-eval replay for items with a `task`, chrF++ for FLORES+), reads the
+broken_words@2 rows (run `score --metric broken_words@2` first, else those columns are null), and
+the analytic cost from the pinned config.json in the HF cache (else null). Only benchmark
+datasets (`data/benchmarks.py` names) are accepted. No other command writes or reads items.csv.
 
 `score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
 is broken_words@1, and `report` / `run` only ever use broken_words@1): Spanish and English, with
@@ -81,10 +89,11 @@ def build_parser() -> argparse.ArgumentParser:
         ("aggregate", "results/<exp>/summary.csv, paired.csv and report.json from the scored rows"),
         ("report", "score, then aggregate: summary.csv, paired.csv and report.json (no GPU)"),
         ("export-annotation", "blinded annotation sheet of flagged and random words"),
+        ("rows", "per-item results rows, results/<exp>/items.csv (no GPU; scores quality)"),
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
-        if name in ("score", "aggregate", "report", "export-annotation", "run"):
+        if name in ("score", "aggregate", "report", "export-annotation", "run", "rows"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
         if name in ("report", "run"):
             cmd.add_argument(
@@ -279,6 +288,32 @@ def analyse_v2(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) 
     return 0
 
 
+def rows(args: argparse.Namespace, spec) -> int:
+    from dllm_planners.analysis.items import (
+        ITEMS_NAME,
+        ItemsError,
+        build_item_rows,
+        write_items_csv,
+    )
+    from dllm_planners.metrics.base import experiment_dir
+
+    try:
+        report = build_item_rows(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+    except (ItemsError, ValueError, KeyError, OSError, NotImplementedError) as err:
+        print(f"rows failed: {err}", file=sys.stderr)
+        return 1
+    for run_id in report.missing:
+        print(f"  no run directory yet: {run_id}")
+    for warning in report.warnings:
+        print(f"  warning: {warning}")
+    if not report.rows:
+        print("rows failed: no finished sample in any cell (nothing written)", file=sys.stderr)
+        return 1
+    path = write_items_csv(experiment_dir(spec.name, args.results_dir) / ITEMS_NAME, report.rows)
+    print(f"wrote {path}: {len(report.rows)} row(s) from {len(report.cells)} cell(s)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
@@ -296,6 +331,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command in ("score", "aggregate", "report", "export-annotation"):
         return analyse(args, spec, parser)
+    if args.command == "rows":
+        return rows(args, spec)
     if args.limit is not None and args.limit < 1:
         parser.error(f"--limit must be >= 1, got {args.limit}")
     if args.max_hours is not None and args.max_hours < 0:
