@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-11-02
-updated: 2026-11-02
+updated: 2026-11-03
 author: ciro
 written_by: claude-code
 tags: [research, ar-baseline, quality, generate, batching, batch-sweep, experiment-spec, issue-14]
@@ -152,7 +152,7 @@ class ReplayARAdapter:      # cumple ModelAdapter; no llama a ningún modelo
   - Con B = 1 el lote es trivial y nada depende de la composición.
 - **Reanudación.** Un lote con alguna muestra faltante se vuelve a correr **entero**, con la misma composición. Se escriben solo las filas faltantes (tmp + rename por muestra, como hoy).
   - Las filas ya escritas se comparan con lo regenerado. Una diferencia se registra en `runs/<run_id>/regen_mismatch.jsonl` y nunca se sobreescribe. Es una medición gratis de no-determinismo entre corridas.
-- **`--limit N` de sesión.** Con B = 1 funciona como hoy. Con B > 1 corre los primeros ⌈N/B⌉ lotes canónicos: un prefijo de lotes, anidado al crecer N. `plan` lo dice.
+- **`--limit N` de sesión.** Con B = 1 funciona como hoy. Con B > 1 corre los primeros ⌈N/B⌉ lotes canónicos: un prefijo de lotes, anidado al crecer N. Como los lotes van de prompt más largo a más corto, ese prefijo son los prompts más largos (en su mayoría en español), así que **no es un subconjunto estratificado ni sirve de piloto**. `plan` y `bench.py run --help` lo dicen.
 - **`--max-hours`.** Se chequea después de cada lote: se termina el lote en curso y se para.
 - **`plan`.**
   - `setting_key` suma `engine` y `batch_size`, para que el loop y `generate` no compartan historia.
@@ -399,7 +399,34 @@ Rama `cv/feat-ar-generate-quality`, commits locales 89f48d3 (Task 1), 78288a8 (T
 - El chequeo de prompt ids de la derivada se hace en `plan` solo con `--check-prompts`. `run` lo hace siempre, contra los prompt ids que grabó la corrida fuente.
 - G2 va en specs `-rep` separados: un `tag` en el mismo spec daría el mismo cell id con dos run ids.
 - McNemar en `compare` necesita `--score --dataset ... --metric`. `--metric` se repite por prefijo de tarea, para que McNemar agrupe todos los benchmarks. Las claves salen de los YAML de lm-eval 0.4.13 `[fuente: lm_eval/tasks/mgsm/native_cot/mgsm_native_cot_es.yaml, mmlu_prox/template/_lang_template_yaml, ifeval/ifeval.yaml, leídos en .venv]`: `mgsm_native_cot=exact_match,flexible-extract`, `mmlu_prox_lite=exact_match,custom-extract` e `ifeval=prompt_level_strict_acc,none`. El sufijo `none` del filtro de IFEval es el default de lm-eval `[hipótesis: no lo corrí; `--list-metrics` lo confirma]`.
-- Una celda con OOM conserva las muestras de sus primeros lotes, que son los de prompts más largos. Su fila del resumen es un subconjunto sesgado. Si `finalize` la excluye o la marca es una decisión abierta para Ciro.
+- Una celda con OOM conserva las muestras de sus primeros lotes, que son los de prompts más largos. Sus filas son un subconjunto sesgado. Desde la ronda de correcciones queda marcada en `report.json` (ver abajo). Si además `finalize` la excluye es una decisión abierta para Ciro.
 - `RowRecord.to_json` (sin uso) se borró dentro del commit de docs b2e238f.
 - El test GPU usa el chat template propio de cada modelo, no la ruta `dllm-ids`. Es un smoke test; el gate usa el bench.
 - Q2.4 (largo forzado, buckets, palabras/s) no se tocó. `speed/ar.py` solo pasó a usar `hf_generate` y `speed/batching.left_pad`.
+
+## Ronda de correcciones (Task 9, 2026-11-03)
+
+La rama se rebasó sobre 086f0a4 (punta del PR #17, con IFEval_es puntuable). Una revisión independiente confirmó:
+- la equivalencia generate + replay vs loop: 0 diferencias de tokens y top-ids en 152 casos fp32;
+- los cell ids, el alineamiento del grabador y `use_model_defaults=False`;
+- las estadísticas del gate (Clopper-Pearson y McNemar contra scipy);
+- la clave `ifeval=prompt_level_strict_acc,none` `[fuente: revisión independiente, sin cotejar por mí]`.
+
+Correcciones, commits ece9d74, 3403e6c y 5dc4374. **Sin revisión humana.**
+
+- **IFEval_es en McNemar.** `--metric ifeval=...` matchea por prefijo `ifeval` y también `ifeval_es`. El McNemar agrupado de IFEval incluye los dos idiomas por modelo, a propósito; lo dicen la ayuda del CLI y el docstring.
+- **Una tarea entra a McNemar entera o no entra.** Basta un valor que no sea 0/1 (chrF++ de FLORES) para dejar afuera todos sus ítems, con una nota.
+- **Corridas parciales.** `compare` termina con error si `--a` y `--b` no tienen los mismos ítems. Con `--allow-partial` compara los ítems comunes, la decisión queda marcada `partial` y nunca es ACCEPT. Antes, A con 100 ítems y B con 16 daba ACCEPT. La repetición (G2) tiene que ser un subconjunto de la corrida que repite.
+- **OOM visible:**
+  - `bench.py run` imprime cada celda con OOM;
+  - `oom.json` guarda `kept_items` y `total_items`;
+  - en `report.json`, la celda lleva `oom: {batch_size, batch_index, kept, total}` (clave aditiva y opcional, `report_version` sigue en 1; los `report.json` viejos cargan igual), más una nota provisional que dice que sus filas son un subconjunto sesgado;
+  - el modelo `ReportCell` de la API tiene el campo opcional (`web/openapi.json` re-exportado). `schema.d.ts` lo edité a mano con el formato del generador, porque `pnpm --dir web gen:types` no corre acá: no está `web/node_modules`.
+  - Las filas de `summary.csv` y `summary` no cambiaron.
+  - Hay test con OOM en el segundo lote (3 de 7 ítems conservados).
+- **Heurística de OOM.** También cuenta como OOM un `RuntimeError` cuyo mensaje en minúsculas contiene `cuda out of memory`, `cuda error: out of memory`, `cublas_status_alloc_failed` o `cudnn_status_alloc_failed` (`bench/execute.py`, `OOM_MESSAGE_MARKERS`). Cualquier otro `RuntimeError` sigue cortando la corrida.
+- **Subir el `limit` a B = 1 retoma** como el loop: si los lotes de un ítem grabados están todos en la lista nueva, el manifest pasa a guardar la lista nueva; las celdas derivadas también. Cualquier otro cambio de lotes (B > 1) se rechaza, ahora antes de cargar un modelo:
+  - `plan` lo detecta con los prompt ids grabados, y con `--check-prompts` re-codificando con el tokenizer;
+  - `run` lo detecta siempre con el tokenizer.
+  - Con B > 1 un `limit` distinto ya cambia el cell id, y `plan` lo marca como "otra celda".
+- **Medido** `[medido: uv run pytest, 2026-11-03]`: 1950 passed, 4 skipped, 86 deselected. `ruff check` y `ruff format --check` limpios.
