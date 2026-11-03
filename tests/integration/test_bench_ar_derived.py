@@ -234,3 +234,25 @@ def test_default_run_finalizes_generate_derived_and_oom_cells(tmp_path, monkeypa
     assert all(r["status"] == "no_reference" for r in data["paired"] if r["model"] == QWEN7)
     tags = {c["setting"]: c["tag"] for c in data["cells"]}
     assert tags.get("ar-gen-b3") is None and tags.get("ar-gen-b3-dream") == "dream"
+
+
+def test_derived_batch1_raised_limit_resumes(tmp_path, monkeypatch):
+    use_registry(monkeypatch, tmp_path, dream_stops=(STOP_ID, 7))
+    data = dataset(tmp_path)
+    runs = tmp_path / "runs"
+
+    def spec_at(limit):
+        cells = [
+            gen(V2, [1], limit=limit),
+            gen(DREAM, [1], derive_from=V2, tag="dream", limit=limit),
+        ]
+        return make_spec(tmp_path, cells, max_new=10, name="lim", dataset=data)
+
+    run(spec_at(3), runs_dir=runs, loader=PairLoader())
+    report = run(spec_at(6), runs_dir=runs, loader=PairLoader())
+    source, derived = expand(spec_at(6))
+    assert report.decoded == 2 * 3
+    assert set(outputs(runs / derived.run_id)) == set(outputs(runs / source.run_id))
+    assert len(outputs(runs / derived.run_id)) == 6
+    batches = read_manifest(runs / derived.run_id)["regime"]["engine"]["batches"]
+    assert len(batches) == 6

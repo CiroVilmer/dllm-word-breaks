@@ -35,10 +35,14 @@ canonical batches (`speed.batching.canonical_batches`, recorded in `manifest.reg
 batches`; a resume with other batches is refused). A batch with any missing sample is generated
 whole, with the same composition; only the missing rows are written, and a regenerated row that
 differs from the stored sample is appended to `regen_mismatch.jsonl` in the run directory (never
-overwritten). With batch size > 1 a session `limit` N runs the first ceil(N / B) batches, and
-`max_hours` is checked between batches. A CUDA out-of-memory error ends that cell only: it is
-recorded in `oom.json` in the run directory (a result, like the speed ladder's OOM batch), the
-run goes on with the other cells, and later sessions skip the cell until that file is removed.
+overwritten). At batch size 1 a raised cell `limit` resumes (recorded single-item batches that
+are all in the new list; the manifest's list is replaced); any other batch change is refused,
+by `run` before any model load (`plan.batch_problems`). With batch size > 1 a session `limit` N
+runs the first ceil(N / B) batches, the longest prompts (mostly Spanish), so it is not a
+stratified pilot; `max_hours` is checked between batches. A CUDA out-of-memory error ends
+that cell only: it is recorded in `oom.json` in the run directory (a result, like the speed
+ladder's OOM batch), the run goes on with the other cells, and later sessions skip the cell until
+that file is removed.
 Derived cells (`derive_from`) load no model: see `bench/derive.py`.
 """
 
@@ -71,6 +75,8 @@ from dllm_planners.bench.plan import (
     Plan,
     PlannedCell,
     TokenizerLoader,
+    batch_problems,
+    batches_problem,
     done_ids,
     plan,
     prompt_problems,
@@ -197,20 +203,31 @@ def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer
     return manifest
 
 
-def check_batches(cell: PlannedCell, manifest: dict) -> None:
-    """Refuse to resume an hf-generate run whose recorded batches differ from the cell's."""
+def check_batches(cell: PlannedCell, manifest: dict) -> bool:
+    """Refuse to resume an hf-generate run whose recorded batches the cell cannot resume with
+    (`plan.batches_problem`; `run` checks the same before any model load). Returns True when
+    the recorded list must be replaced by the cell's (batch size 1, raised limit)."""
     config = cell.cell.config
     if config.engine != ENGINE_HF_GENERATE or not (cell.run_dir / "manifest.json").is_file():
-        return
+        return False
     from dllm_planners.trace.io import read_manifest
 
     regime = read_manifest(cell.run_dir).get("regime") or {}
     recorded = (regime.get("engine") or {}).get("batches")
-    if recorded != manifest["regime"]["engine"]["batches"]:
-        raise BenchError(
-            f"{cell.run_id}: the run was written with other batches than the cell's canonical "
-            "batches (dataset, limit or prompt ids changed): rename the experiment or move the run"
-        )
+    new = manifest["regime"]["engine"]["batches"]
+    problem = batches_problem(cell.run_id, recorded, new, config.batch_size)
+    if problem:
+        raise BenchError(problem)
+    return recorded != new
+
+
+def _update_batches(cell: PlannedCell, batches: list) -> None:
+    """Record the cell's (grown) canonical batches in the run's manifest (batch size 1 only)."""
+    from dllm_planners.trace.io import read_manifest, rewrite_manifest
+
+    manifest = read_manifest(cell.run_dir)
+    engine = {**manifest["regime"]["engine"], "batches": batches}
+    rewrite_manifest(cell.run_dir, {**manifest, "regime": {**manifest["regime"], "engine": engine}})
 
 
 def _base_manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer, ids: dict):
@@ -429,6 +446,11 @@ def _run(
     problems = prompt_problems(spec, [c.cell for c in cells], tokenizer_loader, item_ids=todo)
     if problems:
         raise BenchError("prompts do not fit the context:\n" + "\n".join(problems))
+    problems = batch_problems(
+        spec, [c.cell for c in cells], runs_dir, tokenizer_loader, use_tokenizer=True
+    )
+    if problems:  # before any model load
+        raise BenchError("runs that cannot resume:\n" + "\n".join(problems))
     start = clock()
     decoded = loads = 0
     oom: list[str] = []
@@ -493,7 +515,7 @@ def _run_groups(
                 if not todo_ids[cell.run_id]:
                     continue
                 manifest = _manifest(spec, cell, entry, adapter, tokenizer, ids)
-                check_batches(cell, manifest)
+                grown = check_batches(cell, manifest)
                 try:
                     writer = RunWriter.open(
                         cell.run_dir,
@@ -502,6 +524,8 @@ def _run_groups(
                     )
                 except ProvenanceChanged as err:
                     raise BenchError(str(err)) from err
+                if grown:
+                    _update_batches(cell, manifest["regime"]["engine"]["batches"])
                 if cell.cell.config.engine == ENGINE_HF_GENERATE:
                     n, out_of_time, ran_oom = _run_generate_cell(
                         cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log
@@ -553,19 +577,23 @@ def _run_derived_cell(spec, cell, planned, tokenizer_loader, limit, allow_proven
             f"{len(bad)} item(s) ({', '.join(bad[:5])}): it cannot be derived"
         )
     batches = cell_batches(cell, ids)
-    if batches != src_manifest["regime"]["engine"]["batches"]:
+    src_batches = src_manifest["regime"]["engine"]["batches"]
+    if batches_problem(cell.run_id, src_batches, batches, cell.cell.config.batch_size):
         raise BenchError(f"{cell.run_id}: its batches differ from the source run's")
     experiment = {"name": spec.name, "cell_id": cell.cell.cell_id, "spec_sha": spec.spec_sha}
     manifest = derived_manifest(
         src_manifest, cell.cell, run_id=cell.run_id, experiment=experiment, fresh=fresh_provenance()
     )
-    check_batches(cell, manifest)
+    manifest["regime"]["engine"]["batches"] = batches
+    grown = check_batches(cell, manifest)
     try:
         writer = RunWriter.open(
             cell.run_dir, manifest, allow_provenance_change=allow_provenance_change
         )
     except ProvenanceChanged as err:
         raise BenchError(str(err)) from err
+    if grown:
+        _update_batches(cell, batches)
     cfg = cell.cell.run_config
     stop_ids = tuple(manifest["model"]["stop_ids"])
     items = {item.id: item for item in cell.items}
@@ -606,7 +634,9 @@ def cell_batches(cell: PlannedCell, ids: dict) -> list[list[str]]:
 
 def session_batches(cell: PlannedCell, batches: list[list[str]], limit: int | None) -> list:
     """The batches a session runs: all; with a session `limit` at batch size 1 the stratified
-    subset (`select_items`, as the loop engine); at batch size > 1 the first ceil(N / B)."""
+    subset (`select_items`, as the loop engine); at batch size > 1 the first ceil(N / B), which
+    are the longest prompts (mostly Spanish): not a stratified subset
+    (`plan.SESSION_LIMIT_NOTE`)."""
     if limit is None:
         return batches
     size = cell.cell.config.batch_size

@@ -102,8 +102,78 @@ def test_resume_refuses_other_batches(tmp_path):
     manifest = json.loads(path.read_text("utf-8"))
     manifest["regime"]["engine"]["batches"].reverse()
     path.write_text(json.dumps(manifest), "utf-8")
+    from dllm_planners.bench.plan import plan
+
+    assert any("other batches" in p for p in plan(spec, runs_dir=runs).problems)
+    loader = ARLoader()
     with pytest.raises(BenchError, match="other batches"):
-        run(spec, runs_dir=runs, loader=ARLoader())
+        run(spec, runs_dir=runs, loader=loader)
+    assert loader.calls == []  # refused before any model load
+
+
+def test_batch1_raised_limit_resumes_like_the_loop(tmp_path):
+    """At batch 1 the cell `limit` is outside the cell id: raising it resumes the run (the
+    recorded single-item batches are all in the new list), and the manifest records the new
+    batches."""
+    runs = tmp_path / "runs"
+    small = make(tmp_path, [{**gen([1]), "limit": 2}, {**AR, "limit": 2}])
+    run(small, runs_dir=runs, loader=ARLoader())
+    (b1_small, _loop_small) = expand(small)
+    before = outputs(runs / b1_small.run_id)
+    big = make(tmp_path, [{**gen([1]), "limit": 5}, {**AR, "limit": 5}])
+    (b1_big, loop_big) = expand(big)
+    assert b1_big.cell_id == b1_small.cell_id
+    report = run(big, runs_dir=runs, loader=ARLoader())
+    after = outputs(runs / b1_big.run_id)
+    assert len(after) == 5 and report.decoded == 2 * 3
+    assert {k: after[k] for k in before} == before
+    assert after == outputs(runs / loop_big.run_id)
+    batches = read_manifest(runs / b1_big.run_id)["regime"]["engine"]["batches"]
+    assert sorted(b[0] for b in batches) == sorted(after) and all(len(b) == 1 for b in batches)
+
+
+class FlatTokenizer:
+    """A paired-dLLM tokenizer whose template makes every prompt the same length."""
+
+    def __new__(cls):
+        from tests.integration.test_bench_ar import DllmTokenizer
+
+        class Flat(DllmTokenizer):
+            def apply_chat_template(self, messages, **_kwargs):
+                return "<u>" + messages[-1]["content"][:2] + "<a>"
+
+        return Flat()
+
+
+def test_changed_prompt_ids_at_batch_above_one_refused_before_load(tmp_path, monkeypatch):
+    """Same cell id, other prompt lengths (a tokenizer or template change): other canonical
+    batches. `plan --check-prompts` reports it and `run` refuses it before any model load."""
+    from dllm_planners.bench.plan import plan
+    from tests.integration.test_bench_ar import DLLM_KEY
+    from tests.support.bench_fakes import BenchTokenizer
+
+    spec = make(tmp_path, [gen([3])])
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=ARLoader(), limit=3)
+    assert plan(spec, runs_dir=runs, check_prompts=True).problems == []
+    monkeypatch.setattr(
+        "dllm_planners.bench.plan.default_tokenizer_loader",
+        lambda key, _entry: FlatTokenizer() if key == DLLM_KEY else BenchTokenizer(),
+    )
+    assert plan(spec, runs_dir=runs).problems == []  # recorded ids: no tokenizer, no change seen
+    problems = plan(spec, runs_dir=runs, check_prompts=True).problems
+    assert any("other batches" in p for p in problems)
+    loader = ARLoader()
+    with pytest.raises(BenchError, match="cannot resume"):
+        run(spec, runs_dir=runs, loader=loader)
+    assert loader.calls == []
+
+
+def test_plan_notes_the_session_limit_at_batch_above_one(tmp_path):
+    from dllm_planners.bench.plan import SESSION_LIMIT_NOTE, plan, plan_lines
+
+    assert SESSION_LIMIT_NOTE in plan_lines(plan(make(tmp_path, [gen([3])], name="n1")))
+    assert SESSION_LIMIT_NOTE not in plan_lines(plan(make(tmp_path, [gen([1])], name="n2")))
 
 
 def test_session_limit_takes_whole_batches(tmp_path):

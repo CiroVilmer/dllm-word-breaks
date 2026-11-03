@@ -143,7 +143,9 @@ def build_parser() -> argparse.ArgumentParser:
                 type=int,
                 help=(
                     "this session only: decode at most N items of each cell, a topic-stratified "
-                    "subset (round-robin over the item tags, in id order)"
+                    "subset (round-robin over the item tags, in id order); an hf-generate cell "
+                    "with batch size B > 1 runs its first ceil(N / B) canonical batches instead: "
+                    "the longest prompts (mostly Spanish), not a stratified subset"
                 ),
             )
             cmd.add_argument(
