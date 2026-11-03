@@ -250,6 +250,7 @@ Each change applied to `spec-final/` after the review (`reviews/2026-11-02-spec-
 | 2026-11-02 | `paper-numbers-check.md / deviation-log.md` (re-review fix): `paper-numbers-check.md` row 73 (PARD), R3 cell | "R3 item 3.4: §3" replaced by "R3: PARD mapping does not hold (review §3.5)"; intro note now states that R3 is the evidence reviewer | shared definitions (reference format) | Ciro, 2026-11-02 |
 | 2026-11-02 | `paper-numbers-check.md / deviation-log.md` (re-review fix): `deviation-log.md` revision log, row for `paper-numbers-check.md` rows 62–73 | The `<|mask|>` text escaped so the table row has five cells | formatting (table integrity) | Ciro, 2026-11-02 |
 | 2026-11-02 | `paper-numbers-check.md / deviation-log.md` (re-review fix): `deviation-log.md`, all bare "item N" and "00-decisions item N" references (90 in total) | Converted to "Ciro, 2026-11-02 (`reviews/2026-11-02-proposals/01-ciro-decisions.md`, item N)" | shared definitions (decision references) | Ciro, 2026-11-02 |
+| 2026-11-02 | `spec.md`, `preregistration.md`, `shells.md`, `open-decisions.md`: Q3a.4 α | The "confirmation pending" label on α = 0.025 / (K − 1) replaced by "decided": Ciro confirmed the orchestrator's reading ("Lo que recomiendes vos") | Ciro, 2026-11-02 (`reviews/2026-11-02-proposals/01-ciro-decisions.md`, item 7) | Ciro, 2026-11-02 |
 
 ## Part 1. Protocol divergences decided before preregistration
 

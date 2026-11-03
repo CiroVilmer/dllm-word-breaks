@@ -27,6 +27,7 @@ Ciro approved every recommendation below on 2026-11-02 ("Si, lo apruebo"). The n
    - "Not shown" means the planner is not adopted, and no quality claim is made.
    - The guard's reach is one-sided and unadjusted.
 7. **Q3a.4:** the top planner is fixed from the full sample. Each other planner is tested one-sided at α = 0.025 / 5 (Bonferroni across the comparisons with the top planner). This repairs D4.
+   - **Clarified and confirmed by Ciro (2026-11-02):** α = 0.025 / (K − 1), with K − 1 the number of comparisons actually made: 5 for Fast-dLLM v2, 3 for LLaDA.
 8. **Q3a.5:** fix the planner choice from the full sample, as in D4, not re-selected in every resample.
 9. **ρ for planning:** 0.3–0.5 is the main value; ρ = 0 is a sensitivity analysis. This resolves CONFLICT-4.
 10. **Dream timing:** seed 0 only. The reason: in full diffusion the forwards per item are fixed by design. That one seed is enough for wall-clock time is a hypothesis.

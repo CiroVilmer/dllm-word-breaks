@@ -103,3 +103,27 @@ Producir el spec de medición que pide el issue #14, con el proceso que pidió J
 2. **Re-revisar `spec-final/`** con revisores independientes.
 3. **Abrir un issue o comentario** que tagueé a Juan con el spec. Después, discutir los recortes de presupuesto.
 4. **PR** para `results-schema.md`, por ser contrato compartido.
+
+## Continuación en la misma sesión: `spec-final/`
+
+Ciro decidió seguir en esta sesión en lugar de pasar al prompt de relevo, así que ese prompt queda consumido por este mismo log.
+
+- **Fase 1, propuestas.** Cinco subagentes, uno por archivo o par de archivos, investigaron los hallazgos de la revisión y escribieron propuestas sin editar el spec (`specs/comparison_experiment/reviews/2026-11-02-proposals/`).
+- **Decisiones.** Ciro aprobó las 23 recomendaciones (`01-ciro-decisions.md`).
+  - **Ítem 16, corregido después de aprobarlo:** los valores de LLaDA 1,771 / 1,073 no son medidos; los reporta `ref-main-idea`, sin re-medir.
+  - **Ítem 7:** Ciro confirmó leerlo como α = 0,025 / (K − 1).
+- **Fase 2.** Los mismos subagentes aplicaron las propuestas en `spec-final/`, y cada cambio quedó en el registro de revisión de `spec-final/deviation-log.md`.
+- **Re-revisión.** Un revisor independiente dio "listo después de arreglos de texto". Se aplicaron todos.
+- **Erratas** en `decisions/01`, `03` y `04`:
+  - el par que compara Peng;
+  - la adyacencia en DUS y SetCommit;
+  - el origen de los tokens por palabra de LLaDA;
+  - el valor de Math 42,2 de la Tabla 8 de LLaDA, que no se pudo confirmar.
+- **Estimación de cómputo.** Otra sesión hizo [[2026-11-02-comparison-compute-estimate]]: 615 h centrales, con 6 corridas de la L4 de una muestra cada una. Choca con las 725–778 h de `spec-final` (constantes de `plan.py`, sin medir). Por decisión de Ciro no se toca ahora: lo habla con Juan.
+- **Commits:** `473cd5a` (`spec-final/`) y el commit de cierre de esta continuación (Q3a.4 confirmado, log y prompt).
+
+**Próximos pasos:**
+1. Push de la rama.
+2. Ciro publica en el #14 el comentario que taguea a Juan.
+3. PR, porque `results-schema.md` es un contrato compartido.
+4. Charla de cómputo y recortes con Juan.
