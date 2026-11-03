@@ -25,7 +25,11 @@ import torch
 
 from dllm_planners.bench.spec import AR_KIND
 from dllm_planners.models.ar import PairSpec, harness_generation_config
+from dllm_planners.models.ar_generate import hf_generate
 from dllm_planners.models.registry import get_entry, load_registry
+from dllm_planners.speed.batching import left_pad
+
+__all__ = ["left_pad"]  # re-exported: it moved to speed/batching.py
 
 if TYPE_CHECKING:
     from dllm_planners.bench.spec import ExperimentSpec
@@ -153,18 +157,6 @@ def bench_alignment(
     }
 
 
-def left_pad(prompts: Sequence[torch.Tensor], pad_id: int) -> tuple[torch.Tensor, torch.Tensor]:
-    """Left-pad 1-D id tensors to one [B, L] batch and the matching attention mask (1 = real)."""
-    width = max(int(p.numel()) for p in prompts)
-    ids = torch.full((len(prompts), width), pad_id, dtype=torch.long)
-    mask = torch.zeros((len(prompts), width), dtype=torch.long)
-    for i, p in enumerate(prompts):
-        n = int(p.numel())
-        ids[i, width - n :] = p.to("cpu").long()
-        mask[i, width - n :] = 1
-    return ids, mask
-
-
 def count_new_tokens(
     new_ids: torch.Tensor, stop_ids: Sequence[int], *, fixed_length: bool
 ) -> list[int]:
@@ -203,18 +195,9 @@ def timing_config(
 def default_generate(
     model: Any, input_ids: torch.Tensor, attention_mask: torch.Tensor, cfg: Any
 ) -> torch.Tensor:
-    """One batched `generate` under `cfg`. `use_model_defaults=False` is required: transformers
-    4.57.6 would otherwise let the repo's generation_config leak in (models/ar.py generate_greedy).
-    Returns only the new ids `[B, T]`."""
-    device = next(model.parameters()).device
-    with torch.no_grad():
-        out = model.generate(
-            input_ids=input_ids.to(device),
-            attention_mask=attention_mask.to(device),
-            generation_config=cfg,
-            use_model_defaults=False,
-        )
-    return out[:, input_ids.shape[1] :]
+    """One batched `generate` under `cfg` (the shared wrapper `models.ar_generate.hf_generate`,
+    which passes `use_model_defaults=False`). Returns only the new ids `[B, T]`."""
+    return hf_generate(model, input_ids, attention_mask, cfg)
 
 
 def speed_env() -> dict[str, Any]:
