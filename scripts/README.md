@@ -102,6 +102,15 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
     `lengths` loads tokenizers only and reports median / p95 / max prompt tokens with the chat
     template, per model x benchmark x language, and the items whose prompt + cap exceed the context.
 
+11. Broken words v2 and contrasts (no GPU, no weights):
+
+    ```
+    uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries into .cache/ (sha256-checked)
+    uv run python scripts/broken_words_floor.py [--model KEY]   # clean-text false-positive floor of v1/v2 on MGSM; tokenizer only
+    uv run python scripts/broken_words_probes.py [--spec <spec.yaml> --runs-dir DIR]   # v2 smoke probes: synthetic truncations, enclitics, empty-text pieces
+    uv run python scripts/time_contrasts.py   # CPU wall clock of analysis.contrasts.bootstrap_contrast on synthetic data; writes nothing
+    ```
+
 ## Run layout (gitignored `runs/`)
 
 ```
