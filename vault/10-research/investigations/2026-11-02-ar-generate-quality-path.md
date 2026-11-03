@@ -379,7 +379,10 @@ Rama `cv/feat-ar-generate-quality`, commits locales 89f48d3 (Task 1), 78288a8 (T
   - `score_results` (lm-eval, tarea de juguete) corre sobre celdas `hf-generate`.
 - Cell ids: h001-smoke sin cambio; las celdas loop de Qwen2.5-7B (los dos pares) y de Llama-3-8B fijadas con el código de 671ffa0 y sin cambio (`tests/unit/test_cell_id_stability.py`).
 - `bench.py plan --check-prompts` sobre `ar-gate-mgsm.yaml` y `ar-gate-mmlu.yaml`, con los tokenizers reales en caché: sin problemas. Eso incluye el chequeo de prompt ids iguales entre la derivada Dream y su fuente. `ar-gate-flores*.yaml` no se pudo planear acá, porque el archivo gated no existe en el worktree `[no verificado]`.
-- Suite completa: 1931 passed, 4 skipped, 86 deselected. `ruff check` y `ruff format --check` limpios.
+- `bench.py run` con el camino por defecto (decodifica, puntúa y agrega) sobre una celda loop, `hf-generate` b1 y b3, una celda con OOM (b4) y una derivada: no escribe `finalize_failed.json`, cada cell id aparece en `report.json` con su `n_scored` (0 en la celda OOM) y las filas AR salen `no_reference`.
+- Esa prueba encontró un bug, corregido en 125b5cb: `cell_tag` leía `gen-b16` como tag del spec. Ahora `ar-gen-b<B>` se reconoce como slug, y un tag de celda loop no puede empezar con `gen-b<dígitos>`.
+- Costo de host fuera de `wall_s`: `replay_one` + escritura de un row de 512 tokens con el tokenizer real de Qwen tarda una mediana de 0,22 s (5 repeticiones) `[medido: laptop de Ciro, AMD Ryzen, 12 hilos, CPU, 2026-11-02]`. Corre en serie por fila después de cada lote y no entra en el `wall_s` amortizado. Las horas que estima `plan` para B > 1 son entonces una cota inferior. Con b16 y ~1,8 s de GPU por muestra, ese costo sumaría ~12 % `[hipótesis: aritmética con las horas de §7]`.
+- Suite completa: 1934 passed, 4 skipped, 86 deselected. `ruff check` y `ruff format --check` limpios.
 
 **Margen propuesto para `scripts/ar_gate.py compare --margin`** (no tiene default: lo fija Ciro antes del gate) `[hipótesis: criterio del agente]`:
 - `--margin 0.03`, aplicado a los ~400 ítems agrupados por modelo (los cuatro benchmarks, los dos idiomas).
@@ -395,6 +398,8 @@ Rama `cv/feat-ar-generate-quality`, commits locales 89f48d3 (Task 1), 78288a8 (T
 - Las celdas derivadas corren después de los grupos con modelo, también después de un corte por `--max-hours`.
 - El chequeo de prompt ids de la derivada se hace en `plan` solo con `--check-prompts`. `run` lo hace siempre, contra los prompt ids que grabó la corrida fuente.
 - G2 va en specs `-rep` separados: un `tag` en el mismo spec daría el mismo cell id con dos run ids.
-- McNemar en `compare` necesita `--score --dataset ... --metric`. Los nombres de métrica de MGSM por idioma no los verifiqué (`--list-metrics` los imprime).
+- McNemar en `compare` necesita `--score --dataset ... --metric`. `--metric` se repite por prefijo de tarea, para que McNemar agrupe todos los benchmarks. Las claves salen de los YAML de lm-eval 0.4.13 `[fuente: lm_eval/tasks/mgsm/native_cot/mgsm_native_cot_es.yaml, mmlu_prox/template/_lang_template_yaml, ifeval/ifeval.yaml, leídos en .venv]`: `mgsm_native_cot=exact_match,flexible-extract`, `mmlu_prox_lite=exact_match,custom-extract` e `ifeval=prompt_level_strict_acc,none`. El sufijo `none` del filtro de IFEval es el default de lm-eval `[hipótesis: no lo corrí; `--list-metrics` lo confirma]`.
+- Una celda con OOM conserva las muestras de sus primeros lotes, que son los de prompts más largos. Su fila del resumen es un subconjunto sesgado. Si `finalize` la excluye o la marca es una decisión abierta para Ciro.
+- `RowRecord.to_json` (sin uso) se borró dentro del commit de docs b2e238f.
 - El test GPU usa el chat template propio de cada modelo, no la ruta `dllm-ids`. Es un smoke test; el gate usa el bench.
 - Q2.4 (largo forzado, buckets, palabras/s) no se tocó. `speed/ar.py` solo pasó a usar `hf_generate` y `speed/batching.left_pad`.
