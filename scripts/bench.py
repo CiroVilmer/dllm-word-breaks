@@ -61,6 +61,16 @@ results/<exp>/annotation_v2_<lang>.csv; it needs the Hunspell dictionaries
 (`uv run python scripts/fetch_dictionaries.py`). `score --metric broken_words@2 --tau T
 --taus T1,T2` sets the primary Zipf tau and the other tau values stored per row; aggregate and
 the sheet can only use those (any other tau needs a rescore).
+
+`score` and `aggregate` also take `--metric language_fidelity@1` and `--metric grammar@1` (opt-in,
+Spanish and English, one row per sample, language from the dataset item; no annotation sheet).
+`language_fidelity@1` (`dllm_planners.metrics.language_fidelity`): LCB's line-level language check
+with fastText lid.176, rows in results/<exp>/metrics/language_fidelity@1/, summary
+results/<exp>/summary_language_fidelity.csv; it needs the model
+(`uv run python scripts/fetch_lid.py`). `grammar@1` (`dllm_planners.metrics.grammar`):
+LanguageTool GRAMMAR + CONFUSED_WORDS matches per 100 words on a local server, rows in
+results/<exp>/metrics/grammar@1/, summary results/<exp>/summary_grammar.csv; it needs Java >= 17
+and the pinned release (`uv run python scripts/fetch_languagetool.py`).
 """
 
 import argparse
@@ -80,6 +90,8 @@ from dllm_planners.bench.spec import SpecError, load_spec  # noqa: E402
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT  # noqa: E402
 
 V1, V2 = "broken_words@1", "broken_words@2"
+LF, GR = "language_fidelity@1", "grammar@1"
+LANG_METRICS = (LF, GR)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -111,11 +123,12 @@ def build_parser() -> argparse.ArgumentParser:
         if name != "export-annotation":
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
         if name in ("score", "aggregate", "export-annotation"):
+            choices = (V1, V2) if name == "export-annotation" else (V1, V2, *LANG_METRICS)
             cmd.add_argument(
                 "--metric",
-                choices=(V1, V2),
+                choices=choices,
                 default=V1,
-                help=f"which broken-word scorer (default {V1}; {V2} is opt-in)",
+                help=f"which scorer (default {V1}; the others are opt-in)",
             )
         if name == "export-annotation":
             cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
@@ -182,7 +195,15 @@ def score(args: argparse.Namespace, spec) -> int:
 
     kwargs: dict = {}
     tau, taus = getattr(args, "tau", None), getattr(args, "taus", None)
-    if getattr(args, "metric", V1) == V2:
+    metric = getattr(args, "metric", V1)
+    if metric != V2 and (tau is not None or taus is not None):
+        print(f"score failed: --tau and --taus need --metric {V2}", file=sys.stderr)
+        return 1
+    if metric == LF:
+        from dllm_planners.metrics.language_fidelity import score_experiment
+    elif metric == GR:
+        from dllm_planners.metrics.grammar import score_experiment
+    elif metric == V2:
         from dllm_planners.metrics.broken_words_v2 import score_experiment
 
         if tau is not None:
@@ -195,10 +216,6 @@ def score(args: argparse.Namespace, spec) -> int:
                 return 1
     else:
         from dllm_planners.metrics.broken_words import score_experiment
-
-        if tau is not None or taus is not None:
-            print(f"score failed: --tau and --taus need --metric {V2}", file=sys.stderr)
-            return 1
 
     try:
         report = score_experiment(
@@ -223,6 +240,8 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
         return score(args, spec)
     if getattr(args, "metric", V1) == V2:
         return analyse_v2(args, spec, parser)
+    if getattr(args, "metric", V1) in LANG_METRICS:
+        return analyse_lang(args, spec)
     if args.command == "report":
         from dllm_planners.bench.execute import finalize
 
@@ -335,6 +354,23 @@ def rows(args: argparse.Namespace, spec) -> int:
         print(f"rows failed: {err}", file=sys.stderr)
         return 1
     print(f"wrote {path}: {len(report.rows)} row(s) from {len(report.cells)} cell(s)")
+    return 0
+
+
+def analyse_lang(args: argparse.Namespace, spec) -> int:
+    """`aggregate --metric language_fidelity@1|grammar@1` (the parser offers no other command)."""
+    from dllm_planners.metrics.broken_words import spec_cells
+
+    if args.metric == LF:
+        from dllm_planners.analysis.language_fidelity import aggregate_language_fidelity as agg
+    else:
+        from dllm_planners.analysis.grammar import aggregate_grammar as agg
+    try:
+        path = agg(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+    except (FileNotFoundError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"wrote {path}")
     return 0
 
 
