@@ -22,12 +22,19 @@ import math
 import statistics
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
-from dllm_planners.bench.spec import AR_KIND, Cell, ExperimentSpec, expand, select_items
+from dllm_planners.bench.spec import (
+    AR_KIND,
+    TOPK_KIND,
+    Cell,
+    ExperimentSpec,
+    expand,
+    select_items,
+)
 from dllm_planners.data.schema import DatasetItem
 from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
@@ -41,8 +48,9 @@ TokenizerLoader = Callable[[str, dict[str, Any]], Any]
 # Seconds per sample at 256 new tokens at the reference setting (about one token per step: Dream's
 # 256-step schedule has one 0-reveal and one 2-reveal forward). [hypothesis: rough linear
 # extrapolations from a few measured wall times in runs/ (only Dream at 256 tokens is measured,
-# about 37 s on the L4); not a benchmark.] Schedule models scale linearly with `steps`; threshold
-# models use the same constant for every tau (their step count is not known before decoding).
+# about 37 s on the L4); not a benchmark.] Schedule models scale linearly with `steps`, fixed
+# top-k cells with `max_new_tokens / k`; threshold models use the same constant for every tau
+# (their step count is not known before decoding).
 FALLBACK_S_PER_SAMPLE = {
     "dream-7b-instruct": 37.0,
     "llada-8b-instruct": 25.0,
@@ -245,10 +253,61 @@ def _sampling_problems(cell: Cell) -> list[str]:
 
 
 def fallback_s_per_sample(cell: Cell) -> float:
+    """Schedule cells scale with `steps`, fixed top-k cells with `max_new_tokens / k`
+    [hypothesis: forwards ~ tokens / k; more when k does not divide the window]; threshold cells
+    use the reference constant."""
     cfg = cell.config
     base = FALLBACK_S_PER_SAMPLE.get(cell.model, UNKNOWN_MODEL_S_PER_SAMPLE)
-    work = cfg.steps if cfg.steps is not None else cfg.max_new_tokens
+    if cfg.steps is not None:
+        work = cfg.steps
+    elif cfg.planner == "topk" and cfg.k is not None:
+        work = math.ceil(cfg.max_new_tokens / cfg.k)
+    else:
+        work = cfg.max_new_tokens
     return base * work / FALLBACK_REFERENCE_TOKENS
+
+
+def _eos_problems(cell: Cell) -> list[str]:
+    """`eos_suppress` is a spec key only for a profile with the suppression. `validate_config`
+    catches `false` (`--no-eos-suppress`) but not `true`, which is the RunConfig default."""
+    profile = PROFILES.get(cell.model)
+    if cell.eos_suppress is None or profile is None or profile.supports_eos_suppress:
+        return []
+    return [f"eos_suppress does not apply to {cell.model} (it has no EOS-confidence suppression)"]
+
+
+def _rate_problems(cell: Cell) -> list[str]:
+    """`validate_config` on the cell with the EOS key left at its default (`_eos_problems` reports
+    that key), worded for the spec where the CLI wording would mislead: a `topk` cell on a model
+    that runs only its step schedule, and a k above the model's window (from the profile's
+    regime), which repeats the k = window decode under another name."""
+    cfg = replace(cell.run_config, no_eos_suppress=False)
+    found = validate_config(cfg)
+    if not found and cell.rate_kind == TOPK_KIND:
+        window = PROFILES[cell.model].regime(cfg).get("window_size")
+        if window is not None and cfg.k > window:
+            found = [
+                f"k {cfg.k} exceeds the {window}-position window of {cell.model}: every step "
+                f"would reveal the whole window, the same decode as k = {window}"
+            ]
+    elif found and cell.rate_kind == TOPK_KIND:
+        schedule = replace(cfg, k=None, steps=cfg.max_new_tokens)
+        if not validate_config(schedule):
+            found = [
+                f"rate kind {TOPK_KIND!r} does not apply to {cell.model} (it runs only its "
+                "official step schedule: use rate kind 'steps_fraction')"
+            ]
+    return found
+
+
+def eos_note(cell: Cell) -> str | None:
+    """The effective EOS-confidence suppression of a cell whose profile has it, and whether the
+    spec set it: `eos_suppress=on (default)`, `eos_suppress=on` or `eos_suppress=off`."""
+    profile = PROFILES.get(cell.model)
+    if profile is None or not profile.supports_eos_suppress:
+        return None
+    note = f"eos_suppress={'off' if cell.config.no_eos_suppress else 'on'}"
+    return f"{note} (default)" if cell.eos_suppress is None else note
 
 
 def _dataset_problems(spec: ExperimentSpec) -> list[str]:
@@ -286,7 +345,8 @@ def _existing_run_problem(cell: Cell, run_dir: Path) -> str | None:
 
 def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> list[str]:
     # validate_config compares numbers, so it runs only once the types are right.
-    found = _sampling_problems(cell) or validate_config(cell.run_config)
+    # The rate first, then the EOS key, so a cell wrong in both reports both.
+    found = _sampling_problems(cell) or (_rate_problems(cell) + _eos_problems(cell))
     problems = [f"{cell.run_id}: {p}" for p in found]
     if cell.model not in registry:
         problems.append(f"{cell.run_id}: model {cell.model!r} is not in configs/models.yaml")
@@ -376,9 +436,10 @@ def plan_lines(p: Plan) -> list[str]:
     ]
     for c in p.cells:
         rate = "       -" if c.s_per_sample is None else f"{c.s_per_sample:>8.1f}"
+        note = eos_note(c.cell)
         lines.append(
             f"{c.cell.cell_id:<12}  {c.done:>4}/{c.total:<4}  {rate}  "
-            f"{c.estimate_source:<10}  {c.run_id}"
+            f"{c.estimate_source:<10}  {c.run_id}" + (f"  {note}" if note else "")
         )
     n_loads = len({c.group_key for c in p.cells if c.remaining})
     lines.append(
