@@ -94,7 +94,10 @@ PROMPTS = {
         "pending decision: lm-eval's CLI default with a chat template is multi-turn), one pass "
         "over all 250 test docs in order, fewshot seed 1234"
     ),
-    "ifeval": "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es)",
+    "ifeval": (
+        "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es); the es items carry "
+        "task ifeval_es, which scoring.lm_eval_replay refuses until its dependencies are approved"
+    ),
     "mmluprox-lite-cot-0shot": (
         "lm-eval 0.4.13 mmlu_prox_lite_<lang>_<subject>, 0-shot, no chat template: description + "
         "question + options + CoT cue in one user message (deviation: with a chat template "
@@ -107,6 +110,11 @@ PROMPTS = {
     ),
 }
 DEVIATIONS = {
+    "ifeval": [
+        "es items (task ifeval_es) cannot be scored yet: scoring.lm_eval_replay.UNSUPPORTED_TASKS "
+        "refuses ifeval_es until spaCy, es_core_news_sm, xx_sent_ud_sm and python-iso639 are "
+        "approved (lm-eval 0.4.13 imports them with the task)"
+    ],
     "mgsm-cot-8shot": ["single-turn few-shot instead of lm-eval's chat default (multi-turn)"],
     "mmluprox-lite-cot-0shot": [
         "0-shot CoT instead of lm-eval's 5-shot (04-benchmarks.md decision B)",
@@ -431,9 +439,8 @@ def render_lm_eval(task_names: Sequence[str], revision: str, num_fewshot: int) -
 
     tm = replay.default_task_manager()
     # leaf task names only (a group name with a revision collapses its subtasks in 0.4.13)
+    # load_tasks checks that the loaded data comes from `revision`
     tasks = replay.load_tasks(list(task_names), revision=revision, task_manager=tm)
-    for name in task_names:
-        verify_revision(name, tasks[name].dataset, revision)
     lm_eval.simple_evaluate(
         model=CaptureLM(),
         tasks=[tasks[name] for name in task_names],
@@ -454,10 +461,33 @@ def render_lm_eval(task_names: Sequence[str], revision: str, num_fewshot: int) -
     return docs
 
 
-def hf_file(repo: str, filename: str) -> Path:
-    from huggingface_hub import hf_hub_download
+class GatedAccessError(RuntimeError):
+    """A gated dataset file is neither cached nor downloadable with the current HF token."""
 
-    path = Path(hf_hub_download(repo, filename, repo_type="dataset", revision=REVISIONS[repo]))
+
+def hf_file(repo: str, filename: str) -> Path:
+    import huggingface_hub
+    from huggingface_hub.errors import (
+        GatedRepoError,
+        LocalEntryNotFoundError,
+        OfflineModeIsEnabled,
+    )
+
+    try:
+        path = Path(
+            huggingface_hub.hf_hub_download(
+                repo, filename, repo_type="dataset", revision=REVISIONS[repo]
+            )
+        )
+    except (GatedRepoError, LocalEntryNotFoundError, OfflineModeIsEnabled) as err:
+        if repo not in GATED:
+            raise
+        raise GatedAccessError(
+            f"{repo} is gated and {filename} at {REVISIONS[repo]} is not in the HF cache or not "
+            f"downloadable with your token: accept its terms at "
+            f"https://huggingface.co/datasets/{repo}, put an HF token with access in .env "
+            f"(HF_TOKEN), and rerun online ({type(err).__name__})"
+        ) from err
     if REVISIONS[repo] not in path.parts:  # the snapshot folder is the commit SHA
         raise RuntimeError(f"{repo}/{filename}: {path} is not the snapshot {REVISIONS[repo]}")
     return path

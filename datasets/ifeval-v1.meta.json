@@ -14,8 +14,10 @@
     }
   },
   "gated": false,
-  "prompt": "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es)",
-  "deviations": [],
+  "prompt": "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es); the es items carry task ifeval_es, which scoring.lm_eval_replay refuses until its dependencies are approved",
+  "deviations": [
+    "es items (task ifeval_es) cannot be scored yet: scoring.lm_eval_replay.UNSUPPORTED_TASKS refuses ifeval_es until spaCy, es_core_news_sm, xx_sent_ud_sm and python-iso639 are approved (lm-eval 0.4.13 imports them with the task)"
+  ],
   "lm_eval_fewshot_seed": 1234,
   "split": {
     "seed": 20261102,

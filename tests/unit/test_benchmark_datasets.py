@@ -199,3 +199,33 @@ def test_verify_revision_rejects_other_or_unknown_revision(files):
         bm.verify_revision(
             "t", {"test": FakeSplit(files)}, "b2f13d426afe3be8d69a7e739b36724db8b66bbc"
         )
+
+
+def test_gated_download_failure_names_the_repo(monkeypatch):
+    import huggingface_hub
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    def refuse(*args, **kwargs):
+        raise LocalEntryNotFoundError("not cached")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", refuse)
+    with pytest.raises(bm.GatedAccessError, match="openlanguagedata/flores_plus") as err:
+        bm.hf_file("openlanguagedata/flores_plus", "devtest/eng_Latn.jsonl")
+    assert "huggingface.co/datasets/openlanguagedata/flores_plus" in str(err.value)
+
+
+def test_non_gated_download_failure_is_not_rewritten(monkeypatch):
+    import huggingface_hub
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    def refuse(*args, **kwargs):
+        raise LocalEntryNotFoundError("not cached")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", refuse)
+    with pytest.raises(LocalEntryNotFoundError):
+        bm.hf_file("google/IFEval", "ifeval_input_data.jsonl")
+
+
+def test_ifeval_metadata_says_ifeval_es_is_not_scorable_yet():
+    assert "ifeval_es" in bm.PROMPTS["ifeval"]
+    assert any("UNSUPPORTED_TASKS" in d for d in bm.DEVIATIONS["ifeval"])

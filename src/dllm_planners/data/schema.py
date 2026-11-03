@@ -44,6 +44,11 @@ class DatasetItem:
             not isinstance(self.doc_id, int) or isinstance(self.doc_id, bool) or self.doc_id < 0
         ):
             raise ValueError(f"item {self.id!r}: doc_id must be a non-negative int")
+        if self.answer is not None and not isinstance(self.answer, str):
+            raise ValueError(
+                f"item {self.id!r}: answer must be a string or null, got {self.answer!r}"
+                ' (store numbers as text, e.g. "18")'
+            )
         for name in ("pair", "task"):
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not value):

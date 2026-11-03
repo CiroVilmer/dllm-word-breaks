@@ -165,3 +165,14 @@ def test_optional_fields_round_trip_and_change_sha(tmp_path):
 def test_doc_id_must_be_int():
     with pytest.raises(ValueError, match="doc_id"):
         DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", doc_id="1")
+
+
+@pytest.mark.parametrize("bad", [5, 5.0, True, ["5"]])
+def test_answer_must_be_a_string(bad):
+    with pytest.raises(ValueError, match="answer must be a string"):
+        DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", answer=bad)
+
+
+def test_answer_string_or_none_accepted():
+    for ok in (None, "5", "G"):
+        DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", answer=ok)

@@ -56,7 +56,7 @@ Ninguna de las cards de MGSM, IFEval, IFEval_es ni MMLU-ProX-Lite menciona crawl
 
 ### Ids, pares y tags
 
-- Ids `<bench>-<lang>-<n>` con ancho fijo (`mgsm-es-0042`, `ifeval-en-0013` con la `key`, `mmluprox-es-00432` con `question_id`, `flores-es-0000` con el `id` de la oración). `pair` = el id sin el idioma.
+- Ids `<bench>-<lang>-<n>` con ancho fijo (`mgsm-es-0042`, `ifeval-en-0013` con la `key`, `mmluprox-es-0432` con `question_id`, `flores-es-0000` con el `id` de la oración). `pair` = el id sin el idioma.
 - `tags[0]` es el idioma, así `limit` (round-robin sobre el primer tag) toma pares alineados con un límite par. Con un límite impar sobra un ítem en inglés (`en` ordena antes que `es`).
 - FLORES+: `lang` es el idioma de SALIDA (en→es es `es`).
 
@@ -64,7 +64,7 @@ Ninguna de las cards de MGSM, IFEval, IFEval_es ni MMLU-ProX-Lite menciona crawl
 
 - MGSM 0-shot y 8-shot (`build_mgsm` → `render_lm_eval`; cambiarlo es cambiar la tarea o `num_fewshot`): el render de lm-eval sin chat template. El 8-shot es single-turn y sale de **una pasada sobre los 250 docs en orden**, como `simple_evaluate` sin `limit`; los subconjuntos copian el texto guardado y nunca se re-renderizan.
 - MMLU-ProX-Lite (`build_mmlu` → `render_lm_eval`): el render 0-shot plano de lm-eval, con la `description` dentro del mensaje `user` (con chat template lm-eval la pondría en `system`). Es un desvío registrado.
-- IFEval / IFEval_es (`ifeval_items`): el campo `prompt` del jsonl crudo en la revisión fijada (no se puede cargar `ifeval_es` sin spaCy, e `ifeval` baja `punkt_tab` de nltk al importarse).
+- IFEval / IFEval_es (`ifeval_items`): los ítems es llevan `task: ifeval_es`, que `scoring.lm_eval_replay.UNSUPPORTED_TASKS` rechaza hasta que se aprueben spaCy, `es_core_news_sm`, `xx_sent_ud_sm` y `python-iso639`, así que hoy no se pueden puntuar. El texto es el campo `prompt` del jsonl crudo en la revisión fijada (no se puede cargar `ifeval_es` sin spaCy, e `ifeval` baja `punkt_tab` de nltk al importarse).
 - FLORES+ (`FLORES_TEMPLATE_TASKS` + `build_flores`; un prompt estilo instrucción reemplazaría el `render` que recibe `flores_items`): el `doc_to_text` de `spanish_bench_flores_{en-es,es-en}` renderizado con `lm_eval.utils.apply_template`; `reference` = la oración destino. Es una elección abierta (la alternativa es un prompt de instrucción). El corte en el primer `\n` es del paquete de scoring/stop y no se implementa acá.
 
 ### Splits
@@ -99,7 +99,7 @@ Ninguna de las cards de MGSM, IFEval, IFEval_es ni MMLU-ProX-Lite menciona crawl
   - commiteados: `mgsm-cot-{0,8}shot-v1{,-pilot,-main,-sub100}`, `ifeval-v1{,-pilot,-main}`, `mmluprox-lite-cot-0shot-v1{,-pilot,-main,-sub300}` y los cinco `.meta.json`; unos 9,2 MB de JSONL, de los cuales el 8-shot ocupa 3,8 MB;
   - FLORES+ (`flores-plus-devtest-v1{,-pilot,-main}`, 2024 ítems) queda en `datasets/gated/` (gitignored), con solo su `.meta.json` commiteado.
 - **Splits:** semilla 20261102, piloto de 50 pares, `-sub100` (MGSM, los mismos pares en 0 y 8 shots) y `-sub300` (MMLU-ProX), tomados a continuación del piloto en la misma permutación.
-- `question_id` de MMLU-ProX está ordenado por materia (70..657, business primero) `[medido]`, así que `limit` sobre el archivo completo sesga la materia; para submuestras balanceadas se usan `-pilot` o `-sub300`.
+- `question_id` de MMLU-ProX está ordenado por materia (70..657, business primero) `[medido]`, así que `limit` sobre cualquier archivo de MMLU-ProX toma primero los ids más bajos y sesga la materia (`limit: 20` sobre `-sub300` da solo business) `[medido por la revisión]`. `-pilot` y `-sub300` son muestras aleatorias simples de pares, **no** estratificadas por materia: el piloto tiene 0 pares de philosophy, 1 de history y 2 de computer science `[medido por la revisión]`.
 
 ### Largo de prompts con chat template `[medido: conteos de tokenizer, no resultados de experimento]`
 

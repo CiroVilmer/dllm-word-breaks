@@ -10,7 +10,9 @@ from the HF cache; `--offline` forbids the network) and writes, per NAME, `<NAME
 `-pilot` / `-main` splits and subsamples, and `<NAME>-v1.meta.json` (revisions, licenses, prompt
 choice, deviations, split seed and pair keys, the sha256 of every file) under datasets/.
 FLORES+ is gated and its card asks not to re-host it where crawlers can reach it: its JSONL files
-go to datasets/gated/ (gitignored) and only its metadata is committed. `--check` writes nothing
+go to datasets/gated/ (gitignored) and only its metadata is committed. Without access to it, a
+run with no NAME skips it with a SKIPPED line (so everything else still builds or checks), and a
+run that names it fails with how to request access. `--check` writes nothing
 and exits 1 unless the rebuild reproduces the sha256 recorded in each metadata file (how anyone
 with FLORES+ access verifies their copy). `lengths` prints prompt-token statistics per model x
 benchmark x language with the chat template (tokenizers only, no weights) and the items whose
@@ -50,12 +52,23 @@ def meta_path(name: str) -> Path:
     return DATASETS / f"{name}-{VERSION}.meta.json"
 
 
-def cmd_build(names: list[str], check: bool) -> int:
+def cmd_build(names: list[str], check: bool, explicit: bool) -> int:
+    """`explicit`: the names were given. A gated benchmark without access then fails; with the
+    default (all) names it is skipped with a warning, so a clone without FLORES+ access can still
+    build or check everything it is allowed to read."""
     from dllm_planners.data import benchmarks as bm
 
     failed = False
     for name in names:
-        bench = bm.BUILDERS[name]()
+        try:
+            bench = bm.BUILDERS[name]()
+        except bm.GatedAccessError as err:
+            if explicit:
+                print(f"{name}: ERROR: {err}", file=sys.stderr)
+                failed = True
+            else:
+                print(f"{name}: SKIPPED, NOT {'checked' if check else 'built'}: {err}")
+            continue
         out_dir = GATED_DIR if bench.gated else DATASETS
         if check:
             with tempfile.TemporaryDirectory() as tmp:
@@ -151,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     if unknown:
         parser.error(f"unknown benchmark(s): {', '.join(unknown)}")
     if args.cmd == "build":
-        return cmd_build(names, args.check)
+        return cmd_build(names, args.check, explicit=bool(args.names))
     return cmd_lengths(names, args.json)
 
 

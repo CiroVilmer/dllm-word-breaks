@@ -146,15 +146,13 @@ def test_mgsm_text_equals_lm_eval_render(shots):
 
 @needs_mmlu
 def test_mmlu_text_equals_lm_eval_render():
+    """All 28 leaf tasks (14 subjects x es/en), every item."""
     items, _ = load("mmluprox-lite-cot-0shot")
-    names = [f"mmlu_prox_lite_{lang}_{s}" for lang in bm.LANGS for s in ("math", "law")]
+    names = [f"mmlu_prox_lite_{lang}_{s}" for lang in bm.LANGS for s in bm.MMLU_SUBJECTS]
     render = requests_render(names, bm.REVISIONS["li-lab/MMLU-ProX-Lite"], 0)
-    checked = 0
     for item in items:
-        if item.task in render:
-            assert item.text == render[item.task][item.doc_id], item.id
-            checked += 1
-    assert checked > 100
+        assert item.text == render[item.task][item.doc_id], item.id
+    assert sum(len(r) for r in render.values()) == len(items) == 1176
 
 
 @needs_ifeval

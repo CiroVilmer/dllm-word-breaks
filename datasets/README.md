@@ -79,6 +79,8 @@ where it could be picked up by web crawlers", and its usage notes ask not to red
 publicly. `build` writes it to `datasets/gated/` (gitignored); only its `.meta.json` is committed.
 Anyone with access rebuilds it and checks the bytes with
 `uv run python scripts/build_benchmarks.py build flores-plus-devtest` then `... build --check`.
+Without access, `build` / `build --check` with no names skip FLORES+ with a `SKIPPED` line (the
+other benchmarks still build or check); naming it fails with how to request access.
 
 ### Ids, pairs, tags
 
@@ -87,11 +89,13 @@ Anyone with access rebuilds it and checks the bytes with
   language (`mgsm-0042`); every pair has exactly one `es` and one `en` item.
 - `tags[0]` is the language (MMLU-ProX adds the subject, FLORES+ the direction `en-es`/`es-en`).
   `limit: N` (round-robin over the first tag) therefore keeps N/2 aligned pairs for an even N. An
-  odd N leaves one English item unpaired. On the full MMLU-ProX file, `limit` takes the lowest
-  `question_id`s, which are grouped by subject: use the `-pilot` or `-sub300` file for a
-  subject-balanced subset.
+  odd N leaves one English item unpaired. MMLU-ProX `question_id`s are grouped by subject
+  (business first), so `limit` on ANY MMLU-ProX file takes the lowest ids first and is
+  subject-skewed (`limit: 20` on `-sub300` gives business only); use a whole file instead. The
+  `-pilot` and `-sub300` files are simple random samples of pairs, NOT stratified by subject
+  (the pilot has 0 philosophy pairs, 1 history and 2 computer science).
 - FLORES+: `lang` is the OUTPUT language (en->es is `es`); `reference` is the target sentence.
-- `answer`: the gold answer as a string (MGSM number, MMLU-ProX letter), a control only: lm-eval
+- `answer`: the gold answer as a string (a non-string is rejected) (MGSM number, MMLU-ProX letter), a control only: lm-eval
   reads the gold answer from its own doc.
 
 ### Optional fields (added for these datasets)
@@ -99,7 +103,7 @@ Anyone with access rebuilds it and checks the bytes with
 | field | type | notes |
 |---|---|---|
 | `pair` | str or null | key shared by the es and en item |
-| `task` | str or null | lm-eval 0.4.13 task that scores the item (`mgsm_native_cot_es`, `ifeval_es`, `mmlu_prox_lite_en_math`, ...); null for FLORES+ (sacrebleu chrF++) |
+| `task` | str or null | lm-eval 0.4.13 task that scores the item (`mgsm_native_cot_es`, `ifeval_es`, `mmlu_prox_lite_en_math`, ...); null for FLORES+ (sacrebleu chrF++). `ifeval_es` cannot be scored yet: `scoring.lm_eval_replay.UNSUPPORTED_TASKS` refuses it (NotImplementedError) until spaCy, `es_core_news_sm`, `xx_sent_ud_sm` and `python-iso639` are approved |
 | `doc_id` | int or null | the doc index in `task` at the pinned revision (the `scoring.lm_eval_replay` key); FLORES+: the sentence id |
 
 These three are left out of the canonical bytes while null, so datasets written before them
