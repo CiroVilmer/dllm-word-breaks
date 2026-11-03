@@ -28,7 +28,9 @@ api = [
     "uvicorn",
 ]
 scoring = [
+    "ca-core-news-sm==3.8.0",  # spaCy model wheel; lm-eval loads it when importing ifeval_es
     "es-core-news-sm==3.8.0",  # spaCy model wheel (url in [tool.uv.sources]); IFEval_es (approved by Ciro, 2026-11-02)
+    "iso639-lang==2.6.3",  # `from iso639 import Lang` in ifeval_es (approved by Ciro, 2026-11-02)
     "lm-eval[ifeval]==0.4.13",
     "sacrebleu==2.6.0",
     "spacy==3.8.18",
@@ -59,6 +61,7 @@ torch = [
 ]
 es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
 xx-sent-ud-sm = { url = "https://github.com/explosion/spacy-models/releases/download/xx_sent_ud_sm-3.8.0/xx_sent_ud_sm-3.8.0-py3-none-any.whl" }
+ca-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/ca_core_news_sm-3.8.0/ca_core_news_sm-3.8.0-py3-none-any.whl" }
 
 [[tool.uv.index]]
 name = "pytorch-cu128"
