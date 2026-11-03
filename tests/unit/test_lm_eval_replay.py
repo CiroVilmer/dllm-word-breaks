@@ -9,13 +9,18 @@ pytest.importorskip("lm_eval")
 
 from lm_eval.api.instance import Instance  # noqa: E402
 
+from dllm_planners.scoring import lm_eval_replay  # noqa: E402
 from dllm_planners.scoring.lm_eval_replay import (  # noqa: E402
     LM_EVAL_VERSION,
     REPLAY_MODEL_NAME,
+    UNSUPPORTED_TASKS,
+    ItemScore,
     ReplayLM,
     RevisionMismatchError,
     cut_at_stops,
     cut_at_until,
+    ifeval_instructions,
+    instruction_kind,
     load_tasks,
     loaded_revision,
     pinned_spec,
@@ -146,9 +151,71 @@ def test_a_dataset_from_another_cached_revision_is_refused():
         loaded_revision(SimpleNamespace(dataset={}, config=SimpleNamespace(task="fake")))
 
 
-def test_ifeval_es_is_refused_with_the_missing_dependencies():
-    with pytest.raises(NotImplementedError, match="xx_sent_ud_sm"):
-        load_tasks("ifeval_es", revision="9d595fc42ac6df86998633aaa79c2ab17dfb1851")
+def test_ifeval_es_is_no_longer_refused():
+    assert "ifeval_es" not in UNSUPPORTED_TASKS
+
+
+def test_a_task_in_unsupported_tasks_is_refused_before_loading(monkeypatch):
+    monkeypatch.setitem(lm_eval_replay.UNSUPPORTED_TASKS, "some_task", "needs an approval")
+    with pytest.raises(NotImplementedError, match="needs an approval"):
+        load_tasks(["mgsm_native_cot_es", "some_task"], revision=SHA)
+
+
+def test_instruction_kind_strips_the_ifeval_es_language_prefix():
+    assert instruction_kind("es:length_constraints:number_words") == "length_constraints"
+    assert instruction_kind("length_constraints:number_words") == "length_constraints"
+    assert instruction_kind("es:language:response_language") == "language"
+    assert instruction_kind("language:response_language") == "language"
+    with pytest.raises(ValueError, match="not an IFEval instruction id"):
+        instruction_kind("number_words")
+
+
+def _ifeval_row(ids, strict, loose):
+    return ItemScore(
+        item_id="x",
+        task="ifeval_es",
+        doc_id=0,
+        response="r",
+        stop_cut=None,
+        scores={
+            "prompt_level_strict_acc,none": all(strict),
+            "inst_level_strict_acc,none": strict,
+            "prompt_level_loose_acc,none": all(loose),
+            "inst_level_loose_acc,none": loose,
+        },
+        extracted={},
+        doc={"instruction_id_list": ids},
+    )
+
+
+def test_ifeval_instructions_drop_language_and_length_with_or_without_prefix():
+    for prefix in ("es:", ""):
+        ids = [
+            f"{prefix}punctuation:no_comma",
+            f"{prefix}language:response_language",
+            f"{prefix}length_constraints:number_words",
+            f"{prefix}detectable_format:title",
+        ]
+        row = _ifeval_row(ids, [True, False, False, True], [True, False, True, True])
+        assert ifeval_instructions(row) == [
+            (ids[0], True, True),
+            (ids[1], False, False),
+            (ids[2], False, True),
+            (ids[3], True, True),
+        ]
+        kept = ifeval_instructions(row, exclude_kinds=("language", "length_constraints"))
+        assert kept == [(ids[0], True, True), (ids[3], True, True)]
+        # the prompt fails with every instruction, passes without language/length ones
+        assert not row.scores["prompt_level_strict_acc,none"]
+        assert all(s for _, s, _ in kept)
+    only_lang = _ifeval_row(["es:language:response_language"], [False], [False])
+    assert ifeval_instructions(only_lang, exclude_kinds=["language"]) == []
+
+
+def test_ifeval_instructions_refuses_a_length_mismatch():
+    row = _ifeval_row(["es:punctuation:no_comma"], [True, False], [True, False])
+    with pytest.raises(ValueError, match="1 instructions but 2 scores"):
+        ifeval_instructions(row)
 
 
 def test_scoring_registered_tasks_needs_a_revision():

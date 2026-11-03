@@ -226,6 +226,8 @@ def test_non_gated_download_failure_is_not_rewritten(monkeypatch):
         bm.hf_file("google/IFEval", "ifeval_input_data.jsonl")
 
 
-def test_ifeval_metadata_says_ifeval_es_is_not_scorable_yet():
+def test_ifeval_metadata_records_the_ifeval_es_scoring_differences():
     assert "ifeval_es" in bm.PROMPTS["ifeval"]
-    assert any("UNSUPPORTED_TASKS" in d for d in bm.DEVIATIONS["ifeval"])
+    assert not any("UNSUPPORTED_TASKS" in d for d in bm.DEVIATIONS["ifeval"])
+    assert any("spaCy" in d and "es:" in d for d in bm.DEVIATIONS["ifeval"])
+    assert any("1122" in d and "1129" in d for d in bm.DEVIATIONS["ifeval"])

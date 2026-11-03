@@ -103,7 +103,7 @@ other benchmarks still build or check); naming it fails with how to request acce
 | field | type | notes |
 |---|---|---|
 | `pair` | str or null | key shared by the es and en item |
-| `task` | str or null | lm-eval 0.4.13 task that scores the item (`mgsm_native_cot_es`, `ifeval_es`, `mmlu_prox_lite_en_math`, ...); null for FLORES+ (sacrebleu chrF++). `ifeval_es` cannot be scored yet: `scoring.lm_eval_replay.UNSUPPORTED_TASKS` refuses it (NotImplementedError) until spaCy, `es_core_news_sm`, `xx_sent_ud_sm` and `python-iso639` are approved |
+| `task` | str or null | lm-eval 0.4.13 task that scores the item (`mgsm_native_cot_es`, `ifeval_es`, `mmlu_prox_lite_en_math`, ...); null for FLORES+ (sacrebleu chrF++). `ifeval_es` needs the `scoring` group's spaCy models (`es_core_news_sm`, `xx_sent_ud_sm`, `ca_core_news_sm`) and `iso639-lang`; its instruction ids carry an `es:` prefix (`scoring.lm_eval_replay.instruction_kind` strips it) |
 | `doc_id` | int or null | the doc index in `task` at the pinned revision (the `scoring.lm_eval_replay` key); FLORES+: the sentence id |
 
 These three are left out of the canonical bytes while null, so datasets written before them

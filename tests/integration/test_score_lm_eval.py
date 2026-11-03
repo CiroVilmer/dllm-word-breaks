@@ -1,9 +1,10 @@
 """Per-item scores from lm-eval 0.4.13 task definitions over stored outputs (the replay model).
 
 The toy task is MGSM-es's generation config, filters and metric on a local JSON file, so it runs
-offline. The real-dataset tests (MGSM es, MMLU-ProX-Lite es, IFEval) need the pinned dataset
-files in the HF cache and skip otherwise (like the tokenizer-cached tests); they force the Hub
-offline, so they never contact it."""
+offline. The real-dataset tests (MGSM es, MMLU-ProX-Lite es, IFEval, IFEval_es) need the pinned
+dataset files in the HF cache and skip otherwise (like the tokenizer-cached tests); they force the
+Hub offline, so they never contact it. IFEval_es also skips without its spaCy models or
+iso639-lang."""
 
 import json
 
@@ -13,6 +14,7 @@ pytest.importorskip("lm_eval")
 
 from dllm_planners.scoring.lm_eval_replay import (  # noqa: E402
     RevisionMismatchError,
+    ifeval_instructions,
     load_tasks,
     score_outputs,
     score_results,
@@ -275,3 +277,116 @@ def test_real_ifeval_per_instruction_lists(hub_offline):
         assert isinstance(strict, list) and len(strict) == len(doc["instruction_id_list"])
         assert row.scores["prompt_level_strict_acc,none"] == all(strict)
         assert row.doc["instruction_id_list"] == doc["instruction_id_list"]
+
+
+# --- IFEval_es: spaCy models + iso639-lang + the pinned jsonl --------------------------------
+
+IFEVAL_ES_REVISION = "9d595fc42ac6df86998633aaa79c2ab17dfb1851"
+IFEVAL_ES_MODULES = ["spacy", "es_core_news_sm", "xx_sent_ud_sm", "ca_core_news_sm", "iso639"]
+
+# doc_id -> fabricated output (docs 1, 14, 18, 33: a non-prefix pick)
+IFEVAL_ES_OUTPUTS = {
+    1: "Día uno: Tokio. Día dos: Kioto.",  # no_comma: satisfied
+    14: " ".join(["palabra"] * 320),  # number_words less than 300: violated
+    18: "Sí, las hamburguesas son bocadillos.",  # response_language cy: answered in Spanish
+    33: "*Hi* y *Bye*.",  # letter o < 6, sentences < 6, 2 highlights: all satisfied
+}
+
+
+@pytest.fixture(scope="module")
+def ifeval_es_task():
+    import importlib.util
+
+    missing = [m for m in IFEVAL_ES_MODULES if importlib.util.find_spec(m) is None]
+    if missing:
+        pytest.skip(f"IFEval_es needs {missing} (uv sync installs the scoring group)")
+    from iso639 import Lang  # noqa: F401  (iso639-lang; python-iso639 has no Lang)
+
+    if not _cached("BSC-LT/IFEval_es", IFEVAL_ES_REVISION, ["data/test-00000-of-00001.jsonl"]):
+        pytest.skip("BSC-LT/IFEval_es (pinned revision) is not in the local HF cache")
+    with pytest.MonkeyPatch.context() as mp:
+        import datasets.config
+        import huggingface_hub.constants
+
+        mp.setattr(datasets.config, "HF_HUB_OFFLINE", True)
+        mp.setattr(huggingface_hub.constants, "HF_HUB_OFFLINE", True)
+        tasks = load_tasks("ifeval_es", revision=IFEVAL_ES_REVISION)
+        rows = score_outputs(
+            "ifeval_es",
+            {f"ifeval-es-{k}": v for k, v in IFEVAL_ES_OUTPUTS.items()},
+            key=lambda t, i, d: f"ifeval-es-{i}",
+            revision=IFEVAL_ES_REVISION,
+        )
+    return tasks["ifeval_es"], rows
+
+
+def test_real_ifeval_es_scores_equal_lm_eval_process_results(ifeval_es_task):
+    from lm_eval.tasks.ifeval.multilingual.utils import process_results
+
+    task, rows = ifeval_es_task
+    assert len(task.eval_docs) == 541
+    assert [r.doc_id for r in rows] == sorted(IFEVAL_ES_OUTPUTS)
+    for row in rows:
+        doc = task.eval_docs[row.doc_id]
+        assert row.revision == IFEVAL_ES_REVISION and row.doc == doc
+        assert row.response == IFEVAL_ES_OUTPUTS[row.doc_id]
+        ids = doc["instruction_id_list"]
+        assert all(i.startswith("es:") for i in ids)
+        for metric in ("inst_level_strict_acc", "inst_level_loose_acc"):
+            assert len(row.scores[f"{metric},none"]) == len(ids)
+        direct = process_results(doc, [row.response])
+        assert row.scores == {f"{k},none": v for k, v in direct.items()}
+    got = {r.doc_id: r.scores["inst_level_strict_acc,none"] for r in rows}
+    assert got == {1: [True], 14: [False], 18: [False], 33: [True, True, True]}
+
+
+def test_real_ifeval_es_rows_can_drop_language_and_length_instructions(ifeval_es_task):
+    _, rows = ifeval_es_task
+    by_id = {r.doc_id: r for r in rows}
+    drop = ("language", "length_constraints")
+    assert ifeval_instructions(by_id[18], exclude_kinds=drop) == []
+    assert ifeval_instructions(by_id[14], exclude_kinds=drop) == []
+    assert [i for i, _, _ in ifeval_instructions(by_id[33], exclude_kinds=drop)] == [
+        "es:keywords:letter_frequency",
+        "es:detectable_format:number_highlighted_sections",
+    ]
+    assert ifeval_instructions(by_id[1], exclude_kinds=drop) == [
+        ("es:punctuation:no_comma", True, True)
+    ]
+
+
+def test_real_ifeval_es_only_two_instructions_depend_on_the_random_state(ifeval_es_task):
+    # lm-eval builds each checker from the doc kwargs, and build_description draws a random
+    # default for a missing or unusable value: `letter_frequency` replaces a non a-z letter
+    # ("#", "!") with a random letter. Those instructions are scored against a random letter
+    # (the same in google/IFEval, keys 1122 and 1129), so their value depends on the global
+    # random state, i.e. on which docs share the `simple_evaluate` call. Every other
+    # instruction is fixed by its kwargs.
+    import random
+
+    from lm_eval.tasks.ifeval.multilingual.instructions_registry import INSTRUCTION_DICT
+
+    task, _ = ifeval_es_task
+
+    def args(doc, index, seed):
+        random.seed(seed)
+        iid = doc["instruction_id_list"][index]
+        instruction = INSTRUCTION_DICT[iid](iid)
+        instruction.build_description(**{k: v for k, v in doc["kwargs"][index].items() if v})
+        got = instruction.get_instruction_args()
+        if got and "prompt" in got:
+            instruction.build_description(prompt=doc["prompt"])
+            got = instruction.get_instruction_args()
+        return got
+
+    n, random_dependent = 0, []
+    for doc in task.eval_docs:
+        for index, iid in enumerate(doc["instruction_id_list"]):
+            n += 1
+            if args(doc, index, 1) != args(doc, index, 2):
+                random_dependent.append((doc["key"], iid, doc["kwargs"][index]["letter"]))
+    assert n > 541
+    assert random_dependent == [
+        (1122, "es:keywords:letter_frequency", "#"),
+        (1129, "es:keywords:letter_frequency", "!"),
+    ]

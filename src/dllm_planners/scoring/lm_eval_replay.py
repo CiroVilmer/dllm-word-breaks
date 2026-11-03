@@ -21,8 +21,11 @@ Side effects: `simple_evaluate` reseeds Python, numpy and torch globally, and th
 langdetect globally (IFEval). Never call it inside a decode process. lm-eval's environment
 report (`add_env_info`, ~9 s of subprocesses per call, nothing we read) is skipped.
 
-IFEval_es is out of scope until its dependencies are approved (spaCy, `es_core_news_sm`,
-`xx_sent_ud_sm`, `python-iso639`): loading it raises.
+IFEval_es (`ifeval_es`) needs spaCy with `es_core_news_sm`, `xx_sent_ud_sm` and `ca_core_news_sm`
+(lm-eval's multilingual registry imports the Catalan checkers too) and `iso639-lang` (`from iso639
+import Lang`), all in the `scoring` group; every model is a pip wheel, so it runs offline. Its
+instruction ids carry a language prefix (`es:language:response_language`): `instruction_kind`
+and `ifeval_instructions` strip it, e.g. to drop `language:*` / `length_constraints:*`.
 Research note: vault/10-research/investigations/2026-11-02-lm-eval-replay.md.
 """
 
@@ -46,14 +49,12 @@ REPLAY_MODEL_NAME = "dllm-planners-replay"
 # (task_name, doc_id, doc) -> our dataset item id
 DocKey = Callable[[str, int, Mapping[str, Any]], str]
 
-# Tasks this module refuses, with the reason.
-UNSUPPORTED_TASKS = {
-    "ifeval_es": (
-        "IFEval_es is out of scope until a human approves its dependencies: lm-eval 0.4.13 loads "
-        "spaCy `xx_sent_ud_sm` and `es_core_news_sm` and imports `iso639` (python-iso639) when "
-        "the task is imported; only spaCy + es_core_news_sm are approved"
-    ),
-}
+# Tasks this module refuses, with the reason (none today; ifeval_es was here until its
+# dependencies were approved on 2026-11-02).
+UNSUPPORTED_TASKS: dict[str, str] = {}
+
+# IFEval / IFEval_es per-instruction metrics (one bool per entry of the doc's instruction_id_list)
+IFEVAL_INST_METRICS = ("inst_level_strict_acc", "inst_level_loose_acc")
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -421,7 +422,39 @@ def score_results(
     )
 
 
+def instruction_kind(instruction_id: str) -> str:
+    """The family of an IFEval instruction id, without IFEval_es's language prefix:
+    `es:length_constraints:number_words` and `length_constraints:number_words` both give
+    `length_constraints`."""
+    parts = instruction_id.split(":")
+    if len(parts) == 3:
+        parts = parts[1:]
+    if len(parts) != 2 or not all(parts):
+        raise ValueError(f"not an IFEval instruction id: {instruction_id!r}")
+    return parts[0]
+
+
+def ifeval_instructions(
+    row: ItemScore, *, exclude_kinds: Iterable[str] = (), filter_name: str = "none"
+) -> list[tuple[str, bool, bool]]:
+    """(instruction id, strict, loose) for each instruction of an IFEval / IFEval_es row, in the
+    doc's order, without the instructions whose `instruction_kind` is in `exclude_kinds` (e.g.
+    `("language", "length_constraints")`). The prompt-level score of the kept subset is
+    `all(...)` over it; an empty list means no instruction is left."""
+    ids = row.doc["instruction_id_list"]
+    strict, loose = (row.scores[f"{m},{filter_name}"] for m in IFEVAL_INST_METRICS)
+    if not (len(ids) == len(strict) == len(loose)):
+        raise ValueError(f"{row.item_id}: {len(ids)} instructions but {len(strict)} scores")
+    drop = set(exclude_kinds)
+    return [
+        (iid, bool(s), bool(lo))
+        for iid, s, lo in zip(ids, strict, loose, strict=True)
+        if instruction_kind(iid) not in drop
+    ]
+
+
 __all__ = [
+    "IFEVAL_INST_METRICS",
     "LM_EVAL_VERSION",
     "REPLAY_MODEL_NAME",
     "UNSUPPORTED_TASKS",
@@ -432,6 +465,8 @@ __all__ = [
     "cut_at_stops",
     "cut_at_until",
     "default_task_manager",
+    "ifeval_instructions",
+    "instruction_kind",
     "leaf_tasks",
     "load_tasks",
     "loaded_revision",

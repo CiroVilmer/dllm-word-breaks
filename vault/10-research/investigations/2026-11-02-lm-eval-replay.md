@@ -18,7 +18,7 @@ related: ["[[2026-11-02-comparison-metrics]]", "[[ADR-0007-claims-and-evidence]]
 
 ¿Se puede puntuar la calidad (MGSM, IFEval/IFEval_es, MMLU-ProX-Lite) con las definiciones de tareas de lm-evaluation-harness v0.4.13 aplicadas a NUESTRAS salidas guardadas, mediante un LM registrado con `register_model` cuyo `generate_until` devuelve la salida guardada en vez de generar? ¿Cómo se mapea cada `Instance` a nuestro ítem si cada modelo aplica su propio chat template?
 
-**Respuesta corta: sí para MGSM (es, en), IFEval (en) y MMLU-ProX-Lite (es, en)** `[medido]`. **IFEval_es quedó fuera de alcance**: nunca se cargó, porque necesita spaCy, `es_core_news_sm`, `xx_sent_ud_sm` y `python-iso639`, y los dos últimos no están aprobados. El módulo rechaza `ifeval_es` con un error explícito hasta que un humano decida. Cuatro cuidados:
+**Respuesta corta: sí para MGSM (es, en), IFEval (en), IFEval_es y MMLU-ProX-Lite (es, en)** `[medido]`. IFEval_es se agregó en una segunda pasada, después de que Ciro aprobara sus dependencias (2026-11-02); ver "IFEval_es (segunda pasada)" abajo. Cuatro cuidados:
 
 1. la clave es `(task_name, doc_id)`, pero lm-eval renumera `doc_id` en los requests cuando se usa `samples=`;
 2. lm-eval no aplica `until` en el evaluador; lo aplica el backend del modelo, así que el replay decide;
@@ -142,15 +142,38 @@ Respuesta: Pensemos paso a paso.
 
 ### Lo que no se llegó a probar
 
-- **IFEval_es:** `es_instructions.py` hace al importar `spacy.load("xx_sent_ud_sm")`, y `es_instructions_util.py` hace `spacy.load("es_core_news_sm")` + `from iso639 import Lang` `[fuente: wheel]`. Hacen falta spaCy, **dos** modelos (`xx_sent_ud_sm` no está en la lista aprobada) y `python-iso639`. Los modelos de spaCy se instalan como wheels desde GitHub, no desde PyPI. No se instaló nada.
+- **IFEval_es (primera pasada):** se vieron `spacy.load("xx_sent_ud_sm")`, `spacy.load("es_core_news_sm")` y `from iso639 import Lang` `[fuente: wheel]`, y se pidió aprobar spaCy, los dos modelos y `python-iso639`. Esa lista estaba incompleta y nombraba mal un paquete: ver la sección siguiente.
+
+### IFEval_es (segunda pasada, 2026-11-02)
+
+**Dependencias.** Ciro aprobó spaCy, `es_core_news_sm`, `xx_sent_ud_sm` y `python-iso639`. Con eso instalado la tarea siguió sin cargar, por dos motivos:
+
+1. **`python-iso639` era el paquete equivocado.** lm-eval hace `from iso639 import Lang`, y con `python-iso639` 2026.7.23 instalado falla con `ImportError: cannot import name 'Lang'` `[medido]`: ese paquete exporta `Language`, no `Lang`. `Lang` es de **`iso639-lang`** (LBeaudoux) `[fuente: README de iso639-lang 2.6.3, https://pypi.org/project/iso639-lang/]`. Los dos instalan un directorio `iso639/`, así que no conviven. lm-eval no declara ninguno de los dos en sus extras `[fuente: pyproject.toml de lm-eval en main]`. El error venía de la primera pasada de esta nota, que dedujo el nombre del paquete a partir del import sin verificarlo. `Lang` no se usa solo al importar: `ResponseLanguageChecker.build_description` lo llama al puntuar.
+2. **Faltaba `ca_core_news_sm`.** `multilingual/instructions_registry.py` importa siempre `ca_instructions` además de `es_instructions`, y `ca_instructions_util.py` hace `spacy.load("ca_core_news_sm")` al importar `[fuente: wheel]`. Sin el modelo catalán no se puede cargar `ifeval_es`, aunque los checkers es nunca lo usen.
+
+Ciro aprobó `iso639-lang==2.6.3` en lugar de `python-iso639`, y la wheel de `ca_core_news_sm` 3.8.0 igual que las otras (sin parchear lm-eval). Quedaron en el grupo `scoring`: `spacy==3.8.18`, `es-core-news-sm==3.8.0`, `xx-sent-ud-sm==3.8.0`, `ca-core-news-sm==3.8.0` (wheels de los releases de explosion/spacy-models en GitHub, con hash en `uv.lock`) e `iso639-lang==2.6.3`. Diff del lock `[medido: versiones antes/después]`: solo se agregan paquetes (25, con las dependencias de spaCy); ninguno existente cambia, y torch 2.9.1+cu128, transformers 4.57.6, tokenizers 0.22.2 y numpy 2.5.4 quedan igual.
+
+**Qué se midió** `[medido: tests/integration/test_score_lm_eval.py, Hub forzado offline, caché local]`:
+
+- `load_tasks("ifeval_es", revision="9d595fc4...")` carga 541 docs (unos 20 s la primera vez en el proceso, por spaCy) y pasa la verificación de revisión.
+- Con salidas fabricadas para los docs 1, 14, 18 y 33 (no prefijo), las cuatro métricas de cada fila son **iguales** a las de `multilingual/utils.process_results(doc, [respuesta])` llamado directo, y las listas `inst_level_*` tienen el largo de `instruction_id_list`. Valores strict: doc 1 (`no_comma`, respuesta sin comas) `[True]`; doc 14 (menos de 300 palabras, respuesta de 320) `[False]`; doc 18 (responder en galés, respondido en español) `[False]`; doc 33 (letra o < 6, oraciones < 6, 2 resaltados) `[True, True, True]`. n = 4 docs fabricados: prueban el cableado, no la calidad de ningún modelo.
+- Los ids de instrucción de IFEval_es llevan prefijo `es:` (`es:language:response_language`) `[medido: los 541 docs]`. `instruction_kind` lo saca, e `ifeval_instructions(row, exclude_kinds=("language", "length_constraints"))` devuelve (id, strict, loose) de las instrucciones que quedan, para el contraste es-en con y sin esas familias (02-metrics §1.1). En IFEval_es hay 31 `response_language`, 52 `number_words`, 52 `number_sentences`, 27 `number_paragraphs` y 12 `nth_paragraph_first_word`; 163 de 541 prompts tienen al menos una de esas familias `[medido]`.
+- **es contra en, por `key`** `[medido]`: 18 de los 31 `response_language` piden otro idioma que el doc en de la misma `key` (reproduce lo que decían las notas); 64 de 541 prompts tienen otra lista de ids de instrucción (comparada sin el prefijo).
+- **Diferencias de los checkers** `[fuente: es_instructions.py y es_instructions_util.py contra ifeval/instructions.py e instructions_util.py, wheel 0.4.13]`: es cuenta palabras con spaCy `es_core_news_sm` (tokens que no son puntuación) y en con `nltk RegexpTokenizer(r"\w+")`; es cuenta oraciones con `es_core_news_sm`, o con `xx_sent_ud_sm` si langdetect dice que el texto no es es, y en con punkt de nltk; es borra marcadores de viñeta antes de contar; y en es "less than N" palabras u oraciones acepta N (`<=`), mientras que en exige menos de N (`<`). Por eso las familias `length_constraints` no son comparables entre idiomas sin más `[hipótesis sobre el efecto: no se midió cuánto cambia el puntaje]`.
+
+**Determinismo.**
+
+- langdetect: el módulo siembra `DetectorFactory.seed = 0` (ya estaba). Lo usan `response_language`, el chequeo de idioma de `spanish_capital` / `spanish_lowercase` y la elección del modelo de oraciones.
+- Los modelos de spaCy son paquetes pip: no se baja nada al correr, así que con el dataset en caché puntúa offline `[medido: test con el Hub forzado offline]`. IFEval_es no usa nltk `[fuente: grep del directorio multilingual]`.
+- **Dos instrucciones dependen del estado aleatorio** `[medido: test_real_ifeval_es_only_two_instructions_depend_on_the_random_state, las 834 instrucciones de los 541 docs]`. `process_results` arma cada checker con los kwargs del doc, y `build_description` sortea un valor cuando falta o no sirve. `letter_frequency` reemplaza una letra fuera de a-z por una letra al azar: keys 1122 (`'#'`) y 1129 (`'!'`), y lo mismo en google/IFEval (en) con las mismas keys `[medido]`. `simple_evaluate` resiembra al empezar, así que la misma selección da siempre lo mismo, pero el valor puede cambiar según qué otros docs entren en la llamada `[hipótesis: inferido del código; no se midió el cambio]`. Las otras 832 instrucciones quedan fijadas por sus kwargs. Queda registrado como desvío en `datasets/ifeval-v1.meta.json`.
 - **IFEval (en)** descarga `punkt_tab` de nltk al importar `ifeval/instructions_util.py` (L36-52) `[medido: lo bajó a %APPDATA%/nltk_data en la primera carga]`. En una VM sin red falla; hay que pre-descargarlo.
 
 ## Enfoque elegido
 
-- **Replay sí para MGSM, IFEval (en) y MMLU-ProX-Lite** `[medido]`; IFEval_es fuera de alcance. Módulo `src/dllm_planners/scoring/lm_eval_replay.py`:
+- **Replay sí para MGSM, IFEval (en), IFEval_es y MMLU-ProX-Lite** `[medido]`. Módulo `src/dllm_planners/scoring/lm_eval_replay.py`:
   - `ReplayLM`, registrado como `dllm-planners-replay`;
   - `cut_at_until`, un corte por strings de `until` (`cut_at_stops` queda como alias deprecado); `scoring_text(result, manifest)`, que aplica la regla del proyecto vía `metrics.words.cut_at_stop`;
-  - `pinned_spec` / `load_tasks` (pin por tarea hoja, verificación de la revisión, rechazo de grupos y tags y de `ifeval_es`), `leaf_tasks`, `loaded_revision`;
+  - `pinned_spec` / `load_tasks` (pin por tarea hoja, verificación de la revisión, rechazo de grupos y tags; `UNSUPPORTED_TASKS` quedó vacío; `instruction_kind` / `ifeval_instructions` para filtrar familias de instrucciones), `leaf_tasks`, `loaded_revision`;
   - `score_results(tasks, [(result, manifest), ...], key=..., revision=...)`: punto de entrada desde trazas, que corta antes del primer stop token;
   - `score_outputs(tasks, outputs, key=..., revision=..., apply_until=False)` (con nombres registrados, `revision` es obligatoria), que devuelve `ItemScore` por ítem (`item_id`, `task`, `doc_id` original, `response`, `stop_cut`, `scores["metric,filter"]`, `extracted[filter]`, `doc`, `revision`). `doc` es el doc de lm-eval: trae `instruction_id_list` de IFEval, alineada con las listas `inst_level_*`, y `category` de MMLU-ProX.
 - **Clave:** el caller pasa `key(task_name, doc_id, doc) -> item_id`. El módulo recorre los docs de test de la revisión fijada y elige los que tienen salida. Es error que una salida no corresponda a ningún doc, y también que dos docs den el mismo id. Claves estables recomendadas:
@@ -183,7 +206,8 @@ Respuesta: Pensemos paso a paso.
 - **¿`apply_until` sí o no para la métrica primaria?** Nuestra regla (solo EOS) contra la de lm-eval (EOS + `until`) difieren en MGSM y MMLU-ProX. Propuesta: primaria con solo EOS y reportar la tasa de `stop_cut` y el puntaje con `until` como sensibilidad en el piloto. Decide Ciro.
 - **8-shot multiturn contra single-turn:** el default de lm-eval con chat es multiturn. Single-turn no requiere cambiar el esquema. Decide Ciro.
 - **MMLU-ProX `description` en `user` en vez de `system`:** ¿se acepta como desvío, o se agrega soporte de `system` al harness?
-- **IFEval_es (fuera de alcance hasta decidir):** ¿se aprueban `xx_sent_ud_sm` y `python-iso639`, además de spaCy y `es_core_news_sm`?
+- **IFEval / IFEval_es, keys 1122 y 1129:** ¿se excluyen esas dos instrucciones (o prompts) del contraste, o se dejan como están?
+- **IFEval_es `length_constraints`:** como los conteos y el `<=` difieren entre idiomas, ¿el contraste primario es-en va sin esa familia y con ella solo como sensibilidad?
 - **FLORES+:** `openlanguagedata/flores_plus` es gated (falta pedir acceso). `facebook/flores` (el que usa lm-eval) también es gated hoy; no se probó.
 - **nltk `punkt_tab`** en las VMs: hay que pre-descargarlo o fijar `NLTK_DATA`.
 - Que el orden de ejemplares 8-shot de una pasada completa coincida con el de corridas parciales solo se verificó para el prefijo de 3 docs.

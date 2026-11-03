@@ -177,7 +177,7 @@ needs_ifeval_es = pytest.mark.skipif(
 @needs_ifeval_es
 def test_ifeval_es_doc_ids_follow_lm_eval_doc_order():
     """lm-eval's ifeval_es has no process_docs, so its docs are `load_dataset(...)["test"]` in
-    order (the task itself needs spaCy to load, so it is not loaded here)."""
+    order (the task is loaded and scored in test_score_lm_eval.py; here only the raw files)."""
     import datasets
 
     repo = "BSC-LT/IFEval_es"

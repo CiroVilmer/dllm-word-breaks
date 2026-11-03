@@ -95,8 +95,8 @@ PROMPTS = {
         "over all 250 test docs in order, fewshot seed 1234"
     ),
     "ifeval": (
-        "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es); the es items carry "
-        "task ifeval_es, which scoring.lm_eval_replay refuses until its dependencies are approved"
+        "the `prompt` field (lm-eval doc_to_text of ifeval / ifeval_es); en items carry task "
+        "ifeval, es items task ifeval_es (both scored by scoring.lm_eval_replay)"
     ),
     "mmluprox-lite-cot-0shot": (
         "lm-eval 0.4.13 mmlu_prox_lite_<lang>_<subject>, 0-shot, no chat template: description + "
@@ -111,9 +111,15 @@ PROMPTS = {
 }
 DEVIATIONS = {
     "ifeval": [
-        "es items (task ifeval_es) cannot be scored yet: scoring.lm_eval_replay.UNSUPPORTED_TASKS "
-        "refuses ifeval_es until spaCy, es_core_news_sm, xx_sent_ud_sm and python-iso639 are "
-        "approved (lm-eval 0.4.13 imports them with the task)"
+        "ifeval_es is scored by lm-eval 0.4.13's multilingual es checkers, which differ from "
+        "the en ones: words and sentences are counted with spaCy (es_core_news_sm; "
+        "xx_sent_ud_sm when langdetect says the text is not es) instead of nltk, bullet markers "
+        "are stripped first, 'less than N' words or sentences accepts N (en: fewer than N), "
+        "instruction ids carry an `es:` prefix, and 18 of the 31 response_language targets "
+        "differ from the en doc with the same key",
+        "in both languages, keys 1122 and 1129 (letter_frequency with '#' / '!') are scored "
+        "against a random letter (lm-eval replaces a non a-z letter), so their value depends "
+        "on the random state of the scoring call",
     ],
     "mgsm-cot-8shot": ["single-turn few-shot instead of lm-eval's chat default (multi-turn)"],
     "mmluprox-lite-cot-0shot": [
