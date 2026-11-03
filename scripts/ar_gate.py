@@ -23,9 +23,12 @@ in the research note). Score changes are descriptive. Per-language lines are des
 `doc_id` and source revision come from --dataset); --metric names each task's per-sample 0/1 key,
 repeatable as TASK_PREFIX=KEY so the pooled McNemar covers every benchmark (lm-eval 0.4.13 keys:
 mgsm_native_cot=exact_match,flexible-extract; mmlu_prox_lite=exact_match,custom-extract;
-ifeval=prompt_level_strict_acc,none); --list-metrics prints the keys of the first scored task and
-exits. Tasks the scorer refuses (IFEval_es) and non-0/1 metrics (FLORES
-chrF++) are left out of McNemar, with a note.
+ifeval=prompt_level_strict_acc,none). A prefix matches every task that starts with it, so
+`ifeval=` covers `ifeval` (en) and `ifeval_es` (es): the gate pools both languages per model, on
+purpose. --list-metrics prints the keys of the first scored task and exits. A task enters McNemar
+whole or not at all: one value that is not 0/1 (FLORES chrF++) or a task without --metric drops
+every item of that task, with a note. Tasks the scorer refuses (`UNSUPPORTED_TASKS`, empty since
+IFEval_es became scorable) are left out with a note.
 Research note: vault/10-research/investigations/2026-11-02-ar-generate-quality-path.md.
 """
 
@@ -125,13 +128,16 @@ def score(pairs: dict, items: dict, metric: str | None, *, list_only: bool = Fal
         if key is None:
             notes.append(f"{task}: no --metric for this task; left out")
             continue
-        for row in rows:
-            value = row.scores.get(key)
-            if isinstance(value, bool) or value in (0, 1, 0.0, 1.0):
-                correct[row.item_id] = int(value)
-            else:
-                notes.append(f"{task}: metric {key!r} is not 0/1 ({value!r}); left out")
-                break
+        values = {row.item_id: row.scores.get(key) for row in rows}
+        bad = {i: v for i, v in values.items() if not (isinstance(v, bool) or v in (0, 1))}
+        if bad:
+            first = next(iter(bad.items()))
+            notes.append(
+                f"{task}: metric {key!r} is not 0/1 on {len(bad)} item(s) (e.g. {first[0]}: "
+                f"{first[1]!r}); the whole task is left out of McNemar"
+            )
+            continue
+        correct.update({i: int(v) for i, v in values.items()})
     return correct, notes
 
 
@@ -153,14 +159,29 @@ def metric_for(task: str, metrics: dict[str, str]) -> str | None:
 def compare(args: argparse.Namespace) -> dict:
     out_a, pairs_a, dirs_a = load_runs(args.a, args.runs_dir)
     out_b, pairs_b, dirs_b = load_runs(args.b, args.runs_dir)
+    only_a, only_b = sorted(set(out_a) - set(out_b)), sorted(set(out_b) - set(out_a))
+    partial = bool(only_a or only_b)
+    if partial and not args.allow_partial:
+        raise SystemExit(
+            f"error: the two sides hold different items ({len(out_a)} in --a, {len(out_b)} in "
+            f"--b; {len(only_a)} only in --a, {len(only_b)} only in --b, e.g. "
+            f"{(only_a or only_b)[:3]}): a run is unfinished or a run is missing. Finish the runs, "
+            "or pass --allow-partial for a descriptive comparison (never ACCEPT)"
+        )
     ab = discordance(out_a, out_b)
     rep = None
     if args.rep_a or args.rep_b:
         if not (args.rep_a and args.rep_b):
             raise SystemExit("error: --rep-a and --rep-b go together")
-        rep = discordance(
-            load_runs(args.rep_a, args.runs_dir)[0], load_runs(args.rep_b, args.runs_dir)[0]
-        )
+        rep_a = load_runs(args.rep_a, args.runs_dir)[0]
+        rep_b = load_runs(args.rep_b, args.runs_dir)[0]
+        extra = sorted(set(rep_b) - set(rep_a))
+        if extra:  # the repeat runs a subset (G2: 20 items per language) of its partner
+            raise SystemExit(
+                f"error: --rep-b holds {len(extra)} item(s) that --rep-a lacks (e.g. {extra[:3]}): "
+                "the repeat must be a subset of the run it repeats"
+            )
+        rep = discordance({i: rep_a[i] for i in rep_b}, rep_b)
     items = load_items(args.dataset)
     scores = notes = None
     correct_a = correct_b = {}
@@ -173,7 +194,10 @@ def compare(args: argparse.Namespace) -> dict:
         correct_a, notes_a = score(pairs_a, items, metrics, list_only=args.list_metrics)
         correct_b, notes_b = score(pairs_b, items, metrics)
         scores, notes = mcnemar(correct_a, correct_b), notes_a + notes_b
-    decision = decide(ab, rep, margin=args.margin, alpha=args.alpha, scores=scores)
+    decision = decide(ab, rep, margin=args.margin, alpha=args.alpha, scores=scores).__dict__
+    decision["partial"] = partial
+    if partial:  # --allow-partial: descriptive only
+        decision["accept"] = False
     lang_of = {k: v.lang for k, v in items.items()} or None
     per_lang = {}
     common = sorted(set(out_a) & set(out_b))
@@ -208,10 +232,10 @@ def compare(args: argparse.Namespace) -> dict:
         else {"n": rep.n, "discordant": rep.discordant, "rate": rep.rate},
         "mcnemar": None if scores is None else scores.__dict__,
         "by_language": per_lang,
-        "decision": decision.__dict__,
+        "decision": decision,
         "notes": notes or [],
-        "only_in_a": sorted(set(out_a) - set(out_b)),
-        "only_in_b": sorted(set(out_b) - set(out_a)),
+        "only_in_a": only_a,
+        "only_in_b": only_b,
     }
 
 
@@ -231,13 +255,20 @@ def build_parser() -> argparse.ArgumentParser:
         "the gate; proposal in the research note)",
     )
     c.add_argument("--alpha", type=float, default=0.05)
+    c.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="compare even when --a and --b hold different items (shared items only); the "
+        "decision is then labelled partial and is never ACCEPT",
+    )
     c.add_argument("--dataset", nargs="+", help="dataset files of the runs (task, doc_id, lang)")
     c.add_argument("--score", action="store_true", help="score with lm-eval for McNemar")
     c.add_argument(
         "--metric",
         action="append",
         help='per-sample 0/1 key per task prefix, repeatable: "TASK_PREFIX=<metric>,<filter>" '
-        '(a bare "<metric>,<filter>" applies to every task)',
+        '(a bare "<metric>,<filter>" applies to every task). A prefix matches every task starting '
+        'with it: "ifeval=" covers ifeval (en) and ifeval_es (es), so McNemar pools both languages',
     )
     c.add_argument("--list-metrics", action="store_true")
     c.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
@@ -257,7 +288,8 @@ def main(argv: list[str] | None = None) -> int:
         f"items {p['n']}, discordant {p['discordant']} ({p['rate']:.4f}), CP upper "
         f"{d['d_ab_upper']:.4f} vs threshold {d['threshold']:.4f} (repeat {d['d_rep']:.4f} + "
         f"margin {d['margin']}); McNemar p {d['mcnemar_p']}; "
-        f"{'ACCEPT' if d['accept'] else 'REJECT'}"
+        + ("PARTIAL (descriptive, never ACCEPT)" if d["partial"] else "")
+        + ("" if d["partial"] else ("ACCEPT" if d["accept"] else "REJECT"))
     )
     if not args.out:
         print(text)

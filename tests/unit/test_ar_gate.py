@@ -87,14 +87,7 @@ def fake_run(root, name, outputs):
 
 
 def test_compare_cli(tmp_path, capsys):
-    import importlib.util
-    from pathlib import Path
-
-    spec = importlib.util.spec_from_file_location(
-        "ar_gate_cli", Path(__file__).resolve().parents[2] / "scripts" / "ar_gate.py"
-    )
-    cli = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cli)
+    cli = load_cli("ar_gate_cli")
     base = {f"m-{lang}-{i:03d}": [1, 2, 3] for lang in ("es", "en") for i in range(200)}
     cand = {**base, "m-es-000": [1, 4]}
     fake_run(tmp_path, "a", base)
@@ -124,61 +117,131 @@ def test_compare_cli(tmp_path, capsys):
         cli.main(["compare", "--a", "a", "--b", "b", "--runs-dir", str(tmp_path)])  # no margin
 
 
-def test_score_plumbing(monkeypatch):
-    """--score: items grouped by task with the revision from `source`, keyed by (task, doc_id);
-    a 0/1 metric is kept; IFEval_es is left out with a note."""
+def load_cli(name):
     import importlib.util
     from pathlib import Path
-    from types import SimpleNamespace
-
-    from dllm_planners.data.schema import DatasetItem
 
     spec = importlib.util.spec_from_file_location(
-        "ar_gate_cli2", Path(__file__).resolve().parents[2] / "scripts" / "ar_gate.py"
+        name, Path(__file__).resolve().parents[2] / "scripts" / "ar_gate.py"
     )
     cli = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cli)
-    rev = "b" * 40
+    return cli
 
-    def item(i, task, doc_id):
+
+REV = "b" * 40
+# fake per-sample scores by (task, doc_id); FLORES-like chrF is not 0/1
+FAKE_SCORES = {
+    ("mgsm_native_cot_es", 4): {"exact_match,x": 1.0},
+    ("mgsm_native_cot_es", 7): {"exact_match,x": 0.0},
+    ("ifeval", 2): {"acc,none": True},
+    ("ifeval_es", 1): {"acc,none": False},
+    ("flores_x", 0): {"exact_match,x": 1.0},
+    ("flores_x", 3): {"exact_match,x": 41.5},
+}
+
+
+def gate_items():
+    from dllm_planners.data.schema import DatasetItem
+
+    def item(i, lang, task, doc_id):
         return DatasetItem(
             id=i,
-            lang="es",
+            lang=lang,
             text="t",
             chat=True,
-            source=f"repo@{rev}:x",
+            source=f"repo@{REV}:x",
             license="l",
             author="a",
-            tags=("es",),
+            tags=(lang,),
             task=task,
             doc_id=doc_id,
         )
 
-    items = {
-        "m-es-1": item("m-es-1", "mgsm_native_cot_es", 4),
-        "m-es-2": item("m-es-2", "mgsm_native_cot_es", 7),
-        "i-es-1": item("i-es-1", "ifeval_es", 1),
+    return {
+        "m-es-1": item("m-es-1", "es", "mgsm_native_cot_es", 4),
+        "m-es-2": item("m-es-2", "es", "mgsm_native_cot_es", 7),
+        "i-en-1": item("i-en-1", "en", "ifeval", 2),
+        "i-es-1": item("i-es-1", "es", "ifeval_es", 1),
+        "f-es-1": item("f-es-1", "es", "flores_x", 0),
+        "f-es-2": item("f-es-2", "es", "flores_x", 3),
     }
-    calls = []
+
+
+def fake_scorer(calls):
+    from types import SimpleNamespace
 
     def fake_score_results(task, pairs, *, key, revision):
         calls.append((task, revision, len(pairs)))
+        docs = [d for (t, d) in FAKE_SCORES if t == task]
         return [
-            SimpleNamespace(item_id=key(task, 4, {}), scores={"exact_match,x": 1.0}),
-            SimpleNamespace(item_id=key(task, 7, {}), scores={"exact_match,x": 0.0}),
+            SimpleNamespace(item_id=key(task, d, {}), scores=FAKE_SCORES[(task, d)]) for d in docs
         ]
 
-    monkeypatch.setattr("dllm_planners.scoring.lm_eval_replay.score_results", fake_score_results)
-    pairs = {k: ({}, {}) for k in items}
-    correct, notes = cli.score(pairs, items, cli.parse_metrics(["exact_match,x"]))
-    assert correct == {"m-es-1": 1, "m-es-2": 0}
-    assert calls == [("mgsm_native_cot_es", rev, 2)]
-    assert any("ifeval_es" in n for n in notes)
-    # per task prefix: the longest prefix wins; a task with no metric is left out with a note
-    metrics = cli.parse_metrics(["mgsm=nope", "mgsm_native_cot=exact_match,x", "ifeval=a,none"])
+    return fake_score_results
+
+
+def test_score_plumbing(monkeypatch):
+    """--score: items grouped by task with the revision from `source`, keyed by (task, doc_id);
+    the longest --metric prefix wins; `ifeval=` also matches `ifeval_es` (IFEval_es is scorable
+    since PR #17), so the pooled IFEval McNemar holds both languages."""
+    cli = load_cli("ar_gate_cli2")
+    items = gate_items()
+    calls = []
+    monkeypatch.setattr("dllm_planners.scoring.lm_eval_replay.score_results", fake_scorer(calls))
+    pairs = {k: ({}, {}) for k in items if not k.startswith("f-")}
+    metrics = cli.parse_metrics(["mgsm=nope", "mgsm_native_cot=exact_match,x", "ifeval=acc,none"])
     assert cli.metric_for("mgsm_native_cot_es", metrics) == "exact_match,x"
+    assert cli.metric_for("ifeval_es", metrics) == "acc,none"
     assert cli.metric_for("mmlu_prox_lite_es_law", metrics) is None
-    correct, _ = cli.score(pairs, items, metrics)
-    assert correct == {"m-es-1": 1, "m-es-2": 0}
+    correct, notes = cli.score(pairs, items, metrics)
+    assert correct == {"m-es-1": 1, "m-es-2": 0, "i-en-1": 1, "i-es-1": 0}
+    assert sorted(calls) == [
+        ("ifeval", REV, 1),
+        ("ifeval_es", REV, 1),
+        ("mgsm_native_cot_es", REV, 2),
+    ]
+    assert notes == []
     _, notes = cli.score(pairs, items, cli.parse_metrics(["mmlu=exact_match,x"]))
     assert any("no --metric" in n for n in notes)
+
+
+def test_score_skips_a_whole_task_with_a_non_binary_value(monkeypatch):
+    """A task enters McNemar whole or not at all: one non-0/1 value drops every item of it."""
+    cli = load_cli("ar_gate_cli3")
+    items = gate_items()
+    monkeypatch.setattr("dllm_planners.scoring.lm_eval_replay.score_results", fake_scorer([]))
+    pairs = {k: ({}, {}) for k in ("m-es-1", "m-es-2", "f-es-1", "f-es-2")}
+    correct, notes = cli.score(pairs, items, cli.parse_metrics(["exact_match,x"]))
+    assert correct == {"m-es-1": 1, "m-es-2": 0}  # flores_x: none of its items, not just one
+    assert any("flores_x" in n and "not 0/1" in n for n in notes)
+
+
+def test_compare_refuses_a_partial_candidate(tmp_path, capsys):
+    """A 100 items, B 16 (an unfinished run): refused unless --allow-partial, and then never
+    ACCEPT. A repeat that is a subset of its partner is fine; one with extra items is not."""
+    cli = load_cli("ar_gate_cli4")
+    base = {f"m-es-{i:03d}": [1, 2] for i in range(100)}
+    fake_run(tmp_path, "a", base)
+    fake_run(tmp_path, "b", {k: base[k] for k in list(base)[:16]})
+    args = ["compare", "--a", "a", "--b", "b", "--margin", "0.5", "--runs-dir", str(tmp_path)]
+    with pytest.raises(SystemExit) as err:
+        cli.main(args)
+    assert "different items" in str(err.value.code)
+    out = tmp_path / "p.json"
+    assert cli.main([*args, "--allow-partial", "--out", str(out)]) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["decision"]["partial"] and not report["decision"]["accept"]
+    assert len(report["only_in_a"]) == 84
+    assert "PARTIAL" in capsys.readouterr().out
+    fake_run(tmp_path, "full", base)
+    fake_run(tmp_path, "rep", {k: base[k] for k in list(base)[:40]})
+    fake_run(tmp_path, "rep_extra", {**{k: base[k] for k in list(base)[:5]}, "x-es-999": [1]})
+    ok = ["compare", "--a", "a", "--b", "full", "--margin", "0.05", "--runs-dir", str(tmp_path)]
+    assert cli.main([*ok, "--rep-a", "a", "--rep-b", "rep", "--out", str(out)]) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["repeat"]["n"] == 40 and report["decision"]["accept"]
+    assert not report["decision"]["partial"]
+    with pytest.raises(SystemExit) as err:
+        cli.main([*ok, "--rep-a", "a", "--rep-b", "rep_extra"])
+    assert "subset" in str(err.value.code)
