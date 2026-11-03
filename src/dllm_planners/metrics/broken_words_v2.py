@@ -22,8 +22,13 @@ PROVISIONAL definitions [hypothesis: not validated against human annotation; the
   (02-metrics.md §1.2), the lengths and the D-not-P rule are ours]. Otherwise a `non_word`, with
   the sub-label `truncation` when it is a proper prefix of such a word A.
 - `dup`: the word equals the previous word after normalisation (v1's rule, `dup_raw`), unless it
-  is in `DUP_ALLOWLIST[L]` or starts a sentence ("each. Each school", v1's sentence-start rule):
-  a repeat across a sentence end is not a stutter.
+  is in `DUP_ALLOWLIST[L]` (the decided rule, 02-metrics.md §1.2). Opt-in, NOT decided
+  (`dup_skip_sentence_start=True`): a word that starts a sentence (v1's sentence-start rule,
+  "each. Each school") is not a duplicate either; it lowers the clean-text floor but also hides
+  repetition loops across sentences ("Gracias.
+Gracias."). Every row carries `sentence_start`
+  and `dup_sentence_start` (a duplicate under the decided rule that starts a sentence), so the
+  aggregate can report both readings without a rescore.
 - `broken` = dup or splice or non_word, counted once; `subtype` = duplicate > splice > non_word.
   Single-token words can only be duplicates.
 - tau: `TAU` is the primary value until it is tuned on a development split; every row also
@@ -71,6 +76,7 @@ OTHER_LANG = {"es": "en", "en": "es"}
 TAU = 1.5
 TAUS = (1.5, 2.0)
 PREFIX_ZIPF = 3.0
+DUP_SKIP_SENTENCE_START = False  # proposal, not decided: see the module doc
 MIN_SPLICE_PART = 2
 DUP_ALLOWLIST: dict[str, frozenset[str]] = {
     "es": frozenset({"no", "sí", "muy", "ya", "casi"}),
@@ -332,6 +338,7 @@ def score_sample(
     lexicon: LexiconV2 | None = None,
     tau: float = TAU,
     taus: Sequence[float] = TAUS,
+    dup_skip_sentence_start: bool = DUP_SKIP_SENTENCE_START,
 ) -> list[dict[str, Any]]:
     """Rows for one sample: the sample row first, then one row per word in order."""
     lang = _check_lang(lang)
@@ -359,10 +366,12 @@ def score_sample(
         fwds = reveal_fwds(w.pieces)
         multi = len(w.pieces) >= 2
         if prev is None or prev.skip in EXCLUDED or w.skip in EXCLUDED:
-            dup_raw = dup = pair_co = None
+            dup_raw = dup = pair_co = dup_start = None
         else:
             dup_raw = w.norm == prev.norm
-            dup = dup_raw and not w.sentence_start and w.norm not in DUP_ALLOWLIST[lang]
+            dup_decided = dup_raw and w.norm not in DUP_ALLOWLIST[lang]
+            dup_start = dup_decided and w.sentence_start
+            dup = dup_decided and not (dup_skip_sentence_start and w.sentence_start)
             pair_co = bool(set(reveal_fwds(prev.pieces)) & set(fwds))
         by_tau = {tau_key(t): classify(w, ev, dup, t, donors_by_tau[t], vocab) for t in all_taus}
         row = {
@@ -387,8 +396,11 @@ def score_sample(
             "zipf": ev.zipf if ev else None,
             "in_hunspell_other": ev.in_hunspell_other if ev else None,
             "zipf_other": ev.zipf_other if ev else None,
+            "sentence_start": w.sentence_start,
             "dup_raw": dup_raw,
             "dup": dup,
+            "dup_sentence_start": dup_start,
+            "dup_skip_sentence_start": dup_skip_sentence_start,
             "pair_co_revealed": pair_co,
             "tau": float(tau),
             **by_tau[tau_key(tau)],
@@ -424,6 +436,7 @@ def score_run(
     tokenizer_loader: TokenizerLoader | None = None,
     tau: float = TAU,
     taus: Sequence[float] = TAUS,
+    dup_skip_sentence_start: bool = DUP_SKIP_SENTENCE_START,
 ) -> list[dict[str, Any]]:
     """Rows of every finished sample of one run. The language of a sample is `langs[sample_id]`
     (from the dataset), else `lang`; a sample with neither is an error."""
@@ -435,7 +448,14 @@ def score_run(
         sample_lang = (langs or {}).get(result["sample_id"], lang)
         rows.extend(
             score_sample(
-                result, manifest, lang=sample_lang, meta=meta, lexicon=lexicon, tau=tau, taus=taus
+                result,
+                manifest,
+                lang=sample_lang,
+                meta=meta,
+                lexicon=lexicon,
+                tau=tau,
+                taus=taus,
+                dup_skip_sentence_start=dup_skip_sentence_start,
             )
         )
     return rows
@@ -450,6 +470,7 @@ def score_experiment(
     tokenizer_loader: TokenizerLoader | None = None,
     tau: float = TAU,
     taus: Sequence[float] = TAUS,
+    dup_skip_sentence_start: bool = DUP_SKIP_SENTENCE_START,
 ) -> Any:
     """Score every cell of a spec into results/<exp>/metrics/broken_words@2/<run_id>.jsonl, with
     each sample's language from its dataset item. Same cell rules as v1's `score_experiment`
@@ -487,6 +508,7 @@ def score_experiment(
             tokenizer_loader=tokenizer_loader,
             tau=tau,
             taus=taus,
+            dup_skip_sentence_start=dup_skip_sentence_start,
         )
         write_rows(out, rows)
         report.scored.append(cell.run_id)

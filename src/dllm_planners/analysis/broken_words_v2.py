@@ -7,14 +7,23 @@
   - `broken_per_100_multi`: broken multi-token words / multi-token words;
   - per subtype (primary subtype, so they add up to the broken count): `non_word`, `splice`,
     `duplicate` per 100 words; `truncation` (a sub-label of non_word) and `foreign` (not broken)
-    per 100 words too.
+    per 100 words too. `n_duplicate_sentence_start`: duplicates that start a sentence, the ones
+    the opt-in `dup_skip_sentence_start` reading would drop.
   95% CIs of the two broken rates: the percentile bootstrap clustered by prompt of
   `analysis/aggregate.py` (2,000 resamples, `random.Random(0)`).
 - `export_annotation_v2(exp, lang, ...)` -> `results/<exp>/annotation_v2_<lang>.csv`, blinded,
   with the columns of the v1 sheet (key, word, context, label) and v1's labels; the help text of
-  `foreign` names the other language. Strata: `flagged` (broken at the chosen tau) and `random`
-  (scored multi-token words that are not broken, foreign ones included, so a missed broken word
-  that was called foreign counts against recall). Key and pool sizes go to
+  `foreign` names the other language. Strata (one population per gate statistic):
+  - `flagged`: broken multi-token words without a skip reason;
+  - `random`: the other multi-token words without a skip reason (not broken; foreign ones
+    included, so a broken word that was called foreign counts against recall). `flagged` +
+    `random` is the population of the gate's recall (scored multi-token words), weighted by
+    the pool sizes;
+  - `flagged_other`: broken words outside that population (single-token or skipped
+    duplicates); they count toward precision only, their unflagged counterparts are never
+    sampled.
+  `n_flagged` is split between `flagged` and `flagged_other` in proportion to their pools. Key
+  and pool sizes go to
   `annotation_key_v2_<lang>.csv` and `annotation_pools_v2_<lang>.csv` (gitignored).
 
 PROVISIONAL [hypothesis: definitions not validated against human annotation; the CIs describe
@@ -58,6 +67,7 @@ COUNTERS = (
     "duplicate",
     "truncation",
     "foreign",
+    "duplicate_sentence_start",
 )
 V2_GROUP_KEYS = (*GROUP_KEYS, "lang", "tau")
 META_KEYS = ("experiment", "run_id", "cell_id", "git_sha", "scorer")
@@ -79,6 +89,7 @@ SUMMARY_COLUMNS = (
     "n_duplicate",
     "n_truncation",
     "n_foreign",
+    "n_duplicate_sentence_start",
     "non_word_per_100_words",
     "splice_per_100_words",
     "duplicate_per_100_words",
@@ -122,6 +133,8 @@ def word_counts(row: Mapping[str, Any], tau: float) -> dict[str, float]:
         c["broken"] = 1
         c["broken_multi"] = 1 if multi else 0
         c[cls["subtype"]] = 1
+        if cls["subtype"] == "duplicate" and row.get("dup_sentence_start"):
+            c["duplicate_sentence_start"] = 1
     c["truncation"] = 1 if cls["truncation"] is True else 0
     c["foreign"] = 1 if cls["foreign"] is True else 0
     return c
@@ -157,7 +170,10 @@ def summary_rows_v2(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
                 n_multi_token=int(total["multi"]),
                 n_broken=int(total["broken"]),
                 n_broken_multi=int(total["broken_multi"]),
-                **{f"n_{n}": int(total[n]) for n in (*SUBTYPES, "truncation", "foreign")},
+                **{
+                    f"n_{n}": int(total[n])
+                    for n in (*SUBTYPES, "truncation", "foreign", "duplicate_sentence_start")
+                },
             )
             for name, stat in POINT_STATS.items():
                 summary[name] = stat(total)
@@ -233,19 +249,20 @@ def export_annotation_v2(
         for r in read_rows(exp, results_root, cells, subdir=SCORER)
         if r["kind"] == "word" and r["lang"] == lang and r["skip"] not in EXCLUDED
     ]
-    flagged = [r for r in words if word_class(r, tau)["broken"]]
-    clean = [
-        r
-        for r in words
-        if r["multi_token"]
-        and r["skip"] is None
-        and word_class(r, tau)["in_lexicon"] is not None
-        and not word_class(r, tau)["broken"]
-    ]
+
+    def scored(r: Mapping[str, Any]) -> bool:
+        return bool(r["multi_token"]) and r["skip"] is None
+
+    broken = [r for r in words if word_class(r, tau)["broken"]]
+    flagged = [r for r in broken if scored(r)]
+    other = [r for r in broken if not scored(r)]
+    clean = [r for r in words if scored(r) and not word_class(r, tau)["broken"]]
+    n_main = round(n_flagged * len(flagged) / len(broken)) if broken else 0
     rng = random.Random(seed)
-    chosen = [("flagged", r) for r in _round_robin(flagged, n_flagged, rng)]
+    chosen = [("flagged", r) for r in _round_robin(flagged, n_main, rng)]
+    chosen += [("flagged_other", r) for r in _round_robin(other, n_flagged - n_main, rng)]
     chosen += [("random", r) for r in _round_robin(clean, n_random, rng)]
-    pools = _pool_rows(words, {"flagged": flagged, "random": clean}, chosen)
+    pools = _pool_rows(words, {"flagged": flagged, "flagged_other": other, "random": clean}, chosen)
     rng.shuffle(chosen)
     keys: set[str] = set()
     sheet, key_rows = [], []

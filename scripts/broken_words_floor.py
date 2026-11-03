@@ -1,10 +1,11 @@
 """False-positive floor of the broken-word scorers on clean text (a smoke check of the metric, not
 an experiment): the MGSM test questions in Spanish and English (juletxara/mgsm at a pinned
 revision, 250 parallel items each) are tokenized with a model's tokenizer (tokenizer only, no
-weights) and scored by `broken_words@1` and `broken_words@2` through the same code path as model
-outputs (char spans from `trace.pieces.char_spans`). Clean human text has no broken words, so
-every flag is a false positive [hypothesis: MGSM's translations are clean; a real typo would
-count here too].
+weights) and scored by `broken_words@1` and `broken_words@2` (decided rule, and "+sent": with
+the opt-in `dup_skip_sentence_start`) through the same code path as model outputs (char spans
+from `trace.pieces.char_spans`). Clean human text has no broken words, so every flag is a false
+positive [hypothesis: MGSM's translations are clean; a real typo counts here too, and two were
+found: "pertenencen", "que que"].
 
 Usage:
     uv run python scripts/broken_words_floor.py [--model qwen2.5-1.5b-instruct-ar] \
@@ -117,15 +118,24 @@ def main(argv: list[str] | None = None) -> int:
         entry, tokenizer = load_tokenizer(model_key)
         manifest = manifest_for(model_key, entry)
         for lang in LANGS:
-            r1, r2 = [], []
+            r1, r2, r2s = [], [], []
             for k, text in enumerate(texts[lang]):
                 trace = as_trace(tokenizer, text, f"mgsm-{lang}-{k:03d}")
                 r1 += v1.score_sample(trace, manifest)
                 r2 += v2.score_sample(trace, manifest, lang=lang, lexicon=lexicon2)
+                r2s += v2.score_sample(
+                    trace, manifest, lang=lang, lexicon=lexicon2, dup_skip_sentence_start=True
+                )
             cells = {
                 "v1 (es lexicon)": rates(r1, lambda r: r["oov"] is True or r["dup"] is True),
                 **{
                     f"v2 tau={t}": rates(r2, lambda r, t=t: r["by_tau"][v2.tau_key(t)]["broken"])
+                    for t in v2.TAUS
+                },
+                **{
+                    f"v2 tau={t} +sent": rates(
+                        r2s, lambda r, t=t: r["by_tau"][v2.tau_key(t)]["broken"]
+                    )
                     for t in v2.TAUS
                 },
             }

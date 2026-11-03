@@ -147,7 +147,39 @@ def test_english_sheet_has_the_v1_columns_and_its_own_label_help(experiment):
     labels = (results / "sc2" / "annotation_labels_v2_en.txt").read_text("utf-8")
     assert "(e.g. Spanish) where English is expected" in labels
     pools = read_csv(results / "sc2" / "annotation_pools_v2_en.csv")
-    assert {(r["stratum"], r["pool_size"]) for r in pools} == {("flagged", "1"), ("random", "1")}
+    assert {(r["stratum"], r["pool_size"]) for r in pools} == {
+        ("flagged", "1"),
+        ("flagged_other", "0"),
+        ("random", "1"),
+    }
+
+
+def test_single_token_duplicates_are_their_own_flagged_stratum(experiment):
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    agg2.export_annotation_v2(spec.name, "es", 10, 10, results_root=results)
+    key = read_csv(results / "sc2" / "annotation_key_v2_es.csv")
+    strata = {(r["word"], r["position"]): r["stratum"] for r in key}
+    assert strata[("equipo", "2")] == "flagged_other"  # single-token duplicate
+    assert strata[("partícul", "3")] == "flagged"
+    assert strata[("económ", "3")] == "random"
+    pools = read_csv(results / "sc2" / "annotation_pools_v2_es.csv")
+    assert {(r["stratum"], r["pool_size"]) for r in pools} == {
+        ("flagged", "1"),
+        ("flagged_other", "1"),
+        ("random", "1"),
+    }
+
+
+def test_summary_counts_duplicates_that_start_a_sentence(tmp_path):
+    rows = v2.score_sample(
+        make_result(toks("cost", "each.", "Each", "team", "team")),
+        make_manifest(),
+        lang="en",
+        lexicon=LEX,
+    )
+    (summary,) = [s for s in agg2.summary_rows_v2(rows) if s["tau"] == 1.5]
+    assert summary["n_duplicate"] == 2 and summary["n_duplicate_sentence_start"] == 1
 
 
 def test_v2_keys_and_pools_are_gitignored():

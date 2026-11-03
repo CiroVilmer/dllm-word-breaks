@@ -97,11 +97,17 @@ def test_duplicate_and_its_allowlist():
     assert words(toks("very", "very", "good"), lang="es")[1]["dup"] is True
 
 
-def test_a_repeat_across_a_sentence_end_is_not_a_duplicate():
+def test_a_repeat_across_a_sentence_end_is_a_duplicate_unless_the_option_is_on():
     rows = words(toks("cost", "each.", "Each", "team"), lang="en")
+    assert rows[2]["dup"] is True and rows[2]["dup_sentence_start"] is True
+    assert rows[2]["sentence_start"] is True and rows[2]["dup_skip_sentence_start"] is False
+    rows = words(toks("cost", "each.", "Each", "team"), lang="en", dup_skip_sentence_start=True)
     assert rows[2]["dup_raw"] is True and rows[2]["dup"] is False and rows[2]["broken"] is False
-    rows = words(toks("el", "equipo.", "equipo", "ganó"))  # no capital: still a new sentence
-    assert rows[2]["dup"] is False
+    rows = words(toks("el", "equipo.", "equipo", "ganó"), dup_skip_sentence_start=True)
+    assert rows[2]["dup"] is False  # no capital: still a new sentence
+    # a stutter inside a sentence is a duplicate either way
+    rows = words(toks("el", "equipo", "equipo"), dup_skip_sentence_start=True)
+    assert rows[2]["dup"] is True and rows[2]["dup_sentence_start"] is False
 
 
 def test_duplicate_wins_over_non_word_and_counts_once():

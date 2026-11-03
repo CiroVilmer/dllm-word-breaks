@@ -72,7 +72,9 @@ class Stratum:
 def stratified_recall(strata: Sequence[Stratum]) -> float | None:
     """Recall of a stratified sample: each stratum's broken words are estimated as
     N_h · b_h / n_h, and recall = Σ_flagged / Σ_all. Strata: the `flagged` and `random` pools of
-    the sheet, one per condition (annotation_pools.csv). A stratum with no judged word is an
+    the sheet, one per condition (annotation_pools.csv). The scope is the population those two
+    pools cover (for broken_words@2: scored multi-token words); a v2 `flagged_other` stratum
+    must NOT be passed here (it counts toward precision only). A stratum with no judged word is an
     error when its pool is not empty (its share cannot be estimated). None when no stratum has
     an estimated broken word."""
     found = total = 0.0
