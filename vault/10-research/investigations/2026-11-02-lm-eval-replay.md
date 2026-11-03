@@ -143,6 +143,7 @@ Respuesta: Pensemos paso a paso.
 ### Lo que no se llegó a probar
 
 - **IFEval_es (primera pasada):** se vieron `spacy.load("xx_sent_ud_sm")`, `spacy.load("es_core_news_sm")` y `from iso639 import Lang` `[fuente: wheel]`, y se pidió aprobar spaCy, los dos modelos y `python-iso639`. Esa lista estaba incompleta y nombraba mal un paquete: ver la sección siguiente.
+- **IFEval (en)** descarga `punkt_tab` de nltk al importar `ifeval/instructions_util.py` (L36-52) `[medido: lo bajó a %APPDATA%/nltk_data en la primera carga]`. En una VM sin red falla; hay que pre-descargarlo.
 
 ### IFEval_es (segunda pasada, 2026-11-02)
 
@@ -166,7 +167,6 @@ Ciro aprobó `iso639-lang==2.6.3` en lugar de `python-iso639`, y la wheel de `ca
 - langdetect: el módulo siembra `DetectorFactory.seed = 0` (ya estaba). Lo usan `response_language`, el chequeo de idioma de `spanish_capital` / `spanish_lowercase` y la elección del modelo de oraciones.
 - Los modelos de spaCy son paquetes pip: no se baja nada al correr, así que con el dataset en caché puntúa offline `[medido: test con el Hub forzado offline]`. IFEval_es no usa nltk `[fuente: grep del directorio multilingual]`.
 - **Dos instrucciones dependen del estado aleatorio** `[medido: test_real_ifeval_es_only_two_instructions_depend_on_the_random_state, las 834 instrucciones de los 541 docs]`. `process_results` arma cada checker con los kwargs del doc, y `build_description` sortea un valor cuando falta o no sirve. `letter_frequency` reemplaza una letra fuera de a-z por una letra al azar: keys 1122 (`'#'`) y 1129 (`'!'`), y lo mismo en google/IFEval (en) con las mismas keys `[medido]`. `simple_evaluate` resiembra al empezar, así que la misma selección da siempre lo mismo, pero el valor puede cambiar según qué otros docs entren en la llamada `[hipótesis: inferido del código; no se midió el cambio]`. Las otras 832 instrucciones quedan fijadas por sus kwargs. Queda registrado como desvío en `datasets/ifeval-v1.meta.json`.
-- **IFEval (en)** descarga `punkt_tab` de nltk al importar `ifeval/instructions_util.py` (L36-52) `[medido: lo bajó a %APPDATA%/nltk_data en la primera carga]`. En una VM sin red falla; hay que pre-descargarlo.
 
 ## Enfoque elegido
 
