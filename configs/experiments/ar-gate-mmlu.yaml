@@ -1,0 +1,39 @@
+# AR generate gate, mmlu (research note vault/10-research/investigations/
+# 2026-11-02-ar-generate-quality-path.md, section 7). HUMAN-RUN on the L4 (decodes on GPU).
+# Pilot split: 50 items per language. Cap of 04-benchmarks.md: 512.
+# The batch list is PROVISIONAL: the experiment plan fixes it (Ciro, 2026-11-02); the harness
+# takes any list of distinct positive batch sizes, and a batch size that runs out of memory is
+# recorded in that cell's oom.json while the other cells go on.
+# Plan: uv run python scripts/bench.py plan configs/experiments/ar-gate-mmlu.yaml --check-prompts
+# Run:  uv run python scripts/bench.py run configs/experiments/ar-gate-mmlu.yaml --no-report
+name: ar-gate-mmlu
+description: AR gate mmlu - G1 loop vs hf-generate b1, G3 b1 vs bB, G4 Dream pair derived vs direct.
+dataset: datasets/mmluprox-lite-cot-0shot-v1-pilot.jsonl
+max_new_tokens: 512
+dtype: auto
+seeds: [0]
+cells:
+  # G1 reference: the loop engine (batch 1)
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: fast-dllm-v2-7b
+    rate: {kind: autoregressive}
+  - model: llama-3-8b-instruct-ar
+    pairs_with: llada-8b-instruct
+    rate: {kind: autoregressive}
+  # G1 candidate and G3: hf-generate at batch 1 and at each B
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: fast-dllm-v2-7b
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1, 2, 4, 8, 16]}
+  - model: llama-3-8b-instruct-ar
+    pairs_with: llada-8b-instruct
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1, 2, 4, 8, 16]}
+  # G4: the Dream pair derived from the Fast-dLLM pair run (no model load) vs run directly
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: dream-7b-instruct
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1, 16]}
+    derive_from: fast-dllm-v2-7b
+    tag: dream
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: dream-7b-instruct
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1, 16]}
+    tag: direct

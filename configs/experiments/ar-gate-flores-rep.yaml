@@ -1,0 +1,25 @@
+# AR generate gate, flores (G2 repeat) (research note vault/10-research/investigations/
+# 2026-11-02-ar-generate-quality-path.md, section 7). HUMAN-RUN on the L4 (decodes on GPU).
+# Pilot split: 50 items per language (per direction; gated file, built by scripts/build_benchmarks.py). Cap of 04-benchmarks.md: 128.
+# The batch list is PROVISIONAL: the experiment plan fixes it (Ciro, 2026-11-02); the harness
+# takes any list of distinct positive batch sizes, and a batch size that runs out of memory is
+# recorded in that cell's oom.json while the other cells go on.
+# Plan: uv run python scripts/bench.py plan configs/experiments/ar-gate-flores-rep.yaml --check-prompts
+# Run:  uv run python scripts/bench.py run configs/experiments/ar-gate-flores-rep.yaml --no-report
+# G2: the same hf-generate batch-1 cells as ar-gate-flores (same cell ids, another
+# experiment name, so other run ids) on 20 items per language: the run-to-run floor.
+name: ar-gate-flores-rep
+description: AR gate flores - G2 repeat of hf-generate batch 1 on 20 items per language.
+dataset: datasets/gated/flores-plus-devtest-v1-pilot.jsonl
+max_new_tokens: 128
+dtype: auto
+seeds: [0]
+cells:
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: fast-dllm-v2-7b
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1]}
+    limit: 40
+  - model: llama-3-8b-instruct-ar
+    pairs_with: llada-8b-instruct
+    rate: {kind: autoregressive, engine: hf-generate, batch: [1]}
+    limit: 40
