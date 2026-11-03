@@ -9,13 +9,24 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
   "trace" and `batch_size` 1 here (no timing mode exists yet).
 - Nulls: a value not computed is null (empty in the CSV), never 0: language fidelity, grammar and
-  timing (not built), quality of an unsupported task (IFEval_es), broken words when
-  `broken_words@2` rows are absent, cost when the model dims are unavailable. A count the loop
+  timing (not built), quality of a task the replay refuses (`UNSUPPORTED_TASKS`, empty today),
+  broken words when `broken_words@2` rows are absent, cost when the model dims are unavailable,
+  `eos_suppress` for models without LLaDA's suppression, `nfe_to_last_content` and
+  `tpf_content` when there is no content token. A count the loop
   made is a number even when it is 0 (a role absent from `nfe_by_role` ran 0 forwards).
 - Quality: `scoring/quality.py`. FLORES rows carry the chrF++ sentence statistics
   (`chrf_stats`, a JSON list) and `quality_primary` is null: the FLORES score is corpus chrF++,
   recomputed from summed statistics, never a mean of sentence scores (`chrf_sentence` is for
-  display only).
+  display only). IFEval rows also carry the counts without `language:*` and
+  `length_constraints:*` instructions (`ifeval_core_*`) and two flags, for the decided es-en
+  sensitivity (02 §1.1).
+- Dataset: the benchmark, prompt condition and shots come from the dataset file name, and the
+  file is checked against `datasets/<condition>-v<N>.meta.json` (`files[<name>.jsonl].sha256`
+  must equal the spec's dataset sha256), so a renamed file is refused.
+- Partial cells: a cell whose finished samples do not cover every item it should decode
+  (`spec.select_items(items, cell.limit)`) gives NO rows (`ItemsReport.partial`); `bench.py rows`
+  refuses to write while any cell is missing or partial, or when the existing items.csv holds
+  rows the new one would lose, unless `--allow-shrink`.
 - Broken words: read from `results/<exp>/metrics/broken_words@2/<run_id>.jsonl` (written by
   `bench.py score --metric broken_words@2`) at each row's primary tau, counted with
   `analysis.broken_words_v2.word_counts`. Computed on the text cut at the stop token (for FLORES:
@@ -82,6 +93,7 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("block_size", INT),
     ("max_new_tokens", INT),
     ("tag", STR),
+    ("eos_suppress", BOOL),
     ("temperature", FLOAT),
     ("top_p", FLOAT),
     ("seed", INT),
@@ -123,6 +135,13 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("ifeval_inst_n", INT),
     ("ifeval_inst_strict_followed", INT),
     ("ifeval_inst_loose_followed", INT),
+    ("ifeval_has_language_instr", BOOL),
+    ("ifeval_has_length_instr", BOOL),
+    ("ifeval_core_inst_n", INT),
+    ("ifeval_core_inst_strict_followed", INT),
+    ("ifeval_core_inst_loose_followed", INT),
+    ("ifeval_core_prompt_strict", FLOAT),
+    ("ifeval_core_prompt_loose", FLOAT),
     ("chrf_stats", JSON),
     ("chrf_sentence", FLOAT),
     ("chrf_signature", STR),
@@ -190,18 +209,48 @@ _DATASET_RE = re.compile(
 )
 
 
-def dataset_condition(name: str) -> tuple[str, str, int, str]:
-    """(benchmark, prompt condition, shots, split) of a benchmark dataset file stem
-    (`<condition>-v<N>[-pilot|-main|-sub<N>]`); split "full" without a suffix."""
+def _match(name: str):
     match = _DATASET_RE.match(name)
     if match is None or match.group("cond") not in CONDITIONS:
         raise ValueError(
             f"dataset {name!r} is not a benchmark dataset of data/benchmarks.py "
             f"(<condition>-v<N>[-pilot|-main|-subN], conditions {sorted(CONDITIONS)})"
         )
+    return match
+
+
+def dataset_condition(name: str) -> tuple[str, str, int, str]:
+    """(benchmark, prompt condition, shots, split) of a benchmark dataset file stem
+    (`<condition>-v<N>[-pilot|-main|-sub<N>]`); split "full" without a suffix."""
+    match = _match(name)
     cond = match.group("cond")
     bench, shots = CONDITIONS[cond]
     return bench, cond, shots, match.group("split") or "full"
+
+
+def check_dataset_meta(name: str, sha256: str, datasets_dir: Path | None = None) -> Path:
+    """Refuse a dataset whose sha256 is not the one `data/benchmarks.py` recorded for that file
+    name in `<datasets_dir>/<condition>-v<N>.meta.json` (default: the repo's `datasets/`). The
+    name is the only source of benchmark and shots, so a renamed file must not pass."""
+    if datasets_dir is None:
+        from dllm_planners.models.registry import ROOT
+
+        datasets_dir = ROOT / "datasets"
+    match = _match(name)
+    meta_path = Path(datasets_dir) / f"{match.group('cond')}-v{match.group('version')}.meta.json"
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        recorded = meta["files"][f"{name}.jsonl"]["sha256"]
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        raise ValueError(
+            f"dataset {name!r}: no recorded sha256 in {meta_path} ({type(err).__name__}: {err})"
+        ) from err
+    if recorded != sha256:
+        raise ValueError(
+            f"dataset {name!r} has sha256 {sha256} but {meta_path.name} records {recorded}: "
+            "not the benchmark file its name says (renamed or edited?)"
+        )
+    return meta_path
 
 
 def _src_lang(item, bench: str) -> str:
@@ -231,8 +280,9 @@ def check_item(item, bench: str) -> None:
 
 def content_counts(
     result: Mapping[str, Any], steps: Sequence[Mapping[str, Any]], stop_ids: Iterable[int]
-) -> dict[str, int]:
-    """Token and forward counts of one sample. Content = tokens before the first stop token."""
+) -> dict[str, int | None]:
+    """Token and forward counts of one sample. Content = tokens before the first stop token;
+    `nfe_to_last_content` is None when there is none."""
     stops = set(stop_ids)
     tokens = list(result["tokens"])
     k = next((i for i, t in enumerate(tokens) if t["id"] in stops), len(tokens))
@@ -244,7 +294,9 @@ def content_counts(
         "n_content": len(content),
         "n_revealed": len({pos for row in steps for pos in row["chosen"]}),
         "n_content_fwds": len(fwds),
-        "nfe_to_last_content": 0 if last is None else sum(1 for r in steps if r["fwd"] <= last),
+        "nfe_to_last_content": (
+            None if last is None else sum(1 for r in steps if r["fwd"] <= last)
+        ),
     }
 
 
@@ -256,7 +308,7 @@ def bytes_per_param(manifest: Mapping[str, Any]) -> float | None:
     return BYTES_PER_PARAM.get(effective.removeprefix("torch."))
 
 
-def _ratio(num: float, den: float) -> float | None:
+def _ratio(num: float, den: float | None) -> float | None:
     return None if not den else num / den
 
 
@@ -265,7 +317,9 @@ def _ratio(num: float, den: float) -> float | None:
 
 def broken_words_by_sample(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
     """{sample_id: bw columns} from the broken_words@2 rows of one run, at each sample's primary
-    tau (`row["tau"]`). The sample row's `n_words` must equal the counted words."""
+    tau (`row["tau"]`). The sample row's `n_words` must equal the counted words. A sample with
+    no word rows gets the run's primary tau (every word row of a run carries the same one; None
+    only when the run has no word row at all)."""
     from dllm_planners.analysis.broken_words_v2 import word_counts
     from dllm_planners.metrics.broken_words_v2 import SCORER
 
@@ -281,6 +335,10 @@ def broken_words_by_sample(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[
         for name, value in counts.items():
             acc[name] = acc.get(name, 0.0) + value
         acc["_tau"] = row["tau"]
+    run_taus = {t["_tau"] for t in totals.values()}
+    if len(run_taus) > 1:
+        raise ValueError(f"broken_words@2 rows of one run carry several primary taus: {run_taus}")
+    run_tau = float(run_taus.pop()) if run_taus else None
     out = {}
     for sid, sample in samples.items():
         t = totals.get(sid, {})
@@ -292,7 +350,7 @@ def broken_words_by_sample(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[
         out[sid] = {
             "lang": sample["lang"],
             "bw_scorer": SCORER,
-            "bw_tau": float(t["_tau"]) if "_tau" in t else None,
+            "bw_tau": float(t["_tau"]) if "_tau" in t else run_tau,
             "bw_words": words,
             "bw_multi": int(t.get("multi", 0)),
             "bw_broken": int(t.get("broken", 0)),
@@ -323,6 +381,7 @@ class ItemsReport:
     rows: list[dict[str, Any]] = field(default_factory=list)
     cells: list[str] = field(default_factory=list)  # run ids with rows
     missing: list[str] = field(default_factory=list)  # cells without a run directory
+    partial: list[str] = field(default_factory=list)  # cells missing samples: no rows written
     warnings: list[str] = field(default_factory=list)
 
 
@@ -374,6 +433,13 @@ def _quality_columns(q) -> dict[str, Any]:
         "ifeval_inst_n": q.inst_n,
         "ifeval_inst_strict_followed": q.inst_strict_followed,
         "ifeval_inst_loose_followed": q.inst_loose_followed,
+        "ifeval_has_language_instr": q.has_language_instr,
+        "ifeval_has_length_instr": q.has_length_instr,
+        "ifeval_core_inst_n": q.core_inst_n,
+        "ifeval_core_inst_strict_followed": q.core_inst_strict_followed,
+        "ifeval_core_inst_loose_followed": q.core_inst_loose_followed,
+        "ifeval_core_prompt_strict": q.core_prompt_strict,
+        "ifeval_core_prompt_loose": q.core_prompt_loose,
         "chrf_stats": list(q.chrf_stats) if q.chrf_stats is not None else None,
         "chrf_sentence": q.chrf_sentence,
         "chrf_signature": q.chrf_signature,
@@ -391,10 +457,11 @@ def build_item_rows(
     task_configs: Mapping[str, Mapping[str, Any]] | None = None,
     dims_for: DimsFor | None = None,
     task_manager=None,
+    datasets_dir: Path | None = None,
 ) -> ItemsReport:
     """Rows of every finished sample of every cell of `spec` (module doc). A run directory of
     another cell raises `ItemsError` (nothing is returned); a cell without one is reported."""
-    from dllm_planners.bench.spec import expand
+    from dllm_planners.bench.spec import expand, select_items
     from dllm_planners.metrics.base import read_rows
     from dllm_planners.metrics.broken_words import cell_tag, sample_dirs
     from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
@@ -403,6 +470,7 @@ def build_item_rows(
     from dllm_planners.trace import io as trace_io
 
     bench, condition, shots, split = dataset_condition(spec.dataset_name)
+    check_dataset_meta(spec.dataset_name, spec.dataset_sha, datasets_dir)
     items = {item.id: item for item in spec.items}
     for item in items.values():
         check_item(item, bench)
@@ -428,8 +496,14 @@ def build_item_rows(
             continue
         manifest = trace_io.read_manifest(run_dir)
         sdirs = sample_dirs(run_dir)
-        if not sdirs:
-            report.warnings.append(f"{cell.run_id}: no finished sample")
+        expected = {i.id for i in select_items(spec.items, cell.limit)}
+        lacking = expected - {s.name for s in sdirs}
+        if lacking:
+            report.partial.append(cell.run_id)
+            report.warnings.append(
+                f"{cell.run_id}: {len(lacking)} of {len(expected)} item(s) not decoded yet: "
+                "no rows for this cell"
+            )
             continue
         samples = [(trace_io.read_result(s), trace_io.read_steps(s)) for s in sdirs]
         for result, _ in samples:
@@ -511,6 +585,9 @@ def build_item_rows(
                 block_size=regime.get("block_size"),
                 max_new_tokens=regime.get("max_new_tokens"),
                 tag=cell_tag(cell.slug),
+                eos_suppress=(
+                    bool(regime["begin_suppress_ids"]) if "begin_suppress_ids" in regime else None
+                ),
                 temperature=_opt_float(sampling.get("temperature")),
                 top_p=_opt_float(sampling.get("top_p")),
                 seed=cell.seed,
@@ -558,6 +635,27 @@ def build_item_rows(
 
 def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
+
+
+def shrink_problems(report: ItemsReport, existing: Path) -> list[str]:
+    """Why writing `report.rows` over `existing` would lose information (the `bench.py report`
+    shrink rule applied to item rows): cells without a run directory, partial cells (they give
+    no rows), and (run_id, item_id) rows of the existing file the new rows lack (an unreadable
+    or older-version file counts as all lost). Empty when the write is safe."""
+    problems = [f"{run_id}: no run directory" for run_id in report.missing]
+    problems += [f"{run_id}: partial cell (no rows)" for run_id in report.partial]
+    if Path(existing).is_file():
+        try:
+            old = {(r["run_id"], r["item_id"]) for r in read_items_csv(existing)}
+        except (OSError, ValueError) as err:
+            return [*problems, f"{existing}: cannot be compared ({err})"]
+        new = {(r["run_id"], r["item_id"]) for r in report.rows}
+        lost = sorted(old - new)
+        if lost:
+            problems.append(
+                f"{existing}: {len(lost)} existing row(s) would be lost, e.g. {lost[0]}"
+            )
+    return problems
 
 
 # --- CSV -------------------------------------------------------------------------------------
@@ -655,10 +753,15 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     "broken_per_100": ("bw_broken", "bw_words"),  # broken_words_per_100()
     "broken_per_100_multi": ("bw_broken_multi", "bw_multi"),
     "ifeval_inst_strict": ("ifeval_inst_strict_followed", "ifeval_inst_n"),  # pooled_ratio
+    "ifeval_inst_loose": ("ifeval_inst_loose_followed", "ifeval_inst_n"),
+    # without language:* and length_constraints:* (02 §1.1 sensitivity)
+    "ifeval_core_inst_strict": ("ifeval_core_inst_strict_followed", "ifeval_core_inst_n"),
+    "ifeval_core_prompt_strict": ("ifeval_core_prompt_strict",),
     "nfe": ("nfe_total",),  # log_mean()
     "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio
 }
 DEFAULT_CELL_KEYS = ("model", "setting", "lang")
+SCOPE_KEYS = ("experiment", "benchmark", "prompt_condition")
 
 
 def contrast_rows(
@@ -670,13 +773,20 @@ def contrast_rows(
     where: Callable[[Mapping[str, Any]], bool] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """`analysis.contrasts` rows ({item, cell, stats, seed}) for one statistic layout
-    (`CONTRAST_STATS`), and the number of rows dropped because a stat is null."""
+    (`CONTRAST_STATS`), and the number of rows dropped because a stat is null. Rows (after
+    `where`) spanning more than one value of a `SCOPE_KEYS` column not in `cell_keys` raise."""
     if stats not in CONTRAST_STATS:
         raise ValueError(f"unknown contrast stats {stats!r}: {sorted(CONTRAST_STATS)}")
+    kept = [r for r in rows if where is None or where(r)]
+    for key in SCOPE_KEYS:
+        values = {r[key] for r in kept}
+        if key not in cell_keys and len(values) > 1:
+            raise ValueError(
+                f"rows span several {key} values {sorted(map(str, values))}: filter them with "
+                f"`where` or add {key!r} to cell_keys (a contrast never pools them)"
+            )
     out, dropped = [], 0
-    for row in rows:
-        if where is not None and not where(row):
-            continue
+    for row in kept:
         values = [row[c] for c in CONTRAST_STATS[stats]]
         if any(v is None for v in values):
             dropped += 1
@@ -702,11 +812,14 @@ __all__ = [
     "ItemsReport",
     "RESULTS_COLUMNS_V0",
     "RESULTS_SCHEMA_VERSION",
+    "SCOPE_KEYS",
+    "check_dataset_meta",
     "broken_words_by_sample",
     "build_item_rows",
     "content_counts",
     "contrast_rows",
     "dataset_condition",
     "read_items_csv",
+    "shrink_problems",
     "write_items_csv",
 ]

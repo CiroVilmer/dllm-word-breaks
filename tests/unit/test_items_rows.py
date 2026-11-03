@@ -16,119 +16,128 @@ from dllm_planners.analysis.items import (
     write_items_csv,
 )
 
-# Frozen: changing this list (names or order) is a new schema version, never an edit of v0.
-FROZEN_V0 = (
-    "schema_version",
-    "experiment",
-    "spec_sha",
-    "cell_id",
-    "run_id",
-    "model",
-    "model_revision",
-    "paradigm",
-    "pairs_with",
-    "setting",
-    "rate_kind",
-    "planner",
-    "count_rule",
-    "grouping_rule",
-    "k",
-    "tau",
-    "steps",
-    "block_size",
-    "max_new_tokens",
-    "tag",
-    "temperature",
-    "top_p",
-    "seed",
-    "sample_seed",
-    "dataset",
-    "dataset_sha",
-    "dataset_revision",
-    "benchmark",
-    "prompt_condition",
-    "n_shots",
-    "split",
-    "task",
-    "doc_id",
-    "item_id",
-    "pair",
-    "lang",
-    "src_lang",
-    "chat",
-    "prompt_tokens",
-    "git_sha",
-    "git_dirty",
-    "dtype",
-    "run_mode",
-    "batch_size",
-    "stopped_by",
-    "truncated",
-    "quality_status",
-    "quality_note",
-    "quality_scorer",
-    "quality_metric",
-    "quality_primary",
-    "quality_metric_secondary",
-    "quality_secondary",
-    "gold_answer",
-    "extracted_answer",
-    "extraction_failed",
-    "lm_eval_until_hit",
-    "ifeval_inst_n",
-    "ifeval_inst_strict_followed",
-    "ifeval_inst_loose_followed",
-    "chrf_stats",
-    "chrf_sentence",
-    "chrf_signature",
-    "flores_newline_cut",
-    "flores_newline_chars_dropped",
-    "flores_empty",
-    "bw_scorer",
-    "bw_tau",
-    "bw_words",
-    "bw_multi",
-    "bw_broken",
-    "bw_broken_multi",
-    "bw_non_word",
-    "bw_splice",
-    "bw_duplicate",
-    "bw_truncation",
-    "bw_foreign",
-    "lang_fid_lines_eligible",
-    "lang_fid_lines_pass",
-    "lang_fid_response_pass",
-    "grammar_matches",
-    "n_generated",
-    "n_content",
-    "n_revealed",
-    "words_out",
-    "nfe_total",
-    "nfe_prefill",
-    "nfe_decode",
-    "nfe_commit",
-    "n_content_fwds",
-    "nfe_to_last_content",
-    "tpf_content",
-    "tpf_raw",
-    "flops_total",
-    "bytes_core",
-    "bytes_total",
-    "cost_by_role",
-    "cost_bytes_per_param",
-    "timing_wall_s",
-    "timing_prefill_s",
-    "timing_decode_s",
-    "peak_mem_allocated_gib",
-    "peak_mem_reserved_gib",
-)
+# Frozen: changing a name, its order or its type is a new schema version, never an edit of v0.
+FROZEN_V0_TYPES = {
+    "schema_version": "str",
+    "experiment": "str",
+    "spec_sha": "str",
+    "cell_id": "str",
+    "run_id": "str",
+    "model": "str",
+    "model_revision": "str",
+    "paradigm": "str",
+    "pairs_with": "str",
+    "setting": "str",
+    "rate_kind": "str",
+    "planner": "str",
+    "count_rule": "str",
+    "grouping_rule": "str",
+    "k": "int",
+    "tau": "float",
+    "steps": "int",
+    "block_size": "int",
+    "max_new_tokens": "int",
+    "tag": "str",
+    "eos_suppress": "bool",
+    "temperature": "float",
+    "top_p": "float",
+    "seed": "int",
+    "sample_seed": "int",
+    "dataset": "str",
+    "dataset_sha": "str",
+    "dataset_revision": "str",
+    "benchmark": "str",
+    "prompt_condition": "str",
+    "n_shots": "int",
+    "split": "str",
+    "task": "str",
+    "doc_id": "int",
+    "item_id": "str",
+    "pair": "str",
+    "lang": "str",
+    "src_lang": "str",
+    "chat": "bool",
+    "prompt_tokens": "int",
+    "git_sha": "str",
+    "git_dirty": "bool",
+    "dtype": "str",
+    "run_mode": "str",
+    "batch_size": "int",
+    "stopped_by": "str",
+    "truncated": "bool",
+    "quality_status": "str",
+    "quality_note": "str",
+    "quality_scorer": "str",
+    "quality_metric": "str",
+    "quality_primary": "float",
+    "quality_metric_secondary": "str",
+    "quality_secondary": "float",
+    "gold_answer": "str",
+    "extracted_answer": "str",
+    "extraction_failed": "bool",
+    "lm_eval_until_hit": "str",
+    "ifeval_inst_n": "int",
+    "ifeval_inst_strict_followed": "int",
+    "ifeval_inst_loose_followed": "int",
+    "ifeval_has_language_instr": "bool",
+    "ifeval_has_length_instr": "bool",
+    "ifeval_core_inst_n": "int",
+    "ifeval_core_inst_strict_followed": "int",
+    "ifeval_core_inst_loose_followed": "int",
+    "ifeval_core_prompt_strict": "float",
+    "ifeval_core_prompt_loose": "float",
+    "chrf_stats": "json",
+    "chrf_sentence": "float",
+    "chrf_signature": "str",
+    "flores_newline_cut": "bool",
+    "flores_newline_chars_dropped": "int",
+    "flores_empty": "bool",
+    "bw_scorer": "str",
+    "bw_tau": "float",
+    "bw_words": "int",
+    "bw_multi": "int",
+    "bw_broken": "int",
+    "bw_broken_multi": "int",
+    "bw_non_word": "int",
+    "bw_splice": "int",
+    "bw_duplicate": "int",
+    "bw_truncation": "int",
+    "bw_foreign": "int",
+    "lang_fid_lines_eligible": "int",
+    "lang_fid_lines_pass": "int",
+    "lang_fid_response_pass": "bool",
+    "grammar_matches": "int",
+    "n_generated": "int",
+    "n_content": "int",
+    "n_revealed": "int",
+    "words_out": "int",
+    "nfe_total": "int",
+    "nfe_prefill": "int",
+    "nfe_decode": "int",
+    "nfe_commit": "int",
+    "n_content_fwds": "int",
+    "nfe_to_last_content": "int",
+    "tpf_content": "float",
+    "tpf_raw": "float",
+    "flops_total": "int",
+    "bytes_core": "float",
+    "bytes_total": "float",
+    "cost_by_role": "json",
+    "cost_bytes_per_param": "float",
+    "timing_wall_s": "float",
+    "timing_prefill_s": "float",
+    "timing_decode_s": "float",
+    "peak_mem_allocated_gib": "float",
+    "peak_mem_reserved_gib": "float",
+}
+FROZEN_V0 = tuple(FROZEN_V0_TYPES)
 
 
 def test_v0_columns_are_frozen():
     assert RESULTS_SCHEMA_VERSION == "items/0"
     assert RESULTS_COLUMNS_V0 == FROZEN_V0
     assert len(set(RESULTS_COLUMNS_V0)) == len(RESULTS_COLUMNS_V0)
-    assert set(COLUMN_TYPES) == set(RESULTS_COLUMNS_V0)
+    assert COLUMN_TYPES == FROZEN_V0_TYPES
 
 
 def _row(**values):
@@ -211,7 +220,7 @@ def test_content_counts_tpf_inputs():
     }
     empty = content_counts({"output_ids": [99], "tokens": [{"id": 99, "reveal_fwd": 0}]}, [], {99})
     assert empty["n_content"] == 0 and empty["n_content_fwds"] == 0
-    assert empty["nfe_to_last_content"] == 0
+    assert empty["nfe_to_last_content"] is None  # no content token: not computed, not 0
 
 
 def _cr(model, setting, lang, pair, seed, value, **extra):
@@ -264,3 +273,112 @@ def test_contrast_rows_pooled_stats():
     assert [r["stats"] for r in inst] == [(2.0, 3.0)]
     with pytest.raises(ValueError, match="unknown"):
         contrast_rows(rows, "bleu")
+
+
+def test_condition_table_equals_the_dataset_builders():
+    from dllm_planners.analysis.items import CONDITIONS
+    from dllm_planners.data.benchmarks import BUILDERS
+
+    assert set(CONDITIONS) == set(BUILDERS)
+
+
+def test_dataset_sha_is_checked_against_the_committed_metadata(tmp_path):
+    import json
+
+    from dllm_planners.analysis.items import check_dataset_meta
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.models.registry import ROOT
+
+    _, sha = read_dataset(ROOT / "datasets" / "mgsm-cot-8shot-v1-pilot.jsonl")
+    assert check_dataset_meta("mgsm-cot-8shot-v1-pilot", sha).name == "mgsm-cot-8shot-v1.meta.json"
+    # the 8-shot pilot renamed as the 0-shot pilot: the name parses, the sha does not match
+    assert dataset_condition("mgsm-cot-0shot-v1-pilot")[2] == 0
+    with pytest.raises(ValueError, match="renamed or edited"):
+        check_dataset_meta("mgsm-cot-0shot-v1-pilot", sha)
+    with pytest.raises(ValueError, match="no recorded sha256"):
+        check_dataset_meta("ifeval-v1-pilot", sha, tmp_path)  # no metadata file
+    (tmp_path / "ifeval-v1.meta.json").write_text(json.dumps({"files": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="no recorded sha256"):
+        check_dataset_meta("ifeval-v1-pilot", sha, tmp_path)  # file not listed
+
+
+def test_contrast_rows_refuse_to_pool_benchmarks_conditions_or_experiments():
+    rows = [
+        _cr("m", "k2", "es", "p1", 0, 1.0, benchmark="mgsm", prompt_condition="mgsm-cot-0shot"),
+        _cr(
+            "m",
+            "k2",
+            "es",
+            "p2",
+            0,
+            0.0,
+            benchmark="flores",
+            prompt_condition="flores-plus-devtest",
+        ),
+    ]
+    with pytest.raises(ValueError, match="several benchmark"):
+        contrast_rows(rows, "quality_primary")
+    out, _ = contrast_rows(rows, "quality_primary", where=lambda r: r["benchmark"] == "mgsm")
+    assert len(out) == 1
+    keys = ("model", "setting", "lang", "benchmark", "prompt_condition")
+    out, _ = contrast_rows(rows, "quality_primary", cell_keys=keys)
+    assert {r["cell"][3] for r in out} == {"mgsm", "flores"}
+    two_exp = [rows[0], {**rows[0], "experiment": "other", "pair": "p3"}]
+    with pytest.raises(ValueError, match="several experiment"):
+        contrast_rows(two_exp, "quality_primary")
+
+
+def test_shrink_problems(tmp_path):
+    from dllm_planners.analysis.items import ItemsReport, shrink_problems
+
+    path = tmp_path / "items.csv"
+    a, b = _row(run_id="r1", item_id="mgsm-es-0001"), _row(run_id="r1", item_id="mgsm-es-0002")
+    assert shrink_problems(ItemsReport(rows=[a, b]), path) == []  # no file yet
+    write_items_csv(path, [a, b])
+    assert shrink_problems(ItemsReport(rows=[a, b]), path) == []
+    lost = shrink_problems(ItemsReport(rows=[a]), path)
+    assert len(lost) == 1 and "1 existing row(s) would be lost" in lost[0]
+    gaps = shrink_problems(ItemsReport(rows=[a, b], missing=["r2"], partial=["r3"]), path)
+    assert gaps == ["r2: no run directory", "r3: partial cell (no rows)"]
+    path.write_text("old,header\n", encoding="utf-8")
+    assert "cannot be compared" in shrink_problems(ItemsReport(rows=[a, b]), path)[0]
+
+
+def test_broken_words_tau_of_a_sample_without_words():
+    from dllm_planners.analysis.items import broken_words_by_sample
+
+    word = {
+        "sample_id": "s1",
+        "kind": "word",
+        "tau": 2.0,
+        "skip": None,
+        "multi_token": False,
+        "by_tau": {"2.0": {"broken": False, "subtype": None, "truncation": None, "foreign": None}},
+    }
+    rows = [
+        {"sample_id": "s1", "kind": "sample", "lang": "es", "n_words": 1},
+        word,
+        {"sample_id": "s2", "kind": "sample", "lang": "es", "n_words": 0},
+    ]
+    out = broken_words_by_sample(rows)
+    assert out["s2"]["bw_tau"] == 2.0 and out["s2"]["bw_words"] == 0
+    assert broken_words_by_sample([rows[2]])["s2"]["bw_tau"] is None
+
+
+def test_draft_schema_map_covers_the_draft_and_names_real_columns():
+    from dllm_planners.analysis.items_draft_map import DRAFT_SCHEMA_MAP, NEW_IN_V0, STATUSES
+
+    assert len(DRAFT_SCHEMA_MAP) == 145  # results-schema.md §4 (spec-claude draft)
+    for name, (status, ours, _note) in DRAFT_SCHEMA_MAP.items():
+        assert status in STATUSES, name
+        if status in ("kept", "redefined", "renamed", "merged"):
+            assert ours in RESULTS_COLUMNS_V0, name
+        else:
+            assert ours is None, name
+        if status == "kept":
+            assert ours == name, name
+    referenced = {ours for _, ours, _ in DRAFT_SCHEMA_MAP.values() if ours}
+    assert set(RESULTS_COLUMNS_V0) == referenced | set(NEW_IN_V0)
+    assert not referenced & set(NEW_IN_V0)
+    for same_name in ("experiment", "benchmark", "dtype", "bytes_total"):
+        assert DRAFT_SCHEMA_MAP[same_name][0] == "redefined"

@@ -5,12 +5,16 @@ Routing per dataset item (`data/schema.py`):
   one call per task, with the doc key built from the items' `(task, doc_id)`;
 - no `task` but a `reference` (FLORES+): chrF++ (`scoring.flores`);
 - neither: no scorer (null quality, status `no_scorer`).
-A task the replay refuses (`UNSUPPORTED_TASKS`: IFEval_es) gives null quality with status
-`unsupported` and the reason, never a zero.
+A task the replay refuses (`lm_eval_replay.UNSUPPORTED_TASKS`, empty since IFEval_es became
+scorable) gives null quality with status `unsupported` and the reason, never a zero.
 
 Primary and secondary metric per benchmark: decisions/02 §1.1 (decided). The MMLU-ProX secondary
 (a case-insensitive regex symmetric across languages) is not built: null. IFEval
-instruction-level counts are stored as (followed, instructions) so the contrast pools them.
+instruction-level counts are stored as (followed, instructions) so the contrast pools them, and
+again without the `language:*` and `length_constraints:*` instructions (`CORE_EXCLUDED_KINDS`,
+the es-en sensitivity decided in 02 §1.1), with the prompt-level scores of that subset and two
+flags; instruction kinds come from `lm_eval_replay.instruction_kind` (IFEval_es's `es:` prefix
+stripped).
 
 The dataset revision of a registered task is read from `DatasetItem.source` (`repo@<sha>:...`,
 written by `data/benchmarks.py`); tests pass inline lm-eval task configs (`task_configs`, keyed
@@ -48,6 +52,8 @@ BENCHMARK_METRICS: dict[str, LmEvalMetrics] = {
 }
 FLORES_METRIC = "chrf++,corpus"  # per row: the sentence statistics; the score is corpus-level
 
+CORE_EXCLUDED_KINDS = ("language", "length_constraints")
+
 STATUS_SCORED = "scored"
 STATUS_UNSUPPORTED = "unsupported"
 STATUS_NO_SCORER = "no_scorer"
@@ -70,6 +76,13 @@ class ItemQuality:
     inst_n: int | None = None
     inst_strict_followed: int | None = None
     inst_loose_followed: int | None = None
+    has_language_instr: bool | None = None
+    has_length_instr: bool | None = None
+    core_inst_n: int | None = None  # instructions left without CORE_EXCLUDED_KINDS
+    core_inst_strict_followed: int | None = None
+    core_inst_loose_followed: int | None = None
+    core_prompt_strict: float | None = None  # all() over the kept subset; None when it is empty
+    core_prompt_loose: float | None = None
     chrf_stats: tuple[int, ...] | None = None
     chrf_sentence: float | None = None
     chrf_signature: str | None = None
@@ -116,7 +129,23 @@ def _from_item_score(row, metrics: LmEvalMetrics, scorer: str) -> ItemQuality:
             f"{row.task}: lm-eval gave no {metrics.primary!r} for {row.item_id!r} "
             f"(it gave {sorted(row.scores)})"
         )
+    ifeval: dict[str, Any] = {}
+    if inst_strict is not None:
+        from dllm_planners.scoring.lm_eval_replay import ifeval_instructions, instruction_kind
+
+        kinds = {instruction_kind(i) for i in row.doc["instruction_id_list"]}
+        core = ifeval_instructions(row, exclude_kinds=CORE_EXCLUDED_KINDS)
+        ifeval = {
+            "has_language_instr": "language" in kinds,
+            "has_length_instr": "length_constraints" in kinds,
+            "core_inst_n": len(core),
+            "core_inst_strict_followed": sum(1 for _, s, _ in core if s),
+            "core_inst_loose_followed": sum(1 for _, _, lo in core if lo),
+            "core_prompt_strict": float(all(s for _, s, _ in core)) if core else None,
+            "core_prompt_loose": float(all(lo for _, _, lo in core)) if core else None,
+        }
     return ItemQuality(
+        **ifeval,
         item_id=row.item_id,
         status=STATUS_SCORED,
         scorer=scorer,
@@ -169,7 +198,8 @@ def score_cell(
 
 def _score_lm_eval(items, by_task, benchmark, task_configs, task_manager):
     """One replay call per inline config, and one per dataset revision for registered tasks
-    (MMLU-ProX's 14 leaf tasks of a cell go through a single lm-eval pass)."""
+    (MMLU-ProX's 28 leaf tasks of a cell, 14 per language at one revision, go through a single
+    lm-eval pass)."""
     from dllm_planners.scoring.lm_eval_replay import (
         LM_EVAL_VERSION,
         UNSUPPORTED_TASKS,
@@ -244,6 +274,7 @@ def _score_flores(items, samples):
 
 __all__ = [
     "BENCHMARK_METRICS",
+    "CORE_EXCLUDED_KINDS",
     "FLORES_METRIC",
     "INVALID",
     "ItemQuality",

@@ -36,6 +36,7 @@ from dllm_planners.bench.spec import expand, load_spec  # noqa: E402
 from dllm_planners.metrics.broken_words_v2 import rows_dir  # noqa: E402
 from dllm_planners.metrics.broken_words_v2 import score_experiment as score_v2  # noqa: E402
 from dllm_planners.speed.arch import dims_from_config  # noqa: E402
+from dllm_planners.speed.cost import kv_policy_for, read_sample_cost  # noqa: E402
 from dllm_planners.trace.io import read_steps  # noqa: E402
 from tests.support.fake_lexicon import fake_lexicon  # noqa: E402
 from tests.support.scripted import ScriptedLoader, ScriptedTokenizer, prompt_key  # noqa: E402
@@ -244,12 +245,22 @@ def tokenizer_loads(monkeypatch):
     )
 
 
-def make_spec(tmp_path, name, dataset_name, items):
-    data = write_jsonl(tmp_path / f"{dataset_name}.jsonl", items)
+def make_spec(tmp_path, name, dataset_name, items, *, dataset=None, cells=CELLS):
+    """A spec over `items` (written as `<dataset_name>.jsonl`), or over an existing `dataset`.
+    For a toy dataset, its sha256 is recorded in a toy `<condition>-v1.meta.json` next to it
+    (the rows check it like the committed metadata)."""
+    data = dataset or write_jsonl(tmp_path / f"{dataset_name}.jsonl", items)
     path = tmp_path / f"{name}.yaml"
-    body = {"name": name, "dataset": str(data), "max_new_tokens": 64, "seeds": [0], "cells": CELLS}
+    body = {"name": name, "dataset": str(data), "max_new_tokens": 64, "seeds": [0], "cells": cells}
     path.write_text(yaml.safe_dump(body), encoding="utf-8")
-    return load_spec(path)
+    spec = load_spec(path)
+    if dataset is None:
+        cond = dataset_name.split("-v1")[0]
+        meta = tmp_path / f"{cond}-v1.meta.json"
+        files = json.loads(meta.read_text(encoding="utf-8"))["files"] if meta.is_file() else {}
+        files[f"{dataset_name}.jsonl"] = {"sha256": spec.dataset_sha}
+        meta.write_text(json.dumps({"files": files}), encoding="utf-8")
+    return spec
 
 
 def decode_and_score_bw(spec, items, scripts, runs_dir, results_root):
@@ -280,10 +291,15 @@ def chain(tmp_path_factory):
         decode_and_score_bw(flores, flores_items(), FLORES_SCRIPTS, runs, results)
         configs = {f"toy_mgsm_{lang}": toy_task(tmp, lang) for lang in ("es", "en")}
         mgsm_rows = build_item_rows(
-            mgsm, runs_dir=runs, results_root=results, task_configs=configs, dims_for=dims_for
+            mgsm,
+            runs_dir=runs,
+            results_root=results,
+            task_configs=configs,
+            dims_for=dims_for,
+            datasets_dir=tmp,
         )
         flores_rows = build_item_rows(
-            flores, runs_dir=runs, results_root=results, dims_for=dims_for
+            flores, runs_dir=runs, results_root=results, dims_for=dims_for, datasets_dir=tmp
         )
     finally:
         mp.undo()
@@ -411,6 +427,21 @@ def test_cost_columns_follow_the_trace(chain):
             assert r["cost_bytes_per_param"] == 2.0  # the fakes report float16
             assert sum(v["n_forwards"] for v in r["cost_by_role"].values()) == r["nfe_total"]
             assert r["n_content"] <= r["n_generated"] <= r["n_revealed"]
+            # the same numbers straight from speed/cost.py over the sample directory
+            manifest = json.loads((sdir.parents[1] / "manifest.json").read_text(encoding="utf-8"))
+            cost = read_sample_cost(
+                sdir,
+                dims_for(r["model"]),
+                kv_policy_for(r["model"], paradigm=r["paradigm"]),
+                manifest["model"]["stop_ids"],
+            )
+            assert r["flops_total"] == cost.flops.total
+            assert (r["bytes_core"], r["bytes_total"]) == (cost.bytes.core, cost.bytes.total)
+            assert (r["n_content"], r["n_generated"], r["n_revealed"]) == (
+                cost.n_content,
+                cost.n_generated,
+                cost.n_revealed,
+            )
             if r["paradigm"] == "autoregressive":
                 assert r["nfe_prefill"] == 1 and r["nfe_total"] == r["n_generated"]
                 assert r["tpf_raw"] == 1.0 and r["tpf_content"] == 1.0
@@ -442,11 +473,45 @@ def test_csv_round_trip_and_the_cli_write_the_same_rows(chain, monkeypatch, caps
             str(chain["runs"]),
             "--results-dir",
             str(chain["results"]),
+            "--datasets-dir",
+            str(tmp),
         ]
     )
     assert code == 0, capsys.readouterr().err
     written = read_items_csv(chain["results"] / "e2e-flores" / "items.csv")
     assert written == chain["flores_report"].rows
+
+
+def test_rows_cli_refuses_to_shrink_and_never_writes_a_partial_cell(chain, monkeypatch, capsys):
+    import importlib.util
+    import shutil
+
+    spec_mod = importlib.util.spec_from_file_location("bench_cli2", ROOT / "scripts" / "bench.py")
+    cli = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(cli)
+    monkeypatch.setattr("dllm_planners.analysis.items.default_dims", dims_for)
+    work = chain["tmp"] / "shrink"
+    runs, results = work / "runs", work / "results"
+    shutil.copytree(chain["runs"], runs)
+    shutil.copytree(chain["results"], results, dirs_exist_ok=True)
+    spec = chain["flores"]
+    args = ["rows", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    args += ["--datasets-dir", str(chain["tmp"])]
+    out = results / spec.name / "items.csv"
+    assert cli.main(args) == 0 and len(read_items_csv(out)) == 8
+    before = out.read_bytes()
+    ar = next(c for c in expand(spec) if c.model == AR)
+    shutil.rmtree(runs / ar.run_id / "samples" / "flores-es-0000")  # the AR cell is now partial
+    capsys.readouterr()
+    assert cli.main(args) == 1
+    err = capsys.readouterr().err
+    assert "partial cell" in err and "would be lost" in err
+    assert out.read_bytes() == before  # left as it was
+    assert cli.main([*args, "--allow-shrink"]) == 0
+    rows = read_items_csv(out)
+    assert {r["model"] for r in rows} == {DLLM} and len(rows) == 4  # complete cells only
+    shutil.rmtree(runs / ar.run_id)  # a cell without a run directory is refused too
+    assert cli.main(args) == 1 and "no run directory" in capsys.readouterr().err
 
 
 def test_contrasts_run_on_the_rows(chain):
@@ -523,9 +588,79 @@ def test_mismatches_fail_loudly(chain, tmp_path):
     configs = {f"toy_mgsm_{lang}": toy_task(tmp_path, lang) for lang in ("es", "en")}
     with pytest.raises(ItemsError, match="another language"):
         build_item_rows(
-            spec, runs_dir=runs, results_root=copy, task_configs=configs, dims_for=dims_for
+            spec,
+            runs_dir=runs,
+            results_root=copy,
+            task_configs=configs,
+            dims_for=dims_for,
+            datasets_dir=chain["tmp"],
         )
     # a dataset whose name is not a benchmark dataset
     bad = make_spec(tmp_path, "e2e-bad", "es-handwritten-v1", mgsm_items())
     with pytest.raises(ValueError, match="benchmark dataset"):
         build_item_rows(bad, runs_dir=runs, results_root=results)
+
+
+def test_registered_task_path_on_the_real_mgsm_pilot(tmp_path, monkeypatch):
+    """The path `bench.py rows` takes on real data: the committed MGSM pilot (its sha256 checked
+    against datasets/mgsm-cot-0shot-v1.meta.json), registered lm-eval tasks pinned to the
+    revision read from `DatasetItem.source`, both languages in one replay call. Needs the pinned
+    MGSM files in the HF cache (skips otherwise); the Hub is forced offline."""
+    import datasets.config
+    import huggingface_hub.constants
+
+    from dllm_planners.bench.spec import select_items
+    from dllm_planners.data.benchmarks import REVISIONS
+    from dllm_planners.scoring.lm_eval_replay import default_task_manager
+    from tests.integration.test_score_lm_eval import _cached
+
+    rev = REVISIONS["juletxara/mgsm"]
+    files = [
+        f"{lang}/{split}-00000-of-00001.parquet"
+        for lang in ("es", "en")
+        for split in ("test", "train")
+    ]
+    if not _cached("juletxara/mgsm", rev, files):
+        pytest.skip("juletxara/mgsm (pinned revision) is not in the local HF cache")
+    monkeypatch.setattr(datasets.config, "HF_HUB_OFFLINE", True)
+    monkeypatch.setattr(huggingface_hub.constants, "HF_HUB_OFFLINE", True)
+    default_task_manager()  # build the task index before the Hub is needed by nothing else
+
+    dataset = ROOT / "datasets" / "mgsm-cot-0shot-v1-pilot.jsonl"
+    cells = [{**c, "limit": 4} for c in CELLS]
+    spec = make_spec(
+        tmp_path, "e2e-real", "mgsm-cot-0shot-v1-pilot", None, dataset=dataset, cells=cells
+    )
+    chosen = select_items(spec.items, 4)
+    assert sorted(i.lang for i in chosen) == ["en", "en", "es", "es"]
+    assert len({i.pair for i in chosen}) == 2  # aligned pairs
+    scripts, expected = {}, {}
+    for n, item in enumerate(sorted(chosen, key=lambda i: i.id)):
+        cue = CUE[item.lang].split()
+        right = n != 0  # the first item (an en one) gets a wrong number
+        number = item.answer if right else str(int(item.answer) + 1)
+        pieces = [f"Ġ{w}" for w in cue] + [f"Ġ{number}."]
+        scripts[item.id] = {DLLM: pieces, AR: pieces}
+        expected[item.id] = 1.0 if right else 0.0
+    tokenizer = ScriptedTokenizer(sorted({p for s in scripts.values() for p in s[DLLM]}))
+    monkeypatch.setattr(
+        "dllm_planners.bench.plan.default_tokenizer_loader", lambda _k, _e: tokenizer
+    )
+    by_model = {DLLM: {}, AR: {}}
+    for item in chosen:
+        for model, pieces in scripts[item.id].items():
+            by_model[model][prompt_key(item.text)] = tokenizer.encode_script(pieces)
+    runs = tmp_path / "runs"
+    run(spec, runs_dir=runs, loader=ScriptedLoader(tokenizer, by_model), results_root=None)
+    report = build_item_rows(
+        spec, runs_dir=runs, results_root=tmp_path / "results", dims_for=dims_for
+    )
+    assert report.partial == [] and report.missing == [] and len(report.rows) == 8
+    for r in report.rows:
+        assert r["quality_status"] == "scored"
+        assert r["task"] == f"mgsm_native_cot_{r['lang']}"
+        assert r["quality_scorer"] == f"lm-eval@0.4.13:{r['task']}"
+        assert r["dataset_revision"] == rev
+        assert r["quality_primary"] == expected[r["item_id"]], r["item_id"]
+        assert r["quality_secondary"] == expected[r["item_id"]]  # the strict cue is there too
+        assert r["eos_suppress"] is None  # no LLaDA suppression on these models

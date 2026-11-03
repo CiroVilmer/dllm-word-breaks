@@ -56,3 +56,46 @@ def test_mmlu_prox_lite_es_cell(hub_offline):  # noqa: F811
     assert {k: v.primary for k, v in out.items()} == expected
     assert all(v.revision == REV and v.extraction_failed is False for v in out.values())
     assert all(v.metric == "exact_match,custom-extract" for v in out.values())
+
+
+def test_ifeval_and_ifeval_es_pilot_items_get_real_quality(hub_offline):  # noqa: F811
+    """IFEval_es is scorable since PR #17: its rows carry real values, not `unsupported`."""
+    import importlib.util
+
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.models.registry import ROOT
+    from dllm_planners.scoring.lm_eval_replay import instruction_kind
+    from tests.integration.test_score_lm_eval import IFEVAL_ES_MODULES
+
+    missing = [m for m in IFEVAL_ES_MODULES if importlib.util.find_spec(m) is None]
+    if missing:
+        pytest.skip(f"IFEval_es needs {missing}")
+    if not _cached("google/IFEval", REVISIONS["google/IFEval"], ["ifeval_input_data.jsonl"]):
+        pytest.skip("google/IFEval (pinned revision) is not in the local HF cache")
+    es_file = ["data/test-00000-of-00001.jsonl"]
+    if not _cached("BSC-LT/IFEval_es", REVISIONS["BSC-LT/IFEval_es"], es_file):
+        pytest.skip("BSC-LT/IFEval_es (pinned revision) is not in the local HF cache")
+    items, _ = read_dataset(ROOT / "datasets" / "ifeval-v1-pilot.jsonl")
+    items = {i.id: i for i in items}
+    picked = [i for i in sorted(items) if i.startswith("ifeval-es-")][:2]
+    picked += [i for i in sorted(items) if i.startswith("ifeval-en-")][:2]
+    words = ("Hola,", "mundo.", "Respuesta", "corta.")
+    samples = [(make_result(toks(*words), sample_id=i), make_manifest()) for i in picked]
+    out = score_cell(items, samples, "ifeval")
+    tasks = load_tasks(["ifeval"], revision=REVISIONS["google/IFEval"])
+    for item_id in picked:
+        q = out[item_id]
+        assert q.status == "scored", (item_id, q.note)
+        assert q.primary in (0.0, 1.0) and q.secondary in (0.0, 1.0)
+        assert q.inst_n >= 1 and 0 <= q.inst_strict_followed <= q.inst_n
+        assert 0 <= q.core_inst_n <= q.inst_n
+        assert isinstance(q.has_language_instr, bool) and isinstance(q.has_length_instr, bool)
+        if items[item_id].lang == "en":
+            doc = tasks["ifeval"].eval_docs[items[item_id].doc_id]
+            kinds = [instruction_kind(i) for i in doc["instruction_id_list"]]
+            assert q.inst_n == len(kinds)
+            assert q.core_inst_n == sum(k not in ("language", "length_constraints") for k in kinds)
+    assert {out[i].scorer for i in picked} == {
+        "lm-eval@0.4.13:ifeval_es",
+        "lm-eval@0.4.13:ifeval",
+    }

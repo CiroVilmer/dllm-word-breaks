@@ -12,7 +12,7 @@ Usage:
     uv run python scripts/bench.py report configs/experiments/h001-smoke.yaml    # score + aggregate
     uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
         --flagged 100 --random 100
-    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml          # no GPU
+    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml [--allow-shrink]   # no GPU
 
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
@@ -46,7 +46,11 @@ results/.
 quality now (lm-eval replay for items with a `task`, chrF++ for FLORES+), reads the
 broken_words@2 rows (run `score --metric broken_words@2` first, else those columns are null), and
 the analytic cost from the pinned config.json in the HF cache (else null). Only benchmark
-datasets (`data/benchmarks.py` names) are accepted. No other command writes or reads items.csv.
+datasets (`data/benchmarks.py` names, sha256 checked against their .meta.json) are accepted. It
+refuses (exit 1, file untouched) while a cell has no run directory or is partial, or when the
+existing items.csv holds rows the new one would lose; --allow-shrink writes the complete cells
+only (a partial cell never gets rows). items.csv is gitignored until the team decides whether
+item rows are committed. No other command writes or reads items.csv.
 
 `score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
 is broken_words@1, and `report` / `run` only ever use broken_words@1): Spanish and English, with
@@ -95,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
         if name in ("score", "aggregate", "report", "export-annotation", "run", "rows"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
-        if name in ("report", "run"):
+        if name in ("report", "run", "rows"):
             cmd.add_argument(
                 "--allow-shrink",
                 action="store_true",
@@ -125,6 +129,13 @@ def build_parser() -> argparse.ArgumentParser:
             cmd.add_argument(
                 "--taus",
                 help=f"{V2} only: comma-separated tau values also stored per row (default TAUS)",
+            )
+        if name == "rows":
+            cmd.add_argument(
+                "--datasets-dir",
+                type=Path,
+                default=None,
+                help="where the benchmark .meta.json files are (default: the repo's datasets/)",
             )
         if name == "plan":
             cmd.add_argument(
@@ -293,23 +304,36 @@ def rows(args: argparse.Namespace, spec) -> int:
         ITEMS_NAME,
         ItemsError,
         build_item_rows,
+        shrink_problems,
         write_items_csv,
     )
     from dllm_planners.metrics.base import experiment_dir
 
+    path = experiment_dir(spec.name, args.results_dir) / ITEMS_NAME
     try:
-        report = build_item_rows(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        report = build_item_rows(
+            spec,
+            runs_dir=args.runs_dir,
+            results_root=args.results_dir,
+            datasets_dir=args.datasets_dir,
+        )
+        for warning in report.warnings:
+            print(f"  warning: {warning}")
+        problems = shrink_problems(report, path)
+        if problems and not args.allow_shrink:
+            print(
+                "rows refused: " + "; ".join(problems) + f"; {path} was left as it was "
+                "(--allow-shrink writes the complete cells only)",
+                file=sys.stderr,
+            )
+            return 1
+        if not report.rows:
+            print("rows failed: no complete cell (nothing written)", file=sys.stderr)
+            return 1
+        write_items_csv(path, report.rows)
     except (ItemsError, ValueError, KeyError, OSError, NotImplementedError) as err:
         print(f"rows failed: {err}", file=sys.stderr)
         return 1
-    for run_id in report.missing:
-        print(f"  no run directory yet: {run_id}")
-    for warning in report.warnings:
-        print(f"  warning: {warning}")
-    if not report.rows:
-        print("rows failed: no finished sample in any cell (nothing written)", file=sys.stderr)
-        return 1
-    path = write_items_csv(experiment_dir(spec.name, args.results_dir) / ITEMS_NAME, report.rows)
     print(f"wrote {path}: {len(report.rows)} row(s) from {len(report.cells)} cell(s)")
     return 0
 
