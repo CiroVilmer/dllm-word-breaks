@@ -22,7 +22,7 @@ LEX = fake_lexicon()
 ITEMS = {"es-a": "es", "es-b": "es", "en-a": "en"}
 
 
-def make_spec(tmp_path):
+def make_spec(tmp_path, items=ITEMS):
     dataset = tmp_path / "data.jsonl"
     lines = [
         json.dumps(
@@ -36,7 +36,7 @@ def make_spec(tmp_path):
                 "author": "test",
             }
         )
-        for item_id, lang in ITEMS.items()
+        for item_id, lang in items.items()
     ]
     dataset.write_text("\n".join(lines) + "\n", encoding="utf-8")
     body = {
@@ -217,3 +217,69 @@ def test_missing_language_is_a_score_error(experiment, capsys):
     spec, runs, results, cell = experiment
     with pytest.raises(ValueError, match="language"):
         v2.score_run(runs / cell.run_id, langs={"es-a": "es"}, lexicon=LEX)
+
+
+def test_primary_tau_outside_taus_end_to_end_through_the_cli(experiment, capsys, monkeypatch):
+    spec, runs, results, cell = experiment
+    monkeypatch.setattr(v2, "get_lexicon", lambda: LEX)
+    cli = load_bench_cli()
+    res = ["--results-dir", str(results)]
+    score = ["score", str(spec.path), "--metric", "broken_words@2", "--runs-dir", str(runs)]
+    assert cli.main([*score, *res, "--tau", "1.8", "--taus", "1.5"]) == 0
+    path = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    words = [r for r in rows if r["kind"] == "word"]
+    assert {k for r in words for k in r["by_tau"]} == {"1.5", "1.8"}
+    assert cli.main(["aggregate", str(spec.path), "--metric", "broken_words@2", *res]) == 0
+    summary = read_csv(results / "sc2" / agg2.SUMMARY_NAME)
+    es18 = next(r for r in summary if r["lang"] == "es" and r["tau"] == "1.8")
+    assert es18["n_broken"] == "3"  # "económ" (Zipf 1.62) is a non-word at 1.8
+    exp = ["export-annotation", str(spec.path), "--flagged", "5", "--random", "5"]
+    exp += ["--metric", "broken_words@2", "--lang", "es", *res]
+    assert cli.main([*exp, "--tau", "1.8"]) == 0
+    key = read_csv(results / "sc2" / "annotation_key_v2_es.csv")
+    assert {r["tau"] for r in key} == {"1.8"} and "económ" in {r["word"] for r in key}
+    capsys.readouterr()
+    assert cli.main([*exp, "--tau", "1.7"]) == 1  # not scored at 1.7: a clear error
+    assert "not scored at tau 1.7" in capsys.readouterr().err
+
+
+def test_an_unsupported_language_writes_nothing(tmp_path, capsys):
+    spec = make_spec(tmp_path, {"es-a": "es", "fr-a": "fr"})
+    (cell,) = expand(spec)
+    manifest = make_manifest(
+        cell.run_id,
+        experiment={"name": spec.name, "cell_id": cell.cell_id, "spec_sha": spec.spec_sha},
+        count={"rule": "top-k-schedule", "params": {"steps": 64}},
+        regime={"block_size": 32, "max_new_tokens": 64, "steps": 64},
+    )
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    write_run(runs / cell.run_id, manifest, [make_result(toks("el", "agua"), sample_id="es-a")])
+    old = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    old.parent.mkdir(parents=True)
+    old.write_text("previous\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="fr-a.*nothing was written"):
+        v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    assert old.read_text(encoding="utf-8") == "previous\n"
+
+
+def test_a_labelled_v2_sheet_gives_weighted_gate_estimates(experiment):
+    from dllm_planners.analysis.validation import cells_from_sheet, gate_estimates
+
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    out = results / "sc2"
+    sheet = agg2.export_annotation_v2(spec.name, "es", 10, 10, results_root=results)
+    rows = read_csv(sheet)
+    key = {r["key"]: r for r in read_csv(out / "annotation_key_v2_es.csv")}
+    for r in rows:  # a human who agrees with the metric
+        r["label"] = "broken" if key[r["key"]]["stratum"].startswith("flagged") else "ok"
+    with sheet.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    cells = cells_from_sheet(
+        sheet, out / "annotation_key_v2_es.csv", out / "annotation_pools_v2_es.csv"
+    )
+    est = gate_estimates(cells, n_resamples=50)
+    assert est.precision == 1.0 and est.recall == 1.0 and est.unestimable == []

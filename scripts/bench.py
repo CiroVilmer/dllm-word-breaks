@@ -46,7 +46,9 @@ each sample's language from its dataset item (`dllm_planners.metrics.broken_word
 go to results/<exp>/metrics/broken_words@2/, its summary to
 results/<exp>/summary_broken_words_v2.csv, its sheet (one language, --lang) to
 results/<exp>/annotation_v2_<lang>.csv; it needs the Hunspell dictionaries
-(`uv run python scripts/fetch_dictionaries.py`).
+(`uv run python scripts/fetch_dictionaries.py`). `score --metric broken_words@2 --tau T
+--taus T1,T2` sets the primary Zipf tau and the other tau values stored per row; aggregate and
+the sheet can only use those (any other tau needs a rescore).
 """
 
 import argparse
@@ -107,6 +109,14 @@ def build_parser() -> argparse.ArgumentParser:
             cmd.add_argument("--random", type=int, required=True, help="other multi-token words")
             cmd.add_argument("--lang", choices=("es", "en"), help=f"{V2} only: sheet language")
             cmd.add_argument("--tau", type=float, help=f"{V2} only: Zipf tau of the flags")
+        if name == "score":
+            cmd.add_argument(
+                "--tau", type=float, help=f"{V2} only: primary Zipf tau (default its TAU)"
+            )
+            cmd.add_argument(
+                "--taus",
+                help=f"{V2} only: comma-separated tau values also stored per row (default TAUS)",
+            )
         if name == "plan":
             cmd.add_argument(
                 "--check-prompts",
@@ -150,13 +160,30 @@ def build_parser() -> argparse.ArgumentParser:
 def score(args: argparse.Namespace, spec) -> int:
     from dllm_planners.api.errors import TokenizerUnavailable
 
+    kwargs: dict = {}
+    tau, taus = getattr(args, "tau", None), getattr(args, "taus", None)
     if getattr(args, "metric", V1) == V2:
         from dllm_planners.metrics.broken_words_v2 import score_experiment
+
+        if tau is not None:
+            kwargs["tau"] = tau
+        if taus is not None:
+            try:
+                kwargs["taus"] = tuple(float(t) for t in taus.split(",") if t.strip())
+            except ValueError:
+                print(f"score failed: --taus must be numbers, got {taus!r}", file=sys.stderr)
+                return 1
     else:
         from dllm_planners.metrics.broken_words import score_experiment
 
+        if tau is not None or taus is not None:
+            print(f"score failed: --tau and --taus need --metric {V2}", file=sys.stderr)
+            return 1
+
     try:
-        report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        report = score_experiment(
+            spec, runs_dir=args.runs_dir, results_root=args.results_dir, **kwargs
+        )
     except (ValueError, OSError, TokenizerUnavailable) as err:
         print(f"score failed: {err}", file=sys.stderr)
         return 1
@@ -245,7 +272,7 @@ def analyse_v2(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) 
             results_root=args.results_dir,
             cells=spec_cells(spec),
         )
-    except (FileNotFoundError, KeyError) as err:
+    except (FileNotFoundError, ValueError) as err:
         print(err, file=sys.stderr)
         return 1
     print(f"wrote {path} (key, pool sizes and labels next to it, suffixed _v2_{args.lang})")

@@ -72,18 +72,27 @@ Cómo implementar la métrica de palabras rotas decidida por Ciro el 2026-11-02 
 **Definición implementada** (todo `[hipótesis]`, parámetros en el código):
 
 - Palabras, normalización, skips y piezas: los de v1. Palabras excluidas (`special`, `cut_by_length`, `no_letters`) fuera de todo conteo. Denominador "palabras puntuadas" = palabras no excluidas.
+- Cambios solo de v2 (v1 no cambia), agregados tras la revisión del 2026-11-02:
+  - skips nuevos para palabras sin skip: `url` (http(s)://, www.), `email`, `latex` (barra invertida, $, ^, llaves o `_{`) y `glued` (minúscula + puntuación de fin de oración + mayúscula, "positivos.Sin": falta un espacio). Siguen contando como palabras, pero no se chequean contra el diccionario. Antes eran non_word con los dos τ.
+  - una pieza con texto vacío o solo espacios (un fragmento de byte, por ejemplo el "¡" de LLaDA en "¡Ya!") no cuenta: `multi_token`, `co_revealed`, `reveal_fwds` y `min_conf` usan solo las piezas con texto; `n_empty_pieces` cuenta las otras.
 - Léxico de L con τ: la palabra está en Hunspell(L) (unión de los diccionarios de L; se busca la forma sin puntuación con su mayúscula original, después en minúscula; en inglés también con ’ → '), o tiene Zipf_L ≥ τ, o tiene guion y cada parte está en el léxico.
 - **Non-word** (solo multi-token, sin skip): fuera del léxico de L y fuera del léxico del otro idioma. Si está en el léxico del otro idioma es **foreign** (no rota). Sub-etiqueta **truncation**: la palabra es prefijo propio de una palabra del vocabulario de prefijos de L o de una palabra en léxico de la misma salida.
-- **Splice** (solo multi-token; es un candidato non-word): existe un corte en un borde de token, w = P + S, con |P| ≥ 2 y |S| ≥ 2 caracteres, tal que: S es sufijo propio de una palabra donante D ≠ w que aparece entera en la misma salida y está en el léxico; D no empieza con P (si no, es una deformación de D sola); P es prefijo de una palabra A ≠ D del vocabulario de prefijos de L (wordfreq Zipf ≥ 3) o de una palabra en léxico de la salida.
-- **Duplicate:** igual a la palabra anterior tras normalizar (regla de v1), salvo una allowlist por idioma (es {no, sí, muy, ya, casi}, en {no, yes, very, that, had, bye}) (regla decidida, default). Propuesta **opt-in, no decidida** (`dup_skip_sentence_start=True`): tampoco es duplicado si la palabra empieza una oración ("each. Each school"). La agregué después de ver el piso en MGSM (abajo); baja el piso, pero esconde bucles de repetición entre oraciones ("Gracias.
-Gracias.") `[hipótesis]`. Cada fila trae `sentence_start` y `dup_sentence_start`, y el resumen cuenta `n_duplicate_sentence_start`, así que se pueden leer las dos versiones sin re-puntuar.
+- **Splice** (solo multi-token; es un candidato non-word): existe un corte en un borde de token, w = P + S, con |P| ≥ 2 y |S| ≥ 2 caracteres, tal que: S es sufijo propio de una palabra donante D ≠ w que aparece entera en la misma salida (antes o después de w) y está en el léxico; P es prefijo de una palabra A ≠ D que no termina en S, del vocabulario de prefijos de L (wordfreq Zipf ≥ 3) o en léxico de la salida; y ninguna palabra en léxico de la salida empieza con P y termina con S. Esta última regla (revisión del 2026-11-02) reemplaza a "D no empieza con P" y la generaliza: si una sola palabra de la salida explica las dos puntas, es una deformación de esa palabra y no un empalme de dos. Ejemplo: "foto|sis" junto a "fotosíntesis" y "análisis" antes salía splice, ahora sale non_word `[hipótesis]`.
+- **Duplicate:** igual a la palabra anterior tras normalizar (regla de v1), salvo una allowlist por idioma (es {no, sí, muy, ya, casi}, en {no, yes, very, that, had, bye}) (regla decidida, default). Propuesta **opt-in, no decidida** (`dup_skip_sentence_start=True`): tampoco es duplicado si la palabra empieza una oración ("each. Each school"). La agregué después de ver el piso en MGSM (abajo); baja el piso, pero esconde bucles de repetición entre oraciones ("Gracias. Gracias.") `[hipótesis]`. Cada fila trae `sentence_start` y `dup_sentence_start`, y el resumen cuenta `n_duplicate_sentence_start`, así que se pueden leer las dos versiones sin re-puntuar.
 - Precedencia: cada palabra rota cuenta una vez; subtipo primario duplicate > splice > non_word. Non-word y splice son disjuntos. Las palabras de un solo token solo pueden ser duplicate.
-- τ: parámetro; las filas traen la clasificación para τ ∈ {1,5; 2,0} (`by_tau`) y la evidencia cruda (Hunspell L y otro, Zipf L y otro, corte y donante, objetivo de truncation), para no re-puntuar si τ cambia. τ primario provisional = 1,5 hasta afinarlo en un split de desarrollo.
+- τ: parámetro. Cada fila trae la clasificación para cada τ puntuado (`by_tau`): los de `taus` (por defecto {1,5; 2,0}) más el τ primario, y la evidencia de la palabra entera (Hunspell y Zipf en los dos idiomas). Solo esos τ están disponibles sin re-puntuar. Cualquier otro τ exige correr `score` de nuevo (`bench.py score --metric broken_words@2 --tau T --taus T1,T2`): las filas no guardan la evidencia de las partes de palabras con guion, y los empalmes dependen del conjunto de donantes en ese τ. τ primario provisional = 1,5 hasta afinarlo en un split de desarrollo. (Antes esta nota decía que un τ nuevo nunca exigía re-puntuar: era falso. Además, un τ primario fuera de `taus` no quedaba en `by_tau`; está corregido.)
 - Tasas por (modelo, setting, seed, idioma, τ): rotas por 100 palabras y por 100 palabras multi-token, con IC bootstrap por prompt (el de v1), y conteos por subtipo, en `results/<exp>/summary_broken_words_v2.csv`.
 
 **Diccionarios: se bajan, no se commitean.** Se usan 22 de los 23 es_*: **es_UY queda afuera** porque su `.aff` no carga en spylls 0.1.7 (el bloque `SFX` de la línea 6053 anuncia 138 reglas y trae 137, así que el encabezado del bloque siguiente se lee como regla) `[medido: 2026-11-02]`; los archivos se usan como se publicaron, sin parches. ~21 MB; aunque las licencias (MPL/LGPL para es, SCOWL/BSD/LGPL para en) permitirían redistribuirlos con sus avisos, no vale la pena engordar el repo. `scripts/fetch_dictionaries.py` baja los 48 archivos del commit fijado a `.cache/hunspell/<commit>/` (gitignored) y verifica el sha256 de cada uno (lista en el código). El scorer verifica los hashes al cargar.
 
-**Validación (funciones puras).** Precisión = b_f / n_f con intervalo de Wilson; recall estratificado = Σ_flagged N_h·b_h/n_h / Σ_todos N_h·b_h/n_h (estratos = pools por condición de `annotation_pools`). Alcance del recall: las palabras multi-token puntuadas (sin skip), que son las que cubren los estratos `flagged` y `random` del sheet v2; las marcadas fuera de esa población (duplicados de un token o de palabras con skip) van a un estrato `flagged_other` que cuenta solo para la precisión; kappa de Cohen en binario (broken/duplicated = positivo; ok/foreign = negativo; name_or_number/unclear = excluidos). Sheet inglés: archivo aparte con las mismas columnas que el español; el texto de ayuda de `foreign` dice "(e.g. Spanish) where English is expected". El sheet español de v1 no cambia.
+**Validación (funciones puras).** Precisión = b_f / n_f con intervalo de Wilson; recall estratificado = Σ_flagged N_h·b_h/n_h / Σ_todos N_h·b_h/n_h (estratos = pools por condición de `annotation_pools`). Alcance del recall: las palabras multi-token puntuadas (sin skip), que son las que cubren los estratos `flagged` y `random` del sheet v2; las marcadas fuera de esa población (duplicados de un token o de palabras con skip) van a un estrato `flagged_other` que cuenta solo para la precisión; kappa de Cohen en binario (broken/duplicated = positivo; ok/foreign = negativo; name_or_number/unclear = excluidos).
+  - **Ponderación (revisión del 2026-11-02):** el sheet sobremuestrea los pools chicos, porque reparte cada estrato por igual entre condiciones. Por eso k/n plano no estima la población. `cells_from_sheet` (sheet etiquetado + key + pools) arma una celda por (estrato, condición) con su N_h, y `gate_estimates` calcula:
+    - precisión P = Σ N_h p_h / Σ N_h sobre los estratos `flagged*`;
+    - recall R = Σ_flagged N_h p_h / (Σ_flagged + Σ_random N_h p_h).
+  - **Intervalos** `[hipótesis: elección nuestra; métodos citados de memoria, no releídos en esta sesión]`:
+    - precisión: Wilson con el tamaño efectivo de Kish, n_eff = P(1−P)/Var(P), con la varianza estratificada Σ W_h² (1 − n_h/N_h) p_h(1−p_h)/n_h (Cochran 1977, cap. 5; Kish 1965; Korn y Graubard 1998). Es una aproximación, no exacta para una proporción ponderada;
+    - recall (un cociente): bootstrap estratificado dentro de cada celda, 2.000 réplicas, semilla 0, percentiles. La precisión también lleva ese intervalo, para comparar.
+  - **Celdas sin palabras juzgadas** (vacías, o todas `unclear`/`name_or_number`) pero con pool: toman la tasa agregada de su estrato y se listan en `borrowed`. Si un estrato entero no tiene ninguna juzgada, lo que lo necesita queda sin estimar (None) y se nombra en `unestimable`. Antes, `stratified_recall` daba un error. Sheet inglés: archivo aparte con las mismas columnas que el español; el texto de ayuda de `foreign` dice "(e.g. Spanish) where English is expected". El sheet español de v1 no cambia.
 
 **Piso en texto limpio.** MGSM test es/en (250 + 250), tokenizado con Qwen2.5 y LLaDA (solo tokenizer), puntuado por el camino real del scorer. Es un smoke check de la métrica, no un resultado de experimento.
 
@@ -100,6 +109,9 @@ Alternativas descartadas: parametrizar el `Lexicon` de v1 (cambiaría v1); filas
 - Empalmes con sufijos de 2 letras ("ar", "os", "an"): ¿subir `MIN_SPLICE_PART` del sufijo a 3, o pedir que el corte del donante también caiga en un borde de token?
 - "volcanos" en salidas españolas cae como foreign (está en el léxico inglés): el criterio de extranjeras puede esconder errores de flexión reales.
 - es_UY no carga en spylls: ¿reportarlo upstream o parsear con otra herramienta?
+- El rescate por Zipf deja pasar la mitad de los truncamientos sintéticos en español con τ = 1,5 (198/397): ¿τ más alto, o un rescate que exija además que la palabra no sea prefijo de una palabra frecuente?
+- Enclíticos ("Explícalo", "Pónganselo"): ¿agregar un análisis de clíticos para el español antes del diccionario?
+- Los métodos de los intervalos ponderados (Kish, Cochran, Korn y Graubard) están citados de memoria: hay que leerlos antes de usarlos en la puerta.
 
 ## Resultados
 
@@ -124,8 +136,34 @@ Alternativas descartadas: parametrizar el `Lexicon` de v1 (cambiaría v1); filas
 
 - Palabras: 10.829 (es) y 10.785 (en). Multi-token: 3.520 / 5.505 (es, Qwen2.5 / LLaDA) y 556 / 493 (en). Las palabras marcadas coinciden con los dos tokenizers `[medido]`; que sea porque las palabras marcadas quedan multi-token en ambos es una inferencia `[hipótesis]`. Por 100 multi-token difiere porque el denominador difiere.
 - v1 en inglés no tiene sentido (usa el léxico español); se muestra solo como contraste.
-- Las cifras de [[2026-11-02-comparison-metrics]] §4 (Hunspell + Zipf < 1,5: 0,19 es / 0,13 en) son de otro texto ("prompts paralelos"); la comparación es solo orientativa. v2 con τ = 1,5 da 0,11 / 0,06 acá.
+- Las cifras de [[2026-11-02-comparison-metrics]] §4 (Hunspell + Zipf < 1,5: 0,19 es / 0,13 en) son de otro texto ("prompts paralelos"); la comparación es solo orientativa. Acá, v2 con τ = 1,5 y la regla decidida da 0,13 / 0,10; 0,11 / 0,06 es con la excepción opt-in.
+- Volví a correr el piso después de los arreglos de la revisión (skips nuevos, piezas vacías, regla de deformación): la tabla no cambió `[medido: 2026-11-02]`.
 - Qué marca v2 (τ = 1,5, regla decidida) en texto limpio: nombres propios al inicio de oración (Kylar, Kelian, Morisette, Shawnda, Wertz's; v1 tampoco los salta), palabras raras ("caléndulas" Zipf 1,48, "gomón"), dos errores reales del texto de MGSM es ("pertenencen", "que que"), y repeticiones entre oraciones ("Aaron", "Marcia", "Charleston", "Each": "... Aaron. Aaron tiene"), que son las que saca la excepción opt-in. "Kylar" en español sale como splice (donante en la misma pregunta). Con τ = 2,0 se suman más nombres y palabras raras ("camalote", "guardaparque", "resma", "penpals").
+
+### Hallazgos de la revisión (smoke checks, no son resultados de experimento)
+
+Medidos por mí con `uv run python scripts/broken_words_probes.py --spec configs/experiments/h001-smoke.yaml --runs-dir <runs de Ciro>` el 2026-11-02. Ningún humano los revisó.
+
+- **Truncamientos sintéticos** `[medido: cortes sintéticos de palabras de wordfreq de los rangos 2.000-20.000, alfabéticas y de ≥ 7 letras; 600 por idioma barajadas, con el corte en [3, len − 2]; se descartan los cortes que son palabra de algún Hunspell; una semilla (0)]`. Los números coinciden con los de la revisión. El rescate por Zipf esconde muchos truncamientos:
+
+  | Idioma | Cortes evaluados | En léxico, τ = 1,5 | Foreign, τ = 1,5 | En léxico, τ = 2,0 | Foreign, τ = 2,0 |
+  |---|---|---|---|---|---|
+  | es | 397 | 198 | 7 | 124 | 3 |
+  | en | 410 | 151 | 31 | 102 | 21 |
+
+  - Ejemplos rescatados como palabra con τ = 1,5: "encontra" (Zipf 2,92), "perdi" (3,45), "summa" (2,82).
+  - Ejemplos rescatados como foreign por el Zipf del otro idioma: "volun", "socie" y "defe" en inglés; "interac" en español. La revisión además encontró "positi" como foreign en inglés.
+  - Es una cota del problema sobre cortes al azar, no sobre errores reales de modelos `[hipótesis]`. La regla (rescate por Zipf, clase foreign) la decide un humano.
+- **Enclíticos** `[medido: tokenizers Qwen2.5 y LLaDA, frases armadas a mano]`:
+  - "Explícalo" sale non_word: no está en Hunspell y su Zipf es 1,34.
+  - "Pónganselo" sale splice, con donante "dámelo" y palabra prefijo "pónganse".
+  - "Dámelo", "Cuéntamelo" y "dímelo" pasan por Zipf.
+  - Son falsos positivos de una forma válida del español.
+- **Piezas de texto vacío** `[medido]`:
+  - en MGSM (es y en, los dos tokenizers) y en las 6 corridas de h001-smoke no hay ninguna palabra multi-token solo por una pieza vacía (0 de 10.829 / 10.785 palabras de MGSM; 0 de 1.483 a 2.013 por corrida de h001-smoke);
+  - h001-smoke no tiene corridas de LLaDA;
+  - el caso existe con el tokenizer de LLaDA en "¡Ya!" (piezas ['', 'Ya']): v1 la cuenta multi-token y v2 no.
+- **h001-smoke después de los arreglos** (τ = 1,5): las tasas de palabras rotas no cambiaron. En Fast-dLLM v2 1.5B pasaron 1-3 empalmes a non_word por celda, por la regla de deformación. Ninguna palabra cayó en los skips nuevos.
 
 ### Qué falta (para la puerta)
 

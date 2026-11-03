@@ -117,8 +117,16 @@ POINT_STATS = {
 
 
 def word_class(row: Mapping[str, Any], tau: float) -> Mapping[str, Any]:
-    """The classification fields of a word row at one tau (`by_tau`)."""
-    return row["by_tau"][tau_key(tau)]
+    """The classification fields of a word row at one tau (`by_tau`). A tau the rows were not
+    scored at is a ValueError naming the ones they have (rescore with `score --tau`)."""
+    try:
+        return row["by_tau"][tau_key(tau)]
+    except KeyError:
+        have = ", ".join(sorted(row["by_tau"]))
+        raise ValueError(
+            f"the rows were not scored at tau {tau} (they have {have}); rescore with "
+            f"`bench.py score --metric broken_words@2 --tau {tau}`"
+        ) from None
 
 
 def word_counts(row: Mapping[str, Any], tau: float) -> dict[str, float]:

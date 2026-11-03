@@ -8,6 +8,13 @@ PROVISIONAL definitions [hypothesis: not validated against human annotation; the
   (`metrics/words.py`); they do not depend on the language. Excluded words (special,
   cut_by_length, no_letters) are left out of every count. The language of a sample comes from the
   dataset item (`DatasetItem.lang`); there is no default.
+- v2-only changes to v1's words (v1 is untouched): extra skip reasons for words without one,
+  `url` (http(s)://, www.), `email` (x@y.z), `latex` (a backslash, $, ^, braces or _{), and
+  `glued` (a lowercase letter, sentence punctuation, then a capital: "positivos.Sin", a missing
+  space); skipped words stay in the word count but are not dictionary-checked, like v1's proper
+  nouns. A piece whose text is empty or whitespace (a byte fragment of a multi-byte character,
+  e.g. LLaDA's "¡") is not counted: `multi_token`, `co_revealed`, `reveal_fwds` and `min_conf` use
+  the pieces with text only (`n_empty_pieces` counts the others).
 - Lexicon of language L at tau: the word is in Hunspell(L) (union of `metrics/hunspell.py`
   `LANG_DICTS[L]`; looked up with its original case first, then lowercased, and in English also
   with ’ replaced by '), or its wordfreq Zipf in L is >= tau, or it has a hyphen and every part
@@ -16,25 +23,30 @@ PROVISIONAL definitions [hypothesis: not validated against human annotation; the
   lexicon and in the other language's lexicon (es <-> en): `foreign`, not broken. Out of both:
   a candidate, which is a `splice` if one of its token-boundary splits P + S has |P|, |S| >=
   `MIN_SPLICE_PART` characters, S a proper suffix of a donor D != the word that appears whole in
-  the same output and is in L's lexicon, D not starting with P, and P a prefix of a word A != D
-  that is in L's lexicon in the same output or in `prefix_words(L)` (wordfreq Zipf >=
-  `PREFIX_ZIPF`) [adapted from 2610.16516v1 §4.6 and App. B.1; the token-boundary rule is ours
-  (02-metrics.md §1.2), the lengths and the D-not-P rule are ours]. Otherwise a `non_word`, with
-  the sub-label `truncation` when it is a proper prefix of such a word A.
+  the same output (before or after it) and is in L's lexicon, and P a prefix of a word A != D,
+  A not ending in S, that is in L's lexicon in the same output or in `prefix_words(L)`
+  (wordfreq Zipf >= `PREFIX_ZIPF`); and no in-lexicon word of the output starts with P AND ends
+  with S (then one word explains both ends: a deformation of that word, e.g. "fotosis" next to
+  "fotosíntesis", not two words spliced; this covers D starting with P and A ending in S)
+  [adapted from 2610.16516v1 §4.6 and App. B.1; the token-boundary rule is ours (02-metrics.md
+  §1.2), the lengths and the one-word rule are ours]. Otherwise a `non_word`, with the sub-label
+  `truncation` when it is a proper prefix of an in-lexicon word of the output or of
+  `prefix_words(L)`.
 - `dup`: the word equals the previous word after normalisation (v1's rule, `dup_raw`), unless it
   is in `DUP_ALLOWLIST[L]` (the decided rule, 02-metrics.md §1.2). Opt-in, NOT decided
   (`dup_skip_sentence_start=True`): a word that starts a sentence (v1's sentence-start rule,
   "each. Each school") is not a duplicate either; it lowers the clean-text floor but also hides
-  repetition loops across sentences ("Gracias.
-Gracias."). Every row carries `sentence_start`
+  repetition loops across sentences ("Gracias. Gracias."). Every row carries `sentence_start`
   and `dup_sentence_start` (a duplicate under the decided rule that starts a sentence), so the
   aggregate can report both readings without a rescore.
 - `broken` = dup or splice or non_word, counted once; `subtype` = duplicate > splice > non_word.
   Single-token words can only be duplicates.
-- tau: `TAU` is the primary value until it is tuned on a development split; every row also
-  carries the classification for each tau of `TAUS` (`by_tau`, keys `tau_key(tau)`), and the raw
-  evidence (Hunspell and Zipf in both languages, the splice split and donor, the truncation
-  target), so a new tau never needs a rescore.
+- tau: `TAU` is the primary value until it is tuned on a development split. Every row carries
+  the classification at each tau scored (`by_tau`, keys `tau_key(tau)`): those of `taus`
+  (default `TAUS`) plus the primary `tau`, and the whole-word evidence (Hunspell and Zipf in both
+  languages). Only those tau values are available without a rescore; any other tau needs
+  `score` again (`bench.py score --metric broken_words@2 --tau T [--taus T1,T2]`), because the
+  evidence of hyphen parts is not stored and splices depend on the donor set at that tau.
 
 Rows go to `results/<exp>/metrics/broken_words@2/<run_id>.jsonl`, a folder `aggregate` of v1
 never reads; `analysis/broken_words_v2.py` summarises them."""
@@ -42,6 +54,7 @@ never reads; `analysis/broken_words_v2.py` summarises them."""
 from __future__ import annotations
 
 import bisect
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -96,6 +109,35 @@ CLASS_FIELDS = (
     "splice_prefix_word",
     "truncation_of",
 )
+
+
+SKIP_URL = "url"
+SKIP_EMAIL = "email"
+SKIP_LATEX = "latex"
+SKIP_GLUED = "glued"
+_URL_RE = re.compile(r"(?i)^(?:https?://|www\.)\S")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+_LATEX_RE = re.compile(r"[\\$^{}]|_\{")
+_GLUED_RE = re.compile(r"[a-záéíóúñü][.!?…][A-ZÁÉÍÓÚÑÜ¿¡]")
+
+
+def v2_skip(word: Word) -> str | None:
+    """A v2-only skip reason for a word v1 does not skip (see the module doc), or None."""
+    core = strip_punct(word.raw)
+    if _URL_RE.match(core):
+        return SKIP_URL
+    if _EMAIL_RE.match(core):
+        return SKIP_EMAIL
+    if _LATEX_RE.search(word.raw):
+        return SKIP_LATEX
+    if _GLUED_RE.search(core):
+        return SKIP_GLUED
+    return None
+
+
+def text_pieces(word: Word) -> list[Mapping[str, Any]]:
+    """The word's pieces whose text is not empty or whitespace."""
+    return [p for p, x in zip(word.pieces, word.piece_texts, strict=True) if x.strip()]
 
 
 def tau_key(tau: float) -> str:
@@ -270,14 +312,29 @@ def find_splice(
         prefix, suffix = norm[:cut], norm[cut:]
         if len(prefix) < MIN_SPLICE_PART or len(suffix) < MIN_SPLICE_PART:
             continue
+        if any(d.startswith(prefix) and d.endswith(suffix) for d in donors if d != norm):
+            continue  # one word of the output explains both ends: a deformation, not a splice
         for donor in donors:
             if donor == norm or len(donor) <= len(suffix) or not donor.endswith(suffix):
                 continue
-            if donor.startswith(prefix):
-                continue
-            a = _prefixed(donors, vocab, prefix, {donor, norm})
+            a = _prefixed_not_ending(donors, vocab, prefix, suffix, {donor, norm})
             if a is not None:
                 return prefix, suffix, donor, a
+    return None
+
+
+def _prefixed_not_ending(
+    donors: Sequence[str], vocab: Sequence[str], prefix: str, suffix: str, exclude: set[str]
+) -> str | None:
+    """A word starting with `prefix` and not ending with `suffix` (output words first)."""
+    for w in donors:
+        if w.startswith(prefix) and not w.endswith(suffix) and w not in exclude:
+            return w
+    i = bisect.bisect_left(vocab, prefix)
+    while i < len(vocab) and vocab[i].startswith(prefix):
+        if vocab[i] not in exclude and not vocab[i].endswith(suffix):
+            return vocab[i]
+        i += 1
     return None
 
 
@@ -288,7 +345,7 @@ def classify(
     out: dict[str, Any] = dict.fromkeys(CLASS_FIELDS)
     if word.skip in EXCLUDED:
         return out
-    scored = ev is not None and len(word.pieces) >= 2 and word.skip is None
+    scored = ev is not None and len(text_pieces(word)) >= 2 and word.skip is None
     if scored:
         in_lex = ev.known(tau)
         foreign = not in_lex and ev.known(tau, other=True)
@@ -353,6 +410,9 @@ def score_sample(
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
     words = sample_words(result, stop_ids=stop_ids, special_ids=special)
+    for w in words:
+        if w.skip is None:
+            w.skip = v2_skip(w)
     _, text = cut_at_stop(result, stop_ids)
     evs = [evidence(lexicon, w, lang) if w.skip is None else None for w in words]
     vocab = lexicon.prefix_words(lang)
@@ -363,8 +423,9 @@ def score_sample(
     rows: list[dict[str, Any]] = []
     prev: Word | None = None
     for w, ev in zip(words, evs, strict=True):
-        fwds = reveal_fwds(w.pieces)
-        multi = len(w.pieces) >= 2
+        real = text_pieces(w)
+        fwds = reveal_fwds(real)
+        multi = len(real) >= 2
         if prev is None or prev.skip in EXCLUDED or w.skip in EXCLUDED:
             dup_raw = dup = pair_co = dup_start = None
         else:
@@ -372,7 +433,7 @@ def score_sample(
             dup_decided = dup_raw and w.norm not in DUP_ALLOWLIST[lang]
             dup_start = dup_decided and w.sentence_start
             dup = dup_decided and not (dup_skip_sentence_start and w.sentence_start)
-            pair_co = bool(set(reveal_fwds(prev.pieces)) & set(fwds))
+            pair_co = bool(set(reveal_fwds(text_pieces(prev))) & set(fwds))
         by_tau = {tau_key(t): classify(w, ev, dup, t, donors_by_tau[t], vocab) for t in all_taus}
         row = {
             **base,
@@ -384,13 +445,14 @@ def score_sample(
             "char_end": w.end,
             "context": sentence_context(text, w.start, w.end),
             "pieces": len(w.pieces),
+            "n_empty_pieces": len(w.pieces) - len(real),
             "piece_texts": w.piece_texts,
             "n_tokens": len(w.tokens),
             "reveal_fwds": fwds,
             "multi_token": multi,
             "co_revealed": len(set(fwds)) < len(fwds) if multi else None,
             "any_forced": any(bool(t.get("forced")) for t in w.tokens),
-            "min_conf": min((float(t["conf"]) for t in w.pieces), default=None),
+            "min_conf": min((float(t["conf"]) for t in real), default=None),
             "skip": w.skip,
             "in_hunspell": ev.in_hunspell if ev else None,
             "zipf": ev.zipf if ev else None,
@@ -404,7 +466,7 @@ def score_sample(
             "pair_co_revealed": pair_co,
             "tau": float(tau),
             **by_tau[tau_key(tau)],
-            "by_tau": {k: by_tau[k] for k in map(tau_key, map(float, taus))},
+            "by_tau": by_tau,  # every tau scored, the primary one included
         }
         rows.append(row)
         prev = w
@@ -474,23 +536,34 @@ def score_experiment(
 ) -> Any:
     """Score every cell of a spec into results/<exp>/metrics/broken_words@2/<run_id>.jsonl, with
     each sample's language from its dataset item. Same cell rules as v1's `score_experiment`
-    (missing and mismatched runs are reported, their stale v2 files deleted)."""
+    (missing and mismatched runs are reported, their stale v2 files deleted). Dataset languages
+    are checked first and every cell is scored in memory before any file is written or deleted,
+    so a failure (an unsupported language, a sample without one, a bad trace) changes nothing."""
     from dllm_planners.bench.spec import expand
     from dllm_planners.metrics.broken_words import ScoreReport
 
     langs = {item.id: item.lang for item in spec.items}
+    bad = sorted(item_id for item_id, lang in langs.items() if lang not in LANGS)
+    if bad:
+        more = " ..." if len(bad) > 5 else ""
+        raise ValueError(
+            f"broken_words@2 supports the languages {LANGS}; dataset items with another one: "
+            f"{', '.join(bad[:5])}{more} (nothing was written)"
+        )
     report = ScoreReport()
+    pending: list[tuple[Path, list[dict[str, Any]]]] = []
+    stale: list[Path] = []
     for cell in expand(spec):
         run_dir = Path(runs_dir) / cell.run_id
         out = rows_dir(spec.name, results_root) / f"{cell.run_id}.jsonl"
         if not (run_dir / "manifest.json").is_file():
             report.missing.append(cell.run_id)
-            out.unlink(missing_ok=True)
+            stale.append(out)
             continue
         manifest = trace_io.read_manifest(run_dir)
         if (manifest.get("experiment") or {}).get("cell_id") != cell.cell_id:
             report.mismatched.append(cell.run_id)
-            out.unlink(missing_ok=True)
+            stale.append(out)
             continue
         meta = {
             **default_meta(manifest),
@@ -510,7 +583,12 @@ def score_experiment(
             taus=taus,
             dup_skip_sentence_start=dup_skip_sentence_start,
         )
-        write_rows(out, rows)
+        pending.append((out, rows))
         report.scored.append(cell.run_id)
         report.n_samples += sum(1 for r in rows if r["kind"] == "sample")
+    # every cell was scored before anything is written: an error above left the old files as is
+    for out in stale:
+        out.unlink(missing_ok=True)
+    for out, rows in pending:
+        write_rows(out, rows)
     return report
