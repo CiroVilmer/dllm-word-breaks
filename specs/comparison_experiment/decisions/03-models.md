@@ -18,7 +18,7 @@
 |---|---|---|---|---|---|
 | 1 | Fast-dLLM v2 7B | block diffusion | Qwen2.5-7B-Instruct | same-model conversion (+ extra SFT data) | E0, E2 (all), E3a-1, E3a-2, E3b |
 | 1 | LLaDA-8B-Instruct | full canvas (pure diffusion), from scratch, own tokenizer | Llama-3-8B-Instruct [decided: Ciro] | size match | E0, E2 (all; batch sweep until OOM), E3a-1, E3b; E3a-2 if budget allows |
-| 1 for E2 quality, 2 for E3 | Dream-v0-Instruct-7B | full canvas, from Qwen2.5-7B | Qwen2.5-7B-Instruct (shared) | same base, different post-training | E0, E2 Q2.1 and Q2.3 at batch 1 (its speed points, §2), no batch sweep [decided: Ciro, 2026-11-02, on the agent's recommendation]; E3 tier 2 |
+| 1 for E2 quality, 2 for E3 | Dream-v0-Instruct-7B | full canvas, from Qwen2.5-7B | Qwen2.5-7B-Instruct (shared) | same base, different post-training | E0, E2 Q2.1, Q2.3 at batch 1 and the Q2.4 batch sweep (its speed points, §2) [decided: Ciro, 2026-11-02, spec review; corrects "no batch sweep", which contradicted `04` §7]; E3 tier 2 |
 | Gated candidate | Nemotron-Labs-Diffusion-8B | block diffusion (block 32) | **its own AR mode (same weights)** | same weights | If the gate passes: E0, E2 incl. Q2.8; E3a tier 2 |
 | ~~Dev / pilot~~ | ~~Fast-dLLM v2 1.5B; Qwen3-0.6B MDLM~~ | — | ~~Qwen2.5-1.5B-Instruct; Qwen3-0.6B~~ | — | **Removed from the plan** [decided: Ciro, 2026-11-02]. The results that matter are those of the large models, so small models are not part of this experiment. That includes the pilot, which runs on the large models. |
 
