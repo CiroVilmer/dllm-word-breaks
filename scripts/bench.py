@@ -318,6 +318,8 @@ def main(argv: list[str] | None = None) -> int:
         print(err, file=sys.stderr)
         return 1
     print(f"decoded {report.decoded} sample(s), {report.loads} model load(s), {report.stopped_by}")
+    for run_id in report.oom:
+        print(f"OUT OF MEMORY: {run_id} (runs/{run_id}/oom.json; skipped until it is removed)")
     return 0
 
 

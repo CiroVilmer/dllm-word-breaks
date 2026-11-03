@@ -193,3 +193,77 @@ def toy_task(tmp_path_factory):
         "filter_list": MGSM_FILTERS,
         "metric_list": [{"metric": "exact_match", "aggregation": "mean", "higher_is_better": True}],
     }
+
+
+def fail_on_call(monkeypatch, n, error):
+    real = execute.generate_batch
+    calls = {"n": 0}
+
+    def fake(model, prompts, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == n:
+            raise error
+        return real(model, prompts, **kwargs)
+
+    monkeypatch.setattr(execute, "generate_batch", fake)
+
+
+def test_mid_cell_oom_is_marked_in_the_report(tmp_path, monkeypatch, capsys):
+    """OOM on the second batch: the first batch's samples stay; oom.json, RunReport, report.json
+    (cell `oom` and a provisional note) and the bench CLI all say so."""
+    fail_on_call(monkeypatch, 2, torch.cuda.OutOfMemoryError("CUDA out of memory (fake)"))
+    spec = make(tmp_path, [gen([3])])
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    report = run(spec, runs_dir=runs, loader=ARLoader(), results_root=results)
+    (cell,) = expand(spec)
+    assert report.oom == (cell.run_id,)
+    oom = json.loads((runs / cell.run_id / OOM_NAME).read_text("utf-8"))
+    assert (oom["batch_index"], oom["kept_items"], oom["total_items"]) == (1, 3, len(IDS))
+    data = json.loads((results / spec.name / "report.json").read_text("utf-8"))
+    (rcell,) = data["cells"]
+    assert rcell["done"] == 3 and rcell["scored"]
+    assert rcell["oom"] == {"batch_size": 3, "batch_index": 1, "kept": 3, "total": len(IDS)}
+    assert any(cell.run_id in n and "out of memory" in n for n in data["provisional"]["notes"])
+    from dllm_planners.api.models import ReportCell
+
+    ReportCell.model_validate(rcell)
+
+
+def test_bench_cli_prints_oom(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    from dllm_planners.bench.execute import RunReport
+
+    spec_file = importlib.util.spec_from_file_location(
+        "bench_cli", Path(__file__).resolve().parents[2] / "scripts" / "bench.py"
+    )
+    cli = importlib.util.module_from_spec(spec_file)
+    spec_file.loader.exec_module(cli)
+    monkeypatch.setattr(
+        cli, "run", lambda *a, **k: RunReport(1, 1, "done", ("exp-x-ar-gen-b4-s0",))
+    )
+    spec = make(tmp_path, [gen([4])])
+    cli.main(["run", str(spec.path), "--no-report"])
+    assert "OUT OF MEMORY: exp-x-ar-gen-b4-s0" in capsys.readouterr().out
+
+
+def test_runtime_error_oom_heuristic(tmp_path, monkeypatch):
+    """A RuntimeError naming a CUDA allocation failure (cuBLAS) counts as OOM; another
+    RuntimeError still aborts the run."""
+    from dllm_planners.bench.execute import is_cuda_oom
+
+    assert is_cuda_oom(
+        RuntimeError("CUDA error: CUBLAS_STATUS_ALLOC_FAILED when calling cublasCreate")
+    )
+    assert is_cuda_oom(torch.cuda.OutOfMemoryError("x"))
+    assert not is_cuda_oom(RuntimeError("shape mismatch"))
+    assert not is_cuda_oom(ValueError("CUDA out of memory"))
+    fail_on_call(monkeypatch, 1, RuntimeError("CUDA error: CUBLAS_STATUS_ALLOC_FAILED (fake)"))
+    spec = make(tmp_path, [gen([2])])
+    report = run(spec, runs_dir=tmp_path / "runs", loader=ARLoader())
+    assert len(report.oom) == 1
+    fail_on_call(monkeypatch, 1, RuntimeError("shape mismatch (fake)"))
+    other = make(tmp_path, [gen([3])], name="h")
+    with pytest.raises(RuntimeError, match="shape mismatch"):
+        run(other, runs_dir=tmp_path / "runs2", loader=ARLoader())

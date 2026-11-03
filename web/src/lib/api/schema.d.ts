@@ -973,6 +973,8 @@ export interface components {
             model: string;
             /** N Scored */
             n_scored: number;
+            /** @description An hf-generate cell that ran out of memory (runs/<run_id>/oom.json): its batch size and batch index, and the samples kept (the longest prompts first, a biased subset). Absent otherwise (optional; additive, report_version unchanged). */
+            oom?: components["schemas"]["ReportCellOom"] | null;
             /** Revision */
             revision: string | null;
             /** Run Id */
@@ -985,6 +987,20 @@ export interface components {
             setting: string;
             /** Tag */
             tag: string | null;
+            /** Total */
+            total: number;
+        };
+        /** ReportCellOom */
+        ReportCellOom: {
+            /** Batch Index */
+            batch_index: number | null;
+            /** Batch Size */
+            batch_size: number | null;
+            /**
+             * Kept
+             * @description Samples the cell kept (written before the OOM).
+             */
+            kept: number;
             /** Total */
             total: number;
         };

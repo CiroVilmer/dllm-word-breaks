@@ -220,6 +220,13 @@ class ReportProvenance(ApiModel):
     cells: list[CellProvenance]
 
 
+class ReportCellOom(ApiModel):
+    batch_size: int | None
+    batch_index: int | None
+    kept: int = Field(description="Samples the cell kept (written before the OOM).")
+    total: int
+
+
 class ReportCell(ApiModel):
     """A cell as report.json recorded it when `aggregate` ran (not live)."""
 
@@ -235,6 +242,14 @@ class ReportCell(ApiModel):
     done: int
     scored: bool
     n_scored: int
+    oom: ReportCellOom | None = Field(
+        default=None,
+        description=(
+            "An hf-generate cell that ran out of memory (runs/<run_id>/oom.json): its batch size "
+            "and batch index, and the samples kept (the longest prompts first, a biased subset). "
+            "Absent otherwise (optional; additive, report_version unchanged)."
+        ),
+    )
 
 
 class RateDefinition(ApiModel):

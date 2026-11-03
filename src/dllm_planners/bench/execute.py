@@ -104,6 +104,26 @@ class BenchError(RuntimeError):
 
 
 OOM_NAME = "oom.json"
+# Messages that mean the GPU ran out of memory when the error is a plain RuntimeError instead of
+# torch.cuda.OutOfMemoryError (cuBLAS / cuDNN workspace allocation fails that way). A documented
+# heuristic: lower-cased message contains one of these.
+OOM_MESSAGE_MARKERS = (
+    "cuda out of memory",
+    "cuda error: out of memory",
+    "cublas_status_alloc_failed",
+    "cudnn_status_alloc_failed",
+)
+
+
+def is_cuda_oom(err: BaseException) -> bool:
+    """torch.cuda.OutOfMemoryError, or a RuntimeError whose message names a CUDA allocation
+    failure (`OOM_MESSAGE_MARKERS`)."""
+    if isinstance(err, torch.cuda.OutOfMemoryError):
+        return True
+    text = str(err).lower()
+    return isinstance(err, RuntimeError) and any(m in text for m in OOM_MESSAGE_MARKERS)
+
+
 REGEN_MISMATCH_NAME = "regen_mismatch.jsonl"
 
 
@@ -596,11 +616,15 @@ def session_batches(cell: PlannedCell, batches: list[list[str]], limit: int | No
     return batches[: math.ceil(limit / size)]
 
 
-def _record_oom(cell: PlannedCell, batch_index: int, batch: list[str], err: BaseException) -> None:
+def _record_oom(
+    cell: PlannedCell, batch_index: int, batch: list[str], err: BaseException, kept: int
+) -> None:
     body = {
         "oom_at_batch_size": cell.cell.config.batch_size,
         "batch_index": batch_index,
         "batch_items": batch,
+        "kept_items": kept,  # samples of this cell written before the OOM
+        "total_items": len(cell.items),
         "error": f"{type(err).__name__}: {err}"[:2000],
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "peak_memory_allocated_gib": None,
@@ -652,8 +676,10 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
                 pad_id=adapter.pad_id,
                 max_new_tokens=cfg.max_new_tokens,
             )
-        except torch.cuda.OutOfMemoryError as err:
-            _record_oom(cell, index, batch, err)
+        except RuntimeError as err:  # torch.cuda.OutOfMemoryError is a RuntimeError
+            if not is_cuda_oom(err):
+                raise
+            _record_oom(cell, index, batch, err, len(done_ids(cell.run_dir)))
             out_of_memory = True
         if out_of_memory:  # outside the except: its traceback no longer holds generate's frames
             _release_memory()
