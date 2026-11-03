@@ -170,7 +170,15 @@ def test_score_plumbing(monkeypatch):
 
     monkeypatch.setattr("dllm_planners.scoring.lm_eval_replay.score_results", fake_score_results)
     pairs = {k: ({}, {}) for k in items}
-    correct, notes = cli.score(pairs, items, "exact_match,x")
+    correct, notes = cli.score(pairs, items, cli.parse_metrics(["exact_match,x"]))
     assert correct == {"m-es-1": 1, "m-es-2": 0}
     assert calls == [("mgsm_native_cot_es", rev, 2)]
     assert any("ifeval_es" in n for n in notes)
+    # per task prefix: the longest prefix wins; a task with no metric is left out with a note
+    metrics = cli.parse_metrics(["mgsm=nope", "mgsm_native_cot=exact_match,x", "ifeval=a,none"])
+    assert cli.metric_for("mgsm_native_cot_es", metrics) == "exact_match,x"
+    assert cli.metric_for("mmlu_prox_lite_es_law", metrics) is None
+    correct, _ = cli.score(pairs, items, metrics)
+    assert correct == {"m-es-1": 1, "m-es-2": 0}
+    _, notes = cli.score(pairs, items, cli.parse_metrics(["mmlu=exact_match,x"]))
+    assert any("no --metric" in n for n in notes)

@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -240,6 +241,12 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         f"tag must not be {NO_EOS_SLUG!r} or start with '{NO_EOS_SLUG}-' (reserved: the slug "
         f"marker of eos_suppress: false), got {tag!r}",
+    )
+    # `ar-gen-b<B>` is the slug of engine hf-generate: a loop cell's tag must not fake it
+    _require(
+        tag is None or kind != AR_KIND or re.match(r"gen-b\d+($|-)", tag) is None,
+        where,
+        f"tag must not start with 'gen-b<digits>' on an AR cell (reserved), got {tag!r}",
     )
     block = raw.get("block_size")
     _require(block is None or type(block) is int, where, f"block_size must be an int: {block!r}")

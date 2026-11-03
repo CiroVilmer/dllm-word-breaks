@@ -138,3 +138,17 @@ def test_validate_config_engine_rules():
     ):
         problems = validate_config(bad)
         assert problems and words in problems[0], (bad, problems)
+
+
+def test_gen_slug_is_not_read_as_a_tag():
+    from dllm_planners.metrics.broken_words import cell_tag
+
+    assert cell_tag("ar-gen-b16") is None
+    assert cell_tag("ar-gen-b16-dream") == "dream"
+    assert cell_tag("ar-x") == "x" and cell_tag("ar") is None
+
+
+def test_loop_tag_cannot_fake_the_gen_slug(tmp_path):
+    with pytest.raises(SpecError, match="gen-b"):
+        spec_of(tmp_path, [loop(tag="gen-b4")])
+    assert expand(spec_of(tmp_path, [loop(tag="general")], name="ok"))[0].slug == "ar-general"

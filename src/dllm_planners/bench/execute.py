@@ -633,6 +633,8 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
     batches = cell_batches(cell, ids)
     chosen = session_batches(cell, batches, limit)
     items = {item.id: item for item in cell.items}
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()  # so oom.json reports this cell's peaks
     n = 0
     for index, batch in enumerate(batches):
         if batch not in chosen:
@@ -641,6 +643,7 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
         if not missing:
             continue
         seed_everything(sample_seed(cell.cell.seed, batch[0]))
+        out_of_memory = False
         try:
             rows, wall = generate_batch(
                 adapter.model,
@@ -651,7 +654,8 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
             )
         except torch.cuda.OutOfMemoryError as err:
             _record_oom(cell, index, batch, err)
-            del err
+            out_of_memory = True
+        if out_of_memory:  # outside the except: its traceback no longer holds generate's frames
             _release_memory()
             log(f"{cell.run_id}: out of memory at batch {index} (size {len(batch)}); recorded")
             return n, False, True

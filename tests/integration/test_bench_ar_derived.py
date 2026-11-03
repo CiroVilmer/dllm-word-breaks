@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+import torch
 import yaml
 
 from dllm_planners.bench.execute import BenchError, run
@@ -196,3 +197,40 @@ def test_plan_counts_a_derived_cell_as_zero_hours(tmp_path, monkeypatch):
     source, derived = plan(spec, runs_dir=tmp_path / "runs").cells
     assert (derived.estimate_source, derived.s_per_sample) == ("derived", 0.0)
     assert source.estimate_source == "unmeasured"
+
+
+def test_default_run_finalizes_generate_derived_and_oom_cells(tmp_path, monkeypatch):
+    """`bench.py run`'s default path: decode, then score + aggregate into report.json, with a
+    loop cell, hf-generate b1 and b3, an OOM cell (b4) and a derived cell."""
+    from dllm_planners.bench import execute
+
+    real = execute.generate_batch
+
+    def fake(model, prompts, **kwargs):
+        if len(prompts) >= 4:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory (fake)")
+        return real(model, prompts, **kwargs)
+
+    monkeypatch.setattr(execute, "generate_batch", fake)
+    use_registry(monkeypatch, tmp_path, dream_stops=(STOP_ID, 7))
+    cells = [
+        {"model": QWEN7, "pairs_with": V2, "rate": {"kind": "autoregressive"}},
+        gen(V2, [1, 3, 4]),
+        gen(DREAM, [3], derive_from=V2, tag="dream"),
+    ]
+    spec = make_spec(tmp_path, cells, max_new=10, name="fin", dataset=dataset(tmp_path))
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    report = run(spec, runs_dir=runs, loader=PairLoader(), results_root=results)
+    expanded = expand(spec)
+    by_slug = {c.slug: c for c in expanded}
+    assert report.oom == (by_slug["ar-gen-b4"].run_id,)
+    assert not (results / spec.name / "finalize_failed.json").exists()
+    data = json.loads((results / spec.name / "report.json").read_text("utf-8"))
+    cells_by_id = {c["cell_id"]: c for c in data["cells"]}
+    assert set(cells_by_id) == {c.cell_id for c in expanded}
+    for slug in ("ar", "ar-gen-b1", "ar-gen-b3", "ar-gen-b3-dream"):
+        assert cells_by_id[by_slug[slug].cell_id]["n_scored"] == len(IDS), slug
+    assert cells_by_id[by_slug["ar-gen-b4"].cell_id]["n_scored"] == 0
+    assert all(r["status"] == "no_reference" for r in data["paired"] if r["model"] == QWEN7)
+    tags = {c["setting"]: c["tag"] for c in data["cells"]}
+    assert tags.get("ar-gen-b3") is None and tags.get("ar-gen-b3-dream") == "dream"

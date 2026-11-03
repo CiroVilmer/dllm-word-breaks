@@ -20,9 +20,11 @@ reject at --alpha. --margin has no default: a human fixes it before the gate run
 in the research note). Score changes are descriptive. Per-language lines are descriptive too.
 
 --score uses lm-eval 0.4.13 through `scoring.lm_eval_replay.score_results` (each item's `task`,
-`doc_id` and source revision come from --dataset); --metric names the per-sample key, a 0/1 value
-("<metric>,<filter>", e.g. "prompt_level_strict_acc,none"); --list-metrics prints the keys of the
-first scored item and exits. Tasks the scorer refuses (IFEval_es) and non-0/1 metrics (FLORES
+`doc_id` and source revision come from --dataset); --metric names each task's per-sample 0/1 key,
+repeatable as TASK_PREFIX=KEY so the pooled McNemar covers every benchmark (lm-eval 0.4.13 keys:
+mgsm_native_cot=exact_match,flexible-extract; mmlu_prox_lite=exact_match,custom-extract;
+ifeval=prompt_level_strict_acc,none); --list-metrics prints the keys of the first scored task and
+exits. Tasks the scorer refuses (IFEval_es) and non-0/1 metrics (FLORES
 chrF++) are left out of McNemar, with a note.
 Research note: vault/10-research/investigations/2026-11-02-ar-generate-quality-path.md.
 """
@@ -87,7 +89,9 @@ def load_items(paths) -> dict:
 
 
 def score(pairs: dict, items: dict, metric: str | None, *, list_only: bool = False):
-    """{item id: 0/1} for the items with a 0/1 value of `metric`, plus notes."""
+    """{item id: 0/1} for the items with a 0/1 value of their task's metric, plus notes.
+    `metric` maps a task-name prefix to its per-sample key (`parse_metrics`); the longest prefix
+    of each item's task wins."""
     from dllm_planners.scoring.lm_eval_replay import UNSUPPORTED_TASKS, score_results
 
     notes, correct = [], {}
@@ -117,14 +121,33 @@ def score(pairs: dict, items: dict, metric: str | None, *, list_only: bool = Fal
         if list_only:
             print("\n".join(sorted(rows[0].scores)) if rows else "(no rows)")
             raise SystemExit(0)
+        key = metric_for(task, metric)
+        if key is None:
+            notes.append(f"{task}: no --metric for this task; left out")
+            continue
         for row in rows:
-            value = row.scores.get(metric)
+            value = row.scores.get(key)
             if isinstance(value, bool) or value in (0, 1, 0.0, 1.0):
                 correct[row.item_id] = int(value)
             else:
-                notes.append(f"{task}: metric {metric!r} is not 0/1 ({value!r}); left out")
+                notes.append(f"{task}: metric {key!r} is not 0/1 ({value!r}); left out")
                 break
     return correct, notes
+
+
+def parse_metrics(values) -> dict[str, str]:
+    """`--metric` values: `TASK_PREFIX=KEY` (e.g. `mgsm_native_cot=exact_match,flexible-extract`)
+    or a bare `KEY` for every task (prefix "")."""
+    out = {}
+    for value in values or []:
+        prefix, sep, key = value.partition("=")
+        out[prefix if sep else ""] = key if sep else value
+    return out
+
+
+def metric_for(task: str, metrics: dict[str, str]) -> str | None:
+    matches = [p for p in metrics if task.startswith(p)]
+    return metrics[max(matches, key=len)] if matches else None
 
 
 def compare(args: argparse.Namespace) -> dict:
@@ -146,8 +169,9 @@ def compare(args: argparse.Namespace) -> dict:
             raise SystemExit("error: --score needs --dataset (task, doc_id and revision per item)")
         if args.score and not args.metric:
             raise SystemExit("error: --score needs --metric (see --list-metrics)")
-        correct_a, notes_a = score(pairs_a, items, args.metric, list_only=args.list_metrics)
-        correct_b, notes_b = score(pairs_b, items, args.metric)
+        metrics = parse_metrics(args.metric)
+        correct_a, notes_a = score(pairs_a, items, metrics, list_only=args.list_metrics)
+        correct_b, notes_b = score(pairs_b, items, metrics)
         scores, notes = mcnemar(correct_a, correct_b), notes_a + notes_b
     decision = decide(ab, rep, margin=args.margin, alpha=args.alpha, scores=scores)
     lang_of = {k: v.lang for k, v in items.items()} or None
@@ -209,7 +233,12 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--alpha", type=float, default=0.05)
     c.add_argument("--dataset", nargs="+", help="dataset files of the runs (task, doc_id, lang)")
     c.add_argument("--score", action="store_true", help="score with lm-eval for McNemar")
-    c.add_argument("--metric", help='per-sample 0/1 key, "<metric>,<filter>"')
+    c.add_argument(
+        "--metric",
+        action="append",
+        help='per-sample 0/1 key per task prefix, repeatable: "TASK_PREFIX=<metric>,<filter>" '
+        '(a bare "<metric>,<filter>" applies to every task)',
+    )
     c.add_argument("--list-metrics", action="store_true")
     c.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
     c.add_argument("--out", type=Path)

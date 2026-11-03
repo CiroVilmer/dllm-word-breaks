@@ -27,9 +27,7 @@ from dllm_planners.bench.spec import AR_KIND
 from dllm_planners.models.ar import PairSpec, harness_generation_config
 from dllm_planners.models.ar_generate import hf_generate
 from dllm_planners.models.registry import get_entry, load_registry
-from dllm_planners.speed.batching import left_pad
-
-__all__ = ["left_pad"]  # re-exported: it moved to speed/batching.py
+from dllm_planners.speed.batching import left_pad  # noqa: F401  (re-export: moved there)
 
 if TYPE_CHECKING:
     from dllm_planners.bench.spec import ExperimentSpec
