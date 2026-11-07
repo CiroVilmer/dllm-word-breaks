@@ -15,25 +15,58 @@ Deliberate differences, each marked `# DIFF:` below:
 1. The prefill forward runs only when `min_len > 32` (as gf:36) and is counted then.
 2. When every row finishes inside block 0 with `min_len <= 32` no commit runs, the prefix cache
    is still `None`, and gf:153 would crash; the loop skips the cache row selection instead.
-3. If the block loop never runs (`start_block_idx >= num_blocks`) gf reads an undefined `x_t`;
-   the loop returns the canvas as it is.
+3. If the block loop would never run (`start_block_idx >= num_blocks`, i.e. `max_new_tokens < 32`
+   with every prompt in one block) gf reads an undefined `x_t`; the loop raises `ValueError`.
 4. Output of a row: cut at `max_new_tokens` counted from its own prompt length, before a mask
    (never a generated token), and after the first stop id. The official rows can run past the
    cap because `num_blocks` is global (gf:33).
+5. Selection `planner` (per row) replaces gf:113-123: for every active row one `StepView` is built
+   from that row's sub-block logits, the way `FastDLLMv2Adapter.forward_window` builds it, and
+   `planner.select` decides the reveals, checked as in `loop._run_window`.
+6. Finished rows `keep` (the default) never drops a row: a settled row is inert until the batch
+   ends.
+
+Settled and active (ruling after the Task 3 review). A row is *settled* once its first stop id
+after its own prompt is revealed with no mask before it: the same rule as `StopPolicy.settled`,
+which `loop.decode` uses at batch 1. It is re-evaluated after the prefill and commit forced tokens
+(at the next block opening) and after every decode reveal. A row is *active* in a decode forward
+only if it has a mask in the active sub-block and is not settled; only active forwards count as
+`decode`, and the planner is called only for active rows. A commit counts as the row's `commit`
+only if the row was not settled before it. Two flags therefore coexist:
+- gf's `finished_flag` (a stop revealed by a decode step) drives the schedule only for
+  `selection="threshold"` with `drop`, so that this mode stays token-identical to gf (check a): a
+  settled row keeps decoding its leftover masks there, in forwards that are not active.
+- In every other mode `settled` drives the schedule: at the moment a row settles the masks in
+  its current block become the pad id, and so do the masks of its later blocks when they open
+  and its commit token. It then never triggers the refresh (`.any()`, gf:102) nor holds back the
+  sub-block exit (gf:98). The batch ends when every row is settled; `drop` removes settled rows at
+  the end of the block (gf:142-157), `keep` never removes them.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Literal
 
 import torch
 
 from dllm_planners.decoding.batch_records import BatchDecodeResult, RowStats
-from dllm_planners.decoding.planners.planner import Planner
+from dllm_planners.decoding.loop import _decode_record, _Run
+from dllm_planners.decoding.protocols import Planner
 from dllm_planners.decoding.records import DecodeResult
-from dllm_planners.decoding.types import ROLE_COMMIT, ROLE_DECODE, ROLE_PREFILL, Counters
+from dllm_planners.decoding.types import (
+    ROLE_COMMIT,
+    ROLE_DECODE,
+    ROLE_PREFILL,
+    Counters,
+    DecodeState,
+    ForwardCost,
+    Selection,
+    StepView,
+    Window,
+)
 from dllm_planners.models.fast_dllm_v2 import BLOCK
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 
@@ -46,12 +79,69 @@ def _now(device: torch.device) -> float:
 
 def _cut(row: list[int], prompt_len: int, max_new_tokens: int, mask_id: int, stop_id: int):
     gen = row[prompt_len:][:max_new_tokens]
-    if mask_id in gen:  # DIFF 3/4: a mask is never a generated token
+    if mask_id in gen:  # DIFF 4: a mask is never a generated token
         gen = gen[: gen.index(mask_id)]
     stopped = stop_id in gen
     if stopped:
         gen = gen[: gen.index(stop_id) + 1]
     return tuple(row[:prompt_len] + gen), stopped
+
+
+def _settled(x: torch.Tensor, seq_len: torch.Tensor, mask_id: int, stop_id: int) -> torch.Tensor:
+    """`[B]` bool: the row's first stop id at or after its own `seq_len` is revealed and no mask
+    lies between `seq_len` and it (`StopPolicy.settled` per row, on device)."""
+    pos = torch.arange(x.shape[1], device=x.device).unsqueeze(0)
+    gen = pos >= seq_len.unsqueeze(1)
+    is_stop = (x == stop_id) & gen
+    has_stop = is_stop.any(dim=1)
+    first = torch.where(has_stop, is_stop.long().argmax(dim=1), x.shape[1])
+    mask_before = gen & (pos < first.unsqueeze(1)) & (x == mask_id)
+    return has_stop & ~mask_before.any(dim=1)
+
+
+def _pad_masks(x_block: torch.Tensor, rows: torch.Tensor, mask_id: int, pad_id: int) -> None:
+    """In place: the masks of `rows` in `x_block` become `pad_id` (a settled row turns inert)."""
+    x_block[rows.unsqueeze(1) & (x_block == mask_id)] = pad_id
+
+
+def _row_view(
+    probs: torch.Tensor,
+    x1: torch.Tensor,
+    x1_p: torch.Tensor,
+    mask_row: torch.Tensor,
+    sub_start: int,
+    cost: ForwardCost,
+) -> StepView:
+    """One row's `StepView`, built as `FastDLLMv2Adapter.forward_window` builds it: argmax `tok`,
+    `conf` in the softmax dtype, `entropy` and `top_ids`/`top_p` (K = 5) over the candidates in
+    float32. `probs` is `[sub, V]`; candidates are the masked slots, ascending, at the absolute
+    positions `sub_start + j` of the row's own canvas."""
+    cand = torch.nonzero(mask_row).flatten()
+    cand_probs = probs[cand].float()
+    top_p, top_ids = torch.topk(cand_probs, min(TOP_K, cand_probs.shape[-1]), dim=-1)
+    entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
+    return StepView(
+        pos=cand + sub_start,
+        tok=x1[cand],
+        conf=x1_p[cand],
+        entropy=entropy,
+        top_ids=top_ids,
+        top_p=top_p,
+        cost=cost,
+    )
+
+
+def _check_selection(sel: Selection, cand: list[int]) -> None:
+    """The checks `loop._run_window` makes on every selection."""
+    if not sel.positions and not sel.allows_empty:
+        raise ValueError("planner returned an empty selection; the loop would never end")
+    if len(set(sel.positions)) != len(sel.positions):
+        raise ValueError(f"selection {sel.positions} has duplicate positions")
+    if not set(sel.positions) <= set(cand):
+        raise ValueError(f"selection {sel.positions} is outside the candidates {cand}")
+
+
+TOP_K = 5  # width of top_ids / top_p, FastDLLMv2Adapter's default
 
 
 @torch.no_grad()
@@ -71,21 +161,25 @@ def decode_batch(
     Prompts are right-padded with `mask_id` (the gf caller, `v2/eval.py` L228-246). `seq_len`,
     `min_len` and the global `num_blocks` (gf:33) are computed here. The sub-block cache is used
     only when `adapter.block_cache` is set. `selection="threshold"` is the official vectorized
-    rule with threshold `tau`; `steps` stay empty on that path (`record_steps` applies to the
-    planner path). Rows of the result come in input order."""
-    del record_steps  # used by the planner path (Task 4)
+    rule with threshold `tau`; `steps` stay empty on that path. `selection="planner"` calls
+    `planner.select` once per active row and decode forward; with `record_steps` each call
+    appends a decode `StepRecord` whose `fwd` is the batch forward index (prefill and commit
+    forwards are not recorded as steps). Rows of the result come in input order."""
     if selection == "planner":
-        raise NotImplementedError("selection='planner' is not implemented yet")
-    if selection != "threshold":
+        if planner is None:
+            raise ValueError("selection='planner' needs a planner")
+    elif selection == "threshold":
+        if tau is None:
+            raise ValueError("selection='threshold' needs tau")
+    else:
         raise ValueError(f"unknown selection {selection!r}")
-    if tau is None:
-        raise ValueError("selection='threshold' needs tau")
-    if finished_rows == "keep":
-        raise NotImplementedError("finished_rows='keep' is not implemented yet")
-    if finished_rows != "drop":
+    if finished_rows not in ("keep", "drop"):
         raise ValueError(f"unknown finished_rows {finished_rows!r}")
     if not prompts:
         raise ValueError("prompts is empty")
+    # gf's finished_flag drives the schedule only in the mode that check a compares with gf
+    official = selection == "threshold" and finished_rows == "drop"
+    record = record_steps and selection == "planner"
 
     mask_id = adapter.mask_id
     stop_token = adapter.stop_id
@@ -98,8 +192,15 @@ def decode_batch(
 
     batch_size = len(prompts)
     lens = [int(p.numel()) for p in prompts]
-    seq_len = torch.tensor(lens, device=device, dtype=torch.long)
     min_len = min(lens)
+    num_blocks = max_new_tokens // block_size + max(lens) // block_size  # gf:33
+    start_block_idx = min_len // block_size
+    if start_block_idx >= num_blocks:  # DIFF 3
+        raise ValueError(
+            f"max_new_tokens={max_new_tokens} opens no block for these prompts (blocks "
+            f"{start_block_idx}..{num_blocks - 1}); use max_new_tokens >= {block_size}"
+        )
+    seq_len = torch.tensor(lens, device=device, dtype=torch.long)
     input_ids = torch.full((batch_size, max(lens)), mask_id, device=device, dtype=torch.long)
     for r, p in enumerate(prompts):
         input_ids[r, : lens[r]] = p.to(device)
@@ -110,9 +211,9 @@ def decode_batch(
     present, full_act, part_act = zeros.clone(), zeros.clone(), zeros.clone()
     role_prefill, role_commit = zeros.clone(), zeros.clone()
     batch_fwd = 0
+    runs = [_Run() for _ in range(batch_size)]
 
     start_wall = _now(device)
-    num_blocks = max_new_tokens // block_size + int(seq_len.max().item()) // block_size  # gf:33
 
     # gf:36-55
     past_key_values, next_token = adapter.prefill(input_ids, min_len=min_len)
@@ -130,15 +231,14 @@ def decode_batch(
 
     seq_block_idx = seq_len // block_size
     finished_flag = torch.zeros((batch_size), device=device, dtype=torch.bool)
+    settled = torch.zeros((batch_size), device=device, dtype=torch.bool)
 
-    start_block_idx = min_len // block_size
     num_small_blocks = block_size // small_block_size
 
     sample_indices = torch.arange(batch_size, device=device)
     finished_samples: dict[int, torch.Tensor] = {}
-    x_t = input_ids  # DIFF 3: defined even if the block loop never runs
     for block_idx in range(start_block_idx, num_blocks):
-        if finished_flag.all():
+        if (finished_flag if official else settled).all():
             break
         if (seq_block_idx == block_idx).all():
             x_init = mask_id * torch.ones(
@@ -151,30 +251,34 @@ def decode_batch(
         else:
             x_init = input_ids[:, : (block_idx + 1) * block_size]
 
-        x_init[finished_flag, -block_size:] = pad_token_id
+        # the forced token of the prefill or of the previous commit may have settled a row
+        settled = _settled(x_init, seq_len, mask_id, stop_token)
+        if official:
+            x_init[finished_flag, -block_size:] = pad_token_id
+        else:
+            _pad_masks(x_init[:, -block_size:], settled, mask_id, pad_token_id)
         x_t = x_init.clone()
         block_past_key_values = None
         while True:
             mask_idx = x_t[:, -block_size:] == mask_id
+            done = finished_flag if official else settled
             if mask_idx.sum() == 0:
                 for sample_idx in range(x_t.shape[0]):
-                    if (
-                        finished_flag[sample_idx]
-                        and seq_len[sample_idx] < (block_idx + 1) * block_size
-                    ):
+                    if done[sample_idx] and seq_len[sample_idx] < (block_idx + 1) * block_size:
                         stop_token_idx = x_t[sample_idx, seq_len[sample_idx] :] == stop_token
                         stop_token_idx = stop_token_idx.nonzero()[0][0]
                         x_t[sample_idx, seq_len[sample_idx] + stop_token_idx + 1 :] = pad_token_id
-                if finished_flag.all():
+                if done.all():
                     break
                 past_key_values, next_token = adapter.commit(x_t[:, -block_size:], past_key_values)
                 batch_fwd += 1
                 present[sample_indices] += 1
                 before_gen = first_gen_block[sample_indices] > block_idx
                 role_prefill[sample_indices] += before_gen.long()
-                role_commit[sample_indices] += (~before_gen & ~finished_flag).long()
+                # a row settled before this commit gets nothing from it (its token is pad)
+                role_commit[sample_indices] += (~before_gen & ~settled).long()
                 next_token = next_token.unsqueeze(-1)
-                next_token[finished_flag] = pad_token_id
+                next_token[done] = pad_token_id
                 x_t = torch.cat([x_t, next_token], dim=1)
                 break
 
@@ -191,9 +295,15 @@ def decode_batch(
                     if mask_idx[:, start:end].sum() == 0:
                         break
 
-                    active = mask_idx[:, start:end].any(dim=1).long()
+                    active_rows = mask_idx[:, start:end].any(dim=1) & ~settled
+                    active = active_rows.long()
                     batch_fwd += 1
                     present[sample_indices] += 1
+                    n_ctx = 0
+                    if record and past_key_values is not None:
+                        n_ctx = int(past_key_values.get_seq_length())
+                    q_tokens = block_size
+                    t0 = _now(device) if record else 0.0
                     if use_block_cache:
                         if (
                             block_past_key_values is None
@@ -211,29 +321,96 @@ def decode_batch(
                                 block_past_key_values,
                                 small_block_start_idx,
                             )
+                            q_tokens = small_block_size
                             part_act[sample_indices] += active
                     else:
                         logits, _ = adapter.forward_full(x_t[:, -block_size:], past_key_values)
                         logits = logits[:, start:end]
                         full_act[sample_indices] += active
+                    t_forward = _now(device) - t0 if record else 0.0
                     # sample_with_top_p at temperature 0 (modeling.py L834-841)
                     p_1t = torch.softmax(logits, dim=-1)
                     x_1 = p_1t.argmax(dim=-1)
-                    # gf:116-123, verbatim
                     x1_p = torch.squeeze(
                         torch.gather(p_1t, dim=-1, index=torch.unsqueeze(x_1, -1)), -1
                     )
-                    x1_p = torch.where(mask_idx[:, start:end], x1_p, -torch.inf)
+                    if selection == "threshold":
+                        # gf:116-123, verbatim
+                        x1_p = torch.where(mask_idx[:, start:end], x1_p, -torch.inf)
 
-                    unmask_idx = x1_p > threshold
-                    max_prob_idx = x1_p.argmax(dim=-1)
-                    unmask_idx[torch.arange(x_1.shape[0]), max_prob_idx] = True
-                    unmask_idx = unmask_idx & mask_idx[:, start:end]
+                        unmask_idx = x1_p > threshold
+                        max_prob_idx = x1_p.argmax(dim=-1)
+                        unmask_idx[torch.arange(x_1.shape[0]), max_prob_idx] = True
+                        unmask_idx = unmask_idx & mask_idx[:, start:end]
 
-                    x_t[:, start:end][unmask_idx] = x_1[unmask_idx]
+                        x_t[:, start:end][unmask_idx] = x_1[unmask_idx]
 
-                    finished_row_flags = ((x_1 == stop_token) & unmask_idx).any(dim=1)
+                        finished_row_flags = ((x_1 == stop_token) & unmask_idx).any(dim=1)
+                    else:  # DIFF 5: one planner call per active row replaces gf:113-123
+                        finished_row_flags = torch.zeros_like(finished_flag)
+                        sub_start = block_idx * block_size + small_block_start_idx
+                        window = Window(
+                            start=sub_start,
+                            end=sub_start + small_block_size,
+                            block_start=block_idx * block_size,
+                            block_end=(block_idx + 1) * block_size,
+                            region_start=block_idx * block_size,
+                        )
+                        cost = ForwardCost(q_tokens, n_ctx + block_size, q_tokens)
+                        rows_now = torch.nonzero(active_rows).flatten().tolist()
+                        role_now = torch.stack(
+                            [role_prefill, full_act + part_act, role_commit]
+                        ).tolist()
+                        for i in rows_now:
+                            orig = int(sample_indices[i])
+                            view = _row_view(
+                                p_1t[i], x_1[i], x1_p[i], mask_idx[i, start:end], sub_start, cost
+                            )
+                            n_pre, n_dec, n_com = (c[orig] for c in role_now)
+                            # the planner sees the counters before this forward, as in decode()
+                            state = DecodeState(
+                                tokens=x_t[i].clone(),
+                                prompt_len=lens[orig],
+                                cache=None,
+                                counters=Counters(
+                                    {
+                                        ROLE_PREFILL: n_pre,
+                                        ROLE_DECODE: n_dec - 1,
+                                        ROLE_COMMIT: n_com,
+                                    }
+                                ),
+                            )
+                            t1 = _now(device) if record else 0.0
+                            sel = planner.select(view, state)
+                            t_select = _now(device) - t1 if record else 0.0
+                            cand = view.pos.tolist()
+                            _check_selection(sel, cand)
+                            tok_by_pos = dict(zip(cand, view.tok.tolist(), strict=True))
+                            toks = [tok_by_pos[p] for p in sel.positions]
+                            if sel.positions:
+                                x_t[i, list(sel.positions)] = torch.tensor(
+                                    toks, device=device, dtype=x_t.dtype
+                                )
+                                finished_row_flags[i] = stop_token in toks
+                            if record:
+                                after = Counters(
+                                    {ROLE_PREFILL: n_pre, ROLE_DECODE: n_dec, ROLE_COMMIT: n_com}
+                                )
+                                rec = _decode_record(
+                                    state,
+                                    after,
+                                    window,
+                                    view,
+                                    sel,
+                                    (t_forward, t_select),
+                                    runs[orig].next_group(sel.positions),
+                                    mask_id,
+                                )
+                                runs[orig].steps.append(replace(rec, fwd=batch_fwd - 1))
                     finished_flag = finished_flag | finished_row_flags
+                    settled = _settled(x_t, seq_len, mask_id, stop_token)
+                    if not official:
+                        _pad_masks(x_t[:, -block_size:], settled, mask_id, pad_token_id)
 
         # gf:130-141
         if input_ids.shape[1] == x_t.shape[1]:
@@ -250,22 +427,25 @@ def decode_batch(
                         seq_block_idx == block_idx, (block_idx + 1) * block_size
                     ]
         seq_block_idx[seq_block_idx == block_idx] = block_idx + 1
-        # gf:142-157
-        if finished_flag.any():
+        # gf:142-157, drop only (keep never removes a row)
+        drop = finished_flag if official else settled
+        if finished_rows == "drop" and drop.any():
             for sample_idx in range(x_t.shape[0]):
-                if finished_flag[sample_idx]:
+                if drop[sample_idx]:
                     original_idx = sample_indices[sample_idx].item()
                     finished_samples[original_idx] = (
                         x_t[sample_idx : sample_idx + 1].clone().squeeze(dim=0)
                     )
-            sample_indices = sample_indices[~finished_flag]
-            input_ids = input_ids[~finished_flag]
-            seq_block_idx = seq_block_idx[~finished_flag]
-            seq_len = seq_len[~finished_flag]
-            x_t = x_t[~finished_flag]
+            kept = ~drop
+            sample_indices = sample_indices[kept]
+            input_ids = input_ids[kept]
+            seq_block_idx = seq_block_idx[kept]
+            seq_len = seq_len[kept]
+            x_t = x_t[kept]
             if past_key_values is not None:  # DIFF 2: None when all rows stopped in block 0
-                past_key_values = adapter.select_rows(past_key_values, ~finished_flag)
-            finished_flag = finished_flag[~finished_flag]
+                past_key_values = adapter.select_rows(past_key_values, kept)
+            finished_flag = finished_flag[kept]
+            settled = settled[kept]
 
     # gf:160-164: rows not finished when num_blocks ran out
     for sample_idx in range(x_t.shape[0]):
@@ -288,7 +468,7 @@ def decode_batch(
                 tokens=canvas,
                 output_ids=output_ids,
                 prompt_len=lens[r],
-                steps=(),
+                steps=tuple(runs[r].steps),
                 counters=Counters(dict(by_role)),
                 wall_s=wall_s,
                 stopped_by="stop_token" if stopped else "length",

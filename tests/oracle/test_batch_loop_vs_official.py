@@ -3,11 +3,13 @@ token for token on the batch stub, and its per-row forward counters are what the
 
 import sys
 from collections import Counter
+from functools import partial
 
 import pytest
 import torch
 
 from dllm_planners.decoding.batch_loop import decode_batch
+from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 from tests.support.official_v2_batch import official_batch_sample
 from tests.support.stub_v2_batch import StubV2BatchModel
@@ -150,40 +152,61 @@ def test_all_rows_finish_in_first_block_no_crash():
     prompts = make_prompts([3, 4])
     expected, _, crashed = run_oracle(prompts, stop_rate=1.0, block_cache=True)
     assert crashed
-    res, model, _ = run_loop(prompts, stop_rate=1.0, block_cache=True)
+    res, model, ad = run_loop(
+        prompts, stop_rate=1.0, block_cache=True, adapter_cls=partial(RecordingAdapter, lens=[3, 4])
+    )
     assert len(res.rows) == 2
     for r, p in enumerate(prompts):
         assert list(res.rows[r].output_ids) == p.tolist() + [STOP] == expected[r]
         assert res.rows[r].stopped_by == "stop_token"
         assert res.stats[r].nfe_by_role["commit"] == 0
         assert res.stats[r].nfe_by_role["prefill"] == 0
+        # settled rows are not active: decode counts only the forwards before the row settled
+        assert res.stats[r].nfe_by_role["decode"] == ad.full[r] + ad.partial[r] >= 1
     assert model.calls["commit"] == 0 and model.calls["prefill"] == 0
 
 
 class RecordingAdapter(FastDLLMv2BatchAdapter):
-    """Records, per original row, the decode forwards in which the row had a mask in the active
-    sub-block. Row identity is followed through `select_rows`."""
+    """Records, per original row, the decode forwards in which the row was active: a mask in the
+    active sub-block and not settled (`StopPolicy.settled` on the row's canvas from its own prompt
+    length, the batch-1 rule). The canvas is the stub's prefix cache row plus the fed block; a
+    partial forward reads the block through the view of the loop's canvas that the last full
+    forward received (the loop edits that canvas in place within a block). Row identity is
+    followed through `select_rows`."""
 
-    def __init__(self, *a, **kw):
+    def __init__(self, *a, lens, **kw):
         super().__init__(*a, **kw)
+        self.lens = lens
+        self.stop = StopPolicy(stop_ids=(self.stop_id,), mask_id=self.mask_id)
         self.rows: list[int] | None = None
+        self.block_view = None
         self.full = Counter()
         self.partial = Counter()
         self.present_decode = Counter()
+        self.settled_present = Counter()
 
     def _ensure_rows(self, b):
         if self.rows is None:
             self.rows = list(range(b))
         assert len(self.rows) == b
 
+    def _settled(self, i, orig, cache):
+        prefix = cache.rows[i] if cache is not None else []
+        assert len(prefix) % BLOCK == 0
+        canvas = torch.tensor(list(prefix) + self.block_view[i].tolist())
+        return self.stop.settled(canvas, self.lens[orig])
+
     def forward_full(self, x_block, cache):
         b = x_block.shape[0]
         self._ensure_rows(b)
+        self.block_view = x_block
         sub = (x_block == self.mask_id).view(b, BLOCK // SUB, SUB).any(-1)  # [b, n_sub]
         first = int(sub.any(0).nonzero()[0, 0])  # the loop only leaves mask-free sub-blocks
         for i, orig in enumerate(self.rows):
             self.present_decode[orig] += 1
-            if sub[i, first]:
+            settled = self._settled(i, orig, cache)
+            self.settled_present[orig] += settled
+            if sub[i, first] and not settled:
                 self.full[orig] += 1
         return super().forward_full(x_block, cache)
 
@@ -192,7 +215,9 @@ class RecordingAdapter(FastDLLMv2BatchAdapter):
         has = (x_sub == self.mask_id).any(-1)
         for i, orig in enumerate(self.rows):
             self.present_decode[orig] += 1
-            if has[i]:
+            settled = self._settled(i, orig, cache)
+            self.settled_present[orig] += settled
+            if has[i] and not settled:
                 self.partial[orig] += 1
         return super().forward_partial(x_sub, cache, block_cache, replace_position)
 
@@ -209,7 +234,10 @@ class RecordingAdapter(FastDLLMv2BatchAdapter):
 def test_row_active_fwd_bruteforce(block_cache):
     lens = [5, 32, 40, 64, 70]
     res, _, ad = run_loop(
-        make_prompts(lens), stop_rate=0.3, block_cache=block_cache, adapter_cls=RecordingAdapter
+        make_prompts(lens),
+        stop_rate=0.3,
+        block_cache=block_cache,
+        adapter_cls=partial(RecordingAdapter, lens=lens),
     )
     for r in range(len(lens)):
         st = res.stats[r]
@@ -220,3 +248,39 @@ def test_row_active_fwd_bruteforce(block_cache):
     assert any(res.stats[r].row_active_fwd < ad.present_decode[r] for r in range(len(lens)))
     # non-vacuous: some row was dropped before the end
     assert any(st.row_present_fwd < res.batch_fwd for st in res.stats)
+    # non-vacuous: under drop a settled row sat in some decode forward (its leftover masks are
+    # still decoded, as in gf) without counting as active
+    assert sum(ad.settled_present.values()) > 0
+
+
+@pytest.mark.parametrize(("lens", "mnt"), [([5], 16), ([40], 31), ([64, 70], 16)])
+def test_block_loop_that_never_runs_raises(lens, mnt):
+    """start_block_idx >= num_blocks (max_new_tokens < 32 with every prompt in one block): gf
+    reads an undefined x_t; the loop refuses instead of returning empty outputs."""
+    with pytest.raises(ValueError, match="max_new_tokens"):
+        run_loop(make_prompts(lens), stop_rate=0.0, block_cache=True, mnt=mnt)
+
+
+def test_nfe_by_role_prefill_commit_and_generation_commits():
+    """min_len 5: no prefill forward. The block-0 commit only processes the prompt of the row of
+    length 40, so it is that row's `prefill`. num_blocks = 96 // 32 + 40 // 32 = 4."""
+    res, _, _ = run_loop(make_prompts([5, 40]), stop_rate=0.0, block_cache=True)
+    st5, st40 = res.stats
+    assert st40.nfe_by_role["prefill"] == 1 and st40.nfe_by_role["commit"] == 3
+    assert st5.nfe_by_role["prefill"] == 0 and st5.nfe_by_role["commit"] == 4
+
+
+def test_commit_excludes_the_finishing_block():
+    """A row that stops mid-batch counts the commits of its generation blocks before the block
+    that holds its first stop (that block's commit is inert or never runs). This holds whether
+    the stop is revealed by a decode step or is the forced token of the previous commit."""
+    lens = [5, 32, 40, 64, 70]
+    res, _, _ = run_loop(make_prompts(lens), stop_rate=0.3, block_cache=True)
+    checked = 0
+    for row, st, n in zip(res.rows, res.stats, lens, strict=True):
+        if row.stopped_by != "stop_token":
+            continue
+        stop_pos = len(row.output_ids) - 1
+        assert st.nfe_by_role["commit"] == stop_pos // 32 - n // 32, f"len {n}"
+        checked += 1
+    assert checked >= 2

@@ -1,0 +1,426 @@
+"""Task 4: the per-row planner path and `keep` mode of `decode_batch`, and check b (batch 1,
+no block cache: the batched loop equals the batch-1 harness `decode()` token for token).
+
+Check b drives both loops with the same model, `StubV2BatchModel`: the batch-1 adapter
+`FastDLLMv2Adapter` calls it with the batch-1 kwargs (B = 1). The batch-1 stub
+`StubV2Model` cannot be used for the comparison because its logits hash a different key,
+`(prefix, ids, j)` instead of `((prefix, fed), j)`, and it does not suppress the pad id, so
+the two stubs give different logits by construction."""
+
+from functools import partial
+from itertools import combinations
+
+import pytest
+import torch
+
+from dllm_planners.decoding.batch_loop import decode_batch
+from dllm_planners.decoding.loop import decode
+from dllm_planners.decoding.planners.planner import build_planner
+from dllm_planners.decoding.stop import StopPolicy
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
+from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
+from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
+from tests.support.stub_v2_batch import StubV2BatchModel
+
+MASK, STOP, PAD = 63, 62, 61
+BLOCK = 32
+TAU = 0.9
+MNT = 96
+SEED = 1
+LENS = [5, 32, 40, 64, 70]
+
+
+def make_prompts(lens, seed=0):
+    gen = torch.Generator().manual_seed(seed)
+    return [torch.randint(0, 50, (n,), generator=gen) for n in lens]
+
+
+def run_batch(
+    prompts,
+    *,
+    stop_rate,
+    block_cache,
+    finished_rows,
+    planner=None,
+    tau=TAU,
+    mnt=MNT,
+    seed=SEED,
+    adapter_cls=FastDLLMv2BatchAdapter,
+):
+    model = StubV2BatchModel(seed=seed, stop_rate=stop_rate)
+    adapter = adapter_cls(model, mask_id=MASK, stop_id=STOP, pad_id=PAD, block_cache=block_cache)
+    kwargs = {"planner": planner} if planner is not None else {"tau": tau}
+    res = decode_batch(
+        adapter,
+        [p.clone() for p in prompts],
+        mnt,
+        selection="planner" if planner is not None else "threshold",
+        finished_rows=finished_rows,
+        **kwargs,
+    )
+    return res, model, adapter
+
+
+def run_decode(prompt, planner, *, stop_rate, mnt=MNT, seed=SEED):
+    """The batch-1 harness on the batch stub (see the module docstring)."""
+    model = StubV2BatchModel(seed=seed, stop_rate=stop_rate)
+    adapter = FastDLLMv2Adapter(model, mask_id=MASK, stop_id=STOP)
+    stop = StopPolicy(stop_ids=(STOP,), mask_id=MASK)
+    return decode(adapter, planner, AbsoluteAlignedBlocks(), stop, prompt.clone(), mnt)
+
+
+def capped(output_ids, n, mnt=MNT):
+    """`decode()` does not cap at max_new_tokens: for n % 32 == 0 the last commit's forced
+    token makes mnt + 1 generated tokens. The batched loop cuts each row at its own cap."""
+    return list(output_ids[: n + mnt])
+
+
+def roles(counters_by_role):
+    return {r: counters_by_role.get(r, 0) for r in ("prefill", "decode", "commit")}
+
+
+THRESHOLD_PLANNER = build_planner("threshold", tau=TAU)
+TOPK2 = build_planner("top-k", k=2)
+
+
+# --- planner path vs the vectorized path -------------------------------------------------
+
+
+@pytest.mark.parametrize("block_cache", [True, False])
+@pytest.mark.parametrize("stop_rate", [0.0, 0.3])
+def test_planner_threshold_equals_vectorized(block_cache, stop_rate):
+    """Under keep both paths pad a row at the moment it settles, so tokens and every counter
+    agree. Under drop the vectorized path keeps decoding a settled row's leftover masks (as the
+    official code) while the planner path pads them, so drop is compared only without stops."""
+    prompts = make_prompts([5, 33, 40, 70])
+    modes = ["keep", "drop"] if stop_rate == 0.0 else ["keep"]
+    for mode in modes:
+        vec, _, _ = run_batch(
+            prompts, stop_rate=stop_rate, block_cache=block_cache, finished_rows=mode
+        )
+        pl, _, _ = run_batch(
+            prompts,
+            stop_rate=stop_rate,
+            block_cache=block_cache,
+            finished_rows=mode,
+            planner=THRESHOLD_PLANNER,
+        )
+        assert pl.batch_fwd == vec.batch_fwd
+        for r in range(len(prompts)):
+            assert pl.rows[r].output_ids == vec.rows[r].output_ids, (mode, r)
+            assert pl.rows[r].stopped_by == vec.rows[r].stopped_by
+            assert pl.stats[r] == vec.stats[r], (mode, r)
+            assert len(pl.rows[r].steps) == pl.stats[r].row_active_fwd
+    if stop_rate > 0:
+        assert any(row.stopped_by == "stop_token" for row in vec.rows)
+
+
+SELECTIONS = {
+    "vectorized-threshold": None,
+    "planner-threshold": THRESHOLD_PLANNER,
+    "planner-top-k-2": TOPK2,
+}
+
+
+# (prompt seed, stop rate). Seed 30 at 0.02 makes the official drop schedule diverge, see below.
+KEEP_DROP_CASES = [(0, 0.3), (30, 0.02)]
+
+# Measured on the stub (Task 4): with the vectorized threshold under `drop` (gf's schedule), a
+# row that has stopped keeps its leftover masks until the end of the block. At a later sub-block
+# start those masks make the refresh rule (`.any()`, gf:102) run a full block forward where
+# `keep` (row padded) runs a partial one, and with the sub-block cache the two forwards give the
+# other rows different logits. So keep == drop does not hold for that combination; it holds for
+# the planner paths (both modes pad a settled row) and without the block cache.
+DROP_DIVERGES = pytest.mark.xfail(
+    strict=True,
+    reason="gf drop with the sub-block cache: a stopped row's leftover masks force refreshes",
+)
+
+
+@pytest.mark.parametrize(
+    ("prompt_seed", "stop_rate"),
+    KEEP_DROP_CASES,
+    ids=[f"seed{s}-stop{r}" for s, r in KEEP_DROP_CASES],
+)
+@pytest.mark.parametrize("selection", list(SELECTIONS), ids=list(SELECTIONS))
+@pytest.mark.parametrize("block_cache", [True, False])
+def test_keep_equals_drop_tokens(selection, block_cache, prompt_seed, stop_rate, request):
+    if selection == "vectorized-threshold" and block_cache and prompt_seed == 30:
+        request.applymarker(DROP_DIVERGES)
+    prompts = make_prompts(LENS, seed=prompt_seed)
+    planner = SELECTIONS[selection]
+    keep, _, _ = run_batch(
+        prompts, stop_rate=stop_rate, block_cache=block_cache, finished_rows="keep", planner=planner
+    )
+    drop, _, _ = run_batch(
+        prompts, stop_rate=stop_rate, block_cache=block_cache, finished_rows="drop", planner=planner
+    )
+    assert any(row.stopped_by == "stop_token" for row in keep.rows)
+    for r in range(len(LENS)):
+        assert keep.rows[r].output_ids == drop.rows[r].output_ids, f"row {r}"
+        assert keep.rows[r].stopped_by == drop.rows[r].stopped_by
+
+
+@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
+@pytest.mark.parametrize("block_cache", [True, False])
+def test_keep_row_present_equals_batch_fwd(planner, block_cache):
+    res, model, _ = run_batch(
+        make_prompts(LENS),
+        stop_rate=0.3,
+        block_cache=block_cache,
+        finished_rows="keep",
+        planner=planner,
+    )
+    assert res.finished_rows == "keep"
+    assert res.batch_fwd == sum(model.calls.values())
+    assert any(row.stopped_by == "stop_token" for row in res.rows)
+    for st in res.stats:
+        assert st.row_present_fwd == st.batch_fwd == res.batch_fwd
+        assert st.row_active_fwd == st.row_full_fwd + st.row_partial_fwd == st.nfe_by_role["decode"]
+    # non-vacuous: a stopped row sat in the batch without being active
+    assert any(
+        st.row_active_fwd < st.row_present_fwd
+        for st, row in zip(res.stats, res.rows, strict=True)
+        if row.stopped_by == "stop_token"
+    )
+
+
+# Review Focus 3: found by a search over prompt seeds (see the Task 4 report); the test asserts
+# the precondition so that it cannot pass vacuously.
+CAP_LENS = [5, 40, 70]
+CAP_PROMPT_SEED = 31
+CAP_STOP_RATE = 0.02
+CAP_MNT = 64
+
+
+def test_row_hits_cap_while_others_stopped():
+    """Review Focus 3 (keep): one row reaches max_new_tokens while the others stopped early.
+    That row is cut at its own cap and every row equals drop mode."""
+    prompts = make_prompts(CAP_LENS, seed=CAP_PROMPT_SEED)
+    keep, _, _ = run_batch(
+        prompts, stop_rate=CAP_STOP_RATE, block_cache=True, finished_rows="keep", mnt=CAP_MNT
+    )
+    drop, _, _ = run_batch(
+        prompts, stop_rate=CAP_STOP_RATE, block_cache=True, finished_rows="drop", mnt=CAP_MNT
+    )
+    by_length = [r for r, row in enumerate(keep.rows) if row.stopped_by == "length"]
+    assert len(by_length) == 1, [row.stopped_by for row in keep.rows]
+    (r,) = by_length
+    row = keep.rows[r]
+    assert row.n_generated == CAP_MNT
+    # the global num_blocks (gf:33) ran this row past its cap: the cut is real
+    assert int((row.tokens[CAP_LENS[r] :] != MASK).sum()) > CAP_MNT
+    for i in range(len(CAP_LENS)):
+        assert keep.rows[i].output_ids == drop.rows[i].output_ids, f"row {i}"
+
+
+# --- check b: batch 1, no block cache, the planner path equals decode() -------------------
+
+
+@pytest.mark.parametrize("k", [1, 2, 4, 8])
+@pytest.mark.parametrize("n", [5, 32, 40, 64, 70])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+def test_b1_no_cache_topk_matches_decode(k, n, finished_rows):
+    planner = build_planner("top-k", k=k)
+    (prompt,) = make_prompts([n], seed=n)
+    ref = run_decode(prompt, planner, stop_rate=0.3)
+    res, _, _ = run_batch(
+        [prompt], stop_rate=0.3, block_cache=False, finished_rows=finished_rows, planner=planner
+    )
+    (row,) = res.rows
+    assert list(row.output_ids) == capped(ref.output_ids, n)
+    assert row.stopped_by == ref.stopped_by
+
+
+@pytest.mark.parametrize("n", [5, 32, 40, 64, 70])
+@pytest.mark.parametrize("planner", [None, THRESHOLD_PLANNER, TOPK2], ids=["vec", "thr", "top2"])
+def test_b1_nfe_matches_decode_when_no_stop(n, planner):
+    (prompt,) = make_prompts([n], seed=n)
+    ref = run_decode(prompt, planner or THRESHOLD_PLANNER, stop_rate=0.0)
+    res, model, _ = run_batch(
+        [prompt], stop_rate=0.0, block_cache=False, finished_rows="keep", planner=planner
+    )
+    (row,), (st,) = res.rows, res.stats
+    assert ref.stopped_by == row.stopped_by == "length"
+    assert list(row.output_ids) == capped(ref.output_ids, n)
+    assert st.nfe_by_role == roles(ref.counters.nfe_by_role)
+    assert res.batch_fwd == sum(model.calls.values()) == ref.counters.nfe_total
+
+
+@pytest.mark.parametrize("stop_rate", [1.0, 0.3])
+@pytest.mark.parametrize("n", [5, 32, 40, 64, 70])
+@pytest.mark.parametrize("planner", [None, THRESHOLD_PLANNER, TOPK2], ids=["vec", "thr", "top2"])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+def test_b1_nfe_matches_decode_with_stop(stop_rate, n, planner, finished_rows):
+    """Settled rows are not active (ruling after Task 3), so at B = 1 the per-row nfe_by_role
+    equals decode() also when the row stops, in both modes."""
+    (prompt,) = make_prompts([n], seed=n)
+    ref = run_decode(prompt, planner or THRESHOLD_PLANNER, stop_rate=stop_rate)
+    res, _, _ = run_batch(
+        [prompt],
+        stop_rate=stop_rate,
+        block_cache=False,
+        finished_rows=finished_rows,
+        planner=planner,
+    )
+    (row,), (st,) = res.rows, res.stats
+    assert ref.stopped_by == "stop_token"
+    assert list(row.output_ids) == capped(ref.output_ids, n)
+    assert row.stopped_by == ref.stopped_by
+    assert st.nfe_by_role == roles(ref.counters.nfe_by_role)
+
+
+# --- step records ----------------------------------------------------------------------------
+
+
+def test_topk_at_subblock_tail_reveals_min_k_remaining():
+    res, _, _ = run_batch(
+        make_prompts([40]),
+        stop_rate=0.0,
+        block_cache=True,
+        finished_rows="keep",
+        planner=build_planner("top-k", k=3),
+    )
+    (row,) = res.rows
+    assert row.steps
+    for step in row.steps:
+        assert step.role == "decode"
+        assert len(step.chosen) == min(3, step.n_masked_win) == min(3, len(step.cand))
+    # the first sub-block of generation holds 8 masks: 3, 3, then the 2 left
+    first = [len(s.chosen) for s in row.steps if s.win == (40, 48)]
+    assert first == [3, 3, 2]
+
+
+class ForwardLog(FastDLLMv2BatchAdapter):
+    """Records the kind of every forward, in order (index = batch forward index)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.kinds: list[str] = []
+
+    def prefill(self, input_ids, *, min_len):
+        if min_len > BLOCK:
+            self.kinds.append("prefill")
+        return super().prefill(input_ids, min_len=min_len)
+
+    def forward_full(self, x_block, cache):
+        self.kinds.append("full")
+        return super().forward_full(x_block, cache)
+
+    def forward_partial(self, x_sub, cache, block_cache, replace_position):
+        self.kinds.append("partial")
+        return super().forward_partial(x_sub, cache, block_cache, replace_position)
+
+    def commit(self, x_block, cache):
+        self.kinds.append("commit")
+        return super().commit(x_block, cache)
+
+
+def test_step_records_use_batch_forward_index():
+    lens = [5, 12, 40, 70]
+    res, _, ad = run_batch(
+        make_prompts(lens),
+        stop_rate=0.1,
+        block_cache=True,
+        finished_rows="keep",
+        planner=TOPK2,
+        adapter_cls=ForwardLog,
+    )
+    assert len(ad.kinds) == res.batch_fwd
+    fwd_sets = []
+    for row, st, n in zip(res.rows, res.stats, lens, strict=True):
+        fwds = [s.fwd for s in row.steps]
+        assert len(fwds) == st.row_active_fwd
+        assert fwds == sorted(set(fwds))  # one step per forward, in order
+        assert all(
+            ad.kinds[f] == ("full" if s.cost["q_tokens"] == BLOCK else "partial")
+            for f, s in zip(fwds, row.steps, strict=True)
+        )
+        assert all(min(s.cand) >= n and s.block == s.win[0] // BLOCK * BLOCK for s in row.steps)
+        fwd_sets.append(set(fwds))
+    # the batch index, not the row's own forward count: the rows share forwards
+    assert any(a & b for a, b in combinations(fwd_sets, 2))
+    assert any([s.fwd for s in row.steps] != list(range(len(row.steps))) for row in res.rows)
+
+
+def test_planner_path_needs_a_planner_and_threshold_needs_tau():
+    model = StubV2BatchModel(seed=SEED)
+    adapter = FastDLLMv2BatchAdapter(model, mask_id=MASK, stop_id=STOP, pad_id=PAD)
+    with pytest.raises(ValueError, match="planner"):
+        decode_batch(adapter, make_prompts([5]), MNT, selection="planner")
+    with pytest.raises(ValueError, match="tau"):
+        decode_batch(adapter, make_prompts([5]), MNT, selection="threshold")
+
+
+def test_planner_empty_selection_is_rejected():
+    class Empty:
+        def select(self, view, state):
+            from dllm_planners.decoding.types import Selection
+
+            return Selection(positions=(), why=(), units=(), detail={})
+
+    with pytest.raises(ValueError, match="empty selection"):
+        run_batch(
+            make_prompts([5]),
+            stop_rate=0.0,
+            block_cache=False,
+            finished_rows="keep",
+            planner=Empty(),
+        )
+
+
+class CommitStopAdapter(FastDLLMv2BatchAdapter):
+    """Makes the commit argmax of one original row the stop id at the `at`-th commit forward
+    (1-based), so a row is settled by a forced token. gf never sets finished_flag from a commit
+    token; decode() stops at the next block head (`any_stop`). Rows are followed through
+    `select_rows`."""
+
+    def __init__(self, *a, row, at, **kw):
+        super().__init__(*a, **kw)
+        self.row, self.at = row, at
+        self.rows: list[int] | None = None
+        self.n_commits = 0
+
+    def commit(self, x_block, cache):
+        if self.rows is None:
+            self.rows = list(range(x_block.shape[0]))
+        cache, next_token = super().commit(x_block, cache)
+        self.n_commits += 1
+        if self.n_commits == self.at and self.row in self.rows:
+            next_token[self.rows.index(self.row)] = self.stop_id
+        return cache, next_token
+
+    def select_rows(self, cache, keep):
+        self.rows = [r for r, k in zip(self.rows, keep.tolist(), strict=True) if k]
+        return FastDLLMv2BatchAdapter.select_rows(cache, keep)
+
+
+@pytest.mark.parametrize(
+    ("planner", "finished_rows"),
+    [(None, "keep"), (None, "drop"), (THRESHOLD_PLANNER, "keep"), (TOPK2, "drop")],
+    ids=["vec-keep", "vec-drop", "thr-keep", "top2-drop"],
+)
+@pytest.mark.parametrize("block_cache", [True, False])
+def test_forced_commit_stop_settles_the_row(planner, finished_rows, block_cache):
+    """Row 2 (length 40) gets the stop id as the forced token of the block-1 commit (the 2nd
+    commit: min_len 5 commits block 0 first), at position 64. With no other stop, the other rows
+    run to the end, so later commits run while row 2 is settled: they must not count as its
+    `commit`, and the block after the stop is never active for it."""
+    res, _, _ = run_batch(
+        make_prompts(LENS),
+        stop_rate=0.0,
+        block_cache=block_cache,
+        finished_rows=finished_rows,
+        planner=planner,
+        adapter_cls=partial(CommitStopAdapter, row=2, at=2),
+    )
+    row, st = res.rows[2], res.stats[2]
+    assert row.stopped_by == "stop_token" and len(row.output_ids) - 1 == 64
+    assert all(r.stopped_by == "length" for i, r in enumerate(res.rows) if i != 2)
+    assert st.nfe_by_role["prefill"] == 1  # the block-0 commit only held its prompt
+    assert st.nfe_by_role["commit"] == 1  # block 1 only
+    # active only in block 1: the 24 masks of positions 40..63, at least one forward each 8
+    assert 3 <= st.nfe_by_role["decode"] <= 24
+    assert st.row_active_fwd < st.row_present_fwd
+    if planner is not None:
+        assert row.steps and all(32 <= s.win[0] < 64 for s in row.steps)
