@@ -147,6 +147,21 @@ Propiedades que comparten el decoder de v2 y HF `generate` en el smoke de latenc
 - **Filas terminadas:** el modo principal es `keep`, igual que HF: la fila terminada queda **inerte** hasta que termina el batch. Sus bloques siguientes se llenan con pad, no con máscaras, así que no dispara el refresco (`.any()`) ni retiene la salida del sub-bloque. Es obligatorio tener un test que muestre que `keep` y `drop` dan los mismos tokens en CPU. El modo `drop` (igual que el oficial) se usa solo en el chequeo a y como fila de sensibilidad de la tabla 40, al batch global, en es y en.
 - **Largo forzado:** el ratio principal del smoke usa parada natural en los dos lados. El largo forzado (`min_new_tokens` en Qwen, supresión de EOS en v2) se usa solo en el chequeo de memoria. Se registra como desvío frente a Peng §4.2.2: el largo forzado no es neutral para un dLLM con threshold, cuyo costo depende de la confianza del contenido `[hipótesis]`, y borra la diferencia de largo entre idiomas, que es parte de lo que medimos.
 
+## Decisiones de Ciro sobre lo que encontró la implementación (2026-11-07)
+
+La implementación (plan `docs/plans/2026-11-07-batched-v2-decoder.md`, rama `cv/feat-batched-v2`) se probó solo en CPU, con el modelo de prueba. Encontró tres cosas que cambian decisiones anteriores. Ciro decidió:
+
+1. **`keep` ≠ `drop` con la caché de sub-bloque.** En el `drop` oficial, una fila ya terminada sigue teniendo máscaras en su bloque. Esas máscaras disparan el refresco compartido (`.any()`, gf:102), así que las otras filas pueden recibir forwards completos en vez de parciales y generar otros tokens. `[medido en el stub: un caso con 3 tokens en drop contra 89 en keep; trazado forward por forward]`. Eso reemplaza el "test obligatorio keep = drop" de arriba: la igualdad se exige solo sin caché, y con caché el caso queda fijado como xfail estricto. **Decisión (opción a):** `drop` sigue siendo el oficial. En el smoke, su fila de sensibilidad se reporta junto con la coincidencia de tokens keep-vs-drop (`batch_agreement.py --keep-vs-drop`), para que se vea cuánto de la diferencia de tiempo viene de que generó otras salidas.
+2. **Redacción.** Los conteos de decode y commit no dependen del batch solo si los tokens son iguales. Con la caché, los tokens mismos pueden depender del batch, y eso es lo que mide el chequeo d. `[medido en el stub por el revisor final: 68 de 180 filas cambian de tokens en batch frente a solas]`.
+3. **Métrica de costo (opción a).** Para comparar entre tamaños de batch, contra batch 1 o contra LLaDA, el costo por palabra es **(decode + commit) forwards por palabra de salida**. El prefill se reporta aparte, porque su conteo depende del largo de los prompts del batch. `[medido en el stub: una fila de prompt 200 cuenta 6 forwards de prefill en el batch [200, 40] y 1 sola, con tokens idénticos]`.
+
+Otras decisiones tomadas durante la implementación, todas en el ledger de la rama y listadas en el PR:
+- La cantidad de bloques alcanza para que cada fila llegue a su propio `max_new_tokens` (DIFF 7): el código oficial dejaba filas hasta 31 tokens cortas.
+- Los forwards de una fila ya terminada (stop sin máscaras antes) o que llegó a su tope no cuentan como activos.
+- Las celdas del bench usan siempre el camino por fila con `keep`.
+- `batch_size` en `items.csv` es el tamaño real del batch.
+- El chequeo d compara solo el mismo decodificador con la misma configuración, y uno de los lados tiene que ser B = 1.
+
 ## Plan de tests en CPU
 
 0. Oráculo de batch 1 con caché: `generate(use_block_cache=True)` del modeling (mod:765-788), con su manejo del stop documentado.
