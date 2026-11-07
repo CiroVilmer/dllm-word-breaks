@@ -78,3 +78,18 @@ def test_dllm_cell_id_ignores_the_pair_registry():
     registry["qwen3-0.6b-ar"]["pairs"]["qwen3-0.6b-mdlm"]["stop_ids"] = [1]
     with patch("dllm_planners.bench.spec.load_registry", return_value=registry):
         assert make_cell_id("sha", cfg.model, "rev", cfg) == before
+
+
+# The large AR loop cells, pinned with the code before `RunConfig.engine` / `batch_size` /
+# `derive_from` existed (computed at 671ffa0): adding those fields must not move them.
+LARGE_AR_PINNED = {
+    ("qwen2.5-7b-instruct-ar", "fast-dllm-v2-7b"): "4537ae97a518",
+    ("qwen2.5-7b-instruct-ar", "dream-7b-instruct"): "52e0d539501a",
+    ("llama-3-8b-instruct-ar", "llada-8b-instruct"): "7bd06c4af482",
+}
+
+
+def test_large_ar_loop_cell_ids_unchanged_by_the_engine_fields():
+    for (model, pair), expected in LARGE_AR_PINNED.items():
+        cfg = RunConfig(model=model, pairs_with=pair, max_new_tokens=512, chat=True)
+        assert make_cell_id("sha", model, "rev", cfg) == expected

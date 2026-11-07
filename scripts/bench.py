@@ -178,7 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
                 type=int,
                 help=(
                     "this session only: decode at most N items of each cell, a topic-stratified "
-                    "subset (round-robin over the item tags, in id order)"
+                    "subset (round-robin over the item tags, in id order); an hf-generate cell "
+                    "with batch size B > 1 runs its first ceil(N / B) canonical batches instead: "
+                    "the longest prompts (mostly Spanish), not a stratified subset"
                 ),
             )
             cmd.add_argument(
@@ -417,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
         print(err, file=sys.stderr)
         return 1
     print(f"decoded {report.decoded} sample(s), {report.loads} model load(s), {report.stopped_by}")
+    for run_id in report.oom:
+        print(f"OUT OF MEMORY: {run_id} (runs/{run_id}/oom.json; skipped until it is removed)")
     return 0
 
 

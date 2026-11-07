@@ -102,7 +102,10 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
 # A bench cell slug: the rate part (bench/spec.py `_slug`) then, optionally, "-<tag>".
 # The EOS marker (`noeos`) stays in the tag on purpose: the tag is a pairing field, so cells with
 # and without LLaDA's EOS-confidence suppression never share a paired group.
-_SLUG_RE = re.compile(r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+|k\d+|ar)(?:-(?P<tag>.+))?$")
+# `ar-gen-b<B>` (engine hf-generate) before `ar`, so its batch marker is not read as a tag
+_SLUG_RE = re.compile(
+    r"^(?:tau\d+(?:\.\d+)?(?:e[+-]?\d+)?|steps\d+|k\d+|ar-gen-b\d+|ar)(?:-(?P<tag>.+))?$"
+)
 DECODING_FIELDS = (
     "temperature",
     "top_p",

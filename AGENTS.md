@@ -59,6 +59,7 @@ uv run python scripts/bench.py rows <spec.yaml> [--allow-shrink] [--datasets-dir
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
+uv run python scripts/ar_gate.py compare --margin M --a RUN... --b RUN... [--rep-a RUN... --rep-b RUN...] [--allow-partial] [--dataset FILE... --score --metric PREFIX=KEY ...]   # AR gate decision from stored outputs; no GPU; refuses runs with different items unless --allow-partial (never ACCEPT)
 uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first (AR parity: tests/gpu/test_parity_ar_gpu.py; passed on Ciro's laptop 2026-10-28)
 uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--spec <spec.yaml>] [--limit N] [--max-new-tokens N] [--dtype auto|fp16|bf16] [--fixed-length] [--max-batch N] [--warmup N] [--repeats N] [--seed N] [--out-dir DIR]   # AR-only wall clock (scope ar-only, no dLLM numbers): decodes on GPU, human-run, ask first; writes runs/speed/ (gitignored)
 ```
