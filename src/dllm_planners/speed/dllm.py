@@ -11,19 +11,22 @@ Protocol (comparability contract, vault/10-research/investigations/
 - model load and warmup calls are outside the timer; warmup calls are never synced or counted;
 - each timed call is `sync(); t0 = clock(); decode_batch(..., selection="threshold",
   record_steps=False); sync()`, with `sync` and `clock` injected. `decode_batch` keeps no step
-  records or logits on this path. Inside the call remain the host syncs the official schedule
-  needs (`.item()` / `.any()` reads that drive the loop) and, on CUDA, the `torch.cuda.synchronize`
-  that `decode_batch` itself makes at its entry and exit to fill its own `wall_s` (not used here);
+  records or logits on this path and calls no `torch.cuda.synchronize` of its own (its `wall_s`
+  is a host clock there, DIFF 8 of `batch_loop.py`; not used here). Inside the call remain the
+  host reads the official schedule needs (`.item()` / `.any()` / `.tolist()` that drive the loop);
 - tokens per row are its generated tokens up to and including its first stop id and at most
   `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\S+` words of the
   decoded output without the stop id (`WordMap.from_token_ids`, the bench's `words_out`);
-- throughput is summed tokens (or words) over summed timed walls.
+- throughput is summed tokens (or words) over summed timed walls;
+- a CUDA out-of-memory error does not raise: the result has `oom_at_batch == batch` and no
+  throughput, as `speed/ar.py` does.
 
 `finished_rows="keep"` (finished rows stay inert in the batch, like HF `generate`) is the primary
 mode; `"drop"` (the official removal at the end of a block) is the sensitivity row.
 
 `memory_check` decodes the longest prompts with the stop logit suppressed (every row runs to
-`max_new_tokens`) and reports the CUDA peak allocated and reserved memory, or an OOM record.
+its own `max_new_tokens` cap, DIFF 7 of `batch_loop.py`) and reports the CUDA peak allocated
+and reserved memory, or an OOM record.
 """
 
 from __future__ import annotations
@@ -61,8 +64,8 @@ DEFINITIONS = {
 }
 TIMING = (
     "wall clock of one decode_batch call per batch, sync() before and after; model load and "
-    "warmup excluded; the host syncs of the official schedule and, on CUDA, decode_batch's own "
-    "synchronize at entry and exit are inside the window"
+    "warmup excluded; decode_batch calls no torch.cuda.synchronize on this path; the host reads "
+    "the official schedule needs (.item/.any/.tolist) are inside the window"
 )
 
 
@@ -126,7 +129,11 @@ def run_speed_dllm(
 
     `decode_text(ids) -> str` (the tokenizer's decode) is needed for words; without it words and
     the per-word ratios are null. `memory` defaults to `cuda_probe(adapter)` (None on CPU: the
-    peaks are null, never estimated). Refuses an adapter without the sub-block cache."""
+    peaks are null, never estimated). Refuses an adapter without the sub-block cache. A CUDA
+    out-of-memory error (`bench.execute.is_cuda_oom`) returns the record with
+    `oom_at_batch == batch` and null throughput instead of raising."""
+    from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
+
     if not adapter.block_cache:
         raise ValueError("the timed path needs the sub-block cache (adapter.block_cache=True)")
     if finished_rows not in ("keep", "drop"):
@@ -148,18 +155,64 @@ def run_speed_dllm(
             record_steps=False,
         )
 
-    for r in range(warmup):  # never synced and never counted
-        call(batches[r % len(batches)])
-    if memory is not None:
-        memory.reset()
+    header: dict[str, Any] = {
+        "scope": SCOPE,
+        "scope_note": SCOPE_NOTE,
+        "batch": batch,
+        "max_new_tokens": max_new_tokens,
+        "selection": "threshold",
+        "tau": tau,
+        "finished_rows": finished_rows,
+        "block_cache": bool(adapter.block_cache),
+        "small_block": adapter.small_block,
+        "stop_ids": sorted(special),
+        "mask_id": adapter.mask_id,
+        "pad_id": adapter.pad_id,
+        "warmup": warmup,
+        "repeats": repeats,
+        "n_prompts": len(prompts),
+        "padding": "right (mask id, as the official v2/eval.py caller)",
+        "bucket_rule": BUCKET_RULE,
+        "batches": batches,
+        "timing": TIMING,
+        "latency_unit": "per batch (static batch: each request returns when the whole batch does)",
+        "definitions": DEFINITIONS,
+    }
     timed = []
-    for rep in range(repeats):
-        for ids in batches:
-            sync()
-            t0 = clock()
-            res = call(ids)
-            sync()
-            timed.append((rep, ids, clock() - t0, res))
+    try:
+        for r in range(warmup):  # never synced and never counted
+            call(batches[r % len(batches)])
+        if memory is not None:
+            memory.reset()
+        for rep in range(repeats):
+            for ids in batches:
+                sync()
+                t0 = clock()
+                res = call(ids)
+                sync()
+                timed.append((rep, ids, clock() - t0, res))
+    except Exception as err:
+        if not is_cuda_oom(err):
+            raise
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        return {
+            **header,
+            "per_batch": [],
+            "latency_s": None,
+            "tokens_per_s": None,
+            "words_per_s": None,
+            "tokens_per_forward": None,
+            "forwards_per_word": None,
+            "counters": None,
+            "tokens_total": None,
+            "words_total": None,
+            "peak_allocated_gib": None,
+            "peak_reserved_gib": None,
+            "oom_at_batch": batch,
+            "error": str(err).splitlines()[0] if str(err) else type(err).__name__,
+            "env": speed_env(),
+        }
 
     words_cache: dict[tuple[int, ...], int] = {}
     per_batch: list[dict[str, Any]] = []
@@ -212,27 +265,7 @@ def run_speed_dllm(
         )
     summary = summarize_latencies([w for _, _, w, _ in timed])
     return {
-        "scope": SCOPE,
-        "scope_note": SCOPE_NOTE,
-        "batch": batch,
-        "max_new_tokens": max_new_tokens,
-        "selection": "threshold",
-        "tau": tau,
-        "finished_rows": finished_rows,
-        "block_cache": bool(adapter.block_cache),
-        "small_block": adapter.small_block,
-        "stop_ids": sorted(special),
-        "mask_id": adapter.mask_id,
-        "pad_id": adapter.pad_id,
-        "warmup": warmup,
-        "repeats": repeats,
-        "n_prompts": len(prompts),
-        "padding": "right (mask id, as the official v2/eval.py caller)",
-        "bucket_rule": BUCKET_RULE,
-        "batches": batches,
-        "timing": TIMING,
-        "latency_unit": "per batch (static batch: each request returns when the whole batch does)",
-        "definitions": DEFINITIONS,
+        **header,
         "per_batch": per_batch,
         "latency_s": {k: summary[k] for k in ("p50", "p90", "mean", "n")},
         "tokens_per_s": tokens_per_second(tokens_total, wall_total),
@@ -248,6 +281,7 @@ def run_speed_dllm(
         "words_total": words_total,
         "peak_allocated_gib": None if memory is None else _gib(memory.allocated()),
         "peak_reserved_gib": None if memory is None else _gib(memory.reserved()),
+        "oom_at_batch": None,
         "env": speed_env(),
     }
 
@@ -262,12 +296,11 @@ def memory_check(
     memory: MemoryProbe | None = None,
 ) -> dict[str, Any]:
     """Decode the `batch` longest prompts (the first canonical batch) once with the stop logit
-    suppressed (`adapter.suppress_stop`, restored afterwards), so no row stops early, and report
-    the peak allocated and reserved memory. A CUDA out-of-memory error returns
-    `{"oom": true, ...}` instead of raising. Not timed. On CPU (no probe) the peaks are null.
-    A row whose prompt length is not a multiple of 32 can end before `max_new_tokens` when it is
-    among the longest: the official global `num_blocks` (gf:33) ends the canvas there
-    [measured on the CPU stub: a 70-token prompt with 64 new tokens gets 59]."""
+    suppressed (`adapter.suppress_stop`, restored afterwards), so every row runs to exactly
+    `max_new_tokens` new tokens (the loop's block budget reaches every row's cap, DIFF 7 of
+    `batch_loop.py`; `new_tokens` records it per row), and report the peak allocated and
+    reserved memory. A CUDA out-of-memory error returns `{"oom": true, ...}` instead of raising.
+    Not timed. On CPU (no probe) the peaks are null."""
     from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
 
     if not prompts or batch < 1 or max_new_tokens < 1:
@@ -288,12 +321,10 @@ def memory_check(
         "block_cache": bool(adapter.block_cache),
         "oom": False,
         "new_tokens": None,
-        "new_tokens_note": "can be below max_new_tokens for the longest rows: the official "
-        "global num_blocks (gf:33) ends the canvas at (max_new_tokens // 32 + max_len // 32) "
-        "blocks",
         "stopped_by": None,
         "peak_allocated_gib": None,
         "peak_reserved_gib": None,
+        "env": speed_env(),
     }
     previous = adapter.suppress_stop
     adapter.suppress_stop = True

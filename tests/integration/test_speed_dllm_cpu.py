@@ -10,6 +10,7 @@ import pytest
 import torch
 
 from dllm_planners.decoding import batch_loop
+from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 from dllm_planners.speed import dllm as speed_dllm
 from dllm_planners.speed.batching import canonical_batches
@@ -88,11 +89,30 @@ def test_no_trace_records_in_timed_path(monkeypatch):
     assert adapter.last_logits is None
 
 
-def test_no_cuda_sync_in_timed_path_on_cpu(monkeypatch):
+def test_no_loop_sync_inside_the_timed_call(monkeypatch):
+    """`batch_loop._now` is the loop's synchronizing clock (it calls torch.cuda.synchronize on a
+    CUDA device). The spy counts every call, whatever the device, so the test fails if the timed
+    path (threshold, record_steps=False) ever reaches it; the planner path with records is the
+    positive control that the spy sees the calls."""
     calls = []
-    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a, **k: calls.append(1))
-    _run(make_adapter(), make_prompts())
-    assert calls == []
+
+    def spy(device):
+        calls.append(device)
+        return 0.0
+
+    monkeypatch.setattr(batch_loop, "_now", spy)
+    syncs = []
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a, **k: syncs.append(1))
+    _run(make_adapter(stop_rate=0.02), make_prompts())
+    assert calls == [] and syncs == []
+    batch_loop.decode_batch(
+        make_adapter(),
+        [make_prompts()["b"]],
+        MNT,
+        selection="planner",
+        planner=build_planner("threshold", tau=TAU),
+    )
+    assert calls  # control: the recording path does use the synchronizing clock
 
 
 def test_output_ids_saved_per_row(monkeypatch):
@@ -127,7 +147,7 @@ def test_tokens_counted_to_first_stop_inclusive():
             assert ids.index(STOP) == len(ids) - 1  # cut after the first stop, which counts
             assert words == len(ids) - 1  # the stop id is special: not a word
         else:
-            assert n <= MNT and words == n  # longest rows can end short (gf:33)
+            assert n == MNT and words == n  # every row reaches its cap (DIFF 7)
     total = sum(r[1] for r in rows)
     assert out["tokens_per_s"] == pytest.approx(total / len(out["per_batch"]))
 
@@ -199,9 +219,10 @@ def test_memory_check_reports_reserved_and_suppresses_stop():
     assert out["ids"] == ["d", "b"]  # the longest prompts
     assert out["batch"] == 2 and out["suppress_stop"] is True
     assert out["stopped_by"] == ["length", "length"]  # forced length: no row stops
-    # row b reaches the cap; row d (70 tokens) ends where the official global num_blocks
-    # (gf:33: 64 // 32 + 70 // 32 = 4 blocks) ends the canvas, short of the cap
-    assert out["new_tokens"][1] == MNT and out["new_tokens"][0] < MNT
+    # every row has exactly max_new_tokens, including row d (70 tokens), which gf:33's budget
+    # (64 // 32 + 70 // 32 = 4 blocks) cut at 59 before DIFF 7 of batch_loop.py
+    assert out["new_tokens"] == [MNT, MNT]
+    assert set(out["env"]) >= {"gpu", "torch", "transformers"}
     assert out["peak_allocated_gib"] == 3.0 and out["peak_reserved_gib"] == 5.0
     assert mem.events == ["reset"]
     assert adapter.suppress_stop is False  # restored
@@ -223,6 +244,31 @@ def test_memory_check_oom(monkeypatch):
     assert out["oom"] is True and out["batch"] == 2
     assert out["peak_allocated_gib"] is None
     assert adapter.suppress_stop is False
+
+
+def test_run_records_oom_instead_of_raising(monkeypatch):
+    def boom(adapter, prompts, max_new_tokens, **kwargs):
+        if len(prompts) >= 2:
+            raise torch.cuda.OutOfMemoryError("fake")
+        return batch_loop.decode_batch(adapter, prompts, max_new_tokens, **kwargs)
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", boom)
+    out = _run(make_adapter(), make_prompts(), batch=2, warmup=0)
+    assert out["oom_at_batch"] == 2 and out["scope"] == "dllm-batched"
+    assert out["tokens_per_s"] is None and out["latency_s"] is None and out["per_batch"] == []
+    assert "fake" in out["error"]
+    json.dumps(out)
+    ok = _run(make_adapter(), make_prompts(), batch=1, warmup=0, repeats=1)
+    assert ok["oom_at_batch"] is None and ok["tokens_per_s"] > 0
+
+
+def test_run_reraises_other_errors(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("not memory")
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", boom)
+    with pytest.raises(RuntimeError, match="not memory"):
+        _run(make_adapter(), make_prompts())
 
 
 def _load_script():

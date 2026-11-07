@@ -1,5 +1,10 @@
 """Check a: `decode_batch` (vectorized threshold, `drop`) equals the official `batch_sample`
-token for token on the batch stub, and its per-row forward counters are what the loop did."""
+token for token on the batch stub, and its per-row forward counters are what the loop did.
+
+Within gf's canvas only: the loop's block budget reaches every row's own cap (DIFF 7 of
+`batch_loop.py`), while gf:33 ends the canvas at `max_new_tokens // 32 + max_len // 32` blocks,
+so a long row that never stops gets up to 31 more tokens from the loop than from gf. Each row
+is compared on gf's output (already cut at its cap); past it the loop's row runs to its cap."""
 
 import sys
 from collections import Counter
@@ -108,9 +113,15 @@ def test_threshold_drop_matches_official_tokens(lens, block_cache, stop_rate):
         row = res.rows[r]
         assert row.prompt_len == n
         assert row.steps == ()
-        assert list(row.output_ids) == expected[r], f"row {r} (len {n})"
-        gen = list(row.output_ids[n:])
+        got = list(row.output_ids)
+        # within gf's canvas (cut at min(gf's output length, the row's cap)) the tokens agree
+        assert got[: len(expected[r])] == expected[r], f"row {r} (len {n})"
+        gen = got[n:]
         assert len(gen) <= MNT
+        if STOP in expected[r][n:]:
+            assert got == expected[r]
+        else:  # gf may end short of the cap; the loop reaches it unless the row stops later
+            assert STOP in gen or len(gen) == MNT, f"row {r} (len {n})"
         assert row.stopped_by == ("stop_token" if STOP in gen else "length")
     if stop_rate == 0.0:
         assert all(row.stopped_by == "length" for row in res.rows)
@@ -278,20 +289,31 @@ def test_row_active_fwd_bruteforce(block_cache, stop_rate):
 
 
 @pytest.mark.parametrize(("lens", "mnt"), [([5], 16), ([40], 31), ([64, 70], 16)])
-def test_block_loop_that_never_runs_raises(lens, mnt):
-    """start_block_idx >= num_blocks (max_new_tokens < 32 with every prompt in one block): gf
-    reads an undefined x_t; the loop refuses instead of returning empty outputs."""
+def test_short_max_new_tokens_reaches_the_cap(lens, mnt):
+    """max_new_tokens < 32 with every prompt in one block: gf's loop never runs (gf:33 gives
+    start_block_idx >= num_blocks) and gf reads an undefined x_t. With DIFF 7 the budget opens
+    the block that holds each cap, so every row gets exactly max_new_tokens tokens."""
+    res, _, _ = run_loop(make_prompts(lens), stop_rate=0.0, block_cache=True, mnt=mnt)
+    assert [row.n_generated for row in res.rows] == [mnt] * len(lens)
+    assert all(row.stopped_by == "length" for row in res.rows)
+
+
+def test_zero_max_new_tokens_raises():
     with pytest.raises(ValueError, match="max_new_tokens"):
-        run_loop(make_prompts(lens), stop_rate=0.0, block_cache=True, mnt=mnt)
+        run_loop(make_prompts([5]), stop_rate=0.0, block_cache=True, mnt=0)
 
 
 def test_nfe_by_role_prefill_commit_and_generation_commits():
     """min_len 5: no prefill forward. The block-0 commit only processes the prompt of the row of
-    length 40, so it is that row's `prefill`. num_blocks = 96 // 32 + 40 // 32 = 4."""
+    length 40, so it is that row's `prefill`. num_blocks = ceil((40 + 96) / 32) = 5 (DIFF 7;
+    gf:33 gave 4, which cut the row of length 40 at 88 tokens and its commits at 3). The row of
+    length 40 commits its generation blocks 1-4 (cap 136); the row of length 5 its blocks 0-3
+    (cap 101), not block 4, which lies past its cap."""
     res, _, _ = run_loop(make_prompts([5, 40]), stop_rate=0.0, block_cache=True)
     st5, st40 = res.stats
-    assert st40.nfe_by_role["prefill"] == 1 and st40.nfe_by_role["commit"] == 3
+    assert st40.nfe_by_role["prefill"] == 1 and st40.nfe_by_role["commit"] == 4
     assert st5.nfe_by_role["prefill"] == 0 and st5.nfe_by_role["commit"] == 4
+    assert [row.n_generated for row in res.rows] == [MNT, MNT]
 
 
 def test_commit_excludes_the_finishing_block():

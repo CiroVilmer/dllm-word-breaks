@@ -288,9 +288,19 @@ def test_b1_nfe_matches_decode_when_no_stop(n, planner):
     )
     (row,), (st,) = res.rows, res.stats
     assert ref.stopped_by == row.stopped_by == "length"
-    assert list(row.output_ids) == capped(ref.output_ids, n)
-    assert st.nfe_by_role == roles(ref.counters.nfe_by_role)
-    assert res.batch_fwd == sum(model.calls.values()) == ref.counters.nfe_total
+    assert row.n_generated == MNT
+    if ref.n_generated >= MNT:  # n % 32 == 0: decode() reaches the cap too
+        assert list(row.output_ids) == capped(ref.output_ids, n)
+        assert st.nfe_by_role == roles(ref.counters.nfe_by_role)
+        assert res.batch_fwd == sum(model.calls.values()) == ref.counters.nfe_total
+    else:
+        # decode() keeps the official budget (max_new_tokens // 32 blocks from the prompt's
+        # block) and ends short of the cap; the batched loop appends the block that reaches it
+        # (DIFF 7). Same tokens inside decode()'s canvas, then more forwards.
+        assert list(row.output_ids[: len(ref.output_ids)]) == list(ref.output_ids)
+        ref_roles = roles(ref.counters.nfe_by_role)
+        assert all(st.nfe_by_role[k] >= ref_roles[k] for k in ref_roles)
+        assert res.batch_fwd == sum(model.calls.values()) > ref.counters.nfe_total
 
 
 @pytest.mark.parametrize("stop_rate", [1.0, 0.3])
@@ -501,7 +511,7 @@ def test_forwards_past_the_row_cap_do_not_count(planner, finished_rows, block_ca
         mnt=mnt,
         adapter_cls=partial(RecordingAdapter, lens=LENS, mnt=mnt),
     )
-    num_blocks = mnt // BLOCK + max(LENS) // BLOCK  # gf:33
+    num_blocks = -(-(max(LENS) + mnt) // BLOCK)  # DIFF 7 (gf:33 gave mnt // 32 + 70 // 32)
     for r, n in enumerate(LENS):
         st = res.stats[r]
         assert res.rows[r].stopped_by == "length"
@@ -510,11 +520,33 @@ def test_forwards_past_the_row_cap_do_not_count(planner, finished_rows, block_ca
         last = min((n + mnt - 1) // BLOCK, num_blocks - 1)
         assert st.nfe_by_role["commit"] == last - n // BLOCK + 1, f"row {r}"
     st5 = res.stats[0]
-    assert res.rows[0].n_generated == mnt
+    assert [row.n_generated for row in res.rows] == [mnt] * len(LENS)  # every row hits its cap
     assert st5.nfe_by_role["commit"] == 3  # blocks 0, 1, 2 (block 2 holds slots 64..68)
     assert st5.nfe_by_role["decode"] < 120
     # each in-cap slot needs at least one forward per sub-block: 64 slots over 9 sub-blocks
     assert st5.nfe_by_role["decode"] >= 9
+
+
+@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vec", "top2"])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+@pytest.mark.parametrize("block_cache", [True, False])
+def test_every_row_reaches_its_cap(planner, finished_rows, block_cache):
+    """DIFF 7 (fix round 1 of Task 7): rows in the same 32-token bucket as the longest prompt
+    (64..95) and shorter rows all reach exactly max_new_tokens when they never stop. gf:33's
+    budget, mnt // 32 + 90 // 32 = 4 blocks (128 slots), cut the rows of length 70 and 90 at
+    58 and 38 tokens."""
+    lens, mnt = [64, 70, 90, 5], 64
+    res, _, _ = run_batch(
+        make_prompts(lens),
+        stop_rate=0.0,
+        block_cache=block_cache,
+        finished_rows=finished_rows,
+        planner=planner,
+        mnt=mnt,
+    )
+    assert [row.n_generated for row in res.rows] == [mnt] * len(lens)
+    assert all(row.stopped_by == "length" for row in res.rows)
+    assert all(MASK not in row.output_ids for row in res.rows)
 
 
 class MaskArgmaxAdapter(FastDLLMv2BatchAdapter):

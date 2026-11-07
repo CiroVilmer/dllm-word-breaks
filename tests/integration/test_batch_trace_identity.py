@@ -9,7 +9,11 @@ Both loops are driven by `StubV2BatchModel`, as in check b of Task 4
 - `totals.batch`: the new optional block, absent from a batch-1 sample by design.
 Adjusted, not ignored: `decode()` does not cap at `max_new_tokens` (for n % 32 == 0 the last
 commit's forced token makes mnt + 1 generated tokens, DIFF 4 of `batch_loop.py`), so its
-`output_ids` are cut to `n + mnt` before `build_result`; its steps are compared whole."""
+`output_ids` are cut to `n + mnt` before `build_result`; its steps are compared whole.
+Prefix only: when `decode()` ends short of the cap (no stop and n % 32 != 0: it keeps the
+official budget of max_new_tokens // 32 blocks), the batched loop appends the block that reaches
+the cap (DIFF 7). Then the batched steps start with `decode()`'s steps, the generated ids start
+with its ids, and the row has exactly max_new_tokens tokens; the sample dicts are not compared."""
 
 import dataclasses
 
@@ -100,6 +104,12 @@ def test_b1_trace_equals_decode_trace(planner, stop_rate, n, finished_rows):
         finished_rows=finished_rows,
     )
     row = res.rows[0]
+    if one.stopped_by == "length" and one.n_generated < MNT:  # decode() ended short of the cap
+        assert row.stopped_by == "length" and row.n_generated == MNT
+        assert len(row.steps) > len(one.steps)
+        assert steps_dicts(row.steps[: len(one.steps)]) == steps_dicts(one.steps)
+        assert row.output_ids[: len(one.output_ids)] == one.output_ids
+        return
     assert steps_dicts(row.steps) == steps_dicts(one.steps)
     meta = {"batch_size": 1, "batch_index": 0, "slot": 0, "finished_rows": finished_rows}
     assert sample_dict(row, batch=res.stats[0], batch_meta=meta) == sample_dict(one)

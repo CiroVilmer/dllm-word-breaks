@@ -15,8 +15,10 @@ Deliberate differences, each marked `# DIFF:` below:
 1. The prefill forward runs only when `min_len > 32` (as gf:36) and is counted then.
 2. When every row finishes inside block 0 with `min_len <= 32` no commit runs, the prefix cache
    is still `None`, and gf:153 would crash; the loop skips the cache row selection instead.
-3. If the block loop would never run (`start_block_idx >= num_blocks`, i.e. `max_new_tokens < 32`
-   with every prompt in one block) gf reads an undefined `x_t`; the loop raises `ValueError`.
+3. gf's block loop never runs when `max_new_tokens < 32` and every prompt sits in one block
+   (`start_block_idx >= num_blocks`), and gf then reads an undefined `x_t`. With the budget of
+   DIFF 7 the loop always opens the block holding the cap, so any `max_new_tokens >= 1` decodes;
+   `max_new_tokens < 1` raises `ValueError`.
 4. Output of a row: cut at `max_new_tokens` counted from its own prompt length, before a mask
    (never a generated token), and after the first stop id. The official rows can run past the
    cap because `num_blocks` is global (gf:33).
@@ -25,6 +27,21 @@ Deliberate differences, each marked `# DIFF:` below:
    `planner.select` decides the reveals, checked as in `loop._run_window`.
 6. Finished rows `keep` (the default) never drops a row: a settled row is inert until the batch
    ends.
+7. The block budget is `ceil((max(lens) + max_new_tokens) / 32)` instead of gf:33's
+   `max_new_tokens // 32 + max(lens) // 32`, so every row can reach its own `max_new_tokens`
+   cap (the same cap as HF `generate` on the AR side, comparability contract item 4). gf's
+   budget ends the canvas early for the longest rows when their length is not a multiple of 32
+   (a 70-token prompt with 64 new tokens got 59 on the CPU stub [measured]). It only appends
+   blocks after gf's last block, so tokens inside gf's canvas are unchanged; a row that never
+   stops can generate up to 31 tokens more than gf. In the appended blocks the official mode
+   (threshold + `drop`) follows the cap-aware rules below (a capped row turns inert and is
+   dropped at the end of the block), since gf has no behaviour there to match and decoding
+   leftover masks past every cap would only add forwards.
+8. Wall clock: without step records (`record_steps=False`, or the threshold path) `wall_s` is
+   a host clock (`time.perf_counter`) with no CUDA synchronize, so a timed call (`speed/dllm.py`)
+   has no `torch.cuda.synchronize` of the loop's own inside its window (the final host copy of
+   the counters still waits for the device). With records it synchronizes at entry and exit,
+   as before.
 
 Settled, capped and active (rulings after the Task 3 review and Task 4 fix round 1). A row is
 *settled* once its first stop id after its own prompt is revealed with no mask before it: the same
@@ -296,7 +313,7 @@ def decode_batch(
     if not prompts:
         raise ValueError("prompts is empty")
     # gf's finished_flag drives the schedule only in the mode that check a compares with gf
-    official = selection == "threshold" and finished_rows == "drop"
+    official_mode = selection == "threshold" and finished_rows == "drop"
     record = record_steps and selection == "planner"
 
     mask_id = adapter.mask_id
@@ -311,13 +328,12 @@ def decode_batch(
     batch_size = len(prompts)
     lens = [int(p.numel()) for p in prompts]
     min_len = min(lens)
-    num_blocks = max_new_tokens // block_size + max(lens) // block_size  # gf:33
+    # DIFF 7: every row can reach its own cap; gf:33's budget is `gf_blocks`
+    gf_blocks = max_new_tokens // block_size + max(lens) // block_size
+    num_blocks = -(-(max(lens) + max_new_tokens) // block_size)
     start_block_idx = min_len // block_size
-    if start_block_idx >= num_blocks:  # DIFF 3
-        raise ValueError(
-            f"max_new_tokens={max_new_tokens} opens no block for these prompts (blocks "
-            f"{start_block_idx}..{num_blocks - 1}); use max_new_tokens >= {block_size}"
-        )
+    if max_new_tokens < 1:  # DIFF 3
+        raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
     seq_len = torch.tensor(lens, device=device, dtype=torch.long)
     input_ids = torch.full((batch_size, max(lens)), mask_id, device=device, dtype=torch.long)
     for r, p in enumerate(prompts):
@@ -332,7 +348,8 @@ def decode_batch(
     batch_fwd = 0
     runs = [_Run() for _ in range(batch_size)]
 
-    start_wall = _now(device)
+    clock = (lambda: _now(device)) if record else time.perf_counter  # DIFF 8
+    start_wall = clock()
 
     # the adapter keeps a [B, V] copy of the prefill/commit logits only when steps are recorded
     adapter.keep_last_logits = record
@@ -385,6 +402,9 @@ def decode_batch(
     sample_indices = torch.arange(batch_size, device=device)
     finished_samples: dict[int, torch.Tensor] = {}
     for block_idx in range(start_block_idx, num_blocks):
+        # DIFF 7: blocks appended after gf's budget follow the cap-aware rules even under the
+        # official mode (no gf reference exists there; no forward is spent past a row's cap)
+        official = official_mode and block_idx < gf_blocks
         # a row ends at its own cap (lens + max_new_tokens), not at the global num_blocks
         beyond_cap = block_idx * block_size >= seq_len + max_new_tokens
         if (finished_flag if official else settled | beyond_cap).all():
@@ -657,7 +677,7 @@ def decode_batch(
     counts = torch.stack(
         [present, full_act, part_act, role_prefill, role_commit, tok_proc]
     ).tolist()
-    wall_s = _now(device) - start_wall
+    wall_s = clock() - start_wall
 
     rows: list[DecodeResult] = []
     stats: list[RowStats] = []
