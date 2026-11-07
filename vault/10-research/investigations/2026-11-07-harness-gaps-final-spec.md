@@ -40,12 +40,14 @@ Qué pieza del harness falta para correr `prompt-final.md` (Fast-dLLM v2 en batc
   - la regla que asigna una posición enmascarada a una palabra (OD-51);
   - el contrato de filas `items/0` frente a `spec-final/results-schema.md`;
   - una dependencia para los PNG (matplotlib).
-- **Bugs encontrados en código ya escrito:**
-  - la semilla del bootstrap es 12345 y el spec pide 0;
-  - la precedencia de las etiquetas de la tabla 37 está invertida;
-  - el corte de FLORES está en el orden equivocado;
-  - el bootstrap no estratifica por benchmark;
-  - `result.json` no se escribe de forma atómica.
+- **Bugs en código ya escrito, verificados por mí con `git show` en esta sesión:**
+  - `BOOT_SEED = 12345` (`contrasts.py:63` en #17 y #19); el spec pide semilla 0;
+  - `decide()` asigna Yes/Reverse antes que No (`label = YES if yes else REVERSE if rev else fallback`), y el prompt pide No primero;
+  - `flores_text` corta en el salto de línea y después hace `strip()` (`scoring/flores.py@#19`), así que una salida que empieza con `
+` queda vacía;
+  - la palabra es `\S+` (`tokenization/words.py:16@main`).
+- **Sin verificar por mí:** que el bootstrap no estratifique por benchmark (lo reporta el subagente c).
+- **Descartado:** el subagente e dijo que `result.json` no se escribe de forma atómica. El bench escribe en `samples/<sid>.tmp/` y renombra (`runner.py:234-245@main`), y al reabrir borra los `.tmp` (`:223-226`). El escritor en batch tiene que pasar por ese `RunWriter`.
 
 ## Tabla de gaps
 
@@ -62,14 +64,15 @@ Columnas: requisito (sección del prompt) | existe | falta | fuentes | reusar o 
 | Largos de prompt mezclados | `speed/batching.py@#21` (relleno a la izquierda, solo para HF `generate`) | adoptar la convención oficial: relleno a la derecha con `mask_id`, sin máscara de atención (`eval.py` L228-246) | eval.py `@a9b81e4` | decisión + construir | S | T1 | contrato del decoder | T4 |
 | Forwards por fila (forwards en que la fila tenía una posición enmascarada en su sub-bloque activo) + total del batch | contadores solo de batch 1 (`types.py:60-77@main`) | contador por fila dentro del loop; total por separado | definición en el prompt; el código oficial no devuelve conteos | construir | M | T4 | traza (`Totals`): sí | T4/T6 |
 | `reveal_fwd` por token con índice de forward del batch | `sample.py` (forward de batch 1) | índice de forward del batch y de la fila | — | extender | M | T4 | traza: sí | T6 |
+| Despacho desde `bench.py`: clave `engine` para el camino v2 en batch (como `engine: hf-generate` de #21), `batch`, clave `grouping` para los brazos, tipo de rate PARD; dispatch en `execute.py` | `bench/spec.py:78-81@main` solo conoce `threshold`, `steps_fraction`, `topk`, `autoregressive`; #21 agrega `engine` y `batch` solo para AR (`spec.py:91,187-193@#21`) [verificado por mí] | todo lo demás | — | extender el patrón de #21 | M | T4, T5 | **formato del spec de bench: sí (preguntar)** | T6 |
 | Escritura en disco legible por `score`, `rows`, `report`, `export-annotation` y por la reanudación | `RunWriter` (`runner.py:159-231@main`), `done_ids` (`plan.py:121@main`); `StepRow` tiene `extra="forbid"` | una muestra de traza v0 por fila; campos aditivos de batch | `trace/schema.py@main` | extender | M | T4 | traza: sí (aditivo) | T6 |
 
 ### (b) Reglas de conteo, brazos de agrupamiento, PARD, faltante
 
 | Requisito | Existe | Falta | Fuentes | Reusar/construir | Tam. | Depende de | Contrato | Orden |
 |---|---|---|---|---|---|---|---|---|
-| top-k k ∈ {1,2,4,8} dentro del sub-bloque | `TopK` (`count.py:16-32@main`); `windows.py:11-48` | ruta en batch; hoy el faltante es silencioso (devuelve min(k, n)) | el muestreador oficial solo trae threshold (`generation_functions.py` L90-127) | reusar por fila | S | T4 | faltante: sí | T5 |
-| threshold τ = 0,9 | `Threshold` (`count.py:55-81@main`; `>` estricto, argmax forzado) = oficial L109-121 | ruta en batch | idem | reusar por fila | S | T4 | no | T4 |
+| top-k k ∈ {1,2,4,8} dentro del sub-bloque | `TopK` (`count.py:16-32@main`); `windows.py:11-48` | ruta en batch; hoy el faltante es silencioso (devuelve min(k, n)) | el muestreador oficial solo trae threshold (`generation_functions.py@a9b81e4` L98-118) | reusar por fila | S | T4 | faltante: sí | T5 |
+| threshold τ = 0,9 | `Threshold` (`count.py:55-81@main`; `>` estricto, argmax forzado) = oficial `x1_p > threshold` (L118@a9b81e4; el default de la firma es 0,95, el spec usa 0,9) | ruta en batch | idem | reusar por fila | S | T4 | no | T4 |
 | PARD | nada; `build_planner` rechaza reglas desconocidas | regla de conteo + registro | 2607.24306 §4: prefijo contiguo aceptado más a la izquierda, con la posición enmascarada más a la izquierda como fallback (no argmax); §5 y App. C.2: c = 0,9 para Fast-dLLM v2, sub-bloque 8 [fuente: PDF leído por el subagente b]. No se encontró código oficial (`gh search`) | construir | M | T5 (interfaz) | planner, registro | T5 |
 | `co-reveal` | `grouping.py:10-21@main` | — | — | reusar | — | — | no | — |
 | `one-per-word`, `random-paced`, no-adjacent-pair, placebo de fronteras corridas (§6.0) | nada; `StepView` no tiene ids de palabra (`types.py:127-146@main`) | id de palabra por candidato (OD-51), RNG por fila, regla con restricción de adyacencia, segmentación corrida | spec-final §6.0; ADR-0001; `is_predicted_word_start` solo mira 'Ġ' (`tokenization/words.py:19-22@main`) | construir | M-L | T1 (OD-51), T5 | **interfaz del planner: sí (PR)** | T5 |
@@ -100,7 +103,7 @@ Columnas: requisito (sección del prompt) | existe | falta | fuentes | reusar o 
 | Qwen2.5-7B greedy `generate` en batch, ruta `dllm-ids`, stop [151645], salidas guardadas | `models/ar_generate.py:112-190@#21` (`attention_mask`, `use_model_defaults=False` en :131); `bench/execute.py:681-735@#21` | test en CPU de batch 8 vs batch 1; test en GPU del 7B (no corrido); pad id de Qwen sin chequear | transformers 4.57.6 `generation/utils.py:604` | reusar | S | merge #21 | bench spec (`engine: hf-generate`) | T0/T7 |
 | Chequeo de memoria: 16 IFEval más largos, EOS suprimido hasta 1280, v2 con caché y Qwen; pico allocated **y reserved** | Qwen: `min_new_tokens` (`speed/ar.py:188-200@main`); orden por largo (`speed/batching.py:28-37@#21`); solo allocated (`speed/ar.py:347`) | reserved; supresión de EOS en v2 (hoy solo LLaDA, `profiles.py:320-322`); selección de los más largos; modo de memoria | — | construir | S+M | T4 | no | T7 |
 | Smoke, lado AR: batch 1/8/16, warmup fuera, palabras/s, tokens/s | `run_speed` (`speed/ar.py:247-348@main`, sync antes y después) | devolver los tokens de salida (el chequeo d los necesita); palabras/s | — | extender | S | — | no | T7 |
-| Smoke, lado dLLM: sin sync por forward | nada; el loop sincroniza en cada forward (`loop.py:34-47@main`); `batch_sample` oficial tiene syncs implícitos (`.sum()`, `.all()`, `.nonzero()`) [fuente: resumen WebFetch, verificar] | contadores en el dispositivo y un sync por batch, dentro del decoder en batch | — | construir | M (L si hay que reescribir los syncs oficiales) | T4 | segundo camino de tiempo: sí | T4/T7 |
+| Smoke, lado dLLM: sin sync por forward | nada; el loop sincroniza en cada forward (`loop.py:34-47@main`); `batch_sample` oficial tiene syncs implícitos: `if mask_idx.sum() == 0`, `finished_flag.all()`, `.nonzero()` (L59-98@a9b81e4) [verificado por mí en la copia descargada] | contadores en el dispositivo y un sync por batch, dentro del decoder en batch | — | construir | M (L si hay que reescribir los syncs oficiales) | T4 | segundo camino de tiempo: sí | T4/T7 |
 | Rango de la literatura escrito antes de medir | nada | el archivo | 2509.26328 Fig. 1(a) p. 1: 2,54× sobre Qwen2.5-7B-Instruct, A100, GSM8K; Fig. 1(b): batch 1 39,5 vs 102,5 tok/s, batch 4 113,2 vs 217,5; Fig. 5 p. 8: 1,5× (A100) y 1,8× (H100) a batch 64, τ = 0,9 con caché de sub-bloque; la regla de la Fig. 1 no está dicha [fuente: PDF, leído por el subagente d; los valores de la Fig. 5 son lecturas del gráfico] | construir | S | — | no | T7 |
 | `check_env --forward` y paridad en GPU de los tres modelos | `check_env.py:80-122@main`; v2-7B y LLaDA en `tests/gpu/` (15/15 y 14/14 en L4, bf16 [medido por Ciro, `2026-10-24-large-model-adapters.md:111`]); Qwen-7B solo en `#21` (no corrido) | paridad de v2 **con** caché de sub-bloque; caso Qwen-7B en `main` | `models.yaml:14-16,34-36,82-84` | reusar + agregar | S | T4 | no | T4/T7 |
 
@@ -108,11 +111,11 @@ Columnas: requisito (sección del prompt) | existe | falta | fuentes | reusar o 
 
 | Requisito | Existe | Falta | Fuentes | Reusar/construir | Tam. | Depende de | Contrato | Orden |
 |---|---|---|---|---|---|---|---|---|
-| `items/0` frente a `spec-final/results-schema.md` | `items.py:70-192@#19` (72 columnas), reconciliado contra el borrador `spec-claude` | `out_text`, `retok_tokens`, `out_words` (`\p{L}+`), `tokens_per_word` canónico (OD-89), nombres `bw_*` del spec, `bw_metric_valid`, `engine`, columnas de batch y tiempo, `gpu_name`, `decoding`; fidelidad y gramática siempre nulas (ninguna tabla del prompt las necesita) | `results-schema.md` | reconciliar → `items/1` | L | T1, T6 | **contrato de resultados: sí (PR)** | T6 |
+| `items/0` frente a `spec-final/results-schema.md` | `items.py:70-192@#19` (111 columnas en `_COLUMNS`, contadas por mí; el subagente dijo 72), reconciliado contra el borrador `spec-claude` | `out_text`, `retok_tokens`, `out_words` (`\p{L}+`), `tokens_per_word` canónico (OD-89), nombres `bw_*` del spec, `bw_metric_valid`, `engine`, columnas de batch y tiempo, `gpu_name`, `decoding`; fidelidad y gramática siempre nulas (ninguna tabla del prompt las necesita) | `results-schema.md` | reconciliar → `items/1` | L | T1, T6 | **contrato de resultados: sí (PR)** | T6 |
 | Plots 30-34 | nada; plotting "planned" (`ARCHITECTURE.md:25`) | un script por plot; pie con L4, bf16, batch, decoding, SHA y CSV | `shells.md` F3a.1, F3a.2, F3b.1 | construir | M c/u | T6; matplotlib (dependencia nueva) | no | T9 |
 | Tablas 35-43 | estadística en `contrasts.py` y `validation.py` | un renderer por tabla, a CSV y markdown | `shells.md` T0.1, T3b.1, T3b.2 | construir | S-M c/u | T2, T6 | no | T9 |
 | `RESULT.md`, `COST.md` (horas por celda y checkpoint + proyección con el throughput medido), `PROGRESS.md`, `RUNLOG.md`, `DONE`, `HUMAN_APPROVED` | nada (0 resultados de grep); `bench plan` estima con la mediana de `wall_s`, sin batch en la clave (`plan.py:11-12,133-194`), y saca a los AR del total | ledger, proyección que tenga en cuenta el batch, gate entre checkpoints | prompt "Budget", "Output contract" | construir | M | T4 | `bench plan` (solo el estimador) | T9 |
-| Reanudación ante el corte duro de la VM | `done_ids` por muestra (`plan.py:121-131`), `rows` escribe en temporal y renombra | `write_sample` no es atómico (`io.py:30-70@main`); un `result.json` truncado cuenta como hecho; `mkdir(exist_ok=False)` falla al relanzar; `--max-hours` cuenta por proceso | — | arreglar + test con un archivo truncado | S-M | — | escritura de traza (sin cambio de esquema) | T8 |
+| Reanudación ante el corte duro de la VM | atómica por muestra en el bench: `<sid>.tmp/` y rename (`runner.py:234-245@main`), limpieza al reabrir (`:223-226`), `done_ids` saltea `.tmp` (`plan.py:121-131`) [verificado por mí] | que el escritor en batch use `RunWriter`; `--max-hours` cuenta por proceso, no el reloj de la VM (`execute.py:421`) | — | reusar; agregar un test de corte en medio de un batch | S | T6 | no | T6/T8 |
 | Runbook L4 | `vault/55-runbooks/runbook-gcp-l4.md` desactualizado: solo 1.5B/0.6B, Dream, sin `--max-run-duration`, sin `HF_TOKEN`/FLORES, sin Hunspell | actualizarlo | — | actualizar | S | T0-T9 | no | T10 |
 
 ## Plan de construcción propuesto `[hipótesis: orden propuesto, sin revisión humana]`
@@ -129,7 +132,7 @@ Cada tarea en su propia rama y worktree, con TDD sobre los stubs de CPU. Las que
 | **T5** | PR de interfaz del planner (id de palabra, `requested`/faltante, RNG por fila) + brazos + PARD + test de identidad | M-L | T1 (OD-51), T4 (forma por fila) | T6 |
 | **T6** | Campos aditivos de traza para batch, escritor por fila, `items/1` reconciliado con `results-schema.md` | M-L | T4 | T5 |
 | **T7** | Lado AR del smoke (tokens, palabras/s, reserved), modo de memoria, archivo del rango de literatura, script del chequeo d, caso Qwen-7B en GPU | S-M | T0, T4 | T5, T6 |
-| **T8** | Escritura atómica y `done_ids` que valide el JSON | S-M | — | todas |
+| **T8** | Reloj de la VM para `--max-hours` y test de reanudación cortando a mitad de un batch | S | T6 | — |
 | **T9** | Renderers de tablas 35-43, plots 30-34, `RESULT.md`/`COST.md`/gate | M-L | T2, T6, matplotlib | — |
 | **T10** | Runbook L4 | S | todo | — |
 
@@ -146,7 +149,8 @@ Después, en GPU y corrido por un humano: paridad de v2 con caché en la L4, el 
 7. **Parámetros de `broken_words@2` que no están en §2.6:** ¿aprobados o se registran como desvío?
 8. **`n_full` del SDE de la tabla 37:** 962, 1653 o por benchmark.
 9. **Corte de FLORES (DT7):** ¿quitar el blanco antes de cortar?
-10. **Ancho de la banda del rango de literatura:** el spec pide que el ratio inglés caiga en el rango, pero hay un solo punto a batch 1 (2,54×) y la regla de decodificación de la Fig. 1 no está dicha.
+10. **Formato del spec de bench:** claves `engine` (camino v2 en batch), `batch`, `grouping` y el tipo de rate PARD (ask-first en AGENTS.md).
+11. **Ancho de la banda del rango de literatura:** el spec pide que el ratio inglés caiga en el rango, pero hay un solo punto a batch 1 (2,54×) y la regla de decodificación de la Fig. 1 no está dicha.
 
 ## Problemas del spec encontrados (para #22)
 
@@ -155,7 +159,7 @@ Después, en GPU y corrido por un humano: paridad de v2 con caché en la L4, el 
 - §2.7 nombra una etiqueta "No (effect below δ)" que el prompt no tiene. El prompt gana.
 - PARD a escala de bloque o de sub-bloque: la notación `M^b_s` del paper sugiere bloque [hipótesis].
 - spec-final cita 2608.25505 §6.2 para "random grouping can beat confidence"; el subagente b no encontró ese resultado en el PDF [sin verificar].
-- Batch-1 y batch global: el refresco de caché del código oficial es a lo ancho del batch (`.any()` en L102), así que la ruta de caché de una fila depende de sus vecinas [fuente: resumen WebFetch, verificar].
+- Batch-1 y batch global: el refresco de caché del código oficial es a lo ancho del batch (`(x_t[:, -block_size+small_block_start_idx] == mask_id).any()`, L102@a9b81e4 [verificado por mí]), así que la ruta de caché de una fila depende de sus vecinas.
 
 ## Fuentes externas
 
