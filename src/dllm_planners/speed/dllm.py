@@ -72,8 +72,9 @@ DEFINITIONS = {
     "partial, in which the row had a mask inside its cap in the active sub-block and was not "
     "settled), pooled over rows; the numerator includes the tokens revealed by forced prefill "
     "and commit forwards, which are not decode forwards",
-    "forwards_per_word": "sum of nfe_total (prefill + decode + commit of nfe_by_role) / sum of "
-    "words, pooled over rows (as analysis nfe_per_word). The prefill part depends on the "
+    "forwards_per_word": "uses all three roles: sum of nfe_total (prefill + decode + commit of "
+    "nfe_by_role) / sum of words, pooled over rows (as analysis nfe_per_word); for comparisons "
+    "across batch sizes use gen_forwards_per_word. The prefill part depends on the "
     "batch's prompt lengths even with identical tokens (a row pays one prefill-role forward "
     "per prompt-only block between the batch's shortest prompt block and its own first "
     "generation block: prompt length 200 has prefill 6 in the batch [200, 40] and 1 alone "
@@ -82,11 +83,20 @@ DEFINITIONS = {
     "the batch (the batch-wide refresh, gf:102; what check d measures). Across batch sizes, or "
     "against batch-1 or LLaDA cells, compare decode + commit (with that caveat) or report "
     "prefill separately (the metric is the human's choice)",
+    "gen_forwards_per_word": "sum of (decode + commit) forwards of nfe_by_role / sum of words, "
+    "pooled over rows and repeats: the cost per word for comparisons across batch sizes, "
+    "against batch-1 or LLaDA cells (Ciro, 2026-11-07), prefill reported apart; it does not "
+    "depend on the batch's prompt lengths through the prefill, but with the sub-block cache "
+    "the tokens, and so decode and commit, can depend on the batch (see forwards_per_word); "
+    "null without a decoder",
+    "prefill_forwards": "sum of the prefill-role forwards of nfe_by_role over rows and repeats "
+    "(the same sum as counters.nfe_prefill); depends on the batch's prompt lengths",
     "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
     "n_prompts)); oom_at_batch reports it too",
     "batch_requested": "the batch size asked for (--batch)",
     "counters": "per-row counters of BatchDecodeResult.stats, summed over all rows of all timed "
-    "calls; batch_fwd is summed once per call",
+    "calls; batch_fwd is summed once per call; nfe_total = nfe_prefill + nfe_gen, nfe_gen = "
+    "decode + commit",
 }
 TIMING = (
     "wall clock of one decode_batch call per batch, sync() before and after; model load and "
@@ -233,6 +243,8 @@ def run_speed_dllm(
             "words_per_s": None,
             "tokens_per_forward": None,
             "forwards_per_word": None,
+            "gen_forwards_per_word": None,
+            "prefill_forwards": None,
             "counters": None,
             "tokens_total": None,
             "words_total": None,
@@ -249,6 +261,8 @@ def run_speed_dllm(
         ("batch_fwd", "row_present_fwd", "row_active_fwd", "row_full_fwd", "row_partial_fwd"), 0
     )
     counters["nfe_total"] = 0
+    counters["nfe_prefill"] = 0
+    counters["nfe_gen"] = 0
     tokens_total, wall_total = 0, 0.0
     words_total: int | None = 0 if decode_text is not None else None
     for rep, ids, wall, res in timed:
@@ -268,6 +282,8 @@ def run_speed_dllm(
             for name in ("row_present_fwd", "row_active_fwd", "row_full_fwd", "row_partial_fwd"):
                 counters[name] += getattr(s, name)
             counters["nfe_total"] += sum(s.nfe_by_role.values())
+            counters["nfe_prefill"] += s.nfe_by_role.get("prefill", 0)
+            counters["nfe_gen"] += s.nfe_by_role.get("decode", 0) + s.nfe_by_role.get("commit", 0)
         tokens_total += sum(tokens)
         wall_total += wall
         per_batch.append(
@@ -305,6 +321,10 @@ def run_speed_dllm(
         "forwards_per_word": (
             None if words_total is None else _ratio(counters["nfe_total"], words_total)
         ),
+        "gen_forwards_per_word": (
+            None if words_total is None else _ratio(counters["nfe_gen"], words_total)
+        ),
+        "prefill_forwards": counters["nfe_prefill"],
         "counters": counters,
         "tokens_total": tokens_total,
         "words_total": words_total,

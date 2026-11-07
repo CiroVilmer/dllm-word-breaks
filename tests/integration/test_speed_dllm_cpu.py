@@ -170,6 +170,31 @@ def test_ratios_from_row_counters(monkeypatch):
     assert "nfe_total" in out["definitions"]["forwards_per_word"]
 
 
+def test_generation_forwards_per_word_leaves_prefill_out(monkeypatch):
+    """`gen_forwards_per_word` = sum of (decode + commit) / sum of words over all rows and
+    repeats; `prefill_forwards` = the prefill-role forwards summed the same way; with
+    `forwards_per_word` (nfe_total) the three agree: nfe_total = prefill + decode + commit."""
+    spy = Spy([])
+    monkeypatch.setattr(speed_dllm, "decode_batch", spy)
+    out = _run(make_adapter(stop_rate=0.02), make_prompts(), warmup=0, repeats=2)
+    stats = [s for _, res in spy.calls for s in res.stats]
+    words = sum(n for b in out["per_batch"] for n in b["words"])
+    prefill = sum(s.nfe_by_role["prefill"] for s in stats)
+    gen = sum(s.nfe_by_role["decode"] + s.nfe_by_role["commit"] for s in stats)
+    assert prefill > 0 and gen > 0  # non-vacuous: the stub has prompts above one block
+    assert out["prefill_forwards"] == prefill
+    assert out["gen_forwards_per_word"] == pytest.approx(gen / words)
+    assert out["counters"]["nfe_prefill"] == prefill and out["counters"]["nfe_gen"] == gen
+    assert out["counters"]["nfe_total"] == prefill + gen
+    assert out["forwards_per_word"] == pytest.approx((prefill + gen) / words)  # unchanged
+    for key in ("gen_forwards_per_word", "prefill_forwards", "forwards_per_word"):
+        assert key in out["definitions"]
+    assert "decode + commit" in out["definitions"]["gen_forwards_per_word"]
+    assert "prefill" in out["definitions"]["prefill_forwards"]
+    # forwards_per_word names the counters it uses: all three roles
+    assert "prefill + decode + commit" in out["definitions"]["forwards_per_word"]
+
+
 def test_schema_scope_and_cpu_memory_null(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     out = _run(make_adapter(), make_prompts(), finished_rows="drop")
@@ -189,6 +214,8 @@ def test_refuses_without_block_cache():
 def test_words_null_without_decoder():
     out = _run(make_adapter(), make_prompts(), decode_text=None)
     assert out["words_per_s"] is None and out["forwards_per_word"] is None
+    assert out["gen_forwards_per_word"] is None
+    assert out["prefill_forwards"] > 0  # a forward count needs no decoder
     assert all(b["words"] is None for b in out["per_batch"])
 
 
@@ -255,6 +282,7 @@ def test_run_records_oom_instead_of_raising(monkeypatch):
     monkeypatch.setattr(speed_dllm, "decode_batch", boom)
     out = _run(make_adapter(), make_prompts(), batch=2, warmup=0)
     assert out["oom_at_batch"] == 2 and out["scope"] == "dllm-batched"
+    assert out["gen_forwards_per_word"] is None and out["prefill_forwards"] is None
     assert out["tokens_per_s"] is None and out["latency_s"] is None and out["per_batch"] == []
     assert "fake" in out["error"]
     json.dumps(out)
