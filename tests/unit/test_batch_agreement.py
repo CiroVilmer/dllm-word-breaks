@@ -1,0 +1,230 @@
+"""Batch-vs-batch-1 agreement (check d): analysis/batch_agreement.py and its CLI, on fake inputs."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+from dllm_planners.analysis.batch_agreement import agreement, compare, load_source
+from dllm_planners.trace.manifest import SCHEMA_VERSION
+
+
+def speed_json(path: Path, scope: str, batches, outputs, *, repeats=1, model="m", **extra):
+    """A minimal timing file of speed/dllm.py or speed/ar.py: `outputs` maps id -> ids, or
+    (id, repeat) -> ids to make repeats differ."""
+    per_batch = []
+    for rep in range(repeats):
+        for ids in batches:
+            rows = [outputs.get((i, rep), outputs.get(i)) for i in ids]
+            per_batch.append({"repeat": rep, "ids": list(ids), "wall_s": 1.0, "output_ids": rows})
+    data = {
+        "scope": scope,
+        "batch": max(len(b) for b in batches),
+        "batch_requested": max(len(b) for b in batches),
+        "batches": batches,
+        "repeats": repeats,
+        "per_batch": per_batch,
+        **({"model": model} if model is not None else {}),
+        **extra,
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def run_dir(path: Path, outputs, *, fwds=None, paradigm="block-diffusion", engine=None, key="m"):
+    """A minimal run directory: manifest.json plus samples/<id>/result.json with generated-only
+    output_ids and one token row each (reveal_fwd from `fwds`)."""
+    regime = {} if engine is None else {"engine": engine}
+    manifest = {
+        "schema_version": SCHEMA_VERSION,
+        "model": {"key": key, "paradigm": paradigm},
+        "regime": regime,
+    }
+    path.mkdir(parents=True)
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    batch_of = {}
+    if engine is not None and engine.get("name") == "batched":
+        batch_of = {i: len(b) for b in engine["batches"] for i in b}
+    for item, ids in outputs.items():
+        rows = [
+            {"pos": 10 + k, "id": t, "reveal_fwd": (fwds or {}).get(item, list(range(len(ids))))[k]}
+            for k, t in enumerate(ids)
+        ]
+        totals = {"n_generated": len(ids)}
+        if item in batch_of:
+            totals["batch"] = {"batch_size": batch_of[item]}
+        result = {
+            "schema_version": SCHEMA_VERSION,
+            "sample_id": item,
+            "prompt_ids": [1, 2, 3],
+            "output_ids": list(ids),
+            "tokens": rows,
+            "totals": totals,
+        }
+        sample = path / "samples" / item
+        sample.mkdir(parents=True)
+        (sample / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    return path
+
+
+def test_identical_outputs_share_one():
+    ref = {"a": [1, 2, 3], "b": [4, 5]}
+    out = agreement(ref, {"a": [1, 2, 3], "b": [4, 5]})
+    assert out["n_items"] == 2 and out["n_identical"] == 2
+    assert out["share_identical"] == 1.0
+    assert out["first_diff_token"] == {"a": None, "b": None}
+    assert out["median_first_diff"] is None
+
+
+def test_first_diff_token_index():
+    ref = {"a": [1, 2, 3], "b": [4, 5, 6], "c": [7, 8], "d": [9]}
+    other = {"a": [1, 9, 3], "b": [4, 5, 6], "c": [7, 8, 0], "d": [0]}
+    out = agreement(ref, other)
+    # c: other is longer, a pure length difference -> index of the first missing token (2)
+    assert out["first_diff_token"] == {"a": 1, "b": None, "c": 2, "d": 0}
+    assert out["n_identical"] == 1 and out["share_identical"] == 0.25
+    assert out["median_first_diff"] == 1  # median of [1, 2, 0]
+    # reference longer than other: still the index of the first missing token
+    assert agreement({"x": [1, 2, 3]}, {"x": [1]})["first_diff_token"] == {"x": 1}
+
+
+def test_refuses_different_item_sets():
+    with pytest.raises(ValueError, match=r"only in reference: \['b'\].*only in other: \['c'\]"):
+        agreement({"a": [1], "b": [2]}, {"a": [1], "c": [2]})
+    with pytest.raises(ValueError, match="no item"):
+        agreement({}, {})
+
+
+def test_dllm_first_diff_forward_from_traces(tmp_path):
+    engine1 = {"name": "batched", "batch_size": 1, "batches": [["a"], ["b"]]}
+    engine2 = {"name": "batched", "batch_size": 2, "batches": [["a", "b"]]}
+    ref = run_dir(tmp_path / "b1", {"a": [1, 2, 3], "b": [4, 5]}, engine=engine1)
+    other = run_dir(
+        tmp_path / "b2",
+        {"a": [1, 7, 3], "b": [4, 5]},
+        fwds={"a": [3, 9, 12], "b": [3, 4]},
+        engine=engine2,
+    )
+    report = compare(load_source(ref), load_source(other))
+    assert report["first_diff_token"] == {"a": 1, "b": None}
+    # the batch forward index of the first differing token, read on the OTHER side
+    assert report["first_diff_fwd"] == {"a": 9, "b": None}
+    assert report["reference"]["batch"] == 1 and report["other"]["batch"] == 2
+    assert report["n_identical"] == 1
+
+
+def test_first_diff_fwd_none_past_the_other_end(tmp_path):
+    engine = {"name": "batched", "batch_size": 2, "batches": [["a", "b"]]}
+    ref = run_dir(tmp_path / "r", {"a": [1, 2, 3], "b": [4]}, engine={**engine, "batch_size": 1})
+    other = run_dir(tmp_path / "o", {"a": [1, 2], "b": [4]}, engine=engine)
+    report = compare(load_source(ref), load_source(other))
+    assert report["first_diff_token"]["a"] == 2
+    assert report["first_diff_fwd"]["a"] is None  # the other side has no token there
+
+
+def test_no_first_diff_fwd_for_unbatched_or_speed_other(tmp_path):
+    ref = run_dir(tmp_path / "r", {"a": [1, 2]})
+    other = run_dir(tmp_path / "o", {"a": [1, 3]})
+    report = compare(load_source(ref), load_source(other))
+    assert report["first_diff_fwd"] is None
+    assert report["other"]["batch"] == 1  # loop engine: one sample per decode call
+    s1 = speed_json(tmp_path / "s1.json", "dllm-batched", [["a"]], {"a": [1, 2]})
+    s2 = speed_json(tmp_path / "s2.json", "dllm-batched", [["a"]], {"a": [1, 3]})
+    assert compare(load_source(s1), load_source(s2))["first_diff_fwd"] is None
+
+
+def test_speed_json_both_scopes(tmp_path):
+    for scope in ("dllm-batched", "ar-only"):
+        outs = {"a": [1, 2], "b": [3], "c": [4, 5, 6]}
+        b1 = speed_json(tmp_path / f"{scope}-1.json", scope, [["c"], ["a"], ["b"]], outs)
+        b2 = speed_json(
+            tmp_path / f"{scope}-2.json",
+            scope,
+            [["c", "a"], ["b"]],
+            {**outs, "a": [1, 9]},
+            repeats=2,
+        )
+        report = compare(load_source(b1), load_source(b2))
+        assert report["n_items"] == 3 and report["n_identical"] == 2
+        assert report["first_diff_token"]["a"] == 1
+        assert report["reference"]["scope"] == scope and report["other"]["batch"] == 2
+        assert report["other"]["repeat_mismatch"] == []
+
+
+def test_repeat_mismatch_is_reported_and_repeat_zero_used(tmp_path):
+    path = speed_json(
+        tmp_path / "s.json",
+        "dllm-batched",
+        [["a", "b"]],
+        {"a": [1, 2], "b": [3], ("b", 1): [3, 3]},
+        repeats=2,
+    )
+    src = load_source(path)
+    assert src.outputs == {"a": [1, 2], "b": [3]}
+    assert src.repeat_mismatch == ["b"]
+
+
+def test_refuses_dllm_vs_ar(tmp_path):
+    d = speed_json(tmp_path / "d.json", "dllm-batched", [["a"]], {"a": [1]})
+    a = speed_json(tmp_path / "a.json", "ar-only", [["a"]], {"a": [1]})
+    with pytest.raises(ValueError, match="dllm-batched.*ar-only"):
+        compare(load_source(d), load_source(a))
+    ar_run = run_dir(tmp_path / "ar", {"a": [1]}, paradigm="autoregressive")
+    with pytest.raises(ValueError, match="different kinds of model"):
+        compare(load_source(d), load_source(ar_run))
+
+
+def test_refuses_different_models(tmp_path):
+    d1 = speed_json(tmp_path / "1.json", "dllm-batched", [["a"]], {"a": [1]}, model="x")
+    d2 = speed_json(tmp_path / "2.json", "dllm-batched", [["a"]], {"a": [1]}, model="y")
+    with pytest.raises(ValueError, match="different models"):
+        compare(load_source(d1), load_source(d2))
+    d3 = speed_json(tmp_path / "3.json", "dllm-batched", [["a"]], {"a": [1]}, model=None)
+    assert compare(load_source(d1), load_source(d3))["n_identical"] == 1  # no model: no check
+
+
+def test_refuses_memory_check_and_oom_files(tmp_path):
+    mem = tmp_path / "mem.json"
+    mem.write_text(json.dumps({"scope": "ar-only", "batch": 2, "ids": ["a", "b"]}), "utf-8")
+    with pytest.raises(ValueError, match="memory-check"):
+        load_source(mem)
+    oom = speed_json(tmp_path / "oom.json", "dllm-batched", [["a"]], {"a": [1]})
+    data = json.loads(oom.read_text("utf-8"))
+    oom.write_text(json.dumps({**data, "per_batch": [], "oom_at_batch": 1}), "utf-8")
+    with pytest.raises(ValueError, match="OOM"):
+        load_source(oom)
+
+
+def test_refuses_item_twice_in_one_repeat(tmp_path):
+    path = speed_json(tmp_path / "s.json", "ar-only", [["a"], ["a"]], {"a": [1]})
+    with pytest.raises(ValueError, match="twice"):
+        load_source(path)
+
+
+def load_cli():
+    spec = importlib.util.spec_from_file_location(
+        "batch_agreement_cli",
+        Path(__file__).resolve().parents[2] / "scripts" / "batch_agreement.py",
+    )
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    return cli
+
+
+def test_cli_writes_json(tmp_path, capsys):
+    cli = load_cli()
+    b1 = speed_json(tmp_path / "b1.json", "ar-only", [["a"], ["b"]], {"a": [1, 2], "b": [3]})
+    b2 = speed_json(tmp_path / "b2.json", "ar-only", [["a", "b"]], {"a": [1, 2], "b": [4]})
+    out = tmp_path / "agree.json"
+    args = ["--reference", str(b1), "--other", str(b2), "--json", str(out)]
+    assert cli.main(args) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["share_identical"] == 0.5
+    assert report["reference"]["path"] == str(b1) and report["other"]["path"] == str(b2)
+    assert "1/2 identical" in capsys.readouterr().out
+    bad = speed_json(tmp_path / "bad.json", "ar-only", [["a"]], {"a": [1, 2]})
+    with pytest.raises(SystemExit, match="only in reference"):
+        cli.main(["--reference", str(b1), "--other", str(bad)])
