@@ -59,6 +59,7 @@ from dllm_planners.trace.manifest import git_info  # noqa: E402
 DEFAULT_TAU = 0.9  # official Fast-dLLM v2 threshold (decision 6 of the spec note)
 MEMORY_BATCH = 16
 MEMORY_MAX_NEW_TOKENS = 1280
+ATTN_IMPLEMENTATION = "sdpa"  # recorded in every output file, see main()
 
 
 def batched_keys() -> list[str]:
@@ -185,7 +186,10 @@ def main(argv: list[str] | None = None) -> None:
         "spec": {"path": str(args.spec), "name": spec.name, "dataset_sha": spec.dataset_sha},
         "bench_alignment": alignment,
         "loader_kwargs": BATCHED_LOADER_KWARGS,
-        "attn_implementation": getattr(adapter, "attn_implementation", None),
+        # the batch adapter exposes no attribute; the remote model's eval path hard-codes SDPA
+        # [sourced: Efficient-Large-Model/Fast_dLLM_v2_7B @ 0661abf5 modeling.py L233-237:
+        # `if self.training: flex attention else: ALL_ATTENTION_FUNCTIONS["sdpa"]`]
+        "attn_implementation": ATTN_IMPLEMENTATION,
     }
     path = args.out_dir / f"{stamp}-{args.model}-dllm-b{result['batch']}-{suffix}.json"
     path.write_text(json.dumps(result, indent=2), encoding="utf-8")

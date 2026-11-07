@@ -13,7 +13,12 @@ Protocol (comparability contract, vault/10-research/investigations/
   record_steps=False); sync()`, with `sync` and `clock` injected. `decode_batch` keeps no step
   records or logits on this path and calls no `torch.cuda.synchronize` of its own (its `wall_s`
   is a host clock there, DIFF 8 of `batch_loop.py`; not used here). Inside the call remain the
-  host reads the official schedule needs (`.item()` / `.any()` / `.tolist()` that drive the loop);
+  host reads the official schedule needs (`.item()` / `.any()` / `.all()` / `.tolist()` that
+  drive the loop, per-row `done[i]` tests) and the loop's own device bookkeeping, which the
+  official `batch_sample` does not have: the settled and capped row tests, the `masked_fill_`
+  that pads inert masks, the in-cap and active-row masks and the per-row counter updates. Those
+  are small kernels per step with no host read of their own; their cost against gf's loop is
+  not measured [hypothesis: small];
 - tokens per row are its generated tokens up to and including its first stop id and at most
   `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\S+` words of the
   decoded output without the stop id (`WordMap.from_token_ids`, the bench's `words_out`);
@@ -45,11 +50,17 @@ from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches
 from dllm_planners.tokenization.words import WordMap
 
 SCOPE = "dllm-batched"
+BLOCK_BUDGET = "cap"  # DIFF 7 of batch_loop.py: ceil((max len + max_new_tokens) / 32) blocks
 SCOPE_NOTE = (
     "Batched Fast-dLLM v2 only (decode_batch, vectorized threshold path, no step records). No AR "
     "numbers are in this file; the AR side is scripts/speed_ar.py (scope ar-only)."
 )
 DEFINITIONS = {
+    "block_budget": "canvas length: ceil((max prompt length + max_new_tokens) / 32) blocks, so "
+    "every row can reach its own max_new_tokens cap (DIFF 7 of batch_loop.py); the official "
+    "batch_sample (gf:33) uses max_new_tokens // 32 + max prompt length // 32 blocks, which ends "
+    "the canvas early for the longest rows when their length is not a multiple of 32, so a row "
+    "that never stops can generate up to 31 tokens more than gf's",
     "tokens": "generated tokens of a row up to and including its first stop id, at most "
     "max_new_tokens (decode_batch's per-row cut)",
     "words": "\\S+ words of the row's decoded output without the stop id "
@@ -58,9 +69,16 @@ DEFINITIONS = {
     "tokens_per_s": "sum of tokens / sum of timed walls, over all batches and repeats",
     "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
     "tokens_per_forward": "sum of tokens / sum of row_active_fwd (decode forwards, full or "
-    "partial, in which the row had a mask in the active sub-block), pooled over rows",
+    "partial, in which the row had a mask inside its cap in the active sub-block and was not "
+    "settled), pooled over rows; the numerator includes the tokens revealed by forced prefill "
+    "and commit forwards, which are not decode forwards",
     "forwards_per_word": "sum of nfe_total (prefill + decode + commit of nfe_by_role) / sum of "
-    "words, pooled over rows (as analysis nfe_per_word)",
+    "words, pooled over rows (as analysis nfe_per_word). The prefill part depends on the "
+    "batch composition (a row pays one prefill-role forward per prompt-only block between the "
+    "batch's shortest prompt block and its own first generation block: prompt length 200 has "
+    "prefill 6 in the batch [200, 40] and 1 alone [measured on the CPU stub]); decode and "
+    "commit do not. Across batch sizes, or against batch-1 or LLaDA cells, compare decode + "
+    "commit or report prefill separately (the metric is the human's choice)",
     "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
     "n_prompts)); oom_at_batch reports it too",
     "batch_requested": "the batch size asked for (--batch)",
@@ -70,7 +88,8 @@ DEFINITIONS = {
 TIMING = (
     "wall clock of one decode_batch call per batch, sync() before and after; model load and "
     "warmup excluded; decode_batch calls no torch.cuda.synchronize on this path; the host reads "
-    "the official schedule needs (.item/.any/.tolist) are inside the window"
+    "the official schedule needs (.item/.any/.all/.tolist) and the loop's settle/cap/inert-pad "
+    "bookkeeping kernels are inside the window"
 )
 
 
@@ -171,6 +190,7 @@ def run_speed_dllm(
         "finished_rows": finished_rows,
         "block_cache": bool(adapter.block_cache),
         "small_block": adapter.small_block,
+        "block_budget": BLOCK_BUDGET,
         "stop_ids": sorted(special),
         "mask_id": adapter.mask_id,
         "pad_id": adapter.pad_id,
@@ -325,6 +345,7 @@ def memory_check(
         "suppress_stop": True,
         "finished_rows": "keep",
         "block_cache": bool(adapter.block_cache),
+        "block_budget": BLOCK_BUDGET,
         "oom": False,
         "new_tokens": None,
         "stopped_by": None,

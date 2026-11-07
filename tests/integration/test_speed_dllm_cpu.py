@@ -295,6 +295,8 @@ def test_batch_records_the_realized_size():
     out = _run(make_adapter(), make_prompts(), batch=8, warmup=0, repeats=1)
     assert out["batch"] == 5 and out["batch_requested"] == 8  # 5 prompts: one batch of 5
     assert "batch" in out["definitions"] and "batch_requested" in out["definitions"]
+    # DIFF 7: the canvas differs from gf's, so the header says so
+    assert out["block_budget"] == "cap" and "block_budget" in out["definitions"]
 
 
 def test_oom_at_batch_is_the_realized_size(monkeypatch):
@@ -325,9 +327,16 @@ def test_cublas_alloc_failure_is_an_oom(monkeypatch, where):
               ["--memory-check", "--max-new-tokens", "0"]],
 )  # fmt: skip
 def test_cli_zero_is_a_usage_error(monkeypatch, flags):
+    from types import SimpleNamespace
+
     script = _load_script()
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     model = next(a.choices for a in script.build_parser()._actions if a.dest == "model")[0]
+
+    def no_load(*args, **kwargs):  # a guard regression must fail here, never load real weights
+        raise AssertionError("the usage error must come before any model load")
+
+    monkeypatch.setattr(script, "PROFILES", {model: SimpleNamespace(batch_loader=no_load)})
     with pytest.raises(SystemExit) as exc:
         script.main(["--model", model, *flags])
     assert exc.value.code == 2
@@ -358,6 +367,8 @@ def test_cli_memory_file_and_alignment_use_realized_values(monkeypatch, tmp_path
     assert path.name.endswith(f"{key}-dllm-b10-memory.json")
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["batch"] == 10 and result["batch_requested"] == 16
+    assert result["attn_implementation"] == "sdpa"  # never null (the eval path hard-codes SDPA)
+    assert result["block_budget"] == "cap"
     align = result["bench_alignment"]
     assert align["max_new_tokens"] == 32 and align["matches_bench"] is True
     assert align["intended_overrides"][0]["used"] == 32

@@ -69,9 +69,10 @@ def v2_batched_regime(cfg) -> dict[str, Any]:
         "batch_sample",
         "stop_policy": (
             "official batch_sample schedule: a row is settled once its stop token is revealed "
-            "with no mask before it; it is then inert (masks become the pad id) until the batch "
-            "ends; the block of the stop is finished; the output is cut after the first stop "
-            "id and at max_new_tokens from the row's own prompt"
+            "with no mask before it; it is then inert (its masks become the pad id when it "
+            "settles, and the masks of its later blocks as they open) until the batch ends; "
+            "the output is cut after the first stop id and at max_new_tokens from the row's "
+            "own prompt"
         ),
         "engine": {
             "name": "batched",
@@ -79,7 +80,16 @@ def v2_batched_regime(cfg) -> dict[str, Any]:
             "finished_rows": BATCHED_FINISHED_ROWS,
             "block_cache": BATCHED_LOADER_KWARGS["block_cache"],
             "small_block": BATCHED_LOADER_KWARGS["small_block"],
+            # [sourced: NVlabs/Fast-dLLM v2/eval.py L228-248, the `torch.full(..., self.mask_id)`
+            # concat at L247; read in a local copy whose generation_functions.py is identical to
+            # a9b81e4's, the eval.py copy itself is not pinned to that commit]
             "padding_side": "right (mask id, as the official v2/eval.py caller)",
+            "block_budget": "cap",
+            "block_budget_note": "ceil((max prompt length + max_new_tokens) / 32) blocks, so "
+            "every row can reach its own max_new_tokens (DIFF 7 of decoding/batch_loop.py); the "
+            "official batch_sample (gf:33) uses max_new_tokens // 32 + max prompt length // 32 "
+            "blocks, which can end the canvas short of a row's cap, so the canvas differs from "
+            "gf's",
             "bucket_rule": BUCKET_RULE,
             "decode": "decoding.batch_loop.decode_batch(selection='planner', "
             "finished_rows='keep', record_steps=True)",

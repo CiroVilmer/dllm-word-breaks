@@ -268,8 +268,16 @@ def test_cli_override_is_recorded_and_warned(cli, capsys):
 
 
 def test_cli_multi_pair_model_without_pairs_with_is_a_usage_error(monkeypatch, capsys):
+    from types import SimpleNamespace
+
     script = _load_script()
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+
+    def no_load(*args, **kwargs):  # a guard regression must fail here, never load real weights
+        raise AssertionError("the usage error must come before any model load")
+
+    profile = SimpleNamespace(loader=no_load, loader_kwargs=lambda cfg: {})
+    monkeypatch.setattr(script, "PROFILES", {"qwen2.5-7b-instruct-ar": profile})
     with pytest.raises(SystemExit) as exc:
         script.main(["--model", "qwen2.5-7b-instruct-ar"])
     assert exc.value.code == 2

@@ -378,6 +378,7 @@ def test_last_short_batch_runs_real_size(tmp_path, spy):
         "finished_rows": "keep",
     }
     assert (engine["block_cache"], engine["small_block"]) == (True, 8)
+    assert engine["block_budget"] == "cap" and "DIFF 7" in engine["block_budget_note"]
     batches = engine["batches"]
     assert [len(b) for b in batches] == [2, 2, 1]
     assert sorted(i for b in batches for i in b) == sorted(IDS)  # each item exactly once

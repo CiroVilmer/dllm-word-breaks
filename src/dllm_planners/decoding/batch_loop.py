@@ -4,9 +4,10 @@ a batched call, the way `loop.decode` does at batch 1.
 The control flow is the official `batch_sample` [sourced: NVlabs/Fast-dLLM
 `v2/generation_functions.py` @ a9b81e4caa240c8cad4f7dc1889ff4852a0fca5b, lines 33-168; "gf"],
 transcribed statement by statement, with each `self.forward` replaced by the matching
-`FastDLLMv2BatchAdapter` primitive: prefill (gf:36-55), block loop with the global `num_blocks`
-(gf:33, 59-71), sub-block loop with the refresh rule (gf:96-112), the threshold selection
-(gf:113-123, verbatim), finished flags (gf:125-126), commit (gf:73-87) and row removal (gf:142-157).
+`FastDLLMv2BatchAdapter` primitive: prefill (gf:36-55), block loop with a batch-wide block budget
+(gf:33, 59-71; the budget is extended by DIFF 7), sub-block loop with the refresh rule
+(gf:96-112), the threshold selection (gf:113-123, verbatim), finished flags (gf:125-126), commit
+(gf:73-87) and row removal (gf:142-157).
 Token equality with that code on the CPU stub is tested in
 `tests/oracle/test_batch_loop_vs_official.py` [measured on the stub only; real weights: GPU test
 `tests/gpu/test_batch_v2_gpu.py`, human-run, not run yet].
@@ -47,8 +48,9 @@ Settled, capped and active (rulings after the Task 3 review and Task 4 fix round
 *settled* once its first stop id after its own prompt is revealed with no mask before it: the same
 rule as `StopPolicy.settled`, which `loop.decode` uses at batch 1. It is re-evaluated after the
 prefill and commit forced tokens (at the next block opening) and after every decode reveal. A row
-is *capped* once every slot of `[n, n + max_new_tokens)` is revealed: the global `num_blocks`
-(gf:33) runs short-prompt rows past their own cap, and those slots are cut from the output. A row
+is *capped* once every slot of `[n, n + max_new_tokens)` is revealed: the batch-wide block budget
+(`num_blocks`, DIFF 7) runs short-prompt rows past their own cap, and those slots are cut from
+the output. A row
 is *active* in a decode forward only if it has a mask inside its cap in the active sub-block and
 is not settled; only active forwards count as `decode`, and the planner is called only for active
 rows. A commit counts as the row's `commit` only if the row was not settled before it and the
@@ -67,9 +69,14 @@ block holds a slot inside the cap. Two schedules therefore coexist:
 Consequence [measured on the stub, `tests/integration/test_batch_loop_planner.py`]: with the
 sub-block cache, a row's leftover masks under gf's drop change which forward (full refresh or
 partial) the other rows get, so their tokens can differ from `keep` and from planner + `drop`
-(e.g. prompt seed 30, stop rate 0.02: rows 2 and 4 differ). Without the block cache rows are
-independent and all modes give the same tokens. Whether the same holds on real weights is a
-hypothesis (the mechanism is the same).
+(e.g. prompt seed 30, stop rate 0.02: rows 2 and 4 differ). Cap padding is a second source of
+the same divergence, by the code (not separately measured): in official mode (threshold +
+`drop`, inside gf's budget) the leftover masks of a capped row stay masks and keep triggering
+the refresh (`.any()`, gf:102), while in every other mode they become the pad id. At B = 1 the
+two schedules coincide (keep and drop give the same tokens, pinned in
+`tests/integration/test_batch_loop_planner.py`). Without the block cache rows are independent
+and all modes give the same tokens. Whether the same holds on real weights is a hypothesis (the
+mechanism is the same).
 
 A sub-block iteration that changes nothing in any row (e.g. the model predicts the mask id) raises
 `RuntimeError` instead of looping forever, unless a count rule allows empty steps.
@@ -290,16 +297,16 @@ def decode_batch(
 ) -> BatchDecodeResult:
     """Decode `prompts` together with the official Fast-dLLM v2 batched schedule.
 
-    Prompts are right-padded with `mask_id` (the gf caller, `v2/eval.py` L228-246). `seq_len`,
-    `min_len` and the global `num_blocks` (gf:33) are computed here. The sub-block cache is used
-    only when `adapter.block_cache` is set. `selection="threshold"` is the official vectorized
-    rule with threshold `tau`; `steps` stay empty on that path. `selection="planner"` calls
-    `planner.select` once per active row and decode forward; with `record_steps` each call
-    appends a decode `StepRecord` whose `fwd` is the batch forward index, and every prefill or
-    commit forward counted for a row appends one record as `loop.decode` records it: role
-    `prefill` or `commit` (a commit of a block holding only the row's prompt counts, and is
-    recorded, as `prefill`), with the forced reveal it made in that row
-    (`forced:prefill_argmax`, `forced:commit_argmax`) if any. A row then has one step per
+    Prompts are right-padded with `mask_id` [sourced: the gf caller, `v2/eval.py` L228-248].
+    `seq_len`, `min_len` and the batch-wide `num_blocks` (DIFF 7, not gf:33's) are computed here.
+    The sub-block cache is used only when `adapter.block_cache` is set. `selection="threshold"`
+    is the official vectorized rule with threshold `tau`; `steps` stay empty on that path.
+    `selection="planner"` calls `planner.select` once per active row and decode forward; with
+    `record_steps` each call appends a decode `StepRecord` whose `fwd` is the batch forward
+    index, and every prefill or commit forward counted for a row appends one record as
+    `loop.decode` records it: role `prefill` or `commit` (a commit of a block holding only the
+    row's prompt counts, and is recorded, as `prefill`), with the forced reveal it made in that
+    row (`forced:prefill_argmax`, `forced:commit_argmax`) if any. A row then has one step per
     forward of its `nfe_by_role`. Rows of the result come in input order."""
     if selection == "planner":
         if planner is None:
