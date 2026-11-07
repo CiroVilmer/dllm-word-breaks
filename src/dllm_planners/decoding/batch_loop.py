@@ -26,21 +26,36 @@ Deliberate differences, each marked `# DIFF:` below:
 6. Finished rows `keep` (the default) never drops a row: a settled row is inert until the batch
    ends.
 
-Settled and active (ruling after the Task 3 review). A row is *settled* once its first stop id
-after its own prompt is revealed with no mask before it: the same rule as `StopPolicy.settled`,
-which `loop.decode` uses at batch 1. It is re-evaluated after the prefill and commit forced tokens
-(at the next block opening) and after every decode reveal. A row is *active* in a decode forward
-only if it has a mask in the active sub-block and is not settled; only active forwards count as
-`decode`, and the planner is called only for active rows. A commit counts as the row's `commit`
-only if the row was not settled before it. Two flags therefore coexist:
+Settled, capped and active (rulings after the Task 3 review and Task 4 fix round 1). A row is
+*settled* once its first stop id after its own prompt is revealed with no mask before it: the same
+rule as `StopPolicy.settled`, which `loop.decode` uses at batch 1. It is re-evaluated after the
+prefill and commit forced tokens (at the next block opening) and after every decode reveal. A row
+is *capped* once every slot of `[n, n + max_new_tokens)` is revealed: the global `num_blocks`
+(gf:33) runs short-prompt rows past their own cap, and those slots are cut from the output. A row
+is *active* in a decode forward only if it has a mask inside its cap in the active sub-block and
+is not settled; only active forwards count as `decode`, and the planner is called only for active
+rows. A commit counts as the row's `commit` only if the row was not settled before it and the
+block holds a slot inside the cap. Two schedules therefore coexist:
 - gf's `finished_flag` (a stop revealed by a decode step) drives the schedule only for
   `selection="threshold"` with `drop`, so that this mode stays token-identical to gf (check a): a
-  settled row keeps decoding its leftover masks there, in forwards that are not active.
-- In every other mode `settled` drives the schedule: at the moment a row settles the masks in
-  its current block become the pad id, and so do the masks of its later blocks when they open
-  and its commit token. It then never triggers the refresh (`.any()`, gf:102) nor holds back the
-  sub-block exit (gf:98). The batch ends when every row is settled; `drop` removes settled rows at
-  the end of the block (gf:142-157), `keep` never removes them.
+  settled or capped row keeps decoding its leftover masks there, in forwards that are not active.
+- In every other mode a row that is settled or capped turns inert at that moment: its masks in
+  the current block become the pad id, and so do the masks of its later blocks when they open
+  (and a settled row's commit token). It then never triggers the refresh (`.any()`, gf:102) nor
+  holds back the sub-block exit (gf:98). The batch ends when every row is settled or past its
+  cap; `drop` removes such rows at the end of the block (gf:142-157), `keep` never removes them.
+  Slots past the cap stay masks until the row is capped, so the in-cap tokens see the same fed
+  block as in gf.
+
+Consequence [measured on the stub, `tests/integration/test_batch_loop_planner.py`]: with the
+sub-block cache, a row's leftover masks under gf's drop change which forward (full refresh or
+partial) the other rows get, so their tokens can differ from `keep` and from planner + `drop`
+(e.g. prompt seed 30, stop rate 0.02: rows 2 and 4 differ). Without the block cache rows are
+independent and all modes give the same tokens. Whether the same holds on real weights is a
+hypothesis (the mechanism is the same).
+
+A sub-block iteration that changes nothing in any row (e.g. the model predicts the mask id) raises
+`RuntimeError` instead of looping forever, unless a count rule allows empty steps.
 """
 
 from __future__ import annotations
@@ -97,6 +112,14 @@ def _settled(x: torch.Tensor, seq_len: torch.Tensor, mask_id: int, stop_id: int)
     first = torch.where(has_stop, is_stop.long().argmax(dim=1), x.shape[1])
     mask_before = gen & (pos < first.unsqueeze(1)) & (x == mask_id)
     return has_stop & ~mask_before.any(dim=1)
+
+
+def _capped(x: torch.Tensor, seq_len: torch.Tensor, cap_end: torch.Tensor, mask_id: int):
+    """`[B]` bool: the canvas reaches the row's cap (`seq_len + max_new_tokens`) and no mask is
+    left in `[seq_len, cap)`: every slot the row can output is revealed."""
+    pos = torch.arange(x.shape[1], device=x.device).unsqueeze(0)
+    region = (pos >= seq_len.unsqueeze(1)) & (pos < cap_end.unsqueeze(1))
+    return (cap_end <= x.shape[1]) & ~(region & (x == mask_id)).any(dim=1)
 
 
 def _pad_masks(x_block: torch.Tensor, rows: torch.Tensor, mask_id: int, pad_id: int) -> None:
@@ -238,7 +261,9 @@ def decode_batch(
     sample_indices = torch.arange(batch_size, device=device)
     finished_samples: dict[int, torch.Tensor] = {}
     for block_idx in range(start_block_idx, num_blocks):
-        if (finished_flag if official else settled).all():
+        # a row ends at its own cap (lens + max_new_tokens), not at the global num_blocks
+        beyond_cap = block_idx * block_size >= seq_len + max_new_tokens
+        if (finished_flag if official else settled | beyond_cap).all():
             break
         if (seq_block_idx == block_idx).all():
             x_init = mask_id * torch.ones(
@@ -253,10 +278,14 @@ def decode_batch(
 
         # the forced token of the prefill or of the previous commit may have settled a row
         settled = _settled(x_init, seq_len, mask_id, stop_token)
+        cap_end = seq_len + max_new_tokens
+        blk_pos = block_idx * block_size + torch.arange(block_size, device=device)
+        in_cap = blk_pos.unsqueeze(0) < cap_end.unsqueeze(1)  # [B, 32]
         if official:
             x_init[finished_flag, -block_size:] = pad_token_id
         else:
-            _pad_masks(x_init[:, -block_size:], settled, mask_id, pad_token_id)
+            ended = settled | _capped(x_init, seq_len, cap_end, mask_id)
+            _pad_masks(x_init[:, -block_size:], ended, mask_id, pad_token_id)
         x_t = x_init.clone()
         block_past_key_values = None
         while True:
@@ -276,7 +305,8 @@ def decode_batch(
                 before_gen = first_gen_block[sample_indices] > block_idx
                 role_prefill[sample_indices] += before_gen.long()
                 # a row settled before this commit gets nothing from it (its token is pad)
-                role_commit[sample_indices] += (~before_gen & ~settled).long()
+                # nor does a block lying entirely at or past the row's cap
+                role_commit[sample_indices] += (~before_gen & ~settled & ~beyond_cap).long()
                 next_token = next_token.unsqueeze(-1)
                 next_token[done] = pad_token_id
                 x_t = torch.cat([x_t, next_token], dim=1)
@@ -290,18 +320,27 @@ def decode_batch(
                 end = (
                     None if block_size == small_block_end_idx else -block_size + small_block_end_idx
                 )
+                n_masked_prev = None
+                empty_allowed = False
                 while True:
                     mask_idx = x_t[:, -block_size:] == mask_id
-                    if mask_idx[:, start:end].sum() == 0:
+                    n_masked = int(mask_idx[:, start:end].sum())
+                    if n_masked == 0:
                         break
+                    if n_masked == n_masked_prev and not empty_allowed:
+                        raise RuntimeError(
+                            f"no progress in block {block_idx}, sub-block {small_block_idx}: the "
+                            "last forward revealed nothing in any row (the loop would never end)"
+                        )
+                    n_masked_prev = n_masked
 
-                    active_rows = mask_idx[:, start:end].any(dim=1) & ~settled
+                    # active: a mask inside the row's cap in the active sub-block, not settled
+                    in_cap_masks = mask_idx[:, start:end] & in_cap[:, start:end]
+                    active_rows = in_cap_masks.any(dim=1) & ~settled
                     active = active_rows.long()
                     batch_fwd += 1
                     present[sample_indices] += 1
-                    n_ctx = 0
-                    if record and past_key_values is not None:
-                        n_ctx = int(past_key_values.get_seq_length())
+                    n_ctx = 0 if past_key_values is None else int(past_key_values.get_seq_length())
                     q_tokens = block_size
                     t0 = _now(device) if record else 0.0
                     if use_block_cache:
@@ -382,6 +421,7 @@ def decode_batch(
                             )
                             t1 = _now(device) if record else 0.0
                             sel = planner.select(view, state)
+                            empty_allowed = empty_allowed or sel.allows_empty
                             t_select = _now(device) - t1 if record else 0.0
                             cand = view.pos.tolist()
                             _check_selection(sel, cand)
@@ -410,7 +450,9 @@ def decode_batch(
                     finished_flag = finished_flag | finished_row_flags
                     settled = _settled(x_t, seq_len, mask_id, stop_token)
                     if not official:
-                        _pad_masks(x_t[:, -block_size:], settled, mask_id, pad_token_id)
+                        # a row that settled or revealed its last slot inside its cap turns inert
+                        ended = settled | _capped(x_t, seq_len, cap_end, mask_id)
+                        _pad_masks(x_t[:, -block_size:], ended, mask_id, pad_token_id)
 
         # gf:130-141
         if input_ids.shape[1] == x_t.shape[1]:
@@ -428,7 +470,11 @@ def decode_batch(
                     ]
         seq_block_idx[seq_block_idx == block_idx] = block_idx + 1
         # gf:142-157, drop only (keep never removes a row)
-        drop = finished_flag if official else settled
+        drop = (
+            finished_flag
+            if official
+            else settled | ((block_idx + 1) * block_size >= seq_len + max_new_tokens)
+        )
         if finished_rows == "drop" and drop.any():
             for sample_idx in range(x_t.shape[0]):
                 if drop[sample_idx]:

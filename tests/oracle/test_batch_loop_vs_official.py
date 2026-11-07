@@ -153,7 +153,10 @@ def test_all_rows_finish_in_first_block_no_crash():
     expected, _, crashed = run_oracle(prompts, stop_rate=1.0, block_cache=True)
     assert crashed
     res, model, ad = run_loop(
-        prompts, stop_rate=1.0, block_cache=True, adapter_cls=partial(RecordingAdapter, lens=[3, 4])
+        prompts,
+        stop_rate=1.0,
+        block_cache=True,
+        adapter_cls=partial(RecordingAdapter, lens=[3, 4], mnt=MNT),
     )
     assert len(res.rows) == 2
     for r, p in enumerate(prompts):
@@ -171,12 +174,15 @@ class RecordingAdapter(FastDLLMv2BatchAdapter):
     active sub-block and not settled (`StopPolicy.settled` on the row's canvas from its own prompt
     length, the batch-1 rule). The canvas is the stub's prefix cache row plus the fed block; a
     partial forward reads the block through the view of the loop's canvas that the last full
-    forward received (the loop edits that canvas in place within a block). Row identity is
+    forward received (the loop edits that canvas in place within a block). With `mnt`, only
+    masks at absolute positions `< lens[r] + mnt` (the row's cap) count. Row identity is
     followed through `select_rows`."""
 
-    def __init__(self, *a, lens, **kw):
+    def __init__(self, *a, lens, mnt=None, **kw):
         super().__init__(*a, **kw)
         self.lens = lens
+        self.mnt = mnt
+        self.beyond_cap_present = Counter()
         self.stop = StopPolicy(stop_ids=(self.stop_id,), mask_id=self.mask_id)
         self.rows: list[int] | None = None
         self.block_view = None
@@ -196,28 +202,41 @@ class RecordingAdapter(FastDLLMv2BatchAdapter):
         canvas = torch.tensor(list(prefix) + self.block_view[i].tolist())
         return self.stop.settled(canvas, self.lens[orig])
 
+    def _in_cap_mask(self, i, orig, cache, ids, offset):
+        """`ids` sit at block positions offset.. of the current block: any mask inside the cap?"""
+        block_start = len(cache.rows[i]) if cache is not None else 0
+        has = [(block_start + offset + j, t == self.mask_id) for j, t in enumerate(ids[i].tolist())]
+        masks = [pos for pos, m in has if m]
+        if self.mnt is None:
+            return bool(masks)
+        cap = self.lens[orig] + self.mnt
+        inside = any(pos < cap for pos in masks)
+        if masks and not inside:
+            self.beyond_cap_present[orig] += 1
+        return inside
+
     def forward_full(self, x_block, cache):
         b = x_block.shape[0]
         self._ensure_rows(b)
         self.block_view = x_block
         sub = (x_block == self.mask_id).view(b, BLOCK // SUB, SUB).any(-1)  # [b, n_sub]
         first = int(sub.any(0).nonzero()[0, 0])  # the loop only leaves mask-free sub-blocks
+        fed = x_block[:, first * SUB : (first + 1) * SUB]
         for i, orig in enumerate(self.rows):
             self.present_decode[orig] += 1
             settled = self._settled(i, orig, cache)
             self.settled_present[orig] += settled
-            if sub[i, first] and not settled:
+            if self._in_cap_mask(i, orig, cache, fed, first * SUB) and not settled:
                 self.full[orig] += 1
         return super().forward_full(x_block, cache)
 
     def forward_partial(self, x_sub, cache, block_cache, replace_position):
         self._ensure_rows(x_sub.shape[0])
-        has = (x_sub == self.mask_id).any(-1)
         for i, orig in enumerate(self.rows):
             self.present_decode[orig] += 1
             settled = self._settled(i, orig, cache)
             self.settled_present[orig] += settled
-            if has[i] and not settled:
+            if self._in_cap_mask(i, orig, cache, x_sub, replace_position) and not settled:
                 self.partial[orig] += 1
         return super().forward_partial(x_sub, cache, block_cache, replace_position)
 
@@ -230,14 +249,15 @@ class RecordingAdapter(FastDLLMv2BatchAdapter):
         return FastDLLMv2BatchAdapter.select_rows(cache, keep)
 
 
+@pytest.mark.parametrize("stop_rate", [0.0, 0.3])
 @pytest.mark.parametrize("block_cache", [True, False])
-def test_row_active_fwd_bruteforce(block_cache):
+def test_row_active_fwd_bruteforce(block_cache, stop_rate):
     lens = [5, 32, 40, 64, 70]
     res, _, ad = run_loop(
         make_prompts(lens),
-        stop_rate=0.3,
+        stop_rate=stop_rate,
         block_cache=block_cache,
-        adapter_cls=partial(RecordingAdapter, lens=lens),
+        adapter_cls=partial(RecordingAdapter, lens=lens, mnt=MNT),
     )
     for r in range(len(lens)):
         st = res.stats[r]
@@ -246,6 +266,10 @@ def test_row_active_fwd_bruteforce(block_cache):
         assert st.row_active_fwd == ad.full[r] + ad.partial[r]
     # non-vacuous: some row sat in the batch without a mask in the active sub-block
     assert any(res.stats[r].row_active_fwd < ad.present_decode[r] for r in range(len(lens)))
+    if stop_rate == 0.0:
+        # non-vacuous: gf decodes the short row past its cap (global num_blocks), not active
+        assert ad.beyond_cap_present[0] > 0
+        return
     # non-vacuous: some row was dropped before the end
     assert any(st.row_present_fwd < res.batch_fwd for st in res.stats)
     # non-vacuous: under drop a settled row sat in some decode forward (its leftover masks are
