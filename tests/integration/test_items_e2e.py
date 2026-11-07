@@ -423,6 +423,16 @@ def test_cost_columns_follow_the_trace(chain):
             steps = read_steps(sdir)
             assert r["nfe_total"] == len(steps)
             assert r["nfe_prefill"] + r["nfe_decode"] + r["nfe_commit"] == r["nfe_total"]
+            # generation cost without the prefill (comparisons across batch sizes use it)
+            assert (
+                r["nfe_gen"]
+                == r["nfe_decode"] + r["nfe_commit"]
+                == r["nfe_total"] - r["nfe_prefill"]
+            )
+            if r["words_out"]:
+                assert r["nfe_gen_per_word"] == pytest.approx(r["nfe_gen"] / r["words_out"])
+            else:
+                assert r["nfe_gen_per_word"] is None
             assert r["flops_total"] > 0 and r["bytes_total"] >= r["bytes_core"] > 0
             assert r["cost_bytes_per_param"] == 2.0  # the fakes report float16
             assert sum(v["n_forwards"] for v in r["cost_by_role"].values()) == r["nfe_total"]

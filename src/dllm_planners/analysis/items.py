@@ -4,7 +4,10 @@ seed) behind a versioned, fixed column list, written to `results/<exp>/items.csv
 must go through a PR]. Research note: vault/10-research/investigations/2026-11-02-results-rows.md.
 
 - Version: `RESULTS_SCHEMA_VERSION` ("items/0") is the first column of every row. The column list
-  of a version never changes; a new column means a new version and a new tuple.
+  of a version never changes once a file of it is committed; a new column then means a new
+  version and a new tuple. `items/0` has never been written to a committed file (no `items.csv`
+  is tracked), so `nfe_gen` and `nfe_gen_per_word` were added to it in place (113 columns), as
+  the vault note on the reconciliation did for the earlier changes of v0.
 - Grain: a bench cell is one run (model, planner/rate, seed) over a dataset that holds both
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
   "trace"; `batch_size` is the real size of the batch the row was decoded in (`row_batch_size`:
@@ -48,9 +51,14 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   `nfe_per_word`, additionally depend on the batch's prompt lengths even with identical tokens
   (a row pays one prefill-role forward per prompt-only block between the batch's shortest
   prompt block and its own first generation block: a 200-token prompt has prefill 6 in the
-  batch [200, 40] and 1 alone [measured on the CPU stub]). Comparisons across batch sizes, or
-  against batch-1 or LLaDA cells, should use decode + commit or report prefill separately (the
-  choice of metric is the human's; no column for it exists yet).
+  batch [200, 40] and 1 alone [measured on the CPU stub]). Decision (Ciro, 2026-11-07):
+  comparisons across batch sizes, against batch-1 or LLaDA cells, use `nfe_gen_per_word` =
+  (`nfe_decode` + `nfe_commit`) / `words_out` (pooled in contrasts as `nfe_gen_per_word` =
+  `nfe_gen` / `words_out`), with `nfe_prefill` reported separately; `nfe_total` and the
+  contrast `nfe_per_word` stay as they were (prefill included) and are not the cross-batch
+  metric. The decode + commit caveat above still applies when a cache makes tokens batch-
+  dependent. The two columns are computed from `nfe_by_role` for every engine (loop and AR rows:
+  prefill 1, the rest decode).
 - Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
   denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two
   definitions on purpose; neither is the draft's `\\p{L}+`.
@@ -186,6 +194,8 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("nfe_prefill", INT),
     ("nfe_decode", INT),
     ("nfe_commit", INT),
+    ("nfe_gen", INT),
+    ("nfe_gen_per_word", FLOAT),
     ("n_content_fwds", INT),
     ("nfe_to_last_content", INT),
     ("tpf_content", FLOAT),
@@ -323,6 +333,16 @@ def bytes_per_param(manifest: Mapping[str, Any]) -> float | None:
 
 def _ratio(num: float, den: float | None) -> float | None:
     return None if not den else num / den
+
+
+def generation_cost_columns(
+    nfe_by_role: Mapping[str, int], words_out: int | None
+) -> dict[str, Any]:
+    """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
+    from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / words_out`, null when
+    there are no words. For every engine: a loop or AR row has prefill 1 and the rest decode."""
+    nfe_gen = nfe_by_role.get("decode", 0) + nfe_by_role.get("commit", 0)
+    return {"nfe_gen": nfe_gen, "nfe_gen_per_word": _ratio(nfe_gen, words_out)}
 
 
 # --- broken words ------------------------------------------------------------------------------
@@ -655,6 +675,7 @@ def build_item_rows(
                 nfe_prefill=nfe_by_role.get("prefill", 0),
                 nfe_decode=nfe_by_role.get("decode", 0),
                 nfe_commit=nfe_by_role.get("commit", 0),
+                **generation_cost_columns(nfe_by_role, totals.get("words_out")),
                 **counts,
                 tpf_content=_ratio(counts["n_content"], counts["nfe_to_last_content"]),
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
@@ -793,7 +814,10 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     "ifeval_core_inst_strict": ("ifeval_core_inst_strict_followed", "ifeval_core_inst_n"),
     "ifeval_core_prompt_strict": ("ifeval_core_prompt_strict",),
     "nfe": ("nfe_total",),  # log_mean()
-    "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio
+    "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio, prefill included
+    # decode + commit forwards per word, prefill left out: the cost per word for comparisons
+    # across batch sizes, against batch-1 or LLaDA cells (Ciro, 2026-11-07)
+    "nfe_gen_per_word": ("nfe_gen", "words_out"),
 }
 DEFAULT_CELL_KEYS = ("model", "setting", "lang")
 SCOPE_KEYS = ("experiment", "benchmark", "prompt_condition")
@@ -853,6 +877,7 @@ __all__ = [
     "build_item_rows",
     "content_counts",
     "contrast_rows",
+    "generation_cost_columns",
     "dataset_condition",
     "read_items_csv",
     "shrink_problems",
