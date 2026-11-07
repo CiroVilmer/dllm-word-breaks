@@ -170,3 +170,55 @@ def test_select_rows_keeps_order():
     out = ad.select_rows(cache, torch.tensor([True, False, True]))
     assert out is cache
     assert cache.rows == [ids[0].tolist(), ids[2].tolist()]
+
+
+def _owns_only_bv(t, b, v):
+    """`t` is a contiguous [B, V] tensor whose storage holds exactly B * V elements (a view of
+    the [B, 32, V] logits would keep 32 times more alive)."""
+    return (
+        t.shape == (b, v)
+        and t.is_contiguous()
+        and t.untyped_storage().nbytes() == b * v * t.element_size()
+    )
+
+
+def test_no_logits_retained_unless_recording():
+    stub, ad = _adapter()
+    cache, _ = ad.prefill(_prompt(), min_len=64)
+    assert ad.last_logits is None
+    ad.commit(_block(), cache)
+    assert ad.last_logits is None
+
+
+def test_retained_logits_are_a_bv_copy_and_cleared_each_forward():
+    stub, ad = _adapter()
+    ad.keep_last_logits = True
+    cache, _ = ad.prefill(_prompt(), min_len=64)
+    assert _owns_only_bv(ad.last_logits, 2, stub.vocab)
+    cache, nxt = ad.commit(_block(), cache)
+    assert _owns_only_bv(ad.last_logits, 2, stub.vocab)
+    assert torch.equal(ad.last_logits.argmax(dim=-1), nxt)
+    ad.keep_last_logits = False  # a stale tensor must not survive the next forward
+    ad.commit(_block(), cache)
+    assert ad.last_logits is None
+    ad.keep_last_logits = True
+    ad.prefill(_prompt(2, 32), min_len=32)  # no forward: still cleared
+    assert ad.last_logits is None
+
+
+def test_decode_batch_retains_logits_only_when_recording_steps():
+    from dllm_planners.decoding.batch_loop import decode_batch
+    from dllm_planners.decoding.planners.planner import build_planner
+
+    prompts = [torch.randint(0, 50, (n,)) for n in (40, 70)]
+    for selection, kw, retained in [
+        ("threshold", {"tau": 0.9}, False),
+        ("planner", {"planner": build_planner("top-k", k=2), "record_steps": False}, False),
+        ("planner", {"planner": build_planner("top-k", k=2)}, True),
+    ]:
+        stub, ad = _adapter()
+        decode_batch(ad, [p.clone() for p in prompts], 64, selection=selection, **kw)
+        if retained:
+            assert _owns_only_bv(ad.last_logits, 2, stub.vocab)
+        else:
+            assert ad.last_logits is None

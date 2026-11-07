@@ -334,6 +334,8 @@ def decode_batch(
 
     start_wall = _now(device)
 
+    # the adapter keeps a [B, V] copy of the prefill/commit logits only when steps are recorded
+    adapter.keep_last_logits = record
     # gf:36-55
     t0 = _now(device) if record else 0.0
     past_key_values, next_token = adapter.prefill(input_ids, min_len=min_len)

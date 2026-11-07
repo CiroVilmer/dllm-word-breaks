@@ -55,8 +55,11 @@ class FastDLLMv2BatchAdapter:
         self.small_block = small_block
         self.block_cache = block_cache
         self.suppress_stop = suppress_stop
-        # last-position logits `[B, V]` of the latest prefill or commit forward (after
-        # `suppress_stop`); the loop reads it only to record a forced reveal's confidence
+        # With `keep_last_logits` (set by `decode_batch` when it records steps), `last_logits` is a
+        # contiguous copy `[B, V]` of the last-position logits of the latest prefill or commit
+        # forward (after `suppress_stop`), used only for a forced reveal's confidence. Otherwise
+        # it stays None, so the timed path retains no logits. Each prefill/commit clears it first.
+        self.keep_last_logits = False
         self.last_logits: torch.Tensor | None = None
         self.spec = ModelSpec(
             name="fast-dllm-v2",
@@ -70,6 +73,11 @@ class FastDLLMv2BatchAdapter:
         if self.suppress_stop:
             logits[..., self.stop_id] = float("-inf")
         return logits
+
+    def _keep(self, last: torch.Tensor) -> None:
+        # a copy, not a view: a view would keep the whole `[B, Q, V]` logits storage alive
+        if self.keep_last_logits:
+            self.last_logits = last.clone(memory_format=torch.contiguous_format)
 
     @staticmethod
     def _shift(logits: torch.Tensor) -> torch.Tensor:
@@ -85,6 +93,7 @@ class FastDLLMv2BatchAdapter:
         would silently prefill over padding). Returns `(None, None)` when `min_len <= 32`
         (gf:36, no prefill). The argmax is returned only when `min_len % 32 == 0` (gf:47), else
         `None`; the loop uses it only for rows with `seq_len == min_len` (gf:48-55)."""
+        self.last_logits = None
         if min_len <= BLOCK:
             return None, None
         usable = min_len // BLOCK * BLOCK
@@ -96,7 +105,7 @@ class FastDLLMv2BatchAdapter:
             logits_to_keep=1,
         )
         last = self._suppress(out.logits[:, -1, :])
-        self.last_logits = last
+        self._keep(last)
         if min_len % BLOCK != 0:
             return out.past_key_values, None
         return out.past_key_values, last.argmax(dim=-1)
@@ -140,6 +149,7 @@ class FastDLLMv2BatchAdapter:
         """Append the block to the prefix cache; return it and the next-token argmax `[B]`.
 
         With `cache=None` (block 0, `min_len <= 32`) the model creates the cache."""
+        self.last_logits = None
         out = self.model(
             input_ids=x_block,
             use_cache=True,
@@ -148,7 +158,7 @@ class FastDLLMv2BatchAdapter:
             block_size=BLOCK,
         )
         last = self._suppress(out.logits[:, -1, :])
-        self.last_logits = last
+        self._keep(last)
         return out.past_key_values, last.argmax(dim=-1)
 
     @staticmethod
