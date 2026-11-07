@@ -161,6 +161,19 @@ Después, en GPU y corrido por un humano: paridad de v2 con caché en la L4, el 
 - spec-final cita 2608.25505 §6.2 para "random grouping can beat confidence"; el subagente b no encontró ese resultado en el PDF [sin verificar].
 - Batch-1 y batch global: el refresco de caché del código oficial es a lo ancho del batch (`(x_t[:, -block_size+small_block_start_idx] == mask_id).any()`, L102@a9b81e4 [verificado por mí]), así que la ruta de caché de una fila depende de sus vecinas.
 
+## Seguimiento de la revisión de #17 (2026-11-07, subagente; mergeado con estos pendientes)
+
+Van a T2. Ninguno bloqueó el merge [fuente: revisión de #17, sin revisión humana].
+- Los `until` de lm-eval no se aplican por defecto (`apply_until=False`, `lm_eval_replay.py:284,330`). En MGSM, flexible-extract podría tomar un número posterior a la respuesta. Lo decide Ciro antes de puntuar el piloto.
+- En las claves 1122 y 1129 de IFEval, lm-eval sortea una letra al azar, y el resultado depende del RNG de cada llamada. Hay que excluir esas claves o fijar la semilla por ítem.
+- El prompt pide un "campo de split del piloto"; #17 usa archivos `-pilot`/`-main` con la lista de pares en el `.meta.json`. Ajustar el prompt o el código.
+- Docs desactualizados:
+  - `contrasts.py:48-50` dice que numpy es de dev, pero ahora es de runtime;
+  - `validation.py:2-3` incluye el recall en el gate;
+  - `hunspell.py:9` marca `[measured]` sin enlazar la corrida.
+- El grupo `scoring` está en `default-groups`: `uv sync` en la VM baja unos 70 paquetes y los modelos de spaCy desde GitHub. Hay que confirmar la aprobación de lm-eval, sacrebleu y spylls.
+- Tests en la rama de #17: 1872 passed, 4 skipped [medido por el subagente]. Después de mergear los tres PR, en la rama de #21: 2049 passed, 15 skipped [medido por el subagente].
+
 ## Fuentes externas
 
 | Fuente | URL | Qué aporta |
