@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-03
 updated: 2026-11-03
 author: ciro
@@ -8,12 +8,14 @@ written_by: claude-code
 tags: [prompt, harness, experiment-spec, issue-14, issue-12, results-csv, exposure, fertility, timing, planners]
 stage: both
 log: "[[2026-11-02-ciro-harness-wave1]]"
-consumed_by: ""
+consumed_by: "[[2026-11-06-ciro-harness-gaps-final-spec]]"
 related: ["[[2026-11-02-ciro-harness-wave1]]", "[[2026-11-02-ciro-harness-comparison-experiment]]", "[[2026-11-02-harness-readiness-audit]]"]
 ---
 
 # 2026-11-03 Harness para el experimento de comparación: segunda tanda
 
+> **Reemplazado** el 2026-11-06 por [[2026-11-06-ciro-harness-gaps-final-spec]] (el plan cambió con el issue #22); no se consumió como tal.
+>
 > Prompt de relevo. El cuerpo (desde "Prompt") va en inglés y está listo para pegar en una sesión nueva. Quien lo consume cambia `status` a `consumed` y completa `consumed_by`.
 
 ## Prompt
