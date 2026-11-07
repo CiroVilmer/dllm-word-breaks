@@ -34,14 +34,26 @@ def speed_json(path: Path, scope: str, batches, outputs, *, repeats=1, model="m"
     return path
 
 
-def run_dir(path: Path, outputs, *, fwds=None, paradigm="block-diffusion", engine=None, key="m"):
+def run_dir(
+    path: Path,
+    outputs,
+    *,
+    fwds=None,
+    paradigm="block-diffusion",
+    engine=None,
+    key="m",
+    extra=None,
+    regime_extra=None,
+):
     """A minimal run directory: manifest.json plus samples/<id>/result.json with generated-only
-    output_ids and one token row each (reveal_fwd from `fwds`)."""
-    regime = {} if engine is None else {"engine": engine}
+    output_ids and one token row each (reveal_fwd from `fwds`). `extra` adds manifest keys,
+    `regime_extra` regime keys."""
+    regime = {**({} if engine is None else {"engine": engine}), **(regime_extra or {})}
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "model": {"key": key, "paradigm": paradigm},
         "regime": regime,
+        **(extra or {}),
     }
     path.mkdir(parents=True)
     (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -126,14 +138,164 @@ def test_first_diff_fwd_none_past_the_other_end(tmp_path):
 
 
 def test_no_first_diff_fwd_for_unbatched_or_speed_other(tmp_path):
-    ref = run_dir(tmp_path / "r", {"a": [1, 2]})
-    other = run_dir(tmp_path / "o", {"a": [1, 3]})
-    report = compare(load_source(ref), load_source(other))
-    assert report["first_diff_fwd"] is None
-    assert report["other"]["batch"] == 1  # loop engine: one sample per decode call
+    # a loop-engine run directory (decode() or the AR trace loop) is not a batch decoder
+    loop = run_dir(tmp_path / "loop", {"a": [1, 2]})
+    assert load_source(loop).batch == 1  # loaded: one sample per decode call
+    engine = {"name": "batched", "batch_size": 2, "batches": [["a"]]}
+    batched = run_dir(tmp_path / "b", {"a": [1, 3]}, engine=engine)
+    with pytest.raises(ValueError, match="not a batch decoder"):
+        compare(load_source(loop), load_source(batched))
+    with pytest.raises(ValueError, match="not a batch decoder"):
+        compare(load_source(batched), load_source(loop))
     s1 = speed_json(tmp_path / "s1.json", "dllm-batched", [["a"]], {"a": [1, 2]})
     s2 = speed_json(tmp_path / "s2.json", "dllm-batched", [["a"]], {"a": [1, 3]})
     assert compare(load_source(s1), load_source(s2))["first_diff_fwd"] is None
+
+
+DLLM_SETTINGS = {
+    "max_new_tokens": 64,
+    "selection": "threshold",
+    "tau": 0.9,
+    "dtype": "bfloat16",
+    "revision": "r" * 40,
+    "stop_ids": [151645],
+    "block_cache": True,
+    "small_block": 8,
+}
+
+
+def test_refuses_tau_mismatch(tmp_path):
+    a = speed_json(tmp_path / "a.json", "dllm-batched", [["a"]], {"a": [1]}, **DLLM_SETTINGS)
+    b = speed_json(
+        tmp_path / "b.json", "dllm-batched", [["a"]], {"a": [1]}, **{**DLLM_SETTINGS, "tau": 0.7}
+    )
+    with pytest.raises(ValueError, match=r"different settings \(planner\).*0\.9.*0\.7"):
+        compare(load_source(a), load_source(b))
+
+
+def test_refuses_max_new_tokens_mismatch(tmp_path):
+    a = speed_json(tmp_path / "a.json", "ar-only", [["a"]], {"a": [1]}, max_new_tokens=64)
+    b = speed_json(tmp_path / "b.json", "ar-only", [["a"]], {"a": [1]}, max_new_tokens=128)
+    with pytest.raises(ValueError, match=r"different settings \(max_new_tokens\)"):
+        compare(load_source(a), load_source(b))
+
+
+def test_refuses_fixed_length_mismatch(tmp_path):
+    a = speed_json(tmp_path / "a.json", "ar-only", [["a"]], {"a": [1]}, fixed_length=False)
+    b = speed_json(tmp_path / "b.json", "ar-only", [["a"]], {"a": [1]}, fixed_length=True)
+    with pytest.raises(ValueError, match=r"different settings \(fixed_length\)"):
+        compare(load_source(a), load_source(b))
+
+
+def test_accepts_keep_vs_drop(tmp_path):
+    keep = {**DLLM_SETTINGS, "finished_rows": "keep"}
+    drop = {**DLLM_SETTINGS, "finished_rows": "drop"}
+    a = speed_json(tmp_path / "a.json", "dllm-batched", [["a"]], {"a": [1]}, **keep)
+    b = speed_json(tmp_path / "b.json", "dllm-batched", [["a"]], {"a": [1]}, **drop)
+    report = compare(load_source(a), load_source(b))
+    assert report["n_identical"] == 1 and "finished_rows" not in report["settings_compared"]
+    assert report["other"]["settings"]["finished_rows"] == "drop"  # echoed, not compared
+    assert report["notes"] == []
+
+
+def test_dllm_speed_json_vs_batched_run_dir(tmp_path):
+    ref = speed_json(
+        tmp_path / "b1.json",
+        "dllm-batched",
+        [["a"], ["b"]],
+        {"a": [1, 2], "b": [3]},
+        **DLLM_SETTINGS,
+    )
+    engine = {
+        "name": "batched",
+        "batch_size": 2,
+        "block_cache": True,
+        "small_block": 8,
+        "finished_rows": "keep",
+        "batches": [["a", "b"]],
+    }
+    extra = {
+        "dtype": {"requested": "auto", "effective": "torch.bfloat16"},
+        "planner": {
+            "name": "threshold x co-reveal",
+            "count": {"rule": "threshold", "params": {"tau": 0.9}},
+            "grouping": {"rule": "co-reveal", "params": {}},
+        },
+    }
+    model = {"revision": "r" * 40, "stop_ids": [151645]}
+
+    def make(name, tau):
+        path = run_dir(
+            tmp_path / name,
+            {"a": [1, 2], "b": [3]},
+            engine=engine,
+            extra=extra,
+            regime_extra={"max_new_tokens": 64},
+        )
+        manifest = json.loads((path / "manifest.json").read_text("utf-8"))
+        manifest["model"].update(model)
+        manifest["planner"]["count"]["params"]["tau"] = tau
+        (path / "manifest.json").write_text(json.dumps(manifest), "utf-8")
+        return path
+
+    report = compare(load_source(ref), load_source(make("run", 0.9)))
+    assert report["n_identical"] == 2 and report["first_diff_fwd"] == {"a": None, "b": None}
+    assert set(report["settings_compared"]) == {
+        "max_new_tokens",
+        "dtype",
+        "revision",
+        "stop_ids",
+        "block_cache",
+        "small_block",
+        "planner",
+    }
+    assert len(report["notes"]) == 1 and "unmeasured on GPU" in report["notes"][0]
+    assert report["other"]["settings"]["planner"]["params"] == {"tau": 0.9}  # run-dir fields echoed
+    with pytest.raises(ValueError, match="planner"):
+        compare(load_source(ref), load_source(make("run-tau", 0.8)))
+
+
+def test_hf_generate_run_dir_vs_ar_speed_json(tmp_path):
+    ref = speed_json(
+        tmp_path / "b1.json",
+        "ar-only",
+        [["a"], ["b"]],
+        {"a": [1, 2], "b": [3]},
+        max_new_tokens=64,
+        fixed_length=False,
+        dtype="bfloat16",
+    )
+    engine = {"name": "hf-generate", "batch_size": 4, "batches": [["a", "b"], ["c", "d"]]}
+    other = run_dir(
+        tmp_path / "hf",
+        {"a": [1, 2], "b": [9]},
+        paradigm="autoregressive",
+        engine=engine,
+        extra={"dtype": {"effective": "torch.bfloat16"}},
+        regime_extra={"decoding": {"max_new_tokens": 64}},
+    )
+    report = compare(load_source(ref), load_source(other))
+    assert report["other"]["family"] == "ar" and report["other"]["decoder"] == "hf-generate"
+    assert report["other"]["batch"] == 2  # the recorded batch that holds the run's samples
+    assert report["other"]["batch_requested"] == 4
+    assert report["first_diff_fwd"] is None and report["first_diff_token"]["b"] == 0
+    assert {"max_new_tokens", "fixed_length", "dtype"} <= set(report["settings_compared"])
+    assert report["notes"] == []
+
+
+def test_refuses_malformed_result(tmp_path):
+    engine = {"name": "batched", "batch_size": 1, "batches": [["a"]]}
+    path = run_dir(tmp_path / "r", {"a": [1]}, engine=engine)
+    result_path = path / "samples" / "a" / "result.json"
+    result = json.loads(result_path.read_text("utf-8"))
+    del result["tokens"][0]["reveal_fwd"]
+    result_path.write_text(json.dumps(result), "utf-8")
+    with pytest.raises(ValueError, match="malformed result.json"):
+        load_source(path)
+    del result["tokens"]
+    result_path.write_text(json.dumps(result), "utf-8")
+    with pytest.raises(ValueError, match="tokens"):
+        load_source(path)
 
 
 def test_speed_json_both_scopes(tmp_path):

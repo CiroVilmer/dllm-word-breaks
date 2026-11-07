@@ -6,10 +6,13 @@ Usage:
         [--json OUT]
 
 Each side is a timing file of scripts/speed_dllm.py or scripts/speed_ar.py (runs/speed/*.json,
-repeat 0 compared; items whose repeats differ are reported) or a run directory (runs/<run_id>/).
---reference is the B = 1 side, --other the B > 1 side. Both sides must be the same decoder (the
-batched loop against the batched loop, HF generate against HF generate) and hold the same items;
-a dLLM side against an AR side, two different model keys, or different item sets are refused.
+repeat 0 compared; items whose repeats differ are reported) or a run directory (runs/<run_id>/,
+engine `batched` or `hf-generate`; loop-engine runs are refused). --reference is the B = 1 side,
+--other the B > 1 side. Both sides must be the same decoder (the batched loop against the
+batched loop, HF generate against HF generate) and hold the same items; a dLLM side against an
+AR side, two different model keys, different token-determining settings (max_new_tokens, dtype,
+revision, stop ids, block cache, planner / tau, fixed length; finished_rows is exempt), or
+different item sets are refused.
 Prints one summary line; --json writes the full report (inputs, scopes, realized batch sizes,
 n_items, n_identical, share_identical, first_diff_token, median_first_diff, first_diff_fwd).
 Code: `dllm_planners.analysis.batch_agreement`.

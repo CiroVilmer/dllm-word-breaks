@@ -4,9 +4,17 @@ decode at batch size B > 1 the same as those of the same decoder at B = 1, item 
 The comparison is input-agnostic: `agreement` takes two mappings item id -> generated ids. The
 same decoder must sit on both sides: the batched loop (`decoding/batch_loop.decode_batch`) at
 B > 1 against the batched loop at B = 1 (never against `decode()`), or HF generate at B > 1
-against HF generate at B = 1. `compare` refuses a dLLM side against an AR side, and two different
-model keys when both sides record one; it does not refuse other setting differences
-(max_new_tokens, tau, finished_rows, ...), it echoes them (`settings`) so a mismatch is visible.
+against HF generate at B = 1. `compare` accepts only these two same-decoder pairs: {a
+`dllm-batched` timing file or a `batched` run directory} with each other, and {an `ar-only` timing
+file or an `hf-generate` run directory} with each other. It refuses a loop-engine run directory
+(`decode()` or the AR trace loop), a dLLM side against an AR side, two different model keys, and
+any token-determining setting that both sides record with different values
+(`compared_settings`: max_new_tokens, dtype, revision, stop_ids, block_cache, small_block,
+fixed_length, planner). The planner of a timing file is its vectorized `selection: threshold`
+with `tau`, mapped to count rule `threshold` with that tau; that equivalence with the planner
+path of a run directory is tested on the CPU stub (Task 4) and unmeasured on GPU, and the report
+says so in `notes`. `finished_rows` is not compared: at B = 1 keep and drop are the same schedule
+(ruling of this plan), so a keep side may be checked against a drop side.
 
 Inputs (`load_source`):
 - a timing file of `scripts/speed_dllm.py` (`"scope": "dllm-batched"`) or `scripts/speed_ar.py`
@@ -19,7 +27,8 @@ Inputs (`load_source`):
   `output_ids[prompt_len:]`; the prompt is in `prompt_ids`), so nothing is stripped. The
   realized batch size is the longest recorded canonical batch (`regime.engine.batches`) holding
   a sample of the run; a run without `regime.engine` is the loop engine, one sample per decode
-  call, so 1.
+  call, so 1 (loaded, but `compare` refuses it). A result.json without `tokens`, or a token row
+  without `id` / `reveal_fwd`, is refused (ValueError naming the file).
 
 `first_diff_token[id]` is the index into the generated tokens of the first differing token, None
 when identical; when one output is a prefix of the other it is the index of the first missing
@@ -57,6 +66,25 @@ SPEED_SETTINGS = (
     "revision",
     "fixed_length",
 )
+DECODERS = {"batched": "batched-loop", "hf-generate": "hf-generate"}
+SPEED_DECODERS = {"dllm-batched": "batched-loop", "ar-only": "hf-generate"}
+EQUIVALENCE_NOTE = (
+    "the timing file's vectorized selection 'threshold' (tau) is taken as the same decoder as "
+    "the run directory's planner path with count rule 'threshold' and the same tau; this "
+    "equivalence is tested on the CPU stub (Task 4) and unmeasured on GPU"
+)
+
+
+def _dtype(value: Any) -> str | None:
+    return None if value is None else str(value).removeprefix("torch.")
+
+
+def _stop_ids(value: Any) -> list[int] | None:
+    return None if value is None else sorted(int(i) for i in value)
+
+
+def _drop_none(values: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in values.items() if v is not None}
 
 
 def agreement(
@@ -104,6 +132,7 @@ class Source:
     scope: str | None  # the timing file's scope; None for a run directory
     family: str  # "dllm" or "ar"
     label: str  # human-readable kind, for errors
+    decoder: str  # "batched-loop", "hf-generate" or an engine name compare refuses ("loop")
     model: str | None
     batch: int | None  # realized batch size
     batch_requested: int | None
@@ -111,6 +140,7 @@ class Source:
     reveal_fwd: dict[str, list[int]] | None = None  # batched run directories only
     repeat_mismatch: list[str] = field(default_factory=list)
     settings: dict[str, Any] = field(default_factory=dict)
+    compared: dict[str, Any] = field(default_factory=dict)  # token-determining, canonical form
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -118,11 +148,13 @@ class Source:
             "kind": self.kind,
             "scope": self.scope,
             "family": self.family,
+            "decoder": self.decoder,
             "model": self.model,
             "batch": self.batch,
             "batch_requested": self.batch_requested,
             "repeat_mismatch": list(self.repeat_mismatch),
             "settings": dict(self.settings),
+            "compared_settings": dict(self.compared),
         }
 
 
@@ -166,18 +198,41 @@ def _load_speed_json(path: Path) -> Source:
         if set(seen) != set(outputs):
             raise ValueError(f"{path}: repeat {rep} holds other items than repeat 0")
         mismatch.update(i for i in outputs if seen[i] != outputs[i])
+    family = SPEED_SCOPES[scope]
+    planner = None
+    if family == "dllm":
+        selection = data.get("selection", "threshold")
+        planner = (
+            {"count": "threshold", "params": {"tau": data.get("tau")}}
+            if selection == "threshold"
+            else {"selection": selection, "tau": data.get("tau")}
+        )
+    compared = _drop_none(
+        {
+            "max_new_tokens": data.get("max_new_tokens"),
+            "dtype": _dtype(data.get("dtype")),
+            "revision": data.get("revision"),
+            "stop_ids": _stop_ids(data.get("stop_ids")),
+            "block_cache": data.get("block_cache"),
+            "small_block": data.get("small_block"),
+            "fixed_length": data.get("fixed_length"),
+            "planner": planner,
+        }
+    )
     return Source(
         path=str(path),
         kind="speed-json",
         scope=scope,
-        family=SPEED_SCOPES[scope],
+        family=family,
         label=scope,
+        decoder=SPEED_DECODERS[scope],
         model=data.get("model"),
         batch=data.get("batch"),
         batch_requested=data.get("batch_requested"),
         outputs=outputs,
         repeat_mismatch=sorted(mismatch),
         settings={k: data[k] for k in SPEED_SETTINGS if k in data},
+        compared=compared,
     )
 
 
@@ -192,11 +247,16 @@ def _load_run_dir(path: Path) -> Source:
     sizes = []
     for result_path in sorted((path / "samples").glob("*/result.json")):
         result = read_result(result_path.parent)
-        item, ids, tokens = result["sample_id"], list(result["output_ids"]), result["tokens"]
-        if [t["id"] for t in tokens] != ids:
+        try:
+            item, ids, tokens = result["sample_id"], list(result["output_ids"]), result["tokens"]
+            token_ids = [t["id"] for t in tokens]
+            fwd = [t["reveal_fwd"] for t in tokens]
+        except (KeyError, TypeError) as err:
+            raise ValueError(f"{result_path}: malformed result.json (missing {err})") from err
+        if token_ids != ids:
             raise ValueError(f"{result_path}: token rows do not match output_ids")
         outputs[item] = ids
-        fwds[item] = [t["reveal_fwd"] for t in tokens]
+        fwds[item] = fwd
         stats = (result.get("totals") or {}).get("batch")
         if batched and stats is None:
             raise ValueError(f"{result_path}: a batched run sample without totals.batch")
@@ -213,21 +273,42 @@ def _load_run_dir(path: Path) -> Source:
         batch = max(sizes) if sizes else None
     paradigm = model.get("paradigm")
     family = "ar" if paradigm == "autoregressive" or name == "hf-generate" else "dllm"
-    settings = {k: v for k, v in engine.items() if k != "batches"}
-    if not engine:
-        settings = {"name": "loop"}
+    regime = manifest.get("regime") or {}
+    count = (manifest.get("planner") or {}).get("count") or {}
+    max_new = regime.get("max_new_tokens", (regime.get("decoding") or {}).get("max_new_tokens"))
+    compared = _drop_none(
+        {
+            "max_new_tokens": max_new,
+            "dtype": _dtype((manifest.get("dtype") or {}).get("effective")),
+            "revision": model.get("revision"),
+            "stop_ids": _stop_ids(model.get("stop_ids")),
+            "block_cache": engine.get("block_cache"),
+            "small_block": engine.get("small_block"),
+            # the bench's hf-generate engine never sets min_new_tokens (harness config only)
+            "fixed_length": False if name == "hf-generate" else None,
+            "planner": (
+                {"count": count["rule"], "params": dict(count.get("params") or {})}
+                if "rule" in count
+                else None
+            ),
+        }
+    )
+    settings = {k: v for k, v in engine.items() if k != "batches"} if engine else {"name": "loop"}
+    settings = {**settings, **compared}
     return Source(
         path=str(path),
         kind="run-dir",
         scope=None,
         family=family,
         label=f"a run directory of a {paradigm} model (engine {name})",
+        decoder=DECODERS.get(name, name),
         model=model.get("key"),
         batch=batch,
         batch_requested=engine.get("batch_size", 1 if not engine else None),
         outputs=outputs,
         reveal_fwd=fwds if batched else None,
         settings=settings,
+        compared=compared,
     )
 
 
@@ -243,12 +324,36 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
             f"refusing to compare different models: reference {reference.model!r}, "
             f"other {other.model!r}"
         )
+    for side, src in (("reference", reference), ("other", other)):
+        if src.decoder not in DECODERS.values():
+            raise ValueError(
+                f"refusing {side} {src.path}: {src.label} is not a batch decoder (decode() or "
+                "the AR trace loop); check d compares the batched loop with itself or HF "
+                "generate with itself"
+            )
+    if reference.decoder != other.decoder:
+        raise ValueError(
+            f"refusing to compare different decoders: reference {reference.decoder}, "
+            f"other {other.decoder}"
+        )
+    shared = sorted(set(reference.compared) & set(other.compared))
+    differ = [k for k in shared if reference.compared[k] != other.compared[k]]
+    if differ:
+        detail = "; ".join(
+            f"{k}: reference {reference.compared[k]!r}, other {other.compared[k]!r}" for k in differ
+        )
+        raise ValueError(f"refusing to compare different settings ({', '.join(differ)}): {detail}")
+    notes = []
+    if reference.kind != other.kind and reference.decoder == "batched-loop":
+        notes.append(EQUIVALENCE_NOTE)
     result = agreement(reference.outputs, other.outputs, other_reveal_fwd=other.reveal_fwd)
     return {
         "reference": reference.describe(),
         "other": other.describe(),
         **result,
         "first_diff_fwd_side": "other" if other.reveal_fwd is not None else None,
+        "settings_compared": shared,
+        "notes": notes,
         "definitions": {
             "first_diff_token": "index into the generated tokens of the first differing token; "
             "None if identical; a pure length difference gives the index of the first missing "
@@ -261,5 +366,8 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
             "output_ids": "generated ids only (no prompt), cut after the first stop id",
             "repeat_mismatch": "timing-file items whose outputs differ between repeats; repeat 0 "
             "is the one compared",
+            "compared_settings": "token-determining settings in a canonical form shared by "
+            "timing files and run directories; settings_compared lists the keys both sides "
+            "record, all equal (else the comparison is refused)",
         },
     }
