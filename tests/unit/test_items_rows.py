@@ -382,3 +382,27 @@ def test_draft_schema_map_covers_the_draft_and_names_real_columns():
     assert not referenced & set(NEW_IN_V0)
     for same_name in ("experiment", "benchmark", "dtype", "bytes_total"):
         assert DRAFT_SCHEMA_MAP[same_name][0] == "redefined"
+
+
+def test_row_batch_size_is_the_real_size_of_the_row_batch():
+    """hf-generate rows at B > 1 carry the size of the batch they were generated in (from the
+    manifest's recorded batches, a short last batch included); engine batched rows read
+    `totals.batch`; loop rows are 1."""
+    from dllm_planners.analysis.items import recorded_batch_sizes, row_batch_size
+
+    gen = {
+        "regime": {
+            "engine": {
+                "name": "hf-generate",
+                "batch_size": 4,
+                "batches": [["a", "b", "c", "d"], ["e"]],
+            }
+        }
+    }
+    sizes = recorded_batch_sizes(gen)
+    assert row_batch_size({"sample_id": "b", "totals": {}}, sizes) == 4
+    assert row_batch_size({"sample_id": "e", "totals": {}}, sizes) == 1
+    batched = {"sample_id": "x", "totals": {"batch": {"batch_size": 3}}}
+    assert row_batch_size(batched, {}) == 3
+    assert recorded_batch_sizes({"regime": {}}) == {}
+    assert row_batch_size({"sample_id": "a", "totals": {}}, {}) == 1

@@ -550,6 +550,10 @@ def test_rows_and_score_work_on_batched_cell(tmp_path):
         size = next(len(b) for b in batches[row["run_id"]] if row["item_id"] in b)
         assert row["batch_size"] == size  # the real size, 3 or 1
     assert {r["batch_size"] for r in items.rows} == {3, 1}
+    # no cost model of the sub-block cache: the cost columns are null, never wrong numbers
+    cost = ("flops_total", "bytes_core", "bytes_total", "cost_by_role", "cost_bytes_per_param")
+    for row in items.rows:
+        assert all(row[c] is None for c in cost), {c: row[c] for c in cost}
 
 
 def test_default_loader_uses_the_batch_loader_with_the_sub_block_cache(tmp_path, monkeypatch):
@@ -568,3 +572,41 @@ def test_default_loader_uses_the_batch_loader_with_the_sub_block_cache(tmp_path,
     cfg = replace(cell.run_config, dtype="fp16")
     assert execute.default_loader(V2, {}, cfg) == ("adapter", "tokenizer")
     assert seen == {"block_cache": True, "small_block": 8, "dtype": torch.float16}
+
+
+def test_rows_carry_the_real_batch_size_of_hf_generate_rows(tmp_path):
+    """An hf-generate row at B > 1 carries the size of the batch it was generated in (a short
+    last batch included), read from the manifest's recorded batches; its cost columns stay."""
+    pytest.importorskip("sacrebleu")
+    from dllm_planners.analysis.items import build_item_rows
+    from dllm_planners.speed.arch import dims_from_config
+    from tests.integration.test_bench_ar import AR_KEY, DLLM_KEY, ARLoader
+
+    name = "flores-plus-devtest-v1"
+    dataset = tmp_path / f"{name}.jsonl"
+    dataset.write_text(
+        "".join(json.dumps(o, ensure_ascii=False) + "\n" for o in flores_items()), "utf-8"
+    )
+    rate = {"kind": "autoregressive", "engine": "hf-generate", "batch": [3]}
+    cells = [{"model": AR_KEY, "pairs_with": DLLM_KEY, "rate": rate}]
+    spec = make(tmp_path, cells, name="gen", dataset=dataset)
+    meta = tmp_path / f"{name}.meta.json"
+    meta.write_text(json.dumps({"files": {f"{name}.jsonl": {"sha256": spec.dataset_sha}}}), "utf-8")
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    run(spec, runs_dir=runs, loader=ARLoader())
+
+    def dims_for(model_key):
+        path = ROOT / "tests" / "unit" / "data" / "model_configs" / f"{model_key}.json"
+        return dims_from_config(json.loads(path.read_text(encoding="utf-8")))
+
+    items = build_item_rows(
+        spec, runs_dir=runs, results_root=results, dims_for=dims_for, datasets_dir=tmp_path
+    )
+    (cell,) = expand(spec)
+    batches = read_manifest(runs / cell.run_id)["regime"]["engine"]["batches"]
+    assert [len(b) for b in batches] == [3, 1]
+    sizes = {i: len(b) for b in batches for i in b}
+    assert len(items.rows) == 4
+    for row in items.rows:
+        assert row["batch_size"] == sizes[row["item_id"]]
+        assert row["flops_total"] is not None

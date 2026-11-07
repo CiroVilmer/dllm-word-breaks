@@ -7,8 +7,10 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   of a version never changes; a new column means a new version and a new tuple.
 - Grain: a bench cell is one run (model, planner/rate, seed) over a dataset that holds both
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
-  "trace"; `batch_size` is 1, except for a row of an engine `batched` cell, which carries the real
-  size of its batch (`totals.batch.batch_size`; hf-generate rows stay 1).
+  "trace"; `batch_size` is the real size of the batch the row was decoded in (`row_batch_size`:
+  engine batched from `totals.batch`, hf-generate from `regime.engine.batches`, so a short last
+  batch counts its real rows), 1 for the loop engine. Cost columns (FLOPs, bytes) are null for
+  engine batched cells: no cost model of the sub-block cache is built.
 - Nulls: a value not computed is null (empty in the CSV), never 0: language fidelity, grammar and
   timing (not built), quality of a task the replay refuses (`UNSUPPORTED_TASKS`, empty today),
   broken words when `broken_words@2` rows are absent, cost when the model dims are unavailable,
@@ -390,11 +392,32 @@ class ItemsError(ValueError):
     """The runs cannot be turned into rows (a run of another cell, ids that do not line up)."""
 
 
+def recorded_batch_sizes(manifest: Mapping[str, Any]) -> dict[str, int]:
+    """{item id: size of the batch it was decoded in} from `regime.engine.batches` (engines
+    hf-generate and batched); empty for a loop run."""
+    engine = (manifest.get("regime") or {}).get("engine") or {}
+    return {item_id: len(batch) for batch in engine.get("batches") or [] for item_id in batch}
+
+
+def row_batch_size(result: Mapping[str, Any], batch_sizes: Mapping[str, int]) -> int:
+    """The real size of the batch a sample was decoded in: `totals.batch.batch_size` (engine
+    batched), else the recorded batches (hf-generate), else 1 (the loop engine)."""
+    block = (result.get("totals") or {}).get("batch") or {}
+    if "batch_size" in block:
+        return int(block["batch_size"])
+    return int(batch_sizes.get(result["sample_id"], 1))
+
+
 def _cost_columns(steps, result, manifest, dims, stop_ids) -> dict[str, Any]:
     from dllm_planners.speed.cost import kv_policy_for, sample_cost
 
     bpp = bytes_per_param(manifest)
     if dims is None or bpp is None:
+        return {}
+    if ((manifest.get("regime") or {}).get("engine") or {}).get("name") == "batched":
+        # Engine batched runs with the sub-block cache (8-token partial forwards, block-cache
+        # writes); no cost model for it is built, and the v2 policy here is prefix-only: null,
+        # never a number computed under the wrong cache.
         return {}
     model = manifest["model"]
     policy = kv_policy_for(model["key"], paradigm=model["paradigm"])
@@ -547,6 +570,7 @@ def build_item_rows(
         regime = manifest.get("regime") or {}
         sampling = manifest.get("sampling") or {}
         git = manifest.get("git") or {}
+        batch_sizes = recorded_batch_sizes(manifest)
         for result, steps in samples:
             item = items[result["sample_id"]]
             totals = result["totals"]
@@ -612,8 +636,7 @@ def build_item_rows(
                 git_dirty=git.get("dirty"),
                 dtype=(manifest.get("dtype") or {}).get("effective"),
                 run_mode="trace",
-                # a batched row's real batch size (totals.batch, engine batched); else 1
-                batch_size=int((totals.get("batch") or {}).get("batch_size", 1)),
+                batch_size=row_batch_size(result, batch_sizes),
                 stopped_by=result["stopped_by"],
                 truncated=result["stopped_by"] == "length",
                 gold_answer=item.answer,

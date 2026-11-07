@@ -700,11 +700,47 @@ def _note_mismatch(cell: PlannedCell, item_id: str, stored: dict, regenerated: d
         fh.write(json.dumps(line, ensure_ascii=False) + "\n")
 
 
+def _decode_or_oom(cell, index, batch, decode, log):
+    """`decode()` for one batch of an hf-generate or batched cell, or None after a CUDA
+    out-of-memory error, which is recorded in `oom.json` (other errors are raised)."""
+    out_of_memory = False
+    try:
+        return decode()
+    except RuntimeError as err:  # torch.cuda.OutOfMemoryError is a RuntimeError
+        if not is_cuda_oom(err):
+            raise
+        _record_oom(cell, index, batch, err, len(done_ids(cell.run_dir)))
+        out_of_memory = True
+    if out_of_memory:  # outside the except: its traceback no longer holds the decode's frames
+        _release_memory()
+        log(f"{cell.run_id}: out of memory at batch {index} (size {len(batch)}); recorded")
+    return None
+
+
+def _write_or_note(cell, writer, missing, item_id, steps, sample) -> int:
+    """Write a regenerated row that is missing (returns 1); for a row already on disk, append
+    a `regen_mismatch.jsonl` line when its output differs (returns 0, never overwrites)."""
+    from dllm_planners.trace.io import read_result
+
+    if item_id in missing:
+        writer.write_sample(item_id, steps, sample)
+        return 1
+    stored = read_result(cell.run_dir / "samples" / item_id)
+    if stored.get("output_ids") != sample["output_ids"]:
+        _note_mismatch(cell, item_id, stored, sample)
+    return 0
+
+
+def _out_of_time(start, max_hours, clock, log) -> bool:
+    if max_hours is not None and clock() - start >= max_hours * 3600:
+        log(f"stopping: --max-hours {max_hours} reached")
+        return True
+    return False
+
+
 def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log):
     """Engine hf-generate: batch by batch (see the module doc). Returns (decoded, out_of_time,
     ran_out_of_memory)."""
-    from dllm_planners.trace.io import read_result
-
     cfg = cell.cell.run_config
     batches = cell_batches(cell, ids)
     chosen = session_batches(cell, batches, limit)
@@ -719,24 +755,22 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
         if not missing:
             continue
         seed_everything(sample_seed(cell.cell.seed, batch[0]))
-        out_of_memory = False
-        try:
-            rows, wall = generate_batch(
+        out = _decode_or_oom(
+            cell,
+            index,
+            batch,
+            lambda batch=batch: generate_batch(
                 adapter.model,
                 [ids[i] for i in batch],
                 stop_ids=adapter.spec.stop_ids,
                 pad_id=adapter.pad_id,
                 max_new_tokens=cfg.max_new_tokens,
-            )
-        except RuntimeError as err:  # torch.cuda.OutOfMemoryError is a RuntimeError
-            if not is_cuda_oom(err):
-                raise
-            _record_oom(cell, index, batch, err, len(done_ids(cell.run_dir)))
-            out_of_memory = True
-        if out_of_memory:  # outside the except: its traceback no longer holds generate's frames
-            _release_memory()
-            log(f"{cell.run_id}: out of memory at batch {index} (size {len(batch)}); recorded")
+            ),
+            log,
+        )
+        if out is None:
             return n, False, True
+        rows, wall = out
         for item_id, row in zip(batch, rows, strict=True):
             result, sample = replay_one(
                 row=row,
@@ -751,25 +785,17 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
                 wall_s=wall / len(batch),
             )
             sample = {**sample, "seed": sample_seed(cell.cell.seed, item_id)}
-            if item_id in missing:
-                writer.write_sample(item_id, result.steps, sample)
-                n += 1
-            else:
-                stored = read_result(cell.run_dir / "samples" / item_id)
-                if stored.get("output_ids") != sample["output_ids"]:
-                    _note_mismatch(cell, item_id, stored, sample)
+            n += _write_or_note(cell, writer, missing, item_id, result.steps, sample)
         log(f"{cell.run_id} batch {index}: {len(missing)} written, {wall:.1f} s")
-        if max_hours is not None and clock() - start >= max_hours * 3600:
-            log(f"stopping: --max-hours {max_hours} reached")
+        if _out_of_time(start, max_hours, clock, log):
             return n, True, False
     return n, False, False
 
 
 def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log):
-    """Engine batched: batch by batch, as `_run_generate_cell` (see the module doc). Returns
-    (decoded, out_of_time, ran_out_of_memory)."""
-    from dllm_planners.trace.io import read_result
-
+    """Engine batched: batch by batch, as `_run_generate_cell` (see the module doc), except that
+    every row's sample is built before any is written. Returns (decoded, out_of_time,
+    ran_out_of_memory)."""
     cfg = cell.cell.run_config
     batches = cell_batches(cell, ids)
     chosen = session_batches(cell, batches, limit)
@@ -785,9 +811,11 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
         if not missing:
             continue
         seed_everything(sample_seed(cell.cell.seed, batch[0]))
-        out_of_memory = False
-        try:
-            out = decode_batch(
+        out = _decode_or_oom(
+            cell,
+            index,
+            batch,
+            lambda batch=batch: decode_batch(
                 adapter,
                 [ids[i] for i in batch],
                 cfg.max_new_tokens,
@@ -795,15 +823,10 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
                 planner=build_planner_for(cfg),  # fresh per batch: no state carries over
                 finished_rows=BATCHED_FINISHED_ROWS,
                 record_steps=True,
-            )
-        except RuntimeError as err:  # torch.cuda.OutOfMemoryError is a RuntimeError
-            if not is_cuda_oom(err):
-                raise
-            _record_oom(cell, index, batch, err, len(done_ids(cell.run_dir)))
-            out_of_memory = True
-        if out_of_memory:  # outside the except: its traceback no longer holds the loop's frames
-            _release_memory()
-            log(f"{cell.run_id}: out of memory at batch {index} (size {len(batch)}); recorded")
+            ),
+            log,
+        )
+        if out is None:
             return n, False, True
         # every row's sample first, then the writes: a failure here leaves none of them on disk
         built = []
@@ -824,16 +847,9 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
             )
             built.append((item_id, row, {**sample, "seed": sample_seed(cell.cell.seed, item_id)}))
         for item_id, row, sample in built:
-            if item_id in missing:
-                writer.write_sample(item_id, row.steps, sample)
-                n += 1
-            else:
-                stored = read_result(cell.run_dir / "samples" / item_id)
-                if stored.get("output_ids") != sample["output_ids"]:
-                    _note_mismatch(cell, item_id, stored, sample)
+            n += _write_or_note(cell, writer, missing, item_id, row.steps, sample)
         log(f"{cell.run_id} batch {index}: {len(missing)} written, {out.wall_s:.1f} s")
-        if max_hours is not None and clock() - start >= max_hours * 3600:
-            log(f"stopping: --max-hours {max_hours} reached")
+        if _out_of_time(start, max_hours, clock, log):
             return n, True, False
     return n, False, False
 

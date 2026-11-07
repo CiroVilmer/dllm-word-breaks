@@ -90,7 +90,7 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
     "seed": ("kept", "seed", "cell seed"),
     "sample_seed": ("kept", "sample_seed", "result.json seed"),
     "run_mode": ("kept", "run_mode", "always 'trace' in v0"),
-    "batch_size": ("kept", "batch_size", "always 1 in v0"),
+    "batch_size": ("kept", "batch_size", "real size of the row's batch; 1 for the loop engine"),
     "batch_id": ("deferred", None, "batch mode not built"),
     "batch_slot": ("deferred", None, "batch mode not built"),
     "repeat_idx": ("deferred", None, "timing mode not built"),
