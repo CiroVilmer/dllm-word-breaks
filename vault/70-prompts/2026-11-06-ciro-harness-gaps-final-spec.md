@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-06
 updated: 2026-11-06
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, harness, experiment-spec, issue-22, issue-20, batching, gap-analysis]
 stage: both
 log: "[[2026-11-06-ciro-final-worker-spec]]"
-consumed_by: ""
+consumed_by: "[[2026-11-07-ciro-harness-gaps]]"
 related: ["[[2026-11-02-ciro-harness-wave1]]", "[[2026-11-02-harness-readiness-audit]]"]
 ---
 
