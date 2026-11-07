@@ -1,0 +1,327 @@
+"""Wall-clock timing and memory check of the batched Fast-dLLM v2 decoder (`decode_batch`).
+
+Scope: every number here is the batched dLLM only (`"scope": "dllm-batched"`); nothing in this
+module runs or reports an AR model. The AR side is `speed/ar.py` (`"scope": "ar-only"`); a ratio
+between the two is computed elsewhere, from both files.
+
+Protocol (comparability contract, vault/10-research/investigations/
+2026-11-07-batched-dllm-decoding.md, items 1, 3, 4, 6, 8):
+- batches are `canonical_batches` (prompt length descending, then item id; the last batch keeps
+  its real size; prompts are never cycled or duplicated);
+- model load and warmup calls are outside the timer; warmup calls are never synced or counted;
+- each timed call is `sync(); t0 = clock(); decode_batch(..., selection="threshold",
+  record_steps=False); sync()`, with `sync` and `clock` injected. `decode_batch` keeps no step
+  records or logits on this path. Inside the call remain the host syncs the official schedule
+  needs (`.item()` / `.any()` reads that drive the loop) and, on CUDA, the `torch.cuda.synchronize`
+  that `decode_batch` itself makes at its entry and exit to fill its own `wall_s` (not used here);
+- tokens per row are its generated tokens up to and including its first stop id and at most
+  `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\S+` words of the
+  decoded output without the stop id (`WordMap.from_token_ids`, the bench's `words_out`);
+- throughput is summed tokens (or words) over summed timed walls.
+
+`finished_rows="keep"` (finished rows stay inert in the batch, like HF `generate`) is the primary
+mode; `"drop"` (the official removal at the end of a block) is the sensitivity row.
+
+`memory_check` decodes the longest prompts with the stop logit suppressed (every row runs to
+`max_new_tokens`) and reports the CUDA peak allocated and reserved memory, or an OOM record.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import torch
+
+from dllm_planners.decoding.batch_loop import decode_batch
+from dllm_planners.speed.ar import speed_env, summarize_latencies, tokens_per_second
+from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches
+from dllm_planners.tokenization.words import WordMap
+
+SCOPE = "dllm-batched"
+SCOPE_NOTE = (
+    "Batched Fast-dLLM v2 only (decode_batch, vectorized threshold path, no step records). No AR "
+    "numbers are in this file; the AR side is scripts/speed_ar.py (scope ar-only)."
+)
+DEFINITIONS = {
+    "tokens": "generated tokens of a row up to and including its first stop id, at most "
+    "max_new_tokens (decode_batch's per-row cut)",
+    "words": "\\S+ words of the row's decoded output without the stop id "
+    "(WordMap.from_token_ids, the bench's words_out); null without a decoder",
+    "output_ids": "generated ids only (no prompt), as result.json output_ids",
+    "tokens_per_s": "sum of tokens / sum of timed walls, over all batches and repeats",
+    "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
+    "tokens_per_forward": "sum of tokens / sum of row_active_fwd (decode forwards, full or "
+    "partial, in which the row had a mask in the active sub-block), pooled over rows",
+    "forwards_per_word": "sum of nfe_total (prefill + decode + commit of nfe_by_role) / sum of "
+    "words, pooled over rows (as analysis nfe_per_word)",
+    "counters": "per-row counters of BatchDecodeResult.stats, summed over all rows of all timed "
+    "calls; batch_fwd is summed once per call",
+}
+TIMING = (
+    "wall clock of one decode_batch call per batch, sync() before and after; model load and "
+    "warmup excluded; the host syncs of the official schedule and, on CUDA, decode_batch's own "
+    "synchronize at entry and exit are inside the window"
+)
+
+
+@dataclass(frozen=True)
+class MemoryProbe:
+    """Peak-memory readers: `reset()` before the measured calls, then `allocated()` and
+    `reserved()` in bytes. `cuda_probe` returns the torch.cuda ones."""
+
+    reset: Callable[[], None]
+    allocated: Callable[[], int]
+    reserved: Callable[[], int]
+
+
+def cuda_probe(adapter: Any) -> MemoryProbe | None:
+    """The torch.cuda peak readers when the adapter's model is on CUDA, else None."""
+    device = getattr(adapter.model, "device", None)
+    if not torch.cuda.is_available() or getattr(device, "type", None) != "cuda":
+        return None
+    return MemoryProbe(
+        torch.cuda.reset_peak_memory_stats,
+        torch.cuda.max_memory_allocated,
+        torch.cuda.max_memory_reserved,
+    )
+
+
+def _gib(n_bytes: int) -> float:
+    return round(n_bytes / 1024**3, 3)
+
+
+def _ratio(num: float, den: float) -> float | None:
+    return num / den if den else None
+
+
+def _lens(prompts: Mapping[str, torch.Tensor]) -> dict[str, int]:
+    return {item_id: int(p.numel()) for item_id, p in prompts.items()}
+
+
+def count_words(
+    decode_text: Callable[[Sequence[int]], str], ids: Sequence[int], special_ids: frozenset[int]
+) -> int:
+    """`\\S+` words of `ids` without the special ids, as the bench's `words_out`."""
+    return len(WordMap.from_token_ids(decode_text, list(ids), special_ids).words)
+
+
+def run_speed_dllm(
+    adapter: Any,
+    prompts: Mapping[str, torch.Tensor],
+    *,
+    batch: int,
+    max_new_tokens: int,
+    tau: float,
+    finished_rows: str,
+    warmup: int,
+    repeats: int,
+    sync: Callable[[], None],
+    clock: Callable[[], float],
+    decode_text: Callable[[Sequence[int]], str] | None = None,
+    memory: MemoryProbe | None = None,
+) -> dict[str, Any]:
+    """Time `repeats` passes over the canonical batches of `prompts` (item id -> prompt ids).
+
+    `decode_text(ids) -> str` (the tokenizer's decode) is needed for words; without it words and
+    the per-word ratios are null. `memory` defaults to `cuda_probe(adapter)` (None on CPU: the
+    peaks are null, never estimated). Refuses an adapter without the sub-block cache."""
+    if not adapter.block_cache:
+        raise ValueError("the timed path needs the sub-block cache (adapter.block_cache=True)")
+    if finished_rows not in ("keep", "drop"):
+        raise ValueError(f"unknown finished_rows {finished_rows!r}")
+    if batch < 1 or repeats < 1 or warmup < 0 or max_new_tokens < 1 or not prompts:
+        raise ValueError("batch, repeats, max_new_tokens >= 1, warmup >= 0 and prompts required")
+    memory = memory if memory is not None else cuda_probe(adapter)
+    special = frozenset(adapter.spec.stop_ids)
+    batches = canonical_batches(_lens(prompts), batch)
+
+    def call(ids: list[str]):
+        return decode_batch(
+            adapter,
+            [prompts[i] for i in ids],
+            max_new_tokens,
+            selection="threshold",
+            tau=tau,
+            finished_rows=finished_rows,
+            record_steps=False,
+        )
+
+    for r in range(warmup):  # never synced and never counted
+        call(batches[r % len(batches)])
+    if memory is not None:
+        memory.reset()
+    timed = []
+    for rep in range(repeats):
+        for ids in batches:
+            sync()
+            t0 = clock()
+            res = call(ids)
+            sync()
+            timed.append((rep, ids, clock() - t0, res))
+
+    words_cache: dict[tuple[int, ...], int] = {}
+    per_batch: list[dict[str, Any]] = []
+    counters = dict.fromkeys(
+        ("batch_fwd", "row_present_fwd", "row_active_fwd", "row_full_fwd", "row_partial_fwd"), 0
+    )
+    counters["nfe_total"] = 0
+    tokens_total, wall_total = 0, 0.0
+    words_total: int | None = 0 if decode_text is not None else None
+    for rep, ids, wall, res in timed:
+        outputs = [list(row.output_ids[row.prompt_len :]) for row in res.rows]
+        tokens = [len(o) for o in outputs]
+        words: list[int] | None = None
+        if decode_text is not None:
+            words = []
+            for o in outputs:
+                key = tuple(o)
+                if key not in words_cache:
+                    words_cache[key] = count_words(decode_text, o, special)
+                words.append(words_cache[key])
+            words_total += sum(words)
+        counters["batch_fwd"] += res.batch_fwd
+        for s in res.stats:
+            for name in ("row_present_fwd", "row_active_fwd", "row_full_fwd", "row_partial_fwd"):
+                counters[name] += getattr(s, name)
+            counters["nfe_total"] += sum(s.nfe_by_role.values())
+        tokens_total += sum(tokens)
+        wall_total += wall
+        per_batch.append(
+            {
+                "repeat": rep,
+                "ids": list(ids),
+                "wall_s": wall,
+                "tokens": tokens,
+                "words": words,
+                "output_ids": outputs,
+                "stopped_by": [row.stopped_by for row in res.rows],
+                "batch_fwd": res.batch_fwd,
+                "row_stats": [
+                    {
+                        "row_present_fwd": s.row_present_fwd,
+                        "row_active_fwd": s.row_active_fwd,
+                        "row_full_fwd": s.row_full_fwd,
+                        "row_partial_fwd": s.row_partial_fwd,
+                        "nfe_by_role": dict(s.nfe_by_role),
+                    }
+                    for s in res.stats
+                ],
+            }
+        )
+    summary = summarize_latencies([w for _, _, w, _ in timed])
+    return {
+        "scope": SCOPE,
+        "scope_note": SCOPE_NOTE,
+        "batch": batch,
+        "max_new_tokens": max_new_tokens,
+        "selection": "threshold",
+        "tau": tau,
+        "finished_rows": finished_rows,
+        "block_cache": bool(adapter.block_cache),
+        "small_block": adapter.small_block,
+        "stop_ids": sorted(special),
+        "mask_id": adapter.mask_id,
+        "pad_id": adapter.pad_id,
+        "warmup": warmup,
+        "repeats": repeats,
+        "n_prompts": len(prompts),
+        "padding": "right (mask id, as the official v2/eval.py caller)",
+        "bucket_rule": BUCKET_RULE,
+        "batches": batches,
+        "timing": TIMING,
+        "latency_unit": "per batch (static batch: each request returns when the whole batch does)",
+        "definitions": DEFINITIONS,
+        "per_batch": per_batch,
+        "latency_s": {k: summary[k] for k in ("p50", "p90", "mean", "n")},
+        "tokens_per_s": tokens_per_second(tokens_total, wall_total),
+        "words_per_s": (
+            None if words_total is None else tokens_per_second(words_total, wall_total)
+        ),
+        "tokens_per_forward": _ratio(tokens_total, counters["row_active_fwd"]),
+        "forwards_per_word": (
+            None if words_total is None else _ratio(counters["nfe_total"], words_total)
+        ),
+        "counters": counters,
+        "tokens_total": tokens_total,
+        "words_total": words_total,
+        "peak_allocated_gib": None if memory is None else _gib(memory.allocated()),
+        "peak_reserved_gib": None if memory is None else _gib(memory.reserved()),
+        "env": speed_env(),
+    }
+
+
+def memory_check(
+    adapter: Any,
+    prompts: Mapping[str, torch.Tensor],
+    *,
+    batch: int = 16,
+    max_new_tokens: int = 1280,
+    tau: float = 0.9,
+    memory: MemoryProbe | None = None,
+) -> dict[str, Any]:
+    """Decode the `batch` longest prompts (the first canonical batch) once with the stop logit
+    suppressed (`adapter.suppress_stop`, restored afterwards), so no row stops early, and report
+    the peak allocated and reserved memory. A CUDA out-of-memory error returns
+    `{"oom": true, ...}` instead of raising. Not timed. On CPU (no probe) the peaks are null.
+    A row whose prompt length is not a multiple of 32 can end before `max_new_tokens` when it is
+    among the longest: the official global `num_blocks` (gf:33) ends the canvas there
+    [measured on the CPU stub: a 70-token prompt with 64 new tokens gets 59]."""
+    from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
+
+    if not prompts or batch < 1 or max_new_tokens < 1:
+        raise ValueError("prompts, batch >= 1 and max_new_tokens >= 1 required")
+    memory = memory if memory is not None else cuda_probe(adapter)
+    ids = canonical_batches(_lens(prompts), batch)[0]
+    out: dict[str, Any] = {
+        "scope": SCOPE,
+        "kind": "memory_check",
+        "batch": len(ids),
+        "batch_requested": batch,
+        "ids": ids,
+        "prompt_lens": [int(prompts[i].numel()) for i in ids],
+        "max_new_tokens": max_new_tokens,
+        "tau": tau,
+        "suppress_stop": True,
+        "finished_rows": "keep",
+        "block_cache": bool(adapter.block_cache),
+        "oom": False,
+        "new_tokens": None,
+        "new_tokens_note": "can be below max_new_tokens for the longest rows: the official "
+        "global num_blocks (gf:33) ends the canvas at (max_new_tokens // 32 + max_len // 32) "
+        "blocks",
+        "stopped_by": None,
+        "peak_allocated_gib": None,
+        "peak_reserved_gib": None,
+    }
+    previous = adapter.suppress_stop
+    adapter.suppress_stop = True
+    try:
+        if memory is not None:
+            memory.reset()
+        res = decode_batch(
+            adapter,
+            [prompts[i] for i in ids],
+            max_new_tokens,
+            selection="threshold",
+            tau=tau,
+            finished_rows="keep",
+            record_steps=False,
+        )
+    except Exception as err:
+        if not is_cuda_oom(err):
+            raise
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        out["oom"] = True
+        out["error"] = str(err).splitlines()[0] if str(err) else type(err).__name__
+        return out
+    finally:
+        adapter.suppress_stop = previous
+    out["new_tokens"] = [row.n_generated for row in res.rows]
+    out["stopped_by"] = [row.stopped_by for row in res.rows]
+    if memory is not None:
+        out["peak_allocated_gib"] = _gib(memory.allocated())
+        out["peak_reserved_gib"] = _gib(memory.reserved())
+    return out

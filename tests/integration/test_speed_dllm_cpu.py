@@ -1,0 +1,245 @@
+"""`run_speed_dllm` and `memory_check` (speed/dllm.py) on the CPU batch stub: timing discipline,
+no trace records in the timed call, per-row outputs for check d, token counting up to the first
+stop, and the forced-length memory check. No weights, no GPU."""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+import torch
+
+from dllm_planners.decoding import batch_loop
+from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
+from dllm_planners.speed import dllm as speed_dllm
+from dllm_planners.speed.batching import canonical_batches
+from dllm_planners.speed.dllm import memory_check, run_speed_dllm
+from tests.support.stub_v2_batch import StubV2BatchModel
+
+ROOT = Path(__file__).resolve().parents[2]
+MASK, STOP, PAD = 63, 62, 61
+TAU = 0.9
+MNT = 64
+LENS = {"a": 5, "b": 40, "c": 33, "d": 70, "e": 12}
+
+
+def make_prompts(lens=LENS, seed=0):
+    gen = torch.Generator().manual_seed(seed)
+    return {k: torch.randint(0, 50, (n,), generator=gen) for k, n in lens.items()}
+
+
+def make_adapter(stop_rate=0.0, seed=1):
+    model = StubV2BatchModel(seed=seed, stop_rate=stop_rate)
+    return FastDLLMv2BatchAdapter(model, mask_id=MASK, stop_id=STOP, pad_id=PAD)
+
+
+def decode_text(ids):
+    return " ".join(f"w{i}" for i in ids)
+
+
+def _run(adapter, prompts, **kw):
+    base = dict(
+        batch=2, max_new_tokens=MNT, tau=TAU, finished_rows="keep", warmup=1, repeats=2,
+        sync=lambda: None, clock=iter(range(10_000)).__next__, decode_text=decode_text,
+    )  # fmt: skip
+    base.update(kw)
+    return run_speed_dllm(adapter, prompts, **base)
+
+
+class Spy:
+    """Wraps `decode_batch`, logging each call and keeping its kwargs and result."""
+
+    def __init__(self, events):
+        self.events = events
+        self.calls = []
+
+    def __call__(self, adapter, prompts, max_new_tokens, **kwargs):
+        self.events.append("decode")
+        res = batch_loop.decode_batch(adapter, prompts, max_new_tokens, **kwargs)
+        self.calls.append((kwargs, res))
+        return res
+
+
+def test_one_sync_pair_per_batch(monkeypatch):
+    events = []
+    spy = Spy(events)
+    monkeypatch.setattr(speed_dllm, "decode_batch", spy)
+    out = _run(make_adapter(), make_prompts(), sync=lambda: events.append("sync"), warmup=2)
+    n_batches = len(canonical_batches(LENS, 2))  # 3: [d, b], [c, e], [a]
+    n_timed = 2 * n_batches
+    assert events[:2] == ["decode", "decode"]  # warmup: never synced, never timed
+    assert events[2:] == ["sync", "decode", "sync"] * n_timed
+    assert out["latency_s"]["n"] == n_timed
+    assert len(out["per_batch"]) == n_timed
+    # wall clock is the injected clock around the call, never the loop's own wall_s
+    assert {b["wall_s"] for b in out["per_batch"]} == {1}
+
+
+def test_no_trace_records_in_timed_path(monkeypatch):
+    spy = Spy([])
+    monkeypatch.setattr(speed_dllm, "decode_batch", spy)
+    adapter = make_adapter(stop_rate=0.02)
+    _run(adapter, make_prompts(), warmup=0, repeats=1)
+    assert spy.calls
+    for kwargs, res in spy.calls:
+        assert kwargs["selection"] == "threshold" and kwargs["tau"] == TAU
+        assert kwargs["record_steps"] is False and kwargs["finished_rows"] == "keep"
+        assert all(row.steps == () for row in res.rows)
+    assert adapter.last_logits is None
+
+
+def test_no_cuda_sync_in_timed_path_on_cpu(monkeypatch):
+    calls = []
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a, **k: calls.append(1))
+    _run(make_adapter(), make_prompts())
+    assert calls == []
+
+
+def test_output_ids_saved_per_row(monkeypatch):
+    spy = Spy([])
+    monkeypatch.setattr(speed_dllm, "decode_batch", spy)
+    prompts = make_prompts()
+    out = _run(make_adapter(stop_rate=0.02), prompts, warmup=0, repeats=2)
+    assert out["batches"] == canonical_batches(LENS, 2)
+    assert [b["ids"] for b in out["per_batch"]] == out["batches"] * 2
+    assert [b["repeat"] for b in out["per_batch"]] == [0, 0, 0, 1, 1, 1]
+    for entry, (_, res) in zip(out["per_batch"], spy.calls, strict=True):
+        assert len(entry["output_ids"]) == len(entry["ids"]) == len(entry["tokens"])
+        for item_id, ids, row in zip(entry["ids"], entry["output_ids"], res.rows, strict=True):
+            n = prompts[item_id].numel()
+            assert row.prompt_len == n
+            assert ids == list(row.output_ids[n:])  # generated only, like result.json
+    json.loads(json.dumps(out))  # serialisable
+
+
+def test_tokens_counted_to_first_stop_inclusive():
+    out = _run(make_adapter(stop_rate=0.05), make_prompts(), warmup=0, repeats=1)
+    rows = [
+        (ids, n, w)
+        for b in out["per_batch"]
+        for ids, n, w in zip(b["output_ids"], b["tokens"], b["words"], strict=True)
+    ]
+    stopped = [r for r in rows if STOP in r[0]]
+    assert stopped, "the stub must stop some rows at this stop rate"
+    for ids, n, words in rows:
+        assert n == len(ids) <= MNT
+        if STOP in ids:
+            assert ids.index(STOP) == len(ids) - 1  # cut after the first stop, which counts
+            assert words == len(ids) - 1  # the stop id is special: not a word
+        else:
+            assert n <= MNT and words == n  # longest rows can end short (gf:33)
+    total = sum(r[1] for r in rows)
+    assert out["tokens_per_s"] == pytest.approx(total / len(out["per_batch"]))
+
+
+def test_ratios_from_row_counters(monkeypatch):
+    spy = Spy([])
+    monkeypatch.setattr(speed_dllm, "decode_batch", spy)
+    out = _run(make_adapter(stop_rate=0.02), make_prompts(), warmup=0, repeats=1)
+    stats = [s for _, res in spy.calls for s in res.stats]
+    tokens = sum(n for b in out["per_batch"] for n in b["tokens"])
+    words = sum(n for b in out["per_batch"] for n in b["words"])
+    active = sum(s.row_active_fwd for s in stats)
+    nfe = sum(sum(s.nfe_by_role.values()) for s in stats)
+    assert out["tokens_per_forward"] == pytest.approx(tokens / active)
+    assert out["forwards_per_word"] == pytest.approx(nfe / words)
+    assert out["words_per_s"] == pytest.approx(words / len(out["per_batch"]))
+    assert out["counters"]["row_active_fwd"] == active
+    assert out["counters"]["nfe_total"] == nfe
+    assert "row_active_fwd" in out["definitions"]["tokens_per_forward"]
+    assert "nfe_total" in out["definitions"]["forwards_per_word"]
+
+
+def test_schema_scope_and_cpu_memory_null(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    out = _run(make_adapter(), make_prompts(), finished_rows="drop")
+    assert out["scope"] == "dllm-batched"
+    assert out["finished_rows"] == "drop" and out["block_cache"] is True
+    assert out["peak_allocated_gib"] is None and out["peak_reserved_gib"] is None
+    assert not any(k.startswith("ar") or "generate" in k for k in out)
+
+
+def test_refuses_without_block_cache():
+    adapter = make_adapter()
+    adapter.block_cache = False
+    with pytest.raises(ValueError, match="block_cache"):
+        _run(adapter, make_prompts())
+
+
+def test_words_null_without_decoder():
+    out = _run(make_adapter(), make_prompts(), decode_text=None)
+    assert out["words_per_s"] is None and out["forwards_per_word"] is None
+    assert all(b["words"] is None for b in out["per_batch"])
+
+
+class FakeMemory:
+    def __init__(self):
+        self.events = []
+
+    def reset(self):
+        self.events.append("reset")
+
+    def allocated(self):
+        return 3 * 1024**3
+
+    def reserved(self):
+        return 5 * 1024**3
+
+
+def test_memory_check_reports_reserved_and_suppresses_stop():
+    prompts = make_prompts()
+    adapter = make_adapter(stop_rate=0.3)
+    plain = batch_loop.decode_batch(
+        adapter, [prompts["d"], prompts["b"]], MNT, selection="threshold", tau=TAU
+    )
+    assert any(r.stopped_by == "stop_token" for r in plain.rows)  # the stub does stop
+    mem = FakeMemory()
+    out = memory_check(adapter, prompts, batch=2, max_new_tokens=MNT, tau=TAU, memory=mem)
+    assert out["oom"] is False
+    assert out["ids"] == ["d", "b"]  # the longest prompts
+    assert out["batch"] == 2 and out["suppress_stop"] is True
+    assert out["stopped_by"] == ["length", "length"]  # forced length: no row stops
+    # row b reaches the cap; row d (70 tokens) ends where the official global num_blocks
+    # (gf:33: 64 // 32 + 70 // 32 = 4 blocks) ends the canvas, short of the cap
+    assert out["new_tokens"][1] == MNT and out["new_tokens"][0] < MNT
+    assert out["peak_allocated_gib"] == 3.0 and out["peak_reserved_gib"] == 5.0
+    assert mem.events == ["reset"]
+    assert adapter.suppress_stop is False  # restored
+
+
+def test_memory_check_cpu_without_probe_reports_null(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    out = memory_check(make_adapter(), make_prompts(), batch=2, max_new_tokens=MNT, tau=TAU)
+    assert out["peak_allocated_gib"] is None and out["peak_reserved_gib"] is None
+
+
+def test_memory_check_oom(monkeypatch):
+    def boom(*a, **k):
+        raise torch.cuda.OutOfMemoryError("fake")
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", boom)
+    adapter = make_adapter()
+    out = memory_check(adapter, make_prompts(), batch=2, max_new_tokens=MNT, tau=TAU)
+    assert out["oom"] is True and out["batch"] == 2
+    assert out["peak_allocated_gib"] is None
+    assert adapter.suppress_stop is False
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location(
+        "speed_dllm_script", ROOT / "scripts" / "speed_dllm.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_cli_offers_only_batched_models():
+    script = _load_script()
+    parser = script.build_parser()
+    choices = next(a.choices for a in parser._actions if a.dest == "model")
+    assert choices and all("fast-dllm-v2" in k for k in choices)
+    args = parser.parse_args(["--model", choices[0]])
+    assert args.tau == 0.9 and args.finished_rows == "keep"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--model", "qwen3-0.6b-ar"])

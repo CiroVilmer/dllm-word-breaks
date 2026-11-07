@@ -1,0 +1,204 @@
+"""Wall-clock timing of the batched Fast-dLLM v2 decoder (scope: dllm-batched). Decodes on GPU:
+human-run.
+
+Usage:
+    uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b \
+        --spec configs/experiments/h001-smoke.yaml --batch 16 --warmup 2 --repeats 3
+    uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --memory-check
+
+Scope. Only the batched Fast-dLLM v2 loop (`decoding.batch_loop.decode_batch`, vectorized
+threshold path, sub-block cache, no step records) is timed. No AR number comes out of this script
+(the AR side is scripts/speed_ar.py); every output file says `"scope": "dllm-batched"`.
+
+Protocol. Model load is excluded; warmup calls are excluded from every statistic; each timed
+batch is `sync(); t0; decode_batch(...); sync()`; batches are the bench's canonical batches
+(longest prompt first, last batch short, never cycled); tokens per row count up to and including
+the first stop id. Prompts come from the bench spec, selected by the bench's own `select_items`
+with the cell-level `limit` of the model's cells in the spec; `--limit` and `--max-new-tokens`
+override that (warned and recorded in `bench_alignment`). `--finished-rows keep` (default) keeps
+finished rows inert in the batch, as HF generate; `drop` is the official removal (sensitivity
+row). `--tau` defaults to 0.9, the official threshold (vault/10-research/investigations/
+2026-11-07-batched-dllm-decoding.md, decision 6).
+
+`--memory-check` instead decodes the --batch longest prompts (default 16) once with the stop id
+suppressed, to --max-new-tokens (default 1280), and records peak allocated and reserved memory
+or an OOM.
+
+Output: runs/speed/<UTC timestamp>-<model>-dllm-b<batch>[-<finished_rows>|-memory].json
+(gitignored, never results/). Code: `dllm_planners.speed.dllm`.
+"""
+
+import argparse
+import json
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
+
+import torch  # noqa: E402
+
+from dllm_planners.bench.spec import load_spec, select_items  # noqa: E402
+from dllm_planners.models.registry import get_entry  # noqa: E402
+from dllm_planners.runs import RunConfig, prompt_encoder, resolve_dtype  # noqa: E402
+from dllm_planners.runs.config import validate_config  # noqa: E402
+from dllm_planners.runs.profiles import (  # noqa: E402
+    BATCHED_LOADER_KWARGS,
+    PROFILES,
+    resolve_defaults,
+)
+from dllm_planners.speed.ar import bench_alignment  # noqa: E402
+from dllm_planners.speed.dllm import SCOPE, memory_check, run_speed_dllm  # noqa: E402
+from dllm_planners.trace.manifest import git_info  # noqa: E402
+
+DEFAULT_TAU = 0.9  # official Fast-dLLM v2 threshold (decision 6 of the spec note)
+MEMORY_BATCH = 16
+MEMORY_MAX_NEW_TOKENS = 1280
+
+
+def batched_keys() -> list[str]:
+    return sorted(k for k, p in PROFILES.items() if p.batch_loader is not None)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--model", required=True, choices=batched_keys())
+    parser.add_argument(
+        "--spec",
+        type=Path,
+        default=ROOT / "configs" / "experiments" / "h001-smoke.yaml",
+        help="bench spec: dataset, prompt subset, max_new_tokens and dtype come from it",
+    )
+    parser.add_argument(
+        "--limit", type=int, help="default: the limit of the model's bench cells (override: warned)"
+    )
+    parser.add_argument(
+        "--max-new-tokens",
+        type=int,
+        help=f"default: the spec's (override: warned); --memory-check: {MEMORY_MAX_NEW_TOKENS}",
+    )
+    parser.add_argument(
+        "--batch", type=int, help=f"batch size (default 1; --memory-check: {MEMORY_BATCH})"
+    )
+    parser.add_argument("--tau", type=float, default=DEFAULT_TAU)
+    parser.add_argument("--finished-rows", choices=["keep", "drop"], default="keep")
+    parser.add_argument("--warmup", type=int, default=2)
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--memory-check",
+        action="store_true",
+        help="forced-length decode of the longest prompts; records peak memory, not speed",
+    )
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "runs" / "speed")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    batch = args.batch or (MEMORY_BATCH if args.memory_check else 1)
+    if batch < 1 or args.warmup < 0 or args.repeats < 1:
+        parser.error("--batch and --repeats must be >= 1 and --warmup >= 0")
+    if not torch.cuda.is_available():
+        parser.error("CUDA is required")
+    spec = load_spec(args.spec)
+    if args.memory_check:
+        max_new = args.max_new_tokens or MEMORY_MAX_NEW_TOKENS
+    else:
+        max_new = spec.max_new_tokens if args.max_new_tokens is None else args.max_new_tokens
+    cfg = resolve_defaults(
+        RunConfig(
+            model=args.model,
+            max_new_tokens=max_new,
+            dtype=spec.dtype,
+            seed=args.seed,
+            chat=spec.items[0].chat,
+        )
+    )
+    problems = validate_config(cfg)
+    if problems:
+        parser.error(problems[0])
+    try:  # the model's own dLLM cells (pairs_with = the model itself selects them)
+        alignment = bench_alignment(
+            spec,
+            args.model,
+            args.model,
+            limit=args.limit,
+            max_new_tokens=None if args.memory_check else args.max_new_tokens,
+            dtype=None,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    for warning in alignment["warnings"]:
+        print(f"warning: {warning}", file=sys.stderr)
+    torch.manual_seed(args.seed)  # greedy threshold draws nothing; recorded for completeness
+
+    entry = get_entry(args.model)
+    dtype = resolve_dtype(cfg.dtype)
+    batch_loader = PROFILES[args.model].batch_loader
+    adapter, tokenizer = batch_loader(entry, dtype, **BATCHED_LOADER_KWARGS)  # not timed
+    encode = prompt_encoder(cfg, tokenizer, adapter.model.device)
+    items = select_items(spec.items, alignment["limit"])  # the bench's own selection
+    prompts = {item.id: encode(item.text, item.chat) for item in items}
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
+    if args.memory_check:
+        result = memory_check(adapter, prompts, batch=batch, max_new_tokens=max_new, tau=args.tau)
+        suffix = "memory"
+    else:
+        result = run_speed_dllm(
+            adapter,
+            prompts,
+            batch=batch,
+            max_new_tokens=max_new,
+            tau=args.tau,
+            finished_rows=args.finished_rows,
+            warmup=args.warmup,
+            repeats=args.repeats,
+            sync=torch.cuda.synchronize,
+            clock=time.perf_counter,
+            decode_text=lambda ids: tokenizer.decode(ids, clean_up_tokenization_spaces=False),
+        )
+        suffix = args.finished_rows
+    result = {
+        **result,
+        "model": args.model,
+        "revision": entry.get("revision"),
+        "dtype": str(dtype).removeprefix("torch."),
+        "seed": args.seed,
+        "git": git_info(ROOT),
+        "spec": {"path": str(args.spec), "name": spec.name, "dataset_sha": spec.dataset_sha},
+        "bench_alignment": alignment,
+        "loader_kwargs": BATCHED_LOADER_KWARGS,
+        "attn_implementation": getattr(adapter, "attn_implementation", None),
+    }
+    path = args.out_dir / f"{stamp}-{args.model}-dllm-b{batch}-{suffix}.json"
+    path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if args.memory_check:
+        if result["oom"]:
+            print(f"memory check batch {result['batch']}: OOM -> {path}")
+        else:
+            print(
+                f"memory check batch {result['batch']}, {max_new} tokens: peak allocated "
+                f"{result['peak_allocated_gib']} GiB, reserved {result['peak_reserved_gib']} GiB "
+                f"-> {path}"
+            )
+    else:
+        lat = result["latency_s"]
+        print(
+            f"batch {batch} ({args.finished_rows}): {result['tokens_per_s']:.1f} tokens/s, "
+            f"latency p50 {lat['p50']:.3f} s p90 {lat['p90']:.3f} s, peak reserved "
+            f"{result['peak_reserved_gib']} GiB -> {path}"
+        )
+    print(f"scope: {SCOPE} (no AR numbers)")
+
+
+if __name__ == "__main__":
+    main()
