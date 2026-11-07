@@ -229,8 +229,9 @@ class BatchStats(TraceModel):
     row_active_fwd: int = Field(
         description=(
             "Decode forwards (full or partial) in which the row had a mask inside its cap in the "
-            "active sub-block and was not settled; equals nfe_decode. Unlike nfe_by_role[prefill], "
-            "it does not depend on which other rows share the batch."
+            "active sub-block and was not settled; equals nfe_decode. It is independent of "
+            "the batch only when the row's tokens are the same; with the sub-block cache the "
+            "tokens themselves can depend on the batch (the batch-wide refresh, gf:102)."
         )
     )
     row_full_fwd: int = Field(description="row_active_fwd that were full 32-token block forwards.")
