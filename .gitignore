@@ -60,6 +60,8 @@ desktop.ini
 
 # Metric rows (regenerable from runs/ with `bench.py score`)
 results/*/metrics/
+# Per-item results rows (`bench.py rows`): regenerable; whether they are committed is open (OD-58)
+results/*/items.csv
 # Unblinding key of an annotation sheet: keep it out of the repo the annotators read
 results/*/annotation_key.csv
 # Pool sizes per stratum and condition (they name the conditions, so they can unblind)
