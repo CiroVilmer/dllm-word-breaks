@@ -128,3 +128,51 @@ def test_shipped_spanish_draft_is_valid():
         assert len(it.text.split()) <= 40, it.id
         counts[it.tags[0]] = counts.get(it.tags[0], 0) + 1
     assert set(counts) == TOPICS and all(6 <= c <= 7 for c in counts.values())
+
+
+# The sha of the shipped H-001 draft, pinned before the optional benchmark fields were added:
+# it is part of every committed h001 cell id.
+ES_HANDWRITTEN_SHA = "8bb3a54b412bd07b04ba95e198747c3ea93deef57829e1ebf464e72d7106627d"
+
+
+def test_shipped_draft_sha_pinned():
+    _, sha = read_dataset(REPO / "datasets" / "es-handwritten-v1.jsonl")
+    assert sha == ES_HANDWRITTEN_SHA
+
+
+def test_optional_fields_omitted_at_default():
+    from dllm_planners.data.io import canonical_bytes
+
+    item = DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a")
+    line = json.loads(canonical_bytes([item]))
+    for name in ("pair", "task", "doc_id"):
+        assert name not in line
+
+
+def test_optional_fields_round_trip_and_change_sha(tmp_path):
+    base = row("a")
+    _, sha_base = read_dataset(write(tmp_path / "1.jsonl", [base]))
+    full = {**base, "pair": "mgsm-0001", "task": "mgsm_native_cot_es", "doc_id": 1}
+    items, sha_full = read_dataset(write(tmp_path / "2.jsonl", [full]))
+    assert (items[0].pair, items[0].task, items[0].doc_id) == ("mgsm-0001", "mgsm_native_cot_es", 1)
+    assert sha_full != sha_base
+    # an explicit null is the default: same bytes as leaving the key out
+    nulls = {**base, "pair": None, "task": None, "doc_id": None}
+    _, sha_nulls = read_dataset(write(tmp_path / "3.jsonl", [nulls]))
+    assert sha_nulls == sha_base
+
+
+def test_doc_id_must_be_int():
+    with pytest.raises(ValueError, match="doc_id"):
+        DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", doc_id="1")
+
+
+@pytest.mark.parametrize("bad", [5, 5.0, True, ["5"]])
+def test_answer_must_be_a_string(bad):
+    with pytest.raises(ValueError, match="answer must be a string"):
+        DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", answer=bad)
+
+
+def test_answer_string_or_none_accepted():
+    for ok in (None, "5", "G"):
+        DatasetItem(id="a", lang="es", text="x", source="s", license="l", author="a", answer=ok)

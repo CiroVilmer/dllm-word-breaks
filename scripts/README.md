@@ -88,6 +88,29 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
    The AR run path, `scripts/run.py`, takes the same `--pairs-with` (optional when the model has one pair)
    and rejects `--tau`, `--k`, `--steps` and `--block-size` for an AR model: it decodes one token per forward.
 
+10. Benchmark datasets (no GPU, no weights): `build_benchmarks.py` downloads the frozen revisions
+    of MGSM, IFEval / IFEval_es, MMLU-ProX-Lite and FLORES+ (gated: needs an HF token with access)
+    and writes the datasets, their splits and `<name>-v1.meta.json` under `datasets/`
+    (`datasets/README.md`). FLORES+ text goes to the gitignored `datasets/gated/`.
+
+    ```
+    uv run python scripts/build_benchmarks.py build [NAME ...] [--offline]   # write the files
+    uv run python scripts/build_benchmarks.py build --check                 # verify the recorded sha256
+    uv run python scripts/build_benchmarks.py lengths [NAME ...] [--json PATH]   # prompt tokens per model
+    ```
+
+    `lengths` loads tokenizers only and reports median / p95 / max prompt tokens with the chat
+    template, per model x benchmark x language, and the items whose prompt + cap exceed the context.
+
+11. Broken words v2 and contrasts (no GPU, no weights):
+
+    ```
+    uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries into .cache/ (sha256-checked)
+    uv run python scripts/broken_words_floor.py [--model KEY]   # clean-text false-positive floor of v1/v2 on MGSM; tokenizer only
+    uv run python scripts/broken_words_probes.py [--spec <spec.yaml> --runs-dir DIR]   # v2 smoke probes: synthetic truncations, enclitics, empty-text pieces
+    uv run python scripts/time_contrasts.py   # CPU wall clock of analysis.contrasts.bootstrap_contrast on synthetic data; writes nothing
+    ```
+
 ## Run layout (gitignored `runs/`)
 
 ```

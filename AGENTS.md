@@ -49,6 +49,9 @@ uv run python scripts/bench.py run <spec.yaml> [--only-model KEY] [--limit N] [-
 uv run python scripts/bench.py status <spec.yaml>   # done / total samples per cell
 uv run python scripts/bench.py score|aggregate|report <spec.yaml> [--allow-shrink: report only]   # metric rows, then results/<exp>/summary.csv, paired.csv and report.json (report = score + aggregate); no GPU. report/run refuse (exit 1) to overwrite committed results when local runs/ cover fewer scored cells or samples than the existing report.json (fresh/partial clone) unless --allow-shrink; a failed or refused finalize keeps report.json and writes results/<exp>/finalize_failed.json (the API shows it as stale)
 uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --random N   # blinded sheet + key; no GPU
+# score|aggregate|export-annotation also take [--metric broken_words@1|broken_words@2]; v2: score [--tau T --taus T1,T2], export-annotation [--lang es|en --tau T]
+uv run python scripts/build_benchmarks.py build [NAME ...] [--offline] [--check] | lengths [NAME ...] [--json PATH]   # benchmark datasets from frozen revisions (FLORES+ to gitignored datasets/gated/); lengths loads tokenizers only
+uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries for broken_words@2 into .cache/ (sha256-checked); no GPU
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
@@ -68,7 +71,7 @@ uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--
 
 ## Stack
 
-Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transformers, uv, ruff, pytest, pre-commit. Plain YAML configs + dataclasses (no Hydra). Flat-file run tracking in `runs/<run_id>/` (no W&B/MLflow/DVC).
+Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transformers, uv, ruff, pytest, pre-commit. Plain YAML configs + dataclasses (no Hydra). Flat-file run tracking in `runs/<run_id>/` (no W&B/MLflow/DVC). Scoring of stored outputs: lm-eval 0.4.13 + sacrebleu + spylls (dependency group `scoring`, installed by default).
 
 ## Boundaries
 
