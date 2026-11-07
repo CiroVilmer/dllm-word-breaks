@@ -13,6 +13,11 @@ batched loop, HF generate against HF generate) and hold the same items; a dLLM s
 AR side, two different model keys, different token-determining settings (max_new_tokens, dtype,
 revision, stop ids, block cache, planner / tau, fixed length; finished_rows is exempt), or
 different item sets are refused.
+--keep-vs-drop switches to a separate mode (the smoke's drop sensitivity row, never check d):
+--reference is a `finished_rows: keep` side, --other a `drop` side, both dLLM batched (timing
+file `dllm-batched` or a `batched` run directory) at the same realized batch size, with every
+other token-determining setting equal; anything else is refused. The report is labelled
+`comparison: "keep-vs-drop"` and carries both batch sizes. Without the flag nothing changes.
 Prints one summary line; --json writes the full report (inputs, scopes, realized batch sizes,
 n_items, n_identical, share_identical, first_diff_token, median_first_diff, first_diff_fwd).
 Code: `dllm_planners.analysis.batch_agreement`.
@@ -24,7 +29,7 @@ import argparse
 import json
 from pathlib import Path
 
-from dllm_planners.analysis.batch_agreement import compare, load_source
+from dllm_planners.analysis.batch_agreement import compare, keep_vs_drop, load_source
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -32,9 +37,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reference", required=True, help="B = 1 side: speed JSON or run dir")
     parser.add_argument("--other", required=True, help="B > 1 side: speed JSON or run dir")
     parser.add_argument("--json", type=Path, help="write the full report here")
+    parser.add_argument(
+        "--keep-vs-drop",
+        action="store_true",
+        help="keep (--reference) vs drop (--other) at the same batch size; not check d",
+    )
     args = parser.parse_args(argv)
     try:
-        report = compare(load_source(args.reference), load_source(args.other))
+        run = keep_vs_drop if args.keep_vs_drop else compare
+        report = run(load_source(args.reference), load_source(args.other))
     except ValueError as err:
         raise SystemExit(f"error: {err}") from err
     if args.json is not None:
@@ -42,8 +53,10 @@ def main(argv: list[str] | None = None) -> int:
         text = json.dumps(report, indent=2, allow_nan=False) + "\n"
         args.json.write_text(text, encoding="utf-8")
     ref, other = report["reference"], report["other"]
+    label = f"{report['comparison']} " if "comparison" in report else ""
     print(
-        f"batch {ref['batch']} vs {other['batch']}: {report['n_identical']}/{report['n_items']} "
+        f"{label}batch {ref['batch']} vs {other['batch']}: "
+        f"{report['n_identical']}/{report['n_items']} "
         f"identical (share {report['share_identical']:.3f}), median first diff "
         f"{report['median_first_diff']}"
     )

@@ -21,6 +21,19 @@ forward (`batch_loop.py` docstring), so tokens can differ between keep and drop.
 therefore refuses two sides that record different `finished_rows` unless the reference
 side is the B = 1 side (the other may be any B; an unknown reference batch is refused).
 
+Keep-vs-drop mode (`keep_vs_drop`, CLI `--keep-vs-drop`; Ciro's ruling 2026-11-07: the smoke
+keeps the official `drop` and reports how many items keep the same tokens). It is a separate
+comparison, labelled `comparison: "keep-vs-drop"` in the report and never presented as check d:
+the reference is a `finished_rows: keep` side and the other a `drop` side, both dLLM batched (a
+`dllm-batched` timing file or a `batched` run directory; AR sides, HF generate and loop-engine
+runs are refused), at the SAME realized batch size (`reference_batch`, `other_batch` are in the
+report), with the same model and every compared setting equal; both sides must record
+`finished_rows`. The fields of the agreement are the same as in check d (n_items, n_identical,
+share_identical, first_diff_token, median_first_diff). Reading it: with the sub-block cache, drop
+can change which rows get a full or partial forward, so the tokens can differ between keep and
+drop at B > 1 (measured on the CPU stub, `tests/integration/test_batch_loop_planner.py`); how
+often that happens on real weights is what this mode reports, not something assumed.
+
 Inputs (`load_source`):
 - a timing file of `scripts/speed_dllm.py` (`"scope": "dllm-batched"`) or `scripts/speed_ar.py`
   (`"scope": "ar-only"`): `per_batch[].ids` zipped with `per_batch[].output_ids`, which are the
@@ -337,8 +350,9 @@ def _check_finished_rows(reference: Source, other: Source) -> None:
         )
 
 
-def compare(reference: Source, other: Source) -> dict[str, Any]:
-    """The full report: both sides' provenance plus `agreement` of their outputs."""
+def _check_pair(reference: Source, other: Source, *, what: str) -> list[str]:
+    """The checks both modes share: same kind of model, same model key, both batch decoders, the
+    same decoder, equal token-determining settings. Returns the keys both sides record."""
     if reference.family != other.family:
         raise ValueError(
             "refusing to compare different kinds of model: reference is "
@@ -353,8 +367,7 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
         if src.decoder not in DECODERS.values():
             raise ValueError(
                 f"refusing {side} {src.path}: {src.label} is not a batch decoder (decode() or "
-                "the AR trace loop); check d compares the batched loop with itself or HF "
-                "generate with itself"
+                f"the AR trace loop); {what}"
             )
     if reference.decoder != other.decoder:
         raise ValueError(
@@ -368,7 +381,27 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
             f"{k}: reference {reference.compared[k]!r}, other {other.compared[k]!r}" for k in differ
         )
         raise ValueError(f"refusing to compare different settings ({', '.join(differ)}): {detail}")
-    _check_finished_rows(reference, other)
+    return shared
+
+
+DEFINITIONS = {
+    "first_diff_token": "index into the generated tokens of the first differing token; "
+    "None if identical; a pure length difference gives the index of the first missing "
+    "token",
+    "median_first_diff": "median of first_diff_token over the differing items; None if none differ",
+    "first_diff_fwd": "reveal_fwd (batch forward index) of the first differing token on "
+    "the OTHER side, only when it is a batched run directory; None per item when "
+    "identical or the other output is the shorter one",
+    "output_ids": "generated ids only (no prompt), cut after the first stop id",
+    "repeat_mismatch": "timing-file items whose outputs differ between repeats; repeat 0 "
+    "is the one compared",
+    "compared_settings": "token-determining settings in a canonical form shared by "
+    "timing files and run directories; settings_compared lists the keys both sides "
+    "record, all equal (else the comparison is refused)",
+}
+
+
+def _report(reference: Source, other: Source, shared: list[str]) -> dict[str, Any]:
     notes = []
     if reference.kind != other.kind and reference.decoder == "batched-loop":
         notes.append(EQUIVALENCE_NOTE)
@@ -380,20 +413,57 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
         "first_diff_fwd_side": "other" if other.reveal_fwd is not None else None,
         "settings_compared": shared,
         "notes": notes,
-        "definitions": {
-            "first_diff_token": "index into the generated tokens of the first differing token; "
-            "None if identical; a pure length difference gives the index of the first missing "
-            "token",
-            "median_first_diff": "median of first_diff_token over the differing items; None if "
-            "none differ",
-            "first_diff_fwd": "reveal_fwd (batch forward index) of the first differing token on "
-            "the OTHER side, only when it is a batched run directory; None per item when "
-            "identical or the other output is the shorter one",
-            "output_ids": "generated ids only (no prompt), cut after the first stop id",
-            "repeat_mismatch": "timing-file items whose outputs differ between repeats; repeat 0 "
-            "is the one compared",
-            "compared_settings": "token-determining settings in a canonical form shared by "
-            "timing files and run directories; settings_compared lists the keys both sides "
-            "record, all equal (else the comparison is refused)",
-        },
+        "definitions": dict(DEFINITIONS),
+    }
+
+
+def compare(reference: Source, other: Source) -> dict[str, Any]:
+    """The full report of check d: both sides' provenance plus `agreement` of their outputs."""
+    shared = _check_pair(
+        reference,
+        other,
+        what="check d compares the batched loop with itself or HF generate with itself",
+    )
+    _check_finished_rows(reference, other)
+    return _report(reference, other, shared)
+
+
+def keep_vs_drop(reference: Source, other: Source) -> dict[str, Any]:
+    """Token agreement of `finished_rows` keep (reference) against drop (other) at the SAME
+    realized batch size: the smoke's drop sensitivity row. Not check d: both sides are batched
+    and the only difference is the row-removal schedule. Refuses anything else (see the module
+    docstring). The report is labelled `comparison: "keep-vs-drop"` and carries both batch sizes."""
+    shared = _check_pair(
+        reference,
+        other,
+        what="keep-vs-drop compares two runs of the batched loop",
+    )
+    if reference.family != "dllm" or reference.decoder != "batched-loop":
+        raise ValueError(
+            f"refusing keep-vs-drop for {reference.label}: both sides must be Fast-dLLM v2 "
+            "batched runs (a dllm-batched timing file or a batched run directory)"
+        )
+    ref_rows = reference.settings.get("finished_rows")
+    other_rows = other.settings.get("finished_rows")
+    if ref_rows is None or other_rows is None:
+        raise ValueError(
+            "refusing keep-vs-drop: both sides must record finished_rows "
+            f"(reference {ref_rows!r}, other {other_rows!r})"
+        )
+    if (ref_rows, other_rows) != ("keep", "drop"):
+        raise ValueError(
+            f"refusing keep-vs-drop: the reference must be 'keep' and other 'drop' "
+            f"(reference {ref_rows!r}, other {other_rows!r})"
+        )
+    if reference.batch is None or reference.batch != other.batch:
+        raise ValueError(
+            "refusing keep-vs-drop: both sides must have the same realized batch size "
+            f"(reference batch {reference.batch}, other batch {other.batch})"
+        )
+    report = _report(reference, other, shared)
+    return {
+        "comparison": "keep-vs-drop",
+        "reference_batch": reference.batch,
+        "other_batch": other.batch,
+        **report,
     }

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from dllm_planners.analysis.batch_agreement import agreement, compare, load_source
+from dllm_planners.analysis.batch_agreement import agreement, compare, keep_vs_drop, load_source
 from dllm_planners.trace.manifest import SCHEMA_VERSION
 
 
@@ -265,6 +265,138 @@ def test_keep_vs_drop_refused_for_run_dirs_too(tmp_path):
         compare(load_source(ref), load_source(other))
 
 
+# --- keep-vs-drop mode (the smoke's drop sensitivity row; never check d) ----------------------
+
+
+def _kd_side(tmp_path, name, rows, outputs, *, batches=(("a", "b"),), **overrides):
+    return load_source(
+        speed_json(
+            tmp_path / name,
+            "dllm-batched",
+            [list(b) for b in batches],
+            outputs,
+            **{**DLLM_SETTINGS, **({} if rows is None else {"finished_rows": rows}), **overrides},
+        )
+    )
+
+
+def test_keep_vs_drop_accepted_and_labelled(tmp_path):
+    ref = _kd_side(tmp_path, "keep.json", "keep", {"a": [1, 2, 3], "b": [4, 5]})
+    other = _kd_side(tmp_path, "drop.json", "drop", {"a": [1, 9, 3], "b": [4, 5]})
+    report = keep_vs_drop(ref, other)
+    assert report["comparison"] == "keep-vs-drop"
+    assert (report["reference_batch"], report["other_batch"]) == (2, 2)
+    assert report["n_items"] == 2 and report["n_identical"] == 1
+    assert report["share_identical"] == 0.5
+    assert report["first_diff_token"] == {"a": 1, "b": None}
+    assert report["median_first_diff"] == 1
+    assert report["reference"]["settings"]["finished_rows"] == "keep"
+    assert report["other"]["settings"]["finished_rows"] == "drop"
+    assert "finished_rows" not in report["settings_compared"]
+    assert "comparison" not in compare(
+        ref, _kd_side(tmp_path, "k2.json", "keep", {"a": [1], "b": [2]})
+    )
+
+
+def test_keep_vs_drop_accepts_a_batched_run_dir_keep_side(tmp_path):
+    engine = {
+        "name": "batched",
+        "block_cache": True,
+        "small_block": 8,
+        "finished_rows": "keep",
+        "batch_size": 2,
+        "batches": [["a", "b"]],
+    }
+    ref = load_source(run_dir(tmp_path / "keep", {"a": [1, 2], "b": [3]}, engine=engine))
+    other = _kd_side(tmp_path, "drop.json", "drop", {"a": [1, 2], "b": [3]})
+    report = keep_vs_drop(ref, other)
+    assert report["comparison"] == "keep-vs-drop" and report["n_identical"] == 2
+    assert report["notes"]  # run dir against a timing file: the equivalence note
+
+
+@pytest.mark.parametrize("swap", [False, True], ids=["ref-b2", "ref-b1"])
+def test_keep_vs_drop_refuses_a_different_realized_batch(tmp_path, swap):
+    outs = {"a": [1], "b": [2]}
+    two = _kd_side(tmp_path, "two.json", "keep", outs)
+    one = _kd_side(tmp_path, "one.json", "drop", outs, batches=(("a",), ("b",)))
+    if swap:
+        two = _kd_side(tmp_path, "two2.json", "drop", outs)
+        one = _kd_side(tmp_path, "one2.json", "keep", outs, batches=(("a",), ("b",)))
+    with pytest.raises(ValueError, match=r"same realized batch size.*reference.*other"):
+        keep_vs_drop(two, one) if not swap else keep_vs_drop(one, two)
+
+
+def test_keep_vs_drop_refuses_another_differing_setting(tmp_path):
+    outs = {"a": [1], "b": [2]}
+    ref = _kd_side(tmp_path, "k.json", "keep", outs)
+    other = _kd_side(tmp_path, "d.json", "drop", outs, tau=0.7)
+    with pytest.raises(ValueError, match=r"different settings \(planner\)"):
+        keep_vs_drop(ref, other)
+    other = _kd_side(tmp_path, "d2.json", "drop", outs, block_cache=False)
+    with pytest.raises(ValueError, match=r"different settings \(block_cache\)"):
+        keep_vs_drop(ref, other)
+
+
+@pytest.mark.parametrize(
+    ("ref_rows", "other_rows", "match"),
+    [
+        ("drop", "keep", r"reference must be 'keep' and other 'drop'"),
+        ("keep", "keep", r"reference must be 'keep' and other 'drop'"),
+        ("drop", "drop", r"reference must be 'keep' and other 'drop'"),
+        (None, "drop", r"record finished_rows"),
+        ("keep", None, r"record finished_rows"),
+    ],
+    ids=["reversed", "both-keep", "both-drop", "ref-missing", "other-missing"],
+)
+def test_keep_vs_drop_refuses_wrong_roles(tmp_path, ref_rows, other_rows, match):
+    outs = {"a": [1], "b": [2]}
+    ref = _kd_side(tmp_path, "r.json", ref_rows, outs)
+    other = _kd_side(tmp_path, "o.json", other_rows, outs)
+    with pytest.raises(ValueError, match=match):
+        keep_vs_drop(ref, other)
+
+
+def test_keep_vs_drop_refuses_an_ar_side_and_a_loop_run(tmp_path):
+    outs = {"a": [1], "b": [2]}
+    dllm_keep = _kd_side(tmp_path, "k.json", "keep", outs)
+    ar = load_source(
+        speed_json(tmp_path / "ar.json", "ar-only", [["a", "b"]], outs, finished_rows="drop")
+    )
+    with pytest.raises(ValueError, match="different kinds of model"):
+        keep_vs_drop(dllm_keep, ar)
+    ar_keep = load_source(
+        speed_json(tmp_path / "ark.json", "ar-only", [["a", "b"]], outs, finished_rows="keep")
+    )
+    with pytest.raises(ValueError, match="both sides must be Fast-dLLM v2 batched"):
+        keep_vs_drop(ar_keep, ar)
+    ar2 = load_source(speed_json(tmp_path / "ar2.json", "ar-only", [["a", "b"]], outs))
+    with pytest.raises(ValueError, match="different kinds of model"):
+        keep_vs_drop(ar2, dllm_keep)
+    ar_hf = load_source(
+        run_dir(
+            tmp_path / "hf",
+            outs,
+            paradigm="autoregressive",
+            engine={"name": "hf-generate", "batch_size": 2, "batches": [["a", "b"]]},
+        )
+    )
+    with pytest.raises(ValueError, match="different kinds of model"):
+        keep_vs_drop(ar_hf, dllm_keep)
+    loop = load_source(run_dir(tmp_path / "loop", outs))
+    with pytest.raises(ValueError, match="not a batch decoder"):
+        keep_vs_drop(loop, _kd_side(tmp_path, "d.json", "drop", outs))
+
+
+def test_keep_vs_drop_refuses_different_items_and_models(tmp_path):
+    ref = _kd_side(tmp_path, "k.json", "keep", {"a": [1], "b": [2]})
+    other = _kd_side(tmp_path, "d.json", "drop", {"a": [1], "c": [2]}, batches=(("a", "c"),))
+    with pytest.raises(ValueError, match="different items"):
+        keep_vs_drop(ref, other)
+    other = _kd_side(tmp_path, "d2.json", "drop", {"a": [1], "b": [2]}, model="other-model")
+    with pytest.raises(ValueError, match="different models"):
+        keep_vs_drop(ref, other)
+
+
 def test_dllm_speed_json_vs_batched_run_dir(tmp_path):
     ref = speed_json(
         tmp_path / "b1.json",
@@ -457,3 +589,23 @@ def test_cli_writes_json(tmp_path, capsys):
     bad = speed_json(tmp_path / "bad.json", "ar-only", [["a"]], {"a": [1, 2]})
     with pytest.raises(SystemExit, match="only in reference"):
         cli.main(["--reference", str(b1), "--other", str(bad)])
+
+
+def test_cli_keep_vs_drop_flag(tmp_path, capsys):
+    cli = load_cli()
+    keep = _kd_side(tmp_path, "keep.json", "keep", {"a": [1, 2], "b": [3]})
+    drop = _kd_side(tmp_path, "drop.json", "drop", {"a": [1, 9], "b": [3]})
+    base = ["--reference", keep.path, "--other", drop.path]
+    # default (check d): finished_rows differing at B = 2 on both sides is refused
+    with pytest.raises(SystemExit, match="only when one side is at B = 1"):
+        cli.main(base)
+    out = tmp_path / "kd.json"
+    assert cli.main([*base, "--keep-vs-drop", "--json", str(out)]) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["comparison"] == "keep-vs-drop" and report["n_identical"] == 1
+    assert (report["reference_batch"], report["other_batch"]) == (2, 2)
+    text = capsys.readouterr().out
+    assert "keep-vs-drop" in text and "1/2 identical" in text
+    # reversed roles are refused through the CLI too
+    with pytest.raises(SystemExit, match="reference must be 'keep'"):
+        cli.main(["--reference", drop.path, "--other", keep.path, "--keep-vs-drop"])
