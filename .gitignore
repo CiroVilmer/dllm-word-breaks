@@ -60,10 +60,19 @@ desktop.ini
 
 # Metric rows (regenerable from runs/ with `bench.py score`)
 results/*/metrics/
+# Per-item results rows (`bench.py rows`): regenerable; whether they are committed is open (OD-58)
+results/*/items.csv
 # Unblinding key of an annotation sheet: keep it out of the repo the annotators read
 results/*/annotation_key.csv
 # Pool sizes per stratum and condition (they name the conditions, so they can unblind)
 results/*/annotation_pools.csv
+# The same two files of the broken_words@2 sheets (one per language)
+results/*/annotation_key_v2_*.csv
+results/*/annotation_pools_v2_*.csv
 
 # arXiv PDFs for literature/ (large, third-party): re-fetch with scripts/fetch_literature.py
 literature/pdfs/
+
+# Gated benchmark text (FLORES+: its card asks not to re-host it where crawlers can reach it).
+# Rebuild with scripts/build_benchmarks.py; the sha256 is in the committed .meta.json.
+/datasets/gated/

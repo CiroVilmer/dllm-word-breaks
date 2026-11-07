@@ -195,6 +195,29 @@ def rate_definitions() -> dict[str, Any]:
     }
 
 
+def _oom(run_dir: Path) -> dict[str, Any] | None:
+    """The batch size and batch index an hf-generate cell ran out of memory at (oom.json)."""
+    try:
+        data = json.loads((run_dir / "oom.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {"batch_size": data.get("oom_at_batch_size"), "batch_index": data.get("batch_index")}
+
+
+def oom_notes(cells: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One note per cell that ran out of memory: its rows are a biased subset."""
+    return [
+        f"{c['run_id']} ran out of memory at batch size {c['oom']['batch_size']} (batch "
+        f"{c['oom']['batch_index']}): {c['oom']['kept']} of {c['oom']['total']} items kept, the "
+        "longest prompts first, so its rows are a biased subset, not comparable with complete "
+        "cells."
+        for c in cells
+        if c.get("oom")
+    ]
+
+
 def provisional_notes(spec: ExperimentSpec) -> list[str]:
     """The provisional notes; a spec with an autoregressive cell adds the control note. Decided
     by the spec's cells (rate kind), so an experiment without one gets exactly the base notes."""
@@ -246,6 +269,9 @@ def _cells(spec: ExperimentSpec, runs_dir: Path, scored: Mapping[str, int]) -> t
                 "n_scored": scored.get(cell.run_id, 0),
             }
         )
+        oom = _oom(run_dir)
+        if oom is not None:  # additive key, only on cells that ran out of memory
+            cells[-1]["oom"] = {**oom, "kept": cells[-1]["done"], "total": cells[-1]["total"]}
         prov.append(
             {
                 "run_id": cell.run_id,
@@ -304,7 +330,7 @@ def build_report(
         "provisional": {
             "metric": SCORER,
             "reviewed": False,
-            "notes": provisional_notes(spec),
+            "notes": provisional_notes(spec) + oom_notes(cells),
         },
     }
 

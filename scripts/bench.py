@@ -12,6 +12,7 @@ Usage:
     uv run python scripts/bench.py report configs/experiments/h001-smoke.yaml    # score + aggregate
     uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
         --flagged 100 --random 100
+    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml [--allow-shrink]   # no GPU
 
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
@@ -39,6 +40,39 @@ scoring error is printed and does not change the exit status; --no-report skips 
 `export-annotation` writes a blinded results/<exp>/annotation.csv plus its key
 (`dllm_planners.analysis.aggregate`). <exp> is the spec's `name`; --results-dir defaults to
 results/.
+
+`rows` writes results/<exp>/items.csv, one row per (cell, item) behind the versioned column list
+`dllm_planners.analysis.items.RESULTS_COLUMNS_V0` (a draft contract, not reviewed): it scores task
+quality now (lm-eval replay for items with a `task`, chrF++ for FLORES+), reads the
+broken_words@2 rows (run `score --metric broken_words@2` first, else those columns are null), and
+the analytic cost from the pinned config.json in the HF cache (else null). Only benchmark
+datasets (`data/benchmarks.py` names, sha256 checked against their .meta.json) are accepted. It
+refuses (exit 1, file untouched) while a cell has no run directory or is partial, or when the
+existing items.csv holds rows the new one would lose; --allow-shrink writes the complete cells
+only (a partial cell never gets rows). items.csv is gitignored until the team decides whether
+item rows are committed. No other command writes or reads items.csv.
+
+`score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
+is broken_words@1, and `report` / `run` only ever use broken_words@1): Spanish and English, with
+each sample's language from its dataset item (`dllm_planners.metrics.broken_words_v2`). Its rows
+go to results/<exp>/metrics/broken_words@2/, its summary to
+results/<exp>/summary_broken_words_v2.csv, its sheet (one language, --lang) to
+results/<exp>/annotation_v2_<lang>.csv; it needs the Hunspell dictionaries
+(`uv run python scripts/fetch_dictionaries.py`). `score --metric broken_words@2 --tau T
+--taus T1,T2` sets the primary Zipf tau and the other tau values stored per row; aggregate and
+the sheet can only use those (any other tau needs a rescore).
+
+`score` and `aggregate` also take `--metric language_fidelity@1` and `--metric grammar@1` (opt-in,
+Spanish and English, one row per sample, language from the dataset item; no annotation sheet).
+`language_fidelity@1` (`dllm_planners.metrics.language_fidelity`): LCB's line-level language check
+with fastText lid.176, rows in results/<exp>/metrics/language_fidelity@1/, summary
+results/<exp>/summary_language_fidelity.csv (readings strip_math and lcb, subsets all and
+same_lang); it needs the model (`uv run python scripts/fetch_lid.py`) and, for IFEval items, the
+lm-eval docs (HF datasets cache) to know which ones ask for another response language.
+`grammar@1` (`dllm_planners.metrics.grammar`): LanguageTool matches per 100 words of a per-language
+category set on a local server (primary set `per_language`, secondary `literal`), rows in
+results/<exp>/metrics/grammar@1/, summary results/<exp>/summary_grammar.csv; it needs Java >= 17
+and the pinned release (`uv run python scripts/fetch_languagetool.py`).
 """
 
 import argparse
@@ -57,6 +91,10 @@ from dllm_planners.bench.plan import plan, plan_lines, status_lines  # noqa: E40
 from dllm_planners.bench.spec import SpecError, load_spec  # noqa: E402
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT  # noqa: E402
 
+V1, V2 = "broken_words@1", "broken_words@2"
+LF, GR = "language_fidelity@1", "grammar@1"
+LANG_METRICS = (LF, GR)
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -69,12 +107,13 @@ def build_parser() -> argparse.ArgumentParser:
         ("aggregate", "results/<exp>/summary.csv, paired.csv and report.json from the scored rows"),
         ("report", "score, then aggregate: summary.csv, paired.csv and report.json (no GPU)"),
         ("export-annotation", "blinded annotation sheet of flagged and random words"),
+        ("rows", "per-item results rows, results/<exp>/items.csv (no GPU; scores quality)"),
     ):
         cmd = sub.add_parser(name, help=help_text)
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
-        if name in ("score", "aggregate", "report", "export-annotation", "run"):
+        if name in ("score", "aggregate", "report", "export-annotation", "run", "rows"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
-        if name in ("report", "run"):
+        if name in ("report", "run", "rows"):
             cmd.add_argument(
                 "--allow-shrink",
                 action="store_true",
@@ -85,9 +124,34 @@ def build_parser() -> argparse.ArgumentParser:
             )
         if name != "export-annotation":
             cmd.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
+        if name in ("score", "aggregate", "export-annotation"):
+            choices = (V1, V2) if name == "export-annotation" else (V1, V2, *LANG_METRICS)
+            cmd.add_argument(
+                "--metric",
+                choices=choices,
+                default=V1,
+                help=f"which scorer (default {V1}; the others are opt-in)",
+            )
         if name == "export-annotation":
             cmd.add_argument("--flagged", type=int, required=True, help="OOV or duplicate words")
             cmd.add_argument("--random", type=int, required=True, help="other multi-token words")
+            cmd.add_argument("--lang", choices=("es", "en"), help=f"{V2} only: sheet language")
+            cmd.add_argument("--tau", type=float, help=f"{V2} only: Zipf tau of the flags")
+        if name == "score":
+            cmd.add_argument(
+                "--tau", type=float, help=f"{V2} only: primary Zipf tau (default its TAU)"
+            )
+            cmd.add_argument(
+                "--taus",
+                help=f"{V2} only: comma-separated tau values also stored per row (default TAUS)",
+            )
+        if name == "rows":
+            cmd.add_argument(
+                "--datasets-dir",
+                type=Path,
+                default=None,
+                help="where the benchmark .meta.json files are (default: the repo's datasets/)",
+            )
         if name == "plan":
             cmd.add_argument(
                 "--check-prompts",
@@ -114,7 +178,9 @@ def build_parser() -> argparse.ArgumentParser:
                 type=int,
                 help=(
                     "this session only: decode at most N items of each cell, a topic-stratified "
-                    "subset (round-robin over the item tags, in id order)"
+                    "subset (round-robin over the item tags, in id order); an hf-generate cell "
+                    "with batch size B > 1 runs its first ceil(N / B) canonical batches instead: "
+                    "the longest prompts (mostly Spanish), not a stratified subset"
                 ),
             )
             cmd.add_argument(
@@ -130,10 +196,35 @@ def build_parser() -> argparse.ArgumentParser:
 
 def score(args: argparse.Namespace, spec) -> int:
     from dllm_planners.api.errors import TokenizerUnavailable
-    from dllm_planners.metrics.broken_words import score_experiment
+
+    kwargs: dict = {}
+    tau, taus = getattr(args, "tau", None), getattr(args, "taus", None)
+    metric = getattr(args, "metric", V1)
+    if metric != V2 and (tau is not None or taus is not None):
+        print(f"score failed: --tau and --taus need --metric {V2}", file=sys.stderr)
+        return 1
+    if metric == LF:
+        from dllm_planners.metrics.language_fidelity import score_experiment
+    elif metric == GR:
+        from dllm_planners.metrics.grammar import score_experiment
+    elif metric == V2:
+        from dllm_planners.metrics.broken_words_v2 import score_experiment
+
+        if tau is not None:
+            kwargs["tau"] = tau
+        if taus is not None:
+            try:
+                kwargs["taus"] = tuple(float(t) for t in taus.split(",") if t.strip())
+            except ValueError:
+                print(f"score failed: --taus must be numbers, got {taus!r}", file=sys.stderr)
+                return 1
+    else:
+        from dllm_planners.metrics.broken_words import score_experiment
 
     try:
-        report = score_experiment(spec, runs_dir=args.runs_dir, results_root=args.results_dir)
+        report = score_experiment(
+            spec, runs_dir=args.runs_dir, results_root=args.results_dir, **kwargs
+        )
     except (ValueError, OSError, TokenizerUnavailable) as err:
         print(f"score failed: {err}", file=sys.stderr)
         return 1
@@ -151,6 +242,10 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
 
     if args.command == "score":
         return score(args, spec)
+    if getattr(args, "metric", V1) == V2:
+        return analyse_v2(args, spec, parser)
+    if getattr(args, "metric", V1) in LANG_METRICS:
+        return analyse_lang(args, spec)
     if args.command == "report":
         from dllm_planners.bench.execute import finalize
 
@@ -178,6 +273,8 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
             return 0
         if args.flagged < 0 or args.random < 0:
             parser.error("--flagged and --random must be >= 0")
+        if args.lang is not None or args.tau is not None:
+            parser.error(f"--lang and --tau need --metric {V2}")
         path = export_annotation(
             spec.name,
             args.flagged,
@@ -192,6 +289,92 @@ def analyse(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> 
         f"wrote {path} (labels: see annotation_labels.txt; key: annotation_key.csv; "
         "pool sizes: annotation_pools.csv)"
     )
+    return 0
+
+
+def analyse_v2(args: argparse.Namespace, spec, parser: argparse.ArgumentParser) -> int:
+    from dllm_planners.analysis.broken_words_v2 import aggregate_v2, export_annotation_v2
+    from dllm_planners.metrics.broken_words import spec_cells
+    from dllm_planners.metrics.broken_words_v2 import TAU
+
+    try:
+        if args.command == "aggregate":
+            path = aggregate_v2(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+            print(f"wrote {path}")
+            return 0
+        if args.flagged < 0 or args.random < 0:
+            parser.error("--flagged and --random must be >= 0")
+        if args.lang is None:
+            parser.error(f"--lang is required with --metric {V2}")
+        path = export_annotation_v2(
+            spec.name,
+            args.lang,
+            args.flagged,
+            args.random,
+            tau=TAU if args.tau is None else args.tau,
+            results_root=args.results_dir,
+            cells=spec_cells(spec),
+        )
+    except (FileNotFoundError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"wrote {path} (key, pool sizes and labels next to it, suffixed _v2_{args.lang})")
+    return 0
+
+
+def rows(args: argparse.Namespace, spec) -> int:
+    from dllm_planners.analysis.items import (
+        ITEMS_NAME,
+        ItemsError,
+        build_item_rows,
+        shrink_problems,
+        write_items_csv,
+    )
+    from dllm_planners.metrics.base import experiment_dir
+
+    path = experiment_dir(spec.name, args.results_dir) / ITEMS_NAME
+    try:
+        report = build_item_rows(
+            spec,
+            runs_dir=args.runs_dir,
+            results_root=args.results_dir,
+            datasets_dir=args.datasets_dir,
+        )
+        for warning in report.warnings:
+            print(f"  warning: {warning}")
+        problems = shrink_problems(report, path)
+        if problems and not args.allow_shrink:
+            print(
+                "rows refused: " + "; ".join(problems) + f"; {path} was left as it was "
+                "(--allow-shrink writes the complete cells only)",
+                file=sys.stderr,
+            )
+            return 1
+        if not report.rows:
+            print("rows failed: no complete cell (nothing written)", file=sys.stderr)
+            return 1
+        write_items_csv(path, report.rows)
+    except (ItemsError, ValueError, KeyError, OSError, NotImplementedError) as err:
+        print(f"rows failed: {err}", file=sys.stderr)
+        return 1
+    print(f"wrote {path}: {len(report.rows)} row(s) from {len(report.cells)} cell(s)")
+    return 0
+
+
+def analyse_lang(args: argparse.Namespace, spec) -> int:
+    """`aggregate --metric language_fidelity@1|grammar@1` (the parser offers no other command)."""
+    from dllm_planners.metrics.broken_words import spec_cells
+
+    if args.metric == LF:
+        from dllm_planners.analysis.language_fidelity import aggregate_language_fidelity as agg
+    else:
+        from dllm_planners.analysis.grammar import aggregate_grammar as agg
+    try:
+        path = agg(spec.name, results_root=args.results_dir, cells=spec_cells(spec))
+    except (FileNotFoundError, ValueError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    print(f"wrote {path}")
     return 0
 
 
@@ -212,6 +395,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command in ("score", "aggregate", "report", "export-annotation"):
         return analyse(args, spec, parser)
+    if args.command == "rows":
+        return rows(args, spec)
     if args.limit is not None and args.limit < 1:
         parser.error(f"--limit must be >= 1, got {args.limit}")
     if args.max_hours is not None and args.max_hours < 0:
@@ -234,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
         print(err, file=sys.stderr)
         return 1
     print(f"decoded {report.decoded} sample(s), {report.loads} model load(s), {report.stopped_by}")
+    for run_id in report.oom:
+        print(f"OUT OF MEMORY: {run_id} (runs/{run_id}/oom.json; skipped until it is removed)")
     return 0
 
 

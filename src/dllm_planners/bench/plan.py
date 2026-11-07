@@ -12,7 +12,10 @@ Time estimates pool the finished samples of every run under `runs_dir` (any spec
 with the same setting: model key, planner description, max_new_tokens, block size and Dream alg.
 An autoregressive cell has no fallback constant (none was measured, and none is invented): with
 no finished run of its setting its source is `unmeasured`, `s_per_sample` is None and it adds
-nothing to the estimated hours, which therefore cover the other cells only.
+nothing to the estimated hours, which therefore cover the other cells only. Engine
+`hf-generate` cells pool only with runs of the same engine and batch size (their `wall_s` is the
+batch wall clock over its rows); a derived cell (`derive_from`) does no GPU work: 0 s per sample,
+source `derived`. A cell whose run directory holds `oom.json` is marked `OOM` in the plan lines.
 """
 
 from __future__ import annotations
@@ -27,6 +30,12 @@ from pathlib import Path
 from typing import Any
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
+from dllm_planners.bench.derive import (
+    derive_problems,
+    is_derived,
+    prompt_id_problems,
+    source_of,
+)
 from dllm_planners.bench.spec import (
     AR_KIND,
     TOPK_KIND,
@@ -40,7 +49,8 @@ from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder, validate_config
-from dllm_planners.runs.config import DTYPES
+from dllm_planners.runs.config import DTYPES, ENGINE_HF_GENERATE
+from dllm_planners.speed.batching import canonical_batches
 
 TokenizerLoader = Callable[[str, dict[str, Any]], Any]
 """(model key, registry entry) -> tokenizer (no weights)."""
@@ -60,6 +70,11 @@ FALLBACK_S_PER_SAMPLE = {
 }
 FALLBACK_REFERENCE_TOKENS = 256
 DEFAULT_RUNS_DIR = ROOT / "runs"
+SESSION_LIMIT_NOTE = (
+    "note: a session --limit N on an hf-generate cell with batch size B > 1 runs its first "
+    "ceil(N / B) canonical batches, i.e. the longest prompts (mostly Spanish): not a stratified "
+    "subset, so not a pilot"
+)
 UNKNOWN_MODEL_S_PER_SAMPLE = 60.0  # [hypothesis: a pessimistic guess for a model not listed]
 
 
@@ -71,7 +86,8 @@ class PlannedCell:
     done: int
     group_key: str  # cells with the same key share one model load
     s_per_sample: float | None  # None when unmeasured (AR cell without history)
-    estimate_source: str  # "measured" (median wall_s of finished samples), "fallback", "unmeasured"
+    # "measured" (median wall_s of finished samples), "fallback", "unmeasured", "derived"
+    estimate_source: str
 
     @property
     def run_id(self) -> str:
@@ -154,6 +170,7 @@ def resolve_tokenizer_loader(loader: TokenizerLoader | None) -> TokenizerLoader:
 
 def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
     """What sets the cost of a sample, read the same way from a cell and from a manifest."""
+    engine = regime.get("engine") or {}
     return json.dumps(
         [
             model_key,
@@ -161,6 +178,9 @@ def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
             regime.get("max_new_tokens"),
             regime.get("block_size"),
             regime.get("alg"),
+            engine.get("name"),
+            engine.get("batch_size"),
+            regime.get("derived_from") is not None,
         ],
         sort_keys=True,
     )
@@ -173,6 +193,8 @@ def cell_setting_key(cell: Cell) -> str | None:
         if _sampling_problems(cell) or validate_config(cfg):
             return None
         regime = PROFILES[cell.model].regime(cfg)
+        if cfg.derive_from is not None:
+            regime = {**regime, "derived_from": {"pairs_with": cfg.derive_from}}
         return setting_key(cell.model, build_planner_for(cfg).describe(), regime)
     except (KeyError, TypeError, ValueError):
         return None
@@ -230,6 +252,113 @@ def prompt_problems(
             problem = profile.check_context(int(ids.numel()), cell.config.max_new_tokens)
             if problem:
                 problems.append(f"{cell.run_id} item {item.id}: {problem}")
+    return problems
+
+
+def derived_prompt_problems(
+    spec: ExperimentSpec, cells: list[Cell], tokenizer_loader: TokenizerLoader | None = None
+) -> list[str]:
+    """Derived cells whose prompt ids differ from their source's on any of their items
+    (tokenizer only). `run` checks it again against the ids the source run recorded."""
+    loader = resolve_tokenizer_loader(tokenizer_loader)
+    registry = load_registry()
+    problems: list[str] = []
+    for cell in cells:
+        source = source_of(cell, cells) if is_derived(cell) else None
+        if source is None:
+            continue
+        try:
+            tokenizer = loader(cell.model, registry[cell.model])
+        except Exception as err:  # missing cache, no network
+            problems.append(f"{cell.model}: cannot load the tokenizer to check prompts: {err}")
+            continue
+        mine = prompt_encoder(cell.run_config, tokenizer, "cpu", loader)
+        theirs = prompt_encoder(source.run_config, tokenizer, "cpu", loader)
+        problems += prompt_id_problems(
+            cell,
+            source,
+            select_items(spec.items, cell.limit),
+            lambda i, f=mine: f(i.text, i.chat),
+            lambda i, f=theirs: f(i.text, i.chat),
+        )
+    return problems
+
+
+def batches_problem(run_id: str, recorded: Any, new: list, batch_size: int) -> str | None:
+    """Why an hf-generate run cannot resume with the cell's canonical batches `new`, or None.
+    Equal batches resume. At batch size 1 a batch has no composition, so recorded single-item
+    batches whose items are all in `new` also resume (a raised cell `limit`, like the loop
+    engine); the run's recorded list is then replaced by `new`. Any other difference at batch
+    size > 1 is refused: the outputs may depend on the batch composition."""
+    if recorded == new:
+        return None
+    if (
+        batch_size == 1
+        and isinstance(recorded, list)
+        and all(isinstance(b, list) and len(b) == 1 for b in recorded)
+        and {b[0] for b in recorded} <= {b[0] for b in new}
+    ):
+        return None
+    return (
+        f"{run_id}: the run was written with other batches than the cell's canonical batches "
+        f"(batch size {batch_size}; dataset, item set or prompt ids changed): rename the "
+        "experiment or move the run"
+    )
+
+
+def _run_manifest(run_dir: Path, cell: Cell) -> dict[str, Any] | None:
+    """The run's manifest when it exists and belongs to `cell`, else None."""
+    try:
+        manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    experiment = manifest.get("experiment") if isinstance(manifest, dict) else None
+    if not isinstance(experiment, dict) or experiment.get("cell_id") != cell.cell_id:
+        return None
+    return manifest
+
+
+def batch_problems(
+    spec: ExperimentSpec,
+    cells: list[Cell],
+    runs_dir: Path,
+    tokenizer_loader: TokenizerLoader | None = None,
+    *,
+    use_tokenizer: bool,
+) -> list[str]:
+    """hf-generate cells whose existing run recorded batches the cell cannot resume with
+    (`batches_problem`), found before any model load. With `use_tokenizer` the prompt ids are
+    re-encoded (tokenizer only; `run` does this, and `plan --check-prompts`); without it the
+    prompt ids the run recorded are used, which catches item-set and batching-rule changes."""
+    problems: list[str] = []
+    loader = resolve_tokenizer_loader(tokenizer_loader)
+    registry = load_registry()
+    for cell in cells:
+        if cell.config.engine != ENGINE_HF_GENERATE:
+            continue
+        manifest = _run_manifest(Path(runs_dir) / cell.run_id, cell)
+        if manifest is None:
+            continue
+        recorded = ((manifest.get("regime") or {}).get("engine") or {}).get("batches")
+        items = select_items(spec.items, cell.limit)
+        if use_tokenizer:
+            try:
+                tokenizer = loader(cell.model, registry[cell.model])
+            except Exception as err:  # missing cache, no network
+                problems.append(f"{cell.model}: cannot load the tokenizer to check batches: {err}")
+                continue
+            encode = prompt_encoder(cell.run_config, tokenizer, "cpu", loader)
+            lens = {i.id: int(encode(i.text, i.chat).numel()) for i in items}
+        else:
+            ids = (manifest.get("dataset") or {}).get("prompt_ids") or []
+            if len(ids) != len(spec.items):
+                continue  # not comparable without a tokenizer
+            by_id = dict(zip((i.id for i in spec.items), ids, strict=True))
+            lens = {i.id: len(by_id[i.id]) for i in items}
+        new = canonical_batches(lens, cell.config.batch_size)
+        problem = batches_problem(cell.run_id, recorded, new, cell.config.batch_size)
+        if problem:
+            problems.append(problem)
     return problems
 
 
@@ -392,15 +521,21 @@ def plan(
         done = (done_ids(run_dir) & {i.id for i in items}) if ok else set()
         staged.append((cell, run_dir, items, done))
 
+    problems += derive_problems(cells)
+    problems += batch_problems(spec, cells, runs_dir, use_tokenizer=False)
     if check_prompts and not problems:
         problems += prompt_problems(spec, cells, tokenizer_loader)
+        problems += derived_prompt_problems(spec, cells, tokenizer_loader)
+        problems += batch_problems(spec, cells, runs_dir, tokenizer_loader, use_tokenizer=True)
 
     measured = measured_wall_times(runs_dir)
     planned = []
     for cell, run_dir, items, done in staged:
         key = cell_setting_key(cell)
         times = measured.get(key, []) if key is not None else []
-        if times:
+        if is_derived(cell):
+            s_per_sample, source = 0.0, "derived"
+        elif times:
             s_per_sample, source = statistics.median(times), "measured"
         elif cell.rate_kind == AR_KIND:
             s_per_sample, source = None, "unmeasured"
@@ -437,6 +572,8 @@ def plan_lines(p: Plan) -> list[str]:
     for c in p.cells:
         rate = "       -" if c.s_per_sample is None else f"{c.s_per_sample:>8.1f}"
         note = eos_note(c.cell)
+        if (c.run_dir / "oom.json").is_file():
+            note = "OOM (oom.json)" if note is None else f"{note}  OOM (oom.json)"
         lines.append(
             f"{c.cell.cell_id:<12}  {c.done:>4}/{c.total:<4}  {rate}  "
             f"{c.estimate_source:<10}  {c.run_id}" + (f"  {note}" if note else "")
@@ -446,6 +583,10 @@ def plan_lines(p: Plan) -> list[str]:
         f"cells {len(p.cells)}, model loads {n_loads}, samples left {p.remaining}, "
         f"estimated {p.hours:.2f} h [hypothesis: fallback constants are rough extrapolations]"
     )
+    if any(
+        c.cell.config.engine == ENGINE_HF_GENERATE and c.cell.config.batch_size > 1 for c in p.cells
+    ):
+        lines.append(SESSION_LIMIT_NOTE)
     if p.unmeasured:
         lines.append(
             f"{len(p.unmeasured)} AR cell(s) unmeasured: no finished run to estimate from, so "

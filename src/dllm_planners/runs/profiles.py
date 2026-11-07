@@ -206,6 +206,35 @@ def ar_regime(cfg) -> dict[str, Any]:
             if pair.prompt == "dllm-ids"
             else {"source": "own-template"}
         ),
+        **ar_engine_regime(cfg),
+    }
+
+
+def ar_engine_regime(cfg) -> dict[str, Any]:
+    """`regime.engine` of an `hf-generate` cell (absent for the loop engine, so loop manifests
+    are as before). The bench adds `batches` (the canonical batches, item ids) when it opens the
+    run; a derived cell gets `regime.derived_from` there too."""
+    cfg = resolve_defaults(cfg)
+    engine = getattr(cfg, "engine", "loop")
+    if engine == "loop":
+        return {}
+    from dllm_planners.speed.batching import BUCKET_RULE
+
+    return {
+        "engine": {
+            "name": engine,
+            "batch_size": cfg.batch_size,
+            "padding_side": "left",
+            "bucket_rule": BUCKET_RULE,
+            "generate": "HF generate, greedy, harness GenerationConfig, use_model_defaults=False",
+            "trace": "rows recorded by a passive logits processor, replayed through the loop",
+            "cost_rows": "per sequence, without the batch's padding (as the loop engine)",
+            "per_forward_timing": False,
+            "wall_s": "wall clock of the batch's generate call (sync before and after) divided "
+            "by its rows; bookkeeping for plan estimates, not a speed measure",
+            "seeding": "one seed per batch: sample_seed(cell seed, first item id of the batch); "
+            "greedy draws nothing",
+        }
     }
 
 

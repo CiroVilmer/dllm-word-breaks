@@ -2513,6 +2513,17 @@
             "title": "N Scored",
             "type": "integer"
           },
+          "oom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportCellOom"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An hf-generate cell that ran out of memory (runs/<run_id>/oom.json): its batch size and batch index, and the samples kept (the longest prompts first, a biased subset). Absent otherwise (optional; additive, report_version unchanged)."
+          },
           "revision": {
             "anyOf": [
               {
@@ -2571,6 +2582,50 @@
           "n_scored"
         ],
         "title": "ReportCell",
+        "type": "object"
+      },
+      "ReportCellOom": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Index"
+          },
+          "batch_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Size"
+          },
+          "kept": {
+            "description": "Samples the cell kept (written before the OOM).",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_size",
+          "batch_index",
+          "kept",
+          "total"
+        ],
+        "title": "ReportCellOom",
         "type": "object"
       },
       "ReportExperiment": {

@@ -40,12 +40,17 @@ def read_rows(
     exp: str,
     results_root: Path = DEFAULT_RESULTS_ROOT,
     cells: Mapping[str, str] | None = None,
+    subdir: str | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Rows of an experiment's metrics files, files in name order. With `cells` ({run_id:
     cell_id}, the spec's current cells), only `<run_id>.jsonl` of those run ids are read and only
     rows whose `cell_id` matches, so stale files (cells no longer in the spec, or rows of another
-    cell) never reach a summary. Without it, every file is read (ad-hoc use)."""
+    cell) never reach a summary. Without it, every file is read (ad-hoc use). `subdir` reads a
+    scorer's own folder under metrics/ instead (`broken_words@2`); without it, only the
+    top-level files (`broken_words@1`) are read, never a subfolder."""
     folder = metrics_dir(exp, results_root)
+    if subdir is not None:
+        folder = folder / subdir
     if not folder.is_dir():
         raise FileNotFoundError(f"no metrics for {exp!r} under {folder} (run `score` first)")
     if cells is None:

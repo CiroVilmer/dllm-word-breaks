@@ -49,9 +49,17 @@ uv run python scripts/bench.py run <spec.yaml> [--only-model KEY] [--limit N] [-
 uv run python scripts/bench.py status <spec.yaml>   # done / total samples per cell
 uv run python scripts/bench.py score|aggregate|report <spec.yaml> [--allow-shrink: report only]   # metric rows, then results/<exp>/summary.csv, paired.csv and report.json (report = score + aggregate); no GPU. report/run refuse (exit 1) to overwrite committed results when local runs/ cover fewer scored cells or samples than the existing report.json (fresh/partial clone) unless --allow-shrink; a failed or refused finalize keeps report.json and writes results/<exp>/finalize_failed.json (the API shows it as stale)
 uv run python scripts/bench.py export-annotation <spec.yaml> --flagged N --random N   # blinded sheet + key; no GPU
+# score|aggregate|export-annotation also take [--metric broken_words@1|broken_words@2]; v2: score [--tau T --taus T1,T2], export-annotation [--lang es|en --tau T]
+uv run python scripts/build_benchmarks.py build [NAME ...] [--offline] [--check] | lengths [NAME ...] [--json PATH]   # benchmark datasets from frozen revisions (FLORES+ to gitignored datasets/gated/); lengths loads tokenizers only
+uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries for broken_words@2 into .cache/ (sha256-checked); no GPU
+uv run python scripts/fetch_lid.py   # fastText lid.176.bin for language_fidelity@1 into .cache/ (sha256-checked); no GPU
+uv run python scripts/fetch_languagetool.py   # LanguageTool 6.8 for grammar@1 into .cache/ (sha256 + stamp); running it needs Java >= 17
+# score|aggregate also take --metric language_fidelity@1|grammar@1 (opt-in; fidelity reads IFEval docs from the HF cache)
+uv run python scripts/bench.py rows <spec.yaml> [--allow-shrink] [--datasets-dir DIR]   # per-item rows, results/<exp>/items.csv (gitignored); refuses missing/partial cells or a shrinking file; no GPU
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
+uv run python scripts/ar_gate.py compare --margin M --a RUN... --b RUN... [--rep-a RUN... --rep-b RUN...] [--allow-partial] [--dataset FILE... --score --metric PREFIX=KEY ...]   # AR gate decision from stored outputs; no GPU; refuses runs with different items unless --allow-partial (never ACCEPT)
 uv run pytest -m gpu   # loads weights on GPU: human-run only, ask first (AR parity: tests/gpu/test_parity_ar_gpu.py; passed on Ciro's laptop 2026-10-28)
 uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--spec <spec.yaml>] [--limit N] [--max-new-tokens N] [--dtype auto|fp16|bf16] [--fixed-length] [--max-batch N] [--warmup N] [--repeats N] [--seed N] [--out-dir DIR]   # AR-only wall clock (scope ar-only, no dLLM numbers): decodes on GPU, human-run, ask first; writes runs/speed/ (gitignored)
 ```
@@ -68,7 +76,7 @@ uv run python scripts/speed_ar.py --model <ar-key> [--pairs-with <dllm-key>] [--
 
 ## Stack
 
-Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transformers, uv, ruff, pytest, pre-commit. Plain YAML configs + dataclasses (no Hydra). Flat-file run tracking in `runs/<run_id>/` (no W&B/MLflow/DVC).
+Python (see `.python-version`), PyTorch with SDPA attention, Hugging Face transformers, uv, ruff, pytest, pre-commit. Plain YAML configs + dataclasses (no Hydra). Flat-file run tracking in `runs/<run_id>/` (no W&B/MLflow/DVC). Scoring of stored outputs: lm-eval 0.4.13 + sacrebleu + spylls (dependency group `scoring`, installed by default).
 
 ## Boundaries
 

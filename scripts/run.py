@@ -138,7 +138,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def config_from_args(args: argparse.Namespace) -> RunConfig:
-    return RunConfig(**{f.name: getattr(args, f.name) for f in fields(RunConfig)})
+    # The bench-only fields (`engine`, `batch_size`, `derive_from`) have no flag: their defaults.
+    return RunConfig(**{f.name: getattr(args, f.name, f.default) for f in fields(RunConfig)})
 
 
 def validate_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:

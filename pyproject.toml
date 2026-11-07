@@ -13,6 +13,7 @@ dependencies = [
     "einops",
     "pyspellchecker>=0.9.1",
     "wordfreq>=3.1.1",
+    "numpy>=2.4.6",  # analysis/contrasts.py at runtime (approved by Ciro, 2026-11-02)
 ]
 
 [dependency-groups]
@@ -20,20 +21,32 @@ dev = [
     "pytest",
     "ruff",
     "pre-commit",
-    "numpy>=2.4.6",
     "httpx>=0.28.1",
 ]
 api = [
     "fastapi",
     "uvicorn",
 ]
+scoring = [
+    "ca-core-news-sm==3.8.0",  # spaCy model wheel; lm-eval loads it when importing ifeval_es
+    "es-core-news-sm==3.8.0",  # spaCy model wheel (url in [tool.uv.sources]); IFEval_es (approved by Ciro, 2026-11-02)
+    "fasttext-wheel==0.9.2",  # language_fidelity@1, instead of fasttext (approved by Ciro, 2026-11-02)
+    "iso639-lang==2.6.3",  # `from iso639 import Lang` in ifeval_es (approved by Ciro, 2026-11-02)
+    "language-tool-python==3.4.0",  # grammar@1, needs Java >= 17 (approved by Ciro, 2026-11-02)
+    "lm-eval[ifeval]==0.4.13",
+    "sacrebleu==2.6.0",
+    "spacy==3.8.18",
+    "spylls==0.1.7",
+    "xx-sent-ud-sm==3.8.0",  # spaCy model wheel (url in [tool.uv.sources]); IFEval_es sentence split
+]
 
 [tool.uv]
 # uv.lock is written by uv 0.13 (lockfile revision 5); older uv rewrites it as revision 3, which
 # shows up as churn in every diff of the lock. Upgrade uv instead of committing that.
 required-version = ">=0.13"
-# `uv run` and `uv sync` install the api group: the trace API is part of the repo (ADR-0012).
-default-groups = ["dev", "api"]
+# `uv run` and `uv sync` install the api group (the trace API is part of the repo, ADR-0012) and
+# the scoring group (lm-eval task definitions + sacrebleu, used to score stored outputs on CPU).
+default-groups = ["dev", "api", "scoring"]
 
 [build-system]
 requires = ["uv_build>=0.11.7,<0.12.0"]
@@ -48,6 +61,9 @@ build-backend = "uv_build"
 torch = [
     { index = "pytorch-cu128", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
+es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
+xx-sent-ud-sm = { url = "https://github.com/explosion/spacy-models/releases/download/xx_sent_ud_sm-3.8.0/xx_sent_ud_sm-3.8.0-py3-none-any.whl" }
+ca-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/ca_core_news_sm-3.8.0/ca_core_news_sm-3.8.0-py3-none-any.whl" }
 
 [[tool.uv.index]]
 name = "pytorch-cu128"

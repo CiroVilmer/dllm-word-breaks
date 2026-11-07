@@ -229,7 +229,10 @@ def test_experiment_report_from_report_json(layout, scored):
     assert body["stale_reasons"] == [] and body["report_version"] == 1
     assert body["experiment"]["spec_sha"] == spec.spec_sha
     assert body["provenance"]["scorer"] == report["provenance"]["scorer"]
-    assert body["cells"] == report["cells"]
+    # `oom` is optional in report.json (only on cells that ran out of memory): an old report
+    # without it still loads, and the response carries it as null
+    assert body["cells"] == [{**c, "oom": c.get("oom")} for c in report["cells"]]
+    assert all("oom" not in c for c in report["cells"])
     assert body["per_sample"] == report["per_sample"]
     assert body["definitions"] == report["definitions"]
     assert body["provisional"]["reviewed"] is False and body["provisional"]["notes"]
