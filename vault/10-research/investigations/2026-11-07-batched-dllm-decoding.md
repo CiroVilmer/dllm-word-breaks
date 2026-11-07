@@ -69,29 +69,81 @@ NVlabs/Fast-dLLM `v2/generation_functions.py@a9b81e4caa240c8cad4f7dc1889ff4852a0
 | Llena el batch global de 16 | sí | sí | no: los largos de IFEval/MGSM casi nunca se repiten 16 veces `[hipótesis]` |
 | Complejidad | baja | alta | baja-media |
 
-## Decisiones propuestas (para Ciro)
+## Ronda 2: comparabilidad con HF `generate` (2026-11-07)
 
-1. **Arquitectura: un segundo loop, solo para batch.** `decoding/batch_loop.py` es dueño de sus forwards y sus contadores. `decode()` y el adapter de batch 1 quedan sin cambios, bit-estables. El invariante de `ARCHITECTURE.md` pasa a decir "un loop por modo de ejecución, y cada uno cuenta sus forwards adentro".
-   - Alternativa descartada: agregarle una dimensión de batch a `decode()`. Toca a todos los adapters y a los 1600+ tests por un modelo que no la necesita.
-2. **Alineación: opción A, igual que el oficial.** El spec dice "built on the official `batch_sample`", y el chequeo a pide reproducirlo token por token. B obliga a parchear el modeling, y C no llena el batch.
-3. **Refresco de caché: se mantiene compartido** (`.any()`). Cambiarlo por fila rompe la paridad con el oficial y agrega forwards. El efecto se mide con el chequeo d y se reporta.
-4. **Filas terminadas: salen al final del bloque, como en el oficial.** No hay relleno continuo: es batching estático, el mismo que mide el paper. El orden de los ítems en los batches lo fija `speed/batching.canonical_batches` de #21 (largo descendente y después id) y queda en el manifest.
-5. **Tres contadores por fila, contados en el loop:**
-   - `row_active_fwd`: forwards en los que la fila tenía una máscara en su sub-bloque activo. Es la definición del spec y se usa para forwards por palabra.
-   - `row_present_fwd`: forwards en los que la fila estaba en el batch.
-   - `batch_fwd`: total del batch.
+Ciro pidió dos cosas: un batching del dLLM lo más comparable posible al de HF `generate`, y cubrir por completo Fast-dLLM v2 con caché de sub-bloque. Cuatro subagentes más leyeron los dos papers que comparan batching dLLM vs AR, el camino de caché de v2 línea por línea, y `generate` de transformers 4.57.6 (instalado en `.venv`).
 
-   La diferencia entre el segundo y el primero es la espera de la fila. Además, cada token guarda el índice del forward del batch que lo reveló.
-6. **Dos caminos de selección:**
-   - **Vectorizado**, solo threshold τ = 0,9. Es copia del oficial y es el único que se cronometra en el smoke, con un sync por batch y contadores en el dispositivo.
-   - **Por fila**, para top-k, PARD y los brazos. Construye un `StepView` por fila y reusa `Planner.select`. Tiene sync por paso y **no se cronometra**: el spec solo pide tiempo de τ = 0,9.
-   - Un test en CPU verifica que los dos caminos den los mismos tokens con threshold.
-7. **Traza:** una muestra de traza v0 por fila, escrita con `RunWriter` (que ya es atómico), más campos aditivos: `batch_size`, `batch_id`, `slot`, los tres contadores y el forward del batch por token. En el bench, `engine: batched` y `batch: [16]` en los specs de v2, siguiendo el patrón de #21.
-8. **Numérica:** no usar `batch_invariant_ops`, porque no cubre SDPA y cuesta velocidad. Se registran GPU, dtype y batch, y el chequeo d informa la proporción de ítems idénticos y el primer paso donde difieren.
-9. **Supresión de EOS** (solo para el chequeo de memoria): un flag del loop en batch que pone el logit del stop en −inf hasta el tope. No existe en el oficial; es un desvío documentado y solo para memoria.
-10. **LLaDA sigue a batch 1** por `decode()`, como dice el spec. No se batchea.
+### Qué hacen los dos papers que comparan dLLM y AR en batch
+
+| | Peng et al. 2510.18480 | Kim et al. 2510.04146 |
+|---|---|---|
+| Lado dLLM | LLaDA-8B (con y sin dual cache) y Fast-dLLM v2-7B (bloque con KV cache; **sin caché de sub-bloque ni tamaño de sub-bloque**) | LLaDA-8B, variante dual cache de Fast-dLLM, G = 32, K = L_g |
+| Lado AR | LLaMA-3.1-8B-Instruct (no Qwen), HF Transformers sin nombrar la llamada | LLaMA-3-8B-Instruct, motor no dicho |
+| Largo | **forzado igual en los dos lados**: el AR sigue "even after an `<eos>`" "to ensure a fair comparison" (§4.2.2 p. 5; §5.1.1 p. 7) | L_g = 128 fijo; el manejo del EOS no se dice (§3.5) |
+| Métrica | tokens generados / reloj de pared, del inicio a la finalización del último token (§4.2.4 p. 6); por los números, parece agregada sobre el batch | tokens/s contra B; la fórmula no se dice |
+| Relleno, máscara, pos. ids, prompts distintos o repetidos, warmup, repeticiones, sync | **no se dicen** | **no se dicen** |
+| Código | no se encontró | no se encontró |
+| Hardware | A800 80 GB, FP16, SDPA (§4.2.1) | A100 80 GB para el barrido de batch (§3.5) |
+
+`[fuente: texto del PDF extraído con pdftotext, leído por los subagentes; las figuras no se leyeron]`
+
+**Conclusión:** ninguno de los dos papers trae un protocolo para copiar. Lo único concreto es **forzar el mismo largo en los dos lados** y medir throughput agregado. El protocolo es nuestro y hay que dejarlo escrito en el manifest.
+
+### Qué hace `generate` (transformers 4.57.6) y en qué difiere el oficial de v2
+
+| Propiedad | HF `generate` (Qwen2) | `batch_sample` oficial de v2 | Fuente |
+|---|---|---|---|
+| Alineación | relleno a la izquierda + `attention_mask`; las posiciones salen de `cumsum − 1`, así que las filas reales no se ven afectadas matemáticamente | relleno a la derecha con `mask_id`. Esos slots **no son relleno: son las posiciones de generación de la propia fila** (después del corrimiento, `new[j] = logits[j−1]`), y las posiciones compartidas son correctas porque todas las filas arrancan en 0. La parte del prompt largo que sobra se procesa bloque a bloque, inerte | `gen/utils.py:~586-592`; gf:36-46, 61-71, L113 |
+| Exactitud por fila | exacta salvo numérica | **aproximada**: los forwards parciales ven K/V viejos de los otros sub-bloques (DualCache); paper §4.3: "no observable effect on model accuracy" | mod:211-231, 493-494; 2509.26328 §3.3, §4.3 |
+| Acoplamiento entre filas | solo numérico (kernels y formas) | además algorítmico: el refresco (`.any()`, gf:102), la salida del sub-bloque (gf:98), el forward de commit compartido (gf:81), el presupuesto `num_blocks` compartido (gf:33) | código |
+| Filas terminadas | **siguen en el batch** (alimentan pad y gastan cómputo) hasta que termina la más larga o `max_new_tokens` | **salen al final del bloque de 32** (gf:142-157): el batch se achica | `gen/utils.py:2836-2845`; gf |
+| Parada dentro de la fila | la fila queda terminada en el paso del EOS | no corta dentro del bloque: decodifica el resto del bloque y la longitud está cuantizada a 32 | gf:74-79 |
+| Forzar el largo | `min_new_tokens` (`MinNewTokensLengthLogitsProcessor`) | no existe | `gen/utils.py:1181-1192` |
+| Syncs con el host | 1-2 por paso (`unfinished.max() == 0`, `padding_mask.all()`) | varios por sub-paso (gf:59-102, 142-145); `eval_mask` se arma en CPU en cada forward completo `[hipótesis]` | código |
+| Caché | `DynamicCache`, eager, sin compile | dos `DynamicCache` (prefijo y bloque) | `gen/utils.py:~1990`; mod:467 |
+| Conteo de tokens | el nuestro (`speed/ar.py`, `ar_generate.py`): hasta el primer stop inclusive | `show_speed` cuenta todo lo que no es `mask_id`, pad incluido, y mide el tiempo con `decode` y prints adentro (`eval.py:287-302`): **no lo copiamos** | código |
+
+Otros hallazgos del camino de caché `[fuente: código leído; verificado por mí lo marcado con ✓]`:
+- **gf:153-155 falla en transformers 4.57.6:** `DynamicCache` ya no tiene `key_cache` (0 resultados en `cache_utils.py`) ✓. El reemplazo es `batch_select_indices` (`cache_utils.py:844`) ✓. La copia "textual" del oráculo necesita entonces un parche mínimo, registrado como desvío.
+- **Hay dos tipos de forward con costos distintos:** completo (32 queries, al refrescar) y parcial (8 queries). El refresco depende de que la primera posición del sub-bloque esté revelada, así que **el costo depende de la regla**: PARD y las reglas que van por la izquierda revelan pronto la primera posición, y top-k por confianza puede dejarla enmascarada y forzar forwards completos repetidos `[hipótesis desde el código]`.
+- El prefill calcula logits para todo el prefijo (unos 5 GB a B = 16 con 1000 tokens `[hipótesis]`). Hay que pasar `logits_to_keep=1`.
+- Las filas con prompt más corto pueden generar más de `max_new_tokens`, porque el loop corre hasta el `num_blocks` global. Hay que cortar por fila.
+- La paridad a batch 1 con caché tiene un oráculo distinto: `generate(use_block_cache=True)` del modeling (mod:765-788). Su manejo del stop difiere del de `batch_sample`.
+- **Nuestro lado AR también rompe la comparabilidad:** `speed/ar.py:_batches` completa el último batch repitiendo prompts desde el principio y no usa `canonical_batches` ✓. Hay que pasarlo al mismo armado de batches.
+
+### Contrato de comparabilidad propuesto `[hipótesis: propuesta, sin revisión humana]`
+
+Propiedades que comparten el decoder de v2 y HF `generate` en el smoke de latencia y en los runs de calidad:
+
+1. **Mismos ítems, mismos batches, mismo orden:** `canonical_batches` (largo descendente, después id; último batch corto, sin repetir), el mismo B en los dos lados. Esto obliga a arreglar `speed/ar.py`.
+2. **Batching estático, sin relleno continuo.**
+3. **Filas terminadas.** Principal: **se quedan en el batch hasta que termina la última**, como en HF (la fila no revela nada más, pero entra en los forwards). Variante "oficial" (salen al final del bloque): solo en el smoke, como fila extra de la tabla 40. Así el ratio principal no le regala al dLLM la reducción del batch, que HF no tiene.
+4. **Mismo tope `max_new_tokens`; tokens contados hasta el primer stop inclusive.** En el dLLM se corta por fila (lo generado después del stop o más allá del tope no cuenta).
+5. **Mismo largo forzado cuando se fuerza:** HF con `min_new_tokens = tope`; v2 con supresión del EOS hasta el tope. Se usa en el chequeo de memoria y, opcionalmente, en un punto del smoke, como en Peng §4.2.2.
+6. **Qué se mide:** una llamada por batch, `sync(); t0; run; sync()`, prefill incluido en los dos lados, warmup excluido, sin instrumentación por paso. El decoder de v2 cronometrado usa contadores en el dispositivo; los syncs que exige su algoritmo (fin de sub-bloque) se quedan y se documentan.
+7. **Mismo entorno:** bf16, SDPA, eager, `DynamicCache`, la misma GPU; queda en el manifest.
+8. **Throughput:** tokens reales sumados / tiempos sumados. Además, latencia por batch y palabras/s.
+9. **Acuerdo con batch 1, simétrico:** el chequeo d mide v2 a B ∈ {8, 16} contra el mismo loop a B = 1. Se agrega la **misma métrica para Qwen** (HF a B contra HF a 1; #21 hoy lo imprime y no lo verifica). Ninguno de los dos lados es invariante al batch; se reporta cuánto difiere cada uno.
+10. **Costo por fila:** `row_active_fwd` (definición del spec), `row_present_fwd`, `batch_fwd` y, aparte, **la cantidad de forwards completos y parciales**, porque cuestan distinto (32 frente a 8 queries).
+
+## Decisiones propuestas (para Ciro), revisadas en la ronda 2
+
+1. **Segundo loop solo para batch** (`decoding/batch_loop.py`), dueño de sus forwards y contadores; `decode()` y el adapter de batch 1 no cambian. **Sin cambios.** Ciro estuvo de acuerdo el 2026-11-07.
+2. **Alineación igual que el oficial** (relleno a la derecha con `mask_id`). Ronda 2: se confirma que no contamina las filas reales. Esos slots son la generación de la fila, así que cumple el mismo papel que el relleno a la izquierda con máscara de HF. **Sin cambios.**
+3. **Refresco de caché compartido, igual que el oficial.** Sin cambios. Su efecto entra en el chequeo d.
+4. **Filas terminadas: CAMBIA.** Por defecto se quedan en el batch hasta el final, como HF (contrato 3). La salida al final del bloque, como el oficial, queda como modo `finished_rows: drop`, para el chequeo a y como variante del smoke.
+5. **Contadores: se amplía.** A los tres contadores por fila se suman los forwards completos y parciales. Cada token guarda el forward del batch que lo reveló.
+6. **Dos caminos de selección:** vectorizado (τ = 0,9, cronometrado) y por fila (top-k, PARD, brazos). Sin cambios. Los dos comparten el mismo calendario de forwards: solo cambia gf:114-123.
+7. **Traza y bench:** una muestra de traza v0 por fila con `RunWriter`, campos aditivos, `engine: batched` y `batch: [16]`. Sin cambios.
+8. **Numérica:** sin `batch_invariant_ops`. **Se amplía:** el acuerdo con batch 1 se mide para v2 y para Qwen (contrato 9).
+9. **Supresión de EOS: se amplía.** Sirve para el chequeo de memoria y para el punto de largo forzado del smoke.
+10. **Port del oficial con parches mínimos y registrados (nuevo):** `batch_select_indices` en lugar de `key_cache`, `logits_to_keep=1` en el prefill, corte por fila al tope, y el reemplazo de gf:114-123 por la selección por fila.
+11. **Arreglar el armado de batches del AR (nuevo):** `speed/ar.py` pasa a `canonical_batches`, sin repetir prompts.
+12. **LLaDA sigue a batch 1** por `decode()`.
 
 ## Plan de tests en CPU
+
+0. Oráculo de batch 1 con caché: `generate(use_block_cache=True)` del modeling (mod:765-788), con su manejo del stop documentado.
 
 1. Oráculo textual `tests/support/official_v2_batch.py` (Apache-2.0), con contador de forwards.
 2. Stub de v2 con dimensión de batch y caché de bloque.
@@ -105,6 +157,8 @@ NVlabs/Fast-dLLM `v2/generation_functions.py@a9b81e4caa240c8cad4f7dc1889ff4852a0
 ## Preguntas abiertas
 
 - ¿Con qué frecuencia el refresco compartido cambia tokens a τ = 0,9? Se mide en el chequeo d (GPU).
-- ¿El acceso `past_key_values.key_cache[layer_id]` (L153-155) funciona con la versión pineada de transformers? Sin verificar.
+- Resuelto: `key_cache` no existe en 4.57.6. Se reemplaza por `batch_select_indices` (decisión 10).
+- ¿Cuánto cambia el costo (forwards completos vs parciales) entre top-k, PARD y los brazos? Se mide en el piloto.
+- ¿La variante `drop` del smoke vale lo que cuesta en horas de L4 (tope del checkpoint 0: 16 h)?
 - PARD en batch: ¿el prefijo se calcula sobre el sub-bloque o sobre el bloque? Ver [[2026-11-07-harness-gaps-final-spec]].
 - ¿El chequeo d compara con batch 1 bajo el mismo código en batch (B = 1) o con `decode()`? Propuesta: con el mismo código a B = 1, que es lo que mide el efecto del batch.
