@@ -1,0 +1,260 @@
+Work autonomously on the task below. No human is available while a checkpoint runs; humans read your output between checkpoints and relaunch you. Report only measured results and record incomplete work as incomplete. This prompt is the spec, written by the students with their orchestrator. Every rule in it is meant literally. If a rule is ambiguous, take the reading that spends less GPU time, write the choice down, and continue.
+
+You run on a Google Cloud VM with one NVIDIA L4 24 GB, in a clone of the repo `dllm-planners` (masked diffusion LLM "planners", Spanish vs English).
+- **Hard stop.** The humans set a hard stop with `--max-run-duration`, so the VM can die in the middle of a job. Write every result to disk as soon as it exists, and make every job resumable by skipping items already on disk.
+- **Network and environment.** Use the network to download models and datasets, the official Fast-dLLM code and papers. Use the repo's uv environment (`uv sync`, `uv run ...`).
+- **Branch.** Put any new code on a new local branch named as AGENTS.md says, with type `exp`, and keep your commits on it.
+- **Conventions.** Follow AGENTS.md "Claims and evidence" and "Research-code conventions": seed everything, count forward passes inside the loop, and write a manifest for every run.
+- **Approval.** Your launch is the humans' approval for this checkpoint's GPU jobs and for downloading the three models below.
+- **Precedence.** Where this prompt and `specs/comparison_experiment/spec-final/` disagree, this prompt wins. Use spec-final only for the definitions this prompt points to.
+
+# Reusable machinery (read it before writing your own)
+
+The harness was built and tested on CPU before your first launch. Use it; do not rewrite it.
+- If a piece is missing or fails its tests, that is a model/harness failure. Report it with the evidence.
+- Small fixes on your `exp` branch are allowed only if the tests pass; record each one as a deviation.
+
+Paths in `<angle brackets>` are filled in when that code is merged.
+
+- `ARCHITECTURE.md`: codemap and invariants. One loop owns the forward pass and the forward-pass counter. All planners are identical at one token per step. Every AR `generate` call passes `use_model_defaults=False`.
+- `configs/models.yaml`: pinned revisions for `fast-dllm-v2-7b`, `llada-8b-instruct` and `qwen2.5-7b-instruct-ar`, plus the AR prompt routes. Qwen gets Fast-dLLM v2's rendered prompt ids with stop `[151645]`.
+- `src/dllm_planners/decoding/loop.py` `decode()`: batch 1. LLaDA runs through it.
+  - Count rules are in `decoding/planners/count.py`; grouping rules are in `decoding/planners/grouping.py`.
+  - The word map is in `tokenization/words.py` (`WordMap`, `is_predicted_word_start`).
+- The batched Fast-dLLM v2 decoder `<path>`. It is built on the official `batch_sample` (https://github.com/NVlabs/Fast-dLLM, `v2/generation_functions.py`, `use_block_cache=True`).
+  - It supports these count rules: `threshold` (the official rule), `top-k` (exactly k tokens per step inside the active sub-block) and PARD (threshold on the leftmost contiguous accepted prefix, 2607.24306 §4).
+  - It supports these grouping arms: `co-reveal`, `one-per-word`, `random-paced`, no-adjacent-pair and the shifted-boundary placebo.
+  - It records, for every token, the forward pass that revealed it, and the forward passes per row.
+  - The rule that assigns a masked position to a word is documented in `<path>`.
+  - `tests/support/official_v2.py` is the verbatim oracle of the official batch-1 generate.
+- Batched AR decoding with HF `generate` that keeps its outputs: `src/dllm_planners/models/ar_generate.py` and `speed/batching.py` (PR #21).
+- Datasets and scoring (PRs #17 and #19):
+  - Converters for MGSM, FLORES+ and IFEval/IFEval_es, with paired es/en ids and a pilot-split field.
+  - Scorers: MGSM flexible-extract exact match, FLORES+ corpus chrF++, IFEval prompt-level strict.
+  - `broken_words@2` for es and en with the spec-final §2.6 subtypes.
+  - The 10,000-resample paired bootstrap and the pooled contrast.
+  - The per-item results rows.
+  - MMLU-ProX and Dream code in those PRs is not used.
+- `scripts/bench.py plan|run|status|score|report|export-annotation` runs on `configs/experiments/*.yaml`. `max_new_tokens` is set per spec, so write one spec per benchmark. The plot and table scripts are `<path>`.
+- `src/dllm_planners/speed/ar.py`, `scripts/speed_ar.py`, `scripts/check_env.py --forward <key>`, GPU parity tests in `tests/gpu/` (`uv run pytest -m gpu`), and the L4 setup in `vault/55-runbooks/runbook-gcp-l4.md`.
+- spec-final `spec.md`:
+  - §2.2: benchmarks, n, token caps, scoring, and the 50-item pilot split held out.
+  - §2.6: definition of a word; broken words per 100 words with non-word, splice and duplicate subtypes; tokens per word.
+  - §2.7: paired item bootstrap.
+  - §2.8: smallest-detectable-effect formula.
+  - §6.0: definitions of the grouping arms.
+- spec-final `shells.md`: layouts T0.1, F3a.1, F3a.2, F3b.1, T3b.1 and T3b.2. spec-final `preregistration.md`: Q3a.2.
+- Literature: `literature/README.md`. Fetch PDFs with `uv run python scripts/fetch_literature.py`. Fast-dLLM v2 is 2509.26328; batch effects are in 2510.18480 and 2510.04146; PARD is 2607.24306.
+
+List every dependency you add, with its version. Do CPU work on the tests' stub models (`tests/support/`) before you spend L4 time on it.
+
+# Budget and checkpoints
+
+- The ceiling is 197 L4-hours, estimated at batch 1, against about 270 available. The experiments were sized to fit it.
+  - Fast-dLLM v2 and Qwen run at the global batch, so the real cost should be well below the ceiling.
+  - Use the throughput you measure, not these estimates, for every projection.
+- Count wall-clock hours of the VM since your launch.
+- Each checkpoint has its own cap. Start a job only if its projected end fits within that cap.
+
+| Checkpoint | Content (L4-hours, ceiling at batch 1) | Cap |
+|---|---|---|
+| 0 | L4 checks and memory check; decoder validation; pilot (k = 1, k = 4, τ = 0.9) and power recompute (9–11); latency smoke (≤ 5) | 16 |
+| 1 | k sweep of Fast-dLLM v2 (63); τ = 0.9 cell (13–30); LLaDA control (5.8) | 99 |
+| 2 | grouping arms at k = 4: Spanish (18.9), English (17.9) | 36.8 |
+| 3 | frontier of `one-per-word` at k = 2 and 8 (23); PARD (11.5); AR anchor, Qwen only (11) | 45.5 |
+
+**Launch rules**
+- Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
+- Start checkpoint N > 0 only if the folder of checkpoint N − 1 contains a `HUMAN_APPROVED` file. If it does not, write one line saying so and exit.
+- The humans write `HUMAN_APPROVED` only after three checks: the measured cost fits what remains, they audited the work, and the partial tables and plots are already valuable and verified.
+
+**Ending a checkpoint**
+- End every checkpoint in this order:
+  1. write its results;
+  2. write its measured cost and a projection of each remaining checkpoint's cost from the throughput you measured;
+  3. write `DONE`;
+  4. stop.
+- Report every failure as either "model/harness" (code, numerics, memory, the VM) or "spec" (this prompt is wrong, ambiguous or infeasible), with the evidence.
+
+# Models and execution
+
+**Fast-dLLM v2 7B** (`fast-dllm-v2-7b`) is the main model.
+- Settings: block 32, sub-block 8, sub-block cache on (`use_block_cache=True`), greedy, stop at `<|im_end|>`.
+- Decode with the batched decoder above. Count rules:
+  - `top-k` with k ∈ {1, 2, 4, 8};
+  - `threshold` with τ = 0.9;
+  - PARD at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
+- **Forward passes of a row at batch > 1:** the forward passes in which that row still had a masked position in its active sub-block. Forward passes per output word (plot 33, tables 40 and 42) use this count. Report the batch's total forward passes separately; the difference is the time a row waits for the rest of its batch.
+
+**Batch size**
+- One global batch for every Fast-dLLM v2 and Qwen run: 16 if the checkpoint 0 memory check passes, otherwise 8.
+- Record the batch of every cell.
+- Do not sweep batch sizes except in the latency smoke.
+
+**LLaDA-8B-Instruct** (`llada-8b-instruct`) is only a family control. It has no KV cache in this harness.
+- It runs at batch 1 through the existing loop and `scripts/bench.py`, as the `LL-k` cell of spec-final §2.1: block equal to the token cap, k tokens per step, low-confidence order, greedy.
+- EOS-confidence suppression is on for MGSM. For FLORES+, use the model default and record it.
+- Runs: k = 1 and k = 4, Spanish and English, MGSM and FLORES+.
+- Items: 25% of each benchmark's main-analysis items, drawn at random with seed 0, with the same item ids in both languages. That is 50 MGSM items and 240 FLORES+ sentences. The 25% is arbitrary.
+- LLaDA is there to detect large differences from Fast-dLLM v2.
+
+**AR model:** Qwen2.5-7B-Instruct (`qwen2.5-7b-instruct-ar`) only.
+- Greedy, HF `generate` with KV cache, at the global batch, with the prompt route and stop from `configs/models.yaml`.
+- It serves only the anchor table and the AR side of the latency smoke. The dLLM vs AR comparison comes from the literature.
+
+# Data
+
+**Benchmarks:** MGSM, FLORES+ and IFEval, in Spanish and English, with the protocol of spec-final §2.2.
+
+| Benchmark | Set | Cap | Main items per language |
+|---|---|---|---|
+| MGSM | native CoT, 0-shot, 250 items | 512 | 200 |
+| FLORES+ | devtest, 1012 sentences, cut at the first newline. en→es is the Spanish condition; es→en is the English condition | 128 | 962 |
+| IFEval / IFEval_es | 541 prompts | 1280 | 491 |
+
+- IFEval runs only on Fast-dLLM v2 and Qwen.
+- The 50 pilot items per benchmark and language stay out of the main analysis.
+- FLORES+ is gated on Hugging Face. If access is missing, report its cells as absent.
+- If the cap forces fewer items, cut items evenly across benchmarks; keep every benchmark.
+
+# Decision and statistics
+
+**The decision metric.** The paper's decision rests only on broken words per 100 words: spec-final §2.6, pooled over the cell's items. The rate covers Spanish and English and includes the subtypes. Use a Zipf threshold of 1.5 as primary and 2.0 as sensitivity. Do not tune it.
+
+**Validation status of the metric**
+- Table 37 carries a validation status per language: "unvalidated" until human labels exist.
+- It becomes "validated" only if table 36 shows precision ≥ 0.80 and Cohen's kappa ≥ 0.60 in that language.
+- If the labels exist and either value is below its bar, the status is "failed validation" and the label is exploratory.
+- Recall is not estimated: the sheet is not designed for it.
+
+**Quality** is a guard and is descriptive: report scores with intervals only. The only label in the whole deliverable is table 37's. The τ = 0.9 cell, the smoke's Spanish vs English comparison and the E3b arms are descriptive.
+
+**Decision contrast (table 37).** For Fast-dLLM v2 at k = 4, take the rise in broken words per 100 words from k = 1 to k = 4 (the spec-final Q3a.2 contrast).
+- Report Spanish minus English, pooled over MGSM, FLORES+ and IFEval.
+- Pool across benchmarks for broken words, which have the same unit everywhere; report scores per benchmark.
+
+**Intervals.** Paired bootstrap over items, 10,000 resamples, seed 0. Resample the Spanish and English versions of an item together, and resample within each benchmark.
+
+**Labels for table 37** (margin: 1 broken word per 100 words). Apply the first that holds:
+1. "No" if the 90% interval lies strictly between −1 and +1.
+2. "Yes" if the 95% interval lies entirely above zero (more breakage in Spanish).
+3. "Reverse" if the 95% interval lies entirely below zero.
+4. "Inconclusive" otherwise.
+
+**Power recompute.** Before any grid, recompute power with the pilot's real variance.
+- Compute the smallest detectable effect of the table 37 contrast at the full main-analysis n, using spec-final §2.8's formula and the pilot's bootstrap standard error.
+- Print it next to the margin of 1. The humans read it; continue the run.
+
+# Checkpoint 0
+
+**1. Load and memory**
+- Load the three models on the L4 in bf16 (`scripts/check_env.py --forward <key>`) and run their GPU parity tests.
+- Memory check, Fast-dLLM v2 (sub-block cache on) and Qwen: one batch of 16 of the longest IFEval prompts, with EOS suppressed so outputs reach the 1280 cap.
+- If both fit, the global batch is 16; otherwise it is 8. Record peak allocated and reserved memory.
+
+**2. Validate the batched Fast-dLLM v2 decoder** on cases with a known answer before you trust it:
+- (a) with the official rule (threshold), it reproduces the official `batch_sample` token for token;
+- (b) at batch 1 with the sub-block cache off, it reproduces the harness loop for top-k;
+- (c) at one token per step, every arm equals `co-reveal`;
+- (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: the share of identical items and the first differing step. Evaluate (d) at the end of step 3, before the pilot.
+
+A mismatch you cannot explain is a harness failure: stop.
+
+**3. Latency smoke**
+- First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything.
+- Then time Fast-dLLM v2 with τ = 0.9 and the sub-block cache on, against Qwen2.5-7B-Instruct at the same batch, on the same prompts and caps.
+  - Use the MGSM pilot items in Spanish and in English.
+  - Batch 1: all 50 items per language.
+  - Batch 8 and batch 16 (16 only if it fits): 48 of those items, so that every batch is full (6 × 8, 3 × 16).
+- Save the output tokens of every timed run (check d needs them).
+- Use the wall time to finish the same items, with model load and warmup outside the timer. Report wall time, output words per second, tokens per second, tokens per forward and forwards per output word.
+- The English ratio must fall in the literature range at the batch closest to the literature case's batch. If it does not, report it with your diagnosis and end checkpoint 0 there.
+- The Spanish ratio and the Spanish vs English comparison are descriptive.
+
+**4. Pilot**
+- Fast-dLLM v2 at k = 1, k = 4 and τ = 0.9, Spanish and English, on the 50 pilot items of every benchmark, at the global batch.
+- Then the power recompute.
+
+**5. CPU work**
+- Table 35 from the FLORES+ references.
+- One blinded annotation sheet per language for table 36 (`scripts/bench.py export-annotation`, or an equivalent for runs outside the bench), drawn from the pilot outputs:
+  - 100 words the metric flags;
+  - 50 unflagged multi-token words;
+  - a second-labeller column on 50 of the flagged and on the 50 unflagged.
+- If a language has fewer than 100 flagged words, include all of them and write how many are missing.
+
+# Checkpoints 1–3
+
+**Checkpoint 1**
+- k sweep: Fast-dLLM v2, top-k × `co-reveal`, k = 1, 2, 4 and 8, Spanish and English, on all main items of MGSM, FLORES+ and IFEval.
+- The τ = 0.9 cell: Fast-dLLM v2, threshold × `co-reveal`, on the same items and languages.
+- The LLaDA control.
+- If an annotation sheet has fewer than 100 flagged words, complete it from this checkpoint's k = 8 outputs (same format).
+- Deliver 30, 31, 34, 35, 37, 41 and 42.
+
+**Checkpoint 2:** the grouping arms (E3b) at k = 4, Spanish first, then English.
+- Arms, defined in spec-final §6.0: `co-reveal` (reuse the k = 4 cell), `one-per-word`, `random-paced`, no-adjacent-pair and the shifted-boundary placebo.
+- Benchmarks: MGSM and IFEval.
+- When fewer than 4 positions are eligible, reveal fewer and report the shortfall.
+- Use the documented rule that assigns a masked position to a word.
+- Deliver 32 and 38, and update 34 and 41.
+
+**Checkpoint 3**, in this order:
+1. Frontier: `one-per-word` at k = 2 and 8, Spanish first, then English, on MGSM and IFEval.
+2. PARD at its official configuration, Spanish and English, on MGSM and IFEval.
+3. AR anchor: Qwen2.5-7B-Instruct on MGSM, FLORES+ and IFEval, Spanish and English, all main items.
+
+Deliver 33 and 39, and the final version of every item.
+
+# Plots and tables
+
+Use the spec-final `shells.md` layouts where one is named. Spanish and English always appear side by side.
+
+Plots:
+- 30. Broken words per 100 words vs k, Spanish vs English, Fast-dLLM v2, with LLaDA at k = 1 and 4 (F3a.2).
+- 31. Score relative to k = 1 vs k, Spanish vs English; descriptive (F3a.1 layout, intervals only).
+- 32. Forest plot at k = 4: each arm minus `co-reveal`, in broken words and in score, with 95% intervals (F3b.1 layout, intervals only).
+- 33. Frontier: broken words and score vs forward passes per word.
+  - One curve per arm. `co-reveal` has points at k = 1, 2, 4 and 8, and `one-per-word` at k = 2, 4 and 8.
+  - The other arms are single points at k = 4.
+  - Threshold τ = 0.9 and PARD are single points at the cost they realized.
+- 34. Mechanism: break rate by how many pieces of the word were revealed in the same step.
+
+Tables:
+- 35. Tokens per word and % multi-token words, by tokenizer (qwen2.5, llada) and language (T0.1 layout).
+- 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Recall: "not estimated".
+  - The humans supply the labels in `results/comparison-final/human_labels/`.
+  - If none are there, the cell reads "absent: no human labels".
+- 37. The decision at k = 4 on broken words: Spanish minus English difference, interval, label and validation status.
+- 38. Validity of each arm: realized tokens per forward pass, steps with a shortfall, and extra forward passes compared with `co-reveal` (T3b.1).
+- 39. AR anchor: scores of Qwen2.5-7B-Instruct on the same benchmarks and languages.
+- 40. Latency smoke, by language and batch (1, 8, 16):
+  - the measured dLLM/AR time ratio and output words per second;
+  - the literature range (English only), with the source and every mismatch (GPU, batch, decoding rule, output length).
+- 41. Qualitative examples of broken words, drawn at random with a fixed seed (T3b.2).
+- 42. The τ = 0.9 cell, Spanish vs English, descriptive: broken words per 100 words, score per benchmark, tokens per forward and forwards per output word.
+- 43. Decoder validation: checks (a)–(d) with pass or fail, the chosen global batch and peak memory.
+
+# Output contract
+
+Write everything to `results/comparison-final/checkpoint-<N>/`:
+- `RESULT.md`. The first line is a one-line headline with the key number:
+  - in checkpoint 0: the measured ratio against the literature range and the recomputed smallest detectable effect;
+  - afterwards: the table 37 difference, its interval, its label and its validation status.
+
+  Then:
+  - every table filled so far, in markdown;
+  - the list of plots;
+  - deviations from this prompt;
+  - absent cells, each with its reason;
+  - failures, each classified as model/harness or spec;
+  - which conclusions no human has reviewed.
+- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV.
+- `COST.md`: measured L4-hours per cell and per checkpoint, plus the projection for every remaining checkpoint.
+- `PROGRESS.md`: one line "HH:MM done / next" every 15 minutes.
+- `RUNLOG.md`: every GPU command with its start, end and exit code.
+- `DONE`, written last.
+
+Raw generations and per-step traces go under `runs/` (gitignored) and stay on the disk; the launcher collects your session trace.
+
+Honest partial work is the norm. A cell that was not run, not validated, or cut by the cap is listed as absent with its reason. Every filled cell comes from its own measured runs.
