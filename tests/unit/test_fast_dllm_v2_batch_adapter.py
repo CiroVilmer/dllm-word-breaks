@@ -35,7 +35,7 @@ def test_spec_name():
 
 def test_forward_full_shifts_logits():
     stub, ad = _adapter()
-    cache, _ = ad.prefill(_prompt())
+    cache, _ = ad.prefill(_prompt(), min_len=64)
     x = _block()
     logits, bc = ad.forward_full(x, cache)
     raw = stub.forward(
@@ -49,7 +49,7 @@ def test_forward_full_shifts_logits():
 
 def test_forward_full_without_block_cache_returns_none():
     _, ad = _adapter(block_cache=False)
-    cache, _ = ad.prefill(_prompt())
+    cache, _ = ad.prefill(_prompt(), min_len=64)
     _, bc = ad.forward_full(_block(), cache)
     assert bc is None
     with pytest.raises(ValueError):
@@ -58,7 +58,7 @@ def test_forward_full_without_block_cache_returns_none():
 
 def test_forward_partial_writes_block_cache_in_place():
     stub, ad = _adapter()
-    cache, _ = ad.prefill(_prompt())
+    cache, _ = ad.prefill(_prompt(), min_len=64)
     x = _block()
     _, bc = ad.forward_full(x, cache)
     sub = torch.randint(0, 50, (2, 8))
@@ -91,19 +91,33 @@ def test_prefill_uses_logits_to_keep_one():
         return orig(*a, **kw)
 
     stub.forward = spy
-    ids = _prompt(2, 70)
-    cache, nxt = ad.prefill(ids)
+    ids = _prompt(2, 64)
+    cache, nxt = ad.prefill(ids, min_len=64)
     assert seen["logits_to_keep"] == 1
     assert seen["update_past_key_values"] is True and seen["block_size"] == BLOCK
     assert cache.get_seq_length() == 64
     assert nxt.shape == (2,)
-    full = orig(input_ids=ids[:, :64], use_cache=True, update_past_key_values=True).logits
+    full = orig(input_ids=ids, use_cache=True, update_past_key_values=True).logits
     assert torch.equal(nxt, full[:, -1].argmax(-1))
+
+
+def test_prefill_min_len_is_required():
+    _, ad = _adapter()
+    with pytest.raises(TypeError):
+        ad.prefill(_prompt(2, 64))
+
+
+def test_prefill_token_only_when_min_len_multiple_of_block():
+    """gf:47: the prefill argmax is a token only when min_len % 32 == 0."""
+    _, ad = _adapter()
+    cache, nxt = ad.prefill(_prompt(2, 70), min_len=70)
+    assert cache.get_seq_length() == 64
+    assert nxt is None
 
 
 def test_prefill_none_when_min_len_le_block():
     stub, ad = _adapter()
-    assert ad.prefill(_prompt(2, 32)) == (None, None)
+    assert ad.prefill(_prompt(2, 32), min_len=32) == (None, None)
     assert ad.prefill(_prompt(2, 70), min_len=20) == (None, None)
     assert sum(stub.calls.values()) == 0
 
@@ -117,7 +131,7 @@ def test_prefill_min_len_overrides_prefix_length():
 def test_suppress_stop_masks_stop_logit():
     stub = StubV2BatchModel(stop_rate=1.0)
     ad = FastDLLMv2BatchAdapter(stub, mask_id=63, stop_id=62, pad_id=61, suppress_stop=True)
-    cache, _ = ad.prefill(_prompt())
+    cache, _ = ad.prefill(_prompt(), min_len=64)
     x = _block()
     full, bc = ad.forward_full(x, cache)
     part = ad.forward_partial(x[:, 8:16], cache, bc, 8)
@@ -132,7 +146,7 @@ def test_suppress_stop_masks_stop_logit():
 
 def test_commit_updates_cache_and_returns_argmax():
     stub, ad = _adapter()
-    cache, _ = ad.prefill(_prompt())
+    cache, _ = ad.prefill(_prompt(), min_len=64)
     x = _block()
     x[:] = torch.randint(0, 50, x.shape)
     cache, nxt = ad.commit(x, cache)
@@ -152,7 +166,7 @@ def test_commit_without_cache_creates_one():
 def test_select_rows_keeps_order():
     _, ad = _adapter()
     ids = _prompt(3, 64)
-    cache, _ = ad.prefill(ids)
+    cache, _ = ad.prefill(ids, min_len=64)
     out = ad.select_rows(cache, torch.tensor([True, False, True]))
     assert out is cache
     assert cache.rows == [ids[0].tolist(), ids[2].tolist()]

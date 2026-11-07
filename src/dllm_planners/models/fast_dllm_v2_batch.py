@@ -74,15 +74,14 @@ class FastDLLMv2BatchAdapter:
 
     @torch.no_grad()
     def prefill(
-        self, input_ids: torch.Tensor, min_len: int | None = None
+        self, input_ids: torch.Tensor, *, min_len: int
     ) -> tuple[Any | None, torch.Tensor | None]:
         """Prefix cache over `[:, :min_len // 32 * 32]` and the last-logit argmax `[B]`.
 
-        `min_len` defaults to the number of columns. Returns `(None, None)` when
-        `min_len <= 32` (gf:36, no prefill). The argmax is only a token the loop uses when
-        `min_len % 32 == 0` (gf:47-55)."""
-        if min_len is None:
-            min_len = int(input_ids.shape[1])
+        `min_len` is the official shortest prompt length of the batch (required: a default
+        would silently prefill over padding). Returns `(None, None)` when `min_len <= 32`
+        (gf:36, no prefill). The argmax is returned only when `min_len % 32 == 0` (gf:47), else
+        `None`; the loop uses it only for rows with `seq_len == min_len` (gf:48-55)."""
         if min_len <= BLOCK:
             return None, None
         usable = min_len // BLOCK * BLOCK
@@ -93,6 +92,8 @@ class FastDLLMv2BatchAdapter:
             block_size=BLOCK,
             logits_to_keep=1,
         )
+        if min_len % BLOCK != 0:
+            return out.past_key_values, None
         last = self._suppress(out.logits[:, -1, :])
         return out.past_key_values, last.argmax(dim=-1)
 
