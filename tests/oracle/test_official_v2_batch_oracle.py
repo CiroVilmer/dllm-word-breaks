@@ -84,10 +84,20 @@ def test_stub_batch_select_indices_drops_rows():
 
 
 @pytest.mark.parametrize("use_block_cache", [True, False])
-def test_oracle_runs_on_stub_mixed_lengths(use_block_cache):
+def test_oracle_runs_on_stub_mixed_lengths(use_block_cache, monkeypatch):
+    selects = []
+    orig = StubBatchCache.batch_select_indices
+
+    def spy(self, indices):
+        selects.append(torch.as_tensor(indices).clone())
+        return orig(self, indices)
+
+    monkeypatch.setattr(StubBatchCache, "batch_select_indices", spy)
     lengths = [5, 32, 40, 64, 70]
     model = StubV2BatchModel(seed=1, stop_rate=0.15)
-    ids = torch.full((len(lengths), max(lengths)), PAD, dtype=torch.long)
+    ids = torch.full(
+        (len(lengths), max(lengths)), MASK, dtype=torch.long
+    )  # caller pads with mask_id
     gen = torch.Generator().manual_seed(0)
     for r, n in enumerate(lengths):
         ids[r, :n] = torch.randint(0, 50, (n,), generator=gen)
@@ -104,6 +114,10 @@ def test_oracle_runs_on_stub_mixed_lengths(use_block_cache):
         use_block_cache=use_block_cache,
     )
     assert sorted(out) == list(range(len(lengths)))
+    # rows really finish in different blocks: some removal keeps a strict subset of rows
+    assert any(0 < int(m.sum()) < len(m) for m in selects), "no staggered row removal happened"
+    assert len({len(out[r]) for r in out}) > 1
+    assert any(STOP in out[r][lengths[r] :].tolist() for r in out)
     for r, n in enumerate(lengths):
         row = out[r].tolist()
         assert row[:n] == ids[r, :n].tolist()

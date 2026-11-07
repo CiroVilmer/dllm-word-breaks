@@ -7,7 +7,8 @@ Models the cache semantics that the sub-block decoder depends on:
   snapshot at [rp, rp+len) in place, and its logits depend on the (partly stale) snapshot;
 - without a block cache, or on a full block forward, logits depend on prefix + fed ids only;
 - rows are independent (no cross-row numerics).
-`.calls` counts forwards by kind: prefill, full, partial, commit.
+`.calls` counts forwards by kind: prefill, full, partial, commit. A commit with no prefix cache
+yet (the block-0 commit when min_len <= 32) is counted as `prefill`.
 """
 
 from collections import Counter
