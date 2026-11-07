@@ -141,6 +141,12 @@ Propiedades que comparten el decoder de v2 y HF `generate` en el smoke de latenc
 11. **Arreglar el armado de batches del AR (nuevo):** `speed/ar.py` pasa a `canonical_batches`, sin repetir prompts.
 12. **LLaDA sigue a batch 1** por `decode()`.
 
+## Decisiones confirmadas por Ciro (2026-11-07)
+
+- Las 12 decisiones de la ronda 2 quedan aprobadas.
+- **Filas terminadas:** el modo principal es `keep`, igual que HF: la fila terminada queda **inerte** hasta que termina el batch. Sus bloques siguientes se llenan con pad, no con máscaras, así que no dispara el refresco (`.any()`) ni retiene la salida del sub-bloque. Es obligatorio tener un test que muestre que `keep` y `drop` dan los mismos tokens en CPU. El modo `drop` (igual que el oficial) se usa solo en el chequeo a y como fila de sensibilidad de la tabla 40, al batch global, en es y en.
+- **Largo forzado:** el ratio principal del smoke usa parada natural en los dos lados. El largo forzado (`min_new_tokens` en Qwen, supresión de EOS en v2) se usa solo en el chequeo de memoria. Se registra como desvío frente a Peng §4.2.2: el largo forzado no es neutral para un dLLM con threshold, cuyo costo depende de la confianza del contenido `[hipótesis]`, y borra la diferencia de largo entre idiomas, que es parte de lo que medimos.
+
 ## Plan de tests en CPU
 
 0. Oráculo de batch 1 con caché: `generate(use_block_cache=True)` del modeling (mod:765-788), con su manejo del stop documentado.
