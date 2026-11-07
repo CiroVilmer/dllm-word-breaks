@@ -1,0 +1,384 @@
+"""Per-item results rows (`analysis/items.py`): the frozen v0 column list, the typed CSV round
+trip (null stays null, 0 stays 0, False stays False), the dataset-name table and the adapter to
+`analysis/contrasts.py` rows. The chain from real bench runs is tested end to end in
+`tests/integration/test_items_e2e.py`."""
+
+import pytest
+
+from dllm_planners.analysis.items import (
+    COLUMN_TYPES,
+    RESULTS_COLUMNS_V0,
+    RESULTS_SCHEMA_VERSION,
+    content_counts,
+    contrast_rows,
+    dataset_condition,
+    read_items_csv,
+    write_items_csv,
+)
+
+# Frozen: changing a name, its order or its type is a new schema version, never an edit of v0.
+FROZEN_V0_TYPES = {
+    "schema_version": "str",
+    "experiment": "str",
+    "spec_sha": "str",
+    "cell_id": "str",
+    "run_id": "str",
+    "model": "str",
+    "model_revision": "str",
+    "paradigm": "str",
+    "pairs_with": "str",
+    "setting": "str",
+    "rate_kind": "str",
+    "planner": "str",
+    "count_rule": "str",
+    "grouping_rule": "str",
+    "k": "int",
+    "tau": "float",
+    "steps": "int",
+    "block_size": "int",
+    "max_new_tokens": "int",
+    "tag": "str",
+    "eos_suppress": "bool",
+    "temperature": "float",
+    "top_p": "float",
+    "seed": "int",
+    "sample_seed": "int",
+    "dataset": "str",
+    "dataset_sha": "str",
+    "dataset_revision": "str",
+    "benchmark": "str",
+    "prompt_condition": "str",
+    "n_shots": "int",
+    "split": "str",
+    "task": "str",
+    "doc_id": "int",
+    "item_id": "str",
+    "pair": "str",
+    "lang": "str",
+    "src_lang": "str",
+    "chat": "bool",
+    "prompt_tokens": "int",
+    "git_sha": "str",
+    "git_dirty": "bool",
+    "dtype": "str",
+    "run_mode": "str",
+    "batch_size": "int",
+    "stopped_by": "str",
+    "truncated": "bool",
+    "quality_status": "str",
+    "quality_note": "str",
+    "quality_scorer": "str",
+    "quality_metric": "str",
+    "quality_primary": "float",
+    "quality_metric_secondary": "str",
+    "quality_secondary": "float",
+    "gold_answer": "str",
+    "extracted_answer": "str",
+    "extraction_failed": "bool",
+    "lm_eval_until_hit": "str",
+    "ifeval_inst_n": "int",
+    "ifeval_inst_strict_followed": "int",
+    "ifeval_inst_loose_followed": "int",
+    "ifeval_has_language_instr": "bool",
+    "ifeval_has_length_instr": "bool",
+    "ifeval_core_inst_n": "int",
+    "ifeval_core_inst_strict_followed": "int",
+    "ifeval_core_inst_loose_followed": "int",
+    "ifeval_core_prompt_strict": "float",
+    "ifeval_core_prompt_loose": "float",
+    "chrf_stats": "json",
+    "chrf_sentence": "float",
+    "chrf_signature": "str",
+    "flores_newline_cut": "bool",
+    "flores_newline_chars_dropped": "int",
+    "flores_empty": "bool",
+    "bw_scorer": "str",
+    "bw_tau": "float",
+    "bw_words": "int",
+    "bw_multi": "int",
+    "bw_broken": "int",
+    "bw_broken_multi": "int",
+    "bw_non_word": "int",
+    "bw_splice": "int",
+    "bw_duplicate": "int",
+    "bw_truncation": "int",
+    "bw_foreign": "int",
+    "lang_fid_lines_eligible": "int",
+    "lang_fid_lines_pass": "int",
+    "lang_fid_response_pass": "bool",
+    "grammar_matches": "int",
+    "n_generated": "int",
+    "n_content": "int",
+    "n_revealed": "int",
+    "words_out": "int",
+    "nfe_total": "int",
+    "nfe_prefill": "int",
+    "nfe_decode": "int",
+    "nfe_commit": "int",
+    "n_content_fwds": "int",
+    "nfe_to_last_content": "int",
+    "tpf_content": "float",
+    "tpf_raw": "float",
+    "flops_total": "int",
+    "bytes_core": "float",
+    "bytes_total": "float",
+    "cost_by_role": "json",
+    "cost_bytes_per_param": "float",
+    "timing_wall_s": "float",
+    "timing_prefill_s": "float",
+    "timing_decode_s": "float",
+    "peak_mem_allocated_gib": "float",
+    "peak_mem_reserved_gib": "float",
+}
+FROZEN_V0 = tuple(FROZEN_V0_TYPES)
+
+
+def test_v0_columns_are_frozen():
+    assert RESULTS_SCHEMA_VERSION == "items/0"
+    assert RESULTS_COLUMNS_V0 == FROZEN_V0
+    assert len(set(RESULTS_COLUMNS_V0)) == len(RESULTS_COLUMNS_V0)
+    assert COLUMN_TYPES == FROZEN_V0_TYPES
+
+
+def _row(**values):
+    row = dict.fromkeys(RESULTS_COLUMNS_V0)
+    row.update(schema_version=RESULTS_SCHEMA_VERSION, experiment="e", item_id="mgsm-es-0001")
+    row.update(values)
+    return row
+
+
+def test_csv_round_trip_keeps_null_zero_and_false_apart(tmp_path):
+    rows = [
+        _row(
+            quality_primary=0.0,
+            extraction_failed=False,
+            nfe_commit=0,
+            chrf_stats=[1, 2, 0],
+            cost_by_role={"decode": {"n_forwards": 3}},
+            tau=0.9,
+            git_dirty=True,
+        ),
+        _row(item_id="mgsm-es-0002"),  # every other value null
+    ]
+    path = write_items_csv(tmp_path / "items.csv", rows)
+    back = read_items_csv(path)
+    assert back == rows
+    assert back[1]["quality_primary"] is None and back[0]["quality_primary"] == 0.0
+    assert back[0]["extraction_failed"] is False and back[1]["extraction_failed"] is None
+    assert back[0]["nfe_commit"] == 0 and isinstance(back[0]["nfe_commit"], int)
+    assert not (tmp_path / "items.csv.tmp").exists()
+
+
+def test_csv_refuses_empty_strings_wrong_columns_and_other_versions(tmp_path):
+    with pytest.raises(ValueError, match="empty string"):
+        write_items_csv(tmp_path / "a.csv", [_row(task="")])
+    with pytest.raises(ValueError, match="columns"):
+        write_items_csv(tmp_path / "b.csv", [{**_row(), "extra": 1}])
+    with pytest.raises(ValueError, match="schema_version"):
+        write_items_csv(tmp_path / "c.csv", [_row(schema_version="items/9")])
+    with pytest.raises(TypeError, match="quality_primary"):
+        write_items_csv(tmp_path / "d.csv", [_row(quality_primary="1")])
+    path = write_items_csv(tmp_path / "e.csv", [_row()])
+    text = path.read_text(encoding="utf-8").replace(",experiment,", ",experiment_x,", 1)
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="header"):
+        read_items_csv(path)
+
+
+def test_dataset_condition_table():
+    assert dataset_condition("mgsm-cot-0shot-v1-pilot") == ("mgsm", "mgsm-cot-0shot", 0, "pilot")
+    assert dataset_condition("mgsm-cot-8shot-v1-sub100") == ("mgsm", "mgsm-cot-8shot", 8, "sub100")
+    assert dataset_condition("flores-plus-devtest-v1") == (
+        "flores",
+        "flores-plus-devtest",
+        0,
+        "full",
+    )
+    assert dataset_condition("mmluprox-lite-cot-0shot-v1-main")[0] == "mmluprox"
+    for bad in ("es-handwritten-v1", "mgsm-cot-0shot", "mgsm-cot-4shot-v1"):
+        with pytest.raises(ValueError, match="benchmark"):
+            dataset_condition(bad)
+
+
+def test_content_counts_tpf_inputs():
+    # 3 content tokens revealed at fwds 0, 0, 2, then the stop (fwd 3) and a tail (fwd 4)
+    result = {
+        "output_ids": [5, 6, 7, 99, 8],
+        "tokens": [
+            {"id": t, "reveal_fwd": f}
+            for t, f in zip([5, 6, 7, 99, 8], [0, 0, 2, 3, 4], strict=True)
+        ],
+    }
+    steps = [{"fwd": f, "chosen": c} for f, c in [(0, [10, 11]), (1, []), (2, [12]), (3, [13, 14])]]
+    c = content_counts(result, steps, {99})
+    assert c == {
+        "n_generated": 5,
+        "n_content": 3,
+        "n_revealed": 5,
+        "n_content_fwds": 2,
+        "nfe_to_last_content": 3,
+    }
+    empty = content_counts({"output_ids": [99], "tokens": [{"id": 99, "reveal_fwd": 0}]}, [], {99})
+    assert empty["n_content"] == 0 and empty["n_content_fwds"] == 0
+    assert empty["nfe_to_last_content"] is None  # no content token: not computed, not 0
+
+
+def _cr(model, setting, lang, pair, seed, value, **extra):
+    return _row(
+        model=model,
+        setting=setting,
+        lang=lang,
+        pair=pair,
+        seed=seed,
+        item_id=f"x-{lang}-{pair}",
+        quality_primary=value,
+        **extra,
+    )
+
+
+def test_contrast_rows_use_the_pair_as_item_and_keep_the_seed_out_of_the_cell():
+    rows = [
+        _cr("m", "k2", "es", "mgsm-0001", 0, 1.0),
+        _cr("m", "k2", "es", "mgsm-0001", 1, 0.0),
+        _cr("m", "k2", "en", "mgsm-0001", 0, 1.0),
+        _cr("m", "k2", "en", "mgsm-0002", 0, None),  # not scored: dropped, counted
+    ]
+    out, dropped = contrast_rows(rows, "quality_primary")
+    assert dropped == 1
+    assert {r["cell"] for r in out} == {("m", "k2", "es"), ("m", "k2", "en")}
+    assert {r["item"] for r in out} == {"mgsm-0001"}
+    assert sorted(r["seed"] for r in out if r["cell"][2] == "es") == [0, 1]
+    assert all(r["stats"] == (1.0,) or r["stats"] == (0.0,) for r in out)
+
+
+def test_contrast_rows_pooled_stats():
+    rows = [
+        _row(model="m", setting="k1", lang="es", pair="p", seed=0, bw_broken=2, bw_words=40),
+        _row(
+            model="m",
+            setting="k1",
+            lang="es",
+            pair="q",
+            seed=0,
+            chrf_stats=[1, 2, 3],
+            ifeval_inst_n=3,
+            ifeval_inst_strict_followed=2,
+        ),
+    ]
+    bw, d1 = contrast_rows(rows, "broken_per_100")
+    assert [r["stats"] for r in bw] == [(2.0, 40.0)] and d1 == 1
+    chrf, _ = contrast_rows(rows, "chrf")
+    assert [r["stats"] for r in chrf] == [(1.0, 2.0, 3.0)]
+    inst, _ = contrast_rows(rows, "ifeval_inst_strict")
+    assert [r["stats"] for r in inst] == [(2.0, 3.0)]
+    with pytest.raises(ValueError, match="unknown"):
+        contrast_rows(rows, "bleu")
+
+
+def test_condition_table_equals_the_dataset_builders():
+    from dllm_planners.analysis.items import CONDITIONS
+    from dllm_planners.data.benchmarks import BUILDERS
+
+    assert set(CONDITIONS) == set(BUILDERS)
+
+
+def test_dataset_sha_is_checked_against_the_committed_metadata(tmp_path):
+    import json
+
+    from dllm_planners.analysis.items import check_dataset_meta
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.models.registry import ROOT
+
+    _, sha = read_dataset(ROOT / "datasets" / "mgsm-cot-8shot-v1-pilot.jsonl")
+    assert check_dataset_meta("mgsm-cot-8shot-v1-pilot", sha).name == "mgsm-cot-8shot-v1.meta.json"
+    # the 8-shot pilot renamed as the 0-shot pilot: the name parses, the sha does not match
+    assert dataset_condition("mgsm-cot-0shot-v1-pilot")[2] == 0
+    with pytest.raises(ValueError, match="renamed or edited"):
+        check_dataset_meta("mgsm-cot-0shot-v1-pilot", sha)
+    with pytest.raises(ValueError, match="no recorded sha256"):
+        check_dataset_meta("ifeval-v1-pilot", sha, tmp_path)  # no metadata file
+    (tmp_path / "ifeval-v1.meta.json").write_text(json.dumps({"files": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="no recorded sha256"):
+        check_dataset_meta("ifeval-v1-pilot", sha, tmp_path)  # file not listed
+
+
+def test_contrast_rows_refuse_to_pool_benchmarks_conditions_or_experiments():
+    rows = [
+        _cr("m", "k2", "es", "p1", 0, 1.0, benchmark="mgsm", prompt_condition="mgsm-cot-0shot"),
+        _cr(
+            "m",
+            "k2",
+            "es",
+            "p2",
+            0,
+            0.0,
+            benchmark="flores",
+            prompt_condition="flores-plus-devtest",
+        ),
+    ]
+    with pytest.raises(ValueError, match="several benchmark"):
+        contrast_rows(rows, "quality_primary")
+    out, _ = contrast_rows(rows, "quality_primary", where=lambda r: r["benchmark"] == "mgsm")
+    assert len(out) == 1
+    keys = ("model", "setting", "lang", "benchmark", "prompt_condition")
+    out, _ = contrast_rows(rows, "quality_primary", cell_keys=keys)
+    assert {r["cell"][3] for r in out} == {"mgsm", "flores"}
+    two_exp = [rows[0], {**rows[0], "experiment": "other", "pair": "p3"}]
+    with pytest.raises(ValueError, match="several experiment"):
+        contrast_rows(two_exp, "quality_primary")
+
+
+def test_shrink_problems(tmp_path):
+    from dllm_planners.analysis.items import ItemsReport, shrink_problems
+
+    path = tmp_path / "items.csv"
+    a, b = _row(run_id="r1", item_id="mgsm-es-0001"), _row(run_id="r1", item_id="mgsm-es-0002")
+    assert shrink_problems(ItemsReport(rows=[a, b]), path) == []  # no file yet
+    write_items_csv(path, [a, b])
+    assert shrink_problems(ItemsReport(rows=[a, b]), path) == []
+    lost = shrink_problems(ItemsReport(rows=[a]), path)
+    assert len(lost) == 1 and "1 existing row(s) would be lost" in lost[0]
+    gaps = shrink_problems(ItemsReport(rows=[a, b], missing=["r2"], partial=["r3"]), path)
+    assert gaps == ["r2: no run directory", "r3: partial cell (no rows)"]
+    path.write_text("old,header\n", encoding="utf-8")
+    assert "cannot be compared" in shrink_problems(ItemsReport(rows=[a, b]), path)[0]
+
+
+def test_broken_words_tau_of_a_sample_without_words():
+    from dllm_planners.analysis.items import broken_words_by_sample
+
+    word = {
+        "sample_id": "s1",
+        "kind": "word",
+        "tau": 2.0,
+        "skip": None,
+        "multi_token": False,
+        "by_tau": {"2.0": {"broken": False, "subtype": None, "truncation": None, "foreign": None}},
+    }
+    rows = [
+        {"sample_id": "s1", "kind": "sample", "lang": "es", "n_words": 1},
+        word,
+        {"sample_id": "s2", "kind": "sample", "lang": "es", "n_words": 0},
+    ]
+    out = broken_words_by_sample(rows)
+    assert out["s2"]["bw_tau"] == 2.0 and out["s2"]["bw_words"] == 0
+    assert broken_words_by_sample([rows[2]])["s2"]["bw_tau"] is None
+
+
+def test_draft_schema_map_covers_the_draft_and_names_real_columns():
+    from dllm_planners.analysis.items_draft_map import DRAFT_SCHEMA_MAP, NEW_IN_V0, STATUSES
+
+    assert len(DRAFT_SCHEMA_MAP) == 145  # results-schema.md §4 (spec-claude draft)
+    for name, (status, ours, _note) in DRAFT_SCHEMA_MAP.items():
+        assert status in STATUSES, name
+        if status in ("kept", "redefined", "renamed", "merged"):
+            assert ours in RESULTS_COLUMNS_V0, name
+        else:
+            assert ours is None, name
+        if status == "kept":
+            assert ours == name, name
+    referenced = {ours for _, ours, _ in DRAFT_SCHEMA_MAP.values() if ours}
+    assert set(RESULTS_COLUMNS_V0) == referenced | set(NEW_IN_V0)
+    assert not referenced & set(NEW_IN_V0)
+    for same_name in ("experiment", "benchmark", "dtype", "bytes_total"):
+        assert DRAFT_SCHEMA_MAP[same_name][0] == "redefined"

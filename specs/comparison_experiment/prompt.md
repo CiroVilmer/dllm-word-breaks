@@ -69,7 +69,7 @@ For each question, state:
 - **Metrics:** the primary and the secondary ones from `decisions/02`, with exact definitions, units and per-word normalization.
 - **Statistical plan:** paired bootstrap over items, δ, Holm correction, and corpus-level recomputation for chrF++.
 - **Smallest detectable effect:** give a provisional value before the pilot, with the variance assumptions stated, and fix now the rule by which the pilot recomputes it.
-  - Give it at n = 250 and, if the 50-item pilot split is held out, at n = 200. Whether the pilot is held out is still [proposed].
+  - Give it per benchmark and question, at that benchmark's real n: MGSM 250 per language, MMLU-ProX-Lite 588 per language, FLORES+ devtest 1012 sentences per direction, IFEval / IFEval_es 541, and the fixed 100-item subsample per language of Q2.9 for LLaDA and Dream (`decisions/04` §7). If the 50-item pilot split is held out, also give it at n − 50 for each benchmark the pilot draws from. Whether the pilot is held out is still [proposed].
   - If the smallest detectable effect exceeds δ, write that the experiment cannot decide that question at that n. That is Juan's wording; any narrower reading is [proposed].
 - **What changes in the plan** for each outcome, and which results make which later runs unnecessary.
 
@@ -168,7 +168,7 @@ Two parts, each with the columns date, item, change, reason and approved by.
 - Dream sampled;
 - LLaDA in pure diffusion with per-task EOS suppression, which differs from the current pilot config;
 - Q2.9 using LLaDA at 2 tokens per step;
-- the Claude run's configuration. The spec-writer was run with the runner's normal Claude Code setup. Record which settings, plugins, MCP servers and instruction files you could see, if any.
+- the Claude run's configuration. The spec-writer runs with project settings only (`--setting-sources project`), no MCP servers (`--strict-mcp-config`), and an explicit allowlist of read-only shell commands. This replaces an earlier decision to use the runner's normal Claude Code setup. Record which instruction files, skills and tools you could see.
 
 **Part 2. Deviations from this preregistration.** Leave it empty, with a header.
 
@@ -205,7 +205,7 @@ Everything a human must still decide or fix, most important first:
   - ask a human;
   - write logs or notes;
   - commit.
-- **Shell and calculations.** Read-only shell commands (`cat`, `grep`, `ls`, `pdftotext`) and small local calculations are allowed, for example the smallest-detectable-effect arithmetic. Record any calculation in the spec. Do not run project scripts, tests, models or GPU jobs. Do not make network calls, and do not write anything outside `OUTPUT_DIR`.
+- **Shell and calculations.** Read-only shell commands (`pdftotext`, `cat`, `ls`, `grep`, `head`, `tail`, `wc`, `sed -n`) and small local calculations with `python -c` or `python3 -c` are allowed, for example the smallest-detectable-effect arithmetic. Other shell commands are denied. To read a paper, print it to stdout with `pdftotext -layout <pdf> -` and filter it, rather than writing a text file; the Read tool can open a whole PDF but may fail on page ranges. Record any calculation in the spec. Do not run project scripts, tests, models or GPU jobs. Do not make network calls, and do not write anything outside `OUTPUT_DIR`.
 - **If you cannot finish.** If a deliverable cannot be completed, write what you have, mark what is missing, and list it in `open-decisions.md`. An honest partial spec is a valid result; invented content is not.
 - **Style.** Plain, concrete English, with short sentences and tables where they help. No marketing language. Do not mention AI authorship or add co-author lines.
 

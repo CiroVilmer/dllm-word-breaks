@@ -33,7 +33,7 @@
 **Output-length evidence [planning]:**
 - **MGSM.** The 8 human CoT exemplars give es/en token ratios of 1.13 (Qwen), 1.33 (LLaDA) and 1.08 (Nemotron).
 - **MMLU-ProX validation CoT.** es/en ratios: 1.25 (Qwen), 1.49 (LLaDA), 1.16 (Nemotron). 4.3% of Spanish CoTs exceed 256 tokens and 1.4% exceed 512.
-- **FLORES.** Tokens per word on the references: Qwen 1.26 en / 1.61 es; LLaDA 1.26 / 1.92; Nemotron 1.27 / 1.41. For LLaDA Spanish, 0.20% of references exceed 128 tokens. The LLaDA tokenizer is the one that drives the shared caps.
+- **FLORES.** Tokens per word on the references: Qwen 1.26 en / 1.61 es; LLaDA 1.26 / 1.92; Nemotron 1.27 / 1.41. [Erratum 2026-11-02, spec review: these are planning estimates by a subagent. The internal document `ref-main-idea` (§2.2, Table 1) reports LLaDA at 1.073 en / 1.771 es on FLORES-200 devtest, with alphabetic words mapped through character offsets (`vault/10-research/concepts/fertility.md`). Neither figure was measured by this repo; Q0.1 re-measures.] For LLaDA Spanish, 0.20% of references exceed 128 tokens. The LLaDA tokenizer is the one that drives the shared caps.
 
 **IFEval length items.** 34 of the 541 prompts require "at least N words" (N up to 1200). The number that cannot be satisfied at each cap [planning]:
 
@@ -154,11 +154,13 @@ For full-canvas models, which have no separate prefill, the split is reported as
 - Per-word normalization.
 - The planner sweep under the language contrast.
 - L4 timing (no paper in the folder reports L4).
-- Settling the published Fast-dLLM v2 vs Peng batch-crossover conflict on the same pair (Fast-dLLM v2 vs Qwen2.5-7B) with a forced length.
+- A forced-length batch sweep of Fast-dLLM v2 vs Qwen2.5-7B on the L4, next to two published results that differ in pair and hardware: Fast-dLLM v2's own sweep (vs Qwen2.5-7B on A100/H100, §4.2, Fig. 5) and Peng et al. (Fast-dLLM v2 7B vs LLaMA-3.1-8B-Instruct on an A800 in FP16, §4.2.3). [Erratum 2026-11-02, spec review: this line first said both papers used "the same pair", which is false; our run does not settle their disagreement directly.]
 
 ## 8. Decisions recorded 2026-11-02
 
-After the agent's question listing the open protocol items, Ciro answered "Agreguemos ambas cosas. Sigamos". The agent reads that as approving the items below. Ciro can object.
+After the agent's question listing the open protocol items, Ciro answered "Agreguemos ambas cosas. Sigamos". The agent read that as approving the items below.
+
+**Confirmed explicitly** [decided: Ciro, 2026-11-02, spec session]: asked whether these items are decided, Ciro answered "lo que recomiendes"; the agent recommended confirming all five as written, so they stand as decided.
 
 - MGSM: 0-shot, chat template, cap 512 (the pilot may lower it to 384) [decided].
 - MMLU-ProX-Lite: 0-shot CoT, chat template, cap 512; a recorded deviation from lm-eval's 5-shot [decided].

@@ -18,7 +18,7 @@
 |---|---|---|---|---|---|
 | 1 | Fast-dLLM v2 7B | block diffusion | Qwen2.5-7B-Instruct | same-model conversion (+ extra SFT data) | E0, E2 (all), E3a-1, E3a-2, E3b |
 | 1 | LLaDA-8B-Instruct | full canvas (pure diffusion), from scratch, own tokenizer | Llama-3-8B-Instruct [decided: Ciro] | size match | E0, E2 (all; batch sweep until OOM), E3a-1, E3b; E3a-2 if budget allows |
-| 1 for E2 quality, 2 for E3 | Dream-v0-Instruct-7B | full canvas, from Qwen2.5-7B | Qwen2.5-7B-Instruct (shared) | same base, different post-training | E0, E2 Q2.1 (its speed points, §2); E3 tier 2 |
+| 1 for E2 quality, 2 for E3 | Dream-v0-Instruct-7B | full canvas, from Qwen2.5-7B | Qwen2.5-7B-Instruct (shared) | same base, different post-training | E0, E2 Q2.1, Q2.3 at batch 1 and the Q2.4 batch sweep (its speed points, §2) [decided: Ciro, 2026-11-02, spec review; corrects "no batch sweep", which contradicted `04` §7]; E3 tier 2 |
 | Gated candidate | Nemotron-Labs-Diffusion-8B | block diffusion (block 32) | **its own AR mode (same weights)** | same weights | If the gate passes: E0, E2 incl. Q2.8; E3a tier 2 |
 | ~~Dev / pilot~~ | ~~Fast-dLLM v2 1.5B; Qwen3-0.6B MDLM~~ | — | ~~Qwen2.5-1.5B-Instruct; Qwen3-0.6B~~ | — | **Removed from the plan** [decided: Ciro, 2026-11-02]. The results that matter are those of the large models, so small models are not part of this experiment. That includes the pilot, which runs on the large models. |
 
@@ -46,19 +46,20 @@
 
 This table replaces the earlier version, which had a "reference cell" column and a block-32 LLaDA row.
 - **Speed points:** the settings each dLLM is run at. Together they form its quality-vs-cost curve; there is no separate reference run (decided).
+  - **No one-token-per-step point in E2** [decided: Ciro, 2026-11-02, spec session; consistency fix]. The τ = 1.0 point of Fast-dLLM v2 and the `threshold=None` (k = 1) point of Nemotron are dropped: they were one token per step under another name. Fast-dLLM v2 and Nemotron run at τ = 0.9 only, so in E2 each is one point, not a curve. LLaDA and Dream keep two points (2 and 4 tokens per step).
 - **Primary point:** the single setting used for the decision rules of Q2.1, Q2.3 and Q2.4.
   - **Decided:** τ = 0.9 for Fast-dLLM v2 and Nemotron [decided: Ciro, 2026-11-02].
   - **Rejected:** 1 token per step for LLaDA and Dream [rejected: Ciro, 2026-11-02: "a dLLM without its advantages"; the result is known in advance, since without a KV cache it is slower].
   - **Proposed for LLaDA and Dream:** 2 tokens per step, the parallel setting that loses least in the only published curve. For LLaDA Base, Fig. 5, GSM8K: 70 → 65.5 at 2 tokens per step and 52 at 4 [sourced, approximate reading, via subagent]. The pilot checks the Instruct quality at 2 tokens per step. Decided [decided: Ciro, 2026-11-02].
-  - **1 token per step:** stays only as the k = 1 point of E3a, so E2 can plot it from those runs at no extra cost, but it carries no E2 decision.
+  - **1 token per step:** stays only as the k = 1 point of E3a. E2's tables and figures do not show it [decided: Ciro, 2026-11-02, spec session: one-token-per-step settings prove nothing in the dLLM vs AR comparison; this replaces "E2 can plot it from those runs"].
 - **E3a:** keeps k = 1 in its own sweep (decided).
 
 | Model | Canvas / block | Count rule and speed points | Primary point | Decoding | Source |
 |---|---|---|---|---|---|
-| Fast-dLLM v2 7B | block 32, sub-block 8, prefix KV cache, stops at `<|im_end|>` | confidence threshold; τ = 0.9 (the authors' speed setting); τ = 1.0 (the paper's quality setting, one token per step) as the low end of the curve | τ = 0.9 [decided] | greedy | remote `generate()` L653-666, L810-812; card; paper §4, Fig. 4 |
-| LLaDA-8B-Instruct | **pure diffusion: block = generation length**; no KV cache; EOS-confidence suppression per task (§4) | fixed tokens per step, low-confidence order: 2 and 4 tokens per step in E2 (1 token per step from E3a's k = 1 runs). Optional: block 32 + threshold 0.9 (E2 only, if budget allows) | 2 tokens per step [decided] | greedy, T 0, no CFG | §4 of this file |
+| Fast-dLLM v2 7B | block 32, sub-block 8, prefix KV cache, stops at `<|im_end|>` | confidence threshold, τ = 0.9 only: the setting the authors select for speed (Fig. 4; Fig. 5 batch sweep) [decided: Ciro, 2026-11-02]. Caveat: the paper's Table 1 scores use threshold 1, i.e. parallel decoding off (§4.1, App. A.4) [sourced: 2509.26328, read in the PDF], so our τ = 0.9 scores are not directly comparable to Table 1 | τ = 0.9 [decided] | greedy | remote `generate()` L653-666, L810-812; card; paper §4, Fig. 4 |
+| LLaDA-8B-Instruct | **pure diffusion: block = generation length**; no KV cache; EOS-confidence suppression per task (§4) | fixed tokens per step, low-confidence order: 2 and 4 tokens per step in E2 (1 token per step only in E3a, k = 1). Optional: block 32 + threshold 0.9 (E2 only, if budget allows) | 2 tokens per step [decided] | greedy, T 0, no CFG | §4 of this file |
 | Dream-v0-Instruct-7B | full canvas (no blocks), no KV cache, 2048-token context | top-k schedule, entropy order: 2 and 4 tokens per step in E2 (1 token per step only if Dream enters E3) | 2 tokens per step [decided] | sampled: T 0.1, top-p 0.9, top-k 50; 2 seeds, the same seed per item in every cell | `eval_instruct/eval.sh`; issue #56 |
-| Nemotron-Labs-Diffusion-8B (gated) | block 32, position 0 of each block forced by the AR head, exact KV cache between blocks | confidence threshold 0.9; k = 1 per step (`threshold=None`) as the low end | τ = 0.9 [decided] | greedy | card; remote code L412, L442, L835-862 |
+| Nemotron-Labs-Diffusion-8B (gated) | block 32, position 0 of each block forced by the AR head, exact KV cache between blocks | confidence threshold 0.9 only [decided: Ciro, 2026-11-02]. The paper gives no accuracy per threshold for the text model; Table 5 reports diffusion mode at 2.57 tokens per forward without stating the threshold [sourced: 2607.05722 §6.1, Table 5, via subagent reading the PDF] | τ = 0.9 [decided] | greedy | card; remote code L412, L442, L835-862 |
 | AR baselines (Qwen2.5-7B-Instruct, Llama-3-8B-Instruct, Nemotron AR mode) | — | one token per forward, KV cache, HF `generate` (plus our loop as a check) | — | greedy | file 01, Q2.7 |
 
 **Consequences for the current harness and configs:**
@@ -94,7 +95,7 @@ The reason: SFT padding with EOS makes pure diffusion produce "extremely short g
 | Benchmark | Pure diffusion | Block 32 | Better |
 |---|---|---|---|
 | GSM8K | 69.4 | 77.5 | block 32 |
-| Math | 31.9 | 42.2 | block 32 |
+| Math | 31.9 | 42.2 (not confirmable: Table 8 prints 42.2 in the block-32 row, but §3 pairs 42.2 with GSM8K 78.6, which App. B.4 places at block length 8; erratum note 2026-11-02, spec re-review) | block 32? |
 | HumanEval | 49.4 | 46.3 | pure |
 | MBPP | 41.0 | 34.2 | pure |
 | GPQA | 33.3 | 31.3 | pure |

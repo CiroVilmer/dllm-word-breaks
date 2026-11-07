@@ -77,13 +77,18 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
     - Language fidelity, broken words, grammar errors, and output words per item.
   - **Gate:** a dLLM whose Spanish score at the operating point falls below a floor fixed in advance does not go on to E3 for that benchmark.
 - **Q2.2 [decided: Ciro, 2026-11-01].** On the same MGSM problems, does a dLLM with an adaptive count rule (Fast-dLLM v2 at threshold 0.9, and the threshold cells of the other dLLMs) need more forward passes per problem in Spanish than in English?
+  - **Scope of the decision rule** [decided: Ciro, 2026-11-02, spec session]: only the threshold models, Fast-dLLM v2 and Nemotron (if its gate passes), both at τ = 0.9.
+    - LLaDA and Dream run in full diffusion with a fixed number of tokens per step. Their forward passes per item are cap / k in both languages, so Q2.2 would answer "no" by construction. [sourced: our harness runs full-diffusion profiles until no mask is left, `runs/profiles.py:303,315,329` (`early_exit=False`) and `decoding/stop.py:32-38`; the official LLaDA `generate()` and Dream `_sample` also run all steps with no EOS check, via subagent WebFetch summary, 2026-11-02, not checked line by line]
+    - For LLaDA and Dream, forward passes per output word, es vs en, are reported as descriptive only.
+    - No author documents an adaptive count rule under full diffusion with results; Jazbec et al. 2512.09106 (App. J, Tables 2 and 4) report that Fast-dLLM's threshold collapses outside semi-AR blocks. [sourced via subagent]
   - **Also reported:** the decomposition into tokens per word × forward passes per token.
-  - **Why:** it tests the "double multilingual tax" of Fayyaz et al. (2610.25835) with English as a measured condition. They had no English output.
+  - **Why:** it tests the "double multilingual tax" of Fayyaz et al. (2610.25835) with English as a measured condition. In their 25-language run English is only the source language, so it has no measured cost (Fig. D.1); they do generate English elsewhere, e.g. WMT23 de→en (§2). [Erratum 2026-11-02, spec review R3: this line first said "They had no English output".]
 - **Q2.3 [decided: Ciro, 2026-11-01].** At batch 1, does the dLLM take less time per item than its AR, and is that speedup smaller in Spanish than in English?
   - **Reported at every point of each dLLM's quality-vs-cost curve:** p50 and p95 seconds per item, seconds per output word, words/s, tokens/s, analytic FLOPs per output word, peak memory.
-- **Q2.4 [decided: Ciro, 2026-11-01, extended on his request].** On the L4, from which batch size does the AR produce more output words per second than the dLLM, in Spanish and in English? Two dLLM families:
+  - **Pairs:** Fast-dLLM v2 vs Qwen2.5-7B, LLaDA vs Llama-3-8B, Dream vs Qwen2.5-7B, and Nemotron diffusion vs AR mode if its gate passes. Dream is timed at batch 1 (Q2.3) and also gets the batch sweep (Q2.4) [decided: Ciro, 2026-11-02, spec review]. Correction: the spec session first wrote "batch 1 only, no batch sweep", which contradicted Ciro's earlier decision to keep the LLaDA and Dream batch sweeps (`04-benchmarks.md` §7); the one-shot spec followed that version. Reason: Dream vs Qwen2.5-7B is the only full-canvas pair that shares its AR's tokenizer, so it helps separate full diffusion from a tokenizer change, which go together in LLaDA vs Llama-3 [hypothesis: design argument].
+- **Q2.4 [decided: Ciro, 2026-11-01, extended on his request].** On the L4, from which batch size does the AR produce more output words per second than the dLLM, in Spanish and in English? Two dLLM families, plus Dream vs Qwen2.5-7B as a second full-canvas sweep (`04` §7; correction 2026-11-02, see Q2.3):
   - **Block diffusion:** Fast-dLLM v2 7B at threshold 0.9, with the sub-block cache on and off, vs Qwen2.5-7B-Instruct.
-  - **Full canvas:** LLaDA-8B-Instruct at its operating point vs Llama-3-8B-Instruct. Ciro asked for a full-canvas dLLM as a base. LLaDA is [agent's call]: it is the most-cited dLLM in our papers folder (64 of 84 PDFs mention it).
+  - **Full canvas:** LLaDA-8B-Instruct at its operating point vs Llama-3-8B-Instruct. Ciro asked for a full-canvas dLLM as a base. LLaDA is [agent's call]: it is the most-cited dLLM in our papers folder (73 of 84 PDFs mention it case-insensitively, 69 with exact case) [Erratum 2026-11-02, spec review R3: first written as 64 of 84, which is the exact-case count for "Dream"].
   - **Batch range:** from 1 until out-of-memory, with at least 3 timing repeats.
   - **Batching protocol** [decided: Ciro, 2026-11-02, with Q2.5]: static batches, output forced to the same fixed length for AR and dLLM (as Peng et al. 2510.18480 §4.2.2), one prompt-length bucket per batch. The out-of-memory batch is itself a result. On 24 GB, LLaDA is expected to run out of memory at about batch 4. [hypothesis: arithmetic, not measured] Going beyond that needs an 80 GB GPU.
   - **Literature:**
@@ -133,15 +138,15 @@ E2's quality part and E3a run on one shared grid of runs. E2's timing part waits
     - So our numbers sit next to the literature's, and `scripts/speed_ar.py` already implements it.
   - **Agent's recommendation, check:** the AR also through our own decode loop in timing mode, the same code path as the dLLMs. This shows the gap is not an artefact of HF's engine versus our loop. Q2.6 reports the GPU-time share of both paths.
   - **Agent's recommendation, out of scope with a reason (issue #12 allows this):**
-    - **Optimized engines (vLLM, SGLang):** our dLLMs run in a research loop with no engine of comparable maturity. dInfer reports 10× over Fast-dLLM from systems work alone [sourced: 2510.08666, via subagent]. Optimized AR against a research-loop dLLM would mostly measure engineering.
+    - **Optimized engines (vLLM, SGLang):** our dLLMs run in a research loop with no engine of comparable maturity. Optimized AR against a research-loop dLLM would mostly measure engineering. For scale, dInfer reports about 10× over Fast-dLLM from algorithmic changes (new decoding methods) and system changes together, on LLaDA-MoE with 8×H800 [sourced: 2510.08666 abstract, §4.2, read by spec review R3]. [Erratum 2026-11-02: this first said "from systems work alone". The decision stands, with this reason restated: Ciro, 2026-11-02, spec review.]
     - **Speculative decoding:** it is a project in itself.
-    - **Stated limitation:** Uno (2609.04010) argues that a practical dLLM has to beat a speculative AR. Our results speak only to same-engine comparisons.
+    - **Stated limitation:** Uno (2609.04010) says that "practical acceleration should be evaluated at realistic batch sizes", and it uses speculative AR baselines (EAGLE-3, DFlash) [sourced: intro, read by spec review R3]. Our results speak only to same-engine comparisons. [Erratum 2026-11-02: this first said that Uno argues a practical dLLM "has to beat a speculative AR", a paraphrase not in the paper.]
 
 ### E3a. Amount of parallelism and published planners, es vs en
 
 **E3a-1. Fixed tokens per step** (top-k with k ∈ {1, 2, 4, 8}). Block length and token cap are fixed.
 
-k = 1 stays in the sweep [decided: Ciro, 2026-11-02]. For LLaDA and Dream it is also the authors' own quality setting:
+k = 1 stays in the sweep [decided: Ciro, 2026-11-02; reconfirmed in the spec session after weighing keep / drop / subsample]. It is the costliest point: for LLaDA and Dream, which always run every step, about 53% of the {1, 2, 4, 8} sweep's forward passes per model and benchmark (1 / (1 + ½ + ¼ + ⅛)) [hypothesis: cost proportional to forward passes]. **Budget cut option, not decided:** keep k = 1 only on a fixed subsample, e.g. 100 items per language, at the price of a larger smallest detectable effect for Q3a.1 and Q3a.2. For LLaDA and Dream it is also the authors' own quality setting:
 - **Why it is there:** it is the only point with no co-revealed pieces in the same model, so it separates the broken words the model makes anyway from those that parallel decoding adds (Q3a.2, H-001).
 - **If it is dropped:** Q3a.1 and Q3a.2 become slopes from k = 2 to k = 8.
 
@@ -167,7 +172,7 @@ Top-k with k = 4. Arms are matched on the number of positions per step; if fewer
 - **Q3b.2 [decided: Ciro, 2026-11-01].** Is that reduction larger than the reductions from two controls at the same k?
   - **The controls:** a rule that only forbids revealing two neighbouring positions together, and `one-per-word` applied to fake word boundaries.
   - **Yes:** word identity matters beyond adjacency. That would be new.
-  - **No:** the effect is the known adjacency effect (DUS 2506.19037 Table 11; SetCommit 2610.31120 Fig. 3).
+  - **No:** the effect is explained by adjacency alone. DUS (2506.19037, Table 11, LLaDA-8B-Base) reports that self-confidence planners leave 49–58% of co-decoded tokens adjacent. SetCommit (2610.31120, Fig. 3) reports a gain for a dispersed rule in a branch experiment. Neither measures broken words, so the link to broken words is our hypothesis. [Erratum 2026-11-02, spec review R3: this first called it "the known adjacency effect".]
 - **Q3b.3 [decided: Ciro, 2026-11-01] (tier 2).** Is the `one-per-word` reduction larger in Spanish than in English?
 - **Q3b.4 (backlog).** Is preventing broken words (word-level grouping) as good as repairing them (remasking methods such as CoDR)? This needs revocable commits, a change to the shared planner interface.
 
@@ -185,7 +190,7 @@ Applicability per model (copied here from `../drafts/questions-v3.md` §6, so th
 | Fast-dLLM threshold τ | count | yes | not under pure diffusion (it collapses; `03` §4) | needs a confidence order | 1 | yes |
 | Fast-dLLM factor | count | yes | yes | yes | 1 | no |
 | EB-Sampler | count | yes | yes | yes | 1 | no |
-| PARD (static leftmost-k) | grouping (contiguous prefix) | yes | no | no | 1 in E3a-2, 2 in E3b | no |
+| PARD (leftmost accepted prefix under a confidence, margin or entropy threshold, 2607.24306 §3; erratum 2026-11-02, first written as "static leftmost-k") | grouping (contiguous prefix; mapping unverified) | yes | no | no | 1 in E3a-2, 2 in E3b | no |
 | DUS | count + anti-adjacency | unknown with sub-block 8 | yes | yes | 1 in E3a-2, 2 in E3b | no |
 | `one-per-word`, `word-serial`, `word-gated`, `random-paced` | grouping | yes | yes | yes | 1 / 2 | no |
 | no-adjacent-pair, shifted-boundary placebo | grouping control | yes | yes | yes | 1 | no |

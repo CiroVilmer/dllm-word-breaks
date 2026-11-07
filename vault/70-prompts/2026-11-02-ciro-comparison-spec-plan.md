@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-02
 updated: 2026-11-02
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, experiment-spec, issue-14, issue-12, issue-13, preregistration]
 stage: both
 log: "[[2026-11-02-ciro-comparison-experiment-spec]]"
-consumed_by: ""
+consumed_by: "[[2026-11-02-ciro-comparison-spec-one-shot]]"
 related: ["[[2026-10-31-experiment-spec-research]]", "[[2026-11-02-comparison-metrics]]", "[[2026-11-02-comparison-models]]", "[[2026-11-02-harness-readiness-audit]]", "[[2026-11-02-ciro-harness-comparison-experiment]]"]
 ---
 
