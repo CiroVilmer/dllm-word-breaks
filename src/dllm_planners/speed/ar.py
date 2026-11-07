@@ -11,6 +11,16 @@ inside it; tokens/s is real new tokens over wall clock; batches are left-padded 
 tokens up to the first stop id (inclusive) count; batch 1 and a batch ladder up to a max batch,
 stopping cleanly at the first OOM. Same prompts, `max_new_tokens`, stop ids and dtype as the
 bench cells the model pairs with is the caller's job (the script takes them from a bench spec).
+
+Comparability contract with the batched dLLM timing (`speed/dllm.py`; vault/10-research/
+investigations/2026-11-07-batched-dllm-decoding.md, items 1, 4, 5, 8, 9): batches are
+`canonical_batches` over the item ids (prompt length descending, then item id; the last batch
+keeps its real size; prompts are never cycled or duplicated); each timed batch keeps its item
+`ids` and per-row generated `output_ids` (cut after the first stop id, inclusive) for the
+batch-vs-batch-1 agreement check; words are counted with the dLLM side's code
+(`WordMap.from_token_ids`, stop ids special); peak allocated and reserved memory come from
+injected readers (null off CUDA). `memory_check_ar` is the forced-length counterpart of
+`speed/dllm.py` `memory_check` (`min_new_tokens = max_new_tokens`).
 """
 
 from __future__ import annotations
@@ -18,7 +28,7 @@ from __future__ import annotations
 import math
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import torch
@@ -27,16 +37,27 @@ from dllm_planners.bench.spec import AR_KIND
 from dllm_planners.models.ar import PairSpec, harness_generation_config
 from dllm_planners.models.ar_generate import hf_generate
 from dllm_planners.models.registry import get_entry, load_registry
-from dllm_planners.speed.batching import left_pad  # noqa: F401  (re-export: moved there)
+from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches, left_pad
 
 if TYPE_CHECKING:
     from dllm_planners.bench.spec import ExperimentSpec
 
 SCOPE = "ar-only"
 SCOPE_NOTE = (
-    "AR only: the dLLM decode loop is instrumented (CUDA sync at every forward) and batch 1, so "
-    "no dLLM speed is measured here and nothing in this file compares AR with a dLLM."
+    "AR only: no dLLM speed is measured here and nothing in this file compares AR with a dLLM "
+    "(the batched dLLM side is scripts/speed_dllm.py, scope dllm-batched; a ratio between the "
+    "two is computed elsewhere, from both files)."
 )
+DEFINITIONS = {
+    "tokens": "real new tokens of a row up to and including its first stop id, at most "
+    "max_new_tokens (fixed-length: N)",
+    "words": "\\S+ words of the row's decoded output without the stop ids "
+    "(WordMap.from_token_ids, as speed/dllm.py and the bench's words_out); null without a decoder",
+    "output_ids": "generated ids only (no prompt), cut after the first stop id (inclusive)",
+    "tokens_per_s": "sum of real new tokens / sum of timed walls, over all batches and repeats "
+    "(aggregate throughput, includes waiting for the slowest row)",
+    "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
+}
 
 
 def summarize_latencies(samples_s: Sequence[float]) -> dict[str, float | int]:
@@ -218,17 +239,41 @@ def _on_cuda(model: Any) -> bool:
     return torch.cuda.is_available() and next(model.parameters()).device.type == "cuda"
 
 
-def _batches(prompts: Sequence[torch.Tensor], batch: int) -> list[list[torch.Tensor]]:
-    """Chunks of exactly `batch` prompts; the last one is filled by cycling from the start."""
-    n = math.ceil(len(prompts) / batch) * batch
-    cycled = [prompts[i % len(prompts)] for i in range(n)]
-    return [cycled[i : i + batch] for i in range(0, n, batch)]
+def _cuda_memory(model: Any) -> Any:
+    """The torch.cuda peak readers (`reset`, `allocated`, `reserved`, the `speed/dllm.py`
+    `MemoryProbe`) when the model is on CUDA, else None: off CUDA the peaks are null."""
+    if not _on_cuda(model):
+        return None
+    from dllm_planners.speed.dllm import MemoryProbe  # lazy: dllm.py imports this module
+
+    return MemoryProbe(
+        torch.cuda.reset_peak_memory_stats,
+        torch.cuda.max_memory_allocated,
+        torch.cuda.max_memory_reserved,
+    )
+
+
+def _gib(n_bytes: int) -> float:
+    return round(n_bytes / 1024**3, 3)
+
+
+def _lens(prompts: Mapping[str, torch.Tensor]) -> dict[str, int]:
+    return {item_id: int(p.numel()) for item_id, p in prompts.items()}
+
+
+def _pad_id(tokenizer: Any, pad_id: int | None, pair: PairSpec) -> int:
+    pad = pad_id if pad_id is not None else getattr(tokenizer, "pad_token_id", None)
+    return pair.stop_ids[0] if pad is None else int(pad)
+
+
+def _error(err: BaseException) -> str:
+    return str(err).splitlines()[0] if str(err) else type(err).__name__
 
 
 def run_speed(
     model: Any,
     tokenizer: Any,
-    prompts: Sequence[torch.Tensor],
+    prompts: Mapping[str, torch.Tensor],
     *,
     model_key: str,
     pair: PairSpec,
@@ -243,21 +288,31 @@ def run_speed(
     generate: Callable[..., torch.Tensor] | None = None,
     pad_id: int | None = None,
     clock: Callable[[], float] = time.perf_counter,
+    decode_text: Callable[[Sequence[int]], str] | None = None,
+    memory: Any = None,
 ) -> dict[str, Any]:
-    """Time `repeats` passes over all `prompts` in batches of `batch` (AR model `model_key`).
+    """Time `repeats` passes over the canonical batches of `prompts` (item id -> prompt ids) of
+    size `batch` (AR model `model_key`).
 
     `generate(model, input_ids, attention_mask, cfg) -> new ids [B, T]` defaults to
-    `default_generate`; tests inject a stub. An OOM at this batch size does not raise: the result
-    has `oom_at_batch == batch` and no throughput. Latency is per batch (every request of a batch
-    returns when the batch does); `per_request` lists each request's latency and real new tokens."""
+    `default_generate`; tests inject a stub. `decode_text(ids) -> str` (the tokenizer's decode)
+    is needed for words; without it words and `words_per_s` are null. `memory` (an object with
+    `reset()`, `allocated()`, `reserved()` in bytes, as `speed/dllm.py` `MemoryProbe`) defaults
+    to the torch.cuda readers when the model is on CUDA, else None (peaks null, never estimated).
+    An OOM at this batch size does not raise: the result has `oom_at_batch == batch` and no
+    throughput. Latency is per batch (every request of a batch returns when the batch does);
+    `per_batch` lists each timed batch's item ids, wall, tokens, words and generated ids;
+    `per_request` (kept for older readers) each request's latency and real new tokens."""
     entry = require_ar_key(model_key)
     if batch < 1 or repeats < 1 or warmup < 0 or max_new_tokens < 1 or not len(prompts):
         raise ValueError("batch, repeats, max_new_tokens >= 1, warmup >= 0 and prompts required")
     generate = generate or default_generate
-    pad = pad_id if pad_id is not None else getattr(tokenizer, "pad_token_id", None)
-    pad = pair.stop_ids[0] if pad is None else int(pad)
+    memory = memory if memory is not None else _cuda_memory(model)
+    pad = _pad_id(tokenizer, pad_id, pair)
+    special = frozenset(pair.stop_ids)
     cfg = timing_config(pair.stop_ids, pad, max_new_tokens, fixed_length=fixed_length)
-    batches = [left_pad(b, pad) for b in _batches(list(prompts), batch)]
+    batch_ids = canonical_batches(_lens(prompts), batch)
+    batches = [left_pad([prompts[i] for i in ids], pad) for ids in batch_ids]  # outside the timer
     result: dict[str, Any] = {
         "scope": SCOPE,
         "scope_note": SCOPE_NOTE,
@@ -275,58 +330,167 @@ def run_speed(
         "warmup": warmup,
         "repeats": repeats,
         "n_prompts": len(prompts),
-        "n_requests_per_repeat": len(batches) * batch,
+        "n_requests_per_repeat": len(prompts),
         "padding": "left",
+        "bucket_rule": BUCKET_RULE,
+        "batches": batch_ids,
         "token_count": "real new tokens up to and including the first stop id; fixed-length: N",
         "timing": "wall clock of one generate call (host-to-device copy of the ids included), "
         "sync() before and after, model load and warmup excluded",
         "latency_unit": "per batch (static batch: each request returns when the whole batch does)",
-        "tokens_per_s_definition": "sum of real new tokens / sum of timed walls, over all "
-        "batches and repeats (aggregate throughput, includes waiting for the slowest row)",
-        "duplicated_prompts_in_batch": batch > len(prompts),
+        "definitions": DEFINITIONS,
+        "tokens_per_s_definition": DEFINITIONS["tokens_per_s"],
         "tokens_per_s": None,
+        "words_per_s": None,
+        "tokens_total": None,
+        "words_total": None,
         "latency_s": None,
+        "per_batch": [],
         "per_request": [],
         "peak_vram_gib": None,
+        "peak_allocated_gib": None,
+        "peak_reserved_gib": None,
         "oom_at_batch": None,
         "env": speed_env(),
     }
+    starts = [sum(len(b) for b in batch_ids[:k]) for k in range(len(batch_ids))]
+    timed: list[tuple[int, int, list[str], float, torch.Tensor]] = []
     try:
         for r in range(warmup):  # never synced and never counted
             ids, mask = batches[r % len(batches)]
             generate(model, ids, mask, cfg)
-        if _on_cuda(model):
-            torch.cuda.reset_peak_memory_stats()
-        lat: list[float] = []
-        total_tokens, total_wall = 0, 0.0
-        per_request: list[dict[str, Any]] = []
+        if memory is not None:
+            memory.reset()
         for rep in range(repeats):
-            for bi, (ids, mask) in enumerate(batches):
+            for bi, (item_ids, (ids, mask)) in enumerate(zip(batch_ids, batches, strict=True)):
                 sync()
                 t0 = clock()
                 new_ids = generate(model, ids, mask, cfg)
                 sync()
-                wall = clock() - t0
-                counts = count_new_tokens(new_ids, pair.stop_ids, fixed_length=fixed_length)
-                lat.append(wall)
-                total_wall += wall
-                total_tokens += sum(counts)
-                per_request += [
-                    {"repeat": rep, "request": bi * batch + j, "latency_s": wall, "new_tokens": n}
-                    for j, n in enumerate(counts)
-                ]
-    except torch.cuda.OutOfMemoryError:
+                timed.append((rep, starts[bi], item_ids, clock() - t0, new_ids))
+    except torch.cuda.OutOfMemoryError as err:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         result["oom_at_batch"] = batch
+        result["error"] = _error(err)
         return result
-    summary = summarize_latencies(lat)
+
+    words_cache: dict[tuple[int, ...], int] = {}
+    total_tokens, total_wall = 0, 0.0
+    total_words: int | None = 0 if decode_text is not None else None
+    per_batch: list[dict[str, Any]] = []
+    per_request: list[dict[str, Any]] = []
+    for rep, start, item_ids, wall, new_ids in timed:
+        counts = count_new_tokens(new_ids, pair.stop_ids, fixed_length=fixed_length)
+        outputs = [row[:n] for row, n in zip(new_ids.tolist(), counts, strict=True)]
+        words: list[int] | None = None
+        if decode_text is not None:
+            from dllm_planners.speed.dllm import count_words  # lazy: dllm.py imports this module
+
+            words = []
+            for out in outputs:
+                key = tuple(out)
+                if key not in words_cache:
+                    words_cache[key] = count_words(decode_text, out, special)
+                words.append(words_cache[key])
+            total_words += sum(words)
+        total_tokens += sum(counts)
+        total_wall += wall
+        per_batch.append(
+            {
+                "repeat": rep,
+                "ids": list(item_ids),
+                "wall_s": wall,
+                "tokens": counts,
+                "words": words,
+                "output_ids": outputs,
+            }
+        )
+        per_request += [
+            {"repeat": rep, "request": start + j, "id": i, "latency_s": wall, "new_tokens": n}
+            for j, (i, n) in enumerate(zip(item_ids, counts, strict=True))
+        ]
+    summary = summarize_latencies([wall for _, _, _, wall, _ in timed])
     result["tokens_per_s"] = tokens_per_second(total_tokens, total_wall)
+    if total_words is not None:
+        result["words_per_s"] = tokens_per_second(total_words, total_wall)
+    result["tokens_total"] = total_tokens
+    result["words_total"] = total_words
     result["latency_s"] = {k: summary[k] for k in ("p50", "p90", "mean", "n")}
+    result["per_batch"] = per_batch
     result["per_request"] = per_request
-    if _on_cuda(model):
-        result["peak_vram_gib"] = round(torch.cuda.max_memory_allocated() / 1024**3, 3)
+    if memory is not None:
+        result["peak_allocated_gib"] = _gib(memory.allocated())
+        result["peak_reserved_gib"] = _gib(memory.reserved())
+        result["peak_vram_gib"] = result["peak_allocated_gib"]  # older name of the same peak
     return result
+
+
+def memory_check_ar(
+    model: Any,
+    prompts: Mapping[str, torch.Tensor],
+    *,
+    model_key: str,
+    pair: PairSpec,
+    batch: int = 16,
+    max_new_tokens: int = 1280,
+    tokenizer: Any = None,
+    pad_id: int | None = None,
+    generate: Callable[..., torch.Tensor] | None = None,
+    memory: Any = None,
+) -> dict[str, Any]:
+    """Generate once for the `batch` longest prompts (the first canonical batch) with
+    `min_new_tokens = max_new_tokens` (`timing_config(fixed_length=True)`: forced length, the AR
+    counterpart of the dLLM stop suppression of `speed/dllm.py` `memory_check`), so every row has
+    exactly `max_new_tokens` new tokens (`new_tokens` records the returned length per row), and
+    report the peak allocated and reserved memory after a reset. A CUDA out-of-memory error
+    returns `{"oom": true, ...}` instead of raising. Not timed. Off CUDA (no readers) the peaks
+    are null."""
+    entry = require_ar_key(model_key)
+    if not len(prompts) or batch < 1 or max_new_tokens < 1:
+        raise ValueError("prompts, batch >= 1 and max_new_tokens >= 1 required")
+    generate = generate or default_generate
+    memory = memory if memory is not None else _cuda_memory(model)
+    pad = _pad_id(tokenizer, pad_id, pair)
+    cfg = timing_config(pair.stop_ids, pad, max_new_tokens, fixed_length=True)
+    ids = canonical_batches(_lens(prompts), batch)[0]
+    input_ids, mask = left_pad([prompts[i] for i in ids], pad)
+    out: dict[str, Any] = {
+        "scope": SCOPE,
+        "kind": "memory_check",
+        "model": model_key,
+        "revision": entry.get("revision"),
+        "pairs_with": pair.dllm,
+        "batch": len(ids),
+        "batch_requested": batch,
+        "ids": ids,
+        "prompt_lens": [int(prompts[i].numel()) for i in ids],
+        "max_new_tokens": max_new_tokens,
+        "min_new_tokens": cfg.min_new_tokens,
+        "stop_ids": list(pair.stop_ids),
+        "pad_id": pad,
+        "padding": "left",
+        "oom": False,
+        "new_tokens": None,
+        "peak_allocated_gib": None,
+        "peak_reserved_gib": None,
+        "env": speed_env(),
+    }
+    try:
+        if memory is not None:
+            memory.reset()
+        new_ids = generate(model, input_ids, mask, cfg)
+    except torch.cuda.OutOfMemoryError as err:
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        out["oom"] = True
+        out["error"] = _error(err)
+        return out
+    out["new_tokens"] = count_new_tokens(new_ids, pair.stop_ids, fixed_length=True)
+    if memory is not None:
+        out["peak_allocated_gib"] = _gib(memory.allocated())
+        out["peak_reserved_gib"] = _gib(memory.reserved())
+    return out
 
 
 def run_ladder(max_batch: int, **kwargs: Any) -> list[dict[str, Any]]:
