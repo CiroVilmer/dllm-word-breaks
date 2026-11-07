@@ -79,7 +79,10 @@ and all modes give the same tokens. Whether the same holds on real weights is a 
 mechanism is the same).
 
 A sub-block iteration that changes nothing in any row (e.g. the model predicts the mask id) raises
-`RuntimeError` instead of looping forever, unless a count rule allows empty steps.
+`RuntimeError` instead of looping forever, unless a count rule allows empty steps. On the planner
+path a selection that reveals the mask id raises `ValueError` first (before any token is
+written), so a model that predicts the mask id reaches the no-progress `RuntimeError` only on the
+vectorized path (`test_no_progress_guard`).
 """
 
 from __future__ import annotations
@@ -151,7 +154,9 @@ def _capped(x: torch.Tensor, seq_len: torch.Tensor, cap_end: torch.Tensor, mask_
 
 def _pad_masks(x_block: torch.Tensor, rows: torch.Tensor, mask_id: int, pad_id: int) -> None:
     """In place: the masks of `rows` in `x_block` become `pad_id` (a settled row turns inert)."""
-    # masked_fill_ on a bool mask: no boolean-index assignment (index_put_ syncs the host on CUDA)
+    # masked_fill_ on a bool mask instead of boolean-index assignment. Hypothesis: boolean-index
+    # assignment (index_put_) may sync the host on CUDA; a sync-debug-mode check did not flag it,
+    # so this is not a measured reason.
     x_block.masked_fill_(rows.unsqueeze(1) & (x_block == mask_id), pad_id)
 
 
@@ -297,7 +302,8 @@ def decode_batch(
 ) -> BatchDecodeResult:
     """Decode `prompts` together with the official Fast-dLLM v2 batched schedule.
 
-    Prompts are right-padded with `mask_id` [sourced: the gf caller, `v2/eval.py` L228-248].
+    Prompts are right-padded with `mask_id` [sourced: the gf caller, `v2/eval.py` L228-248, read
+    in a local copy that is not pinned to a9b81e4].
     `seq_len`, `min_len` and the batch-wide `num_blocks` (DIFF 7, not gf:33's) are computed here.
     The sub-block cache is used only when `adapter.block_cache` is set. `selection="threshold"`
     is the official vectorized rule with threshold `tau`; `steps` stay empty on that path.

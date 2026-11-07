@@ -41,12 +41,15 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   02 §1.3's "committed tokens / forwards"); `tpf_raw` = n_revealed / nfe_total. The
   `kept_tokens_per_reveal_fwd` of report.json (n_content / n_content_fwds, distinct forwards
   that revealed a content token) is NOT stored as a ratio; both counts are.
-- NFE and batch size: in engine batched cells `nfe_by_role["prefill"]`, and so `nfe_total` and
-  `nfe_per_word`, depend on the batch composition (a row pays one prefill-role forward per
-  prompt-only block between the batch's shortest prompt block and its own first generation
-  block: a 200-token prompt has prefill 6 in the batch [200, 40] and 1 alone [measured on the
-  CPU stub]); `nfe_decode` and `nfe_commit` do not. Comparisons across batch sizes, or against
-  batch-1 or LLaDA cells, should use decode + commit or report `nfe_prefill` separately (the
+- NFE and batch size: in engine batched cells `nfe_decode` and `nfe_commit` do not depend on
+  the batch only when the row's tokens are the same; with the sub-block cache the tokens
+  themselves can depend on the batch (the batch-wide refresh, gf:102), which is what the
+  batch-agreement check d measures. `nfe_by_role["prefill"]`, and so `nfe_total` and
+  `nfe_per_word`, additionally depend on the batch's prompt lengths even with identical tokens
+  (a row pays one prefill-role forward per prompt-only block between the batch's shortest
+  prompt block and its own first generation block: a 200-token prompt has prefill 6 in the
+  batch [200, 40] and 1 alone [measured on the CPU stub]). Comparisons across batch sizes, or
+  against batch-1 or LLaDA cells, should use decode + commit or report prefill separately (the
   choice of metric is the human's; no column for it exists yet).
 - Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
   denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two

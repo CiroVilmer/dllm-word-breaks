@@ -244,12 +244,15 @@ def test_b1_keep_equals_drop_with_the_block_cache(planner, n, mnt):
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
 @pytest.mark.parametrize("block_cache", [True, False])
-def test_prefill_count_depends_on_the_batch_but_decode_and_commit_do_not(planner, block_cache):
+def test_prefill_count_depends_on_batch_prompt_lengths(planner, block_cache):
     """A row gets one prefill-role forward per prompt-only block between the batch's
     `min_len // 32` and its own first generation block (the shared prefill covers the blocks
     below `min_len // 32`). The row of 200 tokens has prefill 6 in the batch [200, 40] and 1
-    alone, with identical tokens, `decode`, `commit` and tokens processed [measured on the stub].
-    Comparisons across batch sizes must not use `nfe_total` as is (documented in `RowStats`)."""
+    alone [measured on the stub]; in this one case (stop rate 0.01) its tokens, `decode`,
+    `commit` and tokens processed are also equal, which is what makes the prefill difference
+    attributable to the prompt lengths. It claims nothing about other cases: with the block
+    cache the tokens can depend on the batch, see
+    `test_block_cache_tokens_depend_on_the_batch`."""
     prompts = make_prompts([200, 40])
     together, _, _ = run_batch(
         prompts, stop_rate=0.01, block_cache=block_cache, finished_rows="keep", planner=planner
@@ -264,6 +267,40 @@ def test_prefill_count_depends_on_the_batch_but_decode_and_commit_do_not(planner
     assert together.rows[0].counters.tokens_processed == alone.rows[0].counters.tokens_processed
     # the short row of the batch pays one prefill (its first generation block is the min block)
     assert together.stats[1].nfe_by_role["prefill"] == 1
+
+
+@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
+def test_block_cache_tokens_depend_on_the_batch(planner):
+    """Evidence for the docs' wording (decode and commit counts do not depend on the batch only
+    when the row's tokens are the same). Two prompts of 40 tokens, prompt seed 0, stop rate 0:
+    with the sub-block cache, row 0 has different tokens batched than alone, because the refresh
+    rule is batch-wide (`.any()`, gf:102) [measured on the stub, found by a search over
+    prompt seeds and length pairs]. Without the cache the same rows are identical, so the
+    difference comes from the cache path. With the vectorized rule the `decode` count differs
+    too (measured: 93 batched vs 91 alone). Lengths are equal, so prefill and padding play no
+    part."""
+    prompts = make_prompts([40, 40], seed=0)
+    for block_cache in (False, True):
+        together, _, _ = run_batch(
+            prompts, stop_rate=0.0, block_cache=block_cache, finished_rows="keep", planner=planner
+        )
+        alone, _, _ = run_batch(
+            prompts[:1],
+            stop_rate=0.0,
+            block_cache=block_cache,
+            finished_rows="keep",
+            planner=planner,
+        )
+        same = together.rows[0].output_ids == alone.rows[0].output_ids
+        assert same is (not block_cache)
+        if block_cache and planner is None:
+            assert (
+                together.stats[0].nfe_by_role["decode"],
+                alone.stats[0].nfe_by_role["decode"],
+            ) == (
+                93,
+                91,
+            )
 
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])

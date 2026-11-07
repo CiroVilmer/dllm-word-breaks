@@ -21,15 +21,21 @@ class RowStats:
       generation blocks while it was not finished). Inactive or inert forwards count only in
       `row_present_fwd` and `batch_fwd`.
 
-    `nfe_by_role["prefill"]` depends on the batch composition; `decode` and `commit` do not. A
-    row gets one prefill-role forward for every prompt-only block between the batch's
-    `min_len // 32` (covered by the shared prefill) and its own first generation block, so a row
-    of 200 tokens has prefill 6 in the batch [200, 40] and 1 alone, with identical tokens,
-    `decode` and `commit` [measured on the CPU stub,
-    `tests/integration/test_batch_loop_planner.py`]. `nfe_total` (the sum of the roles) therefore
-    changes with the batch it was decoded in. A comparison across batch sizes, or against
-    batch-1 or LLaDA cells, should use `decode` + `commit`, or report `prefill` separately; which
-    metric to use is the human's choice, not made here."""
+    Dependence on the batch. `decode` and `commit` do not depend on the batch only when the
+    row's tokens are the same: with the sub-block cache the tokens themselves can depend on the
+    batch (the refresh rule is batch-wide, `.any()`, gf:102, so another row's masks can turn a
+    partial forward into a full one), which is what check d measures; on the CPU stub, with the
+    cache, a row of 40 tokens batched with another row of 40 has different tokens (and, with the
+    vectorized rule, a different `decode` count) than alone [measured,
+    `tests/integration/test_batch_loop_planner.py`]. `nfe_by_role["prefill"]` additionally
+    depends on the batch's prompt lengths even with identical tokens: a row gets one
+    prefill-role forward for every prompt-only block between the batch's `min_len // 32`
+    (covered by the shared prefill) and its own first generation block, so a row of 200 tokens
+    has prefill 6 in the batch [200, 40] and 1 alone [measured on the stub, same file].
+    `nfe_total` (the sum of the roles) therefore changes with the batch it was decoded in. A
+    comparison across batch sizes, or against batch-1 or LLaDA cells, should use `decode` +
+    `commit` (with the caveat above), or report `prefill` separately; which metric to use is
+    the human's choice, not made here."""
 
     batch_fwd: int
     row_present_fwd: int
