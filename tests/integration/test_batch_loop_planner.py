@@ -244,6 +244,30 @@ def test_b1_keep_equals_drop_with_the_block_cache(planner, n, mnt):
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
 @pytest.mark.parametrize("block_cache", [True, False])
+def test_prefill_count_depends_on_the_batch_but_decode_and_commit_do_not(planner, block_cache):
+    """A row gets one prefill-role forward per prompt-only block between the batch's
+    `min_len // 32` and its own first generation block (the shared prefill covers the blocks
+    below `min_len // 32`). The row of 200 tokens has prefill 6 in the batch [200, 40] and 1
+    alone, with identical tokens, `decode`, `commit` and tokens processed [measured on the stub].
+    Comparisons across batch sizes must not use `nfe_total` as is (documented in `RowStats`)."""
+    prompts = make_prompts([200, 40])
+    together, _, _ = run_batch(
+        prompts, stop_rate=0.01, block_cache=block_cache, finished_rows="keep", planner=planner
+    )
+    alone, _, _ = run_batch(
+        prompts[:1], stop_rate=0.01, block_cache=block_cache, finished_rows="keep", planner=planner
+    )
+    a, b = together.stats[0].nfe_by_role, alone.stats[0].nfe_by_role
+    assert (a["prefill"], b["prefill"]) == (6, 1)
+    assert a["decode"] == b["decode"] and a["commit"] == b["commit"]
+    assert together.rows[0].output_ids == alone.rows[0].output_ids
+    assert together.rows[0].counters.tokens_processed == alone.rows[0].counters.tokens_processed
+    # the short row of the batch pays one prefill (its first generation block is the min block)
+    assert together.stats[1].nfe_by_role["prefill"] == 1
+
+
+@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
+@pytest.mark.parametrize("block_cache", [True, False])
 def test_keep_row_present_equals_batch_fwd(planner, block_cache):
     res, model, _ = run_batch(
         make_prompts(LENS),

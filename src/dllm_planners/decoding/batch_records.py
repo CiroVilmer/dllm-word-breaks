@@ -14,11 +14,22 @@ class RowStats:
     - `batch_fwd`: every forward of the batch call (same value for every row).
     - `row_present_fwd`: forwards in which the row was in the batch tensor.
     - `row_active_fwd`: decode forwards (`full` or `partial`) in which the row had at least one
-      mask in the active sub-block; `row_full_fwd` + `row_partial_fwd` split it by kind.
+      mask inside its cap in the active sub-block and was not settled; `row_full_fwd` +
+      `row_partial_fwd` split it by kind.
     - `nfe_by_role`: `prefill` (the shared prefill plus commits of blocks before the row's first
       generation block), `decode` (= `row_active_fwd`), `commit` (commits of the row's
       generation blocks while it was not finished). Inactive or inert forwards count only in
-      `row_present_fwd` and `batch_fwd`."""
+      `row_present_fwd` and `batch_fwd`.
+
+    `nfe_by_role["prefill"]` depends on the batch composition; `decode` and `commit` do not. A
+    row gets one prefill-role forward for every prompt-only block between the batch's
+    `min_len // 32` (covered by the shared prefill) and its own first generation block, so a row
+    of 200 tokens has prefill 6 in the batch [200, 40] and 1 alone, with identical tokens,
+    `decode` and `commit` [measured on the CPU stub,
+    `tests/integration/test_batch_loop_planner.py`]. `nfe_total` (the sum of the roles) therefore
+    changes with the batch it was decoded in. A comparison across batch sizes, or against
+    batch-1 or LLaDA cells, should use `decode` + `commit`, or report `prefill` separately; which
+    metric to use is the human's choice, not made here."""
 
     batch_fwd: int
     row_present_fwd: int

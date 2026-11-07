@@ -229,7 +229,8 @@ class BatchStats(TraceModel):
     row_active_fwd: int = Field(
         description=(
             "Decode forwards (full or partial) in which the row had a mask inside its cap in the "
-            "active sub-block and was not settled; equals nfe_decode."
+            "active sub-block and was not settled; equals nfe_decode. Unlike nfe_by_role[prefill], "
+            "it does not depend on which other rows share the batch."
         )
     )
     row_full_fwd: int = Field(description="row_active_fwd that were full 32-token block forwards.")
@@ -254,7 +255,11 @@ class Totals(TraceModel):
             "Per-row stats of a batched decode (optional; absent in batch-1 samples). In a "
             "batched sample nfe_* count only the row's own forwards (nfe_by_role), reveal_fwd is "
             "the batch forward index, and wall_s = t_forward_s = the batch wall time over "
-            "batch_size."
+            "batch_size. nfe_by_role[prefill], and so nfe_total, depends on the batch "
+            "composition (one prefill forward per prompt-only block between the batch's shortest "
+            "prompt block and the row's first generation block); nfe_decode and "
+            "nfe_by_role[commit] do not. Compare across batch sizes, or with batch-1 or LLaDA "
+            "cells, on decode + commit, or report prefill separately."
         ),
     )
 
