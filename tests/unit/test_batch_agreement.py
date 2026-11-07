@@ -198,6 +198,73 @@ def test_accepts_keep_vs_drop(tmp_path):
     assert report["notes"] == []
 
 
+def _finished_rows_pair(tmp_path, batch_ref, rows_ref, batch_other, rows_other):
+    """Two dllm timing files over items a, b with the given realized batch sizes (1 or 2)."""
+
+    def side(name, batch, rows):
+        batches = [["a", "b"]] if batch == 2 else [["a"], ["b"]]
+        return speed_json(
+            tmp_path / name,
+            "dllm-batched",
+            batches,
+            {"a": [1], "b": [2]},
+            **{**DLLM_SETTINGS, "finished_rows": rows},
+        )
+
+    return (
+        load_source(side("ref.json", batch_ref, rows_ref)),
+        load_source(side("other.json", batch_other, rows_other)),
+    )
+
+
+@pytest.mark.parametrize(("batch_other", "rows_ref"), [(2, "keep"), (2, "drop"), (1, "keep")])
+def test_keep_vs_drop_accepted_with_b1_reference(tmp_path, batch_other, rows_ref):
+    other_rows = "drop" if rows_ref == "keep" else "keep"
+    ref, other = _finished_rows_pair(tmp_path, 1, rows_ref, batch_other, other_rows)
+    assert compare(ref, other)["n_identical"] == 2
+
+
+def test_keep_vs_drop_refused_when_the_reference_is_not_the_b1_side(tmp_path):
+    ref, other = _finished_rows_pair(tmp_path, 2, "keep", 1, "drop")
+    with pytest.raises(
+        ValueError, match=r"reference side must be the B = 1 side.*batch 2.*batch 1"
+    ):
+        compare(ref, other)
+
+
+def test_keep_vs_drop_refused_when_neither_side_is_b1(tmp_path):
+    ref, other = _finished_rows_pair(tmp_path, 2, "keep", 2, "drop")
+    with pytest.raises(ValueError, match=r"only when one side is at B = 1.*batch 2.*batch 2"):
+        compare(ref, other)
+
+
+def test_equal_finished_rows_at_b_gt_1_are_compared(tmp_path):
+    ref, other = _finished_rows_pair(tmp_path, 2, "keep", 2, "keep")
+    assert compare(ref, other)["n_identical"] == 2
+
+
+def test_keep_vs_drop_refused_for_run_dirs_too(tmp_path):
+    engine = {"name": "batched", "block_cache": True, "small_block": 8}
+    outs = {"a": [1], "b": [2]}
+    ref = run_dir(
+        tmp_path / "ref",
+        outs,
+        engine={**engine, "finished_rows": "keep", "batch_size": 2, "batches": [["a", "b"]]},
+    )
+    other = run_dir(
+        tmp_path / "other",
+        outs,
+        engine={
+            **engine,
+            "finished_rows": "drop",
+            "batch_size": 1,
+            "batches": [["a"], ["b"]],
+        },
+    )
+    with pytest.raises(ValueError, match="reference side must be the B = 1 side"):
+        compare(load_source(ref), load_source(other))
+
+
 def test_dllm_speed_json_vs_batched_run_dir(tmp_path):
     ref = speed_json(
         tmp_path / "b1.json",

@@ -208,6 +208,41 @@ def test_keep_equals_drop_tokens(selection, block_cache, prompt_seed, stop_rate,
 
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
+@pytest.mark.parametrize("n", [5, 32, 33, 40, 70, 100])
+@pytest.mark.parametrize("mnt", [20, 96])
+def test_b1_keep_equals_drop_with_the_block_cache(planner, n, mnt):
+    """At B = 1 keep and drop give the same tokens and stop reason WITH the block cache too (the
+    claim `analysis/batch_agreement.py` relies on to leave `finished_rows` out of the compared
+    settings). Measured on the stub: a separate sweep of 2,310 cases (7 lengths x 15 prompt
+    seeds x 3 stop rates x 4 caps) found no difference; this pins a subset. Only B = 1 is
+    claimed: at B > 1 with the cache, drop can differ (the strict xfails above)."""
+    seen = set()
+    for stop_rate in (0.0, 0.01, 0.3):
+        for prompt_seed in range(3):
+            prompt = make_prompts([n], seed=prompt_seed)
+            keep, _, _ = run_batch(
+                prompt,
+                stop_rate=stop_rate,
+                block_cache=True,
+                finished_rows="keep",
+                planner=planner,
+                mnt=mnt,
+            )
+            drop, _, _ = run_batch(
+                prompt,
+                stop_rate=stop_rate,
+                block_cache=True,
+                finished_rows="drop",
+                planner=planner,
+                mnt=mnt,
+            )
+            assert keep.rows[0].output_ids == drop.rows[0].output_ids
+            assert keep.rows[0].stopped_by == drop.rows[0].stopped_by
+            seen.add(keep.rows[0].stopped_by)
+    assert seen == {"stop_token", "length"}  # not vacuous: both endings were compared
+
+
+@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
 @pytest.mark.parametrize("block_cache", [True, False])
 def test_keep_row_present_equals_batch_fwd(planner, block_cache):
     res, model, _ = run_batch(

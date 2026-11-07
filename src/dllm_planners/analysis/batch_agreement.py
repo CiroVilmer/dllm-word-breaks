@@ -13,8 +13,13 @@ any token-determining setting that both sides record with different values
 fixed_length, planner). The planner of a timing file is its vectorized `selection: threshold`
 with `tau`, mapped to count rule `threshold` with that tau; that equivalence with the planner
 path of a run directory is tested on the CPU stub (Task 4) and unmeasured on GPU, and the report
-says so in `notes`. `finished_rows` is not compared: at B = 1 keep and drop are the same schedule
-(ruling of this plan), so a keep side may be checked against a drop side.
+says so in `notes`. `finished_rows` is not a compared setting, because at B = 1 keep and drop
+give the same tokens (measured on the CPU stub, with and without the block cache, in
+`tests/integration/test_batch_loop_planner.py`; unmeasured on GPU). That holds only when one
+side is at B = 1: at B > 1 with the block cache, drop changes which rows get a full or partial
+forward (`batch_loop.py` docstring), so tokens can differ between keep and drop. `compare`
+therefore refuses two sides that record different `finished_rows` unless the reference
+side is the B = 1 side (the other may be any B; an unknown reference batch is refused).
 
 Inputs (`load_source`):
 - a timing file of `scripts/speed_dllm.py` (`"scope": "dllm-batched"`) or `scripts/speed_ar.py`
@@ -312,6 +317,26 @@ def _load_run_dir(path: Path) -> Source:
     )
 
 
+def _check_finished_rows(reference: Source, other: Source) -> None:
+    """`finished_rows` is exempt from the compared settings only where keep == drop: when the
+    reference side is the B = 1 side. Refuses a differing pair otherwise."""
+    ref_rows = reference.settings.get("finished_rows")
+    other_rows = other.settings.get("finished_rows")
+    if ref_rows is None or other_rows is None or ref_rows == other_rows:
+        return
+    sizes = f"reference batch {reference.batch}, other batch {other.batch}"
+    head = f"refusing to compare finished_rows {ref_rows!r} (reference) with {other_rows!r} (other)"
+    if reference.batch != 1 and other.batch != 1:
+        raise ValueError(
+            f"{head}: keep and drop give the same tokens only when one side is at B = 1 "
+            f"({sizes}); compare equal finished_rows instead"
+        )
+    if reference.batch != 1:
+        raise ValueError(
+            f"{head}: the reference side must be the B = 1 side ({sizes}); put the B = 1 file first"
+        )
+
+
 def compare(reference: Source, other: Source) -> dict[str, Any]:
     """The full report: both sides' provenance plus `agreement` of their outputs."""
     if reference.family != other.family:
@@ -343,6 +368,7 @@ def compare(reference: Source, other: Source) -> dict[str, Any]:
             f"{k}: reference {reference.compared[k]!r}, other {other.compared[k]!r}" for k in differ
         )
         raise ValueError(f"refusing to compare different settings ({', '.join(differ)}): {detail}")
+    _check_finished_rows(reference, other)
     notes = []
     if reference.kind != other.kind and reference.decoder == "batched-loop":
         notes.append(EQUIVALENCE_NOTE)
