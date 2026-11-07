@@ -144,7 +144,8 @@ def _capped(x: torch.Tensor, seq_len: torch.Tensor, cap_end: torch.Tensor, mask_
 
 def _pad_masks(x_block: torch.Tensor, rows: torch.Tensor, mask_id: int, pad_id: int) -> None:
     """In place: the masks of `rows` in `x_block` become `pad_id` (a settled row turns inert)."""
-    x_block[rows.unsqueeze(1) & (x_block == mask_id)] = pad_id
+    # masked_fill_ on a bool mask: no boolean-index assignment (index_put_ syncs the host on CUDA)
+    x_block.masked_fill_(rows.unsqueeze(1) & (x_block == mask_id), pad_id)
 
 
 def _row_view(
@@ -589,6 +590,12 @@ def decode_batch(
                             _check_selection(sel, cand)
                             tok_by_pos = dict(zip(cand, view.tok.tolist(), strict=True))
                             toks = [tok_by_pos[p] for p in sel.positions]
+                            for p, tok in zip(sel.positions, toks, strict=True):
+                                if tok == mask_id:  # as DecodeState.reveal: no progress possible
+                                    raise ValueError(
+                                        f"refusing to reveal the mask id ({mask_id}) at "
+                                        f"position {p}"
+                                    )
                             if sel.positions:
                                 x_t[i, list(sel.positions)] = torch.tensor(
                                     toks, device=device, dtype=x_t.dtype

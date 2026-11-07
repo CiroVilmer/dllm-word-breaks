@@ -564,14 +564,42 @@ class MaskArgmaxAdapter(FastDLLMv2BatchAdapter):
         return logits
 
 
-@pytest.mark.parametrize("planner", [None, TOPK2], ids=["vec", "top2"])
-def test_no_progress_guard(planner):
-    with pytest.raises(RuntimeError, match="no progress in block 0, sub-block 0"):
+@pytest.mark.parametrize(
+    ("planner", "error", "match"),
+    [
+        (None, RuntimeError, "no progress in block 0, sub-block 0"),
+        # the planner path refuses the mask-id reveal at once, as DecodeState.reveal does in
+        # decode(), so it never reaches the progress guard (it used to: before this refusal)
+        (TOPK2, ValueError, "refusing to reveal the mask id"),
+    ],
+    ids=["vec", "top2"],
+)
+def test_no_progress_guard(planner, error, match):
+    with pytest.raises(error, match=match):
         run_batch(
             make_prompts([5, 6]),
             stop_rate=0.0,
             block_cache=True,
             finished_rows="drop",
+            planner=planner,
+            adapter_cls=MaskArgmaxAdapter,
+        )
+
+
+@pytest.mark.parametrize(
+    "planner", [TOPK2, build_planner("threshold", tau=TAU)], ids=["top2", "tau"]
+)
+@pytest.mark.parametrize("block_cache", [False, True])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+def test_planner_refuses_a_selection_that_reveals_the_mask_id(planner, block_cache, finished_rows):
+    """The model predicts the mask id: a planner selecting that slot is refused (ValueError, like
+    `DecodeState.reveal` in decode()), in every mode, before any token is written."""
+    with pytest.raises(ValueError, match=r"refusing to reveal the mask id \(63\) at position"):
+        run_batch(
+            make_prompts([5, 40]),
+            stop_rate=0.0,
+            block_cache=block_cache,
+            finished_rows=finished_rows,
             planner=planner,
             adapter_cls=MaskArgmaxAdapter,
         )
