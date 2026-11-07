@@ -43,6 +43,15 @@ stratified pilot; `max_hours` is checked between batches. A CUDA out-of-memory e
 that cell only: it is recorded in `oom.json` in the run directory (a result, like the speed
 ladder's OOM batch), the run goes on with the other cells, and later sessions skip the cell until
 that file is removed.
+Engine `batched` (Fast-dLLM v2 cells, `_run_batched_cell`): the same batch rules (canonical
+batches, whole-batch resume, `regen_mismatch.jsonl`, session `limit` by batches, `max_hours`
+between batches, `oom.json`), with `decoding.batch_loop.decode_batch(selection="planner",
+finished_rows="keep", record_steps=True)` on the batch adapter (`load_fast_dllm_v2_batch`, sub-block
+cache on, sub-block 8) in place of HF `generate`. A fresh planner (`build_planner_for`: threshold
+or top-k) per batch. Every row's result.json is built before any is written, so a crash inside a
+batch leaves none of its rows on disk. A short last batch runs at its real size (never padded with
+duplicated items); each sample's `totals.batch` records that size and its `wall_s` is the batch
+wall clock over it.
 Derived cells (`derive_from`) load no model: see `bench/derive.py`.
 """
 
@@ -83,6 +92,7 @@ from dllm_planners.bench.plan import (
     resolve_tokenizer_loader,
 )
 from dllm_planners.bench.spec import ExperimentSpec, expand, select_items
+from dllm_planners.decoding.batch_loop import decode_batch
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.ar import ar_pair
@@ -98,8 +108,10 @@ from dllm_planners.runs import (
     prompt_encoder,
     resolve_dtype,
 )
-from dllm_planners.runs.config import ENGINE_HF_GENERATE
+from dllm_planners.runs.config import BATCH_ENGINES, ENGINE_BATCHED, ENGINE_HF_GENERATE
+from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS, BATCHED_LOADER_KWARGS
 from dllm_planners.speed.batching import canonical_batches
+from dllm_planners.trace.sample import build_result
 
 Loader = Callable[[str, dict[str, Any], RunConfig], tuple[Any, Any]]
 """(model key, registry entry, run config) -> (adapter, tokenizer)."""
@@ -138,11 +150,13 @@ class RunReport:
     decoded: int
     loads: int
     stopped_by: str  # "done" or "max_hours"
-    oom: tuple[str, ...] = ()  # run ids of hf-generate cells that ran out of memory
+    oom: tuple[str, ...] = ()  # run ids of hf-generate or batched cells that ran out of memory
 
 
 def default_loader(model_key: str, entry: dict[str, Any], cfg: RunConfig) -> tuple[Any, Any]:
     profile = PROFILES[model_key]
+    if cfg.engine == ENGINE_BATCHED:  # `plan` allows it only on a profile with a batch loader
+        return profile.batch_loader(entry, resolve_dtype(cfg.dtype), **BATCHED_LOADER_KWARGS)
     return profile.loader(entry, resolve_dtype(cfg.dtype), **profile.loader_kwargs(cfg))
 
 
@@ -197,18 +211,19 @@ def _encode_all(
 
 def _manifest(spec: ExperimentSpec, cell: PlannedCell, entry, adapter, tokenizer, ids: dict):
     manifest = _base_manifest(spec, cell, entry, adapter, tokenizer, ids)
-    if cell.cell.config.engine == ENGINE_HF_GENERATE:
+    if cell.cell.config.engine in BATCH_ENGINES:
         engine = {**manifest["regime"]["engine"], "batches": cell_batches(cell, ids)}
         manifest["regime"] = {**manifest["regime"], "engine": engine}
     return manifest
 
 
 def check_batches(cell: PlannedCell, manifest: dict) -> bool:
-    """Refuse to resume an hf-generate run whose recorded batches the cell cannot resume with
+    """Refuse to resume an hf-generate or batched run whose recorded batches the cell cannot
+    resume with
     (`plan.batches_problem`; `run` checks the same before any model load). Returns True when
     the recorded list must be replaced by the cell's (batch size 1, raised limit)."""
     config = cell.cell.config
-    if config.engine != ENGINE_HF_GENERATE or not (cell.run_dir / "manifest.json").is_file():
+    if config.engine not in BATCH_ENGINES or not (cell.run_dir / "manifest.json").is_file():
         return False
     from dllm_planners.trace.io import read_manifest
 
@@ -532,6 +547,12 @@ def _run_groups(
                     )
                     if ran_oom:
                         oom.append(cell.run_id)
+                elif cell.cell.config.engine == ENGINE_BATCHED:
+                    n, out_of_time, ran_oom = _run_batched_cell(
+                        cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log
+                    )
+                    if ran_oom:
+                        oom.append(cell.run_id)
                 else:
                     n, out_of_time = _run_cell(
                         cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log
@@ -627,7 +648,8 @@ def _run_derived_cell(spec, cell, planned, tokenizer_loader, limit, allow_proven
 
 
 def cell_batches(cell: PlannedCell, ids: dict) -> list[list[str]]:
-    """The canonical batches of an hf-generate cell (its whole item set, not a session's)."""
+    """The canonical batches of an hf-generate or batched cell (its whole item set, not a
+    session's)."""
     lens = {item.id: int(ids[item.id].numel()) for item in cell.items}
     return canonical_batches(lens, cell.cell.config.batch_size)
 
@@ -737,6 +759,79 @@ def _run_generate_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_
                 if stored.get("output_ids") != sample["output_ids"]:
                     _note_mismatch(cell, item_id, stored, sample)
         log(f"{cell.run_id} batch {index}: {len(missing)} written, {wall:.1f} s")
+        if max_hours is not None and clock() - start >= max_hours * 3600:
+            log(f"stopping: --max-hours {max_hours} reached")
+            return n, True, False
+    return n, False, False
+
+
+def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_hours, clock, log):
+    """Engine batched: batch by batch, as `_run_generate_cell` (see the module doc). Returns
+    (decoded, out_of_time, ran_out_of_memory)."""
+    from dllm_planners.trace.io import read_result
+
+    cfg = cell.cell.run_config
+    batches = cell_batches(cell, ids)
+    chosen = session_batches(cell, batches, limit)
+    items = {item.id: item for item in cell.items}
+    special_ids = frozenset(adapter.spec.stop_ids)
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()  # so oom.json reports this cell's peaks
+    n = 0
+    for index, batch in enumerate(batches):
+        if batch not in chosen:
+            continue
+        missing = [i for i in batch if not writer.has_sample(i)]
+        if not missing:
+            continue
+        seed_everything(sample_seed(cell.cell.seed, batch[0]))
+        out_of_memory = False
+        try:
+            out = decode_batch(
+                adapter,
+                [ids[i] for i in batch],
+                cfg.max_new_tokens,
+                selection="planner",
+                planner=build_planner_for(cfg),  # fresh per batch: no state carries over
+                finished_rows=BATCHED_FINISHED_ROWS,
+                record_steps=True,
+            )
+        except RuntimeError as err:  # torch.cuda.OutOfMemoryError is a RuntimeError
+            if not is_cuda_oom(err):
+                raise
+            _record_oom(cell, index, batch, err, len(done_ids(cell.run_dir)))
+            out_of_memory = True
+        if out_of_memory:  # outside the except: its traceback no longer holds the loop's frames
+            _release_memory()
+            log(f"{cell.run_id}: out of memory at batch {index} (size {len(batch)}); recorded")
+            return n, False, True
+        # every row's sample first, then the writes: a failure here leaves none of them on disk
+        built = []
+        for slot, (item_id, row, stats) in enumerate(zip(batch, out.rows, out.stats, strict=True)):
+            sample = build_result(
+                row,
+                tokenizer=tokenizer,
+                sample_id=item_id,
+                prompt_text=items[item_id].text,
+                special_ids=special_ids,
+                batch=stats,
+                batch_meta={
+                    "batch_size": len(batch),  # the real size: a short last batch stays short
+                    "batch_index": index,
+                    "slot": slot,
+                    "finished_rows": out.finished_rows,
+                },
+            )
+            built.append((item_id, row, {**sample, "seed": sample_seed(cell.cell.seed, item_id)}))
+        for item_id, row, sample in built:
+            if item_id in missing:
+                writer.write_sample(item_id, row.steps, sample)
+                n += 1
+            else:
+                stored = read_result(cell.run_dir / "samples" / item_id)
+                if stored.get("output_ids") != sample["output_ids"]:
+                    _note_mismatch(cell, item_id, stored, sample)
+        log(f"{cell.run_id} batch {index}: {len(missing)} written, {out.wall_s:.1f} s")
         if max_hours is not None and clock() - start >= max_hours * 3600:
             log(f"stopping: --max-hours {max_hours} reached")
             return n, True, False

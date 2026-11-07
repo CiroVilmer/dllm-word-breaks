@@ -16,6 +16,10 @@ nothing to the estimated hours, which therefore cover the other cells only. Engi
 `hf-generate` cells pool only with runs of the same engine and batch size (their `wall_s` is the
 batch wall clock over its rows); a derived cell (`derive_from`) does no GPU work: 0 s per sample,
 source `derived`. A cell whose run directory holds `oom.json` is marked `OOM` in the plan lines.
+Engine `batched` cells (Fast-dLLM v2) pool the same way, by engine and batch size; with no
+finished run they use the batch-1 fallback constant [hypothesis: it ignores any batching gain, so
+it should overestimate]. Their plan rows print `batch=<B>`. Their resume rules (canonical
+batches) are hf-generate's: `batch_problems` covers both engines (`BATCH_ENGINES`).
 """
 
 from __future__ import annotations
@@ -49,7 +53,7 @@ from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder, validate_config
-from dllm_planners.runs.config import DTYPES, ENGINE_HF_GENERATE
+from dllm_planners.runs.config import BATCH_ENGINES, DTYPES, ENGINE_BATCHED
 from dllm_planners.speed.batching import canonical_batches
 
 TokenizerLoader = Callable[[str, dict[str, Any]], Any]
@@ -71,7 +75,8 @@ FALLBACK_S_PER_SAMPLE = {
 FALLBACK_REFERENCE_TOKENS = 256
 DEFAULT_RUNS_DIR = ROOT / "runs"
 SESSION_LIMIT_NOTE = (
-    "note: a session --limit N on an hf-generate cell with batch size B > 1 runs its first "
+    "note: a session --limit N on an hf-generate or batched cell with batch size B > 1 runs its "
+    "first "
     "ceil(N / B) canonical batches, i.e. the longest prompts (mostly Spanish): not a stratified "
     "subset, so not a pilot"
 )
@@ -127,11 +132,16 @@ class Plan:
 
 
 def group_key(cell: Cell) -> str:
-    """Cells that load the model the same way: model, dtype and the profile's loader kwargs."""
+    """Cells that load the model the same way: model, dtype and the profile's loader kwargs.
+    Engine `batched` loads another adapter (the batch adapter), so it is part of the key; the
+    other engines share a load (hf-generate uses the loop's AR adapter)."""
     cfg = cell.run_config
     profile = PROFILES.get(cell.model)
     kwargs = profile.loader_kwargs(cfg) if profile is not None else {}
-    return json.dumps([cell.model, cfg.dtype, kwargs], sort_keys=True)
+    key = [cell.model, cfg.dtype, kwargs]
+    if cfg.engine == ENGINE_BATCHED:
+        key.append(ENGINE_BATCHED)
+    return json.dumps(key, sort_keys=True)
 
 
 def done_ids(run_dir: Path) -> set[str]:
@@ -326,7 +336,8 @@ def batch_problems(
     *,
     use_tokenizer: bool,
 ) -> list[str]:
-    """hf-generate cells whose existing run recorded batches the cell cannot resume with
+    """hf-generate and batched cells whose existing run recorded batches the cell cannot resume
+    with
     (`batches_problem`), found before any model load. With `use_tokenizer` the prompt ids are
     re-encoded (tokenizer only; `run` does this, and `plan --check-prompts`); without it the
     prompt ids the run recorded are used, which catches item-set and batching-rule changes."""
@@ -334,7 +345,7 @@ def batch_problems(
     loader = resolve_tokenizer_loader(tokenizer_loader)
     registry = load_registry()
     for cell in cells:
-        if cell.config.engine != ENGINE_HF_GENERATE:
+        if cell.config.engine not in BATCH_ENGINES:
             continue
         manifest = _run_manifest(Path(runs_dir) / cell.run_id, cell)
         if manifest is None:
@@ -572,6 +583,9 @@ def plan_lines(p: Plan) -> list[str]:
     for c in p.cells:
         rate = "       -" if c.s_per_sample is None else f"{c.s_per_sample:>8.1f}"
         note = eos_note(c.cell)
+        if c.cell.config.engine == ENGINE_BATCHED:
+            batch = f"batch={c.cell.config.batch_size}"
+            note = batch if note is None else f"{note}  {batch}"
         if (c.run_dir / "oom.json").is_file():
             note = "OOM (oom.json)" if note is None else f"{note}  OOM (oom.json)"
         lines.append(
@@ -583,9 +597,7 @@ def plan_lines(p: Plan) -> list[str]:
         f"cells {len(p.cells)}, model loads {n_loads}, samples left {p.remaining}, "
         f"estimated {p.hours:.2f} h [hypothesis: fallback constants are rough extrapolations]"
     )
-    if any(
-        c.cell.config.engine == ENGINE_HF_GENERATE and c.cell.config.batch_size > 1 for c in p.cells
-    ):
+    if any(c.cell.config.engine in BATCH_ENGINES and c.cell.config.batch_size > 1 for c in p.cells):
         lines.append(SESSION_LIMIT_NOTE)
     if p.unmeasured:
         lines.append(

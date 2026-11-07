@@ -17,10 +17,15 @@ from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, OneSlotWindow,
 from dllm_planners.models import dream, llada, qwen3_mdlm
 from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
+from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
 WINDOW_SIZE = 8  # Fast-dLLM v2 only
+# Engine `batched` (Fast-dLLM v2): the official sub-block cache is on, sub-block of 8
+# [sourced: NVlabs/Fast-dLLM v2/generation_functions.py @ a9b81e4, batch_sample defaults].
+BATCHED_LOADER_KWARGS = {"block_cache": True, "small_block": WINDOW_SIZE}
+BATCHED_FINISHED_ROWS = "keep"  # bench trace cells never drop rows (drop: speed script only)
 QWEN3_DEFAULT_BLOCK_SIZE = 32  # the dLLM authors' chat.py recipe (steps=128, new=128, block=32)
 DEFAULT_BLOCK_SIZE = QWEN3_DEFAULT_BLOCK_SIZE  # full-diffusion models; also LLaDA's chat.py
 
@@ -41,13 +46,50 @@ def check_qwen3_new_tokens(max_new_tokens: int) -> str | None:
 
 
 def v2_regime(cfg) -> dict[str, Any]:
-    return {
+    regime = {
         "block_size": BLOCK_SIZE,
         "window_size": WINDOW_SIZE,
         "cache_mode": "prefix-only (use_block_cache=False)",
         "steps": None,
         "max_new_tokens": cfg.max_new_tokens,
         "stop_policy": "stop token once nothing before it is masked (v2 official)",
+    }
+    if getattr(cfg, "engine", "loop") != "batched":
+        return regime  # loop manifests are as before
+    return {**regime, **v2_batched_regime(cfg)}
+
+
+def v2_batched_regime(cfg) -> dict[str, Any]:
+    """What engine `batched` changes in the v2 regime: the cache mode, the stop rule and
+    `regime.engine` (the bench adds `batches`, the canonical batches, when it opens the run)."""
+    from dllm_planners.speed.batching import BUCKET_RULE
+
+    return {
+        "cache_mode": "prefix cache plus sub-block cache (use_block_cache=True), official "
+        "batch_sample",
+        "stop_policy": (
+            "official batch_sample schedule: a row is settled once its stop token is revealed "
+            "with no mask before it; it is then inert (masks become the pad id) until the batch "
+            "ends; the block of the stop is finished; the output is cut after the first stop "
+            "id and at max_new_tokens from the row's own prompt"
+        ),
+        "engine": {
+            "name": "batched",
+            "batch_size": cfg.batch_size,
+            "finished_rows": BATCHED_FINISHED_ROWS,
+            "block_cache": BATCHED_LOADER_KWARGS["block_cache"],
+            "small_block": BATCHED_LOADER_KWARGS["small_block"],
+            "padding_side": "right (mask id, as the official v2/eval.py caller)",
+            "bucket_rule": BUCKET_RULE,
+            "decode": "decoding.batch_loop.decode_batch(selection='planner', "
+            "finished_rows='keep', record_steps=True)",
+            "cost_rows": "per row: nfe_by_role counts only the forwards in which the row was "
+            "active (totals.batch has batch_fwd and row_present_fwd)",
+            "wall_s": "wall clock of the batch's decode_batch call divided by its real rows; "
+            "bookkeeping for plan estimates, not a speed measure",
+            "seeding": "one seed per batch: sample_seed(cell seed, first item id of the batch); "
+            "greedy draws nothing",
+        },
     }
 
 
@@ -285,6 +327,9 @@ class ModelProfile:
     sampling: Callable[[Any], dict[str, Any]] | None = None  # manifest.sampling
     check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
     autoregressive: bool = False  # `--pairs-with`; fixed planner top-k k=1, no planner flags
+    # engine `batched`: (entry, dtype, **BATCHED_LOADER_KWARGS) -> (batch adapter, tokenizer);
+    # None: the model has no batched loop (Fast-dLLM v2 only)
+    batch_loader: Callable[..., tuple[Any, Any]] | None = None
 
 
 # The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
@@ -298,6 +343,7 @@ V2_PROFILE = ModelProfile(
     ),
     regime=v2_regime,
     supports_steps=False,
+    batch_loader=load_fast_dllm_v2_batch,
 )
 
 

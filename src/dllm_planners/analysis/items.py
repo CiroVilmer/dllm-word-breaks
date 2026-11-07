@@ -7,7 +7,8 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   of a version never changes; a new column means a new version and a new tuple.
 - Grain: a bench cell is one run (model, planner/rate, seed) over a dataset that holds both
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
-  "trace" and `batch_size` 1 here (no timing mode exists yet).
+  "trace"; `batch_size` is 1, except for a row of an engine `batched` cell, which carries the real
+  size of its batch (`totals.batch.batch_size`; hf-generate rows stay 1).
 - Nulls: a value not computed is null (empty in the CSV), never 0: language fidelity, grammar and
   timing (not built), quality of a task the replay refuses (`UNSUPPORTED_TASKS`, empty today),
   broken words when `broken_words@2` rows are absent, cost when the model dims are unavailable,
@@ -611,7 +612,8 @@ def build_item_rows(
                 git_dirty=git.get("dirty"),
                 dtype=(manifest.get("dtype") or {}).get("effective"),
                 run_mode="trace",
-                batch_size=1,
+                # a batched row's real batch size (totals.batch, engine batched); else 1
+                batch_size=int((totals.get("batch") or {}).get("batch_size", 1)),
                 stopped_by=result["stopped_by"],
                 truncated=result["stopped_by"] == "length",
                 gold_answer=item.answer,
