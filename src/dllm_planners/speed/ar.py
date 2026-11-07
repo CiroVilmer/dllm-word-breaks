@@ -1,8 +1,8 @@
 """AR-only wall-clock timing of `model.generate` (docs/plans/2026-10-27-ar-baselines.md, Task 6).
 
-Scope: every number here is autoregressive only (`"scope": "ar-only"`). The dLLM loop is the
-instrumented trace loop at batch 1 (it syncs CUDA at every forward), so it is not timed here and
-no dLLM-vs-AR speed number comes out of this module. The dLLM comparison is left for later.
+Scope: every number here is autoregressive only (`"scope": "ar-only"`); no dLLM speed number
+comes out of this module. The batched dLLM side is `speed/dllm.py` (`"scope": "dllm-batched"`,
+not the instrumented trace loop); a dLLM/AR ratio is computed elsewhere, from both files.
 
 Protocol (the fair-comparison requirements of literature/_manifests/D-ar-vs-dllm.md section 3):
 model load excluded; warmup generates excluded from every statistic and never synced; the timer
@@ -53,10 +53,14 @@ DEFINITIONS = {
     "max_new_tokens (fixed-length: N)",
     "words": "\\S+ words of the row's decoded output without the stop ids "
     "(WordMap.from_token_ids, as speed/dllm.py and the bench's words_out); null without a decoder",
-    "output_ids": "generated ids only (no prompt), cut after the first stop id (inclusive)",
+    "output_ids": "generated ids only (no prompt), cut after the first stop id (inclusive); "
+    "fixed-length: all N",
     "tokens_per_s": "sum of real new tokens / sum of timed walls, over all batches and repeats "
     "(aggregate throughput, includes waiting for the slowest row)",
     "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
+    "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
+    "n_prompts)); oom_at_batch reports it too",
+    "batch_requested": "the batch size asked for (a ladder rung or --max-batch)",
 }
 
 
@@ -266,6 +270,33 @@ def _pad_id(tokenizer: Any, pad_id: int | None, pair: PairSpec) -> int:
     return pair.stop_ids[0] if pad is None else int(pad)
 
 
+def _is_oom(err: BaseException) -> bool:
+    """The bench's CUDA OOM test (`bench.execute.is_cuda_oom`): `torch.cuda.OutOfMemoryError` or a
+    RuntimeError naming a cuBLAS/cuDNN allocation failure, as `speed/dllm.py`."""
+    from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
+
+    return is_cuda_oom(err)
+
+
+def memory_check_alignment(alignment: dict[str, Any], max_new_tokens: int) -> dict[str, Any]:
+    """`bench_alignment` (computed without a token override) for a memory check: records the
+    `max_new_tokens` actually used and marks it as an intended override (no warning, does not
+    change `matches_bench`). Shared by `scripts/speed_ar.py` and `scripts/speed_dllm.py`."""
+    bench = alignment.get("bench_cell", {}).get("max_new_tokens", alignment["max_new_tokens"])
+    return {
+        **alignment,
+        "max_new_tokens": max_new_tokens,
+        "intended_overrides": [
+            {
+                "field": "max_new_tokens",
+                "bench": bench,
+                "used": max_new_tokens,
+                "reason": "memory check",
+            }
+        ],
+    }
+
+
 def _error(err: BaseException) -> str:
     return str(err).splitlines()[0] if str(err) else type(err).__name__
 
@@ -319,7 +350,8 @@ def run_speed(
         "model": model_key,
         "revision": entry.get("revision"),
         "pairs_with": pair.dllm,
-        "batch": batch,
+        "batch": max(len(b) for b in batch_ids),
+        "batch_requested": batch,
         "max_new_tokens": max_new_tokens,
         "fixed_length": fixed_length,
         "stop_ids": list(pair.stop_ids),
@@ -368,10 +400,12 @@ def run_speed(
                 new_ids = generate(model, ids, mask, cfg)
                 sync()
                 timed.append((rep, starts[bi], item_ids, clock() - t0, new_ids))
-    except torch.cuda.OutOfMemoryError as err:
+    except Exception as err:
+        if not _is_oom(err):
+            raise
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-        result["oom_at_batch"] = batch
+        result["oom_at_batch"] = result["batch"]
         result["error"] = _error(err)
         return result
 
@@ -480,7 +514,9 @@ def memory_check_ar(
         if memory is not None:
             memory.reset()
         new_ids = generate(model, input_ids, mask, cfg)
-    except torch.cuda.OutOfMemoryError as err:
+    except Exception as err:
+        if not _is_oom(err):
+            raise
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         out["oom"] = True
@@ -494,12 +530,16 @@ def memory_check_ar(
 
 
 def run_ladder(max_batch: int, **kwargs: Any) -> list[dict[str, Any]]:
-    """`run_speed` at 1, 2, 4, ... max_batch; stops after the first OOM (that result is kept)."""
+    """`run_speed` at 1, 2, 4, ... max_batch; stops after the first OOM (that result is kept)
+    and after the first rung that runs every prompt in one batch (`b >= n_prompts`: a larger rung
+    would repeat the same measurement)."""
     out = []
     for b in batch_ladder(max_batch):
         res = run_speed(batch=b, **kwargs)
         out.append(res)
         if res["oom_at_batch"] is not None:
-            print(f"OOM at batch {b}; stopping the sweep", file=sys.stderr)
+            print(f"OOM at batch {res['batch']}; stopping the sweep", file=sys.stderr)
+            break
+        if b >= len(kwargs["prompts"]):
             break
     return out

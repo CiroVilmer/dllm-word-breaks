@@ -9,7 +9,13 @@ import pytest
 import torch
 
 from dllm_planners.models.ar import PairSpec, generate_greedy
-from dllm_planners.speed.ar import default_generate, memory_check_ar, run_ladder, run_speed
+from dllm_planners.speed.ar import (
+    default_generate,
+    memory_check_alignment,
+    memory_check_ar,
+    run_ladder,
+    run_speed,
+)
 from dllm_planners.speed.batching import canonical_batches
 from tests.support.tiny_ar import prompt_ids, tiny_ar_model
 
@@ -83,13 +89,72 @@ def test_speed_oom_recorded_and_ladder_stops():
 
     model = tiny_ar_model("qwen2")
     out = _run(model, batch=4, generate=gen)
-    assert out["oom_at_batch"] == 4 and out["tokens_per_s"] is None and out["latency_s"] is None
+    # `batch` and `oom_at_batch` are the realized size (3 rows), `batch_requested` the asked one
+    assert out["oom_at_batch"] == 3 and out["tokens_per_s"] is None and out["latency_s"] is None
+    assert out["batch"] == 3 and out["batch_requested"] == 4
     ladder = run_ladder(
         16, model=model, tokenizer=None, prompts=_prompts(), model_key=KEY, pair=PAIR,
         max_new_tokens=4, fixed_length=False, warmup=0, repeats=1, sync=lambda: None, generate=gen,
     )  # fmt: skip
-    assert [r["batch"] for r in ladder] == [1, 2, 4]
-    assert [r["oom_at_batch"] for r in ladder] == [None, None, 4]
+    assert [r["batch_requested"] for r in ladder] == [1, 2, 4]
+    assert [r["batch"] for r in ladder] == [1, 2, 3]
+    assert [r["oom_at_batch"] for r in ladder] == [None, None, 3]
+
+
+def test_ladder_stops_after_the_first_rung_covering_all_prompts():
+    ladder = run_ladder(
+        16, model=tiny_ar_model("qwen2"), tokenizer=None, prompts=_prompts(), model_key=KEY,
+        pair=PAIR, max_new_tokens=3, fixed_length=False, warmup=0, repeats=1, sync=lambda: None,
+    )  # fmt: skip
+    # 3 prompts: rung 4 already runs all 3 in one batch; 8 and 16 would duplicate it
+    assert [r["batch_requested"] for r in ladder] == [1, 2, 4]
+    assert [r["batch"] for r in ladder] == [1, 2, 3]
+    assert all(r["oom_at_batch"] is None for r in ladder)
+    assert "batch" in ladder[0]["definitions"] and "batch_requested" in ladder[0]["definitions"]
+
+
+@pytest.mark.parametrize("where", ["run", "memory"])
+def test_cublas_alloc_failure_is_an_oom(where):
+    def gen(m, ids, mask, cfg):
+        raise RuntimeError("CUDA error: CUBLAS_STATUS_ALLOC_FAILED when calling `cublasCreate`")
+
+    model = tiny_ar_model("qwen2")
+    if where == "run":
+        out = _run(model, batch=2, generate=gen)
+        assert out["oom_at_batch"] == 2 and out["tokens_per_s"] is None
+        assert "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+    else:
+        out = memory_check_ar(
+            model, _prompts(), model_key=KEY, pair=PAIR, batch=2, max_new_tokens=4, generate=gen
+        )
+        assert out["oom"] is True and "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+
+
+@pytest.mark.parametrize("where", ["run", "memory"])
+def test_other_errors_reraise(where):
+    def gen(m, ids, mask, cfg):
+        raise RuntimeError("not memory")
+
+    model = tiny_ar_model("qwen2")
+    with pytest.raises(RuntimeError, match="not memory"):
+        if where == "run":
+            _run(model, generate=gen)
+        else:
+            memory_check_ar(model, _prompts(), model_key=KEY, pair=PAIR, batch=2, generate=gen)
+
+
+def test_memory_check_alignment_records_the_tokens_used():
+    align = {
+        "limit": 4, "max_new_tokens": 6, "dtype": "bf16", "warnings": [], "overrides": [],
+        "bench_cell": {"source": "ar-cell", "max_new_tokens": 6}, "matches_bench": True,
+    }  # fmt: skip
+    out = memory_check_alignment(align, 1280)
+    assert out["max_new_tokens"] == 1280 and out["warnings"] == [] and out["overrides"] == []
+    assert out["matches_bench"] is True
+    assert out["intended_overrides"] == [
+        {"field": "max_new_tokens", "bench": 6, "used": 1280, "reason": "memory check"}
+    ]
+    assert align["max_new_tokens"] == 6  # input not mutated
 
 
 def test_fixed_length_counts_exactly_n_tokens():
@@ -390,17 +455,36 @@ def test_memory_check_oom():
     assert "fake" in out["error"]
 
 
-def test_cli_memory_check(cli):
+def test_cli_memory_check(cli, capsys):
     run, _ = cli
     result, _ = run(
         "--pairs-with", "qwen3-0.6b-mdlm", "--memory-check", "--max-new-tokens", "5",
-        glob="*-memory.json",
+        glob="*-b4-memory.json",  # the file name carries the realized batch, not 16
     )  # fmt: skip
     assert result["kind"] == "memory_check" and result["oom"] is False
     assert result["batch_requested"] == 16 and result["batch"] == 4  # the 4 bench-cell items
     assert result["new_tokens"] == [5, 5, 5, 5]
     assert result["model"] == "qwen3-0.6b-ar" and result["git"]
-    assert result["bench_alignment"]["limit"] == 4
+    align = result["bench_alignment"]
+    assert align["limit"] == 4 and align["max_new_tokens"] == 5  # the value actually used
+    assert align["intended_overrides"][0]["field"] == "max_new_tokens"
+    assert align["matches_bench"] is True and "warning" not in capsys.readouterr().err
+
+
+def test_cli_ladder_files_carry_realized_batches(cli, tmp_path):
+    run, _ = cli
+    run("--pairs-with", "qwen3-0.6b-mdlm", "--max-batch", "8")
+    names = sorted(p.name.rsplit("-", 1)[1] for p in (tmp_path / "out").glob("*.json"))
+    assert names == ["b1.json", "b2.json", "b4.json"]  # 4 prompts: rung 4 covers them, stop
+
+
+@pytest.mark.parametrize("flag", [["--max-batch", "0"], ["--memory-check", "--max-batch", "0"],
+                                  ["--memory-check", "--max-new-tokens", "0"]])  # fmt: skip
+def test_cli_zero_is_a_usage_error(cli, flag):
+    run, _ = cli
+    with pytest.raises(SystemExit) as exc:
+        run("--pairs-with", "qwen3-0.6b-mdlm", *flag)
+    assert exc.value.code == 2
 
 
 def test_cli_batches_use_bench_item_ids(cli):

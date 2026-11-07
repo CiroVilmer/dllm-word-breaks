@@ -17,19 +17,22 @@ bench's canonical batches over the item ids (longest prompt first, then id; last
 prompts never cycled or duplicated), left-padded, and only real new tokens (up to the first stop
 id) count; each timed batch records its item ids and generated ids (`per_batch`), and words with
 the dLLM side's word code; the sweep runs batch 1, 2, 4, ... --max-batch and stops cleanly at the
-first OOM. Prompts, `max_new_tokens`, dtype and stop
-ids come from the bench spec and the registry pair, so they match the bench cells this model
-pairs with: the prompt set is the cell-level `limit` of the spec's autoregressive cell of the
-model (else of the paired dLLM's cell), selected by the bench's own `select_items`, not the whole
-dataset. `--limit`, `--max-new-tokens` and `--dtype` override that; each override that differs
-from the bench cell is warned about and recorded in `bench_alignment` (`matches_bench: false`).
-`--fixed-length` forces exactly N tokens (min_new_tokens = N, no eos).
+first OOM or after the first rung that holds every prompt in one batch (`batch` and the file
+name are the realized batch size, `batch_requested` the rung). Prompts, `max_new_tokens`, dtype
+and stop ids come from the bench spec and the registry pair, so they match the bench cells this
+model pairs with: the prompt set is the cell-level `limit` of the spec's autoregressive cell of
+the model (else of the paired dLLM's cell), selected by the bench's own `select_items`, not the
+whole dataset. `--limit`, `--max-new-tokens` and `--dtype` override that; each override that
+differs from the bench cell is warned about and recorded in `bench_alignment`
+(`matches_bench: false`). `--fixed-length` forces exactly N tokens (min_new_tokens = N, no eos).
 
 `--memory-check` instead generates once for the --max-batch longest prompts (default 16) with
 min_new_tokens = --max-new-tokens (default 1280; forced length, the AR counterpart of the dLLM
-stop suppression) and records peak allocated and reserved memory or an OOM. Not timed.
+stop suppression) and records peak allocated and reserved memory or an OOM. Not timed. Its
+`bench_alignment` records the token count used, as an intended override (no warning).
 
-Output: runs/speed/<UTC timestamp>-<model>-b<batch>.json, one file per batch size, or
+Output (<batch> is the realized batch size): runs/speed/<UTC timestamp>-<model>-b<batch>.json,
+one file per batch size, or
 <UTC timestamp>-<model>-b<batch>-memory.json (gitignored, never results/). Code:
 `dllm_planners.speed.ar`.
 """
@@ -58,6 +61,7 @@ from dllm_planners.speed.ar import (  # noqa: E402
     ar_keys,
     batch_ladder,
     bench_alignment,
+    memory_check_alignment,
     memory_check_ar,
     run_speed,
 )
@@ -116,16 +120,21 @@ def main(argv: list[str] | None = None) -> None:
             f"{args.model!r} is not an autoregressive model; this script is AR-only "
             f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
         )
-    max_batch = args.max_batch or (MEMORY_BATCH if args.memory_check else 1)
+    if args.max_batch is not None:
+        max_batch = args.max_batch
+    else:
+        max_batch = MEMORY_BATCH if args.memory_check else 1
     if max_batch < 1 or args.warmup < 0 or args.repeats < 1:
         parser.error("--max-batch and --repeats must be >= 1 and --warmup >= 0")
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
-    if args.memory_check:
-        max_new = args.max_new_tokens or MEMORY_MAX_NEW_TOKENS
+    if args.max_new_tokens is not None:
+        max_new = args.max_new_tokens
     else:
-        max_new = spec.max_new_tokens if args.max_new_tokens is None else args.max_new_tokens
+        max_new = MEMORY_MAX_NEW_TOKENS if args.memory_check else spec.max_new_tokens
+    if max_new < 1:
+        parser.error("--max-new-tokens must be >= 1")
     dtype_name = args.dtype or spec.dtype
     cfg = resolve_defaults(
         RunConfig(
@@ -153,6 +162,8 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
     for warning in alignment["warnings"]:
         print(f"warning: {warning}", file=sys.stderr)
+    if args.memory_check:  # the memory check's token count is intended, not a mismatch
+        alignment = memory_check_alignment(alignment, max_new)
     pair = ar_pair(get_entry(args.model), cfg.pairs_with)
     torch.manual_seed(args.seed)  # greedy draws nothing; recorded for completeness
 
@@ -193,7 +204,7 @@ def main(argv: list[str] | None = None) -> None:
             "seed": args.seed,
             **context,
         }
-        path = args.out_dir / f"{stamp}-{args.model}-b{max_batch}-memory.json"
+        path = args.out_dir / f"{stamp}-{args.model}-b{result['batch']}-memory.json"
         path.write_text(json.dumps(result, indent=2), encoding="utf-8")
         if result["oom"]:
             print(f"memory check batch {result['batch']}: OOM -> {path}")
@@ -224,17 +235,20 @@ def main(argv: list[str] | None = None) -> None:
             decode_text=decode_text,
         )
         result = {**result, **context}
-        path = args.out_dir / f"{stamp}-{args.model}-b{b}.json"
+        realized = result["batch"]  # file names carry the realized batch size
+        path = args.out_dir / f"{stamp}-{args.model}-b{realized}.json"
         path.write_text(json.dumps(result, indent=2), encoding="utf-8")
         tps, lat = result["tokens_per_s"], result["latency_s"]
         if result["oom_at_batch"] is not None:
-            print(f"batch {b}: OOM, stopping the sweep -> {path}")
+            print(f"batch {realized}: OOM, stopping the sweep -> {path}")
             break
         print(
-            f"batch {b}: {tps:.1f} tokens/s, latency p50 {lat['p50']:.3f} s "
+            f"batch {realized}: {tps:.1f} tokens/s, latency p50 {lat['p50']:.3f} s "
             f"p90 {lat['p90']:.3f} s, peak allocated {result['peak_allocated_gib']} GiB, "
             f"reserved {result['peak_reserved_gib']} GiB -> {path}"
         )
+        if b >= len(prompts):  # every prompt ran in one batch: a larger rung repeats it
+            break
     print(f"scope: {SCOPE} (no dLLM numbers)")
 
 

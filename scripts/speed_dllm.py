@@ -24,7 +24,8 @@ row). `--tau` defaults to 0.9, the official threshold (vault/10-research/investi
 suppressed, to --max-new-tokens (default 1280), and records peak allocated and reserved memory
 or an OOM.
 
-Output: runs/speed/<UTC timestamp>-<model>-dllm-b<batch>[-<finished_rows>|-memory].json
+Output (<batch> is the realized batch size, rows of the largest batch run):
+runs/speed/<UTC timestamp>-<model>-dllm-b<batch>[-<finished_rows>|-memory].json
 (gitignored, never results/). Code: `dllm_planners.speed.dllm`.
 """
 
@@ -51,7 +52,7 @@ from dllm_planners.runs.profiles import (  # noqa: E402
     PROFILES,
     resolve_defaults,
 )
-from dllm_planners.speed.ar import bench_alignment  # noqa: E402
+from dllm_planners.speed.ar import bench_alignment, memory_check_alignment  # noqa: E402
 from dllm_planners.speed.dllm import SCOPE, memory_check, run_speed_dllm  # noqa: E402
 from dllm_planners.trace.manifest import git_info  # noqa: E402
 
@@ -102,16 +103,21 @@ def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
-    batch = args.batch or (MEMORY_BATCH if args.memory_check else 1)
+    if args.batch is not None:
+        batch = args.batch
+    else:
+        batch = MEMORY_BATCH if args.memory_check else 1
     if batch < 1 or args.warmup < 0 or args.repeats < 1:
         parser.error("--batch and --repeats must be >= 1 and --warmup >= 0")
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
-    if args.memory_check:
-        max_new = args.max_new_tokens or MEMORY_MAX_NEW_TOKENS
+    if args.max_new_tokens is not None:
+        max_new = args.max_new_tokens
     else:
-        max_new = spec.max_new_tokens if args.max_new_tokens is None else args.max_new_tokens
+        max_new = MEMORY_MAX_NEW_TOKENS if args.memory_check else spec.max_new_tokens
+    if max_new < 1:
+        parser.error("--max-new-tokens must be >= 1")
     cfg = resolve_defaults(
         RunConfig(
             model=args.model,
@@ -137,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(exc))
     for warning in alignment["warnings"]:
         print(f"warning: {warning}", file=sys.stderr)
+    if args.memory_check:  # the memory check's token count is intended, not a mismatch
+        alignment = memory_check_alignment(alignment, max_new)
     torch.manual_seed(args.seed)  # greedy threshold draws nothing; recorded for completeness
 
     entry = get_entry(args.model)
@@ -179,7 +187,7 @@ def main(argv: list[str] | None = None) -> None:
         "loader_kwargs": BATCHED_LOADER_KWARGS,
         "attn_implementation": getattr(adapter, "attn_implementation", None),
     }
-    path = args.out_dir / f"{stamp}-{args.model}-dllm-b{batch}-{suffix}.json"
+    path = args.out_dir / f"{stamp}-{args.model}-dllm-b{result['batch']}-{suffix}.json"
     path.write_text(json.dumps(result, indent=2), encoding="utf-8")
     if args.memory_check:
         if result["oom"]:
@@ -192,11 +200,15 @@ def main(argv: list[str] | None = None) -> None:
             )
     else:
         lat = result["latency_s"]
-        print(
-            f"batch {batch} ({args.finished_rows}): {result['tokens_per_s']:.1f} tokens/s, "
-            f"latency p50 {lat['p50']:.3f} s p90 {lat['p90']:.3f} s, peak reserved "
-            f"{result['peak_reserved_gib']} GiB -> {path}"
-        )
+        if result["oom_at_batch"] is not None:
+            print(f"batch {result['batch']} ({args.finished_rows}): OOM -> {path}")
+        else:
+            print(
+                f"batch {result['batch']} ({args.finished_rows}): "
+                f"{result['tokens_per_s']:.1f} tokens/s, "
+                f"latency p50 {lat['p50']:.3f} s p90 {lat['p90']:.3f} s, peak reserved "
+                f"{result['peak_reserved_gib']} GiB -> {path}"
+            )
     print(f"scope: {SCOPE} (no AR numbers)")
 
 

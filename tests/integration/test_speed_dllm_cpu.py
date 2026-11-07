@@ -289,3 +289,76 @@ def test_cli_offers_only_batched_models():
     assert args.tau == 0.9 and args.finished_rows == "keep"
     with pytest.raises(SystemExit):
         parser.parse_args(["--model", "qwen3-0.6b-ar"])
+
+
+def test_batch_records_the_realized_size():
+    out = _run(make_adapter(), make_prompts(), batch=8, warmup=0, repeats=1)
+    assert out["batch"] == 5 and out["batch_requested"] == 8  # 5 prompts: one batch of 5
+    assert "batch" in out["definitions"] and "batch_requested" in out["definitions"]
+
+
+def test_oom_at_batch_is_the_realized_size(monkeypatch):
+    def boom(*a, **k):
+        raise torch.cuda.OutOfMemoryError("fake")
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", boom)
+    out = _run(make_adapter(), make_prompts(), batch=8, warmup=0)
+    assert out["oom_at_batch"] == 5 and out["batch"] == 5 and out["batch_requested"] == 8
+
+
+@pytest.mark.parametrize("where", ["run", "memory"])
+def test_cublas_alloc_failure_is_an_oom(monkeypatch, where):
+    def boom(*a, **k):
+        raise RuntimeError("CUDA error: CUBLAS_STATUS_ALLOC_FAILED when calling `cublasCreate`")
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", boom)
+    if where == "run":
+        out = _run(make_adapter(), make_prompts(), warmup=0)
+        assert out["oom_at_batch"] == 2 and "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+    else:
+        out = memory_check(make_adapter(), make_prompts(), batch=2, max_new_tokens=MNT, tau=TAU)
+        assert out["oom"] is True and "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--batch", "0"], ["--memory-check", "--batch", "0"],
+              ["--memory-check", "--max-new-tokens", "0"]],
+)  # fmt: skip
+def test_cli_zero_is_a_usage_error(monkeypatch, flags):
+    script = _load_script()
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    model = next(a.choices for a in script.build_parser()._actions if a.dest == "model")[0]
+    with pytest.raises(SystemExit) as exc:
+        script.main(["--model", model, *flags])
+    assert exc.value.code == 2
+
+
+def test_cli_memory_file_and_alignment_use_realized_values(monkeypatch, tmp_path, capsys):
+    """`--memory-check` on the stub: the file name carries the realized batch (10 bench items,
+    not 16) and `bench_alignment` records the token count used, as an intended override."""
+    from types import SimpleNamespace
+
+    script = _load_script()
+    key = "fast-dllm-v2-1.5b"  # its h001-smoke cells have limit 10
+    adapter = make_adapter()
+    profile = SimpleNamespace(batch_loader=lambda *a, **k: (adapter, None))
+    gen = torch.Generator().manual_seed(0)
+
+    def encoder(cfg, tokenizer, device):
+        return lambda text, chat: torch.randint(
+            0, 50, (int(torch.randint(3, 20, (1,), generator=gen)),), generator=gen
+        )
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(script, "PROFILES", {key: profile})
+    monkeypatch.setattr(script, "prompt_encoder", encoder)
+    out = tmp_path / "out"
+    script.main(["--model", key, "--memory-check", "--max-new-tokens", "32", "--out-dir", str(out)])
+    (path,) = out.glob("*.json")
+    assert path.name.endswith(f"{key}-dllm-b10-memory.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["batch"] == 10 and result["batch_requested"] == 16
+    align = result["bench_alignment"]
+    assert align["max_new_tokens"] == 32 and align["matches_bench"] is True
+    assert align["intended_overrides"][0]["used"] == 32
+    assert "warning" not in capsys.readouterr().err

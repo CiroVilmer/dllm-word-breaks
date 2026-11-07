@@ -18,6 +18,8 @@ Protocol (comparability contract, vault/10-research/investigations/
   `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\S+` words of the
   decoded output without the stop id (`WordMap.from_token_ids`, the bench's `words_out`);
 - throughput is summed tokens (or words) over summed timed walls;
+- `batch` is the realized batch size (rows of the largest batch run), `batch_requested` the
+  size asked for;
 - a CUDA out-of-memory error does not raise: the result has `oom_at_batch == batch` and no
   throughput, as `speed/ar.py` does.
 
@@ -59,6 +61,9 @@ DEFINITIONS = {
     "partial, in which the row had a mask in the active sub-block), pooled over rows",
     "forwards_per_word": "sum of nfe_total (prefill + decode + commit of nfe_by_role) / sum of "
     "words, pooled over rows (as analysis nfe_per_word)",
+    "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
+    "n_prompts)); oom_at_batch reports it too",
+    "batch_requested": "the batch size asked for (--batch)",
     "counters": "per-row counters of BatchDecodeResult.stats, summed over all rows of all timed "
     "calls; batch_fwd is summed once per call",
 }
@@ -158,7 +163,8 @@ def run_speed_dllm(
     header: dict[str, Any] = {
         "scope": SCOPE,
         "scope_note": SCOPE_NOTE,
-        "batch": batch,
+        "batch": max(len(b) for b in batches),
+        "batch_requested": batch,
         "max_new_tokens": max_new_tokens,
         "selection": "threshold",
         "tau": tau,
@@ -209,7 +215,7 @@ def run_speed_dllm(
             "words_total": None,
             "peak_allocated_gib": None,
             "peak_reserved_gib": None,
-            "oom_at_batch": batch,
+            "oom_at_batch": header["batch"],
             "error": str(err).splitlines()[0] if str(err) else type(err).__name__,
             "env": speed_env(),
         }
