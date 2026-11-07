@@ -1,6 +1,70 @@
 {
   "components": {
     "schemas": {
+      "BatchStats": {
+        "additionalProperties": false,
+        "description": "Forward counters of one row of a batched decode (`decoding/batch_loop.decode_batch`),\nrecorded inside the loop. Every field is required inside the block.",
+        "properties": {
+          "batch_fwd": {
+            "description": "Every forward of the batch call.",
+            "title": "Batch Fwd",
+            "type": "integer"
+          },
+          "batch_index": {
+            "description": "Index of the batch among the cell's batches.",
+            "title": "Batch Index",
+            "type": "integer"
+          },
+          "batch_size": {
+            "description": "Real number of rows of the batch call (never padded).",
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "finished_rows": {
+            "description": "keep (finished rows stay, inert, until the batch ends) or drop (removed).",
+            "title": "Finished Rows",
+            "type": "string"
+          },
+          "row_active_fwd": {
+            "description": "Decode forwards (full or partial) in which the row had a mask inside its cap in the active sub-block and was not settled; equals nfe_decode.",
+            "title": "Row Active Fwd",
+            "type": "integer"
+          },
+          "row_full_fwd": {
+            "description": "row_active_fwd that were full 32-token block forwards.",
+            "title": "Row Full Fwd",
+            "type": "integer"
+          },
+          "row_partial_fwd": {
+            "description": "row_active_fwd that were partial 8-token sub-block forwards.",
+            "title": "Row Partial Fwd",
+            "type": "integer"
+          },
+          "row_present_fwd": {
+            "description": "Forwards in which the row was in the batch tensor.",
+            "title": "Row Present Fwd",
+            "type": "integer"
+          },
+          "slot": {
+            "description": "Row of this sample inside its batch, in input order.",
+            "title": "Slot",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_size",
+          "batch_index",
+          "slot",
+          "finished_rows",
+          "batch_fwd",
+          "row_present_fwd",
+          "row_active_fwd",
+          "row_full_fwd",
+          "row_partial_fwd"
+        ],
+        "title": "BatchStats",
+        "type": "object"
+      },
       "CellProgress": {
         "additionalProperties": false,
         "description": "A cell of the current spec (or, for an orphan, of its report) with live progress.",
@@ -4067,6 +4131,17 @@
       "Totals": {
         "additionalProperties": false,
         "properties": {
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BatchStats"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per-row stats of a batched decode (optional; absent in batch-1 samples). In a batched sample nfe_* count only the row's own forwards (nfe_by_role), reveal_fwd is the batch forward index, and wall_s = t_forward_s = the batch wall time over batch_size."
+          },
           "n_generated": {
             "title": "N Generated",
             "type": "integer"

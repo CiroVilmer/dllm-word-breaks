@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from typing import Any, Protocol
 
+from dllm_planners.decoding.batch_records import RowStats
 from dllm_planners.decoding.records import DecodeResult, StepRecord
 from dllm_planners.decoding.types import is_forced
 from dllm_planners.tokenization.words import NO_WORD, WordMap
@@ -49,6 +51,27 @@ def _reveal_table(result: DecodeResult) -> dict[int, _Reveal]:
     return table
 
 
+BATCH_META_KEYS = frozenset({"batch_size", "batch_index", "slot", "finished_rows"})
+
+
+def _batch_block(batch: RowStats, batch_meta: Mapping[str, Any]) -> dict[str, Any]:
+    if set(batch_meta) != BATCH_META_KEYS:
+        raise ValueError(f"batch_meta must have exactly the keys {sorted(BATCH_META_KEYS)}")
+    if batch_meta["batch_size"] < 1:
+        raise ValueError("batch_meta batch_size must be >= 1")
+    return {
+        "batch_size": int(batch_meta["batch_size"]),
+        "batch_index": int(batch_meta["batch_index"]),
+        "slot": int(batch_meta["slot"]),
+        "finished_rows": str(batch_meta["finished_rows"]),
+        "batch_fwd": batch.batch_fwd,
+        "row_present_fwd": batch.row_present_fwd,
+        "row_active_fwd": batch.row_active_fwd,
+        "row_full_fwd": batch.row_full_fwd,
+        "row_partial_fwd": batch.row_partial_fwd,
+    }
+
+
 def build_result(
     result: DecodeResult,
     *,
@@ -56,7 +79,24 @@ def build_result(
     sample_id: str,
     prompt_text: str,
     special_ids: Collection[int] = frozenset(),
+    batch: RowStats | None = None,
+    batch_meta: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """The result.json dict of one decoded sample.
+
+    For a row of a batched decode (`decode_batch`, planner path) pass `batch` (the row's
+    `RowStats`) and `batch_meta` (`batch_size`, `batch_index`, `slot`, `finished_rows`) together:
+    `totals.batch` is filled, `nfe_*` come from `batch.nfe_by_role`, and `wall_s` =
+    `t_forward_s` = the batch wall time (`result.wall_s`) over `batch_size`, the convention of
+    `runner.replay_one`. `reveal_fwd` is then the batch forward index (the steps' `fwd`)."""
+    if (batch is None) != (batch_meta is None):
+        raise ValueError("pass batch and batch_meta together (a batched row) or neither")
+    batch_block = None if batch is None else _batch_block(batch, batch_meta or {})
+    if batch is not None and not result.steps:
+        raise ValueError(
+            "this batched row has no steps: only decode_batch(selection='planner', "
+            "record_steps=True) records the reveals a trace needs"
+        )
     prompt_len = result.prompt_len
     prompt_ids = list(result.output_ids[:prompt_len])
     generated = list(result.output_ids[prompt_len:])
@@ -99,7 +139,13 @@ def build_result(
         )
     n = max(len(generated), 1)
     counters = result.counters
-    return {
+    t_forward_s, wall_s = counters.t_forward_s, result.wall_s
+    if batch is not None:
+        # roles with no forward are left out, as decode()'s Counters leave them out
+        by_role = {role: c for role, c in batch.nfe_by_role.items() if c}
+        counters = replace(counters, nfe_by_role=by_role)
+        t_forward_s = wall_s = result.wall_s / batch_block["batch_size"]
+    sample = {
         "schema_version": SCHEMA_VERSION,
         "sample_id": sample_id,
         "prompt_ids": prompt_ids,
@@ -115,9 +161,12 @@ def build_result(
             "nfe_by_role": dict(counters.nfe_by_role),
             "nfe_per_token": counters.nfe_total / n,
             "tokens_processed_per_token": counters.tokens_processed / n,
-            "t_forward_s": counters.t_forward_s,
-            "wall_s": result.wall_s,
+            "t_forward_s": t_forward_s,
+            "wall_s": wall_s,
             "words_out": fields["words_out"],
         },
         **{key: fields[key] for key in PRESENTATION_KEYS},
     }
+    if batch_block is not None:
+        sample["totals"]["batch"] = batch_block
+    return sample

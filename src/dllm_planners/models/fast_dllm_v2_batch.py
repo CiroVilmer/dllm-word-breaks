@@ -55,6 +55,9 @@ class FastDLLMv2BatchAdapter:
         self.small_block = small_block
         self.block_cache = block_cache
         self.suppress_stop = suppress_stop
+        # last-position logits `[B, V]` of the latest prefill or commit forward (after
+        # `suppress_stop`); the loop reads it only to record a forced reveal's confidence
+        self.last_logits: torch.Tensor | None = None
         self.spec = ModelSpec(
             name="fast-dllm-v2",
             mask_id=mask_id,
@@ -92,9 +95,10 @@ class FastDLLMv2BatchAdapter:
             block_size=BLOCK,
             logits_to_keep=1,
         )
+        last = self._suppress(out.logits[:, -1, :])
+        self.last_logits = last
         if min_len % BLOCK != 0:
             return out.past_key_values, None
-        last = self._suppress(out.logits[:, -1, :])
         return out.past_key_values, last.argmax(dim=-1)
 
     @torch.no_grad()
@@ -144,6 +148,7 @@ class FastDLLMv2BatchAdapter:
             block_size=BLOCK,
         )
         last = self._suppress(out.logits[:, -1, :])
+        self.last_logits = last
         return out.past_key_values, last.argmax(dim=-1)
 
     @staticmethod

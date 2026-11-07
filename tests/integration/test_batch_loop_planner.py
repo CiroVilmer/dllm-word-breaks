@@ -77,6 +77,10 @@ def capped(output_ids, n, mnt=MNT):
     return list(output_ids[: n + mnt])
 
 
+def decode_steps(row):
+    return [s for s in row.steps if s.role == "decode"]
+
+
 def roles(counters_by_role):
     return {r: counters_by_role.get(r, 0) for r in ("prefill", "decode", "commit")}
 
@@ -119,7 +123,9 @@ def test_planner_threshold_equals_vectorized(block_cache, stop_rate):
                 assert replace(pl.stats[r], row_present_fwd=0) == replace(
                     vec.stats[r], row_present_fwd=0
                 ), (mode, r)
-            assert len(pl.rows[r].steps) == pl.stats[r].row_active_fwd
+            assert len(decode_steps(pl.rows[r])) == pl.stats[r].row_active_fwd
+            # one step per counted forward: prefill and commit forwards are recorded too
+            assert len(pl.rows[r].steps) == sum(pl.stats[r].nfe_by_role.values())
     if stop_rate > 0:
         assert any(row.stopped_by == "stop_token" for row in vec.rows)
 
@@ -323,8 +329,7 @@ def test_topk_at_subblock_tail_reveals_min_k_remaining():
     )
     (row,) = res.rows
     assert row.steps
-    for step in row.steps:
-        assert step.role == "decode"
+    for step in decode_steps(row):
         assert len(step.chosen) == min(3, step.n_masked_win) == min(3, len(step.cand))
     # the first sub-block of generation holds 8 masks: 3, 3, then the 2 left
     first = [len(s.chosen) for s in row.steps if s.win == (40, 48)]
@@ -369,14 +374,22 @@ def test_step_records_use_batch_forward_index():
     assert len(ad.kinds) == res.batch_fwd
     fwd_sets = []
     for row, st, n in zip(res.rows, res.stats, lens, strict=True):
-        fwds = [s.fwd for s in row.steps]
+        steps = decode_steps(row)
+        fwds = [s.fwd for s in steps]
         assert len(fwds) == st.row_active_fwd
-        assert fwds == sorted(set(fwds))  # one step per forward, in order
+        all_fwds = [s.fwd for s in row.steps]
+        assert all_fwds == sorted(set(all_fwds))  # one step per forward, in order
         assert all(
             ad.kinds[f] == ("full" if s.cost["q_tokens"] == BLOCK else "partial")
-            for f, s in zip(fwds, row.steps, strict=True)
+            for f, s in zip(fwds, steps, strict=True)
         )
-        assert all(min(s.cand) >= n and s.block == s.win[0] // BLOCK * BLOCK for s in row.steps)
+        # prefill and commit steps sit on the batch's prefill and commit forwards
+        assert all(
+            ad.kinds[s.fwd] in (("prefill", "commit") if s.role == "prefill" else ("commit",))
+            for s in row.steps
+            if s.role != "decode"
+        )
+        assert all(min(s.cand) >= n and s.block == s.win[0] // BLOCK * BLOCK for s in steps)
         fwd_sets.append(set(fwds))
     # the batch index, not the row's own forward count: the rows share forwards
     assert any(a & b for a, b in combinations(fwd_sets, 2))
@@ -463,7 +476,10 @@ def test_forced_commit_stop_settles_the_row(planner, finished_rows, block_cache)
     assert 3 <= st.nfe_by_role["decode"] <= 24
     assert st.row_active_fwd < st.row_present_fwd
     if planner is not None:
-        assert row.steps and all(32 <= s.win[0] < 64 for s in row.steps)
+        assert decode_steps(row) and all(32 <= s.win[0] < 64 for s in decode_steps(row))
+        # the forced stop at 64 is recorded on the block-1 commit step
+        (commit,) = [s for s in row.steps if s.role == "commit"]
+        assert commit.chosen == (64,) and commit.tok == (STOP,)
 
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vec", "top2"])

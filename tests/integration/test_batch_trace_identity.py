@@ -1,0 +1,107 @@
+"""Task 5, strong identity: at B = 1 without the sub-block cache, the trace of a batched row (its
+`steps` and `build_result` dict) equals the trace of batch-1 `decode()` on the same stub logits.
+
+Both loops are driven by `StubV2BatchModel`, as in check b of Task 4
+(`tests/integration/test_batch_loop_planner.py`). Ignored, and why:
+- per-step `cost.t_forward_ms`, `cost.t_select_ms`: wall-clock timings of two different runs.
+- `totals.wall_s`, `totals.t_forward_s`: wall clock; a batched sample uses the batch wall time
+  over the batch size (the `replay_one` convention), `decode()` its own forward times.
+- `totals.batch`: the new optional block, absent from a batch-1 sample by design.
+Adjusted, not ignored: `decode()` does not cap at `max_new_tokens` (for n % 32 == 0 the last
+commit's forced token makes mnt + 1 generated tokens, DIFF 4 of `batch_loop.py`), so its
+`output_ids` are cut to `n + mnt` before `build_result`; its steps are compared whole."""
+
+import dataclasses
+
+import pytest
+import torch
+
+from dllm_planners.decoding.batch_loop import decode_batch
+from dllm_planners.decoding.loop import decode
+from dllm_planners.decoding.planners.planner import build_planner
+from dllm_planners.decoding.stop import StopPolicy
+from dllm_planners.decoding.windows import AbsoluteAlignedBlocks
+from dllm_planners.models.fake import FakeTokenizer
+from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
+from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
+from dllm_planners.trace.sample import build_result
+from tests.support.stub_v2_batch import StubV2BatchModel
+
+MASK, STOP, PAD = 63, 62, 61
+MNT = 96
+SEED = 1
+TOKENIZER = FakeTokenizer(vocab_size=64)
+TIMING = ("t_forward_ms", "t_select_ms")
+
+PLANNERS = {
+    "threshold": build_planner("threshold", tau=0.9),
+    "top-k-1": build_planner("top-k", k=1),
+    "top-k-2": build_planner("top-k", k=2),
+}
+
+
+def prompt(n, seed=0):
+    return torch.randint(0, 50, (n,), generator=torch.Generator().manual_seed(seed + n))
+
+
+def steps_dicts(steps):
+    out = []
+    for s in steps:
+        d = dataclasses.asdict(s)
+        d["cost"] = {k: v for k, v in d["cost"].items() if k not in TIMING}
+        out.append(d)
+    return out
+
+
+def sample_dict(result, **batch):
+    sample = build_result(
+        result,
+        tokenizer=TOKENIZER,
+        sample_id="s0",
+        prompt_text="prompt",
+        special_ids=frozenset({STOP}),
+        **batch,
+    )
+    sample["totals"] = {
+        k: v for k, v in sample["totals"].items() if k not in ("wall_s", "t_forward_s", "batch")
+    }
+    return sample
+
+
+@pytest.mark.parametrize("planner", list(PLANNERS))
+@pytest.mark.parametrize("stop_rate", [0.0, 0.3, 1.0])
+@pytest.mark.parametrize("n", [5, 32, 40, 64, 70])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+def test_b1_trace_equals_decode_trace(planner, stop_rate, n, finished_rows):
+    p = prompt(n)
+    one = decode(
+        FastDLLMv2Adapter(
+            StubV2BatchModel(seed=SEED, stop_rate=stop_rate), mask_id=MASK, stop_id=STOP
+        ),
+        PLANNERS[planner],
+        AbsoluteAlignedBlocks(),
+        StopPolicy(stop_ids=(STOP,), mask_id=MASK),
+        p.clone(),
+        MNT,
+    )
+    one = dataclasses.replace(one, output_ids=one.output_ids[: n + MNT])
+    res = decode_batch(
+        FastDLLMv2BatchAdapter(
+            StubV2BatchModel(seed=SEED, stop_rate=stop_rate),
+            mask_id=MASK,
+            stop_id=STOP,
+            pad_id=PAD,
+            block_cache=False,
+        ),
+        [p.clone()],
+        MNT,
+        selection="planner",
+        planner=PLANNERS[planner],
+        finished_rows=finished_rows,
+    )
+    row = res.rows[0]
+    assert steps_dicts(row.steps) == steps_dicts(one.steps)
+    meta = {"batch_size": 1, "batch_index": 0, "slot": 0, "finished_rows": finished_rows}
+    assert sample_dict(row, batch=res.stats[0], batch_meta=meta) == sample_dict(one)
+    if stop_rate == 1.0:
+        assert one.stopped_by == "stop_token"

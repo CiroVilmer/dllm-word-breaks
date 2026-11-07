@@ -186,6 +186,58 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * BatchStats
+         * @description Forward counters of one row of a batched decode (`decoding/batch_loop.decode_batch`),
+         *     recorded inside the loop. Every field is required inside the block.
+         */
+        BatchStats: {
+            /**
+             * Batch Fwd
+             * @description Every forward of the batch call.
+             */
+            batch_fwd: number;
+            /**
+             * Batch Index
+             * @description Index of the batch among the cell's batches.
+             */
+            batch_index: number;
+            /**
+             * Batch Size
+             * @description Real number of rows of the batch call (never padded).
+             */
+            batch_size: number;
+            /**
+             * Finished Rows
+             * @description keep (finished rows stay, inert, until the batch ends) or drop (removed).
+             */
+            finished_rows: string;
+            /**
+             * Row Active Fwd
+             * @description Decode forwards (full or partial) in which the row had a mask inside its cap in the active sub-block and was not settled; equals nfe_decode.
+             */
+            row_active_fwd: number;
+            /**
+             * Row Full Fwd
+             * @description row_active_fwd that were full 32-token block forwards.
+             */
+            row_full_fwd: number;
+            /**
+             * Row Partial Fwd
+             * @description row_active_fwd that were partial 8-token sub-block forwards.
+             */
+            row_partial_fwd: number;
+            /**
+             * Row Present Fwd
+             * @description Forwards in which the row was in the batch tensor.
+             */
+            row_present_fwd: number;
+            /**
+             * Slot
+             * @description Row of this sample inside its batch, in input order.
+             */
+            slot: number;
+        };
+        /**
          * CellProgress
          * @description A cell of the current spec (or, for an orphan, of its report) with live progress.
          */
@@ -1400,6 +1452,8 @@ export interface components {
         };
         /** Totals */
         Totals: {
+            /** @description Per-row stats of a batched decode (optional; absent in batch-1 samples). In a batched sample nfe_* count only the row's own forwards (nfe_by_role), reveal_fwd is the batch forward index, and wall_s = t_forward_s = the batch wall time over batch_size. */
+            batch?: components["schemas"]["BatchStats"] | null;
             /** N Generated */
             n_generated: number;
             /** Nfe By Role */

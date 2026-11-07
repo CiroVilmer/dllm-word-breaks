@@ -68,15 +68,18 @@ from typing import Literal
 import torch
 
 from dllm_planners.decoding.batch_records import BatchDecodeResult, RowStats
-from dllm_planners.decoding.loop import _decode_record, _Run
+from dllm_planners.decoding.loop import _cost_dict, _decode_record, _Run
 from dllm_planners.decoding.protocols import Planner
-from dllm_planners.decoding.records import DecodeResult
+from dllm_planners.decoding.records import DecodeResult, StepRecord
 from dllm_planners.decoding.types import (
+    REASON_COMMIT_ARGMAX,
+    REASON_PREFILL_ARGMAX,
     ROLE_COMMIT,
     ROLE_DECODE,
     ROLE_PREFILL,
     Counters,
     DecodeState,
+    Forced,
     ForwardCost,
     Selection,
     StepView,
@@ -167,6 +170,94 @@ def _check_selection(sel: Selection, cand: list[int]) -> None:
 TOP_K = 5  # width of top_ids / top_p, FastDLLMv2Adapter's default
 
 
+def _forced_conf(last_logits: torch.Tensor, row: int, token: int) -> float:
+    """Probability of `token` under the row's last-position logits, in float32: what
+    `FastDLLMv2Adapter._forced` records for a forced reveal."""
+    return float(torch.softmax(last_logits[row].float(), dim=-1)[token])
+
+
+def _forced_step(
+    run: _Run,
+    *,
+    fwd: int,
+    role: str,
+    window: tuple[int, int] | None,
+    tokens: torch.Tensor,
+    forced: tuple[Forced, ...],
+    cost: ForwardCost,
+    wall: float,
+    counters: Counters,
+    mask_id: int,
+) -> StepRecord:
+    """The StepRecord of a prefill or commit forward for one row, field by field as
+    `loop._apply_forced` builds it. `window` is the fed block (None for the prefill); `tokens`
+    is the row's canvas before the forced reveal; `counters` are the row's after this forward."""
+    positions = tuple(f.pos for f in forced)
+    return StepRecord(
+        fwd=fwd,
+        role=role,
+        block=None if window is None else window[0],
+        win=(0, cost.q_tokens) if window is None else window,
+        n_masked_total=int((tokens == mask_id).sum()),
+        n_masked_win=0,
+        cand=(),
+        conf=(),
+        entropy=(),
+        top_ids=(),
+        top_p=(),
+        chosen=positions,
+        tok=tuple(f.token for f in forced),
+        why=tuple(f.reason for f in forced),
+        chosen_conf=tuple(f.conf for f in forced),
+        chosen_rank=(0,) * len(forced),
+        group=run.next_group(positions),
+        units=None,
+        cost=_cost_dict(cost, wall, 0.0, counters),
+    )
+
+
+def _record_commit(
+    runs: list[_Run],
+    pending: tuple,
+    took: list[bool],
+    rows: list[int],
+    lens: list[int],
+    block_start: int,
+    role_now: list[list[int]],
+    mask_id: int,
+) -> None:
+    """Append one record per row whose commit counted: role `prefill` for a block holding only
+    the row's prompt, else `commit`. The forced reveal is recorded when the commit token landed
+    in the row's canvas (`took`, gf:130-141) on a generated slot (at or after its prompt end).
+    Uncounted commits (row settled, or block past its cap) get no record, as in `decode()`."""
+    fwd, wall, cost, before_gen, as_commit, x_before, tokens, last_logits = pending
+    pos = block_start + BLOCK
+    for i, orig in enumerate(rows):
+        if not (before_gen[i] or as_commit[i]):
+            continue
+        forced: tuple[Forced, ...] = ()
+        # a counted row is not settled, so its token is the model's argmax (pad only if the
+        # model predicts pad); a mask id written there is no reveal (that slot decodes later)
+        if took[i] and pos >= lens[orig] and tokens[i] != mask_id:
+            conf = _forced_conf(last_logits, i, tokens[i])
+            forced = (Forced(pos, tokens[i], conf, REASON_COMMIT_ARGMAX),)
+        n_pre, n_dec, n_com = (c[orig] for c in role_now)
+        runs[orig].steps.append(
+            _forced_step(
+                runs[orig],
+                fwd=fwd,
+                role=ROLE_PREFILL if before_gen[i] else ROLE_COMMIT,
+                window=(block_start, pos),
+                tokens=x_before[i],
+                forced=forced,
+                cost=cost,
+                wall=wall,
+                counters=Counters({ROLE_PREFILL: n_pre, ROLE_DECODE: n_dec, ROLE_COMMIT: n_com}),
+                mask_id=mask_id,
+            )
+        )
+
+
 @torch.no_grad()
 def decode_batch(
     adapter: FastDLLMv2BatchAdapter,
@@ -186,8 +277,12 @@ def decode_batch(
     only when `adapter.block_cache` is set. `selection="threshold"` is the official vectorized
     rule with threshold `tau`; `steps` stay empty on that path. `selection="planner"` calls
     `planner.select` once per active row and decode forward; with `record_steps` each call
-    appends a decode `StepRecord` whose `fwd` is the batch forward index (prefill and commit
-    forwards are not recorded as steps). Rows of the result come in input order."""
+    appends a decode `StepRecord` whose `fwd` is the batch forward index, and every prefill or
+    commit forward counted for a row appends one record as `loop.decode` records it: role
+    `prefill` or `commit` (a commit of a block holding only the row's prompt counts, and is
+    recorded, as `prefill`), with the forced reveal it made in that row
+    (`forced:prefill_argmax`, `forced:commit_argmax`) if any. A row then has one step per
+    forward of its `nfe_by_role`. Rows of the result come in input order."""
     if selection == "planner":
         if planner is None:
             raise ValueError("selection='planner' needs a planner")
@@ -233,17 +328,44 @@ def decode_batch(
     zeros = torch.zeros(batch_size, device=device, dtype=torch.long)
     present, full_act, part_act = zeros.clone(), zeros.clone(), zeros.clone()
     role_prefill, role_commit = zeros.clone(), zeros.clone()
+    tok_proc = zeros.clone()  # tokens processed by the row's counted forwards
     batch_fwd = 0
     runs = [_Run() for _ in range(batch_size)]
 
     start_wall = _now(device)
 
     # gf:36-55
+    t0 = _now(device) if record else 0.0
     past_key_values, next_token = adapter.prefill(input_ids, min_len=min_len)
     if min_len > block_size:  # DIFF 1: the adapter only runs the prefill forward here
         batch_fwd += 1
         present += 1
         role_prefill += 1
+        usable = min_len // block_size * block_size
+        tok_proc += usable
+        if record:
+            wall = _now(device) - t0
+            cost = ForwardCost(usable, usable, usable)
+            for r in range(batch_size):
+                forced: tuple[Forced, ...] = ()
+                if next_token is not None and lens[r] == min_len:
+                    tok = int(next_token[r])
+                    conf = _forced_conf(adapter.last_logits, r, tok)
+                    forced = (Forced(min_len, tok, conf, REASON_PREFILL_ARGMAX),)
+                runs[r].steps.append(
+                    _forced_step(
+                        runs[r],
+                        fwd=batch_fwd - 1,
+                        role=ROLE_PREFILL,
+                        window=None,
+                        tokens=input_ids[r],
+                        forced=forced,
+                        cost=cost,
+                        wall=wall,
+                        counters=Counters({ROLE_PREFILL: 1}),
+                        mask_id=mask_id,
+                    )
+                )
         if next_token is not None:  # min_len % block_size == 0
             predict_sample_idx = seq_len == min_len
             next_token = next_token[predict_sample_idx].unsqueeze(-1)
@@ -288,6 +410,7 @@ def decode_batch(
             _pad_masks(x_init[:, -block_size:], ended, mask_id, pad_token_id)
         x_t = x_init.clone()
         block_past_key_values = None
+        pending_commit = None  # what the commit records need, written after gf:130-141
         while True:
             mask_idx = x_t[:, -block_size:] == mask_id
             done = finished_flag if official else settled
@@ -299,16 +422,32 @@ def decode_batch(
                         x_t[sample_idx, seq_len[sample_idx] + stop_token_idx + 1 :] = pad_token_id
                 if done.all():
                     break
+                n_ctx = 0 if past_key_values is None else int(past_key_values.get_seq_length())
+                t0 = _now(device) if record else 0.0
                 past_key_values, next_token = adapter.commit(x_t[:, -block_size:], past_key_values)
+                t_commit = _now(device) - t0 if record else 0.0
                 batch_fwd += 1
                 present[sample_indices] += 1
                 before_gen = first_gen_block[sample_indices] > block_idx
                 role_prefill[sample_indices] += before_gen.long()
                 # a row settled before this commit gets nothing from it (its token is pad)
                 # nor does a block lying entirely at or past the row's cap
-                role_commit[sample_indices] += (~before_gen & ~settled & ~beyond_cap).long()
+                as_commit = ~before_gen & ~settled & ~beyond_cap
+                role_commit[sample_indices] += as_commit.long()
+                tok_proc[sample_indices] += block_size * (before_gen | as_commit).long()
                 next_token = next_token.unsqueeze(-1)
                 next_token[done] = pad_token_id
+                if record:
+                    pending_commit = (
+                        batch_fwd - 1,
+                        t_commit,
+                        ForwardCost(block_size, n_ctx + block_size, block_size),
+                        before_gen.tolist(),
+                        as_commit.tolist(),
+                        x_t.clone(),
+                        next_token.squeeze(-1).tolist(),
+                        adapter.last_logits,
+                    )
                 x_t = torch.cat([x_t, next_token], dim=1)
                 break
 
@@ -366,6 +505,7 @@ def decode_batch(
                         logits, _ = adapter.forward_full(x_t[:, -block_size:], past_key_values)
                         logits = logits[:, start:end]
                         full_act[sample_indices] += active
+                    tok_proc[sample_indices] += q_tokens * active
                     t_forward = _now(device) - t0 if record else 0.0
                     # sample_with_top_p at temperature 0 (modeling.py L834-841)
                     p_1t = torch.softmax(logits, dim=-1)
@@ -454,7 +594,8 @@ def decode_batch(
                         ended = settled | _capped(x_t, seq_len, cap_end, mask_id)
                         _pad_masks(x_t[:, -block_size:], ended, mask_id, pad_token_id)
 
-        # gf:130-141
+        # gf:130-141; `took`: the rows whose canvas receives the commit token
+        took = [True] * x_t.shape[0]
         if input_ids.shape[1] == x_t.shape[1]:
             input_ids = x_t
         else:
@@ -465,9 +606,21 @@ def decode_batch(
                 if input_ids.shape[1] <= (block_idx + 1) * block_size:
                     input_ids = x_t
                 else:
+                    took = (seq_block_idx == block_idx).tolist()
                     input_ids[seq_block_idx == block_idx, (block_idx + 1) * block_size] = x_t[
                         seq_block_idx == block_idx, (block_idx + 1) * block_size
                     ]
+        if pending_commit is not None:
+            _record_commit(
+                runs,
+                pending_commit,
+                took,
+                sample_indices.tolist(),
+                lens,
+                block_idx * block_size,
+                torch.stack([role_prefill, full_act + part_act, role_commit]).tolist(),
+                mask_id,
+            )
         seq_block_idx[seq_block_idx == block_idx] = block_idx + 1
         # gf:142-157, drop only (keep never removes a row)
         drop = (
@@ -499,13 +652,15 @@ def decode_batch(
         finished_samples[original_idx] = x_t[sample_idx : sample_idx + 1].clone().squeeze(dim=0)
     assert len(finished_samples) == batch_size
 
-    counts = torch.stack([present, full_act, part_act, role_prefill, role_commit]).tolist()
+    counts = torch.stack(
+        [present, full_act, part_act, role_prefill, role_commit, tok_proc]
+    ).tolist()
     wall_s = _now(device) - start_wall
 
     rows: list[DecodeResult] = []
     stats: list[RowStats] = []
     for r in range(batch_size):
-        n_present, n_full, n_part, n_pre, n_commit = (c[r] for c in counts)
+        n_present, n_full, n_part, n_pre, n_commit, n_tok = (c[r] for c in counts)
         by_role = {ROLE_PREFILL: n_pre, ROLE_DECODE: n_full + n_part, ROLE_COMMIT: n_commit}
         canvas = finished_samples[r].cpu()
         output_ids, stopped = _cut(canvas.tolist(), lens[r], max_new_tokens, mask_id, stop_token)
@@ -515,7 +670,7 @@ def decode_batch(
                 output_ids=output_ids,
                 prompt_len=lens[r],
                 steps=tuple(runs[r].steps),
-                counters=Counters(dict(by_role)),
+                counters=Counters(dict(by_role), tokens_processed=n_tok),
                 wall_s=wall_s,
                 stopped_by="stop_token" if stopped else "length",
             )
