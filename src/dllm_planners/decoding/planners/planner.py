@@ -12,7 +12,13 @@ from dllm_planners.decoding.planners.count import (
     ThresholdPrefix,
     TopK,
 )
-from dllm_planners.decoding.planners.grouping import CoReveal
+from dllm_planners.decoding.planners.grouping import (
+    CoReveal,
+    NoAdjacentPair,
+    OnePerWord,
+    RandomPaced,
+    ShiftedBoundary,
+)
 from dllm_planners.decoding.protocols import CountRule, GroupingRule
 from dllm_planners.decoding.types import DecodeState, Selection, StepView
 
@@ -29,10 +35,12 @@ class Planner:
         return f"{self.count.name} x {self.grouping.name}"
 
     def describe(self) -> dict[str, Any]:
+        # grouping params are optional (co-reveal has none; its dict must not change: cell ids)
+        params = getattr(self.grouping, "params", None)
         return {
             "name": self.name,
             "count": {"rule": self.count.name, "params": self.count.params()},
-            "grouping": {"rule": self.grouping.name, "params": {}},
+            "grouping": {"rule": self.grouping.name, "params": {} if params is None else params()},
         }
 
     def select(self, view: StepView, state: DecodeState) -> Selection:
@@ -75,11 +83,15 @@ def build_planner(
     steps: int | None = None,
     n_masked: int | None = None,
     block_size: int | None = None,
-) -> Planner:
-    """Build a planner from names (ADR-0001 names; `topk` is accepted as an alias)."""
+) -> Planner | RandomPaced:
+    """Build a planner from names (ADR-0001 and ADR-0014 names; `topk` is accepted as an alias).
+    The E3b arms need `top-k` (only it honours unit conflicts); `random-paced` is planner-level."""
     count = _COUNT_ALIASES.get(count, count)
-    if grouping != "co-reveal":
-        raise ValueError(f"unknown grouping rule {grouping!r}; only 'co-reveal' exists so far")
+    group_rule = _grouping_rule(grouping, count)
+    if grouping == "random-paced":
+        if k is None:
+            raise ValueError("random-paced needs k")
+        return RandomPaced(k)
     if count == "top-k":
         if k is None:
             raise ValueError("count rule 'top-k' needs k")
@@ -105,4 +117,26 @@ def build_planner(
             f"unknown count rule {count!r}; known: top-k, top-k-schedule, "
             "top-k-schedule-dream, threshold, threshold-prefix"
         )
-    return Planner(grouping=CoReveal(), count=rule)
+    return Planner(grouping=group_rule, count=rule)
+
+
+_ARMS: dict[str, type[GroupingRule] | None] = {
+    "one-per-word": OnePerWord,
+    "no-adjacent-pair": NoAdjacentPair,
+    "shifted-boundary": ShiftedBoundary,
+    "random-paced": None,  # planner-level: build_planner returns RandomPaced
+}
+
+
+def _grouping_rule(grouping: str, count: str) -> GroupingRule:
+    """The grouping rule for `grouping` (co-reveal when it is planner-level)."""
+    if grouping == "co-reveal":
+        return CoReveal()
+    if grouping not in _ARMS:
+        raise ValueError(
+            f"unknown grouping rule {grouping!r}; known: co-reveal, " + ", ".join(_ARMS)
+        )
+    if count != "top-k":
+        raise ValueError(f"grouping rule {grouping!r} needs count rule 'top-k', got {count!r}")
+    cls = _ARMS[grouping]
+    return CoReveal() if cls is None else cls()

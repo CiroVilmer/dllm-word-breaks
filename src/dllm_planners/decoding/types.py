@@ -150,6 +150,11 @@ class StepView:
     # [n] int64 word id per candidate (equal ids = same word), -1 = no word. None when the
     # model or caller does not provide word ids; grouping rules that need them raise.
     word: torch.Tensor | None = None
+    # [m] int64 absolute positions of the R3 word starts in the active window [start, end)
+    # (revealed tokens and candidates), plus the start of the word that holds the window's first
+    # position if that word began earlier. None when no builder provides it; the
+    # shifted-boundary placebo raises.
+    window_word_starts: torch.Tensor | None = None
 
 
 @dataclass(frozen=True)
