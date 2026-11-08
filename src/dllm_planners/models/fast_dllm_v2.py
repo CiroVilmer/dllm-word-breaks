@@ -7,6 +7,12 @@ line-by-line mapping are in docs/plans/2026-10-19-harness-core.md (Task 8).
 
 The softmax runs in the model dtype by default (what the official code does); pass
 `softmax_dtype=torch.float32` for a production run that does not need bit parity.
+
+With a `piece_table` (built once by the loader, padded to the logit width) `forward_window` also
+fills `StepView.word`: the R3 word id of every candidate (`tokenization/predicted_words.py`),
+computed on a copy of the canvas with the candidates' argmax tokens written in place of their
+masks, and `StepView.window_word_starts` (the word starts of the window on that same copy). Without
+one both stay None and nothing else changes.
 """
 
 from __future__ import annotations
@@ -27,11 +33,41 @@ from dllm_planners.decoding.types import (
     StepView,
     Window,
 )
+from dllm_planners.tokenization.piece_table import PieceTable
+from dllm_planners.tokenization.predicted_words import word_ids
 
 BLOCK = 32
 MASK_TOKEN = "|<MASK>|"
 STOP_TOKEN = "<|im_end|>"
 STOP_TOKEN_ID = 151645
+
+
+def candidate_words(
+    canvas: torch.Tensor,
+    pos: torch.Tensor,
+    tok: torch.Tensor,
+    table: PieceTable | None,
+    mask_id: int,
+    window: tuple[int, int],
+) -> tuple[torch.Tensor | None, torch.Tensor | None]:
+    """`(word, window_word_starts)` for one row, both None without a table.
+
+    Computed on a copy of the row `canvas` with the candidates' predicted `tok` written at their
+    absolute `pos` (the caller's canvas is never mutated). `word`: R3 word id per candidate.
+    `window_word_starts`: the distinct word ids (>= 0, ascending) over every position of
+    `window = (start, end)`, so a fully revealed word inside the window contributes its start
+    and a word that began left of the window contributes its earlier start."""
+    if table is None:
+        return None, None
+    filled = canvas.clone()
+    filled[pos] = tok.to(filled.dtype)
+    words = word_ids(filled, pos, table, mask_id=mask_id)
+    start, end = window[0], min(window[1], int(filled.shape[0]))
+    in_window = word_ids(
+        filled, torch.arange(start, end, device=filled.device), table, mask_id=mask_id
+    )
+    starts = torch.unique(in_window[in_window >= 0], sorted=True)
+    return words, starts
 
 
 class FastDLLMv2Adapter:
@@ -44,8 +80,10 @@ class FastDLLMv2Adapter:
         softmax_dtype: torch.dtype | None = None,
         top_k: int = 5,
         exclude_mask_logit: bool = False,
+        piece_table: PieceTable | None = None,
     ) -> None:
         self.model = model
+        self.piece_table = piece_table
         self.softmax_dtype = softmax_dtype
         self.top_k = top_k
         self.exclude_mask_logit = exclude_mask_logit
@@ -162,14 +200,26 @@ class FastDLLMv2Adapter:
         top_p, top_ids = torch.topk(cand_probs, min(self.top_k, cand_probs.shape[-1]), dim=-1)
         entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
         q = int(block_ids.shape[1])
+        pos = cand + window.start
+        tok = x1[0, cand]
+        word, starts = candidate_words(
+            state.tokens,
+            pos,
+            tok,
+            self.piece_table,
+            self.spec.mask_id,
+            (window.start, window.end),
+        )
         return StepView(
-            pos=cand + window.start,
-            tok=x1[0, cand],
+            pos=pos,
+            tok=tok,
             conf=x1_p[0, cand],
             entropy=entropy,
             top_ids=top_ids,
             top_p=top_p,
             cost=ForwardCost(q, n_ctx + q, q),
+            word=word,
+            window_word_starts=starts,
         )
 
     @torch.no_grad()
@@ -206,7 +256,11 @@ def load_fast_dllm_v2(
 
     Verifies the mask and stop ids against the tokenizer instead of assuming them. `dtype` is
     chosen by the caller (the registry's `default_dtype: auto` is resolved by
-    `dllm_planners.runs.resolve_dtype`)."""
+    `dllm_planners.runs.resolve_dtype`).
+
+    Builds the R3 `PieceTable` once from the tokenizer, padded to `model.config.vocab_size` (the
+    logit width: argmax can return any id below it), moves it to the model's device and hands
+    it to the adapter, so `StepView.word` is filled."""
     import transformers
 
     common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
@@ -218,4 +272,7 @@ def load_fast_dllm_v2(
         raise ValueError(f"{STOP_TOKEN!r} is not id {STOP_TOKEN_ID} in this tokenizer")
     loader = getattr(transformers, entry["loader"])
     model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device).eval()
-    return FastDLLMv2Adapter(model, mask_id=mask_id, **adapter_kwargs), tokenizer
+    table = PieceTable.from_tokenizer(tokenizer, vocab_size=model.config.vocab_size)
+    table = table.to(model.device)
+    adapter = FastDLLMv2Adapter(model, mask_id=mask_id, piece_table=table, **adapter_kwargs)
+    return adapter, tokenizer

@@ -112,8 +112,9 @@ from dllm_planners.decoding.types import (
     StepView,
     Window,
 )
-from dllm_planners.models.fast_dllm_v2 import BLOCK
+from dllm_planners.models.fast_dllm_v2 import BLOCK, candidate_words
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
+from dllm_planners.tokenization.piece_table import PieceTable
 
 
 def _now(device: torch.device) -> float:
@@ -167,23 +168,34 @@ def _row_view(
     mask_row: torch.Tensor,
     sub_start: int,
     cost: ForwardCost,
+    canvas: torch.Tensor,
+    piece_table: PieceTable | None,
+    mask_id: int,
 ) -> StepView:
     """One row's `StepView`, built as `FastDLLMv2Adapter.forward_window` builds it: argmax `tok`,
     `conf` in the softmax dtype, `entropy` and `top_ids`/`top_p` (K = 5) over the candidates in
     float32. `probs` is `[sub, V]`; candidates are the masked slots, ascending, at the absolute
-    positions `sub_start + j` of the row's own canvas."""
+    positions `sub_start + j` of the row's own `canvas`. With a `piece_table`, `word` holds the
+    R3 word ids and `window_word_starts` the word starts of the sub-block, both computed on a copy
+    of `canvas` with the candidates' argmax written in."""
     cand = torch.nonzero(mask_row).flatten()
     cand_probs = probs[cand].float()
     top_p, top_ids = torch.topk(cand_probs, min(TOP_K, cand_probs.shape[-1]), dim=-1)
     entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
+    pos = cand + sub_start
+    tok = x1[cand]
+    window = (sub_start, sub_start + int(mask_row.numel()))
+    word, starts = candidate_words(canvas, pos, tok, piece_table, mask_id, window)
     return StepView(
-        pos=cand + sub_start,
-        tok=x1[cand],
+        pos=pos,
+        tok=tok,
         conf=x1_p[cand],
         entropy=entropy,
         top_ids=top_ids,
         top_p=top_p,
         cost=cost,
+        word=word,
+        window_word_starts=starts,
     )
 
 
@@ -341,6 +353,8 @@ def decode_batch(
     small_block_size = adapter.small_block
     threshold = tau
     use_block_cache = adapter.block_cache
+    # read only by the planner path; the vectorized threshold path computes no words
+    piece_table = getattr(adapter, "piece_table", None)
     device = getattr(adapter.model, "device", prompts[0].device)
 
     batch_size = len(prompts)
@@ -583,7 +597,15 @@ def decode_batch(
                         for i in rows_now:
                             orig = int(sample_indices[i])
                             view = _row_view(
-                                p_1t[i], x_1[i], x1_p[i], mask_idx[i, start:end], sub_start, cost
+                                p_1t[i],
+                                x_1[i],
+                                x1_p[i],
+                                mask_idx[i, start:end],
+                                sub_start,
+                                cost,
+                                x_t[i],
+                                piece_table,
+                                mask_id,
                             )
                             n_pre, n_dec, n_com = (c[orig] for c in role_now)
                             # the planner sees the counters before this forward, as in decode()

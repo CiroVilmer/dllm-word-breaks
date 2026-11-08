@@ -21,7 +21,9 @@ same kwargs, that the official `batch_sample` uses [sourced: NVlabs/Fast-dLLM
 `suppress_stop=True` sets the stop logit to -inf in every returned logit tensor and in the commit
 argmax; it exists only for memory checks (no row can finish). Not used for results.
 
-The batch-1 adapter in `fast_dllm_v2.py` is untouched.
+`piece_table` (optional, built once by the loader) is only held here: the planner path of
+`decode_batch` reads `adapter.piece_table` to fill each row's `StepView.word`, as the batch-1
+adapter does; the vectorized threshold path never computes words.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ import torch
 
 from dllm_planners.decoding.types import ModelSpec
 from dllm_planners.models.fast_dllm_v2 import BLOCK, STOP_TOKEN_ID, load_fast_dllm_v2
+from dllm_planners.tokenization.piece_table import PieceTable
 
 
 class FastDLLMv2BatchAdapter:
@@ -45,6 +48,7 @@ class FastDLLMv2BatchAdapter:
         small_block: int = 8,
         block_cache: bool = True,
         suppress_stop: bool = False,
+        piece_table: PieceTable | None = None,
     ) -> None:
         if BLOCK % small_block != 0:
             raise ValueError(f"small_block {small_block} must divide the block size {BLOCK}")
@@ -55,6 +59,7 @@ class FastDLLMv2BatchAdapter:
         self.small_block = small_block
         self.block_cache = block_cache
         self.suppress_stop = suppress_stop
+        self.piece_table = piece_table
         # With `keep_last_logits` (set by `decode_batch` when it records steps), `last_logits` is a
         # contiguous copy `[B, V]` of the last-position logits of the latest prefill or commit
         # forward (after `suppress_stop`), used only for a forced reveal's confidence. Otherwise
@@ -176,7 +181,7 @@ def load_fast_dllm_v2_batch(
     **adapter_kwargs: Any,
 ) -> tuple[FastDLLMv2BatchAdapter, Any]:
     """Load through `load_fast_dllm_v2` (same pinned weights and id checks), rewrap in the batch
-    adapter with `pad_id` from the tokenizer."""
+    adapter with `pad_id` from the tokenizer and the piece table that loader built (once)."""
     single, tokenizer = load_fast_dllm_v2(entry, dtype, device=device)
     pad_id = tokenizer.pad_token_id
     if pad_id is None:
@@ -186,6 +191,7 @@ def load_fast_dllm_v2_batch(
         mask_id=single.spec.mask_id,
         stop_id=single.spec.stop_ids[0],
         pad_id=pad_id,
+        piece_table=single.piece_table,
         **adapter_kwargs,
     )
     return adapter, tokenizer
