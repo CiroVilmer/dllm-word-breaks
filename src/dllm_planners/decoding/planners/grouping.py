@@ -105,7 +105,8 @@ class NoAdjacentPair:
 
 class ShiftedBoundary:
     """`shifted-boundary` placebo [definition: ADR-0014 (proposed), after spec final §6.0;
-    window, drop and merge details decided by Ciro, 2026-11-08]: `one-per-word` on a fake
+    R3 starts and the +1 shift are Ciro's (2026-11-08); the window, drop and no-merge details are
+    controller rulings of 2026-11-08 pending his sign-off]: `one-per-word` on a fake
     segmentation whose word starts are the predicted (R3) starts moved `shift` = 1 token right.
 
     - Real starts: `StepView.window_word_starts`, the R3 word starts of the whole active window
@@ -164,8 +165,8 @@ def random_paced_hash64(seed: int, nfe_decode: int) -> int:
 @dataclass(frozen=True)
 class RandomPaced:
     """`random-paced` active control [definition: ADR-0014 (proposed), after spec final §6.0;
-    generator and hash decided by Ciro, 2026-11-08]. A planner-level rule (count `top-k` x
-    grouping `random-paced`):
+    the generator is Ciro's (2026-11-08); the concrete hash is an implementation choice]. A
+    planner-level rule (count `top-k` x grouping `random-paced`):
 
     1. c_t = how many positions `top-k(k)` x `one-per-word` would reveal from the same view.
     2. co = the positions `top-k(k)` x `co-reveal` would reveal.

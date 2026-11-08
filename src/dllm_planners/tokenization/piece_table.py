@@ -25,11 +25,14 @@ the special tokens, the mask marker and `<|im_start|>`, `<tool_call>`, `<|fim_*|
 ones are missing from `all_special_ids`) has all flags False except `space_start`, which is
 whatever the raw piece says. Reason: the output is cut at the stop token, and added tokens are
 never `\p{L}+` words of the output; treating them as words would only shift the starts of the
-shifted-boundary placebo. Not measured.
+shifted-boundary placebo. Not measured. Controller ruling of 2026-11-08, pending Ciro's sign-off
+(vault note 2026-11-08-e3b-arms-pard-word-rule, "Adenda de implementación (2026-11-08)").
 
 Newline test: the decision says "decoded text"; the 2026-11-08 measurement script used the raw
-piece ending "Ċ". [medido: review of 2026-11-08, all 151666 ids of the Fast-dLLM v2 tokenizer:
-0 disagreements between piece.endswith("Ċ") and decode([i]).endswith("\n")]. Condition 2 of
+piece ending "Ċ". [medido: review of Task 2, 2026-11-08, all 151666 ids of the Fast-dLLM v2
+tokenizer:
+0 disagreements between piece.endswith("Ċ") and decode([i]).endswith("\n"); recorded in the vault
+note 2026-11-08-e3b-arms-pard-word-rule, "Adenda de implementación (2026-11-08)"]. Condition 2 of
 R3 (left neighbour does not end with a newline) is implied by condition 4 (left neighbour ends
 with a letter), since a newline is not a letter; it is kept for fidelity to the decision.
 Rule and evidence: `predicted_words.py`.

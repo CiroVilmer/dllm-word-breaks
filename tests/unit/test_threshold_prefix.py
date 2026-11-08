@@ -1,4 +1,5 @@
-"""Task 5: the PARD count rule `threshold-prefix` (2607.24306 §4 Eq. 2, §5.2)."""
+"""Task 5: the PARD count rule `threshold-prefix` (2607.24306 §4, definition of U^{AR-C}
+(unnumbered, after Eq. 2); §5.2 tau 0.9)."""
 
 from dataclasses import replace
 

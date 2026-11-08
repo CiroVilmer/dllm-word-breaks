@@ -12,7 +12,7 @@ related: ["[[2026-11-07-harness-gaps-final-spec]]", "[[2026-11-07-batched-dllm-d
 
 # Brazos E3b, PARD y la palabra de una posición enmascarada (OD-51)
 
-> Nota de "research before doing" (ver [[ADR-0004-research-before-doing]]). Corresponde a la tarea T5 de [[2026-11-07-harness-gaps-final-spec]]. Todavía no hay código.
+> Nota de "research before doing" (ver [[ADR-0004-research-before-doing]]). Corresponde a la tarea T5 de [[2026-11-07-harness-gaps-final-spec]]. Todavía no hay código (reemplazado: ver "Adenda de implementación (2026-11-08)" al final; está implementado en la rama `cv/feat-e3b-arms`).
 >
 > **Método.** Cuatro subagentes de solo lectura trabajaron el 2026-11-08: (1) leyeron las definiciones de los brazos en el spec, (2) leyeron PARD en el paper, (3) midieron la regla de palabra con el tokenizer real, (4) mapearon el código del harness en `3661c04`. **Ningún humano revisó esta nota.** Cada afirmación va marcada `[fuente]`, `[medido]` o `[hipótesis]`.
 
@@ -169,3 +169,24 @@ Leído del PDF local y del código oficial por dos subagentes. **Sin revisión h
 - Contracciones y compuestos ("Jan's", "hip-hop"): con `\p{L}+` se parten en dos palabras.
 - Números: con `\p{L}+` los dígitos no son palabra, y eso afecta las respuestas de MGSM.
 - PARD con caché de sub-bloque frente al paper: no se sabe.
+
+## Adenda de implementación (2026-11-08)
+
+Escrita al cerrar la rama `cv/feat-e3b-arms` (revisión final). **Sin revisión humana.** Esta adenda reemplaza lo de "Todavía no hay código" del encabezado: los brazos, PARD y la regla R3 están implementados en esa rama (ADR: [[ADR-0014-e3b-arms-and-pard]], propuesto). Lo de abajo es lo que el código y el ADR citan.
+
+### Mediciones hechas durante la implementación
+
+- **Salto de línea: pieza cruda vs texto decodificado.** Sobre los 151666 ids del tokenizer de Fast-dLLM v2 hay 0 desacuerdos entre `piece.endswith("Ċ")` y `decode([i]).endswith("\n")` `[medido en la revisión de la Task 2, 2026-11-08; script no incluido en el repo; se repite comparando `PieceTable.from_tokenizer(...).ends_newline` con la pieza cruda]`. Por eso `piece_table.py` prueba el texto decodificado, que es lo que dice la decisión.
+- **Empates en bf16: `torch.topk` contra `argmax`.** En 819 de 2000 ensayos de empate en bf16 el resultado de `torch.topk` no es el de `argmax` `[medido en la revisión de la Task 9, 2026-11-08; script no incluido en el repo]`. Por eso `analysis/word_rule_agreement.py` reconstruye el argmax del builder (menor id entre los empatados en `top_p[j][0]`) en vez de leer `top_ids[j][0]`, y cuenta como ambiguos los candidatos con los K empatados.
+- **R3 en el caso oráculo (100 % con `\p{L}+`, es y en, 300 prompts por idioma, semilla 0).** `[medido: script `wordrule.py` del scratchpad de la sesión de 2026-11-08, fuera del repo]`. Es el caso sin ruido de predicción y en parte circular (ver ADR-0014). Medir con ruido: `analysis/word_rule_agreement.py` (no corrió sobre trazas reales todavía).
+
+### Fallos del controlador (2026-11-08), pendientes de Ciro
+
+Estos puntos los fijó el controlador de la implementación al escribir el código; **no son decisiones de Ciro** y esperan su visto bueno. Donde difieren de lo que Ciro pidió, se dice.
+
+1. **`shifted-boundary`: los inicios salen de toda la ventana activa** (tokens ya revelados más candidatos, `StepView.window_word_starts`), no solo de los candidatos de la ventana. Ciro (decisión 3) habló de "inicios que caen fuera del sub-bloque"; el código toma los inicios de R3 de toda la ventana activa, incluida la palabra que empezó a la izquierda y cruza a la ventana.
+2. **Los candidatos sin palabra quedan fuera de las palabras falsas** (`StepView.word == -1`: puntuación, dígitos, saltos de línea), igual que en `one-per-word`; así los dos brazos difieren solo en dónde caen las fronteras.
+3. **No hay uniones.** Correr un token a la derecha inicios distintos es inyectivo, así que no pueden chocar; no se cuenta nada. Ciro (decisión 3) pidió unir las palabras cuando dos inicios chocan y contar cuántas veces pasa: el fallo es que ese caso no ocurre.
+4. **Los inicios corridos más allá del último candidato se descartan** (no asignarían a ningún candidato; se cuentan en `detail["placebo_dropped"]`, que no va a la traza). Es la lectura de "fuera de la ventana" que coincide con el código.
+5. **Tokens agregados = sin palabra.** Todo token agregado del tokenizer (`added_tokens_decoder`: especiales, marcador de máscara, `<|im_start|>`, `<tool_call>`, `<|fim_*|>`) tiene todos los flags en falso salvo `space_start` (`tokenization/piece_table.py`). Desvío de R3 textual: la salida se corta en el token de parada y un token agregado nunca es una palabra `\p{L}+` de la salida. No medido.
+6. **Letra única.** La definición de letra (`is_word_letter`, `tokenization/words.py`) es la misma del lado de la salida y del lado enmascarado.

@@ -18,7 +18,7 @@
 - `vault/10-research/investigations/2026-11-08-e3b-arms-pard-word-rule.md`: decisions and Ciro's choices of 2026-11-08.
 - `specs/comparison_experiment/spec-final/spec.md` §6.0 (arm definitions) and §2.6 (word = `\p{L}+`).
 - `specs/comparison_experiment/worker/prompt-final.md`: Checkpoints 0 (check c), 2 and 3; tables 38 and 43; plot 34.
-- PARD: arXiv 2607.24306 §4, Eq. 2, §5.2 (no official code exists).
+- PARD: arXiv 2607.24306 §4, definition of U^{AR-C} (unnumbered, after Eq. 2); §5.2 tau 0.9 (no official code exists).
 
 ## Global Constraints
 
@@ -38,7 +38,7 @@
 - Grouping rules: `one-per-word`, `random-paced`, `no-adjacent-pair`, `shifted-boundary`.
 - Count rule: `threshold-prefix` (published name "PARD", 2607.24306).
 
-**Decided by Ciro, 2026-11-08 (verbatim intent)**
+**Decided by Ciro, 2026-11-08** (items marked *Controller ruling* are NOT Ciro's decisions: they were fixed by the controller while implementing, are pending Ciro's sign-off, and are listed in the "Adenda de implementación" of the spec note; ADR-0014 carries the same labels)
 - **Word of a masked candidate: R3 on predicted tokens.** A position joins the word of its left neighbour iff all four hold:
   - its token's raw piece does not start with `Ġ`;
   - the left neighbour's decoded text does not end with a newline;
@@ -54,10 +54,10 @@
   - A missing seed raises an error.
 - **`no-adjacent-pair`:** candidates in score order, skipping a candidate at token distance 1 from a position already chosen this step (revealed tokens do not count), until k.
 - **`shifted-boundary` placebo:**
-  - The word starts of R3's predicted segmentation over the active window's candidates move one token right.
-  - A shifted start that falls outside the window is dropped.
+  - The word starts of R3's predicted segmentation move one token right. Ciro's wording: starts over the window's candidates, dropped when they fall outside the sub-block, and words merged (with a count) when two starts collide. *Controller rulings, pending Ciro's sign-off, that replace those details:* the real starts come from the WHOLE active window (revealed tokens and candidates, `StepView.window_word_starts`), including a word that began left of the window; there are no merges (see below); a shifted start after the last candidate is dropped.
+  - *Controller ruling:* candidates with no word (`StepView.word == -1`) stay out of every fake word, as in `one-per-word`.
   - Each candidate gets the id of the nearest fake start at or before it. Candidates before the first fake start share the group of the left-context word.
-  - Shifting distinct starts by one is injective, so merges cannot occur; starts shifted beyond the last candidate are dropped.
+  - *Controller ruling:* shifting distinct starts by one is injective, so merges cannot occur and no merge count is kept; starts shifted beyond the last candidate are dropped.
   - Then `one-per-word` runs on that segmentation.
 - **PARD (`threshold-prefix`):**
   - Scan the step's candidates, which are the active sub-block's masked positions, in ascending position.
@@ -66,6 +66,8 @@
   - Default tau 0.9 [sourced: 2607.24306 §5.2].
   - It refuses `view.score` and conflicts.
 - **SetCommit is out.** The E3b k is undecided, so k is a parameter (no default arm k).
+
+- *Controller ruling, pending Ciro's sign-off:* added tokens of the tokenizer (special, mask marker, `<|im_start|>`, `<tool_call>`, `<|fim_*|>`) count as no-word in R3, a deviation from the verbatim rule (`tokenization/piece_table.py`).
 
 **Shortfall definition (this plan pins it)**
 - `requested = min(k, n_candidates)` for `top-k`.
@@ -90,7 +92,7 @@
 ### Task 1: ADR for the arm and PARD definitions
 
 **Files:**
-- Create: `vault/40-decisions/ADR-0014-e3b-arms-and-pard.md` (Spanish content, English frontmatter, `status: proposed`; Ciro approved the content on 2026-11-08 and flips it to accepted)
+- Create: `vault/40-decisions/ADR-0014-e3b-arms-and-pard.md` (Spanish content, English frontmatter, `status: proposed`; Ciro approved the original definitions on 2026-11-08; the controller rulings in it are labelled and pending his sign-off; a person flips it to accepted)
 - Modify: `vault/40-decisions/README.md` (index line, if the index lists ADRs)
 
 **Interfaces:** Produces the names used by every later task.
@@ -186,14 +188,14 @@ def test_decode_batch_passes_row_seeds():          # a spy planner sees state.se
 **Interfaces:**
 - **`OnePerWord.units`:** one unit per candidate, scored by `conf` (or `score`). Conflicts are all pairs of candidates with the same `view.word` ≥ 0. It raises if `view.word is None`.
 - **`NoAdjacentPair.units`:** one unit per candidate. Conflicts are pairs whose positions differ by 1.
-- **`ShiftedBoundary.units`:** computes the fake segmentation from `view.word` and `view.pos` as in Global Constraints. Conflicts are pairs inside each fake word. It reports no merge count: shifting distinct starts by one is injective, so merges cannot occur; starts shifted beyond the last candidate are dropped. For a detail channel, add `Units.detail: dict = {}`, which `Planner.select` merges into `Selection.detail`.
+- **`ShiftedBoundary.units`:** computes the fake segmentation from `view.window_word_starts` (shifted by one) and `view.word` as in Global Constraints. Conflicts are pairs inside each fake word. It reports no merge count: shifting distinct starts by one is injective, so merges cannot occur; starts shifted beyond the last candidate are dropped. For a detail channel, add `Units.detail: dict = {}`, which `Planner.select` merges into `Selection.detail`.
 - **`RandomPaced`:** implemented as a planner-level rule, because it needs both selections:
   1. Compute `one_per_word` = `TopK(k)` over `OnePerWord` units, giving c_t.
   2. Compute `co` = `TopK(k)` over `CoReveal` units.
   3. Draw c_t of `co`'s units with `torch.randperm` on a generator seeded by `hash64(state.seed, state.counters.nfe_decode)`.
   4. Return those units as the choice, with `requested = min(k, n)`.
 
-  Use `hash64` = the first 8 bytes of `hashlib.blake2b(f"{seed}:{nfe}".encode())` as an int. It raises if `state.seed is None`.
+  Use `hash64` = `hashlib.blake2b(f"{seed}:{nfe}".encode(), digest_size=8)` read as a little-endian int and masked to 63 bits (`torch.Generator.manual_seed` takes a non-negative int64); the concrete hash is an implementation choice (Ciro asked for a fixed, documented one). It raises if `state.seed is None`.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -238,7 +240,7 @@ def test_decode_batch_with_threshold_prefix_runs(): # stub, B=3, keep; terminate
 ```
 
 - [ ] **Step 2: Run them and confirm they fail.**
-- [ ] **Step 3: Implement the rule.** The docstring cites 2607.24306 §4 Eq. 2 and §5.2 (tau 0.9), states that no official code exists, and labels the sub-block scope a `[hypothesis]` (from App. D.3).
+- [ ] **Step 3: Implement the rule.** The docstring cites 2607.24306 §4, definition of U^{AR-C} (unnumbered, after Eq. 2) and §5.2 (tau 0.9), states that no official code exists, and labels the sub-block scope a `[hypothesis]` (from App. D.3).
 - [ ] **Step 4: Run the tests and confirm they pass**, plus the full suite and ruff.
 - [ ] **Step 5:** Commit `feat(planners): threshold-prefix count rule (PARD, 2607.24306)`.
 
