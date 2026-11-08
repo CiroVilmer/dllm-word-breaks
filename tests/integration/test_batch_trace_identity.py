@@ -29,6 +29,7 @@ from dllm_planners.models.fake import FakeTokenizer
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 from dllm_planners.trace.sample import build_result
+from tests.support.fake_v2_table import TABLE
 from tests.support.stub_v2_batch import StubV2BatchModel
 
 MASK, STOP, PAD = 63, 62, 61
@@ -115,6 +116,91 @@ def test_b1_trace_equals_decode_trace(planner, stop_rate, n, finished_rows):
     assert sample_dict(row, batch=res.stats[0], batch_meta=meta) == sample_dict(one)
     if stop_rate == 1.0:
         assert one.stopped_by == "stop_token"
+
+
+ARMS = ("one-per-word", "random-paced")
+
+
+@pytest.mark.parametrize("grouping", ARMS)
+@pytest.mark.parametrize("seed", [3, 11])
+@pytest.mark.parametrize("n", [5, 40, 70])
+def test_b1_trace_equals_decode_trace_for_word_arms(grouping, seed, n):
+    """`one-per-word` reads `StepView.word` and `random-paced` draws from the sample seed: at B = 1
+    both loops, given the same piece table and seed, produce the same steps (so the draws and the
+    word ids of the two loops are pinned, not only the word-free planners above)."""
+    p = prompt(n)
+    one = decode(
+        FastDLLMv2Adapter(
+            StubV2BatchModel(seed=SEED, stop_rate=0.05),
+            mask_id=MASK,
+            stop_id=STOP,
+            piece_table=TABLE,
+        ),
+        build_planner("top-k", grouping, k=4),
+        AbsoluteAlignedBlocks(),
+        StopPolicy(stop_ids=(STOP,), mask_id=MASK),
+        p.clone(),
+        MNT,
+        seed=seed,
+    )
+    res = decode_batch(
+        FastDLLMv2BatchAdapter(
+            StubV2BatchModel(seed=SEED, stop_rate=0.05),
+            mask_id=MASK,
+            stop_id=STOP,
+            pad_id=PAD,
+            block_cache=False,
+            piece_table=TABLE,
+        ),
+        [p.clone()],
+        MNT,
+        selection="planner",
+        planner=build_planner("top-k", grouping, k=4),
+        seeds=[seed],
+    )
+    row = res.rows[0]
+    n_one = len(one.steps)
+    assert len(row.steps) >= n_one  # the batched loop may append a block (DIFF 7)
+    assert steps_dicts(row.steps[:n_one]) == steps_dicts(one.steps)
+    assert row.output_ids[: len(one.output_ids)] == one.output_ids[: n + MNT]
+
+
+def _arm_run(grouping, seed, n):
+    return decode(
+        FastDLLMv2Adapter(
+            StubV2BatchModel(seed=SEED, stop_rate=0.05),
+            mask_id=MASK,
+            stop_id=STOP,
+            piece_table=TABLE,
+        ),
+        build_planner("top-k", grouping, k=4),
+        AbsoluteAlignedBlocks(),
+        StopPolicy(stop_ids=(STOP,), mask_id=MASK),
+        prompt(n),
+        MNT,
+        seed=seed,
+    )
+
+
+def test_word_arm_identity_is_not_vacuous():
+    """The pinned runs above exercise the arms: one-per-word falls short of k somewhere (the word
+    ids bind) and random-paced draws differ between seeds (the seed reaches the planner)."""
+    short = sum(
+        s.shortfall or 0
+        for n in (5, 40, 70)
+        for s in _arm_run("one-per-word", 3, n).steps
+        if s.role == "decode"
+    )
+    assert short > 0
+    # a draw matters only on steps where one-per-word reveals fewer than k: look across seeds
+    chosen = {
+        seed: [
+            [d["chosen"] for d in steps_dicts(_arm_run("random-paced", seed, n).steps)]
+            for n in (5, 40, 70)
+        ]
+        for seed in range(8)
+    }
+    assert len({repr(v) for v in chosen.values()}) > 1
 
 
 def test_items_shortfall_columns_from_a_batched_top_k_trace(tmp_path):

@@ -233,6 +233,51 @@ def test_same_word_conflicts_end_to_end_on_stub():
     assert shortfall > 0  # the conflicts did bind on some step
 
 
+class CanvasRecording(Recording):
+    """Also keeps a copy of the row canvas (`state.tokens`) each view was built from."""
+
+    def __init__(self, inner: Planner) -> None:
+        super().__init__(inner)
+        self.canvases: list[torch.Tensor] = []
+
+    def select(self, view, state):
+        self.canvases.append(state.tokens.clone())
+        return super().select(view, state)
+
+
+@pytest.mark.parametrize("block_cache", [False, True])
+@pytest.mark.parametrize("finished_rows", ["keep", "drop"])
+def test_b3_views_equal_word_ids_recomputed_on_the_row_canvas(block_cache, finished_rows):
+    """For every planner-path view of a B = 3 batch (rows of different lengths, some stopping
+    early), `StepView.word` equals `word_ids` recomputed on that row's canvas with `view.tok`
+    written at `view.pos`, and `window_word_starts` equals the distinct word starts over the
+    sub-block (8 slots) holding the candidates."""
+    rec = CanvasRecording(build_planner("top-k", k=2))
+    decode_batch(
+        batch_adapter(TABLE, stop_rate=0.05, block_cache=block_cache),
+        [prompt(5), prompt(40, 1), prompt(70, 2)],
+        MNT,
+        selection="planner",
+        planner=rec,
+        finished_rows=finished_rows,
+    )
+    assert len(rec.views) > 6
+    named = left = 0
+    for view, canvas in zip(rec.views, rec.canvases, strict=True):
+        filled = canvas.clone()
+        filled[view.pos] = view.tok
+        expected = word_ids(filled, view.pos, TABLE, mask_id=MASK)
+        assert view.word.tolist() == expected.tolist()
+        lo = int(view.pos.min()) // 8 * 8
+        hi = min(lo + 8, int(filled.shape[0]))
+        in_window = word_ids(filled, torch.arange(lo, hi), TABLE, mask_id=MASK)
+        starts = torch.unique(in_window[in_window >= 0], sorted=True)
+        assert view.window_word_starts.tolist() == starts.tolist()
+        named += any(w >= 0 for w in view.word.tolist())
+        left += any(st < lo for st in starts.tolist())
+    assert named > 0 and left > 0  # the batch exercises words, and words that began left of it
+
+
 def test_vectorized_threshold_path_computes_no_words(monkeypatch):
     import dllm_planners.models.fast_dllm_v2 as v2
 
