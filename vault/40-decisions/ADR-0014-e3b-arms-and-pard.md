@@ -33,18 +33,18 @@ Sigue valiendo todo ADR-0001 salvo lo que dice esta sección. Un planner sigue s
 
 ### Reemplaza a ADR-0001 en dos puntos
 
-- **`one-per-word`**: usa orden de puntaje. Candidatos en orden de puntaje, saltando al candidato cuya palabra ya tiene una pieza elegida en este paso, hasta k o hasta que no queden. [fuente: spec final §6.0, citado en [[2026-11-08-e3b-arms-pard-word-rule]] (`spec.md:494`); el spec la marca "proposed definition: spec-writer, OD-30/OD-31"]
+- **`one-per-word`**: usa orden de puntaje. Candidatos en orden de puntaje, saltando al candidato cuya palabra ya tiene una pieza elegida en este paso, hasta k o hasta que no queden. [fuente: spec final §6.0, citado en [[2026-11-08-e3b-arms-pard-word-rule]] (`spec.md:494`)]
 - **`random-paced`**: pasa a marcarse por `one-per-word` (no por `word-serial`) y es un **control activo**, no un placebo pasivo. Reglas:
   - c_t es la cantidad que `one-per-word` revelaría desde la misma vista.
   - Se revelan c_t posiciones sorteadas uniformemente sin reposición del conjunto top-k de `co-reveal`.
   - El generador es `torch.Generator().manual_seed(hash64(sample_seed, nfe_decode))`, con un hash fijo y documentado. Es función pura de sus entradas, sin estado entre pasos.
   - Si falta la semilla, es un error.
 
-  [fuente: spec final §6.0, `spec.md:495`; el spec la marca "proposed definition: spec-writer, OD-30/OD-31"; el generador y el hash son decisión de Ciro, 2026-11-08]
+  [fuente: spec final §6.0, `spec.md:495`; el spec la marca "proposed definition: spec-writer, OD-31"; el generador y el hash son decisión de Ciro, 2026-11-08]
 
 ### Nombres nuevos
 
-- **`no-adjacent-pair`** (grouping rule): candidatos en orden de puntaje, saltando al candidato a distancia de token 1 de una posición ya elegida en este paso, hasta k. Los tokens ya revelados no cuentan. [fuente: spec final §6.0, `spec.md:496`; el spec la marca "proposed definition: spec-writer, OD-30/OD-31"; "solo contra lo elegido en el mismo paso" es decisión de Ciro]
+- **`no-adjacent-pair`** (grouping rule): candidatos en orden de puntaje, saltando al candidato a distancia de token 1 de una posición ya elegida en este paso, hasta k. Los tokens ya revelados no cuentan. [fuente: spec final §6.0, `spec.md:496`; el spec la marca "proposed definition: spec-writer, OD-30"; "solo contra lo elegido en el mismo paso" es decisión de Ciro]
 - **`shifted-boundary`** (grouping rule, placebo):
   - Los inicios de palabra de la segmentación predicha por R3 (ver abajo) sobre los candidatos de la ventana activa se corren un token a la derecha.
   - Un inicio corrido que cae fuera de la ventana se descarta.
@@ -52,7 +52,7 @@ Sigue valiendo todo ADR-0001 salvo lo que dice esta sección. Un planner sigue s
   - Los inicios que coinciden se unen. La cantidad de uniones de cada paso va a `Selection.detail["placebo_merges"]`.
   - Después corre `one-per-word` sobre esa segmentación.
 
-  [fuente: spec final §6.0, `spec.md:497`; el spec la marca "proposed definition: spec-writer, OD-30/OD-31"; los detalles de ventana, descarte y uniones son decisión de Ciro]
+  [fuente: spec final §6.0, `spec.md:497`; el spec la marca "proposed definition: spec-writer, OD-30"; los detalles de ventana, descarte y uniones son decisión de Ciro]
 - **`threshold-prefix`** (count rule; nombre publicado: PARD, arXiv 2607.24306):
   - Recorre los candidatos del paso, que son las posiciones enmascaradas del sub-bloque activo, en posición ascendente.
   - Toma el prefijo contiguo inicial con `conf > tau` (estricto).
@@ -87,14 +87,14 @@ Con k = 1, todo brazo elige exactamente lo mismo que `co-reveal`, sobre cualquie
 ### Fuera de alcance
 
 - SetCommit (2610.31120) queda fuera por ahora (Ciro, 2026-11-08).
-- La k de E3b no está decidida: k es un parámetro y no hay k por defecto en los brazos. Esto reemplaza lo de spec §6.0 ("top-k with k = 4 [decided]", `spec.md:486`), por decisión de Ciro, 2026-11-08.
+- La k de E3b no está decidida: k es un parámetro y no hay k por defecto en los brazos. Esto reemplaza lo de spec §6.0 ("top-k with k = 4 [decided]", `spec.md:488`), por decisión de Ciro, 2026-11-08.
 - E3b en inglés: sí, más adelante [fuente: [[2026-11-08-e3b-arms-pard-word-rule]], "Decisiones de Ciro (2026-11-08)", punto 5].
 - Reemplazo parcial de ADR-0001: solo en `one-per-word` y `random-paced`; el resto de ADR-0001 sigue vigente.
 
 ## Consecuencias
 
 - Tocar la interfaz del planner y la definición de palabra de la métrica cambia contratos compartidos; el trabajo de código va por PR con una revisión humana.
-- Las grillas de E3b se describen con estos nombres. ADR-0001 sigue `provisional` y **no se editó**: `conventions.md` y el README de `40-decisions/` no dicen nada sobre notas "superseded in part" en un ADR `provisional` (README:17 solo habla de ADRs `accepted`, que no se editan salvo correcciones de ruta) y no mencionan notas "superseded in part"; el reemplazo parcial vive en el campo `supersedes` de este ADR. Quien lea ADR-0001 debe leer este.
+- Las grillas de E3b se describen con estos nombres. ADR-0001 sigue `provisional` y **no se editó**: `conventions.md` y el README de `40-decisions/` no dicen nada sobre notas "superseded in part" en un ADR `provisional` (README:17 solo habla de ADRs `accepted`, que no se editan salvo correcciones de ruta); el reemplazo parcial vive en el campo `supersedes` de este ADR. Quien lea ADR-0001 debe leer este.
 - Si este ADR pasa a `accepted`, `one-per-word` y `random-paced` de ADR-0001 quedan reemplazados; conviene entonces actualizar el glosario y [[grouping-rule]].
 - Pendientes: medir R3 con ruido de predicción; PARD sin código oficial (se revisó abstract, HTML de arXiv, HF papers y `gh search`; no se revisaron páginas de autores ni OpenReview); el barrido de PARD sobre sub-bloque es hipótesis.
 
