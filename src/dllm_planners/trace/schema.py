@@ -194,6 +194,20 @@ class StepRow(TraceModel):
             "chosen_rank ranks by it. Absent for the other models."
         ),
     )
+    requested: int | None = Field(
+        default=None,
+        description=(
+            "Units the count rule asked for: min(k, candidates) for top-k. Absent (null) for "
+            "rules without a k and in older traces."
+        ),
+    )
+    shortfall: int | None = Field(
+        default=None,
+        description=(
+            "requested minus units revealed: what the grouping constraint removed. Absent "
+            "(null) when requested is."
+        ),
+    )
 
 
 class TokenRow(TraceModel):
