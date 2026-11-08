@@ -20,8 +20,10 @@ Protocol (comparability contract, vault/10-research/investigations/
   are small kernels per step with no host read of their own; their cost against gf's loop is
   not measured [hypothesis: small];
 - tokens per row are its generated tokens up to and including its first stop id and at most
-  `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\S+` words of the
-  decoded output without the stop id (`WordMap.from_token_ids`, the bench's `words_out`);
+  `max_new_tokens` (the per-row cut `decode_batch` already makes); words are `\\p{L}+` words
+  (letter runs, spec-final §2.6; `count_words`, shared with `speed/ar.py`) of the decoded output
+  without the stop id, the definition of the items column `out_words` (not the trace's `\\S+`
+  `words_out`);
 - throughput is summed tokens (or words) over summed timed walls;
 - `batch` is the realized batch size (rows of the largest batch run), `batch_requested` the
   size asked for;
@@ -63,8 +65,9 @@ DEFINITIONS = {
     "that never stops can generate up to 31 tokens more than gf's",
     "tokens": "generated tokens of a row up to and including its first stop id, at most "
     "max_new_tokens (decode_batch's per-row cut)",
-    "words": "\\S+ words of the row's decoded output without the stop id "
-    "(WordMap.from_token_ids, the bench's words_out); null without a decoder",
+    "words": "\\p{L}+ words (maximal letter runs, U+FFFD counted as a letter; spec-final "
+    "§2.6) of the row's decoded output without the stop id (WordMap.from_token_ids, scheme "
+    "letters; the items column out_words, not the trace's words_out); null without a decoder",
     "output_ids": "generated ids only (no prompt), as result.json output_ids",
     "tokens_per_s": "sum of tokens / sum of timed walls, over all batches and repeats",
     "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
@@ -73,7 +76,8 @@ DEFINITIONS = {
     "settled), pooled over rows; the numerator includes the tokens revealed by forced prefill "
     "and commit forwards, which are not decode forwards",
     "forwards_per_word": "uses all three roles: sum of nfe_total (prefill + decode + commit of "
-    "nfe_by_role) / sum of words, pooled over rows (as analysis nfe_per_word); for comparisons "
+    "nfe_by_role) / sum of words, pooled over rows (analysis nfe_per_word has the same "
+    "numerator over the trace's \\S+ words_out instead); for comparisons "
     "across batch sizes use gen_forwards_per_word. The prefill part depends on the "
     "batch's prompt lengths even with identical tokens (a row pays one prefill-role forward "
     "per prompt-only block between the batch's shortest prompt block and its own first "
@@ -144,8 +148,9 @@ def _lens(prompts: Mapping[str, torch.Tensor]) -> dict[str, int]:
 def count_words(
     decode_text: Callable[[Sequence[int]], str], ids: Sequence[int], special_ids: frozenset[int]
 ) -> int:
-    """`\\S+` words of `ids` without the special ids, as the bench's `words_out`."""
-    return len(WordMap.from_token_ids(decode_text, list(ids), special_ids).words)
+    """`\\p{L}+` words of `ids` without the special ids (scheme `letters`), as the items
+    column `out_words`. Both speed scripts count words with this function."""
+    return len(WordMap.from_token_ids(decode_text, list(ids), special_ids, scheme="letters").words)
 
 
 def run_speed_dllm(

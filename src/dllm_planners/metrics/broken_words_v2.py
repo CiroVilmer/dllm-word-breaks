@@ -2,23 +2,41 @@
 left unchanged). Decision: specs/comparison_experiment/decisions/02-metrics.md §1.2 (Ciro,
 2026-11-02); research and sources: vault/10-research/investigations/2026-11-02-broken-words-v2.md.
 
+CHANGED IN PLACE on 2026-11-08 (plan docs/plans/2026-11-08-e3b-arms-and-pard.md, Task 8): the
+words of `@2` became `\\p{L}+` letter runs (spec-final §2.6) instead of v1's `\\S+` runs. The
+scorer name stays `broken_words@2` because no committed result used the old definition: `git
+grep -l "broken_words@2" -- results/` and `git ls-files results/ | grep -i broken_words` were
+both empty on 2026-11-08 (the precedent is items/0, changed in place while no file of it was
+committed). Rows scored before that date under the same name are not comparable; rescore them.
+
 PROVISIONAL definitions [hypothesis: not validated against human annotation; the gate is
 02-metrics.md §5]:
-- Words, normalisation, skip reasons, pieces and the cut at the stop token are v1's
-  (`metrics/words.py`); they do not depend on the language. Excluded words (special,
-  cut_by_length, no_letters) are left out of every count. The language of a sample comes from the
-  dataset item (`DatasetItem.lang`); there is no default.
-- v2-only changes to v1's words (v1 is untouched): extra skip reasons for words without one,
-  `url` (http(s)://, www.), `email` (x@y.z), `latex` (a backslash, $, ^, braces or _{), and
-  `glued` (a lowercase letter, sentence punctuation, then a capital: "positivos.Sin", a missing
-  space); skipped words stay in the word count but are not dictionary-checked, like v1's proper
-  nouns. A piece whose text is empty or whitespace (a byte fragment of a multi-byte character,
-  e.g. LLaDA's "¡") is not counted: `multi_token`, `co_revealed`, `reveal_fwds` and `min_conf` use
-  the pieces with text only (`n_empty_pieces` counts the others).
+- Words (`letter_words`): maximal runs of letters, `\\p{L}+` (`tokenization/words.py`, scheme
+  `letters`: Unicode category L*, plus U+FFFD) of the text before the first stop token (v1's
+  `cut_at_stop`). Digits and punctuation are not part of a word: "paso:" is "paso", "3" is no
+  word, "positivos.Sin" (a missing space) is two words, "bien-estar" is two words and English
+  "don’t" is "don" and "t". A word's tokens are every token whose text overlaps it, so a token
+  that spans two words ("os.S") belongs to both; an empty token span (part of a multi-byte
+  character) joins the previous token's last word. Normalisation (`normalise`) is v1's. They do
+  not depend on the language. Excluded words (special, cut_by_length, no_letters) are left out
+  of every count. The language of a sample comes from the dataset item (`DatasetItem.lang`);
+  there is no default.
+- Sentence start: the first word, or a word whose gap to the previous word holds a newline or
+  ends (after spaces, quotes and brackets) in . ! ? … ("each. Each", "positivos.Sin"; not
+  "3.5 metros").
+- Skip reasons, which stay in the word count but are not dictionary-checked: the ones that
+  depend on what surrounds the letters are read on the word's enclosing `\\S+` chunk: `digits`
+  (a digit in the chunk: "3cm" gives "cm" the skip), `url` (http(s)://, www.), `email` (x@y.z),
+  `latex` (a backslash, $, ^, braces or _{); `acronym` and `proper_noun` (v1's rules) on the
+  letter run itself. The former `glued` skip (a missing space after a period) is gone: those
+  are now two words. A piece whose text is empty or whitespace is not counted: `multi_token`,
+  `co_revealed`, `reveal_fwds` and `min_conf` use the pieces with text only (`n_empty_pieces`
+  counts the others).
 - Lexicon of language L at tau: the word is in Hunspell(L) (union of `metrics/hunspell.py`
   `LANG_DICTS[L]`; looked up with its original case first, then lowercased, and in English also
   with ’ replaced by '), or its wordfreq Zipf in L is >= tau, or it has a hyphen and every part
-  is in the lexicon.
+  is in the lexicon (with letter-run words neither ’ nor a hyphen occurs inside a word, so these
+  two branches no longer fire; they are left in place).
 - Only multi-token words (>= 2 pieces) without a skip reason are dictionary-checked. Out of L's
   lexicon and in the other language's lexicon (es <-> en): `foreign`, not broken. Out of both:
   a candidate, which is a `splice` if one of its token-boundary splits P + S has |P|, |S| >=
@@ -55,7 +73,7 @@ from __future__ import annotations
 
 import bisect
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -72,15 +90,24 @@ from dllm_planners.metrics.broken_words import (
     sample_dirs,
 )
 from dllm_planners.metrics.words import (
+    _CLOSERS,
     EXCLUDED,
     PUNCT,
+    SENTENCE_END,
+    SKIP_CUT_BY_LENGTH,
+    SKIP_DIGITS,
+    SKIP_NO_LETTERS,
+    SKIP_SPECIAL,
     Word,
     cut_at_stop,
+    is_special_piece,
+    normalise,
     reveal_fwds,
-    sample_words,
     sentence_context,
+    skip_reason,
     strip_punct,
 )
+from dllm_planners.tokenization.words import NO_WORD, letter_spans
 from dllm_planners.trace import io as trace_io
 
 SCORER = "broken_words@2"
@@ -114,25 +141,93 @@ CLASS_FIELDS = (
 SKIP_URL = "url"
 SKIP_EMAIL = "email"
 SKIP_LATEX = "latex"
-SKIP_GLUED = "glued"
 _URL_RE = re.compile(r"(?i)^(?:https?://|www\.)\S")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 _LATEX_RE = re.compile(r"[\\$^{}]|_\{")
-_GLUED_RE = re.compile(r"[a-záéíóúñü][.!?…][A-ZÁÉÍÓÚÑÜ¿¡]")
+_CHUNK_RE = re.compile(r"\S+")
+# characters between a sentence end and the next word: spaces, closing and opening quotes and
+# brackets ("fin.» ¿Qué", "dijo. (Luego")
+_GAP_TRAIL = _CLOSERS + "¿¡«\"'([{“‘„"
 
 
-def v2_skip(word: Word) -> str | None:
-    """A v2-only skip reason for a word v1 does not skip (see the module doc), or None."""
-    core = strip_punct(word.raw)
+def chunk_skip(chunk: str) -> str | None:
+    """Skip reason read on a word's enclosing `\\S+` chunk (module doc), or None."""
+    core = strip_punct(chunk)
+    if any(ch.isdigit() for ch in core):
+        return SKIP_DIGITS
     if _URL_RE.match(core):
         return SKIP_URL
     if _EMAIL_RE.match(core):
         return SKIP_EMAIL
-    if _LATEX_RE.search(word.raw):
+    if _LATEX_RE.search(chunk):
         return SKIP_LATEX
-    if _GLUED_RE.search(core):
-        return SKIP_GLUED
     return None
+
+
+def _starts_sentence(gap: str) -> bool:
+    """True when the text between two words ends a sentence (module doc)."""
+    if "\n" in gap:
+        return True
+    tail = gap
+    while tail and (tail[-1] in _GAP_TRAIL or tail[-1].isspace()):
+        tail = tail[:-1]
+    return tail[-1:] in tuple(SENTENCE_END)
+
+
+def letter_words(
+    result: Mapping[str, Any],
+    *,
+    stop_ids: Collection[int],
+    special_ids: Collection[int] = frozenset(),
+) -> list[Word]:
+    """The `\\p{L}+` words of the text before the first stop token, each with every token that
+    overlaps it (module doc). Needs `char_span` on every token (fill old traces first, see
+    broken_words.ensure_char_spans). When the sample stopped by length, the last word is marked
+    `cut_by_length`, as v1 does [hypothesis: it can also be a complete word]."""
+    tokens, text = cut_at_stop(result, stop_ids)
+    runs = letter_spans(text)
+    run_of_char = [NO_WORD] * len(text)
+    for r, (start, end) in enumerate(runs):
+        run_of_char[start:end] = [r] * (end - start)
+    by_run: dict[int, list[Mapping[str, Any]]] = {}
+    last_run: int | None = None
+    for tok in tokens:
+        start, end = tok["char_span"]
+        end = min(end, len(text))
+        if start >= end:
+            if last_run is not None:
+                by_run.setdefault(last_run, []).append(tok)
+            continue
+        hit = list(dict.fromkeys(r for r in run_of_char[start:end] if r != NO_WORD))
+        for r in hit:
+            by_run.setdefault(r, []).append(tok)
+        last_run = hit[-1] if hit else None
+    chunks = [m.span() for m in _CHUNK_RE.finditer(text)]
+    chunk_starts = [s for s, _ in chunks]
+    words: list[Word] = []
+    prev_end: int | None = None
+    for r, (start, end) in enumerate(runs):
+        raw = text[start:end]
+        norm = normalise(raw)
+        sentence_start = prev_end is None or _starts_sentence(text[prev_end:start])
+        c_start, c_end = chunks[bisect.bisect_right(chunk_starts, start) - 1]
+        toks = by_run.get(r, [])
+        if any(t["id"] in special_ids or is_special_piece(t["piece"]) for t in toks):
+            skip = SKIP_SPECIAL
+        elif not any(ch.isalpha() for ch in norm):
+            skip = SKIP_NO_LETTERS  # a run of U+FFFD only
+        else:
+            skip = chunk_skip(text[c_start:c_end]) or skip_reason(
+                raw, sentence_start=sentence_start
+            )
+        texts = [text[t["char_span"][0] : t["char_span"][1]] for t in toks]
+        words.append(
+            Word(len(words), raw, norm, start, end, sentence_start, skip, toks, toks, texts)
+        )
+        prev_end = end
+    if words and result.get("stopped_by") == "length" and words[-1].skip not in EXCLUDED:
+        words[-1].skip = SKIP_CUT_BY_LENGTH
+    return words
 
 
 def text_pieces(word: Word) -> list[Mapping[str, Any]]:
@@ -409,10 +504,7 @@ def score_sample(
     }
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
-    words = sample_words(result, stop_ids=stop_ids, special_ids=special)
-    for w in words:
-        if w.skip is None:
-            w.skip = v2_skip(w)
+    words = letter_words(result, stop_ids=stop_ids, special_ids=special)
     _, text = cut_at_stop(result, stop_ids)
     evs = [evidence(lexicon, w, lang) if w.skip is None else None for w in words]
     vocab = lexicon.prefix_words(lang)

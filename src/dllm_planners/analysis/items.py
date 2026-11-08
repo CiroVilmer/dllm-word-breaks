@@ -7,7 +7,10 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   of a version never changes once a file of it is committed; a new column then means a new
   version and a new tuple. `items/0` has never been written to a committed file (no `items.csv`
   is tracked), so `nfe_gen` and `nfe_gen_per_word` were added to it in place (113 columns), as
-  the vault note on the reconciliation did for the earlier changes of v0.
+  the vault note on the reconciliation did for the earlier changes of v0, and then `grouping`,
+  `out_words`, `requested_total`, `shortfall_steps` and `shortfall_positions` (118 columns;
+  plan 2026-11-08-e3b-arms-and-pard, Task 8; still no committed `items.csv`, checked with `git
+  ls-files results/` on 2026-11-08).
 - Grain: a bench cell is one run (model, planner/rate, seed) over a dataset that holds both
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
   "trace"; `batch_size` is the real size of the batch the row was decoded in (`row_batch_size`:
@@ -54,8 +57,9 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   prefill 6 in the batch [200, 40] and 1 alone [measured on the CPU stub]). Decision (Ciro,
   2026-11-07): comparisons across batch sizes, against batch-1 or LLaDA cells, use
   `nfe_gen_per_word` =
-  (`nfe_decode` + `nfe_commit`) / `words_out` (pooled in contrasts as `nfe_gen_per_word` =
-  `nfe_gen` / `words_out`), with `nfe_prefill` reported separately; `nfe_total` and the
+  (`nfe_decode` + `nfe_commit`) / `out_words` (pooled in contrasts as `nfe_gen_per_word` =
+  `nfe_gen` / `out_words`; the denominator was `words_out` until Task 8 of plan 2026-11-08),
+  with `nfe_prefill` reported separately; `nfe_total` and the
   contrast `nfe_per_word` stay as they were (prefill included) and are not the cross-batch
   metric. The decode + commit caveat above still applies when a cache makes tokens batch-
   dependent. The two columns are read from `nfe_by_role` whatever the engine; what the roles
@@ -63,9 +67,18 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   returns a cost): an AR row has prefill 1 and the rest decode; MDLM, LLaDA, Qwen3-MDLM and
   Dream loop rows have prefill 0 (their prefill returns `cost=None`) and only decode; a
   Fast-dLLM v2 loop row has prefill 1, decode and one commit forward per block.
-- Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
-  denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two
-  definitions on purpose; neither is the draft's `\\p{L}+`.
+- Words (plan 2026-11-08-e3b-arms-and-pard, Task 8): `out_words` = `\\p{L}+` words (letter
+  runs, U+FFFD counted as a letter; spec-final §2.6, its name) of the output before the stop
+  token, special tokens left out (`out_words()`), the denominator of `nfe_gen_per_word`; null
+  for traces without `char_span`. `words_out` = `\\S+` words (`totals.words_out`, unchanged),
+  still the denominator of the contrast stat `nfe_per_word`. `bw_words` = the words
+  broken_words@2 scores, now also `\\p{L}+` words, minus its excluded ones (special tokens and
+  the last word of a length-stopped sample) [hypothesis: then `bw_words` <= `out_words`; not
+  checked on real runs].
+- E3b arms: `requested_total`, `shortfall_steps` and `shortfall_positions` come from the
+  decode rows of `steps.jsonl` (`shortfall_columns()`); null when any decode step lacks
+  `requested` (rules without k, older traces, loops that do not record it yet). `grouping` is
+  the manifest's `planner.grouping` as JSON (rule and params; `grouping_column()`).
 - No free text: no prompt, output or reference text (FLORES+ is gated), only short extracted
   answers and gold answers.
 
@@ -112,6 +125,7 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("planner", STR),
     ("count_rule", STR),
     ("grouping_rule", STR),
+    ("grouping", JSON),
     ("k", INT),
     ("tau", FLOAT),
     ("steps", INT),
@@ -194,6 +208,7 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("n_content", INT),
     ("n_revealed", INT),
     ("words_out", INT),
+    ("out_words", INT),
     ("nfe_total", INT),
     ("nfe_prefill", INT),
     ("nfe_decode", INT),
@@ -204,6 +219,10 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("nfe_to_last_content", INT),
     ("tpf_content", FLOAT),
     ("tpf_raw", FLOAT),
+    # E3b arms: what the grouping constraint removed (null without k, and in older traces)
+    ("requested_total", INT),
+    ("shortfall_steps", INT),
+    ("shortfall_positions", INT),
     ("flops_total", INT),
     ("bytes_core", FLOAT),
     ("bytes_total", FLOAT),
@@ -340,15 +359,74 @@ def _ratio(num: float, den: float | None) -> float | None:
 
 
 def generation_cost_columns(
-    nfe_by_role: Mapping[str, int], words_out: int | None
+    nfe_by_role: Mapping[str, int], out_words: int | None
 ) -> dict[str, Any]:
     """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
-    from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / words_out`, null when
-    there are no words. The roles are read from `nfe_by_role` whatever the engine: AR rows have
-    prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have prefill 0 (their
-    prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode and commit."""
+    from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / out_words` (`\\p{L}+`
+    words), null when there are no words. The roles are read from `nfe_by_role` whatever the
+    engine: AR rows have prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have
+    prefill 0 (their prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode
+    and commit."""
     nfe_gen = nfe_by_role.get("decode", 0) + nfe_by_role.get("commit", 0)
-    return {"nfe_gen": nfe_gen, "nfe_gen_per_word": _ratio(nfe_gen, words_out)}
+    return {"nfe_gen": nfe_gen, "nfe_gen_per_word": _ratio(nfe_gen, out_words)}
+
+
+def out_words(
+    result: Mapping[str, Any], *, stop_ids: Iterable[int], special_ids: Iterable[int]
+) -> int | None:
+    """`\\p{L}+` words (`tokenization/words.py`, scheme `letters`; spec-final §2.6) of the output
+    before the first stop token, special tokens (`special_ids`) left out: the text of the kept
+    tokens, read from their `char_span` in `output_text` and joined, the same text the speed
+    scripts' `count_words` decodes from the ids without the special ids [hypothesis: equal up to
+    the tokenizer's joining of adjacent pieces; the stub test pins it on one output]. Null when
+    a token has no `char_span` (older traces): not computed, never 0."""
+    from dllm_planners.tokenization.words import count_letter_words
+
+    stops, special = set(stop_ids), set(special_ids)
+    text = result["output_text"]
+    parts: list[str] = []
+    for tok in result["tokens"]:
+        if tok["id"] in stops:
+            break
+        span = tok.get("char_span")
+        if span is None:
+            return None
+        if tok["id"] not in special:
+            parts.append(text[span[0] : span[1]])
+    return count_letter_words("".join(parts))
+
+
+SHORTFALL_COLUMNS = ("requested_total", "shortfall_steps", "shortfall_positions")
+
+
+def shortfall_columns(steps: Sequence[Mapping[str, Any]]) -> dict[str, int | None]:
+    """Over the decode steps (`role == "decode"`; prefill and commit forwards choose nothing
+    through the planner): `requested_total` = sum of `requested`, `shortfall_steps` = steps with
+    `shortfall > 0`, `shortfall_positions` = sum of `shortfall` (plan 2026-11-08, global
+    constraints: `requested = min(k, n_candidates)` for top-k, `shortfall = requested -
+    revealed`). All three are null unless every decode step records both fields: rules without
+    a k (threshold, threshold-prefix, schedules), traces written before the fields existed, and
+    traces whose loop does not record them yet (today only `decoding/loop.py` writes them; the
+    batched engine's step rows are a separate task)."""
+    decode = [s for s in steps if s.get("role") == "decode"]
+    if not decode or any(s.get("requested") is None or s.get("shortfall") is None for s in decode):
+        return dict.fromkeys(SHORTFALL_COLUMNS)
+    return {
+        "requested_total": sum(int(s["requested"]) for s in decode),
+        "shortfall_steps": sum(1 for s in decode if int(s["shortfall"]) > 0),
+        "shortfall_positions": sum(int(s["shortfall"]) for s in decode),
+    }
+
+
+def grouping_column(planner: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The manifest's `planner.grouping` as a JSON value, `{"rule": ..., "params": {...}}`
+    (params default `{}`): the grouping rule with its parameters (e.g. `shifted-boundary`'s
+    shift), which `grouping_rule` (the name alone) does not carry. Null when the manifest has no
+    grouping block."""
+    grouping = planner.get("grouping")
+    if not grouping:
+        return None
+    return {"rule": grouping.get("rule"), "params": dict(grouping.get("params") or {})}
 
 
 # --- broken words ------------------------------------------------------------------------------
@@ -601,6 +679,8 @@ def build_item_rows(
                 )
         dims = dims_cache[cell.model]
         stop_ids = set(model["stop_ids"])
+        # the special ids broken_words@2 leaves out of its words: the stop ids and the mask
+        special_ids = stop_ids | {model["mask_id"]}
         planner = manifest["planner"]
         params = planner["count"].get("params") or {}
         regime = manifest.get("regime") or {}
@@ -617,6 +697,7 @@ def build_item_rows(
                     f"{totals['nfe_total']}: cost and NFE would count different forwards"
                 )
             counts = content_counts(result, steps, stop_ids)
+            n_out_words = out_words(result, stop_ids=stop_ids, special_ids=special_ids)
             sample_bw = (bw or {}).get(item.id)
             if bw is not None and sample_bw is None:
                 raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
@@ -640,6 +721,7 @@ def build_item_rows(
                 planner=planner.get("name"),
                 count_rule=planner["count"].get("rule"),
                 grouping_rule=(planner.get("grouping") or {}).get("rule"),
+                grouping=grouping_column(planner),
                 k=params.get("k"),
                 tau=None if params.get("tau") is None else float(params["tau"]),
                 steps=params.get("steps"),
@@ -677,14 +759,16 @@ def build_item_rows(
                 truncated=result["stopped_by"] == "length",
                 gold_answer=item.answer,
                 words_out=totals.get("words_out"),
+                out_words=n_out_words,
                 nfe_total=totals["nfe_total"],
                 nfe_prefill=nfe_by_role.get("prefill", 0),
                 nfe_decode=nfe_by_role.get("decode", 0),
                 nfe_commit=nfe_by_role.get("commit", 0),
-                **generation_cost_columns(nfe_by_role, totals.get("words_out")),
+                **generation_cost_columns(nfe_by_role, n_out_words),
                 **counts,
                 tpf_content=_ratio(counts["n_content"], counts["nfe_to_last_content"]),
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
+                **shortfall_columns(steps),
                 **_quality_columns(quality.get(item.id)),
                 **(sample_bw or {}),
                 **_cost_columns(steps, result, manifest, dims, stop_ids),
@@ -825,8 +909,9 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     "nfe": ("nfe_total",),  # log_mean()
     "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio, prefill included
     # decode + commit forwards per word, prefill left out: the cost per word for comparisons
-    # across batch sizes, against batch-1 or LLaDA cells (Ciro, 2026-11-07)
-    "nfe_gen_per_word": ("nfe_gen", "words_out"),
+    # across batch sizes, against batch-1 or LLaDA cells (Ciro, 2026-11-07); words are \p{L}+
+    # (out_words, spec-final §2.6; plan 2026-11-08 Task 8)
+    "nfe_gen_per_word": ("nfe_gen", "out_words"),
 }
 DEFAULT_CELL_KEYS = ("model", "setting", "lang")
 SCOPE_KEYS = ("experiment", "benchmark", "prompt_condition")

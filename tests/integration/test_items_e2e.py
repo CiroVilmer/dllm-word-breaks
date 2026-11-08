@@ -37,6 +37,7 @@ from dllm_planners.metrics.broken_words_v2 import rows_dir  # noqa: E402
 from dllm_planners.metrics.broken_words_v2 import score_experiment as score_v2  # noqa: E402
 from dllm_planners.speed.arch import dims_from_config  # noqa: E402
 from dllm_planners.speed.cost import kv_policy_for, read_sample_cost  # noqa: E402
+from dllm_planners.tokenization.words import count_letter_words  # noqa: E402
 from dllm_planners.trace.io import read_steps  # noqa: E402
 from tests.support.fake_lexicon import fake_lexicon  # noqa: E402
 from tests.support.scripted import ScriptedLoader, ScriptedTokenizer, prompt_key  # noqa: E402
@@ -429,10 +430,26 @@ def test_cost_columns_follow_the_trace(chain):
                 == r["nfe_decode"] + r["nfe_commit"]
                 == r["nfe_total"] - r["nfe_prefill"]
             )
-            if r["words_out"]:
-                assert r["nfe_gen_per_word"] == pytest.approx(r["nfe_gen"] / r["words_out"])
+            # \p{L}+ words of the cut output (spec-final §2.6), the denominator of nfe_gen_per_word
+            result = json.loads((sdir / "result.json").read_text(encoding="utf-8"))
+            run_manifest = json.loads((sdir.parents[1] / "manifest.json").read_text("utf-8"))
+            stops = set(run_manifest["model"]["stop_ids"])
+            stop = next((t for t in result["tokens"] if t["id"] in stops), None)
+            text = result["output_text"][: stop["char_span"][0]] if stop else result["output_text"]
+            assert r["out_words"] == count_letter_words(text)
+            if r["out_words"]:
+                assert r["nfe_gen_per_word"] == pytest.approx(r["nfe_gen"] / r["out_words"])
             else:
                 assert r["nfe_gen_per_word"] is None
+            # E3b arm columns: the AR loop is top-k k=1 (requested 1 per decode step, no
+            # shortfall); the dLLM schedule has no k (null)
+            assert r["grouping"] == {"rule": "co-reveal", "params": {}}
+            if r["paradigm"] == "autoregressive":
+                assert r["requested_total"] == r["nfe_decode"]
+                assert r["shortfall_steps"] == r["shortfall_positions"] == 0
+            else:
+                assert r["requested_total"] is None and r["shortfall_steps"] is None
+                assert r["shortfall_positions"] is None
             assert r["flops_total"] > 0 and r["bytes_total"] >= r["bytes_core"] > 0
             assert r["cost_bytes_per_param"] == 2.0  # the fakes report float16
             assert sum(v["n_forwards"] for v in r["cost_by_role"].values()) == r["nfe_total"]

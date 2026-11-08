@@ -157,9 +157,10 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
     "ifeval_has_length_instr": ("kept", "ifeval_has_length_instr", ""),
     # 4.5 language and form
     "out_words": (
-        "redefined",
-        "words_out",
-        "\\S+ words before the stop token, not \\p{L}+ words",
+        "kept",
+        "out_words",
+        "\\p{L}+ words before the stop token (spec-final §2.6; plan 2026-11-08 Task 8), special "
+        "tokens left out",
     ),
     "out_chars": ("deferred", None, "not stored (no output text in the rows)"),
     "out_tokens_content": ("renamed", "n_content", ""),
@@ -169,7 +170,7 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
         None,
         "bw_multi counts only the multi-token words broken_words@2 scores",
     ),
-    "tokens_per_word": ("dropped", None, "n_content / words_out"),
+    "tokens_per_word": ("dropped", None, "n_content / out_words"),
     "lang_fid_lines_eligible": ("kept", "lang_fid_lines_eligible", "null until built"),
     "lang_fid_lines_pass": ("kept", "lang_fid_lines_pass", "null until built"),
     "lang_fid_response_pass": ("kept", "lang_fid_response_pass", "null until built"),
@@ -184,12 +185,24 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
     "bw_zipf_tau": ("renamed", "bw_tau", "the primary tau the rows were scored at"),
     "grammar_matches": ("kept", "grammar_matches", "null until built"),
     # 4.6 exposure and planner validity
-    "exp_multitoken_words": ("deferred", None, "exposure columns not built"),
+    # renamed exp_multitoken_words -> exp_multipiece_words in spec-final (deviation log P22)
+    "exp_multipiece_words": ("deferred", None, "exposure columns not built"),
     "exp_cocommitted_words": ("deferred", None, "exposure columns not built"),
     "exp_cross_edge_words": ("deferred", None, "exposure columns not built"),
     "steps_total": ("merged", "nfe_decode", "nfe_decode / nfe_total"),
-    "shortfall_steps": ("deferred", None, "E3b arms not built"),
-    "shortfall_positions": ("deferred", None, "E3b arms not built"),
+    "shortfall_steps": (
+        "redefined",
+        "shortfall_steps",
+        "decode steps with shortfall > 0, shortfall = requested - revealed and requested = "
+        "min(k, candidates) (plan 2026-11-08 global constraints), not 'fewer than k eligible'; "
+        "null without k and in older traces",
+    ),
+    "shortfall_positions": (
+        "redefined",
+        "shortfall_positions",
+        "sum of shortfall over decode steps (requested = min(k, candidates), not k); null "
+        "without k and in older traces",
+    ),
     # 4.7 cost
     "prompt_tokens": ("kept", "prompt_tokens", ""),
     "nfe_total": ("kept", "nfe_total", ""),
@@ -199,10 +212,10 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
     "nfe_to_last_content": ("kept", "nfe_to_last_content", "null without content tokens"),
     "tpf_content": ("kept", "tpf_content", "n_content / nfe_to_last_content"),
     "tpf_raw": ("kept", "tpf_raw", "n_revealed / nfe_total"),
-    "forwards_per_word": ("dropped", None, "nfe_total / words_out"),
+    "forwards_per_word": ("dropped", None, "nfe_total / out_words"),
     "flops_total": ("kept", "flops_total", ""),
     "flops_per_out_token": ("dropped", None, "flops_total / n_content"),
-    "flops_per_word": ("dropped", None, "flops_total / words_out"),
+    "flops_per_word": ("dropped", None, "flops_total / out_words"),
     "bytes_total": (
         "redefined",
         "bytes_total",
@@ -226,9 +239,15 @@ NEW_IN_V0_NOTES: dict[str, str] = {
     "tag": "the spec tag read back from the slug, INCLUDING the `noeos` marker (k2-noeos -> noeos)",
     "nfe_gen": "nfe_decode + nfe_commit (prefill left out); the pooled numerator of the contrast "
     "stat nfe_gen_per_word (Ciro, 2026-11-07)",
-    "nfe_gen_per_word": "nfe_gen / words_out, null without words: the cost per word for "
-    "comparisons across batch sizes, against batch-1 or LLaDA cells (the draft's "
-    "forwards_per_word was nfe_total / words_out, which includes the batch-dependent prefill)",
+    "nfe_gen_per_word": "nfe_gen / out_words (\\p{L}+ words), null without words: the cost per "
+    "word for comparisons across batch sizes, against batch-1 or LLaDA cells (the draft's "
+    "forwards_per_word was nfe_total / out_words, which includes the batch-dependent prefill)",
+    "words_out": "\\S+ words before the stop token (totals.words_out, the trace's own count); "
+    "kept next to out_words, it is the denominator of the contrast stat nfe_per_word",
+    "requested_total": "sum over decode steps of requested = min(k, candidates) (top-k); the "
+    "denominator a shortfall share needs; null without k and in older traces",
+    "grouping": "the manifest's planner.grouping as JSON {rule, params}: grouping_rule plus "
+    "the rule's parameters (e.g. shifted-boundary's shift)",
 }
 NEW_IN_V0: tuple[str, ...] = (
     "pairs_with",
@@ -257,6 +276,9 @@ NEW_IN_V0: tuple[str, ...] = (
     "n_generated",
     "nfe_gen",
     "nfe_gen_per_word",
+    "words_out",
+    "requested_total",
+    "grouping",
     "n_content_fwds",
     "bytes_core",
     "cost_by_role",

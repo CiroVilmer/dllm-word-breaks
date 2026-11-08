@@ -18,9 +18,10 @@ investigations/2026-11-07-batched-dllm-decoding.md, items 1, 4, 5, 8, 9): batche
 keeps its real size; prompts are never cycled or duplicated); each timed batch keeps its item
 `ids` and per-row generated `output_ids` (cut after the first stop id, inclusive) for the
 batch-vs-batch-1 agreement check; words are counted with the dLLM side's code
-(`WordMap.from_token_ids`, stop ids special); peak allocated and reserved memory come from
-injected readers (null off CUDA). `memory_check_ar` is the forced-length counterpart of
-`speed/dllm.py` `memory_check` (`min_new_tokens = max_new_tokens`).
+(`speed/dllm.py` `count_words`: `\\p{L}+` letter runs, spec-final §2.6, stop ids special);
+peak allocated and reserved memory come from injected readers (null off CUDA).
+`memory_check_ar` is the forced-length counterpart of `speed/dllm.py` `memory_check`
+(`min_new_tokens = max_new_tokens`).
 """
 
 from __future__ import annotations
@@ -51,8 +52,10 @@ SCOPE_NOTE = (
 DEFINITIONS = {
     "tokens": "real new tokens of a row up to and including its first stop id, at most "
     "max_new_tokens (fixed-length: N)",
-    "words": "\\S+ words of the row's decoded output without the stop ids "
-    "(WordMap.from_token_ids, as speed/dllm.py and the bench's words_out); null without a decoder",
+    "words": "\\p{L}+ words (maximal letter runs, U+FFFD counted as a letter; spec-final "
+    "§2.6) of the row's decoded output without the stop ids (speed/dllm.py count_words, scheme "
+    "letters, the same function on both sides; the items column out_words, not the trace's "
+    "words_out); null without a decoder",
     "output_ids": "generated ids only (no prompt), cut after the first stop id (inclusive); "
     "fixed-length: all N",
     "tokens_per_s": "sum of real new tokens / sum of timed walls, over all batches and repeats "
