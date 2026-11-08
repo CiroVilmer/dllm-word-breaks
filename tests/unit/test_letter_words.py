@@ -72,7 +72,5 @@ def test_speed_words_letters_scheme_both_sides():
     for module in (dllm, ar):
         text = module.DEFINITIONS["words"]
         assert "\\p{L}+" in text and "\\S+" not in text, module.__name__
-    # the AR side counts with the dLLM side's function (one definition, both sides)
-    import inspect
-
-    assert "from dllm_planners.speed.dllm import count_words" in inspect.getsource(ar)
+    # behaviour on the AR side: tests/integration/test_speed_ar_cpu.py
+    # test_ar_words_are_letter_words_as_the_dllm_side

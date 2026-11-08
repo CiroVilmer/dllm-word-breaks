@@ -115,3 +115,45 @@ def test_b1_trace_equals_decode_trace(planner, stop_rate, n, finished_rows):
     assert sample_dict(row, batch=res.stats[0], batch_meta=meta) == sample_dict(one)
     if stop_rate == 1.0:
         assert one.stopped_by == "stop_token"
+
+
+def test_items_shortfall_columns_from_a_batched_top_k_trace(tmp_path):
+    """The batched loop's planner path records requested / shortfall on its decode rows (through
+    `loop._decode_record`), so an items row of a batched top-k cell has non-null arm columns:
+    steps written by the normal sample writer, read back, with prefill / decode / commit rows."""
+    from dllm_planners.analysis.items import shortfall_columns
+    from dllm_planners.trace.io import read_steps, write_sample
+
+    res = decode_batch(
+        FastDLLMv2BatchAdapter(
+            StubV2BatchModel(seed=SEED, stop_rate=0.3),
+            mask_id=MASK,
+            stop_id=STOP,
+            pad_id=PAD,
+            block_cache=False,
+        ),
+        [prompt(5), prompt(40)],
+        MNT,
+        selection="planner",
+        planner=PLANNERS["top-k-2"],
+        record_steps=True,
+    )
+    for slot, (row, stats) in enumerate(zip(res.rows, res.stats, strict=True)):
+        meta = {"batch_size": 2, "batch_index": 0, "slot": slot, "finished_rows": "keep"}
+        sample = build_result(
+            row,
+            tokenizer=TOKENIZER,
+            sample_id=f"s{slot}",
+            prompt_text="prompt",
+            special_ids=frozenset({STOP}),
+            batch=stats,
+            batch_meta=meta,
+        )
+        steps = read_steps(write_sample(tmp_path, f"s{slot}", row.steps, sample))
+        roles = {s["role"] for s in steps}
+        assert "decode" in roles and roles <= {"prefill", "decode", "commit"}
+        decode_rows = [s for s in steps if s["role"] == "decode"]
+        cols = shortfall_columns(steps)
+        assert cols["requested_total"] == sum(min(2, len(s["cand"])) for s in decode_rows)
+        # top-k with co-reveal: nothing is removed by a grouping constraint
+        assert cols["shortfall_steps"] == cols["shortfall_positions"] == 0

@@ -90,7 +90,7 @@ from dllm_planners.metrics.broken_words import (
     sample_dirs,
 )
 from dllm_planners.metrics.words import (
-    _CLOSERS,
+    CLOSERS,
     EXCLUDED,
     PUNCT,
     SENTENCE_END,
@@ -147,7 +147,7 @@ _LATEX_RE = re.compile(r"[\\$^{}]|_\{")
 _CHUNK_RE = re.compile(r"\S+")
 # characters between a sentence end and the next word: spaces, closing and opening quotes and
 # brackets ("fin.» ¿Qué", "dijo. (Luego")
-_GAP_TRAIL = _CLOSERS + "¿¡«\"'([{“‘„"
+_GAP_TRAIL = CLOSERS + "¿¡«\"'([{“‘„"
 
 
 def chunk_skip(chunk: str) -> str | None:

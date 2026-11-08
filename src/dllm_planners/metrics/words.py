@@ -34,7 +34,9 @@ _WORD_RE = re.compile(r"\S+")
 # The controller's list plus typographic quotes and markdown marks.
 PUNCT = "¿¡«»\"'()[]{}.,;:!?…—–-“”‘’„*_`"
 SENTENCE_END = ".!?…"
-_CLOSERS = "»\"')]}”’*_`"
+CLOSERS = "»\"')]}”’*_`"
+"""Closing quotes and brackets stripped before the sentence-end test."""
+_CLOSERS = CLOSERS  # the original private name, kept for v1
 # Pieces of added/special tokens: <|im_end|>, <|mask|>, <think>, </think>, [MASK]
 # [hypothesis: a heuristic over piece strings; the exact set differs per tokenizer].
 _SPECIAL_PIECE_RE = re.compile(r"^(<\|[^\s]*\|>|</?[A-Za-z_]+>|\[[A-Z_]+\])$")

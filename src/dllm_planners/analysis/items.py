@@ -69,15 +69,20 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   Fast-dLLM v2 loop row has prefill 1, decode and one commit forward per block.
 - Words (plan 2026-11-08-e3b-arms-and-pard, Task 8): `out_words` = `\\p{L}+` words (letter
   runs, U+FFFD counted as a letter; spec-final §2.6, its name) of the output before the stop
-  token, special tokens left out (`out_words()`), the denominator of `nfe_gen_per_word`; null
-  for traces without `char_span`. `words_out` = `\\S+` words (`totals.words_out`, unchanged),
-  still the denominator of the contrast stat `nfe_per_word`. `bw_words` = the words
-  broken_words@2 scores, now also `\\p{L}+` words, minus its excluded ones (special tokens and
-  the last word of a length-stopped sample) [hypothesis: then `bw_words` <= `out_words`; not
-  checked on real runs].
+  token, special tokens left out (`out_words()`), the denominator of `nfe_gen_per_word`; traces
+  without `char_span` get their spans refilled with the run's tokenizer
+  (`metrics.broken_words.ensure_char_spans`, as broken_words@2 does). `words_out` = `\\S+`
+  words (`totals.words_out`, unchanged), still the denominator of the contrast stat
+  `nfe_per_word`. `bw_words` = the words broken_words@2 scores, now also `\\p{L}+` words,
+  minus its excluded ones (special tokens and the last word of a length-stopped sample).
+  Usually `bw_words` <= `out_words`, but not always: a special token inside a letter run
+  ("hola<|mask|>mundo") gives broken_words@2 two words ("hola", "mundo"; the "mask" run is
+  excluded) and `out_words` one, since `out_words` drops the special token's text and joins
+  its neighbours [hypothesis: rare in real outputs; not checked on real runs].
 - E3b arms: `requested_total`, `shortfall_steps` and `shortfall_positions` come from the
   decode rows of `steps.jsonl` (`shortfall_columns()`); null when any decode step lacks
-  `requested` (rules without k, older traces, loops that do not record it yet). `grouping` is
+  `requested`: null for rules without k and for traces written before the fields existed
+  (both the batch-1 loop and the batched loop's planner path record them). `grouping` is
   the manifest's `planner.grouping` as JSON (rule and params; `grouping_column()`).
 - No free text: no prompt, output or reference text (FLORES+ is gated), only short extracted
   answers and gold answers.
@@ -379,7 +384,8 @@ def out_words(
     tokens, read from their `char_span` in `output_text` and joined, the same text the speed
     scripts' `count_words` decodes from the ids without the special ids [hypothesis: equal up to
     the tokenizer's joining of adjacent pieces; the stub test pins it on one output]. Null when
-    a token has no `char_span` (older traces): not computed, never 0."""
+    a token has no `char_span`: not computed, never 0 (`build_item_rows` refills the spans
+    of older traces first, with `metrics.broken_words.ensure_char_spans`)."""
     from dllm_planners.tokenization.words import count_letter_words
 
     stops, special = set(stop_ids), set(special_ids)
@@ -404,10 +410,10 @@ def shortfall_columns(steps: Sequence[Mapping[str, Any]]) -> dict[str, int | Non
     through the planner): `requested_total` = sum of `requested`, `shortfall_steps` = steps with
     `shortfall > 0`, `shortfall_positions` = sum of `shortfall` (plan 2026-11-08, global
     constraints: `requested = min(k, n_candidates)` for top-k, `shortfall = requested -
-    revealed`). All three are null unless every decode step records both fields: rules without
-    a k (threshold, threshold-prefix, schedules), traces written before the fields existed, and
-    traces whose loop does not record them yet (today only `decoding/loop.py` writes them; the
-    batched engine's step rows are a separate task)."""
+    revealed`). All three are null unless every decode step records both fields: null for rules
+    without k (threshold, threshold-prefix, schedules) and for traces written before the fields
+    existed. Both `decoding/loop.py` and the planner path of `decoding/batch_loop.py` (through
+    `loop._decode_record`) record them."""
     decode = [s for s in steps if s.get("role") == "decode"]
     if not decode or any(s.get("requested") is None or s.get("shortfall") is None for s in decode):
         return dict.fromkeys(SHORTFALL_COLUMNS)
@@ -601,7 +607,12 @@ def build_item_rows(
     another cell raises `ItemsError` (nothing is returned); a cell without one is reported."""
     from dllm_planners.bench.spec import expand, select_items
     from dllm_planners.metrics.base import read_rows
-    from dllm_planners.metrics.broken_words import cell_tag, sample_dirs
+    from dllm_planners.metrics.broken_words import (
+        _load_once,
+        cell_tag,
+        ensure_char_spans,
+        sample_dirs,
+    )
     from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
     from dllm_planners.metrics.broken_words_v2 import rows_dir
     from dllm_planners.scoring.quality import score_cell, source_revision
@@ -634,6 +645,7 @@ def build_item_rows(
             continue
         manifest = trace_io.read_manifest(run_dir)
         sdirs = sample_dirs(run_dir)
+        load_tokenizer = _load_once(None)  # only for traces without char_span
         expected = {i.id for i in select_items(spec.items, cell.limit)}
         lacking = expected - {s.name for s in sdirs}
         if lacking:
@@ -697,7 +709,8 @@ def build_item_rows(
                     f"{totals['nfe_total']}: cost and NFE would count different forwards"
                 )
             counts = content_counts(result, steps, stop_ids)
-            n_out_words = out_words(result, stop_ids=stop_ids, special_ids=special_ids)
+            spanned = ensure_char_spans(result, manifest, load_tokenizer)
+            n_out_words = out_words(spanned, stop_ids=stop_ids, special_ids=special_ids)
             sample_bw = (bw or {}).get(item.id)
             if bw is not None and sample_bw is None:
                 raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
