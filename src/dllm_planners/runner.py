@@ -40,13 +40,15 @@ def decode_one(
     prompt_text: str,
     max_new_tokens: int,
     sample_id: str,
+    seed: int | None = None,
 ) -> tuple[DecodeResult, dict[str, Any]]:
-    """Decode one prompt and build its result.json dict. Writes nothing."""
+    """Decode one prompt and build its result.json dict. Writes nothing. `seed` goes to
+    `decode()` (`DecodeState.seed`: the planners that draw random numbers need it)."""
     # The loop takes its device from the prompt, and adapters refuse tokens on another device.
     model_device = getattr(getattr(adapter, "model", None), "device", None)
     if model_device is not None:
         prompt_ids = prompt_ids.to(model_device)
-    result = decode(adapter, planner, windows, stop, prompt_ids, max_new_tokens)
+    result = decode(adapter, planner, windows, stop, prompt_ids, max_new_tokens, seed=seed)
     sample = build_result(
         result,
         tokenizer=tokenizer,

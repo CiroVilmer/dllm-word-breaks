@@ -206,7 +206,7 @@ def test_unknown_model_and_planner_are_problems():
     ]
     # after the flag checks, as the ruling asks: a lone bad planner name is reported
     problems = validate_config(RunConfig(model=QWEN, planner="foo"))
-    assert problems == ["--planner must be one of threshold, topk, got 'foo'"]
+    assert problems == ["--planner must be one of threshold, topk, threshold-prefix, got 'foo'"]
 
 
 def test_builders_resolve_defaults_on_an_unresolved_config():

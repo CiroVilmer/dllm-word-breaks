@@ -49,7 +49,7 @@ def test_a_second_run_with_the_same_id_is_refused(tmp_path):
 def test_the_prompt_is_placed_on_the_models_device(tmp_path, monkeypatch):
     seen = {}
 
-    def fake_decode(adapter, planner, windows, stop, prompt_ids, max_new_tokens):
+    def fake_decode(adapter, planner, windows, stop, prompt_ids, max_new_tokens, *, seed=None):
         seen["device"] = prompt_ids.device
         raise RuntimeError("stop here")
 

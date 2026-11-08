@@ -49,7 +49,7 @@ Sigue valiendo todo ADR-0001 salvo lo que dice esta sección. Un planner sigue s
   - Los inicios de palabra de la segmentación predicha por R3 (ver abajo) sobre los candidatos de la ventana activa se corren un token a la derecha.
   - Un inicio corrido que cae fuera de la ventana se descarta.
   - Cada candidato recibe el id del inicio falso más cercano a su izquierda o en su lugar. Los candidatos anteriores al primer inicio falso comparten el grupo de la palabra del contexto izquierdo.
-  - Los inicios que coinciden se unen. La cantidad de uniones de cada paso va a `Selection.detail["placebo_merges"]`.
+  - Correr en uno inicios distintos es inyectivo, así que no puede haber uniones (shifting distinct starts by one is injective, so merges cannot occur); los inicios corridos más allá del último candidato se descartan.
   - Después corre `one-per-word` sobre esa segmentación.
 
   [fuente: spec final §6.0, `spec.md:497`; el spec la marca "proposed definition: spec-writer, OD-30"; los detalles de ventana, descarte y uniones son decisión de Ciro]
