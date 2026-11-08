@@ -283,3 +283,53 @@ def test_a_labelled_v2_sheet_gives_weighted_gate_estimates(experiment):
     )
     est = gate_estimates(cells, n_resamples=50)
     assert est.precision == 1.0 and est.recall == 1.0 and est.unestimable == []
+
+
+def _strip_stamp(results, cell):
+    path = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    for row in rows:
+        row.pop("words", None)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_fresh_v2_rows_carry_the_word_definition_stamp(experiment):
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    rows = list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
+    assert rows and {r["words"] for r in rows} == {v2.WORDS_STAMP} == {"letters"}
+
+
+def test_unstamped_v2_rows_are_refused_by_every_reader(experiment):
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    _strip_stamp(results, cell)
+    with pytest.raises(ValueError, match=r"score --metric broken_words@2"):
+        list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
+    with pytest.raises(ValueError, match="rescore"):
+        agg2.aggregate_v2("sc2", results_root=results, cells=spec_cells(spec))
+    with pytest.raises(ValueError, match="rescore"):
+        agg2.export_annotation_v2("sc2", "es", 5, 5, results_root=results)
+
+
+def test_v2_rows_with_another_word_definition_are_refused(experiment):
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    path = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    rows[0]["words"] = "whitespace"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match="whitespace"):
+        list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
+
+
+def test_items_reader_refuses_unstamped_rows(experiment):
+    from dllm_planners.analysis import items
+
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    _strip_stamp(results, cell)
+    with pytest.raises(ValueError, match="rescore"):
+        items.broken_words_by_sample(
+            v2.read_scored_rows("sc2", results, {cell.run_id: cell.cell_id})
+        )

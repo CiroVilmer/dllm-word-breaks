@@ -606,7 +606,6 @@ def build_item_rows(
     """Rows of every finished sample of every cell of `spec` (module doc). A run directory of
     another cell raises `ItemsError` (nothing is returned); a cell without one is reported."""
     from dllm_planners.bench.spec import expand, select_items
-    from dllm_planners.metrics.base import read_rows
     from dllm_planners.metrics.broken_words import (
         _load_once,
         cell_tag,
@@ -614,7 +613,7 @@ def build_item_rows(
         sample_dirs,
     )
     from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
-    from dllm_planners.metrics.broken_words_v2 import rows_dir
+    from dllm_planners.metrics.broken_words_v2 import read_scored_rows, rows_dir
     from dllm_planners.scoring.quality import score_cell, source_revision
     from dllm_planners.trace import io as trace_io
 
@@ -672,7 +671,7 @@ def build_item_rows(
         bw: dict[str, dict[str, Any]] | None = None
         if bw_path.is_file():
             bw = broken_words_by_sample(
-                read_rows(spec.name, results_root, {cell.run_id: cell.cell_id}, subdir=BW_SCORER)
+                read_scored_rows(spec.name, results_root, {cell.run_id: cell.cell_id})
             )
         else:
             report.warnings.append(

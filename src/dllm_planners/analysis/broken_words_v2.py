@@ -50,8 +50,8 @@ from dllm_planners.analysis.aggregate import (
     bootstrap_replicates,
     percentile_ci,
 )
-from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, experiment_dir, read_rows
-from dllm_planners.metrics.broken_words_v2 import OTHER_LANG, SCORER, TAU, tau_key
+from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, experiment_dir
+from dllm_planners.metrics.broken_words_v2 import OTHER_LANG, TAU, read_scored_rows, tau_key
 from dllm_planners.metrics.words import EXCLUDED
 
 SUMMARY_NAME = "summary_broken_words_v2.csv"
@@ -199,7 +199,7 @@ def aggregate_v2(
     cells: Mapping[str, str] | None = None,
 ) -> Path:
     """Write results/<exp>/summary_broken_words_v2.csv from metrics/broken_words@2/*.jsonl."""
-    rows = list(read_rows(exp, results_root, cells, subdir=SCORER))
+    rows = list(read_scored_rows(exp, results_root, cells))
     path = experiment_dir(exp, results_root) / SUMMARY_NAME
     return _write_csv(path, SUMMARY_COLUMNS, summary_rows_v2(rows))
 
@@ -254,7 +254,7 @@ def export_annotation_v2(
         raise ValueError(f"unknown language {lang!r}")
     words = [
         r
-        for r in read_rows(exp, results_root, cells, subdir=SCORER)
+        for r in read_scored_rows(exp, results_root, cells)
         if r["kind"] == "word" and r["lang"] == lang and r["skip"] not in EXCLUDED
     ]
 

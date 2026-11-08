@@ -73,13 +73,13 @@ from __future__ import annotations
 
 import bisect
 import re
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
-from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, metrics_dir, write_rows
+from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, metrics_dir, read_rows, write_rows
 from dllm_planners.metrics.broken_words import (
     TokenizerLoader,
     _load_once,
@@ -111,6 +111,10 @@ from dllm_planners.tokenization.words import NO_WORD, letter_spans
 from dllm_planners.trace import io as trace_io
 
 SCORER = "broken_words@2"
+# Stamp of the word definition on every row (`"words"`): `letter_words` = maximal runs of letters
+# (`tokenization/words.py`). Rows scored before the stamp existed used another definition; every
+# reader refuses them (`read_scored_rows`) so they never mix with fresh rows silently.
+WORDS_STAMP = "letters"
 LANGS = ("es", "en")
 OTHER_LANG = {"es": "en", "en": "es"}
 TAU = 1.5
@@ -242,6 +246,24 @@ def tau_key(tau: float) -> str:
 
 def rows_dir(exp: str, results_root: Path = DEFAULT_RESULTS_ROOT) -> Path:
     return metrics_dir(exp, results_root) / SCORER
+
+
+def read_scored_rows(
+    exp: str,
+    results_root: Path = DEFAULT_RESULTS_ROOT,
+    cells: Mapping[str, str] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """The `broken_words@2` rows of an experiment (`read_rows` on its folder), refusing a row
+    whose `words` stamp is missing or is not `WORDS_STAMP`: such rows were scored with another
+    word definition and must be rescored (`bench.py score --metric broken_words@2`)."""
+    for row in read_rows(exp, results_root, cells, subdir=SCORER):
+        if row.get("words") != WORDS_STAMP:
+            raise ValueError(
+                f"{SCORER} rows of {exp!r} (run {row.get('run_id')!r}) carry the word definition "
+                f"{row.get('words')!r}, not {WORDS_STAMP!r} (rows scored before the stamp existed "
+                f"have none): rescore with `bench.py score --metric {SCORER}`"
+            )
+        yield row
 
 
 class LexiconV2(Protocol):
@@ -498,6 +520,7 @@ def score_sample(
     all_taus = list(dict.fromkeys([*map(float, taus), float(tau)]))
     base = {
         "scorer": SCORER,
+        "words": WORDS_STAMP,
         **(meta or default_meta(manifest)),
         "sample_id": result["sample_id"],
         "lang": lang,
