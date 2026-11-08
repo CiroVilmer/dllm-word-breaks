@@ -16,7 +16,7 @@ from dllm_planners.analysis.batch_agreement import compare, load_source
 from dllm_planners.bench import execute
 from dllm_planners.bench.execute import REGEN_MISMATCH_NAME, run, sample_seed
 from dllm_planners.bench.plan import plan
-from dllm_planners.bench.spec import SpecError, expand, load_spec
+from dllm_planners.bench.spec import GROUPING_SLUGS, SpecError, expand, load_spec
 from dllm_planners.metrics.broken_words import cell_tag
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
@@ -409,7 +409,8 @@ def test_agreement_timing_file_side_is_co_reveal(tmp_path):
 
 def test_cell_tag_reads_arm_and_prefix_markers_as_rate():
     assert cell_tag("ptau0.9") is None and cell_tag("ptau0.9-b16") == "b16"
-    for marker in ("gopw", "grp", "gnap", "gsb"):
+    assert set(GROUPING_SLUGS.values()) == {"gopw", "grp", "gnap", "gsb"}
+    for marker in GROUPING_SLUGS.values():
         assert cell_tag(f"k4-{marker}") is None
         assert cell_tag(f"k4-{marker}-b16") == "b16"
         assert cell_tag(f"k4-{marker}-b16-x") == "b16-x"

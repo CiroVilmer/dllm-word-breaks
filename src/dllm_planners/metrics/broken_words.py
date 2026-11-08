@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from dllm_planners.bench.slugs import GROUPING_SLUGS
 from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT, metrics_dir, write_rows
 from dllm_planners.metrics.words import (
@@ -107,8 +108,10 @@ def reference_kind(manifest: Mapping[str, Any]) -> str | None:
 # the rate, not the tag: those cells pair with the reference of their batch size, like any other
 # planner at another rate [hypothesis: the pairing E3b needs; not reviewed by a human].
 _TAU = r"tau\d+(?:\.\d+)?(?:e[+-]?\d+)?"
+# the grouping markers come from the one mapping `bench/slugs.GROUPING_SLUGS` (`gopw`, `grp`, ...)
+_GROUPING_MARKERS = "|".join(re.escape(m) for m in GROUPING_SLUGS.values())
 _SLUG_RE = re.compile(
-    rf"^(?:{_TAU}|p{_TAU}|steps\d+|k\d+(?:-g(?:opw|rp|nap|sb))?|ar-gen-b\d+|ar)"
+    rf"^(?:{_TAU}|p{_TAU}|steps\d+|k\d+(?:-(?:{_GROUPING_MARKERS}))?|ar-gen-b\d+|ar)"
     r"(?:-(?P<tag>.+))?$"
 )
 DECODING_FIELDS = (

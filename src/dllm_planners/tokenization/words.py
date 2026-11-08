@@ -10,9 +10,9 @@
   U+FFFD in a real output is almost always such a fragment]. Digits and punctuation are not
   words. It is the output-side word of `broken_words@2`, the items column `out_words` and the
   speed scripts' `words` (plan 2026-11-08-e3b-arms-and-pard, Task 8). The masked-candidate word
-  rule (`tokenization/predicted_words.py`, Task 2 of that plan) uses the same letter predicate;
-  it is implemented here as well (`is_word_letter`) so the two branches do not depend on each
-  other.
+  rule (`tokenization/predicted_words.py`, Task 2 of that plan) uses the same letter predicate
+  (`is_word_letter`, imported by `tokenization/piece_table.py`): one letter rule for the output
+  side and the masked-candidate side.
 
 PROVISIONAL: what a word should be for this project is an open question (vault:
 open-questions); neither scheme is a validated definition.

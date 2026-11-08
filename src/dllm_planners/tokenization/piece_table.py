@@ -37,18 +37,11 @@ Rule and evidence: `predicted_words.py`.
 
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass, fields
 
 import torch
 
-BYTE_LEVEL_SPACE = "Ġ"
-REPLACEMENT_CHAR = "�"
-
-
-def is_letter(ch: str) -> bool:
-    """Unicode category L*, plus U+FFFD (partial UTF-8) by documented choice."""
-    return ch == REPLACEMENT_CHAR or unicodedata.category(ch).startswith("L")
+from dllm_planners.tokenization.words import BYTE_LEVEL_SPACE, is_word_letter
 
 
 @dataclass(frozen=True)
@@ -77,9 +70,9 @@ class PieceTable:
             text = tokenizer.decode([i], clean_up_tokenization_spaces=False)
             stripped = text.lstrip(" ")
             newline[i] = text.endswith("\n")
-            first[i] = bool(stripped) and is_letter(stripped[0])
-            last[i] = bool(text) and is_letter(text[-1])
-            has[i] = any(is_letter(c) for c in text)
+            first[i] = bool(stripped) and is_word_letter(stripped[0])
+            last[i] = bool(text) and is_word_letter(text[-1])
+            has[i] = any(is_word_letter(c) for c in text)
         return cls(*(torch.tensor(x, dtype=torch.bool) for x in (space, first, last, newline, has)))
 
     def to(self, device) -> PieceTable:

@@ -83,6 +83,7 @@ from typing import Any
 import yaml
 
 from dllm_planners.api.paths import RUN_ID_PATTERN
+from dllm_planners.bench.slugs import GROUPING_SLUGS
 from dllm_planners.data.io import read_dataset
 from dllm_planners.data.schema import DatasetItem
 from dllm_planners.models.ar import ar_pair
@@ -127,13 +128,6 @@ TOPK_KIND = "topk"
 PREFIX_KIND = "threshold-prefix"  # count rule threshold-prefix (PARD), slug `ptau<tau>`
 TAU_KINDS = ("threshold", PREFIX_KIND)
 BATCHED_KINDS = (*TAU_KINDS, TOPK_KIND)  # rate kinds that take engine batched
-# slug marker of each E3b grouping arm (`k4-gopw`); co-reveal adds none
-GROUPING_SLUGS = {
-    "one-per-word": "gopw",
-    "random-paced": "grp",
-    "no-adjacent-pair": "gnap",
-    "shifted-boundary": "gsb",
-}
 NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
 CELL_ID_LEN = 12
 

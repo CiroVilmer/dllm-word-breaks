@@ -18,8 +18,8 @@ import torch
 
 from dllm_planners.decoding.planners.count import TopK
 from dllm_planners.decoding.types import DecodeState, Selection, StepView, Units
+from dllm_planners.tokenization.words import NO_WORD
 
-NO_WORD = -1
 # internal id of the placebo's left-context group; never a position (>= 0) nor NO_WORD
 _LEFT_CONTEXT = -2
 

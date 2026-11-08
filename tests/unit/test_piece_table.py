@@ -110,3 +110,18 @@ def test_added_tokens_all_flags_false_except_space_start():
     t = PieceTable.from_tokenizer(FakeBPETokenizer(pieces, added_ids=[1, 2]))
     assert t.has_letter.tolist() == [True, False, False]
     assert t.space_start.tolist() == [True, False, True]
+
+
+def test_piece_table_shares_the_letter_rule_and_constants_with_words():
+    from dllm_planners.tokenization import piece_table, words
+
+    assert piece_table.is_word_letter is words.is_word_letter
+    assert piece_table.BYTE_LEVEL_SPACE is words.BYTE_LEVEL_SPACE
+    assert not hasattr(piece_table, "is_letter")
+
+
+def test_grouping_uses_the_words_no_word_constant():
+    from dllm_planners.decoding.planners import grouping
+    from dllm_planners.tokenization import words
+
+    assert grouping.NO_WORD is words.NO_WORD
