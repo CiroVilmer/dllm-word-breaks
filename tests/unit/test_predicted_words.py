@@ -5,19 +5,20 @@ from __future__ import annotations
 import random
 import unicodedata
 
+import pytest
 import torch
 
 from dllm_planners.tokenization.piece_table import PieceTable
 from dllm_planners.tokenization.predicted_words import word_ids
 from dllm_planners.tokenization.words import NO_WORD
-from tests.support.fake_bpe import FakeTokenizer, chunk_text, decode_piece, encode_piece
+from tests.support.fake_bpe import FakeBPETokenizer, chunk_text, decode_piece, decode_pieces
 
 MASK_PIECE = "<M>"
 
 
-def build(pieces: list[str]) -> tuple[FakeTokenizer, PieceTable, int]:
+def build(pieces: list[str]) -> tuple[FakeBPETokenizer, PieceTable, int]:
     vocab = [*dict.fromkeys(p for p in pieces if p != MASK_PIECE), MASK_PIECE]
-    tok = FakeTokenizer(vocab, special_ids=[len(vocab) - 1])
+    tok = FakeBPETokenizer(vocab, added_ids=[len(vocab) - 1])
     return tok, PieceTable.from_tokenizer(tok), len(vocab) - 1
 
 
@@ -56,7 +57,7 @@ def test_r3_stops_at_prompt_start():
 
 def test_r3_replacement_char_counts_as_letter():
     # "Ã" alone is the first byte of "á": decodes to U+FFFD, documented as a letter.
-    assert decode_piece("Ã") == "�"
+    assert decode_piece("Ã") == chr(0xFFFD)
     assert run(["ĠCu", "Ã"]) == [0, 0]
     assert run(["Ã", "os"], [1]) == [0]
 
@@ -133,6 +134,9 @@ def oracle_word_ids(text: str, spans: list[tuple[int, int]]) -> list[int]:
     first_token: dict[int, int] = {}
     ids: list[int] = []
     for t, (s, e) in enumerate(spans):
+        if s >= e:  # second half of a byte-split character: continues the previous token
+            ids.append(ids[-1] if ids else NO_WORD)
+            continue
         r = next((run_of[c] for c in range(s, e) if run_of[c] != NO_WORD), NO_WORD)
         if r != NO_WORD:
             first_token.setdefault(r, t)
@@ -145,17 +149,48 @@ def test_r3_agrees_with_letter_segmentation_oracle():
     rng = random.Random(0)
     texts = ES + EN
     assert len(texts) == 40
-    total = 0
+    total = fffd = punct_letters = 0
     for text in texts:
         for _ in range(5):  # five random piece splits per text
             chunks = chunk_text(text, rng)
             pieces = [c[0] for c in chunks]
             spans = [(c[1], c[2]) for c in chunks]
-            assert "".join(decode_piece(p) for p in pieces) == text
+            assert decode_pieces(pieces) == text
+            fffd += sum(decode_piece(p) == chr(0xFFFD) for p in pieces)
+            punct_letters += sum(
+                not decode_piece(p).lstrip(" ")[:1].isalpha()
+                and any(c.isalpha() for c in decode_piece(p))
+                for p in pieces
+            )
             tok, table, mask_id = build(pieces)
             tokens = torch.tensor([tok.id_of(p) for p in pieces])
             got = word_ids(tokens, torch.arange(len(pieces)), table, mask_id=mask_id).tolist()
             assert got == oracle_word_ids(text, spans), text
             total += len(pieces)
     assert total > 1000
-    assert encode_piece("á") == "Ã¡"
+    assert fffd > 20 and punct_letters > 20  # the byte-split and punct+letters shapes occur
+
+
+def test_padded_rows_are_no_word():
+    vocab = ["ĠCu", "os"]
+    tok = FakeBPETokenizer(vocab)
+    table = PieceTable.from_tokenizer(tok, vocab_size=10)
+    assert table.has_letter.shape == (10,) and not table.has_letter[2:].any()
+    tokens = torch.tensor([0, 1, 7, 1])
+    assert word_ids(tokens, torch.arange(4), table, mask_id=9).tolist() == [0, 0, NO_WORD, 3]
+
+
+def test_out_of_range_token_id_raises_value_error():
+    tok = FakeBPETokenizer(["ĠCu", "os", MASK_PIECE])
+    table = PieceTable.from_tokenizer(tok)
+    for bad in (3, -1):
+        tokens = torch.tensor([0, bad, 1])
+        with pytest.raises(ValueError, match="out of range"):
+            word_ids(tokens, torch.tensor([2]), table, mask_id=2)
+
+
+def test_added_tokens_are_no_word():
+    vocab = ["ĠCu", "<|im_end|>", "os"]
+    table = PieceTable.from_tokenizer(FakeBPETokenizer(vocab, added_ids=[1]))
+    tokens = torch.tensor([0, 1, 2])
+    assert word_ids(tokens, torch.arange(3), table, mask_id=99).tolist() == [0, NO_WORD, 2]

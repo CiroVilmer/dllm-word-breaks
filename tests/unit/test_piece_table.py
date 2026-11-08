@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import torch
 import yaml
 
 from dllm_planners.tokenization.piece_table import PieceTable
-from tests.support.fake_bpe import FakeTokenizer
+from tests.support.fake_bpe import FakeBPETokenizer
 
 PIECES = ["Ġel", "anto", "Ċ", "Ġ", "3", ":", "Ġ(", "Ã", "Ġ'", "s", "ĠÃ¡", "a", "Ġ's", "<S>"]
+ROOT = Path(__file__).resolve().parents[2]
 FIELDS = ("space_start", "first_is_letter", "last_is_letter", "ends_newline", "has_letter")
 
 
-def table() -> tuple[FakeTokenizer, PieceTable]:
-    tok = FakeTokenizer(PIECES, special_ids=[PIECES.index("<S>")])
+def table() -> tuple[FakeBPETokenizer, PieceTable]:
+    tok = FakeBPETokenizer(PIECES, added_ids=[PIECES.index("<S>")])
     return tok, PieceTable.from_tokenizer(tok)
 
 
@@ -63,13 +66,13 @@ def test_special_tokens_have_no_letter():
 
 def test_piece_table_from_real_qwen_tokenizer_if_cached():
     transformers = pytest.importorskip("transformers")
-    with open("configs/models.yaml", encoding="utf8") as f:
+    with open(ROOT / "configs" / "models.yaml", encoding="utf8") as f:
         entry = yaml.safe_load(f)["models"]["fast-dllm-v2-1.5b"]
     try:
         tok = transformers.AutoTokenizer.from_pretrained(
             entry["hf_id"], revision=entry["revision"], local_files_only=True
         )
-    except Exception as exc:  # not in the HF cache
+    except OSError as exc:  # not in the HF cache
         pytest.skip(f"tokenizer not cached: {type(exc).__name__}")
     t = PieceTable.from_tokenizer(tok)
     for name in FIELDS:
@@ -79,3 +82,31 @@ def test_piece_table_from_real_qwen_tokenizer_if_cached():
     assert t.ends_newline[ident("Ċ")]
     assert t.has_letter[ident("anto")] and not t.has_letter[ident("Ċ")]
     assert not t.has_letter[entry["mask_token_id"]]
+    for name in ("<|im_start|>", "<|im_end|>"):
+        i = ident(name)
+        assert i in tok.added_tokens_decoder
+        assert not any(bool(getattr(t, f)[i]) for f in FIELDS if f != "space_start")
+    padded = PieceTable.from_tokenizer(tok, vocab_size=len(tok) + 270)
+    assert padded.has_letter.shape == (len(tok) + 270,) and not padded.has_letter[len(tok) :].any()
+
+
+def test_vocab_size_pads_with_all_false_rows():
+    tok = FakeBPETokenizer(PIECES, added_ids=[PIECES.index("<S>")])
+    t = PieceTable.from_tokenizer(tok, vocab_size=len(PIECES) + 5)
+    for name in FIELDS:
+        v = getattr(t, name)
+        assert v.shape == (len(PIECES) + 5,) and not v[len(PIECES) :].any()
+    assert t.has_letter[PIECES.index("Ġel")]
+
+
+def test_vocab_size_smaller_than_tokenizer_raises():
+    tok = FakeBPETokenizer(PIECES)
+    with pytest.raises(ValueError, match="smaller"):
+        PieceTable.from_tokenizer(tok, vocab_size=3)
+
+
+def test_added_tokens_all_flags_false_except_space_start():
+    pieces = ["Ġel", "<|im_start|>", "Ġ<tool_call>"]
+    t = PieceTable.from_tokenizer(FakeBPETokenizer(pieces, added_ids=[1, 2]))
+    assert t.has_letter.tolist() == [True, False, False]
+    assert t.space_start.tolist() == [True, False, True]
