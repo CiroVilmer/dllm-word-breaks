@@ -4,10 +4,16 @@ seed) behind a versioned, fixed column list, written to `results/<exp>/items.csv
 must go through a PR]. Research note: vault/10-research/investigations/2026-11-02-results-rows.md.
 
 - Version: `RESULTS_SCHEMA_VERSION` ("items/0") is the first column of every row. The column list
-  of a version never changes; a new column means a new version and a new tuple.
+  of a version never changes once a file of it is committed; a new column then means a new
+  version and a new tuple. `items/0` has never been written to a committed file (no `items.csv`
+  is tracked), so `nfe_gen` and `nfe_gen_per_word` were added to it in place (113 columns), as
+  the vault note on the reconciliation did for the earlier changes of v0.
 - Grain: a bench cell is one run (model, planner/rate, seed) over a dataset that holds both
   languages, so one row = (cell, item); the seed is part of the cell. `run_mode` is always
-  "trace" and `batch_size` 1 here (no timing mode exists yet).
+  "trace"; `batch_size` is the real size of the batch the row was decoded in (`row_batch_size`:
+  engine batched from `totals.batch`, hf-generate from `regime.engine.batches`, so a short last
+  batch counts its real rows), 1 for the loop engine. Cost columns (FLOPs, bytes) are null for
+  engine batched cells: no cost model of the sub-block cache is built.
 - Nulls: a value not computed is null (empty in the CSV), never 0: language fidelity, grammar and
   timing (not built), quality of a task the replay refuses (`UNSUPPORTED_TASKS`, empty today),
   broken words when `broken_words@2` rows are absent, cost when the model dims are unavailable,
@@ -38,6 +44,25 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   02 §1.3's "committed tokens / forwards"); `tpf_raw` = n_revealed / nfe_total. The
   `kept_tokens_per_reveal_fwd` of report.json (n_content / n_content_fwds, distinct forwards
   that revealed a content token) is NOT stored as a ratio; both counts are.
+- NFE and batch size: in engine batched cells `nfe_decode` and `nfe_commit` can depend on the
+  batch: with the sub-block cache the batch-wide refresh (gf:102) can change a row's tokens and
+  its reveal schedule, which is what the batch-agreement check d measures; identical counts in
+  and out of a batch are pinned only on the CPU stub ([200, 40] case). `nfe_by_role["prefill"]`,
+  and so `nfe_total` and `nfe_per_word`, additionally depend on the batch's prompt lengths even
+  with identical tokens (a row pays one prefill-role forward per prompt-only block between the
+  batch's shortest prompt block and its own first generation block: a 200-token prompt has
+  prefill 6 in the batch [200, 40] and 1 alone [measured on the CPU stub]). Decision (Ciro,
+  2026-11-07): comparisons across batch sizes, against batch-1 or LLaDA cells, use
+  `nfe_gen_per_word` =
+  (`nfe_decode` + `nfe_commit`) / `words_out` (pooled in contrasts as `nfe_gen_per_word` =
+  `nfe_gen` / `words_out`), with `nfe_prefill` reported separately; `nfe_total` and the
+  contrast `nfe_per_word` stay as they were (prefill included) and are not the cross-batch
+  metric. The decode + commit caveat above still applies when a cache makes tokens batch-
+  dependent. The two columns are read from `nfe_by_role` whatever the engine; what the roles
+  hold differs by model (`decoding/loop.py` counts a prefill only when the adapter's prefill
+  returns a cost): an AR row has prefill 1 and the rest decode; MDLM, LLaDA, Qwen3-MDLM and
+  Dream loop rows have prefill 0 (their prefill returns `cost=None`) and only decode; a
+  Fast-dLLM v2 loop row has prefill 1, decode and one commit forward per block.
 - Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
   denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two
   definitions on purpose; neither is the draft's `\\p{L}+`.
@@ -173,6 +198,8 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("nfe_prefill", INT),
     ("nfe_decode", INT),
     ("nfe_commit", INT),
+    ("nfe_gen", INT),
+    ("nfe_gen_per_word", FLOAT),
     ("n_content_fwds", INT),
     ("nfe_to_last_content", INT),
     ("tpf_content", FLOAT),
@@ -312,6 +339,18 @@ def _ratio(num: float, den: float | None) -> float | None:
     return None if not den else num / den
 
 
+def generation_cost_columns(
+    nfe_by_role: Mapping[str, int], words_out: int | None
+) -> dict[str, Any]:
+    """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
+    from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / words_out`, null when
+    there are no words. The roles are read from `nfe_by_role` whatever the engine: AR rows have
+    prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have prefill 0 (their
+    prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode and commit."""
+    nfe_gen = nfe_by_role.get("decode", 0) + nfe_by_role.get("commit", 0)
+    return {"nfe_gen": nfe_gen, "nfe_gen_per_word": _ratio(nfe_gen, words_out)}
+
+
 # --- broken words ------------------------------------------------------------------------------
 
 
@@ -389,11 +428,32 @@ class ItemsError(ValueError):
     """The runs cannot be turned into rows (a run of another cell, ids that do not line up)."""
 
 
+def recorded_batch_sizes(manifest: Mapping[str, Any]) -> dict[str, int]:
+    """{item id: size of the batch it was decoded in} from `regime.engine.batches` (engines
+    hf-generate and batched); empty for a loop run."""
+    engine = (manifest.get("regime") or {}).get("engine") or {}
+    return {item_id: len(batch) for batch in engine.get("batches") or [] for item_id in batch}
+
+
+def row_batch_size(result: Mapping[str, Any], batch_sizes: Mapping[str, int]) -> int:
+    """The real size of the batch a sample was decoded in: `totals.batch.batch_size` (engine
+    batched), else the recorded batches (hf-generate), else 1 (the loop engine)."""
+    block = (result.get("totals") or {}).get("batch") or {}
+    if "batch_size" in block:
+        return int(block["batch_size"])
+    return int(batch_sizes.get(result["sample_id"], 1))
+
+
 def _cost_columns(steps, result, manifest, dims, stop_ids) -> dict[str, Any]:
     from dllm_planners.speed.cost import kv_policy_for, sample_cost
 
     bpp = bytes_per_param(manifest)
     if dims is None or bpp is None:
+        return {}
+    if ((manifest.get("regime") or {}).get("engine") or {}).get("name") == "batched":
+        # Engine batched runs with the sub-block cache (8-token partial forwards, block-cache
+        # writes); no cost model for it is built, and the v2 policy here is prefix-only: null,
+        # never a number computed under the wrong cache.
         return {}
     model = manifest["model"]
     policy = kv_policy_for(model["key"], paradigm=model["paradigm"])
@@ -546,6 +606,7 @@ def build_item_rows(
         regime = manifest.get("regime") or {}
         sampling = manifest.get("sampling") or {}
         git = manifest.get("git") or {}
+        batch_sizes = recorded_batch_sizes(manifest)
         for result, steps in samples:
             item = items[result["sample_id"]]
             totals = result["totals"]
@@ -611,7 +672,7 @@ def build_item_rows(
                 git_dirty=git.get("dirty"),
                 dtype=(manifest.get("dtype") or {}).get("effective"),
                 run_mode="trace",
-                batch_size=1,
+                batch_size=row_batch_size(result, batch_sizes),
                 stopped_by=result["stopped_by"],
                 truncated=result["stopped_by"] == "length",
                 gold_answer=item.answer,
@@ -620,6 +681,7 @@ def build_item_rows(
                 nfe_prefill=nfe_by_role.get("prefill", 0),
                 nfe_decode=nfe_by_role.get("decode", 0),
                 nfe_commit=nfe_by_role.get("commit", 0),
+                **generation_cost_columns(nfe_by_role, totals.get("words_out")),
                 **counts,
                 tpf_content=_ratio(counts["n_content"], counts["nfe_to_last_content"]),
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
@@ -735,7 +797,10 @@ def read_items_csv(path: Path) -> list[dict[str, Any]]:
         reader = csv.reader(handle)
         header = tuple(next(reader))
         if header != RESULTS_COLUMNS_V0:
-            raise ValueError(f"{path}: header is not the {RESULTS_SCHEMA_VERSION} column list")
+            raise ValueError(
+                f"{path}: header does not match the current {RESULTS_SCHEMA_VERSION} column "
+                "list (a file from an older build of the same version?); regenerate it"
+            )
         rows = []
         for record in reader:
             row = {name: _decode(name, text) for name, text in zip(header, record, strict=True)}
@@ -758,7 +823,10 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     "ifeval_core_inst_strict": ("ifeval_core_inst_strict_followed", "ifeval_core_inst_n"),
     "ifeval_core_prompt_strict": ("ifeval_core_prompt_strict",),
     "nfe": ("nfe_total",),  # log_mean()
-    "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio
+    "nfe_per_word": ("nfe_total", "words_out"),  # pooled ratio, prefill included
+    # decode + commit forwards per word, prefill left out: the cost per word for comparisons
+    # across batch sizes, against batch-1 or LLaDA cells (Ciro, 2026-11-07)
+    "nfe_gen_per_word": ("nfe_gen", "words_out"),
 }
 DEFAULT_CELL_KEYS = ("model", "setting", "lang")
 SCOPE_KEYS = ("experiment", "benchmark", "prompt_condition")
@@ -818,6 +886,7 @@ __all__ = [
     "build_item_rows",
     "content_counts",
     "contrast_rows",
+    "generation_cost_columns",
     "dataset_condition",
     "read_items_csv",
     "shrink_problems",

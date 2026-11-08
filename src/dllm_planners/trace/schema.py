@@ -214,6 +214,32 @@ class TokenRow(TraceModel):
     )
 
 
+class BatchStats(TraceModel):
+    """Forward counters of one row of a batched decode (`decoding/batch_loop.decode_batch`),
+    recorded inside the loop. Every field is required inside the block."""
+
+    batch_size: int = Field(description="Real number of rows of the batch call (never padded).")
+    batch_index: int = Field(description="Index of the batch among the cell's batches.")
+    slot: int = Field(description="Row of this sample inside its batch, in input order.")
+    finished_rows: str = Field(
+        description="keep (finished rows stay, inert, until the batch ends) or drop (removed)."
+    )
+    batch_fwd: int = Field(description="Every forward of the batch call.")
+    row_present_fwd: int = Field(description="Forwards in which the row was in the batch tensor.")
+    row_active_fwd: int = Field(
+        description=(
+            "Decode forwards (full or partial) in which the row had a mask inside its cap in the "
+            "active sub-block and was not settled; equals nfe_decode. It is independent of "
+            "the batch only when the row's tokens are the same; with the sub-block cache the "
+            "tokens themselves can depend on the batch (the batch-wide refresh, gf:102)."
+        )
+    )
+    row_full_fwd: int = Field(description="row_active_fwd that were full 32-token block forwards.")
+    row_partial_fwd: int = Field(
+        description="row_active_fwd that were partial 8-token sub-block forwards."
+    )
+
+
 class Totals(TraceModel):
     n_generated: int
     nfe_decode: int
@@ -224,6 +250,23 @@ class Totals(TraceModel):
     t_forward_s: float
     wall_s: float
     words_out: int | None = Field(default=None, description="Words of output_text (optional).")
+    batch: BatchStats | None = Field(
+        default=None,
+        description=(
+            "Per-row stats of a batched decode (optional; absent in batch-1 samples). In a "
+            "batched sample nfe_* count only the row's own forwards (nfe_by_role), reveal_fwd is "
+            "the batch forward index, and wall_s = t_forward_s = the batch wall time over "
+            "batch_size. nfe_decode and nfe_by_role[commit] can depend on the batch: with the "
+            "sub-block cache the batch-wide refresh (gf:102) can change a row's tokens and its "
+            "reveal schedule; identical counts in and out of a batch are pinned only on the CPU "
+            "stub. nfe_by_role[prefill], "
+            "and so nfe_total, additionally depends on the batch's prompt lengths even with "
+            "identical tokens (one prefill forward per prompt-only block between the batch's "
+            "shortest prompt block and the row's first generation block). Compare across batch "
+            "sizes, or with batch-1 or LLaDA cells, on decode + commit forwards per word, with "
+            "prefill reported separately (Ciro, 2026-11-07)."
+        ),
+    )
 
 
 class SampleResult(TraceModel):

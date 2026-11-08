@@ -24,6 +24,15 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   Group key `derive_from: <dLLM key>` (hf-generate only, `tag` required): the cell is built
   from the run of the same model paired with that dLLM, cut at this cell's stop set, with no
   model load (`bench/derive.py`); `plan` checks that it is exact.
+- `engine: batched, batch: [B, ...]` on rate kind `threshold` or `topk` (Fast-dLLM v2 only; `plan`
+  rejects it on any other model): the cell decodes static batches of B rows with
+  `decoding.batch_loop.decode_batch` (official batch_sample schedule, sub-block cache on, the
+  planner per row, finished rows kept inert), one cell per rate value and batch size, slug
+  `<rate slug>-b<B>` (`tau0.9-b16`, `k2-b16`). The scorer reads `b<B>` as the start of the tag
+  (`metrics.broken_words.cell_tag`), so a batched cell pairs only with cells of the same batch
+  size: its reference is a batched `tau1.0` cell at that B, never a loop cell. A `tag` matching
+  `b<digits>` is therefore rejected on threshold and topk groups. `finished_rows` is not a spec
+  key: bench trace cells always keep finished rows (`drop` exists only in the timed speed path).
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -67,7 +76,7 @@ from dllm_planners.data.schema import DatasetItem
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import RunConfig, resolve_defaults
-from dllm_planners.runs.config import ENGINE_HF_GENERATE, ENGINE_LOOP, ENGINES
+from dllm_planners.runs.config import ENGINE_BATCHED, ENGINE_HF_GENERATE, ENGINE_LOOP, ENGINES
 
 TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
@@ -85,9 +94,9 @@ CELL_KEYS = {
 }
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
-    "threshold": {"kind", "tau"},
+    "threshold": {"kind", "tau", "engine", "batch"},
     "steps_fraction": {"kind", "values"},
-    "topk": {"kind", "k"},
+    "topk": {"kind", "k", "engine", "batch"},
     "autoregressive": {"kind", "engine", "batch"},
 }
 AR_KIND = "autoregressive"
@@ -116,8 +125,9 @@ class CellGroup:
     tag: str | None = None
     pairs_with: str | None = None
     eos_suppress: bool | None = None  # None: the key is absent (the model default)
-    engine: str = ENGINE_LOOP  # autoregressive only; rate_values are then the batch sizes
+    engine: str = ENGINE_LOOP  # autoregressive: rate_values are then the batch sizes
     derive_from: str | None = None
+    batches: tuple[int, ...] = ()  # engine batched (threshold/topk): one cell per batch size
 
 
 @dataclass(frozen=True)
@@ -172,6 +182,39 @@ def _int_list(value: Any, where: str) -> tuple[int, ...]:
     return tuple(value)
 
 
+def _batch_sizes(rate: dict, where: str, engine: str) -> tuple[int, ...]:
+    _require("batch" in rate, where, f"engine {engine} needs `batch: [...]`")
+    values = _int_list(rate["batch"], f"{where}.batch")
+    _require(
+        all(v >= 1 for v in values) and len(set(values)) == len(values),
+        where,
+        f"batch must be distinct integers >= 1: {list(values)}",
+    )
+    return values
+
+
+def _batched_sizes(rate: dict, where: str) -> tuple[int, ...]:
+    """The batch sizes of a threshold or topk rate: () for the loop engine."""
+    _require(
+        "finished_rows" not in rate,
+        where,
+        "finished_rows is not a spec key: bench trace cells always keep finished rows "
+        "(finished_rows: keep); drop exists only in the timed speed path",
+    )
+    _check_keys(rate, RATE_KEYS[rate["kind"]], where)
+    engine = rate.get("engine", ENGINE_LOOP)
+    _require(
+        engine in (ENGINE_LOOP, ENGINE_BATCHED),
+        where,
+        f"engine must be {ENGINE_LOOP} or {ENGINE_BATCHED} for rate kind {rate['kind']}: "
+        f"{engine!r}",
+    )
+    if engine == ENGINE_LOOP:
+        _require("batch" not in rate, where, f"batch needs engine {ENGINE_BATCHED}")
+        return ()
+    return _batch_sizes(rate, where, engine)
+
+
 def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, ...]) -> CellGroup:
     where = f"cells[{index}]"
     _check_keys(raw, CELL_KEYS, where)
@@ -183,6 +226,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         f"rate kind must be one of {sorted(RATE_KEYS)}, got {rate!r}",
     )
     kind = rate["kind"]
+    batches = _batched_sizes(rate, f"{where}.rate") if kind in ("threshold", TOPK_KIND) else ()
     _check_keys(rate, RATE_KEYS[kind], f"{where}.rate")
     engine = rate.get("engine", ENGINE_LOOP)
     if kind == AR_KIND:
@@ -190,13 +234,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
             engine in ENGINES, f"{where}.rate", f"engine must be one of {list(ENGINES)}: {engine!r}"
         )
         if engine == ENGINE_HF_GENERATE:
-            _require("batch" in rate, f"{where}.rate", "engine hf-generate needs `batch: [...]`")
-            values = _int_list(rate["batch"], f"{where}.rate.batch")
-            _require(
-                all(v >= 1 for v in values) and len(set(values)) == len(values),
-                f"{where}.rate",
-                f"batch must be distinct integers >= 1: {list(values)}",
-            )
+            values = _batch_sizes(rate, f"{where}.rate", engine)
         else:
             _require("batch" not in rate, f"{where}.rate", "batch needs engine hf-generate")
             values = (1.0,)  # one cell per seed; the rate has no values
@@ -241,6 +279,13 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         f"tag must not be {NO_EOS_SLUG!r} or start with '{NO_EOS_SLUG}-' (reserved: the slug "
         f"marker of eos_suppress: false), got {tag!r}",
+    )
+    # `<rate>-b<B>` is the slug of engine batched: a threshold/topk cell's tag must not fake it
+    _require(
+        tag is None or kind not in ("threshold", TOPK_KIND) or re.match(r"b\d+($|-)", tag) is None,
+        where,
+        "tag must not start with 'b<digits>' on a threshold or topk cell (reserved: the batch "
+        f"marker of engine batched), got {tag!r}",
     )
     # `ar-gen-b<B>` is the slug of engine hf-generate: a loop cell's tag must not fake it
     _require(
@@ -301,8 +346,9 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         tag=tag,
         pairs_with=None if pairs_with is None else str(pairs_with),
         eos_suppress=eos_suppress,
-        engine=engine if kind == AR_KIND else ENGINE_LOOP,
+        engine=engine if kind == AR_KIND or batches else ENGINE_LOOP,
         derive_from=None if derive_from is None else str(derive_from),
+        batches=batches,
     )
 
 
@@ -382,7 +428,7 @@ def dataset_chat(spec: ExperimentSpec) -> bool:
     return spec.items[0].chat
 
 
-def _slug(group: CellGroup, value: float, max_new: int) -> str:
+def _slug(group: CellGroup, value: float, max_new: int, batch: int | None = None) -> str:
     if group.rate_kind == AR_KIND and group.engine == ENGINE_HF_GENERATE:
         slug = f"{AR_GEN_SLUG}-b{int(value)}"
     elif group.rate_kind == AR_KIND:
@@ -393,12 +439,16 @@ def _slug(group: CellGroup, value: float, max_new: int) -> str:
         slug = f"k{int(value)}"
     else:
         slug = f"steps{max_new // int(value)}"
+    if batch is not None:  # engine batched
+        slug = f"{slug}-b{batch}"
     if group.eos_suppress is False:
         slug = f"{slug}-{NO_EOS_SLUG}"
     return f"{slug}-{group.tag}" if group.tag else slug
 
 
-def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
+def _config(
+    spec: ExperimentSpec, group: CellGroup, value: float, batch: int | None = None
+) -> RunConfig:
     rate: dict[str, Any]
     if group.rate_kind == AR_KIND:
         # k stays None: `resolve_defaults` sets topk with k=1 (and the sole pair when unnamed)
@@ -411,6 +461,8 @@ def _config(spec: ExperimentSpec, group: CellGroup, value: float) -> RunConfig:
         rate = {"planner": "topk", "k": int(value)}
     else:
         rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
+    if batch is not None:
+        rate.update(engine=ENGINE_BATCHED, batch_size=batch)
     return RunConfig(
         model=group.model,
         **rate,
@@ -480,15 +532,23 @@ def make_cell_id(
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 
 
+def _values(group: CellGroup) -> list[tuple[float, int | None]]:
+    """(rate value, batch size of engine batched or None), rate value first."""
+    if not group.batches:
+        return [(value, None) for value in group.rate_values]
+    return [(value, batch) for value in group.rate_values for batch in group.batches]
+
+
 def expand(spec: ExperimentSpec) -> list[Cell]:
-    """Every cell of the spec, in spec order (group, then rate value, then seed)."""
+    """Every cell of the spec, in spec order (group, then rate value, then batch size of engine
+    batched, then seed)."""
     registry = load_registry()
     cells = []
     for group in spec.groups:
         revision = registry.get(group.model, {}).get("revision")
-        for value in group.rate_values:
-            cfg = _config(spec, group, value)
-            slug = _slug(group, value, spec.max_new_tokens)
+        for value, batch in _values(group):
+            cfg = _config(spec, group, value, batch)
+            slug = _slug(group, value, spec.max_new_tokens, batch)
             for seed in group.seeds or spec.seeds:
                 cells.append(
                     Cell(

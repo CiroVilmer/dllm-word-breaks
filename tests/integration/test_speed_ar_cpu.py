@@ -9,7 +9,14 @@ import pytest
 import torch
 
 from dllm_planners.models.ar import PairSpec, generate_greedy
-from dllm_planners.speed.ar import default_generate, run_ladder, run_speed
+from dllm_planners.speed.ar import (
+    default_generate,
+    memory_check_alignment,
+    memory_check_ar,
+    run_ladder,
+    run_speed,
+)
+from dllm_planners.speed.batching import canonical_batches
 from tests.support.tiny_ar import prompt_ids, tiny_ar_model
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +29,8 @@ SCHEMA_KEYS = {
 
 
 def _prompts():
-    return [prompt_ids(5, seed=1), prompt_ids(8, seed=2), prompt_ids(3, seed=3)]
+    """Item id -> prompt ids (as the script passes the bench items)."""
+    return {"a": prompt_ids(5, seed=1), "b": prompt_ids(8, seed=2), "c": prompt_ids(3, seed=3)}
 
 
 def _run(model, **kw):
@@ -73,20 +81,80 @@ def test_speed_sync_only_at_ends():
 
 
 def test_speed_oom_recorded_and_ladder_stops():
+    # canonical batches never cycle: batch 4 over 3 prompts is one batch of 3 rows
     def gen(m, ids, mask, cfg):
-        if ids.shape[0] >= 4:
+        if ids.shape[0] >= 3:
             raise torch.cuda.OutOfMemoryError("fake")
         return default_generate(m, ids, mask, cfg)
 
     model = tiny_ar_model("qwen2")
     out = _run(model, batch=4, generate=gen)
-    assert out["oom_at_batch"] == 4 and out["tokens_per_s"] is None and out["latency_s"] is None
+    # `batch` and `oom_at_batch` are the realized size (3 rows), `batch_requested` the asked one
+    assert out["oom_at_batch"] == 3 and out["tokens_per_s"] is None and out["latency_s"] is None
+    assert out["batch"] == 3 and out["batch_requested"] == 4
     ladder = run_ladder(
         16, model=model, tokenizer=None, prompts=_prompts(), model_key=KEY, pair=PAIR,
         max_new_tokens=4, fixed_length=False, warmup=0, repeats=1, sync=lambda: None, generate=gen,
     )  # fmt: skip
-    assert [r["batch"] for r in ladder] == [1, 2, 4]
-    assert [r["oom_at_batch"] for r in ladder] == [None, None, 4]
+    assert [r["batch_requested"] for r in ladder] == [1, 2, 4]
+    assert [r["batch"] for r in ladder] == [1, 2, 3]
+    assert [r["oom_at_batch"] for r in ladder] == [None, None, 3]
+
+
+def test_ladder_stops_after_the_first_rung_covering_all_prompts():
+    ladder = run_ladder(
+        16, model=tiny_ar_model("qwen2"), tokenizer=None, prompts=_prompts(), model_key=KEY,
+        pair=PAIR, max_new_tokens=3, fixed_length=False, warmup=0, repeats=1, sync=lambda: None,
+    )  # fmt: skip
+    # 3 prompts: rung 4 already runs all 3 in one batch; 8 and 16 would duplicate it
+    assert [r["batch_requested"] for r in ladder] == [1, 2, 4]
+    assert [r["batch"] for r in ladder] == [1, 2, 3]
+    assert all(r["oom_at_batch"] is None for r in ladder)
+    assert "batch" in ladder[0]["definitions"] and "batch_requested" in ladder[0]["definitions"]
+
+
+@pytest.mark.parametrize("where", ["run", "memory"])
+def test_cublas_alloc_failure_is_an_oom(where):
+    def gen(m, ids, mask, cfg):
+        raise RuntimeError("CUDA error: CUBLAS_STATUS_ALLOC_FAILED when calling `cublasCreate`")
+
+    model = tiny_ar_model("qwen2")
+    if where == "run":
+        out = _run(model, batch=2, generate=gen)
+        assert out["oom_at_batch"] == 2 and out["tokens_per_s"] is None
+        assert "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+    else:
+        out = memory_check_ar(
+            model, _prompts(), model_key=KEY, pair=PAIR, batch=2, max_new_tokens=4, generate=gen
+        )
+        assert out["oom"] is True and "CUBLAS_STATUS_ALLOC_FAILED" in out["error"]
+
+
+@pytest.mark.parametrize("where", ["run", "memory"])
+def test_other_errors_reraise(where):
+    def gen(m, ids, mask, cfg):
+        raise RuntimeError("not memory")
+
+    model = tiny_ar_model("qwen2")
+    with pytest.raises(RuntimeError, match="not memory"):
+        if where == "run":
+            _run(model, generate=gen)
+        else:
+            memory_check_ar(model, _prompts(), model_key=KEY, pair=PAIR, batch=2, generate=gen)
+
+
+def test_memory_check_alignment_records_the_tokens_used():
+    align = {
+        "limit": 4, "max_new_tokens": 6, "dtype": "bf16", "warnings": [], "overrides": [],
+        "bench_cell": {"source": "ar-cell", "max_new_tokens": 6}, "matches_bench": True,
+    }  # fmt: skip
+    out = memory_check_alignment(align, 1280)
+    assert out["max_new_tokens"] == 1280 and out["warnings"] == [] and out["overrides"] == []
+    assert out["matches_bench"] is True
+    assert out["intended_overrides"] == [
+        {"field": "max_new_tokens", "bench": 6, "used": 1280, "reason": "memory check"}
+    ]
+    assert align["max_new_tokens"] == 6  # input not mutated
 
 
 def test_fixed_length_counts_exactly_n_tokens():
@@ -98,12 +166,12 @@ def test_batched_left_padding_matches_single_prompt_greedy():
     model = tiny_ar_model("qwen3")
     prompts = _prompts()
     out = _run(model, batch=3, warmup=0, repeats=1, max_new_tokens=8)
-    singles = []
-    for p in prompts:
+    singles = {}
+    for item_id, p in prompts.items():
         full = generate_greedy(model, p, PAIR.stop_ids, PAIR.stop_ids[0], 8)[len(p) :]
         n = next((i + 1 for i, t in enumerate(full) if t in PAIR.stop_ids), len(full))
-        singles.append(n)
-    assert [r["new_tokens"] for r in out["per_request"]] == singles
+        singles[item_id] = n
+    assert {r["id"]: r["new_tokens"] for r in out["per_request"]} == singles
 
 
 def _load_script():
@@ -164,11 +232,11 @@ def cli(monkeypatch, tmp_path):
     monkeypatch.setattr(script, "PROFILES", {"qwen3-0.6b-ar": profile})
     monkeypatch.setattr(script, "prompt_encoder", encoder)
 
-    def run(*extra):
+    def run(*extra, glob="*-b1.json"):
         out = tmp_path / "out"
         argv = ["--model", "qwen3-0.6b-ar", "--spec", str(spec_path), "--out-dir", str(out)]
         script.main([*argv, "--warmup", "0", "--repeats", "1", *extra])
-        files = sorted(out.glob("*-b1.json"))
+        files = sorted(out.glob(glob))
         return json.loads(files[-1].read_text(encoding="utf-8")), spec_path
 
     return run, texts
@@ -200,9 +268,239 @@ def test_cli_override_is_recorded_and_warned(cli, capsys):
 
 
 def test_cli_multi_pair_model_without_pairs_with_is_a_usage_error(monkeypatch, capsys):
+    from types import SimpleNamespace
+
     script = _load_script()
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+
+    def no_load(*args, **kwargs):  # a guard regression must fail here, never load real weights
+        raise AssertionError("the usage error must come before any model load")
+
+    profile = SimpleNamespace(loader=no_load, loader_kwargs=lambda cfg: {})
+    monkeypatch.setattr(script, "PROFILES", {"qwen2.5-7b-instruct-ar": profile})
     with pytest.raises(SystemExit) as exc:
         script.main(["--model", "qwen2.5-7b-instruct-ar"])
     assert exc.value.code == 2
     assert "--pairs-with" in capsys.readouterr().err
+
+
+# --- comparability contract with speed/dllm.py (canonical batches, outputs, words, memory) ---
+
+STOP_EARLY = 61  # the tiny qwen2 (seed 0) emits it within 5 greedy tokens for prompts a, b, d
+PAIR_EARLY = PairSpec(stop_ids=(STOP_EARLY,), prompt="dllm-ids", dllm="qwen3-0.6b-mdlm")
+FIVE = {
+    "a": prompt_ids(5, seed=1),
+    "b": prompt_ids(8, seed=2),
+    "c": prompt_ids(3, seed=3),
+    "d": prompt_ids(6, seed=4),
+    "e": prompt_ids(4, seed=5),
+}
+LENS = {k: int(v.numel()) for k, v in FIVE.items()}
+
+
+class Recorder:
+    """`generate` that records each call's ids, config and new ids."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, m, ids, mask, cfg):
+        new = default_generate(m, ids, mask, cfg)
+        self.calls.append((ids, cfg, new))
+        return new
+
+
+class FakeMemory:
+    def __init__(self):
+        self.events = []
+
+    def reset(self):
+        self.events.append("reset")
+
+    def allocated(self):
+        return 3 * 1024**3
+
+    def reserved(self):
+        return 5 * 1024**3
+
+
+def _decode_text(ids):
+    return " ".join(f"w{t}" for t in ids)
+
+
+def _run5(**kw):
+    base = dict(
+        model_key=KEY, pair=PAIR_EARLY, batch=2, max_new_tokens=10, fixed_length=False,
+        warmup=0, repeats=1, sync=lambda: None,
+    )  # fmt: skip
+    base.update(kw)
+    return run_speed(tiny_ar_model("qwen2"), None, FIVE, **base)
+
+
+def test_batches_are_canonical_and_never_cycled():
+    rec = Recorder()
+    out = _run5(generate=rec, repeats=2)
+    expected = canonical_batches(LENS, 2)
+    assert expected == [["b", "d"], ["a", "e"], ["c"]]
+    assert out["batches"] == expected
+    assert [ids.shape[0] for ids, _, _ in rec.calls] == [2, 2, 1] * 2  # last batch keeps 1 row
+    assert [b["ids"] for b in out["per_batch"]] == expected * 2
+    assert [b["repeat"] for b in out["per_batch"]] == [0, 0, 0, 1, 1, 1]
+    for rep in (0, 1):
+        ids = [i for b in out["per_batch"] if b["repeat"] == rep for i in b["ids"]]
+        assert sorted(ids) == sorted(FIVE)  # every prompt exactly once per repeat
+    assert out["n_requests_per_repeat"] == 5 and len(out["per_request"]) == 10
+    assert "duplicated_prompts_in_batch" not in out
+    assert out["bucket_rule"].startswith("prompt length descending")
+
+
+def test_output_ids_returned_per_request():
+    rec = Recorder()
+    out = _run5(generate=rec, decode_text=_decode_text)
+    stopped = 0
+    for entry, (_, _, new) in zip(out["per_batch"], rec.calls, strict=True):
+        assert len(entry["output_ids"]) == len(entry["ids"]) == len(entry["tokens"])
+        for row, ids, n, w in zip(
+            new.tolist(), entry["output_ids"], entry["tokens"], entry["words"], strict=True
+        ):
+            assert n == len(ids) <= 10
+            assert ids == row[:n]  # generated ids only, cut after the first stop
+            if STOP_EARLY in ids:
+                stopped += 1
+                assert ids.index(STOP_EARLY) == n - 1  # first stop, inclusive
+                assert w == n - 1  # the stop id is special: not a word
+            else:
+                assert n == 10 and w == n
+    assert stopped >= 2, "the tiny model must stop some rows early"
+    tokens = sum(n for b in out["per_batch"] for n in b["tokens"])
+    words = sum(n for b in out["per_batch"] for n in b["words"])
+    walls = sum(b["wall_s"] for b in out["per_batch"])
+    assert out["tokens_per_s"] == pytest.approx(tokens / walls)
+    assert out["words_per_s"] == pytest.approx(words / walls)
+    assert out["tokens_total"] == tokens and out["words_total"] == words
+    by_id = {r["id"]: r["new_tokens"] for r in out["per_request"]}
+    assert by_id == {
+        i: n for b in out["per_batch"] for i, n in zip(b["ids"], b["tokens"], strict=True)
+    }
+    assert out["scope"] == "ar-only"
+    json.loads(json.dumps(out))
+
+
+def test_words_null_without_decoder():
+    out = _run5()
+    assert out["words_per_s"] is None and out["words_total"] is None
+    assert all(b["words"] is None for b in out["per_batch"])
+
+
+def test_reserved_memory_reported(monkeypatch):
+    mem = FakeMemory()
+    out = _run5(memory=mem, warmup=1)
+    assert out["peak_allocated_gib"] == 3.0 and out["peak_reserved_gib"] == 5.0
+    assert out["peak_vram_gib"] == 3.0  # the allocated peak, kept for older readers
+    assert mem.events == ["reset"]  # after warmup, before the timed calls
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    cpu = _run5()
+    assert cpu["peak_reserved_gib"] is None and cpu["peak_allocated_gib"] is None
+    assert cpu["peak_vram_gib"] is None
+
+
+def test_oom_record_keeps_the_schema():
+    def gen(m, ids, mask, cfg):
+        raise torch.cuda.OutOfMemoryError("fake")
+
+    out = _run5(generate=gen)
+    assert out["oom_at_batch"] == 2 and out["per_batch"] == []
+    assert out["words_per_s"] is None and out["peak_reserved_gib"] is None
+    assert out["batches"] == canonical_batches(LENS, 2)
+
+
+def test_memory_check_forces_length():
+    model = tiny_ar_model("qwen2")
+    natural = _run5()
+    first = natural["per_batch"][0]
+    assert first["ids"] == ["b", "d"] and min(first["tokens"]) < 10  # unforced: rows stop early
+    rec, mem = Recorder(), FakeMemory()
+    out = memory_check_ar(
+        model, FIVE, model_key=KEY, pair=PAIR_EARLY, batch=2, max_new_tokens=10,
+        generate=rec, memory=mem,
+    )  # fmt: skip
+    assert out["oom"] is False and out["scope"] == "ar-only" and out["kind"] == "memory_check"
+    assert out["ids"] == ["b", "d"]  # the longest prompts (first canonical batch)
+    assert out["prompt_lens"] == [8, 6] and out["batch"] == 2
+    assert out["new_tokens"] == [10, 10]  # every row has exactly max_new_tokens new tokens
+    ((_, cfg, new),) = rec.calls
+    assert cfg.min_new_tokens == cfg.max_new_tokens == 10 and tuple(new.shape) == (2, 10)
+    assert out["min_new_tokens"] == 10
+    assert out["peak_allocated_gib"] == 3.0 and out["peak_reserved_gib"] == 5.0
+    assert mem.events == ["reset"]
+    assert set(out["env"]) >= {"gpu", "torch", "transformers"}
+    json.loads(json.dumps(out))
+
+
+def test_memory_check_defaults_and_cpu_null(monkeypatch):
+    import inspect
+
+    params = inspect.signature(memory_check_ar).parameters
+    assert params["batch"].default == 16 and params["max_new_tokens"].default == 1280
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    out = memory_check_ar(
+        tiny_ar_model("qwen2"), FIVE, model_key=KEY, pair=PAIR_EARLY, max_new_tokens=4
+    )
+    assert out["batch"] == 5 and out["batch_requested"] == 16
+    assert out["new_tokens"] == [4] * 5
+    assert out["peak_allocated_gib"] is None and out["peak_reserved_gib"] is None
+
+
+def test_memory_check_oom():
+    def gen(m, ids, mask, cfg):
+        raise torch.cuda.OutOfMemoryError("fake")
+
+    out = memory_check_ar(
+        tiny_ar_model("qwen2"), FIVE, model_key=KEY, pair=PAIR_EARLY, batch=2, max_new_tokens=4,
+        generate=gen,
+    )  # fmt: skip
+    assert out["oom"] is True and out["new_tokens"] is None and out["peak_reserved_gib"] is None
+    assert "fake" in out["error"]
+
+
+def test_cli_memory_check(cli, capsys):
+    run, _ = cli
+    result, _ = run(
+        "--pairs-with", "qwen3-0.6b-mdlm", "--memory-check", "--max-new-tokens", "5",
+        glob="*-b4-memory.json",  # the file name carries the realized batch, not 16
+    )  # fmt: skip
+    assert result["kind"] == "memory_check" and result["oom"] is False
+    assert result["batch_requested"] == 16 and result["batch"] == 4  # the 4 bench-cell items
+    assert result["new_tokens"] == [5, 5, 5, 5]
+    assert result["model"] == "qwen3-0.6b-ar" and result["git"]
+    align = result["bench_alignment"]
+    assert align["limit"] == 4 and align["max_new_tokens"] == 5  # the value actually used
+    assert align["intended_overrides"][0]["field"] == "max_new_tokens"
+    assert align["matches_bench"] is True and "warning" not in capsys.readouterr().err
+
+
+def test_cli_ladder_files_carry_realized_batches(cli, tmp_path):
+    run, _ = cli
+    run("--pairs-with", "qwen3-0.6b-mdlm", "--max-batch", "8")
+    names = sorted(p.name.rsplit("-", 1)[1] for p in (tmp_path / "out").glob("*.json"))
+    assert names == ["b1.json", "b2.json", "b4.json"]  # 4 prompts: rung 4 covers them, stop
+
+
+@pytest.mark.parametrize("flag", [["--max-batch", "0"], ["--memory-check", "--max-batch", "0"],
+                                  ["--memory-check", "--max-new-tokens", "0"]])  # fmt: skip
+def test_cli_zero_is_a_usage_error(cli, flag):
+    run, _ = cli
+    with pytest.raises(SystemExit) as exc:
+        run("--pairs-with", "qwen3-0.6b-mdlm", *flag)
+    assert exc.value.code == 2
+
+
+def test_cli_batches_use_bench_item_ids(cli):
+    from dllm_planners.bench.spec import load_spec, select_items
+
+    run, _ = cli
+    result, spec_path = run("--pairs-with", "qwen3-0.6b-mdlm")
+    ids = {i.id for i in select_items(load_spec(spec_path).items, 4)}
+    assert {i for b in result["batches"] for i in b} == ids
+    assert [b["ids"] for b in result["per_batch"]] == result["batches"]
+    assert "peak_reserved_gib" in result

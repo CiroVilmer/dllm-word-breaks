@@ -90,7 +90,7 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
     "seed": ("kept", "seed", "cell seed"),
     "sample_seed": ("kept", "sample_seed", "result.json seed"),
     "run_mode": ("kept", "run_mode", "always 'trace' in v0"),
-    "batch_size": ("kept", "batch_size", "always 1 in v0"),
+    "batch_size": ("kept", "batch_size", "real size of the row's batch; 1 for the loop engine"),
     "batch_id": ("deferred", None, "batch mode not built"),
     "batch_slot": ("deferred", None, "batch mode not built"),
     "repeat_idx": ("deferred", None, "timing mode not built"),
@@ -224,6 +224,11 @@ DRAFT_SCHEMA_MAP: dict[str, tuple[str, str | None, str]] = {
 # v0 columns with no draft counterpart, and the same-name column whose meaning the draft lacks
 NEW_IN_V0_NOTES: dict[str, str] = {
     "tag": "the spec tag read back from the slug, INCLUDING the `noeos` marker (k2-noeos -> noeos)",
+    "nfe_gen": "nfe_decode + nfe_commit (prefill left out); the pooled numerator of the contrast "
+    "stat nfe_gen_per_word (Ciro, 2026-11-07)",
+    "nfe_gen_per_word": "nfe_gen / words_out, null without words: the cost per word for "
+    "comparisons across batch sizes, against batch-1 or LLaDA cells (the draft's "
+    "forwards_per_word was nfe_total / words_out, which includes the batch-dependent prefill)",
 }
 NEW_IN_V0: tuple[str, ...] = (
     "pairs_with",
@@ -250,6 +255,8 @@ NEW_IN_V0: tuple[str, ...] = (
     "flores_empty",
     "bw_broken_multi",
     "n_generated",
+    "nfe_gen",
+    "nfe_gen_per_word",
     "n_content_fwds",
     "bytes_core",
     "cost_by_role",

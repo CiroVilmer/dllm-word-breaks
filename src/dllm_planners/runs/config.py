@@ -28,7 +28,11 @@ BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
 PLANNERS = ("threshold", "topk")
 ENGINE_LOOP = "loop"
 ENGINE_HF_GENERATE = "hf-generate"
-ENGINES = (ENGINE_LOOP, ENGINE_HF_GENERATE)
+ENGINES = (ENGINE_LOOP, ENGINE_HF_GENERATE)  # the engines of an autoregressive model
+# Fast-dLLM v2 only: `decode_batch` over static batches of `batch_size` (sub-block cache on,
+# finished rows kept inert; decoding/batch_loop.py). Not an AR engine.
+ENGINE_BATCHED = "batched"
+BATCH_ENGINES = (ENGINE_HF_GENERATE, ENGINE_BATCHED)  # engines that run canonical batches
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,7 @@ class RunConfig:
     # AR only. `loop`: our decode loop (one forward per token, batch 1). `hf-generate`: the
     # quality outputs come from HF `generate` (static batches of `batch_size`, left padded) and
     # the loop replays them into the trace (models/ar_generate.py).
+    # Fast-dLLM v2 also takes `batched` (ENGINE_BATCHED): its batched loop, `batch_size` rows.
     engine: str = ENGINE_LOOP
     batch_size: int = 1
     # AR + hf-generate only: build this cell from the run of the same model paired with
@@ -88,12 +93,28 @@ def _block_size_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | N
     return None
 
 
+def _batched_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
+    if profile is None or profile.batch_loader is None:
+        return (
+            f"--engine {ENGINE_BATCHED} does not apply to {cfg.model} (it is for Fast-dLLM v2 "
+            "only: the batched loop transcribes its official batch_sample)"
+        )
+    batch = cfg.batch_size
+    if isinstance(batch, bool) or not isinstance(batch, int) or batch < 1:
+        return f"--batch-size must be an integer >= 1, got {batch!r}"
+    if cfg.derive_from is not None:
+        return f"--derive-from only applies to --engine {ENGINE_HF_GENERATE}"
+    return None
+
+
 def _engine_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
     engine = getattr(cfg, "engine", ENGINE_LOOP)
     batch = getattr(cfg, "batch_size", 1)
     derive = getattr(cfg, "derive_from", None)
     if (engine, batch, derive) == (ENGINE_LOOP, 1, None):
         return None
+    if engine == ENGINE_BATCHED:
+        return _batched_problem(cfg, profile)
     if profile is None or not profile.autoregressive:
         return (
             f"--engine, --batch-size and --derive-from do not apply to {cfg.model} "
