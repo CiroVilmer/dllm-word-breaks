@@ -13,6 +13,18 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   (`regime.window_size`: the Fast-dLLM v2 sub-block of 8, the block of a full-diffusion model),
   which would repeat the k = window decode. With fewer than k masks left in the window the step
   reveals all of them (`TopK`), so the realized tokens per step can be below k.
+- `{kind: threshold-prefix, tau: [...]}`: `--planner threshold-prefix --tau t`, the count rule
+  `threshold-prefix` (PARD, 2607.24306; co-reveal grouping), slug `ptau<tau>` (`ptau0.9`). Fast-dLLM
+  v2 only (`validate_config`); takes `engine: batched` like `threshold`.
+- Group key `grouping: <rule>` (rate kind `topk` only; Fast-dLLM v2 only, checked by
+  `validate_config` in `plan`): the E3b grouping arm of the planner (ADR-0014), one of
+  `one-per-word`, `random-paced`, `no-adjacent-pair`, `shifted-boundary`, or `co-reveal` (the
+  default; an explicit `co-reveal` is the same cell as an absent key). An arm adds its marker after
+  the rate in the slug: `-gopw`, `-grp`, `-gnap`, `-gsb` (`k4-gopw`, `k4-gopw-b16`), so a topk
+  cell's `tag` must not start with one of them. The marker is part of the rate, not of the tag
+  (`metrics.broken_words.cell_tag`): an arm cell pairs with the same reference as the co-reveal
+  cells of its batch size. Every cell's decode gets each sample's `sample_seed`
+  (`bench/execute.py`), which `random-paced` needs.
 - `{kind: autoregressive}` (no values): an AR model (`pairs_with` names its paired dLLM; optional
   when the model has one pair), resolved to `--planner topk` with k=1, slug `ar`. Greedy decoding
   ignores the seed, so the group must have exactly one seed. An AR cell is a control and never
@@ -76,7 +88,14 @@ from dllm_planners.data.schema import DatasetItem
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import RunConfig, resolve_defaults
-from dllm_planners.runs.config import ENGINE_BATCHED, ENGINE_HF_GENERATE, ENGINE_LOOP, ENGINES
+from dllm_planners.runs.config import (
+    CO_REVEAL,
+    ENGINE_BATCHED,
+    ENGINE_HF_GENERATE,
+    ENGINE_LOOP,
+    ENGINES,
+    GROUPINGS,
+)
 
 TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
@@ -91,18 +110,30 @@ CELL_KEYS = {
     "pairs_with",
     "eos_suppress",
     "derive_from",
+    "grouping",
 }
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
     "threshold": {"kind", "tau", "engine", "batch"},
     "steps_fraction": {"kind", "values"},
     "topk": {"kind", "k", "engine", "batch"},
+    "threshold-prefix": {"kind", "tau", "engine", "batch"},
     "autoregressive": {"kind", "engine", "batch"},
 }
 AR_KIND = "autoregressive"
 AR_SLUG = "ar"
 AR_GEN_SLUG = "ar-gen"
 TOPK_KIND = "topk"
+PREFIX_KIND = "threshold-prefix"  # count rule threshold-prefix (PARD), slug `ptau<tau>`
+TAU_KINDS = ("threshold", PREFIX_KIND)
+BATCHED_KINDS = (*TAU_KINDS, TOPK_KIND)  # rate kinds that take engine batched
+# slug marker of each E3b grouping arm (`k4-gopw`); co-reveal adds none
+GROUPING_SLUGS = {
+    "one-per-word": "gopw",
+    "random-paced": "grp",
+    "no-adjacent-pair": "gnap",
+    "shifted-boundary": "gsb",
+}
 NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
 CELL_ID_LEN = 12
 
@@ -128,6 +159,7 @@ class CellGroup:
     engine: str = ENGINE_LOOP  # autoregressive: rate_values are then the batch sizes
     derive_from: str | None = None
     batches: tuple[int, ...] = ()  # engine batched (threshold/topk): one cell per batch size
+    grouping: str = CO_REVEAL  # rate kind topk only
 
 
 @dataclass(frozen=True)
@@ -226,7 +258,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         f"rate kind must be one of {sorted(RATE_KEYS)}, got {rate!r}",
     )
     kind = rate["kind"]
-    batches = _batched_sizes(rate, f"{where}.rate") if kind in ("threshold", TOPK_KIND) else ()
+    batches = _batched_sizes(rate, f"{where}.rate") if kind in BATCHED_KINDS else ()
     _check_keys(rate, RATE_KEYS[kind], f"{where}.rate")
     engine = rate.get("engine", ENGINE_LOOP)
     if kind == AR_KIND:
@@ -238,7 +270,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         else:
             _require("batch" not in rate, f"{where}.rate", "batch needs engine hf-generate")
             values = (1.0,)  # one cell per seed; the rate has no values
-    elif kind == "threshold":
+    elif kind in TAU_KINDS:
         taus = rate.get("tau")
         ok = (
             isinstance(taus, list)
@@ -282,7 +314,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
     )
     # `<rate>-b<B>` is the slug of engine batched: a threshold/topk cell's tag must not fake it
     _require(
-        tag is None or kind not in ("threshold", TOPK_KIND) or re.match(r"b\d+($|-)", tag) is None,
+        tag is None or kind not in BATCHED_KINDS or re.match(r"b\d+($|-)", tag) is None,
         where,
         "tag must not start with 'b<digits>' on a threshold or topk cell (reserved: the batch "
         f"marker of engine batched), got {tag!r}",
@@ -292,6 +324,25 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         tag is None or kind != AR_KIND or re.match(r"gen-b\d+($|-)", tag) is None,
         where,
         f"tag must not start with 'gen-b<digits>' on an AR cell (reserved), got {tag!r}",
+    )
+    grouping = raw.get("grouping", CO_REVEAL)
+    _require(
+        grouping in GROUPINGS,
+        where,
+        f"grouping must be one of {list(GROUPINGS)}, got {grouping!r}",
+    )
+    _require(
+        grouping == CO_REVEAL or kind == TOPK_KIND,
+        where,
+        f"grouping {grouping} only applies to rate kind {TOPK_KIND} (count rule top-k)",
+    )
+    # `k<k>-g<arm>` is the slug of a grouping arm: a topk cell's tag must not fake it
+    markers = "|".join(GROUPING_SLUGS.values())
+    _require(
+        tag is None or kind != TOPK_KIND or re.match(rf"({markers})($|-)", tag) is None,
+        where,
+        f"tag must not start with a grouping marker ({markers}) on a topk cell (reserved: the "
+        f"slug marker of the grouping key), got {tag!r}",
     )
     block = raw.get("block_size")
     _require(block is None or type(block) is int, where, f"block_size must be an int: {block!r}")
@@ -349,6 +400,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         engine=engine if kind == AR_KIND or batches else ENGINE_LOOP,
         derive_from=None if derive_from is None else str(derive_from),
         batches=batches,
+        grouping=grouping,
     )
 
 
@@ -435,8 +487,12 @@ def _slug(group: CellGroup, value: float, max_new: int, batch: int | None = None
         slug = AR_SLUG
     elif group.rate_kind == "threshold":
         slug = f"tau{float(value)}"
+    elif group.rate_kind == PREFIX_KIND:
+        slug = f"ptau{float(value)}"
     elif group.rate_kind == TOPK_KIND:
         slug = f"k{int(value)}"
+        if group.grouping != CO_REVEAL:
+            slug = f"{slug}-{GROUPING_SLUGS[group.grouping]}"
     else:
         slug = f"steps{max_new // int(value)}"
     if batch is not None:  # engine batched
@@ -455,10 +511,10 @@ def _config(
         rate = {"planner": "topk", "pairs_with": group.pairs_with}
         if group.engine == ENGINE_HF_GENERATE:
             rate.update(engine=group.engine, batch_size=int(value), derive_from=group.derive_from)
-    elif group.rate_kind == "threshold":
-        rate = {"planner": "threshold", "tau": float(value)}
+    elif group.rate_kind in TAU_KINDS:
+        rate = {"planner": group.rate_kind, "tau": float(value)}
     elif group.rate_kind == TOPK_KIND:
-        rate = {"planner": "topk", "k": int(value)}
+        rate = {"planner": "topk", "k": int(value), "grouping": group.grouping}
     else:
         rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
     if batch is not None:
@@ -481,7 +537,7 @@ def _config(
 # RunConfig fields added after `cell_id` was first computed. They are left out of the hash while
 # they hold their default, so the ids of earlier cells (results/h001-smoke) do not change. Every
 # earlier field stays in the hash even at its default, as it was.
-OMIT_WHEN_DEFAULT = ("pairs_with", "engine", "batch_size", "derive_from")
+OMIT_WHEN_DEFAULT = ("pairs_with", "engine", "batch_size", "derive_from", "grouping")
 
 
 def _ar_pair_payload(model: str, pairs_with: str | None) -> dict[str, Any] | None:

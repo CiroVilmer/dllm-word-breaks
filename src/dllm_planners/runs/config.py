@@ -25,7 +25,13 @@ from dllm_planners.trace.manifest import build_manifest, make_run_id
 
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
-PLANNERS = ("threshold", "topk")
+PLANNERS = ("threshold", "topk", "threshold-prefix")
+CO_REVEAL = "co-reveal"
+# E3b grouping arms (ADR-0014): `--planner topk` only (the only count rule that honours unit
+# conflicts), Fast-dLLM v2 only (the word arms read `StepView.word`, which needs the piece table
+# only the v2 loaders build). `no-adjacent-pair` needs no words; it shares the restriction so the
+# four arms always run on the same models.
+GROUPINGS = (CO_REVEAL, "one-per-word", "random-paced", "no-adjacent-pair", "shifted-boundary")
 ENGINE_LOOP = "loop"
 ENGINE_HF_GENERATE = "hf-generate"
 ENGINES = (ENGINE_LOOP, ENGINE_HF_GENERATE)  # the engines of an autoregressive model
@@ -41,7 +47,7 @@ class RunConfig:
     the flag was not given (`resolve_defaults` fills the model defaults)."""
 
     model: str
-    planner: Literal["threshold", "topk"] = "threshold"
+    planner: Literal["threshold", "topk", "threshold-prefix"] = "threshold"
     tau: float | None = None
     k: int | None = None
     steps: int | None = None
@@ -64,6 +70,24 @@ class RunConfig:
     # AR + hf-generate only: build this cell from the run of the same model paired with
     # `derive_from` (same prompt ids, a stop set that contains the source's), with no model load
     derive_from: str | None = None
+    # the grouping rule of the planner (ADR-0001 names); not co-reveal only with `topk` and `k`
+    grouping: str = CO_REVEAL
+
+
+def _grouping_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
+    grouping = getattr(cfg, "grouping", CO_REVEAL)
+    if grouping == CO_REVEAL:
+        return None
+    if grouping not in GROUPINGS:
+        return f"--grouping must be one of {', '.join(GROUPINGS)}, got {grouping!r}"
+    if profile is None or profile.batch_loader is None:
+        return (
+            f"--grouping {grouping} does not apply to {cfg.model} (the E3b arms run on Fast-dLLM "
+            "v2 only: the word arms need the piece table its loaders build)"
+        )
+    if cfg.planner != "topk" or cfg.k is None or cfg.steps is not None:
+        return f"--grouping {grouping} needs --planner topk --k K (count rule top-k)"
+    return None
 
 
 def _steps_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -156,9 +180,9 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
                 return (
                     f"{flag} does not apply to {cfg.model} (autoregressive: one token per forward)"
                 )
-    elif cfg.planner == "threshold":
+    elif cfg.planner in ("threshold", "threshold-prefix"):
         if cfg.k is not None:
-            return "--k does not apply to --planner threshold (use --tau)"
+            return f"--k does not apply to --planner {cfg.planner} (use --tau)"
         if cfg.tau is not None and not math.isfinite(cfg.tau):
             return f"--tau must be finite, got {cfg.tau}"
     else:
@@ -166,9 +190,16 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
             return "--tau does not apply to --planner topk (use --k)"
         if cfg.k is not None and cfg.k < 1:
             return f"--k must be >= 1, got {cfg.k}"
-    problem = _steps_problem(cfg, profile) or _block_size_problem(cfg, profile)
+    problem = (
+        _steps_problem(cfg, profile)
+        or _block_size_problem(cfg, profile)
+        or _grouping_problem(cfg, profile)
+    )
     if problem:
         return problem
+    if cfg.planner == "threshold-prefix" and (profile is None or profile.batch_loader is None):
+        # PARD scans the active sub-block (Fast-dLLM v2's window); no other model has one
+        return f"--planner threshold-prefix does not apply to {cfg.model} (Fast-dLLM v2 only)"
     if cfg.no_eos_suppress and (profile is None or not profile.supports_eos_suppress):
         return f"--no-eos-suppress does not apply to {cfg.model}"
     if profile is None or not profile.supports_sampling:
@@ -214,7 +245,7 @@ def build_planner_for(cfg) -> Planner:
             n_masked=cfg.max_new_tokens,
             block_size=None if block == cfg.max_new_tokens else block,
         )
-    return build_planner(cfg.planner, tau=cfg.tau, k=cfg.k)
+    return build_planner(cfg.planner, getattr(cfg, "grouping", CO_REVEAL), tau=cfg.tau, k=cfg.k)
 
 
 def build_windows(profile: ModelProfile, cfg) -> WindowPolicy:
@@ -290,8 +321,10 @@ def prompt_encoder(
 def run_slug(cfg) -> str:
     if cfg.planner == "topk" and cfg.steps is not None:
         return f"{cfg.model}-{cfg.planner}-steps{cfg.steps}"
-    param = cfg.tau if cfg.planner == "threshold" else cfg.k
-    return f"{cfg.model}-{cfg.planner}-{param}"
+    param = cfg.tau if cfg.planner in ("threshold", "threshold-prefix") else cfg.k
+    slug = f"{cfg.model}-{cfg.planner}-{param}"
+    grouping = getattr(cfg, "grouping", CO_REVEAL)
+    return slug if grouping == CO_REVEAL else f"{slug}-{grouping}"
 
 
 def prompt_manifest(cfg, chat_kwargs: Mapping[str, Any] | None) -> dict:

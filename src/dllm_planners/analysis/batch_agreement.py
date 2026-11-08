@@ -10,8 +10,10 @@ file or an `hf-generate` run directory} with each other. It refuses a loop-engin
 (`decode()` or the AR trace loop), a dLLM side against an AR side, two different model keys, and
 any token-determining setting that both sides record with different values
 (`compared_settings`: max_new_tokens, dtype, revision, stop_ids, block_cache, small_block,
-fixed_length, planner). The planner of a timing file is its vectorized `selection: threshold`
-with `tau`, mapped to count rule `threshold` with that tau; that equivalence with the planner
+fixed_length, planner). The planner is the count rule with its params plus the grouping rule
+with its params (`co-reveal` when a side records none; E3b arms never compare with co-reveal).
+The planner of a timing file is its vectorized `selection: threshold` with `tau`, mapped to count
+rule `threshold` with that tau and grouping `co-reveal`; that equivalence with the planner
 path of a run directory is tested on the CPU stub (Task 4) and unmeasured on GPU, and the report
 says so in `notes`. `finished_rows` is not a compared setting, because at B = 1 keep and drop
 give the same tokens (measured on the CPU stub, with and without the block cache, in
@@ -85,6 +87,9 @@ SPEED_SETTINGS = (
     "fixed_length",
 )
 DECODERS = {"batched": "batched-loop", "hf-generate": "hf-generate"}
+# the grouping rule of a side that records none: a timing file (the vectorized threshold rule) or
+# a manifest without `planner.grouping`
+CO_REVEAL = {"rule": "co-reveal", "params": {}}
 SPEED_DECODERS = {"dllm-batched": "batched-loop", "ar-only": "hf-generate"}
 EQUIVALENCE_NOTE = (
     "the timing file's vectorized selection 'threshold' (tau) is taken as the same decoder as "
@@ -221,7 +226,7 @@ def _load_speed_json(path: Path) -> Source:
     if family == "dllm":
         selection = data.get("selection", "threshold")
         planner = (
-            {"count": "threshold", "params": {"tau": data.get("tau")}}
+            {"count": "threshold", "params": {"tau": data.get("tau")}, "grouping": dict(CO_REVEAL)}
             if selection == "threshold"
             else {"selection": selection, "tau": data.get("tau")}
         )
@@ -252,6 +257,15 @@ def _load_speed_json(path: Path) -> Source:
         settings={k: data[k] for k in SPEED_SETTINGS if k in data},
         compared=compared,
     )
+
+
+def _grouping(planner: Mapping[str, Any]) -> dict[str, Any]:
+    """The grouping rule of a manifest's planner with its params; co-reveal when the manifest
+    has no grouping block."""
+    grouping = planner.get("grouping") or {}
+    if "rule" not in grouping:
+        return dict(CO_REVEAL)
+    return {"rule": grouping["rule"], "params": dict(grouping.get("params") or {})}
 
 
 def _load_run_dir(path: Path) -> Source:
@@ -305,7 +319,11 @@ def _load_run_dir(path: Path) -> Source:
             # the bench's hf-generate engine never sets min_new_tokens (harness config only)
             "fixed_length": False if name == "hf-generate" else None,
             "planner": (
-                {"count": count["rule"], "params": dict(count.get("params") or {})}
+                {
+                    "count": count["rule"],
+                    "params": dict(count.get("params") or {}),
+                    "grouping": _grouping(manifest.get("planner") or {}),
+                }
                 if "rule" in count
                 else None
             ),
