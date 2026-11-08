@@ -1,0 +1,72 @@
+"""Per-token flags for the masked-word rule R3 (OD-51), built once per tokenizer.
+
+`PieceTable` holds five 1-D bool tensors of length V (the full vocabulary, `len(tokenizer)`),
+one entry per token id:
+
+- `space_start`: the raw piece (`convert_ids_to_tokens`) starts with the byte-level space
+  marker "Ġ".
+- `first_is_letter`: the first non-space character of the decoded text is a letter.
+- `last_is_letter`: the last character of the decoded text is a letter.
+- `ends_newline`: the decoded text ends with a newline.
+- `has_letter`: the decoded text contains at least one letter.
+
+Decoded text is `tokenizer.decode([id], clean_up_tokenization_spaces=False)`. "Letter" means
+Unicode general category L* (the `\\p{L}` of the output-side word definition), tested with
+`unicodedata.category` (the `regex` module is not a dependency). A decoded text equal to U+FFFD
+(a token that is only part of a multi-byte UTF-8 character) counts as a letter: documented
+choice, so a split accented letter stays joined to its word. Special tokens (the tokenizer's
+`all_special_ids`) have all five letter/newline flags False so that a predicted `<|im_end|>`
+or mask marker is never part of a word; their `space_start` is whatever the raw piece says
+(documented choice, not measured).
+
+Provenance: the rule is `predicted_words.py`. The decoded-text flags follow the measurement
+script of the 2026-11-08 research note, which used the raw piece for the newline test; here the
+decoded text is used, as the decision says "decoded text" [hypothesis: the two agree on the
+Qwen2.5 vocabulary; the real-tokenizer test only spot-checks it].
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass, fields
+
+import torch
+
+BYTE_LEVEL_SPACE = "Ġ"
+REPLACEMENT_CHAR = "\ufffd"
+
+
+def is_letter(ch: str) -> bool:
+    """Unicode category L*, plus U+FFFD (partial UTF-8) by documented choice."""
+    return ch == REPLACEMENT_CHAR or unicodedata.category(ch).startswith("L")
+
+
+@dataclass(frozen=True)
+class PieceTable:
+    space_start: torch.Tensor
+    first_is_letter: torch.Tensor
+    last_is_letter: torch.Tensor
+    ends_newline: torch.Tensor
+    has_letter: torch.Tensor
+
+    @classmethod
+    def from_tokenizer(cls, tokenizer) -> PieceTable:
+        """One decode per token id: build once per tokenizer and reuse."""
+        v = len(tokenizer)
+        special = set(getattr(tokenizer, "all_special_ids", ()) or ())
+        space, first, last, newline, has = ([False] * v for _ in range(5))
+        for i in range(v):
+            piece = tokenizer.convert_ids_to_tokens(i)
+            space[i] = bool(piece) and piece.startswith(BYTE_LEVEL_SPACE)
+            if i in special:
+                continue
+            text = tokenizer.decode([i], clean_up_tokenization_spaces=False)
+            stripped = text.lstrip(" ")
+            newline[i] = text.endswith("\n")
+            first[i] = bool(stripped) and is_letter(stripped[0])
+            last[i] = bool(text) and is_letter(text[-1])
+            has[i] = any(is_letter(c) for c in text)
+        return cls(*(torch.tensor(x, dtype=torch.bool) for x in (space, first, last, newline, has)))
+
+    def to(self, device) -> PieceTable:
+        return PieceTable(**{f.name: getattr(self, f.name).to(device) for f in fields(self)})
