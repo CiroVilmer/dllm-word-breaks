@@ -5,6 +5,7 @@ in the batch agreement check. CPU stubs and fake tokenizers only: no weights, no
 
 from __future__ import annotations
 
+import csv
 import json
 import shutil
 from pathlib import Path
@@ -16,6 +17,7 @@ from dllm_planners.bench import execute
 from dllm_planners.bench.execute import REGEN_MISMATCH_NAME, run, sample_seed
 from dllm_planners.bench.plan import plan
 from dllm_planners.bench.spec import SpecError, expand, load_spec
+from dllm_planners.metrics.broken_words import cell_tag
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 from dllm_planners.runs import RunConfig, build_planner_for, validate_config
@@ -400,3 +402,33 @@ def test_agreement_timing_file_side_is_co_reveal(tmp_path):
         agreement_run_dir(tmp_path / "r", outputs, engine=engine, extra={"planner": planner})
     )
     assert compare(timing, run)["n_identical"] == 1
+
+
+# --- pairing (scorer) ----------------------------------------------------------------------------
+
+
+def test_cell_tag_reads_arm_and_prefix_markers_as_rate():
+    assert cell_tag("ptau0.9") is None and cell_tag("ptau0.9-b16") == "b16"
+    for marker in ("gopw", "grp", "gnap", "gsb"):
+        assert cell_tag(f"k4-{marker}") is None
+        assert cell_tag(f"k4-{marker}-b16") == "b16"
+        assert cell_tag(f"k4-{marker}-b16-x") == "b16-x"
+    # unchanged slugs
+    assert cell_tag("k4-b16") == "b16" and cell_tag("tau0.9") is None and cell_tag("k2-gx") == "gx"
+
+
+def test_arm_and_prefix_cells_pair_with_the_batch_matched_reference(tmp_path):
+    cells = [
+        batched(values=(1.0,), batch=(2,)),
+        {"model": V2, "rate": {"kind": "threshold", "tau": [1.0]}},
+        arm("one-per-word", k=(4,), batch=(2,)),
+        pard(engine="batched", batch=[2]),
+    ]
+    spec = make(tmp_path, cells, name="pr")
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    run(spec, runs_dir=runs, loader=ArmLoader(), results_root=results)
+    with (results / "pr" / "paired.csv").open(encoding="utf-8") as f:
+        rows = {r["parallel_setting"]: r for r in csv.DictReader(f)}
+    for setting in ("k4-gopw-b2", "ptau0.9-b2"):
+        assert rows[setting]["status"] == "ok", rows[setting]
+        assert rows[setting]["reference_setting"] == "tau1.0-b2"
