@@ -251,3 +251,52 @@ class Threshold:
 
     def params(self) -> dict[str, Any]:
         return {"tau": self.tau}
+
+
+@dataclass(frozen=True)
+class ThresholdPrefix:
+    """PARD's count rule: scan the step's candidates left to right and reveal the leading run
+    whose confidence is strictly above tau; if that run is empty, reveal the leftmost candidate
+    [sourced: arXiv 2607.24306 §4, definition of U^{AR-C} (unnumbered, after Eq. 2; the prefix
+    of the confident positions) and §5.2 (tau 0.9)].
+
+    Differences from `Threshold`: only a prefix is taken (a confident position after a
+    less-confident one waits), and the fallback is the leftmost candidate, not the argmax.
+    The candidates are the active sub-block's masked positions, ascending by position, so
+    positions already revealed are not in the scan and never break the prefix. That the scan
+    covers a sub-block rather than the whole window is
+    `[hypothesis: from App. D.3 "upper-bounded by 8"]`.
+
+    No official code exists (checked: arXiv abs/HTML, HF papers, gh search; 2026-11-08), so this
+    follows the paper text only. `conf > tau` runs on the tensor in its own (softmax) dtype,
+    exactly like `Threshold`. It compares probabilities, so a model that ranks by another score
+    (`StepView.score`) is refused, and it cannot honour unit conflicts. With every confidence
+    at or below tau a step reveals one position, the leftmost (expected, unverified: such a
+    step is left-to-right)."""
+
+    tau: float
+    name: ClassVar[str] = "threshold-prefix"
+    published_name: ClassVar[str] = "PARD"
+
+    def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        _refuse_conflicts(self.name, units)
+        if units.members != tuple((i,) for i in range(int(view.pos.numel()))):
+            raise ValueError(
+                "threshold-prefix needs one unit per candidate in position order (co-reveal)"
+            )
+        if view.score is not None:
+            raise ValueError(
+                "threshold-prefix compares token probabilities with tau, but this model ranks by "
+                "another score (StepView.score, e.g. Dream's negative entropy); use a top-k rule"
+            )
+        # Units are the candidates in ascending position (checked above).
+        above = (units.score > self.tau).tolist()
+        n = 0
+        while n < len(above) and above[n]:
+            n += 1
+        if n == 0:
+            return Choice(unit_ids=(0,), why=("forced_leftmost",))
+        return Choice(unit_ids=tuple(range(n)), why=("gt_tau",) * n)
+
+    def params(self) -> dict[str, Any]:
+        return {"tau": self.tau}

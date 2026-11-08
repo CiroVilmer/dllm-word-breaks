@@ -9,6 +9,7 @@ from dllm_planners.decoding.planners.count import (
     DreamScheduledTopK,
     ScheduledTopK,
     Threshold,
+    ThresholdPrefix,
     TopK,
 )
 from dllm_planners.decoding.planners.grouping import CoReveal
@@ -95,9 +96,13 @@ def build_planner(
         if tau is None:
             raise ValueError("count rule 'threshold' needs tau")
         rule = Threshold(tau)
+    elif count == "threshold-prefix":
+        if tau is None:
+            raise ValueError("count rule 'threshold-prefix' needs tau")
+        rule = ThresholdPrefix(tau)
     else:
         raise ValueError(
             f"unknown count rule {count!r}; known: top-k, top-k-schedule, "
-            "top-k-schedule-dream, threshold"
+            "top-k-schedule-dream, threshold, threshold-prefix"
         )
     return Planner(grouping=CoReveal(), count=rule)
