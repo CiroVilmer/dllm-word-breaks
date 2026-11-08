@@ -21,10 +21,11 @@ class RowStats:
       generation blocks while it was not finished). Inactive or inert forwards count only in
       `row_present_fwd` and `batch_fwd`.
 
-    Dependence on the batch. `decode` and `commit` do not depend on the batch only when the
-    row's tokens are the same: with the sub-block cache the tokens themselves can depend on the
-    batch (the refresh rule is batch-wide, `.any()`, gf:102, so another row's masks can turn a
-    partial forward into a full one), which is what check d measures; on the CPU stub, with the
+    Dependence on the batch. `decode` and `commit` can depend on the batch: with the sub-block
+    cache the refresh rule is batch-wide (`.any()`, gf:102), so another row's masks can turn a
+    partial forward into a full one and change a row's tokens and its reveal schedule, which is
+    what check d measures; identical counts in and out of a batch are pinned only on the CPU
+    stub (the [200, 40] case). On the CPU stub, with the
     cache, a row of 40 tokens batched with another row of 40 has different tokens (and, with the
     vectorized rule, a different `decode` count) than alone [measured,
     `tests/integration/test_batch_loop_planner.py`]. `nfe_by_role["prefill"]` additionally
@@ -33,9 +34,9 @@ class RowStats:
     (covered by the shared prefill) and its own first generation block, so a row of 200 tokens
     has prefill 6 in the batch [200, 40] and 1 alone [measured on the stub, same file].
     `nfe_total` (the sum of the roles) therefore changes with the batch it was decoded in. A
-    comparison across batch sizes, or against batch-1 or LLaDA cells, should use `decode` +
-    `commit` (with the caveat above), or report `prefill` separately; which metric to use is
-    the human's choice, not made here."""
+    comparison across batch sizes, or against batch-1 or LLaDA cells, uses (`decode` +
+    `commit`) forwards per word with `prefill` reported separately (Ciro, 2026-11-07; the
+    caveat above applies)."""
 
     batch_fwd: int
     row_present_fwd: int

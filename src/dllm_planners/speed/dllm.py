@@ -78,11 +78,12 @@ DEFINITIONS = {
     "batch's prompt lengths even with identical tokens (a row pays one prefill-role forward "
     "per prompt-only block between the batch's shortest prompt block and its own first "
     "generation block: prompt length 200 has prefill 6 in the batch [200, 40] and 1 alone "
-    "[measured on the CPU stub]). Decode and commit do not depend on the batch only when the "
-    "row's tokens are the same; with the sub-block cache the tokens themselves can depend on "
-    "the batch (the batch-wide refresh, gf:102; what check d measures). Across batch sizes, or "
-    "against batch-1 or LLaDA cells, compare decode + commit (with that caveat) or report "
-    "prefill separately (the metric is the human's choice)",
+    "[measured on the CPU stub]). Decode and commit can depend on the batch: with the "
+    "sub-block cache the batch-wide refresh (gf:102) can change a row's tokens and its reveal "
+    "schedule (what check d measures); identical counts in and out of a batch are pinned only "
+    "on the CPU stub. Across batch sizes, or against batch-1 or LLaDA cells, use "
+    "gen_forwards_per_word (decode + commit) with prefill_forwards reported apart (Ciro, "
+    "2026-11-07)",
     "gen_forwards_per_word": "sum of (decode + commit) forwards of nfe_by_role / sum of words, "
     "pooled over rows and repeats: the cost per word for comparisons across batch sizes, "
     "against batch-1 or LLaDA cells (Ciro, 2026-11-07), prefill reported apart; it does not "

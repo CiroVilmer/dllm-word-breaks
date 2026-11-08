@@ -7,12 +7,12 @@ Usage:
 
 Each side is a timing file of scripts/speed_dllm.py or scripts/speed_ar.py (runs/speed/*.json,
 repeat 0 compared; items whose repeats differ are reported) or a run directory (runs/<run_id>/,
-engine `batched` or `hf-generate`; loop-engine runs are refused). --reference is the B = 1 side,
---other the B > 1 side. Both sides must be the same decoder (the batched loop against the
-batched loop, HF generate against HF generate) and hold the same items; a dLLM side against an
-AR side, two different model keys, different token-determining settings (max_new_tokens, dtype,
-revision, stop ids, block cache, planner / tau, fixed length; finished_rows is exempt), or
-different item sets are refused.
+engine `batched` or `hf-generate`; loop-engine runs are refused). Check d: --reference is the
+B = 1 side, --other the B > 1 side (any B). Both sides must be the same decoder (the batched
+loop against the batched loop, HF generate against HF generate) and hold the same items; a
+dLLM side against an AR side, two different model keys, different token-determining settings
+(max_new_tokens, dtype, revision, stop ids, block cache, planner / tau, fixed length;
+finished_rows is exempt), or different item sets are refused.
 --keep-vs-drop switches to a separate mode (the smoke's drop sensitivity row, never check d):
 --reference is a `finished_rows: keep` side, --other a `drop` side, both dLLM batched (timing
 file `dllm-batched` or a `batched` run directory) at the same realized batch size, with every
@@ -34,8 +34,16 @@ from dllm_planners.analysis.batch_agreement import compare, keep_vs_drop, load_s
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--reference", required=True, help="B = 1 side: speed JSON or run dir")
-    parser.add_argument("--other", required=True, help="B > 1 side: speed JSON or run dir")
+    parser.add_argument(
+        "--reference",
+        required=True,
+        help="speed JSON or run dir; check d: the B = 1 side; --keep-vs-drop: the keep side",
+    )
+    parser.add_argument(
+        "--other",
+        required=True,
+        help="speed JSON or run dir; check d: the B > 1 side; --keep-vs-drop: the drop side",
+    )
     parser.add_argument("--json", type=Path, help="write the full report here")
     parser.add_argument(
         "--keep-vs-drop",

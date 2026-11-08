@@ -256,14 +256,15 @@ class Totals(TraceModel):
             "Per-row stats of a batched decode (optional; absent in batch-1 samples). In a "
             "batched sample nfe_* count only the row's own forwards (nfe_by_role), reveal_fwd is "
             "the batch forward index, and wall_s = t_forward_s = the batch wall time over "
-            "batch_size. nfe_decode and nfe_by_role[commit] do not depend on the batch only "
-            "when the row's tokens are the same; with the sub-block cache the tokens themselves "
-            "can depend on the batch (the batch-wide refresh, gf:102). nfe_by_role[prefill], "
+            "batch_size. nfe_decode and nfe_by_role[commit] can depend on the batch: with the "
+            "sub-block cache the batch-wide refresh (gf:102) can change a row's tokens and its "
+            "reveal schedule; identical counts in and out of a batch are pinned only on the CPU "
+            "stub. nfe_by_role[prefill], "
             "and so nfe_total, additionally depends on the batch's prompt lengths even with "
             "identical tokens (one prefill forward per prompt-only block between the batch's "
             "shortest prompt block and the row's first generation block). Compare across batch "
-            "sizes, or with batch-1 or LLaDA cells, on decode + commit (with that caveat), or "
-            "report prefill separately."
+            "sizes, or with batch-1 or LLaDA cells, on decode + commit forwards per word, with "
+            "prefill reported separately (Ciro, 2026-11-07)."
         ),
     )
 

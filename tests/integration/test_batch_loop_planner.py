@@ -271,8 +271,8 @@ def test_prefill_count_depends_on_batch_prompt_lengths(planner, block_cache):
 
 @pytest.mark.parametrize("planner", [None, TOPK2], ids=["vectorized", "top-k-2"])
 def test_block_cache_tokens_depend_on_the_batch(planner):
-    """Evidence for the docs' wording (decode and commit counts do not depend on the batch only
-    when the row's tokens are the same). Two prompts of 40 tokens, prompt seed 0, stop rate 0:
+    """Evidence for the docs' wording (the decode and commit counts can depend on the batch,
+    through the tokens). Two prompts of 40 tokens, prompt seed 0, stop rate 0:
     with the sub-block cache, row 0 has different tokens batched than alone, because the refresh
     rule is batch-wide (`.any()`, gf:102) [measured on the stub, found by a search over
     prompt seeds and length pairs]. Without the cache the same rows are identical, so the

@@ -44,21 +44,25 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   02 §1.3's "committed tokens / forwards"); `tpf_raw` = n_revealed / nfe_total. The
   `kept_tokens_per_reveal_fwd` of report.json (n_content / n_content_fwds, distinct forwards
   that revealed a content token) is NOT stored as a ratio; both counts are.
-- NFE and batch size: in engine batched cells `nfe_decode` and `nfe_commit` do not depend on
-  the batch only when the row's tokens are the same; with the sub-block cache the tokens
-  themselves can depend on the batch (the batch-wide refresh, gf:102), which is what the
-  batch-agreement check d measures. `nfe_by_role["prefill"]`, and so `nfe_total` and
-  `nfe_per_word`, additionally depend on the batch's prompt lengths even with identical tokens
-  (a row pays one prefill-role forward per prompt-only block between the batch's shortest
-  prompt block and its own first generation block: a 200-token prompt has prefill 6 in the
-  batch [200, 40] and 1 alone [measured on the CPU stub]). Decision (Ciro, 2026-11-07):
-  comparisons across batch sizes, against batch-1 or LLaDA cells, use `nfe_gen_per_word` =
+- NFE and batch size: in engine batched cells `nfe_decode` and `nfe_commit` can depend on the
+  batch: with the sub-block cache the batch-wide refresh (gf:102) can change a row's tokens and
+  its reveal schedule, which is what the batch-agreement check d measures; identical counts in
+  and out of a batch are pinned only on the CPU stub ([200, 40] case). `nfe_by_role["prefill"]`,
+  and so `nfe_total` and `nfe_per_word`, additionally depend on the batch's prompt lengths even
+  with identical tokens (a row pays one prefill-role forward per prompt-only block between the
+  batch's shortest prompt block and its own first generation block: a 200-token prompt has
+  prefill 6 in the batch [200, 40] and 1 alone [measured on the CPU stub]). Decision (Ciro,
+  2026-11-07): comparisons across batch sizes, against batch-1 or LLaDA cells, use
+  `nfe_gen_per_word` =
   (`nfe_decode` + `nfe_commit`) / `words_out` (pooled in contrasts as `nfe_gen_per_word` =
   `nfe_gen` / `words_out`), with `nfe_prefill` reported separately; `nfe_total` and the
   contrast `nfe_per_word` stay as they were (prefill included) and are not the cross-batch
   metric. The decode + commit caveat above still applies when a cache makes tokens batch-
-  dependent. The two columns are computed from `nfe_by_role` for every engine (loop and AR rows:
-  prefill 1, the rest decode).
+  dependent. The two columns are read from `nfe_by_role` whatever the engine; what the roles
+  hold differs by model (`decoding/loop.py` counts a prefill only when the adapter's prefill
+  returns a cost): an AR row has prefill 1 and the rest decode; MDLM, LLaDA, Qwen3-MDLM and
+  Dream loop rows have prefill 0 (their prefill returns `cost=None`) and only decode; a
+  Fast-dLLM v2 loop row has prefill 1, decode and one commit forward per block.
 - Words: `words_out` = `\\S+` words before the stop token (`totals.words_out`, the cost-per-word
   denominator); `bw_words` = the words broken_words@2 scores (excluded words left out). Two
   definitions on purpose; neither is the draft's `\\p{L}+`.
@@ -340,7 +344,9 @@ def generation_cost_columns(
 ) -> dict[str, Any]:
     """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
     from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / words_out`, null when
-    there are no words. For every engine: a loop or AR row has prefill 1 and the rest decode."""
+    there are no words. The roles are read from `nfe_by_role` whatever the engine: AR rows have
+    prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have prefill 0 (their
+    prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode and commit."""
     nfe_gen = nfe_by_role.get("decode", 0) + nfe_by_role.get("commit", 0)
     return {"nfe_gen": nfe_gen, "nfe_gen_per_word": _ratio(nfe_gen, words_out)}
 
@@ -791,7 +797,10 @@ def read_items_csv(path: Path) -> list[dict[str, Any]]:
         reader = csv.reader(handle)
         header = tuple(next(reader))
         if header != RESULTS_COLUMNS_V0:
-            raise ValueError(f"{path}: header is not the {RESULTS_SCHEMA_VERSION} column list")
+            raise ValueError(
+                f"{path}: header does not match the current {RESULTS_SCHEMA_VERSION} column "
+                "list (a file from an older build of the same version?); regenerate it"
+            )
         rows = []
         for record in reader:
             row = {name: _decode(name, text) for name, text in zip(header, record, strict=True)}
