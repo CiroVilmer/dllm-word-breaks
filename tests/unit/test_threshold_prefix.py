@@ -1,5 +1,7 @@
 """Task 5: the PARD count rule `threshold-prefix` (2607.24306 §4 Eq. 2, §5.2)."""
 
+from dataclasses import replace
+
 import pytest
 import torch
 
@@ -17,7 +19,7 @@ MASK, STOP, PAD = 63, 62, 61
 def select(conf, tau=0.9, pos=None, dtype=torch.float32):
     view = make_view(conf, dtype=dtype)
     if pos is not None:
-        view = view.__class__(**{**view.__dict__, "pos": torch.tensor(pos)})
+        view = replace(view, pos=torch.tensor(pos))
     return build_planner("threshold-prefix", tau=tau).select(view, make_state())
 
 
@@ -36,11 +38,19 @@ def test_strict_greater():
 
 
 def test_strict_in_the_softmax_dtype():
-    # 0.9 in fp16 is 0.89990234..., so the python float 0.9 is above it once both are compared
-    # as fp16 tensors would give equality: the comparison must stay a tensor op in its dtype.
-    conf = torch.tensor([0.9], dtype=torch.float16)
-    assert not bool(conf > 0.9)
-    assert select([0.9, 0.99], dtype=torch.float16).positions == (10,)
+    # fp16(0.9) = 0.89990234375. Against tau 0.8998 the fp16 tensor comparison casts tau to fp16
+    # (= 0.89990234375), so it is not strictly above; a float conversion would accept it.
+    sel = select([0.9, 0.9, 0.5], tau=0.8998, dtype=torch.float16)
+    assert sel.positions == (10,)
+    assert sel.why == ("forced_leftmost",)
+
+
+def test_refuses_units_that_are_not_one_per_candidate_in_order():
+    view = make_view([0.95, 0.95, 0.5])
+    for members in (((1,), (0,), (2,)), ((0, 1), (2,))):
+        units = Units(members=members, score=view.conf[: len(members)])
+        with pytest.raises(ValueError, match="co-reveal"):
+            ThresholdPrefix(0.9).choose(units, view, make_state())
 
 
 def test_fallback_leftmost_not_argmax():
@@ -59,7 +69,7 @@ def test_revealed_positions_not_in_scan():
 
 def test_refuses_score_and_conflicts():
     view = make_view([0.95, 0.5])
-    scored = view.__class__(**{**view.__dict__, "score": torch.tensor([0.1, 0.2])})
+    scored = replace(view, score=torch.tensor([0.1, 0.2]))
     planner = build_planner("threshold-prefix", tau=0.9)
     with pytest.raises(ValueError, match="StepView.score"):
         planner.select(scored, make_state())

@@ -257,7 +257,8 @@ class Threshold:
 class ThresholdPrefix:
     """PARD's count rule: scan the step's candidates left to right and reveal the leading run
     whose confidence is strictly above tau; if that run is empty, reveal the leftmost candidate
-    [sourced: arXiv 2607.24306 §4 Eq. 2 (prefix of the confident positions) and §5.2 (tau 0.9)].
+    [sourced: arXiv 2607.24306 §4, definition of U^{AR-C} (unnumbered, after Eq. 2; the prefix
+    of the confident positions) and §5.2 (tau 0.9)].
 
     Differences from `Threshold`: only a prefix is taken (a confident position after a
     less-confident one waits), and the fallback is the leftmost candidate, not the argmax.
@@ -279,12 +280,16 @@ class ThresholdPrefix:
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
         _refuse_conflicts(self.name, units)
+        if units.members != tuple((i,) for i in range(int(view.pos.numel()))):
+            raise ValueError(
+                "threshold-prefix needs one unit per candidate in position order (co-reveal)"
+            )
         if view.score is not None:
             raise ValueError(
                 "threshold-prefix compares token probabilities with tau, but this model ranks by "
                 "another score (StepView.score, e.g. Dream's negative entropy); use a top-k rule"
             )
-        # Units follow the candidates (ascending position) under co-reveal.
+        # Units are the candidates in ascending position (checked above).
         above = (units.score > self.tau).tolist()
         n = 0
         while n < len(above) and above[n]:
