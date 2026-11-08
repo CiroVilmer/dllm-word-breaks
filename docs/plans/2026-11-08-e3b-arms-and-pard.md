@@ -57,7 +57,7 @@
   - The word starts of R3's predicted segmentation over the active window's candidates move one token right.
   - A shifted start that falls outside the window is dropped.
   - Each candidate gets the id of the nearest fake start at or before it. Candidates before the first fake start share the group of the left-context word.
-  - Coincident starts merge. The step's merge count goes to `Selection.detail["placebo_merges"]`.
+  - Shifting distinct starts by one is injective, so merges cannot occur; starts shifted beyond the last candidate are dropped.
   - Then `one-per-word` runs on that segmentation.
 - **PARD (`threshold-prefix`):**
   - Scan the step's candidates, which are the active sub-block's masked positions, in ascending position.
@@ -186,7 +186,7 @@ def test_decode_batch_passes_row_seeds():          # a spy planner sees state.se
 **Interfaces:**
 - **`OnePerWord.units`:** one unit per candidate, scored by `conf` (or `score`). Conflicts are all pairs of candidates with the same `view.word` ≥ 0. It raises if `view.word is None`.
 - **`NoAdjacentPair.units`:** one unit per candidate. Conflicts are pairs whose positions differ by 1.
-- **`ShiftedBoundary.units`:** computes the fake segmentation from `view.word` and `view.pos` as in Global Constraints. Conflicts are pairs inside each fake word. It reports `placebo_merges`. Because this needs a detail channel, add `Units.detail: dict = {}`, which `Planner.select` merges into `Selection.detail`.
+- **`ShiftedBoundary.units`:** computes the fake segmentation from `view.word` and `view.pos` as in Global Constraints. Conflicts are pairs inside each fake word. It reports no merge count: shifting distinct starts by one is injective, so merges cannot occur; starts shifted beyond the last candidate are dropped. For a detail channel, add `Units.detail: dict = {}`, which `Planner.select` merges into `Selection.detail`.
 - **`RandomPaced`:** implemented as a planner-level rule, because it needs both selections:
   1. Compute `one_per_word` = `TopK(k)` over `OnePerWord` units, giving c_t.
   2. Compute `co` = `TopK(k)` over `CoReveal` units.
@@ -201,7 +201,7 @@ def test_decode_batch_passes_row_seeds():          # a spy planner sees state.se
 def test_one_per_word_one_piece_per_word():        # 6 candidates in 2 words, k=4 -> 2 revealed, shortfall 2
 def test_one_per_word_long_word_progress():        # Review Focus 1: 6 pieces one word, k=4 -> 1 revealed
 def test_no_adjacent_pair():                       # positions 10..13 all top, k=4 -> 10,12 (score-order greedy)
-def test_shifted_boundary_segmentation_and_merges(): # hand-built view: fake starts, drop past window, merge count
+def test_shifted_boundary_segmentation_and_merges(): # hand-built view: fake starts, drop past window (no merges: the shift is injective)
 def test_random_paced_count_equals_one_per_word(): # c_t equals OnePerWord's revealed count on 50 random views
 def test_random_paced_subset_of_coreveal_topk():
 def test_random_paced_reproducible_batch_vs_b1():  # Review Focus 4: same seed+nfe -> same draw; other seed differs
