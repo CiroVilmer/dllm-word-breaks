@@ -41,6 +41,10 @@ class StepRecord:
     # the ranking score when it is not `conf` (StepView.score, e.g. Dream's alg confidence);
     # `chosen_rank` then ranks by it
     score: tuple[float, ...] | None = None
+    # units the count rule asked for (min(k, candidates) for top-k) and units it could not
+    # reveal because of the grouping constraint; None for rules without a k
+    requested: int | None = None
+    shortfall: int | None = None
 
 
 @dataclass(frozen=True)

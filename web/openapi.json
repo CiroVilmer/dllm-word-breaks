@@ -3289,6 +3289,18 @@
             "title": "N Masked Win",
             "type": "integer"
           },
+          "requested": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Units the count rule asked for: min(k, candidates) for top-k. Absent (null) for rules without a k and in older traces.",
+            "title": "Requested"
+          },
           "role": {
             "description": "prefill, decode or commit",
             "title": "Role",
@@ -3312,6 +3324,18 @@
             ],
             "description": "Ranking score per candidate when it is not conf (Dream's alg confidence); chosen_rank ranks by it. Absent for the other models.",
             "title": "Score"
+          },
+          "shortfall": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "requested minus units revealed: what the grouping constraint removed. Absent (null) when requested is.",
+            "title": "Shortfall"
           },
           "tok": {
             "items": {

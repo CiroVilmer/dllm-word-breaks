@@ -12,6 +12,11 @@ from dllm_planners.decoding.planners.schedules import dream_transfer_count, line
 from dllm_planners.decoding.types import Choice, DecodeState, StepView, Units
 
 
+def _refuse_conflicts(rule: str, units: Units) -> None:
+    if units.conflicts:
+        raise ValueError(f"count rule {rule!r} cannot honour unit conflicts; only 'top-k' does")
+
+
 @dataclass(frozen=True)
 class TopK:
     """The k most confident units per step. With multi-position units k counts units
@@ -27,8 +32,23 @@ class TopK:
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
         # Stable descending sort: ties keep the lowest unit index first.
         order = torch.sort(units.score, descending=True, stable=True).indices.tolist()
-        picked = tuple(order[: self.k])
-        return Choice(unit_ids=picked, why=("topk",) * len(picked))
+        requested = min(self.k, len(order))
+        if not units.conflicts:
+            picked = tuple(order[: self.k])
+        else:
+            # Greedy in that same order: skip a unit that conflicts with one already chosen.
+            blocked: dict[int, set[int]] = {}
+            for a, b in units.conflicts:
+                blocked.setdefault(a, set()).add(b)
+                blocked.setdefault(b, set()).add(a)
+            chosen: list[int] = []
+            for unit_id in order:
+                if len(chosen) == self.k:
+                    break
+                if blocked.get(unit_id, set()).isdisjoint(chosen):
+                    chosen.append(unit_id)
+            picked = tuple(chosen)
+        return Choice(unit_ids=picked, why=("topk",) * len(picked), requested=requested)
 
     def params(self) -> dict[str, Any]:
         return {"k": self.k}
@@ -118,6 +138,7 @@ class ScheduledTopK:
         )
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        _refuse_conflicts(self.name, units)
         k = self.k_for(int(view.pos.numel()), self._block_of(view, state))
         first_members = torch.tensor([members[0] for members in units.members], dtype=torch.long)
         at = view.pos[first_members.to(view.pos.device)]
@@ -171,6 +192,7 @@ class DreamScheduledTopK:
             raise ValueError(f"n_masked must be >= 1, got {self.n_masked}")
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        _refuse_conflicts(self.name, units)
         opened = int(state.tokens.numel()) - state.prompt_len
         if opened != self.n_masked:
             raise ValueError(
@@ -212,6 +234,7 @@ class Threshold:
     name: ClassVar[str] = "threshold"
 
     def choose(self, units: Units, view: StepView, state: DecodeState) -> Choice:
+        _refuse_conflicts(self.name, units)
         if view.score is not None:
             raise ValueError(
                 "threshold compares token probabilities with tau, but this model ranks by another "

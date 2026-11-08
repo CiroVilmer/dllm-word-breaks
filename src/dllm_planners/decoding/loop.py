@@ -195,6 +195,8 @@ def _decode_record(
         units=sel.units,
         cost=_cost_dict(view.cost, times[0], times[1], counters),
         score=None if score is None else tuple(score),
+        requested=sel.requested,
+        shortfall=sel.shortfall,
     )
 
 
@@ -249,9 +251,11 @@ def decode(
     max_new_tokens: int,
     *,
     rng: torch.Generator | None = None,
+    seed: int | None = None,
 ) -> DecodeResult:
     """Decode one prompt (batch size 1). `prompt_ids` is a 1-D tensor. `rng` goes to
-    `DecodeState.rng` (None: the device's global generator).
+    `DecodeState.rng` (None: the device's global generator). `seed` goes to `DecodeState.seed`
+    (planners that draw random numbers need it; nothing else reads it).
 
     A decode step may reveal nothing when the count rule allows empty steps (the rule then bounds
     the run itself, e.g. Dream's schedule ends at its last step); its forward is still counted,
@@ -268,6 +272,7 @@ def decode(
         cache=None,
         counters=Counters(),
         rng=rng,
+        seed=seed,
     )
     state = _apply_prefill(adapter, state, run, device)
     for block_idx in range(windows.n_blocks(max_new_tokens)):

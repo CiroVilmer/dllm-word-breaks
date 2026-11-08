@@ -1273,6 +1273,11 @@ export interface components {
             /** N Masked Win */
             n_masked_win: number;
             /**
+             * Requested
+             * @description Units the count rule asked for: min(k, candidates) for top-k. Absent (null) for rules without a k and in older traces.
+             */
+            requested?: number | null;
+            /**
              * Role
              * @description prefill, decode or commit
              */
@@ -1284,6 +1289,11 @@ export interface components {
              * @description Ranking score per candidate when it is not conf (Dream's alg confidence); chosen_rank ranks by it. Absent for the other models.
              */
             score?: number[] | null;
+            /**
+             * Shortfall
+             * @description requested minus units revealed: what the grouping constraint removed. Absent (null) when requested is.
+             */
+            shortfall?: number | null;
             /** Tok */
             tok: number[];
             /** Top Ids */

@@ -53,12 +53,15 @@ class Planner:
         chosen_units = tuple(
             tuple(pos[i] for i in units.members[unit_id]) for unit_id in choice.unit_ids
         )
+        requested = choice.requested
         return Selection(
             positions=tuple(p for p, _ in rows),
             why=tuple(w for _, w in rows),
             units=chosen_units,
-            detail=self.describe(),
+            detail={**self.describe(), **units.detail},
             allows_empty=allows_empty,
+            requested=requested,
+            shortfall=None if requested is None else requested - len(choice.unit_ids),
         )
 
 

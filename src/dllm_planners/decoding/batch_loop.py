@@ -299,6 +299,7 @@ def decode_batch(
     planner: Planner | None = None,
     finished_rows: Literal["keep", "drop"] = "keep",
     record_steps: bool = True,
+    seeds: Sequence[int] | None = None,
 ) -> BatchDecodeResult:
     """Decode `prompts` together with the official Fast-dLLM v2 batched schedule.
 
@@ -313,7 +314,8 @@ def decode_batch(
     `loop.decode` records it: role `prefill` or `commit` (a commit of a block holding only the
     row's prompt counts, and is recorded, as `prefill`), with the forced reveal it made in that
     row (`forced:prefill_argmax`, `forced:commit_argmax`) if any. A row then has one step per
-    forward of its `nfe_by_role`. Rows of the result come in input order."""
+    forward of its `nfe_by_role`. Rows of the result come in input order. `seeds` (one per
+    prompt, input order) only sets each row's `DecodeState.seed` for the planner."""
     if selection == "planner":
         if planner is None:
             raise ValueError("selection='planner' needs a planner")
@@ -326,6 +328,8 @@ def decode_batch(
         raise ValueError(f"unknown finished_rows {finished_rows!r}")
     if not prompts:
         raise ValueError("prompts is empty")
+    if seeds is not None and len(seeds) != len(prompts):
+        raise ValueError(f"seeds has {len(seeds)} entries for {len(prompts)} prompts")
     # gf's finished_flag drives the schedule only in the mode that check a compares with gf
     official_mode = selection == "threshold" and finished_rows == "drop"
     record = record_steps and selection == "planner"
@@ -587,6 +591,7 @@ def decode_batch(
                                 tokens=x_t[i].clone(),
                                 prompt_len=lens[orig],
                                 cache=None,
+                                seed=None if seeds is None else seeds[orig],
                                 counters=Counters(
                                     {
                                         ROLE_PREFILL: n_pre,

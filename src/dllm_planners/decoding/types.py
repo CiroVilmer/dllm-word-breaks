@@ -91,6 +91,9 @@ class DecodeState:
     cache: Any  # opaque; only the adapter reads or writes it
     counters: Counters
     rng: torch.Generator | None = None
+    # per-sample seed for planners that draw random numbers (random-paced); set by decode() and
+    # decode_batch(). None when the caller gave none; such planners raise instead of guessing.
+    seed: int | None = None
 
     def masked_in(self, start: int, end: int, mask_id: int) -> list[int]:
         window = self.tokens[start:end]
@@ -144,6 +147,9 @@ class StepView:
     # `alg`: negative entropy, top-1 margin), in the dtype the official code computes it in.
     # None: grouping rules rank by `conf`.
     score: torch.Tensor | None = None
+    # [n] int64 word id per candidate (equal ids = same word), -1 = no word. None when the
+    # model or caller does not provide word ids; grouping rules that need them raise.
+    word: torch.Tensor | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +159,10 @@ class Units:
 
     members: tuple[tuple[int, ...], ...]
     score: torch.Tensor
+    # pairs of unit ids that cannot both be chosen in one step (only top-k honours them)
+    conflicts: tuple[tuple[int, int], ...] = ()
+    # grouping-rule diagnostics merged into Selection.detail (e.g. the placebo's merge count)
+    detail: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -161,6 +171,8 @@ class Choice:
 
     unit_ids: tuple[int, ...]
     why: tuple[str, ...]
+    # units the rule wanted to reveal when it has a k (min(k, n_units)); None for rules without k
+    requested: int | None = None
 
 
 @dataclass(frozen=True)
@@ -173,6 +185,10 @@ class Selection:
     # True only when the count rule declares `allows_empty_steps`; the loop rejects any other
     # empty selection at once (it would never end)
     allows_empty: bool = False
+    # requested = units the count rule asked for, shortfall = requested - units chosen (what the
+    # grouping constraint removed); both None for count rules without a k
+    requested: int | None = None
+    shortfall: int | None = None
 
 
 @dataclass(frozen=True)
