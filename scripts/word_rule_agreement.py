@@ -5,11 +5,11 @@ Usage:
         [--datasets-dir DIR]
 
 For every decode step of every sample, recomputes the R3 word ids of the step's candidates from
-their top-1 predictions plus the canvas revealed so far, and compares the same-word relation
-between candidates with the final output's `\\p{L}+` words. Runs are grouped by model (one
-tokenizer, read from the manifest's hf_id and revision, cache first); prints one line per model
-and language; --json writes the full report. Definitions:
-`dllm_planners.analysis.word_rule_agreement`.
+their predicted tokens (recorded tok, else the rebuilt argmax) plus the canvas revealed so far,
+and compares the same-word relation between candidates with the final output's `\\p{L}+` words.
+Runs are grouped by model and revision (one tokenizer, read from the manifest's hf_id and
+revision, cache first); prints one line per model@revision and language; --json writes the full
+report. Definitions: `dllm_planners.analysis.word_rule_agreement`.
 """
 
 from __future__ import annotations
@@ -34,6 +34,8 @@ SHOWN = (
     "wrong_split_rate",
     "token_agreement",
     "share_steps_conflict_changed",
+    "candidates_past_output",
+    "candidates_ambiguous",
 )
 
 Resources = Callable[[dict[str, Any]], tuple[PieceTable, Any]]
@@ -106,10 +108,10 @@ def main(argv: list[str] | None = None, resources: Resources | None = None) -> i
             result = word_rule_agreement(run_dirs, table, tokenizer, datasets_dir=args.datasets_dir)
         except ValueError as err:
             raise SystemExit(f"error: {err}") from err
-        report["models"][key[0]] = {"hf_id": key[1], "revision": key[2], **result}
+        report["models"][f"{key[0]}@{key[2]}"] = {"hf_id": key[1], "revision": key[2], **result}
         for lang, stats in result["by_language"].items():
             fields = "  ".join(f"{name}={_fmt(stats[name])}" for name in SHOWN)
-            print(f"{key[0]}  {lang}  {fields}")
+            print(f"{key[0]}@{key[2][:12]}  {lang}  {fields}")
     if args.json is not None:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(

@@ -5,6 +5,7 @@ against the trace schema, so the fixture cannot drift from what the writer emits
 
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 from pathlib import Path
@@ -190,7 +191,64 @@ def test_reads_top1_not_the_final_token(tmp_path):
     report = run(tmp_path, [("mgsm-es-0001", out, steps)])
     es = report["by_language"]["es"]
     assert es["pair_agreement"] == 1.0
-    assert es["top1_differs_from_final"] == 1
+    assert es["predicted_differs_from_final"] == 1
+
+
+def test_unchosen_tie_takes_the_smallest_tied_id(tmp_path):
+    # P + 1 is unchosen. VOCAB: "Ġroja" = 2, "roja" = 3; topk lists 3 first, tied with 2. The
+    # builder's argmax takes the smaller id 2 (" roja", a new word); reading top_ids[0] would
+    # predict "roja" (a continuation) and report a wrong join.
+    out = ids("Ġcasa", "Ġroja", "<|im_end|>")
+    step = decode_step(0, [P, P + 1], ids("Ġcasa", "roja"), [P])
+    step = dataclasses.replace(
+        step,
+        top_ids=((1, 4, 5), (3, 2, 9)),
+        top_p=((0.5, 0.1, 0.05), (0.25, 0.25, 0.1)),
+    )
+    es = run(tmp_path, [("mgsm-es-0001", out, [step])])["by_language"]["es"]
+    assert es["wrong_join"] == 0 and es["pair_agreement"] == 1.0
+    assert es["predicted_differs_from_final"] == 0
+
+
+def test_all_k_tied_is_ambiguous_and_excluded(tmp_path):
+    out = ids("Ġcasa", "Ġroja", "<|im_end|>")
+    step = decode_step(0, [P, P + 1], ids("Ġcasa", "roja"), [P])
+    step = dataclasses.replace(step, top_ids=((1, 4), (3, 2)), top_p=((0.5, 0.1), (0.25, 0.25)))
+    es = run(tmp_path, [("mgsm-es-0001", out, [step])])["by_language"]["es"]
+    assert es["candidates_ambiguous"] == 1
+    assert es["candidates"] == 1 and es["pairs"] == 0
+
+
+def test_chosen_uses_recorded_tok(tmp_path):
+    # chosen P + 1 records tok " roja" although top_ids[0] is "roja": tok wins, and the
+    # mismatch is counted
+    out = ids("Ġcasa", "Ġroja", "<|im_end|>")
+    step = decode_step(0, [P, P + 1], ids("Ġcasa", "roja"), [P, P + 1])
+    step = dataclasses.replace(step, tok=tuple(ids("Ġcasa", "Ġroja")))
+    es = run(tmp_path, [("mgsm-es-0001", out, [step])])["by_language"]["es"]
+    assert es["chosen_tok_differs_from_top1"] == 1
+    assert es["wrong_join"] == 0 and es["pair_agreement"] == 1.0
+
+
+def test_forced_prefill_reveal_gives_left_context(tmp_path):
+    # a prefill row force-reveals " ab" at P; the later decode row predicts "uela" at P + 1,
+    # which R3 joins to it (without the prefill reveal its walk would stop at a mask)
+    out = ids("Ġab", "uela", "<|im_end|>")
+    prefill = dataclasses.replace(
+        decode_step(0, [P], ids("Ġab"), [P]),
+        role="prefill",
+        cand=(),
+        conf=(),
+        entropy=(),
+        top_ids=(),
+        top_p=(),
+        why=("forced:prefill_argmax",),
+        units=None,
+    )
+    step = decode_step(1, [P + 1, P + 2], ids("uela", "<|im_end|>"), [P + 1, P + 2])
+    es = run(tmp_path, [("mgsm-es-0001", out, [prefill, step])])["by_language"]["es"]
+    assert es["steps"] == 1
+    assert es["token_agreement"] == 1.0
 
 
 def test_no_word_candidates_are_not_the_same_word(tmp_path):
@@ -286,7 +344,7 @@ def test_cli_prints_and_writes_json(tmp_path, capsys):
     text = capsys.readouterr().out
     assert "es" in text and "pair_agreement" in text
     data = json.loads(target.read_text("utf-8"))
-    assert data["models"]["qwen3-0.6b-mdlm"]["by_language"]["es"]["pairs"] == 1
+    assert data["models"]["qwen3-0.6b-mdlm@" + "0" * 40]["by_language"]["es"]["pairs"] == 1
 
 
 def test_cli_rejects_missing_run(tmp_path):

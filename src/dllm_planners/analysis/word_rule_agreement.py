@@ -16,13 +16,22 @@ Reconstruction, per sample (`steps.jsonl` in file order, positions absolute):
   `chosen` / `tok`, decode rows and the forced reveals of prefill and commit rows alike) holds
   that token; every other position is `manifest.model.mask_id`. Its length covers the output and
   every position the steps name.
-- At a decode row with candidates (`cand`), each candidate's predicted token is its top-1,
-  `top_ids[j][0]`: the argmax the StepView builder writes in before computing R3 (`tok` exists only
-  for the chosen positions, so it is not used for the prediction; how often a chosen `tok` differs
-  from its top-1 is counted as `chosen_tok_differs_from_top1`, e.g. ties or sampling). The
-  predictions are written into a copy of the canvas and `word_ids` gives the R3 word id
-  (absolute position of the word's first token, or NO_WORD) of every candidate. A row whose
-  candidates lack a top-1 (`topk` 0) is skipped and counted (`steps_skipped_no_top1`).
+- At a decode row with candidates (`cand`), each candidate's predicted token rebuilds the argmax
+  the StepView builder writes in before computing R3 (`x1 = p.argmax(-1)` in the softmax dtype,
+  which takes the first, i.e. smallest, id among tied maxima). A chosen candidate uses its
+  recorded `tok`. An unchosen one uses the smallest id among the `top_ids[j]` entries whose
+  `top_p[j]` equals `top_p[j][0]`: `top_ids` comes from `torch.topk` on a float32 cast, which
+  does not order ties, and the cast of bf16/fp16 is exact, so tied maxima stay equal. When all K
+  entries tie, an id outside the top K could be the argmax: the candidate is counted
+  (`candidates_ambiguous`) and left out of the evaluation (its smallest listed id is still written
+  into the canvas, so its neighbours' R3 ids may rest on a guess). No equivalence with the
+  builder beyond this rule is claimed: with sampling (temperature > 0) or a model whose builder is
+  not an argmax, the rebuilt token is only the top-ranked one. How often a chosen `tok` differs
+  from `top_ids[j][0]` is counted as `chosen_tok_differs_from_top1`. The predictions go through
+  `models.fast_dllm_v2.candidate_words` (the builder's own helper) on a copy of the canvas, which
+  gives the R3 word id (absolute position of the word's first token, or NO_WORD) of every
+  candidate. A row whose candidates lack `top_ids` (`topk` 0) is skipped and counted
+  (`steps_skipped_no_top1`).
 - Truth: `WordMap.from_token_ids(..., scheme="letters")` on the final `output_ids` (generated
   ids, at absolute position P + i), with the tokenizer's added tokens
   (`trace.pieces.added_token_ids`, the stop token among them) left out as no-word, the same
@@ -44,7 +53,8 @@ Metrics, per language (pooled over runs and samples):
 - `share_steps_conflict_changed`: over decode rows with at least two evaluated candidates
   (`steps_multi`), the share with at least one disagreeing pair, i.e. rows where an R3 error
   changes one-per-word's conflict set (restricted to the evaluated candidates).
-- `top1_differs_from_final`: evaluated candidates whose top-1 is not the final token (the amount
+- `predicted_differs_from_final`: evaluated candidates whose predicted token is not the final
+  token (the amount
   of prediction noise the agreement was measured under).
 
 Language: the run manifest's `dataset.name` names `<datasets_dir>/<name>.jsonl`; a sample id
@@ -62,8 +72,8 @@ from typing import Any
 import torch
 
 from dllm_planners.analysis.ar_gate import LANG_PATTERN
+from dllm_planners.models.fast_dllm_v2 import candidate_words
 from dllm_planners.tokenization.piece_table import PieceTable
-from dllm_planners.tokenization.predicted_words import word_ids
 from dllm_planners.tokenization.words import NO_WORD, WordMap
 from dllm_planners.trace.io import read_manifest, read_result, read_steps
 from dllm_planners.trace.pieces import added_token_ids
@@ -83,7 +93,8 @@ COUNTS = (
     "pair_agree",
     "wrong_join",
     "wrong_split",
-    "top1_differs_from_final",
+    "candidates_ambiguous",
+    "predicted_differs_from_final",
     "chosen_tok_differs_from_top1",
 )
 RATES = {
@@ -180,32 +191,50 @@ def _sample_counts(
     return counts
 
 
+def _argmax_of(ids: Sequence[int], probs: Sequence[float]) -> tuple[int, bool]:
+    """(smallest id tied with the top probability, ambiguous: every listed entry ties)."""
+    top = probs[0]
+    tied = [int(i) for i, q in zip(ids, probs, strict=True) if q == top]
+    return min(tied), len(tied) == len(ids)
+
+
 def _decode_row(row, cand, canvas, table, mask_id, truth, out, p, end, counts) -> None:
-    top_ids = row["top_ids"]
+    top_ids, top_p = row["top_ids"], row["top_p"]
     if len(top_ids) != len(cand) or any(len(t) == 0 for t in top_ids):
         counts["steps_skipped_no_top1"] += 1
         return
-    top1 = [int(t[0]) for t in top_ids]
-    index_of = {pos: j for j, pos in enumerate(cand)}
-    for pos, tok in zip(row["chosen"], row["tok"], strict=True):
-        j = index_of.get(int(pos))
-        if j is not None and int(tok) != top1[j]:
-            counts["chosen_tok_differs_from_top1"] += 1
+    chosen_tok = {int(pos): int(tok) for pos, tok in zip(row["chosen"], row["tok"], strict=True)}
+    predicted: list[int] = []
+    ambiguous: list[bool] = []
+    for j, pos in enumerate(cand):
+        if pos in chosen_tok:
+            predicted.append(chosen_tok[pos])
+            ambiguous.append(False)
+            counts["chosen_tok_differs_from_top1"] += int(chosen_tok[pos] != int(top_ids[j][0]))
+        else:
+            tok, tie = _argmax_of(top_ids[j], top_p[j])
+            predicted.append(tok)
+            ambiguous.append(tie)
     counts["steps"] += 1
-    filled = canvas.clone()
     positions = torch.tensor(cand, dtype=torch.int64)
-    filled[positions] = torch.tensor(top1, dtype=torch.int64)
-    r3 = word_ids(filled, positions, table, mask_id=mask_id).tolist()
+    window = tuple(row["win"]) if row.get("win") else (cand[0], cand[-1] + 1)
+    words, _ = candidate_words(
+        canvas, positions, torch.tensor(predicted, dtype=torch.int64), table, mask_id, window
+    )
+    r3 = words.tolist()
 
     evaluated: list[tuple[int, int]] = []  # (R3 id, true id)
     for j, pos in enumerate(cand):
         if not p <= pos < end:
             counts["candidates_past_output"] += 1
             continue
+        if ambiguous[j]:
+            counts["candidates_ambiguous"] += 1
+            continue
         counts["candidates"] += 1
         true = truth[pos - p]
         counts["token_agree"] += int(r3[j] == true)
-        counts["top1_differs_from_final"] += int(top1[j] != out[pos - p])
+        counts["predicted_differs_from_final"] += int(predicted[j] != out[pos - p])
         evaluated.append((r3[j], true))
 
     if len(evaluated) < 2:
