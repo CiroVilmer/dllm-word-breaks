@@ -197,7 +197,6 @@ def _decode_record(
         score=None if score is None else tuple(score),
         requested=sel.requested,
         shortfall=sel.shortfall,
-        placebo_merges=sel.detail.get("placebo_merges"),
     )
 
 

@@ -108,50 +108,44 @@ class ShiftedBoundary:
     window, drop and merge details decided by Ciro, 2026-11-08]: `one-per-word` on a fake
     segmentation whose word starts are the predicted (R3) starts moved `shift` = 1 token right.
 
-    Encoding relied on: `StepView.word` is the absolute position of the word's first token, as
-    Task 2's `word_ids` returns it (so the start of a word whose first piece is already revealed is
-    known). An id greater than its candidate's position is not a start and raises.
-
-    - Real starts: the distinct word ids >= 0 of the candidates (left-context and revealed starts
-      included). Fake starts: each real start + 1.
-    - The view carries no window bounds, so the effective window is [first candidate, last
-      candidate]. A fake start after the last candidate is dropped (it would assign no candidate);
-      one before the first candidate is dropped too, which gives the same groups because those
-      candidates fall in the left-context group anyway.
-    - Each candidate, including those without a word (-1: punctuation, digits, newlines), gets
-      the nearest fake start at or before it; candidates before the first fake start share the
-      left-context group. This is the ADR's literal rule, so here no-word candidates can block,
-      unlike in `one-per-word` (a -1-preserving variant is an open option for Ciro).
-    - Coincident fake starts merge; their count goes to `detail["placebo_merges"]`. A uniform +1
-      shift of distinct starts is injective, so this count is 0 by construction; it is kept
-      because the spec asks for it and to catch a future non-uniform shift."""
+    - Real starts: `StepView.window_word_starts`, the R3 word starts of the whole active window
+      (revealed tokens and candidates, so a fully revealed word inside the window counts), plus
+      the start of the word holding the window's first position if it began earlier. Raises when
+      the view has none. Fake starts: each real start + 1.
+    - A fake start after the window's last candidate is dropped (it would assign no candidate);
+      the count goes to `detail["placebo_dropped"]` (not to the trace).
+    - Each word-bearing candidate gets the nearest fake start at or before it; candidates before
+      the first fake start share the left-context group. Candidates without a word
+      (`StepView.word` == -1: punctuation, digits, newlines) stay out of every fake word, as in
+      `one-per-word`, so the two differ only in where the boundaries fall.
+    - "Coincident starts merge" never happens: a uniform +1 shift of distinct starts is
+      injective, so no merge count is recorded."""
 
     name: ClassVar[str] = "shifted-boundary"
     shift: ClassVar[int] = 1
 
     def units(self, view: StepView, state: DecodeState) -> Units:
         word = _require_words(self.name, view)
+        if view.window_word_starts is None:
+            raise ValueError(
+                f"grouping rule {self.name!r} needs the window's word starts "
+                "(StepView.window_word_starts), but the view has none"
+            )
         pos = view.pos.tolist()
-        for p, w in zip(pos, word, strict=True):
-            if w > p:
-                raise ValueError(
-                    f"word id {w} at position {p} is not a word start (ids must be the absolute "
-                    "position of the word's first token)"
-                )
-        starts = sorted({w for w in word if w != NO_WORD})
-        shifted = [s + self.shift for s in starts]
-        kept = [f for f in shifted if pos[0] <= f <= pos[-1]]
-        merges = len(kept) - len(set(kept))
-        fake_starts = sorted(set(kept))
+        shifted = sorted({s + self.shift for s in view.window_word_starts.tolist()})
+        fake_starts = [f for f in shifted if f <= pos[-1]]
         fake: list[int] = []
-        for p in pos:
+        for p, w in zip(pos, word, strict=True):
+            if w == NO_WORD:
+                fake.append(NO_WORD)
+                continue
             at_or_before = [f for f in fake_starts if f <= p]
             fake.append(at_or_before[-1] if at_or_before else _LEFT_CONTEXT)
         return Units(
             members=_singletons(view),
             score=_score(view),
             conflicts=_same_word_conflicts(fake),
-            detail={"placebo_merges": merges},
+            detail={"placebo_dropped": len(shifted) - len(fake_starts)},
         )
 
     def params(self) -> dict[str, Any]:
@@ -193,7 +187,10 @@ class RandomPaced:
         return {
             "name": self.name,
             "count": {"rule": TopK.name, "params": {"k": self.k}},
-            "grouping": {"rule": self.grouping_name, "params": {"hash": "blake2b-64:seed:nfe"}},
+            "grouping": {
+                "rule": self.grouping_name,
+                "params": {"hash": "blake2b(digest_size=8),le,mask63:seed:nfe"},
+            },
         }
 
     def select(self, view: StepView, state: DecodeState) -> Selection:

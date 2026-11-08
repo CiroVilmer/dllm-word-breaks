@@ -18,9 +18,9 @@ from dllm_planners.decoding.types import Units
 from dllm_planners.decoding.windows import SingleWindow
 from dllm_planners.models.fake import FakeAdapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
-from dllm_planners.trace.manifest import SCHEMA_VERSION
 from dllm_planners.trace.schema import StepRow
 from tests.support.helpers import make_prompt
+from tests.support.step_rows import old_step_row
 from tests.support.stub_v2_batch import StubV2BatchModel
 from tests.unit.test_planners import make_state, make_view
 
@@ -120,32 +120,6 @@ def test_other_count_rules_refuse_conflicts(rule):
     view = make_view([0.9, 0.8, 0.7, 0.6])
     with pytest.raises(ValueError, match="conflicts"):
         rule.choose(units_of([0.9, 0.8, 0.7, 0.6], [(0, 1)]), view, make_state())
-
-
-def old_step_row(**extra):
-    row = {
-        "schema_version": SCHEMA_VERSION,
-        "fwd": 0,
-        "role": "decode",
-        "block": 0,
-        "win": [0, 4],
-        "n_masked_total": 4,
-        "n_masked_win": 4,
-        "cand": [0],
-        "conf": [0.5],
-        "entropy": [0.1],
-        "top_ids": [[1]],
-        "top_p": [[0.5]],
-        "chosen": [0],
-        "tok": [1],
-        "why": ["topk"],
-        "chosen_conf": [0.5],
-        "chosen_rank": [0],
-        "group": 0,
-        "units": [[0]],
-        "cost": {"q_tokens": 1},
-    }
-    return {**row, **extra}
 
 
 def test_steprow_old_rows_validate():

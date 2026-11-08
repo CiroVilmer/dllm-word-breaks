@@ -208,13 +208,6 @@ class StepRow(TraceModel):
             "(null) when requested is."
         ),
     )
-    placebo_merges: int | None = Field(
-        default=None,
-        description=(
-            "Coincident fake word starts of the shifted-boundary placebo in this step. Absent "
-            "(null) for other grouping rules and in older traces."
-        ),
-    )
 
 
 class TokenRow(TraceModel):

@@ -17,7 +17,6 @@ from dllm_planners.decoding.planners.grouping import (
     random_paced_hash64,
 )
 from dllm_planners.decoding.planners.planner import build_planner
-from dllm_planners.decoding.records import StepRecord
 from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.types import (
     ROLE_DECODE,
@@ -30,15 +29,13 @@ from dllm_planners.decoding.types import (
 from dllm_planners.decoding.windows import SingleWindow
 from dllm_planners.models.fake import FakeAdapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
-from dllm_planners.trace.schema import StepRow
 from tests.support.helpers import make_prompt
 from tests.support.stub_v2_batch import StubV2BatchModel
-from tests.unit.test_planner_contract import old_step_row
 
 ARMS = ["one-per-word", "random-paced", "no-adjacent-pair", "shifted-boundary"]
 
 
-def view_of(pos, conf, word=None, score=None, dtype=torch.float32):
+def view_of(pos, conf, word=None, score=None, dtype=torch.float32, starts=None):
     n = len(pos)
     return StepView(
         pos=torch.tensor(pos, dtype=torch.long),
@@ -50,6 +47,7 @@ def view_of(pos, conf, word=None, score=None, dtype=torch.float32):
         cost=ForwardCost(q_tokens=8, n_ctx=8, n_logit_pos=n),
         score=None if score is None else torch.tensor(score, dtype=dtype),
         word=None if word is None else torch.tensor(word, dtype=torch.long),
+        window_word_starts=None if starts is None else torch.tensor(starts, dtype=torch.long),
     )
 
 
@@ -160,50 +158,71 @@ def test_no_adjacent_pair_needs_no_word_ids():
 # ---------------------------------------------------------------- shifted-boundary
 
 
-def test_shifted_boundary_segmentation_and_merges():
+def test_shifted_boundary_segmentation_and_drops():
     # pos   20  21  22  23  24  25  26  27
     # word  15  15  -1  23  23  23  26  27   (15: left-context word started before the window)
-    # real starts {15, 23, 26, 27} -> fake {16, 24, 27, 28}; 28 is past the last candidate and
-    # dropped; 16 is before the first candidate. Fake groups (every candidate, no-word ones
-    # included, per ADR-0014): {20, 21, 22, 23} (left context), {24, 25, 26}, {27}.
-    view = view_of(list(range(20, 28)), [0.5] * 8, word=[15, 15, -1, 23, 23, 23, 26, 27])
+    # window starts {15, 23, 26, 27} -> fake {16, 24, 27, 28}; 28 is past the last candidate and
+    # dropped. Fake groups: {20, 21, 23} (16), {24, 25, 26} (24), {27}; 22 is no-word, in none.
+    view = view_of(
+        list(range(20, 28)),
+        [0.5] * 8,
+        word=[15, 15, -1, 23, 23, 23, 26, 27],
+        starts=[15, 23, 26, 27],
+    )
     units = ShiftedBoundary().units(view, state_of())
     groups = {}
     for a, b in units.conflicts:
         groups.setdefault(a, set()).add(b)
         groups.setdefault(b, set()).add(a)
-    assert groups[0] == {1, 2, 3}
+    assert groups[0] == {1, 3}
     assert groups[4] == {5, 6}
-    assert 7 not in groups
-    # a uniform +1 shift is injective: distinct starts never coincide, so merges are 0 here
-    assert units.detail == {"placebo_merges": 0}
-    # ties keep the lowest index: 20, 24, 27; k = 5 leaves a shortfall of 2
+    assert 2 not in groups and 7 not in groups
+    assert units.detail == {"placebo_dropped": 1}
+    # ties keep the lowest index: 20, 22 (free), 24, 27; k = 5 leaves a shortfall of 1
     sel = build_planner("top-k", "shifted-boundary", k=5).select(view, state_of())
-    assert sel.positions == (20, 24, 27)
-    assert sel.shortfall == 2
-    assert sel.detail["placebo_merges"] == 0
+    assert sel.positions == (20, 22, 24, 27)
+    assert sel.shortfall == 1
+    assert sel.detail["placebo_dropped"] == 1
     assert sel.detail["grouping"] == {"rule": "shifted-boundary", "params": {"shift": 1}}
 
 
 def test_shifted_boundary_uses_revealed_word_starts():
     # 29 is revealed and starts the word continued by candidates 30, 31: its fake start is 30, so
-    # 30 and 31 stay together (a rule that only sees id changes between candidates would split
-    # them). 28 belongs to a word started at 27 (fake start 28).
-    view = view_of([28, 30, 31], [0.9, 0.8, 0.7], word=[27, 29, 29])
+    # 30 and 31 stay together. 28 belongs to a word started at 27 (fake start 28).
+    view = view_of([28, 30, 31], [0.9, 0.8, 0.7], word=[27, 29, 29], starts=[27, 29])
+    assert ShiftedBoundary().units(view, state_of()).conflicts == ((1, 2),)
+
+
+def test_shifted_boundary_counts_fully_revealed_words_in_the_window():
+    # 25..29 is a revealed word between candidates 24 (word 20) and 30 (word 30). Window starts
+    # {20, 25, 30} -> fake {21, 26, 31}; 31 is dropped. 24 -> 21, 30 -> 26: no conflict.
+    view = view_of([24, 30], [0.9, 0.8], word=[20, 30], starts=[20, 25, 30])
     units = ShiftedBoundary().units(view, state_of())
-    assert units.conflicts == ((1, 2),)
+    assert units.conflicts == ()
+    assert units.detail == {"placebo_dropped": 1}
+    # without the revealed word's start both would fall in the fake word that starts at 21
+    view = view_of([24, 30], [0.9, 0.8], word=[20, 30], starts=[20, 30])
+    assert ShiftedBoundary().units(view, state_of()).conflicts == ((0, 1),)
 
 
 def test_shifted_boundary_fake_start_on_a_no_word_candidate():
-    # starts {10, 12} -> fake {11, 13}; 13 is past the last candidate. 10 is left context; the
-    # no-word 11 opens a fake word that 12 joins.
-    units = ShiftedBoundary().units(view_of([10, 11, 12], [0.5] * 3, word=[10, -1, 12]), state_of())
-    assert units.conflicts == ((1, 2),)
+    # starts {10, 12} -> fake {11, 13}; 13 is past the last candidate. 10 is left context, 11 is
+    # no-word (in no fake word), 12 joins the fake word that starts at 11 alone.
+    view = view_of([10, 11, 12], [0.5] * 3, word=[10, -1, 12], starts=[10, 12])
+    assert ShiftedBoundary().units(view, state_of()).conflicts == ()
 
 
-def test_shifted_boundary_rejects_ids_that_are_not_word_starts():
-    with pytest.raises(ValueError, match="start"):
-        ShiftedBoundary().units(view_of([5, 6], [0.5, 0.5], word=[5, 9]), state_of())
+def test_shifted_boundary_no_word_candidates_never_block():
+    # 5 and 8 share the fake word that starts at 4 (left word started at 3); 6, 7 are no-word
+    view = view_of([5, 6, 7, 8], [0.9, 0.8, 0.7, 0.6], word=[3, -1, -1, 3], starts=[3])
+    sel = build_planner("top-k", "shifted-boundary", k=4).select(view, state_of())
+    assert sel.positions == (5, 6, 7)
+    assert sel.shortfall == 1
+
+
+def test_shifted_boundary_requires_window_word_starts():
+    with pytest.raises(ValueError, match="window_word_starts"):
+        ShiftedBoundary().units(view_of([5, 6], [0.5, 0.5], word=[5, 5]), state_of())
 
 
 # ---------------------------------------------------------------- random-paced
@@ -238,7 +257,19 @@ def random_view(gen, n=None, with_words=True, tied=False, with_score=False):
     else:
         conf, dtype = torch.rand(n, generator=gen).tolist(), torch.float32
     score = (-torch.rand(n, generator=gen)).tolist() if with_score else None
-    return view_of(pos, conf, word=word if with_words else None, score=score, dtype=dtype)
+    # window starts: the candidates' word starts plus revealed words starting in the gaps
+    gaps = [q for q in range(pos[0], pos[-1]) if q not in pos]
+    starts = sorted(
+        {w for w in word if w >= 0} | {q for q in gaps if torch.rand(1, generator=gen) < 0.5}
+    )
+    return view_of(
+        pos,
+        conf,
+        word=word if with_words else None,
+        score=score,
+        dtype=dtype,
+        starts=starts if with_words else None,
+    )
 
 
 def test_random_paced_count_equals_one_per_word():
@@ -385,28 +416,6 @@ def test_check_c_k1_equals_coreveal_unit(arm):
         assert got.positions == want.positions, (arm, i)
         assert got.shortfall == 0
     assert n_tied >= 100
-
-
-# ---------------------------------------------------------------- placebo_merges in the trace
-
-
-def test_placebo_merges_recorded_per_decode_step():
-    fake = FakeAdapter(seed=0)
-    stop = StopPolicy(stop_ids=fake.spec.stop_ids, mask_id=fake.spec.mask_id)
-    planner = WithWords(build_planner("top-k", "shifted-boundary", k=3), lambda v: v.pos // 3 * 3)
-    result = decode(fake, planner, SingleWindow(), stop, make_prompt(5), 12, seed=0)
-    steps = [s for s in result.steps if s.role == ROLE_DECODE]
-    assert steps and all(s.placebo_merges == 0 for s in steps)
-    result = decode(
-        FakeAdapter(seed=0), build_planner("top-k", k=3), SingleWindow(), stop, make_prompt(5), 12
-    )
-    assert all(s.placebo_merges is None for s in result.steps)
-
-
-def test_placebo_merges_field_is_optional():
-    assert StepRecord.__dataclass_fields__["placebo_merges"].default is None
-    assert StepRow.model_validate(old_step_row()).placebo_merges is None
-    assert StepRow.model_validate(old_step_row(placebo_merges=0)).placebo_merges == 0
 
 
 def test_random_paced_b1_vs_batch_of_4():

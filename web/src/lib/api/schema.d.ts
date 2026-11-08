@@ -1273,11 +1273,6 @@ export interface components {
             /** N Masked Win */
             n_masked_win: number;
             /**
-             * Placebo Merges
-             * @description Coincident fake word starts of the shifted-boundary placebo in this step. Absent (null) for other grouping rules and in older traces.
-             */
-            placebo_merges?: number | null;
-            /**
              * Requested
              * @description Units the count rule asked for: min(k, candidates) for top-k. Absent (null) for rules without a k and in older traces.
              */
