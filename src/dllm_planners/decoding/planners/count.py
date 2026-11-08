@@ -19,8 +19,13 @@ def _refuse_conflicts(rule: str, units: Units) -> None:
 
 @dataclass(frozen=True)
 class TopK:
-    """The k most confident units per step. With multi-position units k counts units
-    (revisit when a grouping rule other than co-reveal exists)."""
+    """The k most confident units per step; k counts units, not positions.
+
+    Without `units.conflicts` it takes the first k units of the stable descending score order
+    (ties to the lowest unit index). With conflicts (a grouping arm such as `one-per-word`) it
+    walks that same order greedily and skips a unit that conflicts with one already chosen, so
+    it can return fewer than k units. `Choice.requested` is min(k, n_units): the units asked
+    for before the conflicts removed any (`Selection.shortfall` = requested - chosen)."""
 
     k: int
     name: ClassVar[str] = "top-k"

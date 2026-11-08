@@ -166,7 +166,8 @@ class Units:
     score: torch.Tensor
     # pairs of unit ids that cannot both be chosen in one step (only top-k honours them)
     conflicts: tuple[tuple[int, int], ...] = ()
-    # grouping-rule diagnostics merged into Selection.detail (e.g. the placebo's merge count)
+    # grouping-rule diagnostics merged into Selection.detail (e.g. how many starts a rule
+    # shifted or dropped)
     detail: dict[str, Any] = field(default_factory=dict)
 
 

@@ -529,7 +529,7 @@ def test_nfe_gen_per_word_uses_out_words():
 
 
 def test_out_words_equals_the_speed_scripts_word_count():
-    """Items `out_words` (char spans of the trace) and the speed scripts' `count_words` (decoded
+    r"""Items `out_words` (char spans of the trace) and the speed scripts' `count_words` (decoded
     ids) count the same `\p{L}+` words on the same output."""
     from dllm_planners.analysis.items import out_words
     from dllm_planners.speed.dllm import count_words

@@ -12,8 +12,9 @@ category L*, the same `\p{L}+` word as the output-side definition. A decoded tex
 U+FFFD (partial UTF-8) counts as a letter; this choice is documented, not measured.
 
 `word_ids` returns, for each queried position, the absolute position of the first token of its
-word, found by walking left through the canvas while the join condition holds. The walk stops at
-the prompt start or at a `mask_id` (a still-masked left neighbour carries no prediction). A
+word, found by walking left through the canvas while the join condition holds. The walk can go
+into the prompt and stops at position 0 or at a `mask_id` (a still-masked left neighbour carries
+no prediction). A
 position that itself holds `mask_id` gets `NO_WORD`. A token id >= `len(table)` raises
 ValueError (build the table with `vocab_size` = the logit width). Added tokens are no-word by a
 documented deviation (see `piece_table.py`).

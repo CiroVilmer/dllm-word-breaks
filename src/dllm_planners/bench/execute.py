@@ -17,7 +17,8 @@ That the OUTPUT is then identical on a real model on GPU is a hypothesis: GPU ke
 result.json (`seed`) and can also be recomputed from the cell seed with `sample_seed`. The same
 seed also goes to the decoder (`decode(seed=)`, `decode_batch(seeds=)` with one per row), for
 every cell: planners that draw random numbers (`random-paced`) derive their generator from it, so
-their draws do not depend on the batch or the session; the others ignore it.
+their generator seed does not depend on the batch or the session (under the sub-block cache the
+view itself can still depend on the batch, check d); the others ignore it.
 
 Finalize: with `results_root`, `run` ends (also after a `--max-hours` stop) by scoring and
 aggregating the experiment (`finalize`: `score_experiment`, then `analysis.aggregate.aggregate`,
@@ -826,7 +827,8 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
                 planner=build_planner_for(cfg),  # fresh per batch: no state carries over
                 finished_rows=BATCHED_FINISHED_ROWS,
                 record_steps=True,
-                # per row, so random-paced draws do not depend on the batch or the session
+                # per row: the generator seed does not depend on the batch or the session (the view
+                # itself can under the sub-block cache, check d)
                 seeds=[sample_seed(cell.cell.seed, i) for i in batch],
             ),
             log,

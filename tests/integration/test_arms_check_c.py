@@ -3,10 +3,10 @@ reveals, on batch-1 `decode()` and on the batched loop (B = 3).
 
 `no-adjacent-pair` needs no word ids and also runs on the fake adapter. The word arms
 (`one-per-word`, `random-paced`, `shifted-boundary`) run on the Fast-dLLM v2 stub with a piece
-table from the fake byte-level tokenizer of `test_step_view_word.py`, so both StepView builders
-fill `StepView.word` from the stub's predictions; `test_word_arms_bind_at_k4` shows the word ids
-reach the arms (a k = 4 arm does fall short somewhere on the same decodes), so the k = 1 equality
-is not vacuous. Their unit-level check c is
+table from the fake byte-level tokenizer of `tests/support/fake_v2_table.py`, so both StepView
+builders fill `StepView.word` from the stub's predictions; `test_word_arms_bind_at_k4` shows
+the word ids reach the arms (a k = 4 arm does fall short somewhere on the same decodes), so the
+k = 1 equality is not vacuous. Their unit-level check c is
 `tests/unit/test_grouping_arms.py::test_check_c_k1_equals_coreveal_unit`. These are CPU-stub
 results, not evidence about real generations."""
 
@@ -21,7 +21,7 @@ from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, SingleWindow
 from dllm_planners.models.fake import FakeAdapter
 from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
-from tests.integration.test_step_view_word import TABLE
+from tests.support.fake_v2_table import TABLE
 from tests.support.helpers import make_prompt
 from tests.support.stub_v2_batch import StubV2BatchModel
 

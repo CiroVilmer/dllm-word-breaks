@@ -70,7 +70,8 @@ class RunConfig:
     # AR + hf-generate only: build this cell from the run of the same model paired with
     # `derive_from` (same prompt ids, a stop set that contains the source's), with no model load
     derive_from: str | None = None
-    # the grouping rule of the planner (ADR-0001 names); not co-reveal only with `topk` and `k`
+    # the grouping rule of the planner (ADR-0001 and ADR-0014 names); not co-reveal only with
+    # `topk` and `k`
     grouping: str = CO_REVEAL
 
 

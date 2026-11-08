@@ -105,9 +105,9 @@ def test_selection_requested_none_for_rules_without_k():
 
 
 def test_selection_merges_units_detail():
-    planner = Planner(ConflictGrouping((), {"placebo_merges": 3}), TopK(1))
+    planner = Planner(ConflictGrouping((), {"grouping_note": 3}), TopK(1))
     sel = planner.select(make_view([0.9, 0.2]), make_state())
-    assert sel.detail["placebo_merges"] == 3
+    assert sel.detail["grouping_note"] == 3
     assert sel.detail["count"]["rule"] == "top-k"
 
 

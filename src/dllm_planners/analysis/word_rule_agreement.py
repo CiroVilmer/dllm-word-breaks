@@ -72,6 +72,7 @@ from typing import Any
 import torch
 
 from dllm_planners.analysis.ar_gate import LANG_PATTERN
+from dllm_planners.metrics.broken_words import sample_dirs
 from dllm_planners.models.fast_dllm_v2 import candidate_words
 from dllm_planners.tokenization.piece_table import PieceTable
 from dllm_planners.tokenization.words import NO_WORD, WordMap
@@ -262,13 +263,6 @@ def _with_rates(counts: Mapping[str, int]) -> dict[str, Any]:
     for name, (num, den) in RATES.items():
         out[name] = counts[num] / counts[den] if counts[den] else None
     return out
-
-
-def sample_dirs(run_dir: Path) -> list[Path]:
-    root = Path(run_dir) / "samples"
-    if not root.is_dir():
-        return []
-    return sorted(d for d in root.iterdir() if (d / "result.json").is_file())
 
 
 def word_rule_agreement(

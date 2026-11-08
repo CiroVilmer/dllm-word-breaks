@@ -27,35 +27,12 @@ from dllm_planners.models.fast_dllm_v2 import FastDLLMv2Adapter, candidate_words
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
 from dllm_planners.tokenization.piece_table import PieceTable
 from dllm_planners.tokenization.predicted_words import word_ids
-from tests.support.fake_bpe import FakeBPETokenizer, encode_piece
+from tests.support.fake_bpe import FakeBPETokenizer
+from tests.support.fake_v2_table import MASK, PAD, STOP, TABLE, VOCAB, fake_pieces
 from tests.support.stub_v2_batch import StubV2BatchModel
 
-MASK, STOP, PAD = 63, 62, 61
-VOCAB = 64
 MNT = 64
 SEED = 1
-
-
-def fake_pieces() -> list[str]:
-    pieces = []
-    for i in range(60):
-        letters = chr(ord("a") + i % 26) + chr(ord("a") + (i * 7) % 26)
-        kind = i % 6
-        if kind in (0, 1):
-            pieces.append(encode_piece(" " + letters))  # word start
-        elif kind in (2, 3):
-            pieces.append(encode_piece(letters))  # continuation
-        elif kind == 4:
-            pieces.append(encode_piece(","))
-        else:
-            pieces.append(encode_piece("\n"))
-    pieces.append(encode_piece("."))  # 60
-    pieces += ["<pad>", "<stop>", "|<MASK>|"]  # 61, 62, 63: added tokens
-    return pieces
-
-
-TOKENIZER = FakeBPETokenizer(fake_pieces(), added_ids=(PAD, STOP, MASK))
-TABLE = PieceTable.from_tokenizer(TOKENIZER, vocab_size=VOCAB)
 
 
 def prompt(n, seed=0):

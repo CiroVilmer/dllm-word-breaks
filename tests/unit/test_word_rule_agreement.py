@@ -352,3 +352,15 @@ def test_cli_rejects_missing_run(tmp_path):
 
     with pytest.raises(SystemExit):
         cli.main(["--runs", str(tmp_path / "missing")], resources=lambda manifest: (TABLE, TOK))
+
+
+def test_sample_dirs_is_the_metrics_one_and_skips_in_flight_tmp(tmp_path):
+    from dllm_planners.analysis import word_rule_agreement as wra
+    from dllm_planners.metrics import broken_words
+
+    assert wra.sample_dirs is broken_words.sample_dirs
+    for name in ("s1", "s1.tmp", "s2"):
+        (tmp_path / "samples" / name).mkdir(parents=True)
+        (tmp_path / "samples" / name / "result.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "samples" / "s3").mkdir()  # no result.json: not finished
+    assert [d.name for d in wra.sample_dirs(tmp_path)] == ["s1", "s2"]
