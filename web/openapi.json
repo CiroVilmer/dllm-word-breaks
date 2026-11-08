@@ -3289,6 +3289,18 @@
             "title": "N Masked Win",
             "type": "integer"
           },
+          "placebo_merges": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Coincident fake word starts of the shifted-boundary placebo in this step. Absent (null) for other grouping rules and in older traces.",
+            "title": "Placebo Merges"
+          },
           "requested": {
             "anyOf": [
               {

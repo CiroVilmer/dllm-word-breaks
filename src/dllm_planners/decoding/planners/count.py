@@ -39,6 +39,10 @@ class TopK:
             # Greedy in that same order: skip a unit that conflicts with one already chosen.
             blocked: dict[int, set[int]] = {}
             for a, b in units.conflicts:
+                if not (0 <= a < len(order) and 0 <= b < len(order)):
+                    raise ValueError(
+                        f"unit conflict {(a, b)} names a unit outside 0..{len(order) - 1}"
+                    )
                 blocked.setdefault(a, set()).add(b)
                 blocked.setdefault(b, set()).add(a)
             chosen: list[int] = []

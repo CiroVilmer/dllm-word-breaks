@@ -45,6 +45,9 @@ class StepRecord:
     # reveal because of the grouping constraint; None for rules without a k
     requested: int | None = None
     shortfall: int | None = None
+    # coincident fake word starts of the shifted-boundary placebo this step
+    # (Selection.detail["placebo_merges"]); None for every other grouping rule
+    placebo_merges: int | None = None
 
 
 @dataclass(frozen=True)
