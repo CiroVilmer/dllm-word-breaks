@@ -32,6 +32,7 @@ FROZEN_V0_TYPES = {
     "planner": "str",
     "count_rule": "str",
     "grouping_rule": "str",
+    "grouping": "json",
     "k": "int",
     "tau": "float",
     "steps": "int",
@@ -111,6 +112,7 @@ FROZEN_V0_TYPES = {
     "n_content": "int",
     "n_revealed": "int",
     "words_out": "int",
+    "out_words": "int",
     "nfe_total": "int",
     "nfe_prefill": "int",
     "nfe_decode": "int",
@@ -121,6 +123,9 @@ FROZEN_V0_TYPES = {
     "nfe_to_last_content": "int",
     "tpf_content": "float",
     "tpf_raw": "float",
+    "requested_total": "int",
+    "shortfall_steps": "int",
+    "shortfall_positions": "int",
     "flops_total": "int",
     "bytes_core": "float",
     "bytes_total": "float",
@@ -422,11 +427,12 @@ def test_contrast_rows_nfe_gen_per_word_is_pooled_and_nfe_per_word_is_unchanged(
             nfe_total=30,
             nfe_gen=24,
             words_out=12,
+            out_words=10,
         ),
         _row(model="m", setting="k1", lang="es", pair="q", seed=0, nfe_total=9, words_out=None),
     ]
-    gen, dropped = contrast_rows(rows, "nfe_gen_per_word")
-    assert [r["stats"] for r in gen] == [(24.0, 12.0)] and dropped == 1
+    gen, dropped = contrast_rows(rows, "nfe_gen_per_word")  # nfe_gen / out_words (\p{L}+)
+    assert [r["stats"] for r in gen] == [(24.0, 10.0)] and dropped == 1
     old, _ = contrast_rows(rows, "nfe_per_word")  # still nfe_total / words_out
     assert [r["stats"] for r in old] == [(30.0, 12.0)]
 
@@ -453,3 +459,85 @@ def test_row_batch_size_is_the_real_size_of_the_row_batch():
     assert row_batch_size(batched, {}) == 3
     assert recorded_batch_sizes({"regime": {}}) == {}
     assert row_batch_size({"sample_id": "a", "totals": {}}, {}) == 1
+
+
+def _letters_result(pieces, ids, *, spans=True):
+    """A result.json-like dict: tokens with char spans inside output_text."""
+    text = "".join(pieces)
+    tokens, start = [], 0
+    for tid, piece in zip(ids, pieces, strict=True):
+        tok = {"id": tid, "reveal_fwd": 0}
+        if spans:
+            tok["char_span"] = [start, start + len(piece)]
+        tokens.append(tok)
+        start += len(piece)
+    return {"output_text": text, "tokens": tokens, "output_ids": list(ids)}
+
+
+def test_items_out_words_and_shortfall_columns():
+    from dllm_planners.analysis.items import grouping_column, out_words, shortfall_columns
+
+    # out_words: \p{L}+ words before the first stop token (spec-final §2.6); a mask piece is
+    # special and left out; digits and punctuation are not words
+    res = _letters_result(
+        ["paso", ":", " 3", " total", ".", "<stop>", " más"], [1, 2, 3, 4, 5, 99, 6]
+    )
+    assert out_words(res, stop_ids={99}, special_ids={99, 98}) == 2
+    masked = _letters_result(["hola", "<|mask|>", " mundo"], [1, 98, 2])
+    assert out_words(masked, stop_ids={99}, special_ids={99, 98}) == 2
+    no_spans = _letters_result(["hola"], [1], spans=False)
+    assert out_words(no_spans, stop_ids={99}, special_ids={99}) is None  # not computed, not 0
+    assert out_words(_letters_result([], []), stop_ids={99}, special_ids={99}) == 0
+
+    def step(role, requested=None, shortfall=None, legacy=False):
+        row = {"role": role}
+        if not legacy:
+            row.update(requested=requested, shortfall=shortfall)
+        return row
+
+    arm = [step("prefill"), step("decode", 4, 0), step("decode", 4, 2), step("decode", 3, 1)]
+    arm.append(step("commit"))
+    assert shortfall_columns(arm) == {
+        "requested_total": 11,
+        "shortfall_steps": 2,
+        "shortfall_positions": 3,
+    }
+    nulls = dict.fromkeys(("requested_total", "shortfall_steps", "shortfall_positions"))
+    assert shortfall_columns([step("decode", legacy=True)] * 3) == nulls  # old traces
+    assert shortfall_columns([step("decode"), step("decode")]) == nulls  # threshold: no k
+    assert shortfall_columns([step("decode", 4, 0), step("decode")]) == nulls  # mixed: no total
+    assert shortfall_columns([]) == nulls
+    zero = shortfall_columns([step("decode", 2, 0)])
+    assert zero == {"requested_total": 2, "shortfall_steps": 0, "shortfall_positions": 0}
+
+    planner = {"grouping": {"rule": "shifted-boundary", "params": {"shift": 1}}}
+    assert grouping_column(planner) == {"rule": "shifted-boundary", "params": {"shift": 1}}
+    assert grouping_column({"grouping": {"rule": "co-reveal"}}) == {
+        "rule": "co-reveal",
+        "params": {},
+    }
+    assert grouping_column({}) is None
+
+
+def test_nfe_gen_per_word_uses_out_words():
+    from dllm_planners.analysis.items import CONTRAST_STATS, generation_cost_columns
+
+    assert CONTRAST_STATS["nfe_gen_per_word"] == ("nfe_gen", "out_words")
+    assert CONTRAST_STATS["nfe_per_word"] == ("nfe_total", "words_out")  # unchanged
+    got = generation_cost_columns({"prefill": 1, "decode": 20, "commit": 4}, out_words=8)
+    assert got == {"nfe_gen": 24, "nfe_gen_per_word": 3.0}
+
+
+def test_out_words_equals_the_speed_scripts_word_count():
+    """Items `out_words` (char spans of the trace) and the speed scripts' `count_words` (decoded
+    ids) count the same `\p{L}+` words on the same output."""
+    from dllm_planners.analysis.items import out_words
+    from dllm_planners.speed.dllm import count_words
+
+    table = {1: "¿Cómo", 2: " están", 3: "?", 4: " Hay", 5: " 3", 6: "cm", 98: "<m>", 99: "<s>"}
+    ids = [1, 2, 3, 98, 4, 5, 6, 99]
+    res = _letters_result([table[i] for i in ids], ids)
+    decode = lambda xs: "".join(table[i] for i in xs)  # noqa: E731
+    special = {98, 99}
+    assert out_words(res, stop_ids={99}, special_ids=special) == 4
+    assert count_words(decode, ids, frozenset(special)) == 4  # Cómo, están, Hay, cm

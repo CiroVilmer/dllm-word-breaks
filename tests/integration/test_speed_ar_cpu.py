@@ -504,3 +504,27 @@ def test_cli_batches_use_bench_item_ids(cli):
     assert {i for b in result["batches"] for i in b} == ids
     assert [b["ids"] for b in result["per_batch"]] == result["batches"]
     assert "peak_reserved_gib" in result
+
+
+def test_ar_words_are_letter_words_as_the_dllm_side():
+    """The AR side's words are the dLLM side's `count_words` (`\\p{L}+` letter runs, stop ids
+    special): with a decoder whose pieces glue letters to digits ("a12a13"), each row's words
+    equal `dllm.count_words` on its output ids, not the `\\S+` count (one chunk)."""
+    from dllm_planners.speed.dllm import count_words
+    from dllm_planners.tokenization.words import WordMap
+
+    def decode(ids):
+        return "".join(f"a{t}" for t in ids)
+
+    out = _run5(generate=Recorder(), decode_text=decode)
+    special = frozenset(PAIR_EARLY.stop_ids)
+    checked = 0
+    for entry in out["per_batch"]:
+        for ids, words in zip(entry["output_ids"], entry["words"], strict=True):
+            assert words == count_words(decode, ids, special)
+            body = [t for t in ids if t not in special]
+            assert words == len(body)  # one letter run per piece
+            if len(body) > 1:
+                assert len(WordMap.from_token_ids(decode, ids, special).words) == 1  # \S+
+                checked += 1
+    assert checked > 0

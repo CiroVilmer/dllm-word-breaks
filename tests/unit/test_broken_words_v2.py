@@ -135,14 +135,15 @@ def test_english_non_word_with_truncation():
 
 
 def test_english_apostrophes_case_and_hyphens():
-    rows = by_norm(words(toks((["don", "’t"], [0, 1]), "rises"), lang="en"))
-    assert rows["don’t"]["in_hunspell"] is True and rows["don’t"]["broken"] is False
+    # \p{L}+ words: an apostrophe or a hyphen ends a word (letter runs, 2026-11-08)
+    rows = words(toks((["don", "’t"], [0, 1]), "rises"), lang="en")
+    assert [r["word"] for r in rows] == ["don", "t", "rises"]
+    assert rows[0]["multi_token"] is False and rows[1]["piece_texts"] == ["’t"]
     # Hunspell is case-sensitive: the original case is looked up first
     rows = by_norm(words(toks((["Eng", "lish"], [0, 1]), "is", "good"), lang="en"))
     assert rows["english"]["in_hunspell"] is True
-    # a hyphenated word is in the lexicon when every part is
-    rows = by_norm(words(toks("a", (["water", "-plant"], [1, 2])), lang="en"))
-    assert rows["water-plant"]["in_lexicon"] is True
+    rows = words(toks("a", (["water", "-plant"], [1, 2])), lang="en")
+    assert [r["word"] for r in rows] == ["a", "water", "plant"]
 
 
 def test_spanish_word_in_an_english_output_is_foreign():
@@ -169,3 +170,18 @@ def test_v2_keeps_the_v1_exposure_fields():
 
 def test_tau_key_is_exact():
     assert v2.tau_key(1.5) == "1.5" and v2.tau_key(2) == "2.0" and v2.tau_key(1.75) == "1.75"
+
+
+def test_words_are_letter_runs():
+    # \p{L}+ (spec-final §2.6): punctuation and digits are not part of a word, a missing space
+    # after a period gives two words, and a token that spans two words joins both
+    tokens = toks((["paso", ":"], [0, 0]), "3", (["total", ".Sin"], [2, 3]), "agua")
+    rows = words(tokens)
+    assert [r["word"] for r in rows] == ["paso", "total", "Sin", "agua"]
+    assert rows[2]["sentence_start"] is True and rows[2]["skip"] is None  # after "."
+    assert rows[1]["piece_texts"] == [" total"] and rows[2]["piece_texts"] == [".Sin"]
+    sample = v2.score_sample(make_result(tokens), make_manifest(), lang="es", lexicon=LEX)[0]
+    assert sample["n_words"] == 4
+    spanning = words(toks((["positiv", "os.S", "in"], [0, 1, 2])))
+    assert [r["word"] for r in spanning] == ["positivos", "Sin"]
+    assert spanning[1]["n_tokens"] == 2 and spanning[1]["piece_texts"] == ["os.S", "in"]

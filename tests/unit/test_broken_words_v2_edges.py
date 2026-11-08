@@ -1,8 +1,8 @@
 """Edge cases of `broken_words@2` found in review: tau boundaries and a primary tau outside TAUS,
 foreign by the other language's Zipf, splice conditions (donor in the lexicon, no prefix word,
-donor after the word, one-word deformations, leading punctuation), v2-only skips (URL, email,
-LaTeX, glued words) and empty-text pieces. Fake lexicon; v1 is checked unchanged where it
-matters."""
+donor after the word, one-word deformations, leading punctuation), skips read on the enclosing
+chunk (URL, email, LaTeX, digits) and empty-text pieces. Fake lexicon; v1 is checked unchanged
+where it matters."""
 
 from dllm_planners.analysis.broken_words_v2 import summary_rows_v2
 from dllm_planners.metrics import broken_words as v1
@@ -87,7 +87,7 @@ def test_splice_offsets_skip_leading_punctuation():
     assert (w["splice_prefix"], w["splice_suffix"]) == ("temper", "ión")
 
 
-def test_urls_emails_latex_and_glued_words_are_skipped_in_v2_only():
+def test_urls_emails_latex_and_digits_are_read_on_the_enclosing_chunk():
     tokens = toks(
         "ver",
         (["https://exam", "ple.com/pagina"], [1, 1]),
@@ -95,14 +95,25 @@ def test_urls_emails_latex_and_glued_words_are_skipped_in_v2_only():
         (["ana@cor", "reo.com"], [3, 3]),
         (["\\al", "pha"], [4, 4]),
         (["positivos", ".Sin"], [5, 5]),
+        (["3", "cm"], [6, 6]),
         "agua",
     )
     rows = words(tokens)
-    skips = [r["skip"] for r in rows[1:6]]
-    assert skips == ["url", "url", "email", "latex", "glued"]
-    assert all(r["non_word"] is None and r["broken"] is False for r in rows[1:6])
+    got = [(r["word"], r["skip"]) for r in rows]
+    assert got == [
+        ("ver", None),
+        *[(w, "url") for w in ("https", "example", "com", "pagina", "www", "ejemplo", "org")],
+        *[(w, "email") for w in ("ana", "correo", "com")],
+        ("alpha", "latex"),
+        # a missing space after a period: two words, the second starts a sentence (no skip)
+        ("positivos", None),
+        ("Sin", None),
+        ("cm", "digits"),
+        ("agua", None),
+    ]
+    assert all(r["non_word"] is None and r["broken"] is False for r in rows if r["skip"])
     sample = v2.score_sample(make_result(tokens), make_manifest(), lang="es", lexicon=LEX)[0]
-    assert sample["n_words"] == 7  # skipped words still count as words
+    assert sample["n_words"] == len(rows) == 16  # skipped words still count as words
     v1_rows = [
         r for r in v1.score_sample(make_result(tokens), make_manifest()) if r["kind"] == "word"
     ]
@@ -110,10 +121,14 @@ def test_urls_emails_latex_and_glued_words_are_skipped_in_v2_only():
 
 
 def test_empty_text_pieces_do_not_make_a_word_multi_token_in_v2():
-    # "¡" is punctuation (not a piece), "" is a byte fragment: one real piece, "Ya!"
+    # a byte fragment ("") inside a word joins it, as a piece without text
+    w = words(toks("dijo", (["a", "", "ño"], [1, 1, 2])))[1]
+    assert w["word"] == "año" and w["pieces"] == 3 and w["n_empty_pieces"] == 1
+    assert w["multi_token"] is True and w["reveal_fwds"] == [1, 2]
+    # "¡" and a fragment before a word hold no letter: they are not part of "ya"
     tokens = toks("dijo", (["¡", "", "ya!"], [1, 1, 2]))
     w = words(tokens)[1]
-    assert w["pieces"] == 2 and w["n_empty_pieces"] == 1
+    assert w["word"] == "ya" and w["pieces"] == 1 and w["n_empty_pieces"] == 0
     assert w["multi_token"] is False and w["co_revealed"] is None and w["reveal_fwds"] == [2]
     v1_word = [r for r in v1.score_sample(make_result(tokens), make_manifest())][2]
     assert v1_word["multi_token"] is True  # v1 unchanged
