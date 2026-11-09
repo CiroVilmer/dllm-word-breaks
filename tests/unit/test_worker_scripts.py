@@ -541,6 +541,13 @@ def test_settings_json_policy() -> None:
         "uv run pytest -q tests/unit/test_x.py",
         "uv run pytest tests/unit/test_x.py -k foo",
         "uv run pytest -q tests/unit/test_x.py::test_a",
+        "uv run pytest -q tests/oracle/test_batch_loop_vs_official.py",
+        "uv run pytest tests/oracle/test_batch_loop_vs_official.py",
+        "uv run pytest -q tests/oracle/test_batch_loop_vs_official.py -k foo",
+        "uv run pytest -q tests/integration/test_batch_trace_identity.py",
+        "uv run pytest tests/integration/test_batch_trace_identity.py::test_a",
+        "uv run pytest -q tests/integration/test_arms_check_c.py",
+        "uv run pytest tests/integration/test_arms_check_c.py -k foo",
     ):
         assert permitted(ok), ok
     for bad in (
@@ -550,6 +557,15 @@ def test_settings_json_policy() -> None:
         "uv run pytest -q tests/gpu",
         "uv run pytest -q tests/unit/../gpu/test_batch_v2_gpu.py",
         "uv run pytest -q tests/unit/test_x.py -m gpu",
+        "uv run pytest -q tests/oracle",
+        "uv run pytest -q tests/integration",
+        "uv run pytest -q tests/oracle/test_other.py",
+        "uv run pytest -q tests/integration/test_loop_full.py",
+        "uv run pytest tests/integration/test_arms_check_c_other.py -x",
+        "uv run pytest -q tests/integration/test_arms_check_c.py -m gpu",
+        "uv run pytest -q tests/integration/test_arms_check_c.py -mgpu",
+        "uv run pytest -q tests/oracle/test_batch_loop_vs_official.py/../x.py",
+        "uv run pytest -q tests/oracle/test_batch_loop_vs_official.py -o addopts=",
         'uv run pytest -q tests/unit/.. "-mnot x"',
         "uv run pytest -q tests/unit/.. -mgpu",
         "uv run pytest -q tests/unit/../gpu",
@@ -590,7 +606,7 @@ def test_settings_json_policy() -> None:
     ):
         assert must in deny, must
     # a wildcard rule needs the space before `*` (`git diff*` would also match `git diff-index`)
-    assert all(a.endswith((" *)", "/*)")) or "*" not in a for a in bash_allow)
+    assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
 
 
 def test_agent_json_defines_experiment_worker() -> None:
