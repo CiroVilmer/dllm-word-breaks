@@ -284,35 +284,71 @@ def _refuses(tmp_path, runs, key, change, match):
         table(tmp_path, runs, edit=edit)
 
 
+def relabel(obj, old, new):
+    """Rename one item id everywhere in a record (item_ids, batches, per_batch ids), so the
+    file stays self-consistent and only the cross-file comparison can catch it."""
+    return json.loads(json.dumps(obj).replace(old, new))
+
+
 @pytest.mark.parametrize(
     ("key", "change", "match"),
     [
-        (("ar", "en", 8), lambda o: o.update(lang="es"), "lang"),
-        (("ar", "en", 8), lambda o: o.update(lang=None), "lang"),
-        (("ar", "es", 16), lambda o: o["item_ids"].__setitem__(0, "mgsm-es-0099"), "item_ids"),
-        (("ar", "es", 1), lambda o: o.update(max_new_tokens=MNT + 1), "max_new_tokens"),
-        (("dllm", "en", 8), lambda o: o.update(oom_at_batch=8), "OOM"),
-        (("ar", "en", 1), lambda o: o.update(kind="memory_check"), "memory"),
-        (("dllm", "en", 1), lambda o: o.update(scope="ar-only"), "scope"),
-        (("ar", "en", 1), lambda o: o.update(scope="dllm-batched"), "scope"),
-        (("ar", "en", 1), lambda o: o.update(fixed_length=True), "fixed_length"),
-        (("dllm", "es", 8), lambda o: o.update(finished_rows="drop"), "finished_rows"),
-        (("dllm", "es", 8), lambda o: o.update(batch=4, batch_requested=4), "batch"),
-        (("dllm", "es", 16), lambda o: o.update(batch_requested=32), "batch_requested"),
-        (("ar", "es", 1), lambda o: o.pop("started_at_utc"), "started_at_utc"),
+        (("ar", "en", 8), lambda o: o.update(lang=None), "lang None; the smoke times one"),
+        (("ar", "en", 8), lambda o: o.update(lang="es"), "two AR files for lang es batch 8"),
+        (("ar", "es", 16), lambda o: o["item_ids"].__setitem__(0, "x"), "repeat 0 do not equal"),
+        (("ar", "es", 1), lambda o: o.update(max_new_tokens=MNT + 1), "max_new_tokens differs"),
+        (("dllm", "en", 8), lambda o: o.update(oom_at_batch=8), "OOM record"),
+        (("ar", "en", 1), lambda o: o.update(kind="memory_check"), "a memory-check file"),
+        (("dllm", "en", 1), lambda o: o.update(scope="ar-only"), "expected 'dllm-batched'"),
+        (("ar", "en", 1), lambda o: o.update(scope="dllm-batched"), "expected 'ar-only'"),
+        (("ar", "en", 1), lambda o: o.update(fixed_length=True), "fixed_length true"),
+        (("dllm", "es", 8), lambda o: o.update(finished_rows="drop"), "set needs 'keep'"),
+        (("dllm", "es", 8), lambda o: o.update(batch=4, batch_requested=4), "batch 4 is not one"),
+        (("dllm", "es", 16), lambda o: o.update(batch_requested=32), "batch_requested 32"),
+        (("ar", "es", 1), lambda o: o.pop("started_at_utc"), "started_at_utc: missing"),
     ],
 )
 def test_table_refusals(tmp_path, runs, key, change, match):
     _refuses(tmp_path, runs, key, change, match)
 
 
-def test_refuses_realized_batch_mismatch(tmp_path, runs):
-    """The dLLM B 8 file paired with an AR file whose realized batch is 16 (same items)."""
-    paths = files(tmp_path, runs, skip={("ar", "es", 8)})
-    swapped = json.loads(json.dumps(runs[("ar", "es", 16)]))
-    paths["ar"].append(write(tmp_path / "ar-es-b16-copy.json", swapped))
-    with pytest.raises(ValueError, match="batch"):
+def test_refuses_cross_side_item_ids(tmp_path, runs):
+    """Each file is self-consistent; only the dLLM vs AR comparison of one cell differs."""
+    paths = files(tmp_path, runs, skip={("ar", "es", 16)})
+    bad = relabel(runs[("ar", "es", 16)], "mgsm-es-0001", "mgsm-es-0099")
+    paths["ar"].append(write(tmp_path / "ar-es-b16-relabelled.json", bad))
+    with pytest.raises(ValueError, match="item_ids differ"):
         smoke_table(literature(tmp_path), paths["dllm"], paths["ar"])
+
+
+def test_relabelled_lang_cannot_pair_across_languages(tmp_path, runs):
+    """An en AR file relabelled lang es lands in the es cell; its en ids are refused there.
+    Differing lang (or realized batch) between sides cannot pair: the pairing key is
+    (lang, realized batch)."""
+    paths = files(tmp_path, runs, skip={("ar", "es", 8)})
+    moved = json.loads(json.dumps(runs[("ar", "en", 8)]))
+    moved["lang"] = "es"
+    paths["ar"] = [p for p in paths["ar"] if p.name != "ar-en-b8.json"]
+    paths["ar"].append(write(tmp_path / "ar-en-as-es.json", moved))
+    with pytest.raises(ValueError, match="item_ids differ"):
+        smoke_table(literature(tmp_path), paths["dllm"], paths["ar"])
+
+
+def test_realized_batch_mismatch_cannot_pair(tmp_path, runs):
+    """dLLM B 8 without an AR B 8 file: never paired with the AR B 16 file, the cell is absent."""
+    rows = table(tmp_path, runs, skip={("ar", "es", 8)})
+    es8 = next(r for r in rows if (r["lang"], r["batch"]) == ("es", 8))
+    assert es8["status"] == "absent: no AR file" and es8["speedup"] is None
+
+
+def test_refuses_drop_with_other_items(tmp_path, runs):
+    paths = files(tmp_path, runs)
+    drop = relabel(runs[("drop", "en", 8)], "mgsm-en-0001", "mgsm-en-0099")
+    with pytest.raises(ValueError, match="item_ids differ"):
+        smoke_table(
+            literature(tmp_path), paths["dllm"], paths["ar"],
+            drop_files=[write(tmp_path / "drop.json", drop)],
+        )  # fmt: skip
 
 
 def test_refuses_short_last_batch(tmp_path, runs):
@@ -321,20 +357,20 @@ def test_refuses_short_last_batch(tmp_path, runs):
     bad = dllm_file(adapter, "es", 50, 8)
     paths = files(tmp_path, runs, skip={("dllm", "es", 8)})
     paths["dllm"].append(write(tmp_path / "bad.json", bad))
-    with pytest.raises(ValueError, match="multiple"):
+    with pytest.raises(ValueError, match="50 items are not a multiple of batch 8"):
         smoke_table(literature(tmp_path), paths["dllm"], paths["ar"])
 
 
 def test_refuses_literature_written_after_timing(tmp_path, runs):
     lit = literature(tmp_path, now=datetime(2100, 1, 1, tzinfo=UTC))
-    with pytest.raises(ValueError, match="before"):
+    with pytest.raises(ValueError, match="must be written before any timing"):
         table(tmp_path, runs, lit=lit)
 
 
 def test_refuses_duplicate_cell(tmp_path, runs):
     paths = files(tmp_path, runs)
     paths["ar"].append(write(tmp_path / "dup.json", runs[("ar", "es", 1)]))
-    with pytest.raises(ValueError, match="two"):
+    with pytest.raises(ValueError, match="two AR files for lang es batch 1"):
         smoke_table(literature(tmp_path), paths["dllm"], paths["ar"])
 
 

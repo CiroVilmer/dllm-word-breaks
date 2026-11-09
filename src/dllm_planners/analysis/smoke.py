@@ -221,10 +221,10 @@ def _gpu(rec: Mapping[str, Any]) -> str | None:
 
 
 def _same(a: Mapping[str, Any], b: Mapping[str, Any], where: str) -> None:
-    """The fields two files of one cell must share."""
-    for name in ("lang", "batch", "max_new_tokens"):
-        if a.get(name) != b.get(name):
-            raise ValueError(f"{where}: {name} differs ({a.get(name)!r} vs {b.get(name)!r})")
+    """The fields two files of one cell must share. `lang` and the realized `batch` are the
+    pairing key (files of different languages or batches never meet here; with
+    `batch_requested == batch` enforced per file), and `max_new_tokens` is checked across all
+    timing files before pairing."""
     if sorted(a["item_ids"]) != sorted(b["item_ids"]):
         only_a = sorted(set(a["item_ids"]) - set(b["item_ids"]))
         only_b = sorted(set(b["item_ids"]) - set(a["item_ids"]))
