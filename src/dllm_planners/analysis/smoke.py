@@ -42,6 +42,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 SMOKE_BATCHES = (1, 8, 16)
@@ -51,6 +52,11 @@ DLLM_SCOPE, AR_SCOPE = "dllm-batched", "ar-only"
 QUANTITIES = ("speedup", "time-ratio")
 MEMORY_BATCHES = (16, 8)  # preference order of the global batch
 NONE_FITS = "none fits"
+NOT_MEASURED_16 = "batch 16 not measured (the spec rule starts from batch 16)"
+FALLBACK_NOT_MEASURED = (
+    "batch 16 does not fit; spec fallback is 8, not measured: run the batch-8 memory check "
+    "(--batch 8)"
+)
 MEMORY_CAP = 1280
 IN_RANGE_LABEL = (
     "descriptive: reported next to the literature range, never ends checkpoint 0 "
@@ -75,7 +81,8 @@ COLUMNS = (
     "dllm_file", "ar_file", "drop_file",
 )  # fmt: skip
 MEMORY_COLUMNS = (
-    "side", "model", "pairs_with", "scope", "batch", "oom", "reached_cap", "new_tokens_min",
+    "side", "status", "model", "pairs_with", "scope", "batch", "oom", "reached_cap",
+    "new_tokens_min",
     "new_tokens_max",
     "peak_allocated_gib", "peak_reserved_gib", "gpu", "error", "file",
 )  # fmt: skip
@@ -347,9 +354,24 @@ def _check_identity(
             )
 
 
-def _check_item_subsets(cells: Mapping[tuple[str, int], tuple[dict[str, Any], str]]) -> None:
+def _check_item_subsets(
+    cells: Mapping[tuple[str, int], tuple[dict[str, Any], str]],
+    drop: Mapping[tuple[str, int], tuple[dict[str, Any], str]] = MappingProxyType({}),
+) -> None:
     """Spec: batch 8 and 16 run on "48 of those items" (the batch 1 items): per language the
-    batch 8 and 16 id sets are equal and inside the batch 1 set (checked on the cells present)."""
+    batch 8 and 16 id sets are equal and inside the batch 1 set (checked on the cells present).
+    A drop file holds exactly the ids of the keep (main) file of its language and batch."""
+    for (lang, batch), (rec, where) in drop.items():
+        if (lang, batch) not in cells:
+            raise ValueError(
+                f"{where}: drop file with no keep dLLM file at lang {lang} batch {batch}"
+            )
+        main_rec, main_where = cells[(lang, batch)]
+        if set(rec["item_ids"]) != set(main_rec["item_ids"]):
+            raise ValueError(
+                f"{where}: drop item_ids are not the ids of the main file at lang {lang} batch "
+                f"{batch} ({main_where})"
+            )
     for lang in LANGS:
         ids = {
             b: (set(cells[(lang, b)][0]["item_ids"]), cells[(lang, b)][1])
@@ -415,7 +437,7 @@ def smoke_table(
     if len(max_new) > 1:
         raise ValueError(f"max_new_tokens differs across the timing files: {sorted(max_new)}")
     _check_identity(dllm, ar, drop)
-    _check_item_subsets({**ar, **dllm})
+    _check_item_subsets({**ar, **dllm}, drop)
     for key, (rec, where) in ar.items():
         if key in dllm:
             _same(dllm[key][0], rec, f"{dllm[key][1]} vs {where}")
@@ -665,6 +687,7 @@ def _memory_row(side: str, rec: Mapping[str, Any], where: str) -> dict[str, Any]
     new = rec.get("new_tokens") or []
     return {
         "side": side,
+        "status": "measured",
         "model": rec.get("model"),
         "pairs_with": rec.get("pairs_with"),
         "scope": rec.get("scope"),
@@ -739,21 +762,30 @@ def memory_summary(
         if len(models) > 1:
             raise ValueError(f"the {side} memory files name different models: {sorted(models)}")
     chosen = next((b for b in MEMORY_BATCHES if fits.get(b)), None)
-    not_measured = [b for b in MEMORY_BATCHES if b not in fits]
+    # the batches the spec rule needed (16 always, 8 once 16 does not fit) but no file covers
+    needed = [16] if fits.get(16) else [16, 8]
+    not_measured = [b for b in needed if b not in fits]
+    notes = list(reasons)
+    if 16 not in fits:
+        notes.append(NOT_MEASURED_16)
+    elif not fits[16] and 8 not in fits:
+        notes.append(FALLBACK_NOT_MEASURED)
     if chosen is not None:
-        reason = f"both fit at batch {chosen} and reached the {max_new_tokens} cap"
-        if reasons:
-            reason = "; ".join(reasons) + f" -> {reason}"
+        done = f"both fit at batch {chosen} and reached the {max_new_tokens} cap"
+        reason = "; ".join(notes) + f" -> {done}" if notes else done
     else:
-        reason = "; ".join(reasons)
-        if not_measured:
-            reason += f"; batch {', '.join(map(str, not_measured))} not measured"
-        reason += f" -> {NONE_FITS}"
+        reason = "; ".join(notes) + f" -> {NONE_FITS}"
+    for batch in not_measured:
+        rows.append(
+            {**dict.fromkeys(MEMORY_COLUMNS), "side": "dllm+ar", "batch": batch,
+             "status": "not measured"}
+        )  # fmt: skip
     return {
         "global_batch": chosen,
         "status": NONE_FITS if chosen is None else "fits",
         "reason": reason,
         "measured_batches": [b for b in MEMORY_BATCHES if b in fits],
+        "not_measured_batches": not_measured,
         "fits": {str(b): fits[b] for b in fits},
         "max_new_tokens": max_new_tokens,
         "ids": ids,
@@ -764,7 +796,8 @@ def memory_summary(
 def render_table43_memory(summary: Mapping[str, Any]) -> str:
     """Markdown of the memory part of table 43 (checks a to d come from elsewhere)."""
     head = (
-        "| side | model | batch | OOM | reached cap | peak allocated GiB | peak reserved GiB "
+        "| side | status | model | batch | OOM | reached cap | peak allocated GiB | "
+        "peak reserved GiB "
         "| GPU |"
     )
     lines = [
@@ -781,9 +814,10 @@ def render_table43_memory(summary: Mapping[str, Any]) -> str:
         lines.append(
             "| "
             + " | ".join(
-                _fmt(r[k])
+                _fmt(r.get(k))
                 for k in (
                     "side",
+                    "status",
                     "model",
                     "batch",
                     "oom",

@@ -346,10 +346,22 @@ def test_realized_batch_mismatch_cannot_pair(tmp_path, runs):
     assert es8["status"] == "absent: no AR file" and es8["speedup_ar_over_dllm"] is None
 
 
+def test_drop_ids_join_the_48_item_check(tmp_path, runs):
+    """A drop file with a consistent id set that is not its keep file's set is refused before
+    any pairing, naming the drop file and the main file."""
+    paths = files(tmp_path, runs)
+    drop = relabel(runs[("drop", "en", 8)], "mgsm-en-0048", "mgsm-en-0050")
+    with pytest.raises(ValueError, match=r"drop item_ids .* lang en batch 8"):
+        smoke_table(
+            literature(tmp_path), paths["dllm"], paths["ar"],
+            drop_files=[write(tmp_path / "drop.json", drop)],
+        )  # fmt: skip
+
+
 def test_refuses_drop_with_other_items(tmp_path, runs):
     paths = files(tmp_path, runs)
     drop = relabel(runs[("drop", "en", 8)], "mgsm-en-0001", "mgsm-en-0099")
-    with pytest.raises(ValueError, match="item_ids differ"):
+    with pytest.raises(ValueError, match="drop item_ids are not the ids of the main file"):
         smoke_table(
             literature(tmp_path), paths["dllm"], paths["ar"],
             drop_files=[write(tmp_path / "drop.json", drop)],
@@ -578,7 +590,13 @@ def test_memory_one_oom_at_16_without_8_pair_is_none(memory_runs):
     d, a = _mem(memory_runs, ar=lambda o: o.update(OOM))
     out = memory_summary(d, a, max_new_tokens=MNT)
     assert out["global_batch"] is None and out["status"] == "none fits"
-    assert "OOM at batch 16" in out["reason"] and "batch 8 not measured" in out["reason"]
+    assert "OOM at batch 16" in out["reason"]
+    assert (
+        "batch 16 does not fit; spec fallback is 8, not measured: run the batch-8 memory check "
+        "(--batch 8)" in out["reason"]
+    )
+    assert out["not_measured_batches"] == [8]
+    assert out["rows"][-1]["batch"] == 8 and out["rows"][-1]["status"] == "not measured"
 
 
 def test_memory_cap_not_reached_at_16_without_8_pair_is_none(memory_runs):
@@ -600,6 +618,24 @@ def test_memory_8_pair_alone(memory_runs8):
     out = memory_summary(d8, a8, max_new_tokens=MNT)
     assert out["global_batch"] == 8 and out["measured_batches"] == [8]
     assert len(out["ids"][8]) == 8
+    assert out["reason"].startswith("batch 16 not measured")
+    assert out["not_measured_batches"] == [16]
+    absent = [r for r in out["rows"] if r["status"] == "not measured"]
+    assert [(r["batch"], r["side"]) for r in absent] == [(16, "dllm+ar")]
+    md = smoke.render_table43_memory(out)
+    assert "batch 16 not measured" in md and "| dllm+ar | not measured |" in md
+
+
+def test_memory_16_and_8_both_fit_reports_nothing_missing(memory_runs, memory_runs8):
+    """16 fits and 8 was also run: 16 wins, nothing reported as not measured."""
+    (d16, a16), (d8, a8) = _mem(memory_runs), _mem(memory_runs8)
+    out = memory_summary([d16, d8], [a16, a8], max_new_tokens=MNT)
+    assert out["not_measured_batches"] == [] and "not measured" not in out["reason"]
+
+
+def test_memory_16_fits_alone_reports_nothing_missing(memory_runs):
+    out = memory_summary(*_mem(memory_runs), max_new_tokens=MNT)
+    assert out["not_measured_batches"] == [] and out["reason"].startswith("both fit at batch 16")
 
 
 def test_memory_neither_fits(memory_runs, memory_runs8):
