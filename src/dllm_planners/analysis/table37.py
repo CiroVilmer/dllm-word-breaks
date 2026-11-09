@@ -22,9 +22,13 @@ preregistration §4. Research note: vault/10-research/investigations/2026-11-08-
   "yes" if the 95% CI is above 0, "reverse" if below 0, else "inconclusive".
   `effect_below_delta` marks "No (effect below delta)". Per-benchmark rows carry no label.
 - Validation status per language (`validation_status`): "validated" iff table 36 gives
-  precision >= 0.80 and Cohen's kappa >= 0.60 in that language; "failed validation" when
-  labels exist and a bar is missed; "unvalidated" without labels. `exploratory` is True when
-  either language failed (prompt-final: "the label is exploratory"). Recall is never read.
+  precision >= 0.80 and Cohen's kappa >= 0.60 in that language; "failed validation" when any
+  value present misses its bar; "unvalidated" otherwise (controller ruling 2026-11-09).
+  Table 36's "absent: ..." and "undefined" read as missing. `exploratory` is True on the
+  pooled row when either language failed (prompt-final: "the label is exploratory"), null on
+  the unlabelled rows. Recall is never read.
+- Rows: split "main" or "sub<N>" only ("pilot" and "full" hold the pilot items); benchmarks
+  MGSM, FLORES+ and IFEval only; a pooled contrast with no scored pair raises.
 - Zipf tau: the rows' `bw_tau` must equal `tau` (1.5 primary, 2.0 sensitivity); rows of the
   other tau are rebuilt from the stored broken_words@2 rows with `items.rows_at_tau`, never
   rescored.
@@ -43,7 +47,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import os
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Literal
@@ -59,6 +65,7 @@ PRECISION_BAR = 0.80
 KAPPA_BAR = 0.60
 LANGS = ("es", "en")
 QUESTION = C.QUESTIONS["Q3a.2"]
+_MAIN_SPLIT = re.compile(r"^(main|sub\d+)$")
 
 TABLE_COLUMNS = (
     "scope",
@@ -112,25 +119,99 @@ Status = Literal["unvalidated", "validated", "failed validation"]
 
 
 def validation_status(precision: float | None, kappa: float | None) -> Status:
-    """prompt-final "Validation status of the metric": "validated" iff precision >= 0.80 and
-    kappa >= 0.60 (both bars inclusive); "failed validation" when both exist and either is
-    below its bar; "unvalidated" when either is missing (no human labels yet)."""
-    if precision is None or kappa is None:
-        return "unvalidated"
-    if precision >= PRECISION_BAR and kappa >= KAPPA_BAR:
+    """prompt-final "Validation status of the metric" (controller ruling 2026-11-09, spec over
+    brief): "failed validation" when any present value is below its bar (precision 0.80,
+    kappa 0.60, both inclusive); "validated" when both are present and pass; "unvalidated"
+    otherwise (a value missing and none failing: labels not complete yet)."""
+    if (precision is not None and precision < PRECISION_BAR) or (
+        kappa is not None and kappa < KAPPA_BAR
+    ):
+        return "failed validation"
+    if precision is not None and kappa is not None:
         return "validated"
-    return "failed validation"
+    return "unvalidated"
+
+
+_RANGES = {"precision": (0.0, 1.0), "kappa": (-1.0, 1.0)}
+
+
+def _validation_value(name: str, value: Any) -> float | None:
+    """A table 36 statistic as a number or None. Table 36's strings ("absent: ...", kappa
+    "undefined") are None; a numeric string (CSV) is parsed; anything else, or a number out
+    of range (precision [0, 1], kappa [-1, 1]), raises ValueError."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if text == "" or text == "undefined" or text.startswith("absent"):
+            return None
+        try:
+            value = float(text)
+        except ValueError:
+            raise ValueError(f"validation {name}: not a number: {value!r}") from None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise ValueError(f"validation {name}: not a finite number: {value!r}")
+    lo, hi = _RANGES[name]
+    if not lo <= value <= hi:
+        raise ValueError(f"validation {name}: {value} outside [{lo:g}, {hi:g}]")
+    return float(value)
+
+
+def normalize_validation(
+    validation: Mapping[str, Any] | None,
+) -> dict[str, dict[str, float | None]]:
+    """{lang: {"precision": p, "kappa": k}} with every value checked (`_validation_value`);
+    a language absent gets None for both. Unknown languages raise."""
+    validation = dict(validation or {})
+    unknown = sorted(map(str, set(validation) - set(LANGS)))
+    if unknown:
+        raise ValueError(f"validation: unknown language(s) {unknown}; expected {LANGS}")
+    out = {}
+    for lang in LANGS:
+        stats = validation.get(lang) or {}
+        if not isinstance(stats, Mapping):
+            raise ValueError(f"validation {lang}: expected an object, got {stats!r}")
+        out[lang] = {name: _validation_value(name, stats.get(name)) for name in _RANGES}
+    return out
+
+
+def read_validation(path: Path) -> dict[str, dict[str, float | None]]:
+    """A validation file: JSON {lang: {precision, kappa}}, or a CSV of table 36 rows (columns
+    `lang`, `precision`, `kappa`; the `analysis/table36.py` row layout, its strings allowed)."""
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".csv":
+        reader = csv.DictReader(io.StringIO(text))
+        if not {"lang", "precision", "kappa"} <= set(reader.fieldnames or ()):
+            raise ValueError(f"{path}: a table 36 CSV needs columns lang, precision, kappa")
+        data: dict[str, Any] = {}
+        for row in reader:
+            if row["lang"] in data:
+                raise ValueError(f"{path}: two rows for language {row['lang']!r}")
+            data[row["lang"]] = {"precision": row["precision"], "kappa": row["kappa"]}
+    else:
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as err:
+            raise ValueError(f"{path}: not JSON ({err})") from None
+        if not isinstance(data, Mapping):
+            raise ValueError(f"{path}: expected a JSON object {{lang: {{precision, kappa}}}}")
+    return normalize_validation(data)
+
+
+def is_plain_topk(row: Mapping[str, Any], model: str, ks: Iterable[int] | None = None) -> bool:
+    """A row of `model`'s plain top-k cells (rate kind topk, co-reveal grouping; grouping arms
+    at the same k are not), optionally at one of `ks`."""
+    return (
+        row["model"] == model
+        and row["rate_kind"] == "topk"
+        and row["grouping_rule"] in (None, "co-reveal")
+        and (ks is None or row["k"] in tuple(ks))
+    )
 
 
 def _setting(rows: Sequence[Mapping[str, Any]], model: str, k: int) -> str:
-    found = {
-        r["setting"]
-        for r in rows
-        if r["model"] == model
-        and r["rate_kind"] == "topk"
-        and r["k"] == k
-        and r["grouping_rule"] in (None, "co-reveal")
-    }
+    found = {r["setting"] for r in rows if is_plain_topk(r, model, (k,))}
     if len(found) != 1:
         raise ValueError(
             f"{model} k={k}: need exactly one plain top-k (co-reveal) setting, found "
@@ -149,6 +230,12 @@ def _select(
         for r in rows
         if r["model"] == model and r["setting"] in (low, high) and r["lang"] in LANGS
     ]
+    benches = {r["benchmark"] for r in picked}
+    if benches - set(STRATA):
+        raise ValueError(
+            f"benchmarks {sorted(map(str, benches - set(STRATA)))} are not table 37's "
+            f"{STRATA}: filter the rows"
+        )
     taus = {r["bw_tau"] for r in picked if r["bw_words"] is not None}
     if taus - {float(tau)}:
         raise ValueError(
@@ -196,20 +283,20 @@ def table37(
 ) -> list[dict[str, Any]]:
     """Rows `pooled`, `mgsm`, `flores`, `ifeval` (module doc). A benchmark without rows gives a
     row with n_pairs 0 and null numbers. `validation`: {lang: {"precision": p, "kappa": k}}
-    from table 36; a language absent is "unvalidated". Pilot rows (split "pilot") raise: the 50
-    pilot items per benchmark stay out of the main analysis (prompt-final "Data")."""
+    from table 36 (`normalize_validation`); a language absent is "unvalidated". Only rows of
+    split "main" or "sub<N>" are accepted: "pilot" and "full" (the unsuffixed dataset, which
+    holds the pilot items) raise, since the 50 pilot items per benchmark stay out of the main
+    analysis (prompt-final "Data"). A pooled contrast with no pair (e.g. broken_words@2 never
+    scored, every bw_* null) raises."""
     picked, low, high = _select(rows, model=model, k_low=k_low, k_high=k_high, tau=tau)
-    if any(r["split"] == "pilot" for r in picked):
+    bad = sorted({str(r["split"]) for r in picked if not _MAIN_SPLIT.match(str(r["split"]))})
+    if bad:
         raise ValueError(
-            "table 37 is computed on main rows; pilot rows (split 'pilot') are refused"
+            f"table 37 is computed on main rows (split 'main' or 'sub<N>'); got split(s) {bad} "
+            "('full' and 'pilot' hold the pilot items)"
         )
-    status = {
-        lang: validation_status(
-            (validation or {}).get(lang, {}).get("precision"),
-            (validation or {}).get(lang, {}).get("kappa"),
-        )
-        for lang in LANGS
-    }
+    checked = normalize_validation(validation)
+    status = {lang: validation_status(**checked[lang]) for lang in LANGS}
     exploratory = "failed validation" in status.values()
     out = []
     for scope in ("pooled", *STRATA):
@@ -227,13 +314,18 @@ def table37(
             n_pairs=0,
             n_dropped_null=dropped,
             n_dropped_unpaired=0,
-            exploratory=exploratory,
+            exploratory=exploratory if scope == "pooled" else None,
             validation_es=status["es"],
             validation_en=status["en"],
             n_resamples=n_resamples,
             seed=seed,
             margin=MARGIN,
         )
+        if res is None and scope == "pooled":
+            raise ValueError(
+                f"no pair with broken words for {model} {low}/{high} ({dropped} row(s) with null "
+                "bw_*): run `bench.py score --metric broken_words@2` and `bench.py rows` first"
+            )
         if res is not None:
             row.update(
                 estimate=res.estimate,
@@ -405,8 +497,11 @@ __all__ = [
     "MARGIN",
     "SDE_COLUMNS",
     "TABLE_COLUMNS",
+    "is_plain_topk",
     "label_text",
     "markdown",
+    "normalize_validation",
+    "read_validation",
     "power_recompute",
     "sde_lines",
     "table37",

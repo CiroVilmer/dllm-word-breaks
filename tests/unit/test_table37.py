@@ -169,6 +169,9 @@ def test_stats_gain_nfe_decode_per_word():
         (None, 0.70, "unvalidated"),
         (0.90, None, "unvalidated"),
         (None, None, "unvalidated"),
+        # controller ruling 2026-11-09: any present value below its bar fails
+        (0.7, None, "failed validation"),
+        (None, 0.5, "failed validation"),
     ],
 )
 def test_validation_status(precision, kappa, status):
@@ -193,6 +196,7 @@ def test_table37_labels_only_pooled_and_carries_validation():
     pooled = out[0]
     assert pooled["label"] in ("yes", "no", "reverse", "inconclusive")
     assert all(r["label"] is None and r["effect_below_delta"] is None for r in out[1:])
+    assert all(r["exploratory"] is None for r in out[1:])  # unlabelled rows
     assert pooled["validation_es"] == "validated" and pooled["validation_en"] == "failed validation"
     assert pooled["exploratory"] is True
     assert (pooled["n_resamples"], pooled["seed"], pooled["margin"]) == (300, 0, 1.0)
@@ -239,11 +243,80 @@ def test_table37_refuses_two_settings_for_one_k():
     assert out[0]["setting_high"] == "k4-b16"
 
 
-def test_table37_refuses_pilot_rows():
-    # prompt-final: the 50 pilot items per benchmark and language stay out of the main analysis
-    rows = synthetic_rows(sizes=(("mgsm", 25),), split="pilot")
-    with pytest.raises(ValueError, match="pilot"):
+@pytest.mark.parametrize("split", ["pilot", "full"])
+def test_table37_refuses_pilot_and_full_rows(split):
+    # prompt-final: the 50 pilot items per benchmark and language stay out of the main analysis;
+    # "full" (the unsuffixed dataset) holds them too
+    rows = synthetic_rows(sizes=(("mgsm", 25),), split=split)
+    with pytest.raises(ValueError, match="main"):
         T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)
+
+
+def test_table37_accepts_main_and_sub_splits():
+    rows = synthetic_rows(sizes=(("mgsm", 25),), split="sub100")
+    rows += synthetic_rows(sizes=(("ifeval", 25),))
+    assert T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)[0]["n_pairs"]
+
+
+def test_table37_refuses_a_benchmark_outside_table_37():
+    rows = synthetic_rows(sizes=(("mgsm", 25),))
+    rows += [{**r, "benchmark": "mmluprox", "pair": "mmluprox-0000"} for r in rows[:4]]
+    with pytest.raises(ValueError, match="mmluprox"):
+        T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)
+
+
+def test_table37_raises_without_any_scored_pair():
+    rows = [{**r, "bw_words": None, "bw_broken": None, "bw_tau": None} for r in synthetic_rows()]
+    with pytest.raises(ValueError, match="broken_words@2"):
+        T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)
+
+
+def test_validation_values_are_checked_and_table36_strings_are_missing():
+    norm = T.normalize_validation(
+        {
+            "es": {"precision": "0.85", "kappa": "undefined"},
+            "en": {"precision": "absent: no human labels"},
+        }
+    )
+    assert norm == {
+        "es": {"precision": 0.85, "kappa": None},
+        "en": {"precision": None, "kappa": None},
+    }
+    assert T.normalize_validation({"es": {"kappa": -0.2}})["es"]["kappa"] == -0.2
+    for bad in (
+        {"es": {"precision": 1.2}},
+        {"es": {"precision": -0.1}},
+        {"es": {"kappa": 1.5}},
+        {"es": {"precision": "high"}},
+        {"es": {"precision": [0.9]}},
+        {"es": {"precision": True}},
+        {"es": 0.9},
+        {"fr": {"precision": 0.9}},
+    ):
+        with pytest.raises(ValueError):
+            T.normalize_validation(bad)
+
+
+def test_read_validation_takes_a_table36_csv(tmp_path):
+    from dllm_planners.analysis.table36 import ABSENT, ABSENT_SECOND
+
+    path = tmp_path / "table36.csv"
+    path.write_text(
+        "lang,precision,ci_lo,ci_hi,kappa,recall,n_flagged,n_double\n"
+        f"es,0.85,0.7,0.9,0.65,not estimated,100,40\n"
+        f"en,0.9,0.8,0.95,{ABSENT_SECOND},not estimated,100,0\n",
+        encoding="utf-8",
+    )
+    got = T.read_validation(path)
+    assert got == {
+        "es": {"precision": 0.85, "kappa": 0.65},
+        "en": {"precision": 0.9, "kappa": None},
+    }
+    assert T.validation_status(**got["es"]) == "validated"
+    assert T.validation_status(**got["en"]) == "unvalidated"
+    absent = tmp_path / "absent.csv"
+    absent.write_text(f"lang,precision,kappa\nes,{ABSENT},{ABSENT}\n", encoding="utf-8")
+    assert T.read_validation(absent)["es"] == {"precision": None, "kappa": None}
 
 
 def test_selector_matches_the_planner_block_a_real_run_writes():
@@ -286,6 +359,22 @@ def test_power_default_draw_sizes_are_the_main_n():
     assert json.loads(p["n_full_by_stratum"]) == {"flores": 962, "ifeval": 491, "mgsm": 200}
     assert json.loads(p["n_pilot_by_stratum"]) == {"flores": 50, "ifeval": 50, "mgsm": 50}
     assert p["n_full"] == 1653 and p["se_full"] < p["se_pilot_pooled"]
+
+
+def test_power_with_an_explicit_subset_of_benchmarks():
+    rows = synthetic_rows(sizes=(("mgsm", 30), ("ifeval", 30)), split="pilot")
+    p = T.power_recompute(
+        rows,
+        model=MODEL,
+        k_low=1,
+        k_high=4,
+        tau=1.5,
+        draw_sizes={"mgsm": 200, "ifeval": 491},
+        n_resamples=100,
+    )
+    assert json.loads(p["n_full_by_stratum"]) == {"ifeval": 491, "mgsm": 200}
+    with pytest.raises(ValueError, match="draw_sizes"):  # implicit: the default names flores
+        T.power_recompute(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)
 
 
 def test_power_refuses_strata_without_a_draw_size_and_main_rows():
@@ -402,7 +491,19 @@ def test_cli_tau_2_rebuilds_from_the_stored_rows(tmp_path):
         for lang in ("es", "en")
         for k in (1, 4)
     ]
-    items = _write_items(tmp_path, rows)
+    # a grouping arm at k=4 with no broken_words@2 rows: left out before the rebuild
+    arms = [
+        {
+            **r,
+            "setting": "k4-gopw-b16",
+            "grouping_rule": "one-per-word",
+            "run_id": r["run_id"].replace("k4-b16", "k4-gopw-b16"),
+            "cell_id": "cell-mgsm-arm",
+        }
+        for r in rows
+        if r["k"] == 4
+    ]
+    items = _write_items(tmp_path, rows + arms)
     out = tmp_path / "out"
     # no broken_words@2 rows next to the items: tau 2.0 cannot be rebuilt and says so
     with pytest.raises(SystemExit, match="broken_words@2"):
@@ -431,3 +532,32 @@ def test_cli_tau_2_rebuilds_from_the_stored_rows(tmp_path):
         estimate[tau] = float(pooled["estimate"])
     assert estimate["1.5"] == 0.0
     assert estimate["2.0"] == pytest.approx(100 * 1 / (3 * 25))  # one broken word in es at k=4
+
+
+def test_cli_power_draw_sizes_subset_prints_the_benchmarks(tmp_path, capsys):
+    cli = _cli()
+    sizes = (("mgsm", 25), ("ifeval", 25))  # FLORES+ absent
+    pilot = _write_items(tmp_path, synthetic_rows(sizes=sizes, split="pilot"))
+    out = tmp_path / "out"
+    base = ["power", "--items", *pilot, "--out-dir", str(out), "--n-resamples", "100"]
+    with pytest.raises(SystemExit, match="draw_sizes"):
+        cli.main(base)  # implicit: the default names all three benchmarks
+    capsys.readouterr()
+    assert cli.main([*base, "--draw-sizes", "mgsm=200,ifeval=491"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("SDE m=1: ")
+    assert lines[1] == "Benchmarks used: ifeval, mgsm (left out: flores)"
+    for bad in ("mgsm=200,mmlu=5", "mgsm", "mgsm=x", "mgsm=0", "mgsm=1,mgsm=2"):
+        with pytest.raises(SystemExit):
+            cli.main([*base, "--draw-sizes", bad])
+
+
+def test_cli_bad_validation_is_a_clean_error(tmp_path):
+    cli = _cli()
+    items = _write_items(tmp_path, synthetic_rows(sizes=(("mgsm", 25),)))
+    validation = tmp_path / "v.json"
+    for text in ('{"es": {"precision": 1.5}}', '{"es": {"kappa": "high"}}', "[1, 2]", "not json"):
+        validation.write_text(text, encoding="utf-8")
+        argv = ["table", "--items", *items, "--out-dir", str(tmp_path / "o")]
+        with pytest.raises(SystemExit, match="error: "):
+            cli.main([*argv, "--validation", str(validation), "--n-resamples", "10"])

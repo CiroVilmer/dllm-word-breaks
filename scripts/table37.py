@@ -2,23 +2,27 @@
 
 Usage:
     uv run python scripts/table37.py power --items F... --out-dir D [--tau 1.5|2.0] \
+        [--draw-sizes mgsm=200,flores=962,ifeval=491] \
         [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S]
     uv run python scripts/table37.py table --items F... --out-dir D [--validation F] \
         [--tau 1.5|2.0] [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S]
 
 `--items`: the `results/<exp>/items.csv` of each benchmark's experiment (`bench.py rows`); the
 pilot ones for `power`, the main ones for `table`. `power` writes `<out-dir>/sde.csv` and prints
-"SDE m=1: x.xx vs margin 1" first. `table` writes `<out-dir>/table37.csv` and `table37.md`.
-`--tau`: the Zipf tau; rows stored at another tau are rebuilt from the broken_words@2 rows next
-to each items.csv (`<results>/<exp>/metrics/broken_words@2/`), never rescored. `--validation`: a
-JSON file {"es": {"precision": P, "kappa": K}, "en": {...}} from table 36; a language absent is
-"unvalidated". Definitions: `dllm_planners.analysis.table37`.
+"SDE m=1: x.xx vs margin 1" first, then the benchmarks it used. `--draw-sizes`: the main n per
+benchmark (default all three); name a subset to run without a benchmark (e.g. FLORES+ absent,
+`--draw-sizes mgsm=200,ifeval=491`); without the flag a missing benchmark is refused. `table`
+writes `<out-dir>/table37.csv` and `table37.md`. `--tau`: the Zipf tau; rows stored at another
+tau are rebuilt from the broken_words@2 rows next to each items.csv
+(`<results>/<exp>/metrics/broken_words@2/`), never rescored. `--validation`: a JSON file
+{"es": {"precision": P, "kappa": K}, "en": {...}} or a CSV of table 36 rows (columns lang,
+precision, kappa; its "absent: ..." and "undefined" strings read as missing); a language absent
+is "unvalidated". Definitions: `dllm_planners.analysis.table37`.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 from typing import Any
 
@@ -29,15 +33,34 @@ DEFAULT_MODEL = "fast-dllm-v2-7b"
 
 
 def load_rows(paths: list[Path], *, model: str, ks: tuple[int, int], tau: float) -> list[dict]:
-    """Rows of the model at the two k of every items file; rebuilt at `tau` when any of them
-    carries broken words at another tau (results root = the items file's grandparent)."""
+    """Rows of the model's plain top-k cells at the two k (grouping arms left out, so they need
+    no broken_words@2 rows) of every items file; rebuilt at `tau` when any of them carries
+    broken words at another tau (results root = the items file's grandparent)."""
     rows: list[dict[str, Any]] = []
     for path in paths:
-        part = [r for r in read_items_csv(path) if r["model"] == model and r["k"] in ks]
+        part = [r for r in read_items_csv(path) if T.is_plain_topk(r, model, ks)]
         if any(r["bw_tau"] is not None and r["bw_tau"] != tau for r in part):
             part = rows_at_tau(part, tau, results_root=path.resolve().parent.parent)
         rows += part
     return rows
+
+
+def parse_draw_sizes(text: str) -> dict[str, int]:
+    """`mgsm=200,ifeval=491` -> {"mgsm": 200, "ifeval": 491}; names must be table 37's."""
+    out: dict[str, int] = {}
+    for part in text.split(","):
+        name, sep, value = part.strip().partition("=")
+        if not sep or name not in T.STRATA or name in out:
+            raise argparse.ArgumentTypeError(
+                f"--draw-sizes: {part!r} is not <benchmark>=<n> with a new benchmark of {T.STRATA}"
+            )
+        try:
+            out[name] = int(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"--draw-sizes: {value!r} is not an int") from None
+        if out[name] < 1:
+            raise argparse.ArgumentTypeError(f"--draw-sizes: {name} must be >= 1")
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,7 +74,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k-high", type=int, default=4)
     parser.add_argument("--n-resamples", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--validation", type=Path, help="table: JSON {lang: {precision, kappa}}")
+    parser.add_argument(
+        "--draw-sizes",
+        type=parse_draw_sizes,
+        default=dict(T.MAIN_DRAW_SIZES),
+        help="power: main n per benchmark, e.g. mgsm=200,ifeval=491 (default all three)",
+    )
+    parser.add_argument(
+        "--validation", type=Path, help="table: JSON {lang: {precision, kappa}} or table 36 CSV"
+    )
     args = parser.parse_args(argv)
     kw = {
         "model": args.model,
@@ -64,15 +95,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rows = load_rows(args.items, model=args.model, ks=(args.k_low, args.k_high), tau=args.tau)
         if args.command == "power":
-            power = T.power_recompute(rows, **kw)
+            power = T.power_recompute(rows, draw_sizes=args.draw_sizes, **kw)
             T.write_csv(args.out_dir / "sde.csv", T.SDE_COLUMNS, [power])
-            print("\n".join(T.sde_lines(power)))
+            lines = T.sde_lines(power)
+            used = ", ".join(sorted(args.draw_sizes))
+            left = sorted(set(T.STRATA) - set(args.draw_sizes))
+            lines.insert(
+                1, f"Benchmarks used: {used}" + (f" (left out: {', '.join(left)})" if left else "")
+            )
+            print("\n".join(lines))
             return 0
-        validation = None
-        if args.validation is not None:
-            validation = json.loads(args.validation.read_text(encoding="utf-8"))
+        validation = None if args.validation is None else T.read_validation(args.validation)
         table = T.table37(rows, validation=validation, **kw)
-    except (OSError, ValueError) as err:
+    except (OSError, ValueError, TypeError) as err:
         raise SystemExit(f"error: {err}") from err
     T.write_csv(args.out_dir / "table37.csv", T.TABLE_COLUMNS, table)
     md = T.markdown(table)
