@@ -110,6 +110,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="JSONL dataset that replaces the spec's (recorded in the output as `dataset`)",
     )
+    parser.add_argument(
+        "--no-block-cache",
+        action="store_true",
+        help="DIAGNOSTIC for check d, not a speed measure: load the adapter without the sub-block "
+        "cache (the file says block_cache false and diagnostic; table 40 refuses it); refused "
+        "with --memory-check",
+    )
     parser.add_argument("--tau", type=float, default=DEFAULT_TAU)
     parser.add_argument("--finished-rows", choices=["keep", "drop"], default="keep")
     parser.add_argument("--warmup", type=int, default=2)
@@ -134,6 +141,10 @@ def main(argv: list[str] | None = None) -> None:
         batch = MEMORY_BATCH if args.memory_check else 1
     if batch < 1 or args.warmup < 0 or args.repeats < 1:
         parser.error("--batch and --repeats must be >= 1 and --warmup >= 0")
+    if args.no_block_cache and args.memory_check:
+        parser.error(
+            "--no-block-cache is a check-d diagnostic; it cannot be combined with --memory-check"
+        )
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
@@ -190,7 +201,11 @@ def main(argv: list[str] | None = None) -> None:
     entry = get_entry(args.model)
     dtype = resolve_dtype(cfg.dtype)
     batch_loader = PROFILES[args.model].batch_loader
-    adapter, tokenizer = batch_loader(entry, dtype, **BATCHED_LOADER_KWARGS)  # not timed
+    loader_kwargs = {
+        **BATCHED_LOADER_KWARGS,
+        **({"block_cache": False} if args.no_block_cache else {}),
+    }
+    adapter, tokenizer = batch_loader(entry, dtype, **loader_kwargs)  # not timed
     encode = prompt_encoder(cfg, tokenizer, adapter.model.device)
     prompts = {item.id: encode(item.text, item.chat) for item in items}
 
@@ -222,8 +237,9 @@ def main(argv: list[str] | None = None) -> None:
             decode_text=lambda ids: tokenizer.decode(ids, clean_up_tokenization_spaces=False),
             lang=args.lang,
             dataset=dataset_info,
+            allow_no_block_cache=args.no_block_cache,
         )
-        suffix = args.finished_rows
+        suffix = args.finished_rows + ("-nocache" if args.no_block_cache else "")
     result = {
         **result,
         "model": args.model,
@@ -233,7 +249,7 @@ def main(argv: list[str] | None = None) -> None:
         "git": git_info(ROOT),
         "spec": {"path": str(args.spec), "name": spec.name, "dataset_sha": spec.dataset_sha},
         "bench_alignment": alignment,
-        "loader_kwargs": BATCHED_LOADER_KWARGS,
+        "loader_kwargs": loader_kwargs,
         # the batch adapter exposes no attribute; the remote model's eval path hard-codes SDPA
         # [sourced: Efficient-Large-Model/Fast_dLLM_v2_7B @ 0661abf5 modeling.py L233-237:
         # `if self.training: flex attention else: ALL_ATTENTION_FUNCTIONS["sdpa"]`]

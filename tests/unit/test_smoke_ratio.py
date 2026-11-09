@@ -311,6 +311,8 @@ def relabel(obj, old, new):
         (("dllm", "es", 8), lambda o: o.update(batch=4, batch_requested=4), "batch 4 is not one"),
         (("dllm", "es", 16), lambda o: o.update(batch_requested=32), "batch_requested 32"),
         (("ar", "es", 1), lambda o: o.pop("started_at_utc"), "started_at_utc: missing"),
+        (("dllm", "es", 8), lambda o: o.update(block_cache=False), "diagnostic file"),
+        (("dllm", "es", 1), lambda o: o.update(diagnostic="no-block-cache"), "diagnostic file"),
     ],
 )
 def test_table_refusals(tmp_path, runs, key, change, match):

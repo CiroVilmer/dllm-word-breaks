@@ -187,6 +187,11 @@ def _check_timing(rec: Mapping[str, Any], where: str, *, scope: str) -> None:
         raise ValueError(f"{where}: a memory-check file is not a timing file")
     if rec.get("scope") != scope:
         raise ValueError(f"{where}: scope {rec.get('scope')!r}, expected {scope!r}")
+    if rec.get("block_cache") is False or rec.get("diagnostic"):
+        raise ValueError(
+            f"{where}: diagnostic file (block_cache {rec.get('block_cache')!r}, diagnostic "
+            f"{rec.get('diagnostic')!r}); it is not a speed measure and cannot enter table 40"
+        )
     if rec.get("oom_at_batch") is not None or rec.get("oom"):
         raise ValueError(f"{where}: OOM record (oom_at_batch {rec.get('oom_at_batch')})")
     _utc(rec.get("started_at_utc"), f"{where}: started_at_utc")

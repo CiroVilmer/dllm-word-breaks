@@ -538,3 +538,88 @@ def test_cli_dataset_replaces_the_spec_items(monkeypatch, tmp_path):
     result = json.loads(path.read_text(encoding="utf-8"))
     assert result["item_ids"] == ["mgsm-es-0001", "mgsm-es-0002", "mgsm-es-0003"]
     assert result["lang"] is None and result["spec"]["name"] == "h001-smoke"
+
+
+def _no_cache_adapter():
+    model = StubV2BatchModel(seed=1, stop_rate=0.0)
+    return FastDLLMv2BatchAdapter(model, mask_id=MASK, stop_id=STOP, pad_id=PAD, block_cache=False)
+
+
+def test_no_block_cache_needs_the_explicit_parameter():
+    with pytest.raises(ValueError, match="needs the sub-block cache"):
+        _run(_no_cache_adapter(), make_prompts(), warmup=0, repeats=1)
+    out = _run(_no_cache_adapter(), make_prompts(), warmup=0, repeats=1, allow_no_block_cache=True)
+    assert out["block_cache"] is False
+    assert out["diagnostic"] == "no-block-cache (check d), not a speed measure"
+    cached = _run(make_adapter(), make_prompts(), warmup=0, repeats=1, allow_no_block_cache=True)
+    assert cached["block_cache"] is True and "diagnostic" not in cached
+
+
+def _no_cache_cli(monkeypatch, script):
+    from types import SimpleNamespace
+
+    seen = {}
+
+    def loader(entry, dtype, **kwargs):
+        seen.update(kwargs)
+        model = StubV2BatchModel(seed=1, stop_rate=0.0)
+        adapter = FastDLLMv2BatchAdapter(
+            model, mask_id=MASK, stop_id=STOP, pad_id=PAD, block_cache=kwargs["block_cache"]
+        )
+        tokenizer = SimpleNamespace(
+            decode=lambda ids, clean_up_tokenization_spaces=False: decode_text(ids)
+        )
+        return adapter, tokenizer
+
+    gen = torch.Generator().manual_seed(0)
+
+    def encoder(cfg, tokenizer, device):
+        return lambda text, chat: torch.randint(0, 50, (6,), generator=gen)
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a, **k: None)
+    monkeypatch.setattr(
+        script, "PROFILES", {"fast-dllm-v2-1.5b": SimpleNamespace(batch_loader=loader)}
+    )
+    monkeypatch.setattr(script, "prompt_encoder", encoder)
+    return seen
+
+
+def test_cli_no_block_cache_loads_without_cache_and_marks_the_file(monkeypatch, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    seen = _no_cache_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "d.jsonl", synthetic_items(4, langs=("es",)))
+    script.main(_cli_argv(tmp_path, data, "--lang", "es", "--batch", "2", "--no-block-cache"))
+    assert seen["block_cache"] is False
+    (path,) = (tmp_path / "out").glob("*.json")
+    assert path.name.endswith("-keep-nocache.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["block_cache"] is False and result["loader_kwargs"]["block_cache"] is False
+    assert result["diagnostic"] == "no-block-cache (check d), not a speed measure"
+    assert result["scope"] == "dllm-batched" and result["finished_rows"] == "keep"
+
+
+def test_cli_default_still_loads_with_the_cache(monkeypatch, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    seen = _no_cache_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "d.jsonl", synthetic_items(2, langs=("es",)))
+    script.main(_cli_argv(tmp_path, data, "--batch", "2"))
+    assert seen["block_cache"] is True
+    (path,) = (tmp_path / "out").glob("*.json")
+    assert "diagnostic" not in json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_cli_no_block_cache_is_refused_with_memory_check(monkeypatch, tmp_path, capsys):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    seen = _no_cache_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "d.jsonl", synthetic_items(2, langs=("es",)))
+    with pytest.raises(SystemExit) as exc:
+        script.main(_cli_argv(tmp_path, data, "--memory-check", "--no-block-cache"))
+    assert exc.value.code == 2 and "--memory-check" in capsys.readouterr().err
+    assert seen == {}  # refused before any model load

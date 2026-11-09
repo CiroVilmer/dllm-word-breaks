@@ -111,6 +111,7 @@ DEFINITIONS = {
     "calls; batch_fwd is summed once per call; nfe_total = nfe_prefill + nfe_gen, nfe_gen = "
     "decode + commit",
 }
+DIAGNOSTIC_NO_CACHE = "no-block-cache (check d), not a speed measure"
 TIMING = (
     "wall clock of one decode_batch call per batch, sync() before and after; model load and "
     "warmup excluded; decode_batch calls no torch.cuda.synchronize on this path; the host reads "
@@ -177,17 +178,21 @@ def run_speed_dllm(
     memory: MemoryProbe | None = None,
     lang: str | None = None,
     dataset: Mapping[str, Any] | None = None,
+    allow_no_block_cache: bool = False,
 ) -> dict[str, Any]:
     """Time `repeats` passes over the canonical batches of `prompts` (item id -> prompt ids).
 
     `decode_text(ids) -> str` (the tokenizer's decode) is needed for words; without it words and
     the per-word ratios are null. `memory` defaults to `cuda_probe(adapter)` (None on CPU: the
-    peaks are null, never estimated). Refuses an adapter without the sub-block cache. A CUDA
+    peaks are null, never estimated). Refuses an adapter without the sub-block cache unless
+    `allow_no_block_cache=True` (the check-d diagnostic: the header then says
+    `block_cache: false` and `diagnostic`, and `analysis.smoke.smoke_table` refuses the file).
+    A CUDA
     out-of-memory error (`bench.execute.is_cuda_oom`) returns the record with
     `oom_at_batch == batch` and null throughput instead of raising."""
     from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
 
-    if not adapter.block_cache:
+    if not adapter.block_cache and not allow_no_block_cache:
         raise ValueError("the timed path needs the sub-block cache (adapter.block_cache=True)")
     if finished_rows not in ("keep", "drop"):
         raise ValueError(f"unknown finished_rows {finished_rows!r}")
@@ -219,6 +224,7 @@ def run_speed_dllm(
         "tau": tau,
         "finished_rows": finished_rows,
         "block_cache": bool(adapter.block_cache),
+        **({} if adapter.block_cache else {"diagnostic": DIAGNOSTIC_NO_CACHE}),
         "small_block": adapter.small_block,
         "block_budget": BLOCK_BUDGET,
         "stop_ids": sorted(special),

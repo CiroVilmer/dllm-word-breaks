@@ -192,6 +192,27 @@ def test_refuses_fixed_length_mismatch(tmp_path):
         compare(load_source(a), load_source(b))
 
 
+def test_no_cache_files_compare_and_mixed_cache_is_refused(tmp_path):
+    """Check (d)'s no-block-cache diagnostic: B=1 and B=8 both without the cache compare; a
+    no-cache side against a cached side is refused (block_cache is a compared setting)."""
+    off = {**DLLM_SETTINGS, "block_cache": False, "diagnostic": "no-block-cache (check d)"}
+    one = speed_json(
+        tmp_path / "1.json", "dllm-batched", [["a"], ["b"]], {"a": [1], "b": [2]}, **off
+    )
+    eight = speed_json(
+        tmp_path / "8.json", "dllm-batched", [["a", "b"]], {"a": [1], "b": [3]}, **off
+    )
+    report = compare(load_source(one), load_source(eight))
+    assert report["n_items"] == 2 and "block_cache" in report["settings_compared"]
+    on = speed_json(
+        tmp_path / "on.json", "dllm-batched", [["a", "b"]], {"a": [1], "b": [3]}, **DLLM_SETTINGS
+    )
+    with pytest.raises(ValueError, match=r"different settings \(block_cache\)"):
+        compare(load_source(one), load_source(on))
+    with pytest.raises(ValueError, match=r"different settings \(block_cache\)"):
+        compare(load_source(on), load_source(one))
+
+
 def test_accepts_keep_vs_drop(tmp_path):
     keep = {**DLLM_SETTINGS, "finished_rows": "keep"}
     drop = {**DLLM_SETTINGS, "finished_rows": "drop"}
