@@ -48,7 +48,7 @@ import torch
 
 from dllm_planners.decoding.batch_loop import decode_batch
 from dllm_planners.speed.ar import speed_env, summarize_latencies, tokens_per_second
-from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches
+from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches, selection_header
 from dllm_planners.tokenization.words import WordMap
 
 SCOPE = "dllm-batched"
@@ -71,10 +71,14 @@ DEFINITIONS = {
     "output_ids": "generated ids only (no prompt), as result.json output_ids",
     "tokens_per_s": "sum of tokens / sum of timed walls, over all batches and repeats",
     "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
-    "tokens_per_forward": "sum of tokens / sum of row_active_fwd (decode forwards, full or "
-    "partial, in which the row had a mask inside its cap in the active sub-block and was not "
-    "settled), pooled over rows; the numerator includes the tokens revealed by forced prefill "
-    "and commit forwards, which are not decode forwards",
+    "tokens_per_forward": "sum of tokens / sum of (decode + commit) forwards of nfe_by_role "
+    "(counters.nfe_gen), pooled over rows and repeats: the same denominator as "
+    "gen_forwards_per_word, so tokens_per_forward * gen_forwards_per_word = tokens / words "
+    "(Ciro, 2026-11-08; it used to divide by row_active_fwd, decode forwards only). The "
+    "numerator includes the tokens revealed by forced prefill and commit forwards",
+    "decode_forwards_per_word": "sum of decode forwards of nfe_by_role (counters.nfe_decode) / "
+    "sum of words, pooled over rows and repeats: printed beside gen_forwards_per_word, which is "
+    "the headline (decode + commit); null without a decoder",
     "forwards_per_word": "uses all three roles: sum of nfe_total (prefill + decode + commit of "
     "nfe_by_role) / sum of words, pooled over rows (analysis nfe_per_word has the same "
     "numerator over the trace's \\S+ words_out instead); for comparisons "
@@ -96,6 +100,10 @@ DEFINITIONS = {
     "null without a decoder",
     "prefill_forwards": "sum of the prefill-role forwards of nfe_by_role over rows and repeats "
     "(the same sum as counters.nfe_prefill); depends on the batch's prompt lengths",
+    "lang": "the language filter of the item selection (null = both languages as the file holds "
+    "them); item_ids: the sorted ids timed; dataset: path, canonical sha256 and whether "
+    "--dataset replaced the spec's; started_at_utc: when the run started, before any timed call; "
+    "per_batch[*].prompt_lens: prompt token count of each row, in the order of `ids`",
     "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
     "n_prompts)); oom_at_batch reports it too",
     "batch_requested": "the batch size asked for (--batch)",
@@ -167,6 +175,8 @@ def run_speed_dllm(
     clock: Callable[[], float],
     decode_text: Callable[[Sequence[int]], str] | None = None,
     memory: MemoryProbe | None = None,
+    lang: str | None = None,
+    dataset: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Time `repeats` passes over the canonical batches of `prompts` (item id -> prompt ids).
 
@@ -199,6 +209,7 @@ def run_speed_dllm(
         )
 
     header: dict[str, Any] = {
+        **selection_header(prompts, lang, dataset),
         "scope": SCOPE,
         "scope_note": SCOPE_NOTE,
         "batch": max(len(b) for b in batches),
@@ -248,6 +259,7 @@ def run_speed_dllm(
             "tokens_per_s": None,
             "words_per_s": None,
             "tokens_per_forward": None,
+            "decode_forwards_per_word": None,
             "forwards_per_word": None,
             "gen_forwards_per_word": None,
             "prefill_forwards": None,
@@ -268,6 +280,7 @@ def run_speed_dllm(
     )
     counters["nfe_total"] = 0
     counters["nfe_prefill"] = 0
+    counters["nfe_decode"] = 0
     counters["nfe_gen"] = 0
     tokens_total, wall_total = 0, 0.0
     words_total: int | None = 0 if decode_text is not None else None
@@ -289,6 +302,7 @@ def run_speed_dllm(
                 counters[name] += getattr(s, name)
             counters["nfe_total"] += sum(s.nfe_by_role.values())
             counters["nfe_prefill"] += s.nfe_by_role.get("prefill", 0)
+            counters["nfe_decode"] += s.nfe_by_role.get("decode", 0)
             counters["nfe_gen"] += s.nfe_by_role.get("decode", 0) + s.nfe_by_role.get("commit", 0)
         tokens_total += sum(tokens)
         wall_total += wall
@@ -296,6 +310,7 @@ def run_speed_dllm(
             {
                 "repeat": rep,
                 "ids": list(ids),
+                "prompt_lens": [int(prompts[i].numel()) for i in ids],
                 "wall_s": wall,
                 "tokens": tokens,
                 "words": words,
@@ -323,7 +338,10 @@ def run_speed_dllm(
         "words_per_s": (
             None if words_total is None else tokens_per_second(words_total, wall_total)
         ),
-        "tokens_per_forward": _ratio(tokens_total, counters["row_active_fwd"]),
+        "tokens_per_forward": _ratio(tokens_total, counters["nfe_gen"]),
+        "decode_forwards_per_word": (
+            None if words_total is None else _ratio(counters["nfe_decode"], words_total)
+        ),
         "forwards_per_word": (
             None if words_total is None else _ratio(counters["nfe_total"], words_total)
         ),
@@ -349,20 +367,27 @@ def memory_check(
     max_new_tokens: int = 1280,
     tau: float = 0.9,
     memory: MemoryProbe | None = None,
+    lang: str | None = None,
+    dataset: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Decode the `batch` longest prompts (the first canonical batch) once with the stop logit
     suppressed (`adapter.suppress_stop`, restored afterwards), so every row runs to exactly
     `max_new_tokens` new tokens (the loop's block budget reaches every row's cap, DIFF 7 of
     `batch_loop.py`; `new_tokens` records it per row), and report the peak allocated and
-    reserved memory. A CUDA out-of-memory error returns `{"oom": true, ...}` instead of raising.
+    reserved memory. `reached_cap` is true when every row has exactly `max_new_tokens` new
+    tokens (false on OOM). Refuses an adapter without the sub-block cache. A CUDA out-of-memory
+    error returns `{"oom": true, ...}` instead of raising.
     Not timed. On CPU (no probe) the peaks are null."""
     from dllm_planners.bench.execute import is_cuda_oom  # lazy: the bench is a heavy import
 
+    if not adapter.block_cache:
+        raise ValueError("the memory check needs the sub-block cache (adapter.block_cache=True)")
     if not prompts or batch < 1 or max_new_tokens < 1:
         raise ValueError("prompts, batch >= 1 and max_new_tokens >= 1 required")
     memory = memory if memory is not None else cuda_probe(adapter)
     ids = canonical_batches(_lens(prompts), batch)[0]
     out: dict[str, Any] = {
+        **selection_header(prompts, lang, dataset),
         "scope": SCOPE,
         "kind": "memory_check",
         "batch": len(ids),
@@ -377,6 +402,7 @@ def memory_check(
         "block_budget": BLOCK_BUDGET,
         "oom": False,
         "new_tokens": None,
+        "reached_cap": False,
         "stopped_by": None,
         "peak_allocated_gib": None,
         "peak_reserved_gib": None,
@@ -407,6 +433,7 @@ def memory_check(
     finally:
         adapter.suppress_stop = previous
     out["new_tokens"] = [row.n_generated for row in res.rows]
+    out["reached_cap"] = all(n == max_new_tokens for n in out["new_tokens"])
     out["stopped_by"] = [row.stopped_by for row in res.rows]
     if memory is not None:
         out["peak_allocated_gib"] = _gib(memory.allocated())

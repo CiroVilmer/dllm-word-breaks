@@ -4,6 +4,7 @@ stop, and the forced-length memory check. No weights, no GPU."""
 
 import importlib.util
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -155,18 +156,26 @@ def test_tokens_counted_to_first_stop_inclusive():
 def test_ratios_from_row_counters(monkeypatch):
     spy = Spy([])
     monkeypatch.setattr(speed_dllm, "decode_batch", spy)
-    out = _run(make_adapter(stop_rate=0.02), make_prompts(), warmup=0, repeats=1)
+    # 100 new tokens cross block boundaries, so the commit forwards are non-zero
+    out = _run(make_adapter(), make_prompts(), warmup=0, repeats=1, max_new_tokens=100)
     stats = [s for _, res in spy.calls for s in res.stats]
     tokens = sum(n for b in out["per_batch"] for n in b["tokens"])
     words = sum(n for b in out["per_batch"] for n in b["words"])
     active = sum(s.row_active_fwd for s in stats)
     nfe = sum(sum(s.nfe_by_role.values()) for s in stats)
-    assert out["tokens_per_forward"] == pytest.approx(tokens / active)
+    gen = sum(s.nfe_by_role["decode"] + s.nfe_by_role["commit"] for s in stats)
+    decode = sum(s.nfe_by_role["decode"] for s in stats)
+    assert gen > active  # non-vacuous: the commit forwards make the two denominators differ
+    assert out["tokens_per_forward"] == pytest.approx(tokens / gen)  # (decode + commit)
+    assert out["decode_forwards_per_word"] == pytest.approx(decode / words)
+    assert out["gen_forwards_per_word"] == pytest.approx(gen / words)
+    assert out["tokens_per_forward"] * out["gen_forwards_per_word"] == pytest.approx(tokens / words)
     assert out["forwards_per_word"] == pytest.approx(nfe / words)
     assert out["words_per_s"] == pytest.approx(words / len(out["per_batch"]))
     assert out["counters"]["row_active_fwd"] == active
     assert out["counters"]["nfe_total"] == nfe
-    assert "row_active_fwd" in out["definitions"]["tokens_per_forward"]
+    assert "decode + commit" in out["definitions"]["tokens_per_forward"]
+    assert "decode_forwards_per_word" in out["definitions"]
     assert "nfe_total" in out["definitions"]["forwards_per_word"]
 
 
@@ -401,3 +410,131 @@ def test_cli_memory_file_and_alignment_use_realized_values(monkeypatch, tmp_path
     assert align["max_new_tokens"] == 32 and align["matches_bench"] is True
     assert align["intended_overrides"][0]["used"] == 32
     assert "warning" not in capsys.readouterr().err
+
+
+def test_header_fields_and_prompt_lens():
+    prompts = make_prompts()
+    ds = {"path": "x.jsonl", "sha256": "abc", "overrides_spec": True}
+    out = _run(make_adapter(), prompts, lang="es", dataset=ds, warmup=0, repeats=1)
+    assert out["lang"] == "es" and out["dataset"] == ds
+    assert out["item_ids"] == sorted(prompts)
+    assert out["started_at_utc"].endswith("+00:00")
+    for b in out["per_batch"]:
+        assert b["prompt_lens"] == [int(prompts[i].numel()) for i in b["ids"]]
+    unset = _run(make_adapter(), prompts, warmup=0, repeats=1)
+    assert unset["lang"] is None and unset["dataset"] is None
+
+
+def test_memory_check_header_and_reached_cap():
+    prompts = make_prompts()
+    out = memory_check(
+        make_adapter(stop_rate=0.3), prompts, batch=2, max_new_tokens=MNT, tau=TAU, lang="en"
+    )
+    assert out["lang"] == "en" and out["item_ids"] == sorted(prompts)
+    assert out["started_at_utc"] and "dataset" in out
+    assert out["new_tokens"] == [MNT, MNT] and out["reached_cap"] is True
+
+
+def test_memory_check_reached_cap_false_when_a_row_stops_early(monkeypatch):
+    def short_row(adapter, prompts, max_new_tokens, **kwargs):
+        res = batch_loop.decode_batch(adapter, prompts, max_new_tokens, **kwargs)
+        short = replace(res.rows[0], output_ids=res.rows[0].output_ids[:-1])  # one token short
+        return replace(res, rows=(short, *res.rows[1:]))
+
+    monkeypatch.setattr(speed_dllm, "decode_batch", short_row)
+    out = memory_check(make_adapter(), make_prompts(), batch=2, max_new_tokens=MNT, tau=TAU)
+    assert sorted(out["new_tokens"]) == [MNT - 1, MNT] and out["reached_cap"] is False
+
+
+def test_memory_check_refuses_without_block_cache():
+    adapter = make_adapter()
+    adapter.block_cache = False
+    with pytest.raises(ValueError, match="sub-block cache"):
+        memory_check(adapter, make_prompts(), batch=2, max_new_tokens=MNT, tau=TAU)
+
+
+def _stub_cli(monkeypatch, script):
+    from types import SimpleNamespace
+
+    adapter = make_adapter()
+    tokenizer = SimpleNamespace(
+        decode=lambda ids, clean_up_tokenization_spaces=False: decode_text(ids)
+    )
+    profile = SimpleNamespace(batch_loader=lambda *a, **k: (adapter, tokenizer))
+    gen = torch.Generator().manual_seed(0)
+
+    def encoder(cfg, tokenizer, device):
+        return lambda text, chat: torch.randint(
+            0, 50, (int(torch.randint(3, 20, (1,), generator=gen)),), generator=gen
+        )
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda *a, **k: None)
+    monkeypatch.setattr(script, "PROFILES", {"fast-dllm-v2-1.5b": profile})
+    monkeypatch.setattr(script, "prompt_encoder", encoder)
+
+
+def _cli_argv(tmp_path, dataset, *extra):
+    return [
+        "--model", "fast-dllm-v2-1.5b", "--dataset", str(dataset),
+        "--out-dir", str(tmp_path / "out"),
+        "--max-new-tokens", "32", "--warmup", "0", "--repeats", "1", *extra,
+    ]  # fmt: skip
+
+
+def test_cli_lang_limit_batch_writes_three_full_batches(monkeypatch, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    _stub_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "pilot.jsonl", synthetic_items(50))
+    script.main(
+        _cli_argv(tmp_path, data, "--lang", "es", "--limit", "48", "--batch", "16",
+                  "--require-full-batches")
+    )  # fmt: skip
+    (path,) = (tmp_path / "out").glob("*.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["n_prompts"] == 48 and result["lang"] == "es" and result["batch"] == 16
+    assert [len(b) for b in result["batches"]] == [16, 16, 16]
+    assert all(i.startswith("mgsm-es-") for b in result["batches"] for i in b)
+    assert result["item_ids"] == [f"mgsm-es-{n:04d}" for n in range(1, 49)]
+    assert result["dataset"]["path"] == str(data) and result["dataset"]["overrides_spec"] is True
+    assert result["dataset"]["sha256"] and result["started_at_utc"]
+    assert all(len(b["prompt_lens"]) == 16 for b in result["per_batch"])
+
+
+def test_cli_require_full_batches_refuses_50_items(monkeypatch, tmp_path, capsys):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    _stub_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "pilot.jsonl", synthetic_items(50))
+    argv = _cli_argv(tmp_path, data, "--lang", "es", "--limit", "50", "--batch", "16")
+    with pytest.raises(SystemExit) as exc:
+        script.main([*argv, "--require-full-batches"])
+    assert exc.value.code == 2 and "multiple of batch 16" in capsys.readouterr().err
+    assert not list((tmp_path / "out").glob("*.json"))
+
+
+def test_cli_unknown_language_in_the_dataset_is_a_usage_error(monkeypatch, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    _stub_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "es-only.jsonl", synthetic_items(5, langs=("es",)))
+    with pytest.raises(SystemExit) as exc:
+        script.main(_cli_argv(tmp_path, data, "--lang", "en"))
+    assert exc.value.code == 2
+
+
+def test_cli_dataset_replaces_the_spec_items(monkeypatch, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    script = _load_script()
+    _stub_cli(monkeypatch, script)
+    data = write_dataset(tmp_path / "small.jsonl", synthetic_items(3, langs=("es",)))
+    script.main(_cli_argv(tmp_path, data, "--limit", "3", "--batch", "3"))
+    (path,) = (tmp_path / "out").glob("*.json")
+    result = json.loads(path.read_text(encoding="utf-8"))
+    assert result["item_ids"] == ["mgsm-es-0001", "mgsm-es-0002", "mgsm-es-0003"]
+    assert result["lang"] is None and result["spec"]["name"] == "h001-smoke"

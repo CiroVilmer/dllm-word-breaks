@@ -24,6 +24,13 @@ row). `--tau` defaults to 0.9, the official threshold (vault/10-research/investi
 suppressed, to --max-new-tokens (default 1280), and records peak allocated and reserved memory
 or an OOM.
 
+Items and exact batches (checkpoint 0 smoke). `--lang es|en` keeps one language before `--limit`
+(`select_speed_items`, the same call in both scripts), so a batch never mixes languages;
+`--require-full-batches` refuses an item count that is not a multiple of the batch;
+`--dataset PATH` replaces the spec's dataset (recorded as `dataset`). Every output file records
+`lang`, `item_ids`, `dataset` and `started_at_utc`; each timed batch records `prompt_lens`; a
+memory file records `reached_cap`.
+
 Output (<batch> is the realized batch size, rows of the largest batch run):
 runs/speed/<UTC timestamp>-<model>-dllm-b<batch>[-<finished_rows>|-memory].json
 (gitignored, never results/). Code: `dllm_planners.speed.dllm`.
@@ -43,7 +50,7 @@ load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
 
 import torch  # noqa: E402
 
-from dllm_planners.bench.spec import load_spec, select_items  # noqa: E402
+from dllm_planners.bench.spec import load_spec  # noqa: E402
 from dllm_planners.models.registry import get_entry  # noqa: E402
 from dllm_planners.runs import RunConfig, prompt_encoder, resolve_dtype  # noqa: E402
 from dllm_planners.runs.config import validate_config  # noqa: E402
@@ -53,6 +60,7 @@ from dllm_planners.runs.profiles import (  # noqa: E402
     resolve_defaults,
 )
 from dllm_planners.speed.ar import bench_alignment, memory_check_alignment  # noqa: E402
+from dllm_planners.speed.batching import select_speed_items, speed_dataset  # noqa: E402
 from dllm_planners.speed.dllm import SCOPE, memory_check, run_speed_dllm  # noqa: E402
 from dllm_planners.trace.manifest import git_info  # noqa: E402
 
@@ -86,6 +94,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--batch", type=int, help=f"batch size (default 1; --memory-check: {MEMORY_BATCH})"
     )
+    parser.add_argument(
+        "--lang",
+        choices=["es", "en"],
+        help="time only the items of this language (filter first, then --limit); a batch never "
+        "mixes languages. Default: both, as the file holds them",
+    )
+    parser.add_argument(
+        "--require-full-batches",
+        action="store_true",
+        help="refuse unless the item count is a multiple of the batch size (no short last batch)",
+    )
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        help="JSONL dataset that replaces the spec's (recorded in the output as `dataset`)",
+    )
     parser.add_argument("--tau", type=float, default=DEFAULT_TAU)
     parser.add_argument("--finished-rows", choices=["keep", "drop"], default="keep")
     parser.add_argument("--warmup", type=int, default=2)
@@ -113,6 +137,10 @@ def main(argv: list[str] | None = None) -> None:
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
+    try:
+        dataset_items, dataset_info = speed_dataset(spec, args.dataset)
+    except (OSError, ValueError) as exc:
+        parser.error(f"--dataset: {exc}")
     if args.max_new_tokens is not None:
         max_new = args.max_new_tokens
     else:
@@ -125,7 +153,7 @@ def main(argv: list[str] | None = None) -> None:
             max_new_tokens=max_new,
             dtype=spec.dtype,
             seed=args.seed,
-            chat=spec.items[0].chat,
+            chat=dataset_items[0].chat,
         )
     )
     problems = validate_config(cfg)
@@ -147,19 +175,37 @@ def main(argv: list[str] | None = None) -> None:
     if args.memory_check:  # the memory check's token count is intended, not a mismatch
         alignment = memory_check_alignment(alignment, max_new)
     torch.manual_seed(args.seed)  # greedy threshold draws nothing; recorded for completeness
+    try:
+        items = select_speed_items(
+            dataset_items,
+            lang=args.lang,
+            limit=alignment["limit"],
+            require_full_batch=batch
+            if args.require_full_batches and not args.memory_check
+            else None,
+        )  # the bench's own selection, after the language filter
+    except ValueError as exc:
+        parser.error(str(exc))
 
     entry = get_entry(args.model)
     dtype = resolve_dtype(cfg.dtype)
     batch_loader = PROFILES[args.model].batch_loader
     adapter, tokenizer = batch_loader(entry, dtype, **BATCHED_LOADER_KWARGS)  # not timed
     encode = prompt_encoder(cfg, tokenizer, adapter.model.device)
-    items = select_items(spec.items, alignment["limit"])  # the bench's own selection
     prompts = {item.id: encode(item.text, item.chat) for item in items}
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
     if args.memory_check:
-        result = memory_check(adapter, prompts, batch=batch, max_new_tokens=max_new, tau=args.tau)
+        result = memory_check(
+            adapter,
+            prompts,
+            batch=batch,
+            max_new_tokens=max_new,
+            tau=args.tau,
+            lang=args.lang,
+            dataset=dataset_info,
+        )
         suffix = "memory"
     else:
         result = run_speed_dllm(
@@ -174,6 +220,8 @@ def main(argv: list[str] | None = None) -> None:
             sync=torch.cuda.synchronize,
             clock=time.perf_counter,
             decode_text=lambda ids: tokenizer.decode(ids, clean_up_tokenization_spaces=False),
+            lang=args.lang,
+            dataset=dataset_info,
         )
         suffix = args.finished_rows
     result = {

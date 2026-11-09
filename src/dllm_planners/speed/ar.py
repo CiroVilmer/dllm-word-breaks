@@ -38,7 +38,12 @@ from dllm_planners.bench.spec import AR_KIND
 from dllm_planners.models.ar import PairSpec, harness_generation_config
 from dllm_planners.models.ar_generate import hf_generate
 from dllm_planners.models.registry import get_entry, load_registry
-from dllm_planners.speed.batching import BUCKET_RULE, canonical_batches, left_pad
+from dllm_planners.speed.batching import (
+    BUCKET_RULE,
+    canonical_batches,
+    left_pad,
+    selection_header,
+)
 
 if TYPE_CHECKING:
     from dllm_planners.bench.spec import ExperimentSpec
@@ -61,6 +66,10 @@ DEFINITIONS = {
     "tokens_per_s": "sum of real new tokens / sum of timed walls, over all batches and repeats "
     "(aggregate throughput, includes waiting for the slowest row)",
     "words_per_s": "sum of words / sum of timed walls, over all batches and repeats",
+    "lang": "the language filter of the item selection (null = both languages as the file "
+    "holds them); item_ids: the sorted ids timed; dataset: path, canonical sha256 and whether "
+    "--dataset replaced the spec's; started_at_utc: when the run started, before any timed "
+    "call; per_batch[*].prompt_lens: prompt token count of each row, in the order of `ids`",
     "batch": "realized batch size: rows of the largest batch actually run (min(batch_requested, "
     "n_prompts)); oom_at_batch reports it too",
     "batch_requested": "the batch size asked for (a ladder rung or --max-batch)",
@@ -324,6 +333,8 @@ def run_speed(
     clock: Callable[[], float] = time.perf_counter,
     decode_text: Callable[[Sequence[int]], str] | None = None,
     memory: Any = None,
+    lang: str | None = None,
+    dataset: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Time `repeats` passes over the canonical batches of `prompts` (item id -> prompt ids) of
     size `batch` (AR model `model_key`).
@@ -348,6 +359,7 @@ def run_speed(
     batch_ids = canonical_batches(_lens(prompts), batch)
     batches = [left_pad([prompts[i] for i in ids], pad) for ids in batch_ids]  # outside the timer
     result: dict[str, Any] = {
+        **selection_header(prompts, lang, dataset),
         "scope": SCOPE,
         "scope_note": SCOPE_NOTE,
         "model": model_key,
@@ -437,6 +449,7 @@ def run_speed(
             {
                 "repeat": rep,
                 "ids": list(item_ids),
+                "prompt_lens": [int(prompts[i].numel()) for i in item_ids],
                 "wall_s": wall,
                 "tokens": counts,
                 "words": words,
@@ -475,6 +488,8 @@ def memory_check_ar(
     pad_id: int | None = None,
     generate: Callable[..., torch.Tensor] | None = None,
     memory: Any = None,
+    lang: str | None = None,
+    dataset: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate once for the `batch` longest prompts (the first canonical batch) with
     `min_new_tokens = max_new_tokens` (`timing_config(fixed_length=True)`: forced length, the AR
@@ -493,6 +508,7 @@ def memory_check_ar(
     ids = canonical_batches(_lens(prompts), batch)[0]
     input_ids, mask = left_pad([prompts[i] for i in ids], pad)
     out: dict[str, Any] = {
+        **selection_header(prompts, lang, dataset),
         "scope": SCOPE,
         "kind": "memory_check",
         "model": model_key,
@@ -509,6 +525,7 @@ def memory_check_ar(
         "padding": "left",
         "oom": False,
         "new_tokens": None,
+        "reached_cap": False,
         "peak_allocated_gib": None,
         "peak_reserved_gib": None,
         "env": speed_env(),
@@ -526,6 +543,7 @@ def memory_check_ar(
         out["error"] = _error(err)
         return out
     out["new_tokens"] = count_new_tokens(new_ids, pair.stop_ids, fixed_length=True)
+    out["reached_cap"] = all(n == max_new_tokens for n in out["new_tokens"])
     if memory is not None:
         out["peak_allocated_gib"] = _gib(memory.allocated())
         out["peak_reserved_gib"] = _gib(memory.reserved())

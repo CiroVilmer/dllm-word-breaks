@@ -239,6 +239,7 @@ def cli(monkeypatch, tmp_path):
         files = sorted(out.glob(glob))
         return json.loads(files[-1].read_text(encoding="utf-8")), spec_path
 
+    run.script = script
     return run, texts
 
 
@@ -472,6 +473,8 @@ def test_cli_memory_check(cli, capsys):
     assert result["kind"] == "memory_check" and result["oom"] is False
     assert result["batch_requested"] == 16 and result["batch"] == 4  # the 4 bench-cell items
     assert result["new_tokens"] == [5, 5, 5, 5]
+    assert result["reached_cap"] is True and result["lang"] is None
+    assert result["item_ids"] == sorted(i for i in result["ids"]) and result["started_at_utc"]
     assert result["model"] == "qwen3-0.6b-ar" and result["git"]
     align = result["bench_alignment"]
     assert align["limit"] == 4 and align["max_new_tokens"] == 5  # the value actually used
@@ -528,3 +531,98 @@ def test_ar_words_are_letter_words_as_the_dllm_side():
                 assert len(WordMap.from_token_ids(decode, ids, special).words) == 1  # \S+
                 checked += 1
     assert checked > 0
+
+
+def test_memory_check_reached_cap_false_when_the_output_is_short():
+    def short(model, ids, mask, cfg):
+        return torch.zeros((ids.shape[0], cfg.max_new_tokens - 1), dtype=torch.long)
+
+    out = memory_check_ar(
+        tiny_ar_model("qwen2"), _prompts(), model_key=KEY, pair=PAIR, batch=3,
+        max_new_tokens=6, generate=short, lang="en",
+    )  # fmt: skip
+    assert out["new_tokens"] == [5, 5, 5] and out["reached_cap"] is False
+    assert out["lang"] == "en" and out["item_ids"] == ["a", "b", "c"]
+
+
+def test_run_speed_header_fields_and_prompt_lens():
+    prompts = _prompts()
+    ds = {"path": "x.jsonl", "sha256": "abc", "overrides_spec": True}
+    out = _run(tiny_ar_model("qwen2"), batch=2, lang="es", dataset=ds)
+    assert out["lang"] == "es" and out["dataset"] == ds and out["started_at_utc"]
+    assert out["item_ids"] == sorted(prompts)
+    for b in out["per_batch"]:
+        assert b["prompt_lens"] == [int(prompts[i].numel()) for i in b["ids"]]
+
+
+# --- exact batch, per-language items, dataset override (checkpoint 0 smoke) ---
+
+
+@pytest.fixture
+def smoke_cli(cli, monkeypatch, tmp_path):
+    """`cli` plus a 50 es + 50 en dataset (`--dataset`) and a spy on the script's `run_speed`."""
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    run, _ = cli
+    script = run.script
+    data = write_dataset(tmp_path / "pilot.jsonl", synthetic_items(50))
+    batches = []
+    real = script.run_speed
+
+    def spy(*args, **kwargs):
+        batches.append(kwargs["batch"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(script, "run_speed", spy)
+
+    def go(*extra, glob="*.json"):
+        argv = ["--pairs-with", "qwen3-0.6b-mdlm", "--dataset", str(data), *extra]
+        result, _ = run(*argv, glob=glob)
+        return result
+
+    return go, batches, data
+
+
+def test_cli_batch_runs_exactly_that_batch(smoke_cli, tmp_path):
+    go, batches, data = smoke_cli
+    result = go("--lang", "es", "--limit", "48", "--batch", "8", "--require-full-batches")
+    assert batches == [8]  # never 1, 2, 4
+    assert [p.name.rsplit("-", 1)[1] for p in (tmp_path / "out").glob("*.json")] == ["b8.json"]
+    assert result["n_prompts"] == 48 and result["batch"] == 8 and result["lang"] == "es"
+    assert [len(b) for b in result["batches"]] == [8] * 6
+    assert all(i.startswith("mgsm-es-") for b in result["batches"] for i in b)
+    assert result["item_ids"] == [f"mgsm-es-{n:04d}" for n in range(1, 49)]
+    assert result["dataset"]["path"] == str(data) and result["dataset"]["overrides_spec"] is True
+    assert result["dataset"]["sha256"] and result["started_at_utc"]
+    assert all(len(b["prompt_lens"]) == 8 for b in result["per_batch"])
+
+
+def test_cli_batch_one_on_all_50_items(smoke_cli):
+    go, batches, _ = smoke_cli
+    result = go("--lang", "en", "--limit", "50", "--batch", "1", "--require-full-batches")
+    assert batches == [1] and result["n_prompts"] == 50 and result["lang"] == "en"
+
+
+def test_cli_batch_and_max_batch_are_exclusive(smoke_cli):
+    go, batches, _ = smoke_cli
+    with pytest.raises(SystemExit) as exc:
+        go("--batch", "8", "--max-batch", "16")
+    assert exc.value.code == 2 and batches == []
+
+
+def test_cli_require_full_batches_refuses_50_items(smoke_cli, capsys):
+    go, batches, _ = smoke_cli
+    with pytest.raises(SystemExit) as exc:
+        go("--lang", "es", "--limit", "50", "--batch", "16", "--require-full-batches")
+    assert exc.value.code == 2 and batches == []
+    assert "multiple of batch 16" in capsys.readouterr().err
+
+
+def test_cli_lang_filter_needs_items_of_that_language(cli, tmp_path):
+    from tests.support.speed_items import synthetic_items, write_dataset
+
+    run, _ = cli
+    data = write_dataset(tmp_path / "es-only.jsonl", synthetic_items(5, langs=("es",)))
+    with pytest.raises(SystemExit) as exc:
+        run("--pairs-with", "qwen3-0.6b-mdlm", "--dataset", str(data), "--lang", "en")
+    assert exc.value.code == 2

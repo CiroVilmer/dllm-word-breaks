@@ -31,6 +31,14 @@ min_new_tokens = --max-new-tokens (default 1280; forced length, the AR counterpa
 stop suppression) and records peak allocated and reserved memory or an OOM. Not timed. Its
 `bench_alignment` records the token count used, as an intended override (no warning).
 
+Items and exact batches (checkpoint 0 smoke). `--lang es|en` keeps one language before `--limit`
+(`select_speed_items`, the same call in both scripts), so a batch never mixes languages;
+`--require-full-batches` refuses an item count that is not a multiple of the batch;
+`--dataset PATH` replaces the spec's dataset (recorded as `dataset`). Every output file records
+`lang`, `item_ids`, `dataset` and `started_at_utc`; each timed batch records `prompt_lens`; a
+memory file records `reached_cap`.
+`--batch N` times exactly batch N (no ladder; exclusive with `--max-batch`).
+
 Output (<batch> is the realized batch size): runs/speed/<UTC timestamp>-<model>-b<batch>.json,
 one file per batch size, or
 <UTC timestamp>-<model>-b<batch>-memory.json (gitignored, never results/). Code:
@@ -50,7 +58,7 @@ load_dotenv(ROOT / ".env")  # must run before torch/transformers read HF_HOME
 
 import torch  # noqa: E402
 
-from dllm_planners.bench.spec import load_spec, select_items  # noqa: E402
+from dllm_planners.bench.spec import load_spec  # noqa: E402
 from dllm_planners.models.ar import ar_pair  # noqa: E402
 from dllm_planners.models.registry import get_entry, load_registry  # noqa: E402
 from dllm_planners.runs import RunConfig, prompt_encoder, resolve_dtype  # noqa: E402
@@ -65,6 +73,7 @@ from dllm_planners.speed.ar import (  # noqa: E402
     memory_check_ar,
     run_speed,
 )
+from dllm_planners.speed.batching import select_speed_items, speed_dataset  # noqa: E402
 from dllm_planners.trace.manifest import git_info  # noqa: E402
 
 MEMORY_BATCH = 16
@@ -93,11 +102,33 @@ def build_parser() -> argparse.ArgumentParser:
         "--dtype", choices=["auto", "fp16", "bf16"], help="default: the spec's (override: warned)"
     )
     parser.add_argument("--fixed-length", action="store_true", help="force exactly N new tokens")
-    parser.add_argument(
+    sizes = parser.add_mutually_exclusive_group()
+    sizes.add_argument(
         "--max-batch",
         type=int,
         help="sweep 1, 2, 4, ... this value (default 1); --memory-check: the batch "
         f"(default {MEMORY_BATCH})",
+    )
+    sizes.add_argument(
+        "--batch",
+        type=int,
+        help="time exactly this batch size, no ladder (with --memory-check: the batch)",
+    )
+    parser.add_argument(
+        "--lang",
+        choices=["es", "en"],
+        help="time only the items of this language (filter first, then --limit); a batch never "
+        "mixes languages. Default: both, as the file holds them",
+    )
+    parser.add_argument(
+        "--require-full-batches",
+        action="store_true",
+        help="refuse unless the item count is a multiple of the batch size (no short last batch)",
+    )
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        help="JSONL dataset that replaces the spec's (recorded in the output as `dataset`)",
     )
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--repeats", type=int, default=3)
@@ -120,15 +151,21 @@ def main(argv: list[str] | None = None) -> None:
             f"{args.model!r} is not an autoregressive model; this script is AR-only "
             f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
         )
-    if args.max_batch is not None:
+    if args.batch is not None:
+        max_batch = args.batch
+    elif args.max_batch is not None:
         max_batch = args.max_batch
     else:
         max_batch = MEMORY_BATCH if args.memory_check else 1
     if max_batch < 1 or args.warmup < 0 or args.repeats < 1:
-        parser.error("--max-batch and --repeats must be >= 1 and --warmup >= 0")
+        parser.error("--batch, --max-batch and --repeats must be >= 1 and --warmup >= 0")
     if not torch.cuda.is_available():
         parser.error("CUDA is required")
     spec = load_spec(args.spec)
+    try:
+        dataset_items, dataset_info = speed_dataset(spec, args.dataset)
+    except (OSError, ValueError) as exc:
+        parser.error(f"--dataset: {exc}")
     if args.max_new_tokens is not None:
         max_new = args.max_new_tokens
     else:
@@ -143,7 +180,7 @@ def main(argv: list[str] | None = None) -> None:
             max_new_tokens=max_new,
             dtype=dtype_name,
             seed=args.seed,
-            chat=spec.items[0].chat,
+            chat=dataset_items[0].chat,
         )
     )
     problems = validate_config(cfg)
@@ -165,6 +202,17 @@ def main(argv: list[str] | None = None) -> None:
     if args.memory_check:  # the memory check's token count is intended, not a mismatch
         alignment = memory_check_alignment(alignment, max_new)
     pair = ar_pair(get_entry(args.model), cfg.pairs_with)
+    try:
+        items = select_speed_items(
+            dataset_items,
+            lang=args.lang,
+            limit=alignment["limit"],
+            require_full_batch=(
+                args.batch if args.require_full_batches and not args.memory_check else None
+            ),
+        )  # the bench's own selection, after the language filter
+    except ValueError as exc:
+        parser.error(str(exc))
     torch.manual_seed(args.seed)  # greedy draws nothing; recorded for completeness
 
     profile = PROFILES[cfg.model]
@@ -172,7 +220,6 @@ def main(argv: list[str] | None = None) -> None:
     dtype = resolve_dtype(cfg.dtype)
     adapter, tokenizer = profile.loader(entry, dtype, **profile.loader_kwargs(cfg))  # not timed
     encode = prompt_encoder(cfg, tokenizer, "cpu")
-    items = select_items(spec.items, alignment["limit"])  # the bench's own selection
     prompts = {item.id: encode(item.text, item.chat) for item in items}  # canonical batch keys
     decode_text = (
         None
@@ -197,6 +244,8 @@ def main(argv: list[str] | None = None) -> None:
             batch=max_batch,
             max_new_tokens=max_new,
             pad_id=adapter.pad_id,
+            lang=args.lang,
+            dataset=dataset_info,
         )
         result = {
             **result,
@@ -216,7 +265,7 @@ def main(argv: list[str] | None = None) -> None:
             )
         print(f"scope: {SCOPE} (no dLLM numbers)")
         return
-    for b in batch_ladder(max_batch):
+    for b in [args.batch] if args.batch is not None else batch_ladder(max_batch):
         result = run_speed(
             adapter.model,
             tokenizer,
@@ -233,6 +282,8 @@ def main(argv: list[str] | None = None) -> None:
             seed=args.seed,
             pad_id=adapter.pad_id,
             decode_text=decode_text,
+            lang=args.lang,
+            dataset=dataset_info,
         )
         result = {**result, **context}
         realized = result["batch"]  # file names carry the realized batch size
