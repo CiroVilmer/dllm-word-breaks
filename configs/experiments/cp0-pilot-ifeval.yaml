@@ -1,0 +1,14 @@
+# Checkpoint 0 pilot, ifeval: Fast-dLLM v2 7B, batched engine, global batch 16. Fallback if the
+# memory check fails: change `batch: [16]` to `[8]` in all three pilot specs and nothing else
+# (batch_size is in the cell hash, so the cell ids change). The dataset holds es and en (50 pairs).
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp0-pilot-ifeval.yaml
+name: cp0-pilot-ifeval
+description: Checkpoint 0 pilot, ifeval, 50 pilot pairs per language, Fast-dLLM v2 7B at top-k k=1, k=4 and threshold tau=0.9, batch 16 (fallback batch 8 if the memory check fails).
+dataset: datasets/ifeval-v1-pilot.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [1, 4], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold, tau: [0.9], engine: batched, batch: [16]}
