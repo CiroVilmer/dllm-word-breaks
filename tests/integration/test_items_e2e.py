@@ -35,6 +35,7 @@ from dllm_planners.bench.execute import run  # noqa: E402
 from dllm_planners.bench.spec import expand, load_spec  # noqa: E402
 from dllm_planners.metrics.broken_words_v2 import rows_dir  # noqa: E402
 from dllm_planners.metrics.broken_words_v2 import score_experiment as score_v2  # noqa: E402
+from dllm_planners.scoring.flores import flores_cut  # noqa: E402
 from dllm_planners.speed.arch import dims_from_config  # noqa: E402
 from dllm_planners.speed.cost import kv_policy_for, read_sample_cost  # noqa: E402
 from dllm_planners.tokenization.words import count_letter_words  # noqa: E402
@@ -437,6 +438,8 @@ def test_cost_columns_follow_the_trace(chain):
             stops = set(run_manifest["model"]["stop_ids"])
             stop = next((t for t in result["tokens"] if t["id"] in stops), None)
             text = result["output_text"][: stop["char_span"][0]] if stop else result["output_text"]
+            if r["item_id"].startswith("flores-"):
+                text = flores_cut(text)[0]  # OD-74: the first line after the stripped start
             assert r["out_words"] == count_letter_words(text)
             if r["out_words"]:
                 assert r["nfe_gen_per_word"] == pytest.approx(r["nfe_gen"] / r["out_words"])

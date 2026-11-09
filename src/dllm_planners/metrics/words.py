@@ -131,13 +131,23 @@ def cut_at_stop(result: Mapping[str, Any], stop_ids: Collection[int]) -> tuple[l
     return tokens, text
 
 
+FLORES_PREFIX = "flores-"
+
+
+def is_flores_item(item_id: Any) -> bool:
+    """FLORES+ items are the ones whose id starts with `flores-` (the FLORES cut applies)."""
+    return str(item_id).startswith(FLORES_PREFIX)
+
+
 def cut_result(
     result: Mapping[str, Any], stop_ids: Collection[int], *, newline: bool
 ) -> tuple[list, str]:
     """`cut_at_stop`, and with `newline` also the FLORES cut (OD-74, `scoring.flores.flores_cut`:
     strip leading whitespace, cut at the first newline, strip). Tokens that start at or after the
-    cut end are dropped; a token that straddles it is kept. The text is `text[:end]`: offsets are
-    unchanged (leading whitespace stays, it holds no word), so `char_span`s remain valid."""
+    cut end are dropped; a token that straddles it is kept; a token wholly inside the stripped
+    leading whitespace starts before `end`, so it stays (and counts in `n_kept`). The text is
+    `text[:end]`: offsets are unchanged (leading whitespace stays, it holds no word), so
+    `char_span`s remain valid."""
     tokens, text = cut_at_stop(result, stop_ids)
     if not newline:
         return tokens, text

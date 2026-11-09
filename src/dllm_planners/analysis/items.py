@@ -378,7 +378,11 @@ def generation_cost_columns(
 
 
 def out_words(
-    result: Mapping[str, Any], *, stop_ids: Iterable[int], special_ids: Iterable[int]
+    result: Mapping[str, Any],
+    *,
+    stop_ids: Iterable[int],
+    special_ids: Iterable[int],
+    newline: bool = False,
 ) -> int | None:
     """`\\p{L}+` words (`tokenization/words.py`, scheme `letters`; spec-final §2.6) of the output
     before the first stop token, special tokens (`special_ids`) left out: the text of the kept
@@ -386,11 +390,26 @@ def out_words(
     scripts' `count_words` decodes from the ids without the special ids [hypothesis: equal up to
     the tokenizer's joining of adjacent pieces; the stub test pins it on one output]. Null when
     a token has no `char_span`: not computed, never 0 (`build_item_rows` refills the spans
-    of older traces first, with `metrics.broken_words.ensure_char_spans`)."""
+    of older traces first, with `metrics.broken_words.ensure_char_spans`). With `newline` (FLORES
+    items, spec-final §2.6, OD-74) only the first line after the stripped start counts: tokens
+    starting at or after the FLORES cut end are left out, the same cut `broken_words@2` makes."""
     from dllm_planners.tokenization.words import count_letter_words
 
     stops, special = set(stop_ids), set(special_ids)
     text = result["output_text"]
+    end = len(text)
+    if newline:
+        from dllm_planners.scoring.flores import flores_cut
+
+        stop_start = len(text)
+        for tok in result["tokens"]:
+            if tok["id"] in stops:
+                span = tok.get("char_span")
+                if span is None:
+                    return None
+                stop_start = span[0]
+                break
+        end = flores_cut(text[:stop_start])[2]
     parts: list[str] = []
     for tok in result["tokens"]:
         if tok["id"] in stops:
@@ -398,8 +417,10 @@ def out_words(
         span = tok.get("char_span")
         if span is None:
             return None
+        if span[0] >= end and newline:
+            continue
         if tok["id"] not in special:
-            parts.append(text[span[0] : span[1]])
+            parts.append(text[span[0] : min(span[1], end)])
     return count_letter_words("".join(parts))
 
 
@@ -615,6 +636,7 @@ def build_item_rows(
     )
     from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
     from dllm_planners.metrics.broken_words_v2 import read_scored_rows, rows_dir
+    from dllm_planners.metrics.words import is_flores_item
     from dllm_planners.scoring.quality import score_cell, source_revision
     from dllm_planners.trace import io as trace_io
 
@@ -710,7 +732,12 @@ def build_item_rows(
                 )
             counts = content_counts(result, steps, stop_ids)
             spanned = ensure_char_spans(result, manifest, load_tokenizer)
-            n_out_words = out_words(spanned, stop_ids=stop_ids, special_ids=special_ids)
+            n_out_words = out_words(
+                spanned,
+                stop_ids=stop_ids,
+                special_ids=special_ids,
+                newline=is_flores_item(item.id),
+            )
             sample_bw = (bw or {}).get(item.id)
             if bw is not None and sample_bw is None:
                 raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")

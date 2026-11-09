@@ -541,3 +541,18 @@ def test_out_words_equals_the_speed_scripts_word_count():
     special = {98, 99}
     assert out_words(res, stop_ids={99}, special_ids=special) == 4
     assert count_words(decode, ids, frozenset(special)) == 4  # Cómo, están, Hay, cm
+
+
+def test_out_words_applies_the_flores_cut_only_when_asked():
+    # OD-74 / spec-final 2.6: the first line after the stripped start, as broken_words@2 counts
+    res = _letters_result(
+        ["\n", "Hola", " mundo.\nAdemás", " explico", "<stop>", " x"], [5, 1, 2, 3, 99, 4]
+    )
+    from dllm_planners.analysis.items import out_words
+
+    kw = {"stop_ids": {99}, "special_ids": {99}}
+    assert out_words(res, **kw) == 4
+    assert out_words(res, newline=True, **kw) == 2  # straddling token cut at the newline
+    assert out_words(_letters_result(["\n\nHola", " mundo"], [1, 2]), newline=True, **kw) == 2
+    no_spans = _letters_result(["hola"], [1], spans=False)
+    assert out_words(no_spans, newline=True, **kw) is None

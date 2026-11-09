@@ -101,6 +101,7 @@ from dllm_planners.metrics.words import (
     Word,
     cut_at_stop,
     cut_result,
+    is_flores_item,
     is_special_piece,
     normalise,
     reveal_fwds,
@@ -117,11 +118,6 @@ SCORER = "broken_words@2"
 # newline after the stripped start ("nlcut", OD-74). Rows scored with another definition are
 # refused by every reader (`read_scored_rows`) so they never mix with fresh rows silently.
 WORDS_STAMP = "letters+nlcut"
-FLORES_PREFIX = "flores-"
-
-
-def is_flores(sample_id: Any) -> bool:
-    return str(sample_id).startswith(FLORES_PREFIX)
 
 
 LANGS = ("es", "en")
@@ -542,7 +538,7 @@ def score_sample(
     }
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
-    flores = is_flores(result["sample_id"])
+    flores = is_flores_item(result["sample_id"])
     words = letter_words(result, stop_ids=stop_ids, special_ids=special, newline=flores)
     _, text = cut_result(result, stop_ids, newline=flores)
     evs = [evidence(lexicon, w, lang) if w.skip is None else None for w in words]

@@ -937,3 +937,25 @@ def test_run_dir_linked_outside_is_treated_as_absent(layout, scored):
     assert progress[fast.run_id]["done_source"] == "runs"
     cells = cells_by_run(client.get("/api/experiments/sc/prompts/it-a").json())
     assert cells[ref.run_id]["done"] is False and cells[ref.run_id]["kept_text"] is None
+
+
+def test_prompt_flores_item_serves_the_v1_rows_on_the_uncut_text(layout):
+    """The viewer reads broken_words@1 rows, which are scored on the text cut at the stop only
+    (the FLORES newline cut is a broken_words@2 and chrF++ rule): a flores- item with text after
+    a newline stays `scored` and offsets index that uncut kept_text."""
+    write_dataset(layout.datasets / "data.jsonl", ["flores-es-0000"])
+    spec = layout.write_spec()
+    ref, _ = expand(spec)[:2]
+    manifest = make_manifest(
+        ref.run_id,
+        experiment={"name": spec.name, "cell_id": ref.cell_id, "spec_sha": spec.spec_sha},
+        count={"rule": "top-k-schedule", "params": {"steps": 64}},
+        regime={"block_size": 32, "max_new_tokens": 64, "steps": 64},
+    )
+    result = make_result(toks("Hola", "mundo.\nAdemás", "explico"), sample_id="flores-es-0000")
+    write_run(layout.runs / ref.run_id, manifest, [result])
+    score_experiment(spec, runs_dir=layout.runs, results_root=layout.results)
+    url = "/api/experiments/sc/prompts/flores-es-0000"
+    cell = cells_by_run(layout.client().get(url).json())[ref.run_id]
+    assert "Además explico" in cell["kept_text"] and cell["words_status"] == "scored"
+    assert_offsets_index_kept_text(cell)
