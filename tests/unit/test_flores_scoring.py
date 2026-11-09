@@ -13,6 +13,7 @@ from dllm_planners.analysis.contrasts import chrf_f_score, chrf_metric  # noqa: 
 from dllm_planners.scoring.flores import (  # noqa: E402
     CHRF_WORD_ORDER,
     cut_at_newline,
+    flores_cut,
     flores_text,
     score_flores,
     score_hypotheses,
@@ -50,11 +51,41 @@ def test_trailing_newline_or_spaces_do_not_count_as_a_change():
     assert text.newline_chars_dropped == 1
 
 
-def test_leading_newline_gives_an_empty_hypothesis():
-    result = make_result(toks("\nHola", "mundo."), sample_id="flores-es-0003")
+def test_leading_newline_is_stripped_before_the_cut_not_an_empty_hypothesis():
+    # OD-74: strip leading whitespace, then cut at the first newline
+    result = make_result(toks("\n\nHola", "mundo"), sample_id="flores-es-0003")
     text = flores_text(result, make_manifest())
-    assert text.hypothesis == ""
-    assert text.empty is True and text.newline_cut is True
+    assert text.hypothesis == "Hola mundo"
+    assert text.empty is False
+    only_newlines = make_result(toks("\n\n"), sample_id="flores-es-0004")
+    assert flores_text(only_newlines, make_manifest()).empty is True
+
+
+def test_flores_cut_returns_text_and_offsets():
+    assert flores_cut("\n\nHola mundo") == ("Hola mundo", 2, 12)
+    assert flores_cut("  Hola mundo. \nAdemás") == ("Hola mundo.", 2, 13)
+    assert flores_cut("Hola") == ("Hola", 0, 4)
+    assert flores_cut(" \n ") == ("", 3, 3)
+    assert flores_cut("") == ("", 0, 0)
+
+
+EDGE_STRINGS = [
+    "\n\nHola mundo",
+    "  \n Hola mundo.\nAdemás explico",
+    "Hola mundo.\n",
+    "\t Hola\nmundo",
+    "Hola mundo.   ",
+]
+
+
+@pytest.mark.parametrize("text", EDGE_STRINGS)
+def test_chrf_and_broken_words_keep_the_same_text(text):
+    from dllm_planners.metrics.words import cut_result
+
+    result = make_result(toks(text), sample_id="flores-es-0009")
+    chrf_text = flores_text(result, make_manifest()).hypothesis
+    _, kept = cut_result(result, {999}, newline=True)
+    assert kept.strip() == chrf_text == flores_cut(text)[0]
 
 
 def test_sentence_stats_feed_the_contrast_metric_and_match_sacrebleu_corpus():

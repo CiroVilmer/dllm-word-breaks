@@ -185,3 +185,43 @@ def test_words_are_letter_runs():
     spanning = words(toks((["positiv", "os.S", "in"], [0, 1, 2])))
     assert [r["word"] for r in spanning] == ["positivos", "Sin"]
     assert spanning[1]["n_tokens"] == 2 and spanning[1]["piece_texts"] == ["os.S", "in"]
+
+
+def flores_words(tokens, sample_id="flores-es-0001", **kw):
+    rows = v2.score_sample(
+        make_result(tokens, sample_id=sample_id, **kw), make_manifest(), lang="es", lexicon=LEX
+    )
+    return rows[0], [r for r in rows if r["kind"] == "word"]
+
+
+def test_stamp_names_the_newline_cut():
+    assert v2.WORDS_STAMP == "letters+nlcut"
+
+
+def test_leading_newlines_are_stripped_on_flores_items():
+    sample, rows = flores_words(toks("\n\nHola", "mundo"))
+    assert [r["word"] for r in rows] == ["Hola", "mundo"]
+    assert sample["n_words"] == 2 and sample["kept_text"].strip() == "Hola mundo"
+
+
+def test_only_the_first_line_counts_on_flores_but_every_line_on_mgsm():
+    tokens = toks("Hola", "mundo.\nAdemás", "explico")
+    sample, rows = flores_words(tokens)
+    assert [r["word"] for r in rows] == ["Hola", "mundo"] and sample["n_words"] == 2
+    assert sample["n_kept"] == 2  # the straddling token is kept, "explico" is dropped
+    sample, rows = flores_words(tokens, sample_id="mgsm-es-0001")
+    assert [r["word"] for r in rows] == ["Hola", "mundo", "Además", "explico"]
+    assert sample["n_words"] == 4
+
+
+def test_a_length_stopped_flores_sample_cut_by_the_newline_has_no_cut_by_length_word():
+    tokens = toks("Hola", "mundo.\nAdemás", "explic")
+    _, rows = flores_words(tokens, stop=False, stopped_by="length")
+    assert [r["word"] for r in rows] == ["Hola", "mundo"]
+    assert all(r["skip"] != "cut_by_length" for r in rows)
+    # without a newline the last word is still marked
+    _, rows = flores_words(toks("Hola", "mundo"), stop=False, stopped_by="length")
+    assert rows[-1]["skip"] == "cut_by_length"
+    # and MGSM keeps the mark
+    _, rows = flores_words(tokens, sample_id="mgsm-es-0001", stop=False, stopped_by="length")
+    assert rows[-1]["skip"] == "cut_by_length"

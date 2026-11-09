@@ -38,8 +38,9 @@ must go through a PR]. Research note: vault/10-research/investigations/2026-11-0
   rows the new one would lose, unless `--allow-shrink`.
 - Broken words: read from `results/<exp>/metrics/broken_words@2/<run_id>.jsonl` (written by
   `bench.py score --metric broken_words@2`) at each row's primary tau, counted with
-  `analysis.broken_words_v2.word_counts`. Computed on the text cut at the stop token (for FLORES:
-  NOT at the newline, unlike chrF++).
+  `analysis.broken_words_v2.word_counts`. Computed on the text cut at the stop token and, for
+  FLORES items, at the first newline after the stripped start (OD-74), the same text chrF++
+  scores (`scoring.flores.flores_cut`).
 - Cost: NFE from `result.json` totals (counted in the loop); tokens from the trace; analytic
   FLOPs and bytes from `speed/cost.py` over `steps.jsonl`. Content tokens are those before the
   first stop token. `tpf_content` = n_content / nfe_to_last_content (forwards up to and

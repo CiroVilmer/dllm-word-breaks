@@ -100,6 +100,7 @@ from dllm_planners.metrics.words import (
     SKIP_SPECIAL,
     Word,
     cut_at_stop,
+    cut_result,
     is_special_piece,
     normalise,
     reveal_fwds,
@@ -112,9 +113,17 @@ from dllm_planners.trace import io as trace_io
 
 SCORER = "broken_words@2"
 # Stamp of the word definition on every row (`"words"`): `letter_words` = maximal runs of letters
-# (`tokenization/words.py`). Rows scored before the stamp existed used another definition; every
-# reader refuses them (`read_scored_rows`) so they never mix with fresh rows silently.
-WORDS_STAMP = "letters"
+# (`tokenization/words.py`) over the text cut at the stop token and, on FLORES items, at the first
+# newline after the stripped start ("nlcut", OD-74). Rows scored with another definition are
+# refused by every reader (`read_scored_rows`) so they never mix with fresh rows silently.
+WORDS_STAMP = "letters+nlcut"
+FLORES_PREFIX = "flores-"
+
+
+def is_flores(sample_id: Any) -> bool:
+    return str(sample_id).startswith(FLORES_PREFIX)
+
+
 LANGS = ("es", "en")
 OTHER_LANG = {"es": "en", "en": "es"}
 TAU = 1.5
@@ -183,12 +192,17 @@ def letter_words(
     *,
     stop_ids: Collection[int],
     special_ids: Collection[int] = frozenset(),
+    newline: bool = False,
 ) -> list[Word]:
-    """The `\\p{L}+` words of the text before the first stop token, each with every token that
+    """The `\\p{L}+` words of the text before the first stop token (with `newline`, also cut by
+    `cut_result`: only the first line after the stripped start), each with every token that
     overlaps it (module doc). Needs `char_span` on every token (fill old traces first, see
     broken_words.ensure_char_spans). When the sample stopped by length, the last word is marked
-    `cut_by_length`, as v1 does [hypothesis: it can also be a complete word]."""
-    tokens, text = cut_at_stop(result, stop_ids)
+    `cut_by_length`, as v1 does [hypothesis: it can also be a complete word]; not when the newline
+    cut found a newline, because the text then ended at the newline, not at the token budget."""
+    tokens, text = cut_result(result, stop_ids, newline=newline)
+    _, full = cut_at_stop(result, stop_ids)
+    newline_cut = newline and "\n" in full.lstrip()
     runs = letter_spans(text)
     run_of_char = [NO_WORD] * len(text)
     for r, (start, end) in enumerate(runs):
@@ -229,7 +243,8 @@ def letter_words(
             Word(len(words), raw, norm, start, end, sentence_start, skip, toks, toks, texts)
         )
         prev_end = end
-    if words and result.get("stopped_by") == "length" and words[-1].skip not in EXCLUDED:
+    length_stopped = result.get("stopped_by") == "length" and not newline_cut
+    if words and length_stopped and words[-1].skip not in EXCLUDED:
         words[-1].skip = SKIP_CUT_BY_LENGTH
     return words
 
@@ -527,8 +542,9 @@ def score_sample(
     }
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
-    words = letter_words(result, stop_ids=stop_ids, special_ids=special)
-    _, text = cut_at_stop(result, stop_ids)
+    flores = is_flores(result["sample_id"])
+    words = letter_words(result, stop_ids=stop_ids, special_ids=special, newline=flores)
+    _, text = cut_result(result, stop_ids, newline=flores)
     evs = [evidence(lexicon, w, lang) if w.skip is None else None for w in words]
     vocab = lexicon.prefix_words(lang)
     donors_by_tau = {
@@ -586,7 +602,7 @@ def score_sample(
         rows.append(row)
         prev = w
     totals = result["totals"]
-    kept, _ = cut_at_stop(result, stop_ids)
+    kept, _ = cut_result(result, stop_ids, newline=flores)
     sample_row = {
         **base,
         "kind": "sample",

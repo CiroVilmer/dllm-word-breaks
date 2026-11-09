@@ -105,7 +105,7 @@ FLORES_SCRIPTS = {
     "flores-es-0001": {
         DLLM: ["\n", "ĠLa", "Ġcasa"],
         AR: ["ĠLa", "Ġcasa", "Ġgrande."],
-    },  # leading \n
+    },  # leading newline, stripped before the cut (OD-74)
     "flores-en-0000": {
         DLLM: ["ĠThe", "Ġteam", "Ġwon", "Ġthe", "Ġmatch."],
         AR: ["ĠThe", "Ġteam", "Ġwon"],
@@ -390,10 +390,11 @@ def test_flores_rows_carry_chrf_stats_and_the_newline_cut(chain):
     cut = rows[(DLLM, "flores-es-0000")]
     assert cut["flores_newline_cut"] is True and cut["flores_empty"] is False
     assert cut["chrf_sentence"] == pytest.approx(100.0)  # "\n Nota" removed
-    empty = rows[(DLLM, "flores-es-0001")]
-    assert empty["flores_empty"] is True and empty["flores_newline_cut"] is True
-    assert empty["chrf_sentence"] == 0.0
-    assert sum(1 for r in rows.values() if r["flores_newline_cut"]) == 2
+    # OD-74: a leading newline is stripped before the cut, so the item is scored, not empty
+    lead = rows[(DLLM, "flores-es-0001")]
+    assert lead["flores_empty"] is False and lead["flores_newline_cut"] is False
+    assert 0.0 < lead["chrf_sentence"] < 100.0  # "La casa" vs "La casa grande."
+    assert sum(1 for r in rows.values() if r["flores_newline_cut"]) == 1
     for r in rows.values():
         assert r["quality_primary"] is None  # corpus metric: no per-item primary score
         assert r["quality_metric"] == "chrf++,corpus"
@@ -584,7 +585,7 @@ def test_contrasts_run_on_the_rows(chain):
         n_resamples=200,
         strict=True,
     )
-    assert math.isfinite(res.estimate) and res.estimate < 0  # the empty Spanish hypothesis
+    assert math.isfinite(res.estimate) and res.estimate < 0  # the shortened Spanish hypothesis
     assert res.cell_values[(AR, AR_SETTING, "es")] == pytest.approx(100.0)
 
     bw, dropped = contrast_rows(mgsm, "broken_per_100")

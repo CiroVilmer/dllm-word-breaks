@@ -3,14 +3,14 @@
 Protocol (decisions/02 §1.1 and 04 §3, decided): corpus chrF++ = sacrebleu `CHRF(word_order=2)`
 with its signature reported; the output is cut at the first stop token (the project rule,
 `metrics.words.cut_at_stop`, the same cut `scoring.lm_eval_replay.score_results` makes), then at
-the first newline (what lm-eval's FLORES tasks do with `until: ["\\n"]`), then stripped (the
-sacrebleu CLI `rstrip`s every line; chrF++ with `space:no` ignores edge whitespace anyway).
-References are stripped the same way.
+the first newline, then stripped (the sacrebleu CLI `rstrip`s every line; chrF++ with `space:no`
+ignores edge whitespace anyway). References are stripped the same way.
 
-A newline at the very start empties the hypothesis: it is scored as empty and counted
-(`FloresScore.n_empty`), never repaired [hypothesis: how often models start with a newline under
-a chat template is not measured; stripping leading whitespace before the cut would be a
-deviation for the human to decide].
+OD-74 (Ciro, 2026-11-08): leading whitespace is stripped BEFORE the newline cut (`flores_cut`), so
+an output that starts with a newline is scored on its first line, not as empty. This deviates on
+purpose from lm-eval's FLORES tasks (`until: ["\n"]` would empty it) [hypothesis: how often models
+start with a newline under a chat template is not measured]. `broken_words@2` applies the same
+cut to FLORES items (`metrics.words.cut_result`), so both scorers see the same text.
 
 Per sentence: the chrF++ sufficient statistics (`analysis.contrasts.chrf_sentence_stats`, the
 layout `contrasts.chrf_metric` sums and recomputes on every bootstrap resample) and the sentence
@@ -36,9 +36,21 @@ def cut_at_newline(text: str) -> tuple[str, int]:
     return text[:pos], len(text) - pos
 
 
+def flores_cut(text: str) -> tuple[str, int, int]:
+    """The FLORES cut (OD-74): strip leading whitespace, cut at the first newline after it, strip
+    the kept text. Returns (kept text, start, end): `text[start:end]` is the kept text, so the
+    offsets index the unstripped input (token `char_span`s stay valid). All whitespace: ("", n, n).
+    """
+    body = text.lstrip()
+    start = len(text) - len(body)
+    cut, _ = cut_at_newline(body)
+    kept = cut.strip()
+    return kept, start, start + len(kept)
+
+
 @dataclass(frozen=True)
 class FloresText:
-    hypothesis: str  # cut at the stop token, then at the first newline, stripped
+    hypothesis: str  # cut at the stop token, then `flores_cut` (strip, newline cut, strip)
     newline_cut: bool  # the newline cut changed the stripped text
     newline_chars_dropped: int  # characters from the first newline on (0: no newline)
     empty: bool  # nothing left to score
@@ -48,8 +60,8 @@ def flores_text(result: Mapping[str, Any], manifest: Mapping[str, Any]) -> Flore
     from dllm_planners.metrics.words import cut_at_stop
 
     _, text = cut_at_stop(result, set(manifest["model"]["stop_ids"]))
-    cut, dropped = cut_at_newline(text)
-    hypothesis = cut.strip()
+    hypothesis, _, _ = flores_cut(text)
+    _, dropped = cut_at_newline(text.lstrip())
     return FloresText(
         hypothesis=hypothesis,
         newline_cut=hypothesis != text.strip(),
@@ -146,6 +158,7 @@ __all__ = [
     "FloresScore",
     "FloresText",
     "cut_at_newline",
+    "flores_cut",
     "flores_text",
     "score_flores",
     "score_hypotheses",

@@ -131,6 +131,22 @@ def cut_at_stop(result: Mapping[str, Any], stop_ids: Collection[int]) -> tuple[l
     return tokens, text
 
 
+def cut_result(
+    result: Mapping[str, Any], stop_ids: Collection[int], *, newline: bool
+) -> tuple[list, str]:
+    """`cut_at_stop`, and with `newline` also the FLORES cut (OD-74, `scoring.flores.flores_cut`:
+    strip leading whitespace, cut at the first newline, strip). Tokens that start at or after the
+    cut end are dropped; a token that straddles it is kept. The text is `text[:end]`: offsets are
+    unchanged (leading whitespace stays, it holds no word), so `char_span`s remain valid."""
+    tokens, text = cut_at_stop(result, stop_ids)
+    if not newline:
+        return tokens, text
+    from dllm_planners.scoring.flores import flores_cut
+
+    _, _, end = flores_cut(text)
+    return [t for t in tokens if t["char_span"][0] < end], text[:end]
+
+
 def sample_words(
     result: Mapping[str, Any],
     *,
