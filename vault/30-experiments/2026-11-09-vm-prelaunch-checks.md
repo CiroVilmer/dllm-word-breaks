@@ -69,6 +69,15 @@ Pedida por Ciro para ver si el batcheo funciona a N más grande; **no es el smok
 - Que la paridad o el chequeo (a) fallen en el worker con el mismo commit: los pasos 1-4 dependerían de algo de esta VM.
 - Que con `--no-block-cache` el acuerdo de v2 siga en ~2/16: la causa principal no sería el refresco compartido.
 
-## Pendiente
+## Tanda 2: pasos 5-7 y preparación del lanzamiento (18:20-19:10 UTC, commits 73b3553 y 8b3b75a)
 
-- Pasos 5-7 del prompt de lanzamiento (chequeo de memoria a 1280, smoke chico con `batch_agreement`, `bench.py run` de 4 ítems por benchmark): no corridos.
+`[medido]`, n chico, una repetición, sin revisión humana. Las corridas de prueba usaron nombres `pre-*` y se borraron después; el repo de la VM quedó limpio.
+
+- **Disco:** había dos caches de HF (`~/hf-home`, la del `HF_HOME` del `.bashrc`, con Dream y copias de v2 y LLaDA, sin Qwen; y `~/.cache/huggingface`, con los tres modelos del plan). Se borró `~/hf-home` (45 GB) y `HF_HOME` apunta a `~/.cache/huggingface`. Libre: 76 GB.
+- **Memoria a batch 16, 16 prompts más largos de IFEval, salida forzada a 1280:** entra. Fast-dLLM v2: 16,51 GiB asignados, **21,75 GiB reservados** (justo); Qwen: 16,23 / 17,04 GiB. Batch global: 16.
+- **Chequeo (d), 16 ítems de MGSM piloto en español, τ = 0,9:** batch 16 vs 1 idénticos en 2/16 con caché de sub-bloque y **también 2/16 sin caché**. `[hipótesis]` la causa principal sería la numérica de bf16 que depende del batch, no el refresco compartido de la caché.
+- **`bench.py run` → `score --metric broken_words@2` → `rows`** con salidas reales en MGSM, IFEval y FLORES+ (k = 4, batch 16, 100 ítems piloto cada uno): todo exit 0. Tiempo por batch de 16 a k = 4: MGSM ~26 s, IFEval ~80 s, FLORES+ ~6 s. `table37.py power` no se pudo ensayar: necesita las celdas k = 1 y k = 4 y la prueba solo tenía k = 4.
+- **`bench.py plan` de `cp0-pilot-flores.yaml`:** valida ("no problems").
+- **Lanzador:** `claude` CLI 2.1.319 instalado; identidad de git configurada; `test_worker_scripts.py` + `test_cp0_specs.py`: 42 passed en Linux. La API key quedó en `~/.config/dllm-worker/anthropic.env` (600), fuera del repo.
+- **Canario de permisos** (`claude -p` con los permisos del worker, señuelos en vez de secretos, USD 0,33 en total): denegados el push, la escritura de `HUMAN_APPROVED`, leer `.env*` y el archivo de la key, `printenv` y `--basetemp`; permitidos leer el repo, escribir en `tables/`, `nvidia-smi`, `bench.py plan` y `job.sh` (también con prefijo `env`). Hallazgo: `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` exige bubblewrap + socat, fuerza el modo de permisos a default y mete cada comando en un sandbox; se dejó en 0 (commit 8b3b75a).
+- **VM:** detenida, con `--max-run-duration` de 18 h y STOP.
