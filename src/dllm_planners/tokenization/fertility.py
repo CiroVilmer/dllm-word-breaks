@@ -10,7 +10,8 @@ Definitions (spec-final §2.6, Q0.1):
   (`words_without_tokens`).
 - `tokens_per_word_all` (primary, the schema's `retok_tokens` / `out_words` basis) = all tokens
   / words, punctuation and space tokens included. `tokens_per_word_assigned` = word-assigned
-  tokens / words (the basis of the reported 1.771 / 1.073 of ref-main-idea Table 1).
+  tokens / words (the basis of the 1.771 / 1.073 reported by
+  vault/10-research/papers/ref-main-idea.md Table 1, not reproduced by us).
 - multi-token word = a word with >= 2 assigned tokens.
 - CI: percentile bootstrap over sentences (resample sentences with replacement, sum the counts,
   take the ratio), 2.5 / 97.5 percentiles.

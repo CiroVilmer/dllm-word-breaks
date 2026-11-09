@@ -86,13 +86,25 @@ def test_table_rows_and_values():
     # one token per char: es words 2+2+3+2=9 per 4 sentences... tokens/word is chars/word
     assert es["words"] == 45
     assert es["tokens_per_word_all"] == pytest.approx(sum(len(s) for s in SENTS["es"]) / 45)
-    assert 0 <= es["pct_multi_token"] <= 100
-    assert es["tpw_ci_lo"] <= es["tokens_per_word_all"] <= es["tpw_ci_hi"]
-    assert es["es_en_ratio_tpw"] == pytest.approx(
-        es["tokens_per_word_all"] / en["tokens_per_word_all"]
-    )
+    # one token per char: es has 200 chars, 175 letters, 45 words, all >= 2 letters
+    assert es["tokens_per_word_all"] == 200 / 45
+    assert es["tokens_per_word_assigned"] == 175 / 45
+    assert es["pct_multi_token"] == 100.0
+    # en: 120 chars, 95 letters, 45 words of which 10 are single letters ("a", "b")
+    assert en["tokens_per_word_all"] == 120 / 45
+    assert en["tokens_per_word_assigned"] == 95 / 45
+    assert en["pct_multi_token"] == 100 * 35 / 45
+    assert es["es_en_ratio_tpw"] == (200 / 45) / (120 / 45)
     assert en["es_en_ratio_tpw"] == es["es_en_ratio_tpw"]
-    assert es["tokens_per_word_assigned"] <= es["tokens_per_word_all"]
+    # seed-0 bootstrap endpoints, 200 resamples (literals pinned from the first run)
+    ap = pytest.approx
+    assert (es["tpw_ci_lo"], es["tpw_ci_hi"]) == (ap(4.041489361702128), ap(4.844761904761905))
+    assert (es["multi_ci_lo"], es["multi_ci_hi"]) == (100.0, 100.0)
+    assert (en["tpw_ci_lo"], en["tpw_ci_hi"]) == (ap(2.363241106719368), ap(2.8890070921985815))
+    assert (en["multi_ci_lo"], en["multi_ci_hi"]) == (
+        ap(58.11461794019934),
+        ap(91.48936170212765),
+    )
 
 
 def test_ci_reproducible_and_seeded():
@@ -133,10 +145,11 @@ def test_cli_writes_outputs_with_injected_tokenizers(tmp_path):
     import json
 
     cli = _load_cli()
+    cli.FLORES_DEVTEST_SENTENCES = len(SENTS["es"])
     rows = []
     for lang, sents in SENTS.items():
         for i, s in enumerate(sents):
-            rows.append({"id": f"flores-plus-devtest-{lang}-{i}", "lang": lang, "reference": s})
+            rows.append({"id": f"x-{lang}-{i}", "pair": f"x-{i}", "lang": lang, "reference": s})
     ds = tmp_path / "gated"
     ds.mkdir()
     (ds / "flores-plus-devtest-v1.jsonl").write_text(
@@ -155,3 +168,40 @@ def test_cli_writes_outputs_with_injected_tokenizers(tmp_path):
     assert "tokens_per_word_all" in md
     # no sentence text leaks into the committed outputs
     assert "casas" not in md and "casas" not in (out / "35.csv").read_text(encoding="utf-8")
+
+
+def test_cli_rejects_wrong_row_count(tmp_path, capsys):
+    import json
+
+    cli = _load_cli()
+    rows = [
+        {"id": f"x-{lang}-{i}", "pair": f"x-{i}", "lang": lang, "reference": "hola"}
+        for lang in ("es", "en")
+        for i in range(3)
+    ]
+    ds = tmp_path / "gated"
+    ds.mkdir()
+    (ds / "flores-plus-devtest-v1.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows), encoding="utf-8"
+    )
+    rc = cli.main(["--out-dir", str(tmp_path / "t"), "--datasets-dir", str(ds)])
+    assert rc == 1
+    assert "expected 1012" in capsys.readouterr().err
+    assert not (tmp_path / "t" / "35.csv").exists()
+
+
+def test_cli_rejects_unpaired_ids(tmp_path, capsys):
+    import json
+
+    cli = _load_cli()
+    cli.FLORES_DEVTEST_SENTENCES = 2
+    rows = [{"id": "a", "pair": f"x-{i}", "lang": "es", "reference": "hola"} for i in range(2)] + [
+        {"id": "b", "pair": f"y-{i}", "lang": "en", "reference": "hi"} for i in range(2)
+    ]
+    ds = tmp_path / "gated"
+    ds.mkdir()
+    (ds / "flores-plus-devtest-v1.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows), encoding="utf-8"
+    )
+    assert cli.main(["--out-dir", str(tmp_path / "t"), "--datasets-dir", str(ds)]) == 1
+    assert "pair ids differ" in capsys.readouterr().err

@@ -27,6 +27,7 @@ from dllm_planners.tokenization.fertility import LANGS, TokenizerSpec, fertility
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = "flores-plus-devtest"
+FLORES_DEVTEST_SENTENCES = 1012  # per language [sourced: datasets/flores-plus-devtest-v1.meta.json]
 TOKENIZER_MODELS = {
     "qwen2.5": ("fast-dllm-v2-7b", "Fast-dLLM v2 7B, Dream-v0-Instruct-7B, Qwen2.5-7B-Instruct"),
     "llada": ("llada-8b-instruct", "LLaDA-8B-Instruct"),
@@ -65,9 +66,19 @@ def load_references(datasets_dir: Path) -> dict[str, list[str]]:
             "openlanguagedata/flores_plus)."
         )
     out: dict[str, list[str]] = {lang: [] for lang in LANGS}
+    pairs: dict[str, set[str]] = {lang: set() for lang in LANGS}
     for row in read_jsonl(path):
         if row["lang"] in out:
             out[row["lang"]].append(row["reference"])
+            pairs[row["lang"]].add(row["pair"])
+    counts = {lang: len(v) for lang, v in out.items()}
+    if any(n != FLORES_DEVTEST_SENTENCES for n in counts.values()):
+        raise ValueError(
+            f"{path} has {counts} references per language, expected {FLORES_DEVTEST_SENTENCES} "
+            "each (FLORES+ devtest); rebuild it with scripts/build_benchmarks.py."
+        )
+    if pairs["es"] != pairs["en"]:
+        raise ValueError(f"{path}: the es and en pair ids differ; rebuild it.")
     return out
 
 
@@ -132,7 +143,7 @@ def main(
     args = ap.parse_args(argv)
     try:
         sentences = load_references(args.datasets_dir)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     specs = tokenizers if tokenizers is not None else load_tokenizers()
