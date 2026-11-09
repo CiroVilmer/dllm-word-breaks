@@ -63,11 +63,11 @@ Block of the first difference (`first_diff_block`, `first_diff_sub_block`; item 
 when the item is identical or no side records its prompt length): with `p = prompt_len +
 first_diff_token` the absolute position, block = `p // 32` and sub-block = `(p % 32) // 8`
 (Fast-dLLM v2 block 32, sub-block 8; the geometry is taken from the spec, not read from the
-run). `prompt_len` is the timing file's `per_batch[].prompt_lens` (one int per row, in the order
-of `ids`) or the length of a run directory's `prompt_ids`; the reference side wins when both
-have it. When a pure length difference makes `first_diff_token` the first missing token, the
-block is that of the first missing position. This only reads stored outputs; the timed loop is
-untouched.
+run; None for AR sides, which have no blocks). `prompt_len` is the timing file's
+`per_batch[].prompt_lens` (one int per row, in the order of `ids`) or the length of a run
+directory's `prompt_ids`; the reference side wins when both have it. When a pure length
+difference makes `first_diff_token` the first missing token, the block is that of the first
+missing position. This only reads stored outputs; the timed loop is untouched.
 
 Shared items (`intersect`, CLI `--intersect`): by default the two sides must hold the same
 items (strict, the refusal names the ids). With `intersect=True` the comparison runs on the
@@ -461,8 +461,8 @@ DEFINITIONS = {
     "first_diff_fwd": "reveal_fwd (batch forward index) of the first differing token on "
     "the OTHER side, only when it is a batched run directory; None per item when "
     "identical or the other output is the shorter one",
-    "first_diff_block": "p // 32 with p = prompt_len + first_diff_token; None if identical "
-    "or no side records prompt lengths",
+    "first_diff_block": "p // 32 with p = prompt_len + first_diff_token; None if identical, "
+    "if no side records prompt lengths, or if the sides are AR (the blocks are Fast-dLLM v2's)",
     "first_diff_sub_block": "(p % 32) // 8 with the same p; None under the same conditions",
     "intersect": "True when only the items both sides hold were compared",
     "excluded_reference": "sorted ids only the reference holds (intersect mode only)",
@@ -495,7 +495,8 @@ def _report(
         reference.outputs,
         other.outputs,
         other_reveal_fwd=other.reveal_fwd,
-        prompt_lens=_prompt_lens(reference, other),
+        # the 32 / 8 block geometry is Fast-dLLM v2's: AR (HF generate) outputs have no blocks
+        prompt_lens=None if reference.family == "ar" else _prompt_lens(reference, other),
         intersect=intersect,
     )
     return {

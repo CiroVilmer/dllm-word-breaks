@@ -713,6 +713,28 @@ def test_compare_takes_prompt_lens_from_a_timing_file(tmp_path):
     lens = {"a": 40, "b": 3}
     ref = speed_json(
         tmp_path / "r.json",
+        "dllm-batched",
+        [["a"], ["b"]],
+        {"a": list(range(8)), "b": [1]},
+        prompt_lens=lens,
+    )
+    other = speed_json(
+        tmp_path / "o.json",
+        "dllm-batched",
+        [["a", "b"]],
+        {"a": [0, 1, 2, 3, 4, 9, 6, 7], "b": [1]},
+        prompt_lens=lens,
+    )
+    out = compare(load_source(ref), load_source(other))
+    assert out["first_diff_block"] == {"a": 1, "b": None}
+    assert out["first_diff_sub_block"] == {"a": 1, "b": None}
+
+
+def test_block_and_sub_block_are_null_for_ar_sides(tmp_path):
+    # the 32 / 8 geometry is Fast-dLLM v2's; HF generate has no blocks, so AR reports none
+    lens = {"a": 40, "b": 3}
+    ref = speed_json(
+        tmp_path / "r.json",
         "ar-only",
         [["a"], ["b"]],
         {"a": list(range(8)), "b": [1]},
@@ -726,8 +748,9 @@ def test_compare_takes_prompt_lens_from_a_timing_file(tmp_path):
         prompt_lens=lens,
     )
     out = compare(load_source(ref), load_source(other))
-    assert out["first_diff_block"] == {"a": 1, "b": None}
-    assert out["first_diff_sub_block"] == {"a": 1, "b": None}
+    assert out["first_diff_token"] == {"a": 5, "b": None}
+    assert out["first_diff_block"] == {"a": None, "b": None}
+    assert out["first_diff_sub_block"] == {"a": None, "b": None}
 
 
 def test_compare_takes_prompt_lens_from_a_run_dir_trace(tmp_path):

@@ -623,3 +623,32 @@ def test_cli_no_block_cache_is_refused_with_memory_check(monkeypatch, tmp_path, 
         script.main(_cli_argv(tmp_path, data, "--memory-check", "--no-block-cache"))
     assert exc.value.code == 2 and "--memory-check" in capsys.readouterr().err
     assert seen == {}  # refused before any model load
+
+
+def test_real_speed_output_feeds_check_d_with_the_block_of_the_first_difference(tmp_path):
+    """A `run_speed_dllm` output on the CPU stub, written as the script writes it, goes through
+    `load_source` and `compare`: the first differing token has a block and a sub-block."""
+    from dllm_planners.analysis.batch_agreement import (
+        BLOCK_SIZE,
+        SUB_BLOCK_SIZE,
+        compare,
+        load_source,
+    )
+
+    prompts = make_prompts()
+    sides = {}
+    for name, seed, batch in (("ref", 1, 1), ("other", 2, 2)):
+        out = _run(make_adapter(seed=seed), prompts, batch=batch, warmup=0, repeats=1)
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps({**out, "model": "fast-dllm-v2-7b"}), encoding="utf-8")
+        sides[name] = path
+    report = compare(load_source(sides["ref"]), load_source(sides["other"]))
+    differing = {i: j for i, j in report["first_diff_token"].items() if j is not None}
+    assert differing, "the two stub seeds produced identical tokens; the test needs a difference"
+    for item, j in differing.items():
+        p = LENS[item] + j
+        assert report["first_diff_block"][item] == p // BLOCK_SIZE
+        assert report["first_diff_sub_block"][item] == (p % BLOCK_SIZE) // SUB_BLOCK_SIZE
+    for item, j in report["first_diff_token"].items():
+        if j is None:
+            assert report["first_diff_block"][item] is None
