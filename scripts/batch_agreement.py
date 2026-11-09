@@ -3,7 +3,7 @@ batch size B > 1 the same as at B = 1 for the same decoder, item by item?
 
 Usage:
     uv run python scripts/batch_agreement.py --reference FILE_OR_RUN --other FILE_OR_RUN \
-        [--json OUT]
+        [--json OUT] [--intersect]
 
 Each side is a timing file of scripts/speed_dllm.py or scripts/speed_ar.py (runs/speed/*.json,
 repeat 0 compared; items whose repeats differ are reported) or a run directory (runs/<run_id>/,
@@ -13,6 +13,10 @@ loop against the batched loop, HF generate against HF generate) and hold the sam
 dLLM side against an AR side, two different model keys, different token-determining settings
 (max_new_tokens, dtype, revision, stop ids, block cache, planner / tau, fixed length;
 finished_rows is exempt), or different item sets are refused.
+--intersect compares only the items both sides hold (default: strict, different item sets
+are refused) and always prints and records the excluded ids; the report also gives, per
+differing item, the block and sub-block of the first difference (block 32, sub-block 8) when a
+side records prompt lengths.
 --keep-vs-drop switches to a separate mode (the smoke's drop sensitivity row, never check d):
 --reference is a `finished_rows: keep` side, --other a `drop` side, both dLLM batched (timing
 file `dllm-batched` or a `batched` run directory) at the same realized batch size, with every
@@ -50,10 +54,21 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="keep (--reference) vs drop (--other) at the same batch size; not check d",
     )
+    parser.add_argument(
+        "--intersect",
+        action="store_true",
+        help="compare only the items both sides hold and list the excluded ids (check d only)",
+    )
     args = parser.parse_args(argv)
+    if args.intersect and args.keep_vs_drop:
+        parser.error("--intersect applies to check d, not to --keep-vs-drop")
     try:
-        run = keep_vs_drop if args.keep_vs_drop else compare
-        report = run(load_source(args.reference), load_source(args.other))
+        reference, other = load_source(args.reference), load_source(args.other)
+        report = (
+            keep_vs_drop(reference, other)
+            if args.keep_vs_drop
+            else compare(reference, other, intersect=args.intersect)
+        )
     except ValueError as err:
         raise SystemExit(f"error: {err}") from err
     if args.json is not None:
@@ -68,6 +83,12 @@ def main(argv: list[str] | None = None) -> int:
         f"identical (share {report['share_identical']:.3f}), median first diff "
         f"{report['median_first_diff']}"
     )
+    if report["intersect"]:
+        print(
+            f"intersect: excluded {len(report['excluded_reference'])} reference, "
+            f"{len(report['excluded_other'])} other; reference only: "
+            f"{report['excluded_reference']}, other only: {report['excluded_other']}"
+        )
     for side in (ref, other):
         if side["repeat_mismatch"]:
             print(

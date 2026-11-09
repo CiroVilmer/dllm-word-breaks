@@ -12,14 +12,19 @@ from dllm_planners.analysis.batch_agreement import agreement, compare, keep_vs_d
 from dllm_planners.trace.manifest import SCHEMA_VERSION
 
 
-def speed_json(path: Path, scope: str, batches, outputs, *, repeats=1, model="m", **extra):
+def speed_json(
+    path: Path, scope: str, batches, outputs, *, repeats=1, model="m", prompt_lens=None, **extra
+):
     """A minimal timing file of speed/dllm.py or speed/ar.py: `outputs` maps id -> ids, or
     (id, repeat) -> ids to make repeats differ."""
     per_batch = []
     for rep in range(repeats):
         for ids in batches:
             rows = [outputs.get((i, rep), outputs.get(i)) for i in ids]
-            per_batch.append({"repeat": rep, "ids": list(ids), "wall_s": 1.0, "output_ids": rows})
+            entry = {"repeat": rep, "ids": list(ids), "wall_s": 1.0, "output_ids": rows}
+            if prompt_lens is not None:
+                entry["prompt_lens"] = [prompt_lens[i] for i in ids]
+            per_batch.append(entry)
     data = {
         "scope": scope,
         "batch": max(len(b) for b in batches),
@@ -609,3 +614,135 @@ def test_cli_keep_vs_drop_flag(tmp_path, capsys):
     # reversed roles are refused through the CLI too
     with pytest.raises(SystemExit, match="reference must be 'keep'"):
         cli.main(["--reference", drop.path, "--other", keep.path, "--keep-vs-drop"])
+
+
+def _ids(n):
+    return [f"i{k:02d}" for k in range(n)]
+
+
+def _intersect_pair(tmp_path, *, n_ref=50, n_other=48, prompt_lens=None, **kw):
+    ref_ids, other_ids = _ids(n_ref), _ids(n_other)
+    ref = speed_json(
+        tmp_path / "b1.json",
+        "ar-only",
+        [[i] for i in ref_ids],
+        {i: [1, 2] for i in ref_ids},
+        prompt_lens=prompt_lens,
+        **kw,
+    )
+    other = speed_json(
+        tmp_path / "b8.json",
+        "ar-only",
+        [other_ids[k : k + 8] for k in range(0, n_other, 8)],
+        {i: [1, 2] for i in other_ids},
+        prompt_lens=prompt_lens,
+        **kw,
+    )
+    return ref, other
+
+
+def test_strict_refuses_50_vs_48_and_names_the_two_ids(tmp_path):
+    ref, other = _intersect_pair(tmp_path)
+    with pytest.raises(ValueError, match=r"only in reference: \['i48', 'i49'\]"):
+        compare(load_source(ref), load_source(other))
+
+
+def test_intersect_reports_48_and_lists_the_excluded_ids(tmp_path):
+    ref, other = _intersect_pair(tmp_path)
+    out = compare(load_source(ref), load_source(other), intersect=True)
+    assert out["intersect"] is True and out["n_items"] == 48
+    assert out["excluded_reference"] == ["i48", "i49"] and out["excluded_other"] == []
+    assert out["n_identical"] == 48 and out["share_identical"] == 1.0
+    assert sorted(out["first_diff_token"]) == _ids(48)
+    strict = compare(load_source(ref), load_source(ref))
+    assert strict["intersect"] is False
+    assert strict["excluded_reference"] == [] and strict["excluded_other"] == []
+
+
+def test_intersect_excluded_other_is_sorted_and_empty_intersection_raises():
+    out = agreement({"a": [1]}, {"b": [1], "a": [1], "c": [1]}, intersect=True)
+    assert out["excluded_other"] == ["b", "c"] and out["excluded_reference"] == []
+    with pytest.raises(ValueError, match="no item"):
+        agreement({"a": [1]}, {"b": [1]}, intersect=True)
+
+
+def test_first_diff_block_and_sub_block_from_prompt_len():
+    # prompt_len 40, first diff at token 5 -> p = 45 -> block 1, sub-block (45 % 32) // 8 = 1
+    ref = {"a": list(range(10)), "same": [1, 2]}
+    other = {"a": [0, 1, 2, 3, 4, 99, 6, 7, 8, 9], "same": [1, 2]}
+    out = agreement(ref, other, prompt_lens={"a": 40, "same": 40})
+    assert out["first_diff_token"] == {"a": 5, "same": None}
+    assert out["first_diff_block"] == {"a": 1, "same": None}
+    assert out["first_diff_sub_block"] == {"a": 1, "same": None}
+    # p = 31 -> block 0, sub-block 3; p = 32 -> block 1, sub-block 0
+    edge = agreement(
+        {"x": [1, 2], "y": [1, 2]}, {"x": [1, 9], "y": [1, 9]}, prompt_lens={"x": 30, "y": 31}
+    )
+    assert edge["first_diff_block"] == {"x": 0, "y": 1}
+    assert edge["first_diff_sub_block"] == {"x": 3, "y": 0}
+
+
+def test_block_is_null_without_prompt_lens():
+    out = agreement({"a": [1, 2]}, {"a": [1, 9]})
+    assert out["first_diff_token"] == {"a": 1}
+    assert out["first_diff_block"] == {"a": None} and out["first_diff_sub_block"] == {"a": None}
+
+
+def test_compare_takes_prompt_lens_from_a_timing_file(tmp_path):
+    lens = {"a": 40, "b": 3}
+    ref = speed_json(
+        tmp_path / "r.json",
+        "ar-only",
+        [["a"], ["b"]],
+        {"a": list(range(8)), "b": [1]},
+        prompt_lens=lens,
+    )
+    other = speed_json(
+        tmp_path / "o.json",
+        "ar-only",
+        [["a", "b"]],
+        {"a": [0, 1, 2, 3, 4, 9, 6, 7], "b": [1]},
+        prompt_lens=lens,
+    )
+    out = compare(load_source(ref), load_source(other))
+    assert out["first_diff_block"] == {"a": 1, "b": None}
+    assert out["first_diff_sub_block"] == {"a": 1, "b": None}
+
+
+def test_compare_takes_prompt_lens_from_a_run_dir_trace(tmp_path):
+    e1 = {"name": "batched", "batch_size": 1, "batches": [["a"]]}
+    e2 = {"name": "batched", "batch_size": 1, "batches": [["a"]]}
+    ref = run_dir(tmp_path / "r", {"a": [1, 2, 3]}, engine=e1)
+    other = run_dir(tmp_path / "o", {"a": [1, 2, 9]}, engine=e2)
+    # the fake trace records prompt_ids of length 3: p = 3 + 2 = 5 -> block 0, sub-block 0
+    out = compare(load_source(ref), load_source(other))
+    assert out["first_diff_block"] == {"a": 0} and out["first_diff_sub_block"] == {"a": 0}
+
+
+def test_keep_vs_drop_with_equal_48_id_sets_is_unchanged(tmp_path):
+    ids = _ids(48)
+    rows = [ids[k : k + 8] for k in range(0, 48, 8)]
+    outs = {i: [1, 2] for i in ids}
+    keep = speed_json(tmp_path / "k.json", "dllm-batched", rows, outs, finished_rows="keep")
+    drop = speed_json(tmp_path / "d.json", "dllm-batched", rows, outs, finished_rows="drop")
+    out = keep_vs_drop(load_source(keep), load_source(drop))
+    assert out["comparison"] == "keep-vs-drop" and out["n_items"] == 48
+    assert out["intersect"] is False and out["excluded_reference"] == []
+
+
+def test_cli_intersect_prints_the_exclusion_count(tmp_path, capsys):
+    cli = load_cli()
+    ref, other = _intersect_pair(tmp_path)
+    with pytest.raises(SystemExit, match="only in reference"):
+        cli.main(["--reference", str(ref), "--other", str(other)])
+    out = tmp_path / "x.json"
+    assert (
+        cli.main(
+            ["--reference", str(ref), "--other", str(other), "--intersect", "--json", str(out)]
+        )
+        == 0
+    )
+    text = capsys.readouterr().out
+    assert "48/48 identical" in text and "excluded 2 reference, 0 other" in text
+    assert "i48" in text and "i49" in text
+    assert json.loads(out.read_text("utf-8"))["excluded_reference"] == ["i48", "i49"]

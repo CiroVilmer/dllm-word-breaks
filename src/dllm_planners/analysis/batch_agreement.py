@@ -58,6 +58,22 @@ the differing items (a float when the count is even), None when every item is id
 `reveal_fwd` is the batch forward index): the `reveal_fwd` of the first differing token on the
 OTHER side; None when identical or when the other output is the shorter one (it has no token
 there). Otherwise `first_diff_fwd` is None.
+
+Block of the first difference (`first_diff_block`, `first_diff_sub_block`; item id -> int, None
+when the item is identical or no side records its prompt length): with `p = prompt_len +
+first_diff_token` the absolute position, block = `p // 32` and sub-block = `(p % 32) // 8`
+(Fast-dLLM v2 block 32, sub-block 8; the geometry is taken from the spec, not read from the
+run). `prompt_len` is the timing file's `per_batch[].prompt_lens` (one int per row, in the order
+of `ids`) or the length of a run directory's `prompt_ids`; the reference side wins when both
+have it. When a pure length difference makes `first_diff_token` the first missing token, the
+block is that of the first missing position. This only reads stored outputs; the timed loop is
+untouched.
+
+Shared items (`intersect`, CLI `--intersect`): by default the two sides must hold the same
+items (strict, the refusal names the ids). With `intersect=True` the comparison runs on the
+items both sides hold and the report lists the others, sorted, in `excluded_reference` and
+`excluded_other` (both always present, empty in strict mode); an empty intersection is refused.
+It is never applied silently.
 """
 
 from __future__ import annotations
@@ -72,6 +88,9 @@ from typing import Any
 from dllm_planners.analysis.ar_gate import first_divergence
 from dllm_planners.trace.io import read_manifest, read_result
 
+# Fast-dLLM v2 geometry (spec values) for the block of the first difference
+BLOCK_SIZE = 32
+SUB_BLOCK_SIZE = 8
 SPEED_SCOPES = {"dllm-batched": "dllm", "ar-only": "ar"}
 # timing-file keys echoed in the report so a setting mismatch between the two sides is visible
 SPEED_SETTINGS = (
@@ -115,27 +134,47 @@ def agreement(
     other: Mapping[str, Sequence[int]],
     *,
     other_reveal_fwd: Mapping[str, Sequence[int]] | None = None,
+    prompt_lens: Mapping[str, int] | None = None,
+    intersect: bool = False,
 ) -> dict[str, Any]:
-    """Token-identity agreement of two outputs mappings (item id -> generated ids) over the same
-    item set. Refuses different item sets (ValueError naming the ids) and empty inputs."""
+    """Token-identity agreement of two outputs mappings (item id -> generated ids). Strict by
+    default: different item sets are refused (ValueError naming the ids), as are empty inputs.
+    With `intersect=True` only the shared items are compared and the rest are listed in
+    `excluded_reference` / `excluded_other`; an empty intersection is refused.
+    `prompt_lens` (item id -> prompt length) gives the block and sub-block of the first
+    difference (module docstring)."""
     only_ref = sorted(set(reference) - set(other))
     only_other = sorted(set(other) - set(reference))
-    if only_ref or only_other:
+    if (only_ref or only_other) and not intersect:
         raise ValueError(
             f"the two sides hold different items: only in reference: {only_ref}, "
             f"only in other: {only_other}"
         )
-    if not reference:
+    items = sorted(set(reference) & set(other))
+    if not items:
         raise ValueError("no item to compare")
-    items = sorted(reference)
     first = {i: first_divergence(list(reference[i]), list(other[i])) for i in items}
     diffs = [j for j in first.values() if j is not None]
     n = len(items)
+    block: dict[str, int | None] = {}
+    sub_block: dict[str, int | None] = {}
+    for i in items:
+        j = first[i]
+        if j is None or prompt_lens is None or i not in prompt_lens:
+            block[i] = sub_block[i] = None
+        else:
+            p = prompt_lens[i] + j
+            block[i], sub_block[i] = p // BLOCK_SIZE, (p % BLOCK_SIZE) // SUB_BLOCK_SIZE
     out: dict[str, Any] = {
+        "intersect": intersect,
+        "excluded_reference": only_ref,
+        "excluded_other": only_other,
         "n_items": n,
         "n_identical": n - len(diffs),
         "share_identical": (n - len(diffs)) / n,
         "first_diff_token": first,
+        "first_diff_block": block,
+        "first_diff_sub_block": sub_block,
         "median_first_diff": statistics.median(diffs) if diffs else None,
         "first_diff_fwd": None,
     }
@@ -161,6 +200,7 @@ class Source:
     batch_requested: int | None
     outputs: dict[str, list[int]]
     reveal_fwd: dict[str, list[int]] | None = None  # batched run directories only
+    prompt_lens: dict[str, int] | None = None  # item id -> prompt length, when recorded
     repeat_mismatch: list[str] = field(default_factory=list)
     settings: dict[str, Any] = field(default_factory=dict)
     compared: dict[str, Any] = field(default_factory=dict)  # token-determining, canonical form
@@ -207,7 +247,13 @@ def _load_speed_json(path: Path) -> Source:
             f"{path}: an OOM file (oom_at_batch {data.get('oom_at_batch')}); no outputs"
         )
     by_repeat: dict[int, dict[str, list[int]]] = {}
+    lens: dict[str, int] = {}
+    lens_complete = True
     for entry in data["per_batch"]:
+        if entry.get("prompt_lens") is None:
+            lens_complete = False
+        else:
+            lens.update(zip(entry["ids"], map(int, entry["prompt_lens"]), strict=True))
         seen = by_repeat.setdefault(entry["repeat"], {})
         for item, ids in zip(entry["ids"], entry["output_ids"], strict=True):
             if item in seen:
@@ -253,6 +299,7 @@ def _load_speed_json(path: Path) -> Source:
         batch=data.get("batch"),
         batch_requested=data.get("batch_requested"),
         outputs=outputs,
+        prompt_lens=lens if lens_complete and lens else None,
         repeat_mismatch=sorted(mismatch),
         settings={k: data[k] for k in SPEED_SETTINGS if k in data},
         compared=compared,
@@ -276,6 +323,7 @@ def _load_run_dir(path: Path) -> Source:
     batched = name == "batched"
     outputs: dict[str, list[int]] = {}
     fwds: dict[str, list[int]] = {}
+    lens: dict[str, int] = {}
     sizes = []
     for result_path in sorted((path / "samples").glob("*/result.json")):
         result = read_result(result_path.parent)
@@ -289,6 +337,8 @@ def _load_run_dir(path: Path) -> Source:
             raise ValueError(f"{result_path}: token rows do not match output_ids")
         outputs[item] = ids
         fwds[item] = fwd
+        if isinstance(result.get("prompt_ids"), list):
+            lens[item] = len(result["prompt_ids"])
         stats = (result.get("totals") or {}).get("batch")
         if batched and stats is None:
             raise ValueError(f"{result_path}: a batched run sample without totals.batch")
@@ -343,6 +393,7 @@ def _load_run_dir(path: Path) -> Source:
         batch_requested=engine.get("batch_size", 1 if not engine else None),
         outputs=outputs,
         reveal_fwd=fwds if batched else None,
+        prompt_lens=lens if len(lens) == len(outputs) else None,
         settings=settings,
         compared=compared,
     )
@@ -410,6 +461,12 @@ DEFINITIONS = {
     "first_diff_fwd": "reveal_fwd (batch forward index) of the first differing token on "
     "the OTHER side, only when it is a batched run directory; None per item when "
     "identical or the other output is the shorter one",
+    "first_diff_block": "p // 32 with p = prompt_len + first_diff_token; None if identical "
+    "or no side records prompt lengths",
+    "first_diff_sub_block": "(p % 32) // 8 with the same p; None under the same conditions",
+    "intersect": "True when only the items both sides hold were compared",
+    "excluded_reference": "sorted ids only the reference holds (intersect mode only)",
+    "excluded_other": "sorted ids only the other side holds (intersect mode only)",
     "output_ids": "generated ids only (no prompt), cut after the first stop id",
     "repeat_mismatch": "timing-file items whose outputs differ between repeats; repeat 0 "
     "is the one compared",
@@ -419,11 +476,28 @@ DEFINITIONS = {
 }
 
 
-def _report(reference: Source, other: Source, shared: list[str]) -> dict[str, Any]:
+def _prompt_lens(reference: Source, other: Source) -> dict[str, int] | None:
+    """Prompt lengths per item, the reference side first; None when neither side has them."""
+    if reference.prompt_lens is None:
+        return other.prompt_lens
+    if other.prompt_lens is None:
+        return reference.prompt_lens
+    return {**other.prompt_lens, **reference.prompt_lens}
+
+
+def _report(
+    reference: Source, other: Source, shared: list[str], *, intersect: bool = False
+) -> dict[str, Any]:
     notes = []
     if reference.kind != other.kind and reference.decoder == "batched-loop":
         notes.append(EQUIVALENCE_NOTE)
-    result = agreement(reference.outputs, other.outputs, other_reveal_fwd=other.reveal_fwd)
+    result = agreement(
+        reference.outputs,
+        other.outputs,
+        other_reveal_fwd=other.reveal_fwd,
+        prompt_lens=_prompt_lens(reference, other),
+        intersect=intersect,
+    )
     return {
         "reference": reference.describe(),
         "other": other.describe(),
@@ -435,15 +509,16 @@ def _report(reference: Source, other: Source, shared: list[str]) -> dict[str, An
     }
 
 
-def compare(reference: Source, other: Source) -> dict[str, Any]:
-    """The full report of check d: both sides' provenance plus `agreement` of their outputs."""
+def compare(reference: Source, other: Source, *, intersect: bool = False) -> dict[str, Any]:
+    """The full report of check d: both sides' provenance plus `agreement` of their outputs.
+    `intersect=True` compares the shared items and lists the excluded ids."""
     shared = _check_pair(
         reference,
         other,
         what="check d compares the batched loop with itself or HF generate with itself",
     )
     _check_finished_rows(reference, other)
-    return _report(reference, other, shared)
+    return _report(reference, other, shared, intersect=intersect)
 
 
 def keep_vs_drop(reference: Source, other: Source) -> dict[str, Any]:
