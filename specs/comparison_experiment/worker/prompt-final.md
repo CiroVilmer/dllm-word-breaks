@@ -53,7 +53,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
   - Fast-dLLM v2 and Qwen run at the global batch, so the real cost should be well below the ceiling.
   - Use the throughput you measure, not these estimates, for every projection: take it from the smoke and pilot throughput at the global batch, never from the hours that `bench.py plan` prints (its estimates ignore the batch size: tier B).
   - Before your first measurement, project with the throughput measured on this VM on 2026-11-09 (`vault/30-experiments/2026-11-09-vm-prelaunch-checks.md`; MGSM Spanish, 16 items, cap 256, one repeat, τ = 0.9): Fast-dLLM v2 24.2 / 75.9 / 83.8 tokens per second at batch 1 / 8 / 16, Qwen2.5-7B 16.7 / 92.6 / 162.5. These are rough; replace them with your own as soon as the smoke has run. The lack of a measurement is never a reason not to start a checkpoint-0 job.
-- Count wall-clock hours of the VM since your launch.
+- Count wall-clock hours of the VM since your launch, summed over every launch of this checkpoint (the start time in each `launch-env.txt` entry to the matching `LAUNCH END` line in RUNLOG.md).
 - Each checkpoint has its own cap. Start a job only if its projected end fits within that cap.
 
 | Checkpoint | Content (L4-hours, ceiling at batch 1) | Cap |
@@ -84,7 +84,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - Decode with the batched decoder above. Count rules:
   - `top-k` with k ∈ {1, 2, 4, 8};
   - `threshold` with τ = 0.9;
-  - PARD at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
+  - PARD (checkpoint 3 only; nothing to do for it in checkpoints 0–2) at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
 - **Forward passes of a row at batch > 1:** its decode forwards (the forward passes in which that row still had a masked position in its active sub-block) plus its commit forwards (the commits of its generation blocks while it was unfinished). Forward passes per output word (plot 33, tables 40 and 42) use (decode + commit) forwards over output words as the headline, with decode-only forwards per word printed beside it; prefill forwards are reported apart. Tokens per forward use the same denominator. Report the batch's total forward passes separately; the difference is the time a row waits for the rest of its batch.
 - **Finished rows.** `keep` (finished rows stay in the batch, inert, as in HF `generate`) is the primary setting. `drop` (the official removal) runs only as the sensitivity row of table 40, with its keep-vs-drop token agreement (`scripts/batch_agreement.py --keep-vs-drop`).
 
@@ -117,7 +117,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - IFEval runs only on Fast-dLLM v2 and Qwen.
 - The 50 pilot items per benchmark and language stay out of the main analysis.
 - FLORES+ is gated on Hugging Face. The launcher refuses to start without the built file `datasets/gated/flores-plus-devtest-v1*.jsonl`; if it goes missing during a run, report its cells as absent, with that reason.
-- If the cap forces fewer items, cut items evenly across benchmarks; keep every benchmark.
+- If the cap forces fewer items in checkpoints 1–3, cut items evenly across benchmarks and keep every benchmark and the es/en pairs. In checkpoint 0 no item is cut (see Checkpoint 0).
 
 # Decision and statistics
 
@@ -155,6 +155,14 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Timing repeats.** Pass `--warmup 1 --repeats 1` to every `speed_dllm.py` and `speed_ar.py` timing run of the smoke and of the diagnostics (not to `--memory-check`). The smoke is descriptive; more repeats would cost GPU time without changing a decision.
 
+**Rules that resolve conflicts in checkpoint 0:**
+- **The pilot is exempt from the cap check.** If the cap gets tight, drop the diagnostics first; then run the pilot even if its projection passes the cap, and record the overrun in COST.md.
+- **Out of memory in the pilot.** If a pilot cell runs out of memory at batch 16 although the memory check passed, switch to batch 8 for the whole pilot and every later run (change `batch` in the three `cp0-pilot-*` specs; `cp0-batch1-mgsm.yaml` stays at batch 1), record it as a deviation, and continue. `tests/unit/test_cp0_specs.py` pins batch 16 and then fails by design: do not edit the test, record the failure as expected.
+- **Commits and resumes.** Commit your code only after `DONE`. If you must relaunch and `bench.py run` refuses to resume because the git SHA changed, rerun it with `--allow-provenance-change` and record that as a deviation.
+- **Harness failure.** If checks (a), (b) or (c) fail, write RESULT.md (with the failure, classified) and COST.md, and stop without writing `DONE`.
+- **Other instructions in the repo.** For this run, this prompt also overrides `AGENTS.md`, `CLAUDE.md` and the project skills where they differ (no `git pull`, no research note before code, no vault log or session wrap-up: your output folder is the record).
+- **Where to write things down.** Every choice on an ambiguous rule, every added dependency, every skipped test with its reason and the batch of every cell go into RESULT.md, section "Deviations and choices".
+
 **1. Load and memory**
 - Load the three models on the L4 in bf16 (`scripts/check_env.py --forward <key>`, through `job.sh --gpu`; download a missing snapshot first with `scripts/download_models.py <key>`, also through `job.sh --gpu`) and run their GPU parity tests, one `job.sh --gpu` job each, one after the other:
   - `env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py -rA` (Fast-dLLM v2 7B against the official generate; `job.sh` accepts this one env prefix and no other);
@@ -167,21 +175,20 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - If batch 16 does not fit, rerun both memory checks with `--batch 8` and pass all four files to `scripts/smoke_ratio.py memory` (`--dllm` and `--ar` each take the batch-16 and the batch-8 file): the code returns no global batch until a batch-8 pair is measured.
 
 **2. Validate the batched Fast-dLLM v2 decoder** on cases with a known answer before you trust it:
-- (a) with the official rule (threshold), it reproduces the official `batch_sample` token for token (CPU: `tests/oracle/test_batch_loop_vs_official.py`; GPU: `uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py`, which also checks the planner path against the vectorized threshold path);
+- (a) with the official rule (threshold), it reproduces the official `batch_sample` token for token (CPU: `tests/oracle/test_batch_loop_vs_official.py`; GPU: the `tests/gpu/test_batch_v2_gpu.py` job of step 1, which also checks the planner path against the vectorized threshold path; do not rerun it);
 - (b) at batch 1 with the sub-block cache off, it reproduces the harness loop for top-k (CPU: `tests/integration/test_batch_trace_identity.py`);
 - (c) at one token per step, every arm equals `co-reveal` (CPU: `tests/integration/test_arms_check_c.py`);
-- (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: `uv run python scripts/batch_agreement.py --reference <batch-1 speed file> --other <batch-8 or batch-16 speed file> --intersect --json results/comparison-final/checkpoint-0/tables/check-d-<lang>.json`, which compares the items both sides hold (the 48 shared items; excluded ids are listed). Report the share of identical items and, for each differing item, the first differing token: its index, block and sub-block. Evaluate (d) at the end of step 3, before the pilot. After the smoke, also run the cache-off diagnostic, to separate the shared cache refresh from bf16 batch numerics, through `job.sh --gpu`, per language (`--lang es`, then `--lang en`): `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --tau 0.9 --no-block-cache`, and `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --batch <global batch> --require-full-batches --tau 0.9 --no-block-cache`. Then `scripts/batch_agreement.py --reference <no-cache B=1 file> --other <no-cache global-batch file> --intersect`. Report its agreement next to the cached one, never in table 40. The flag is a diagnostic: its files are refused by the smoke table and by `--memory-check`.
+- (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: `uv run python scripts/batch_agreement.py --reference <batch-1 speed file> --other <global-batch speed file> --intersect --json results/comparison-final/checkpoint-0/tables/check-d-<lang>.json`, which compares the items both sides hold (the 48 shared items; excluded ids are listed). Report the share of identical items and, for each differing item, the first differing token: its index, block and sub-block. Evaluate (d) at the end of step 3, before the pilot. As a diagnostic, after the pilot (see the order above), also run the cache-off diagnostic, to separate the shared cache refresh from bf16 batch numerics, through `job.sh --gpu`, per language (`--lang es`, then `--lang en`): `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --tau 0.9 --no-block-cache --warmup 1 --repeats 1`, and `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --batch <global batch> --require-full-batches --tau 0.9 --no-block-cache --warmup 1 --repeats 1`. Then `uv run python scripts/batch_agreement.py --reference <no-cache B=1 file> --other <no-cache global-batch file> --intersect --json results/comparison-final/checkpoint-0/tables/check-d-nocache-<lang>.json`. Report its agreement next to the cached one, never in table 40. The flag is a diagnostic: its files are refused by the smoke table and by `--memory-check`.
 
 A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: stop. Check (d) is reported with a diagnosis and never stops the run: in table 43 its result is the measured agreement, not pass or fail. Expect it to be low: on 2026-11-09 Fast-dLLM v2 agreed with batch 1 on 2 of 16 items at batch 8 and 16, and Qwen on 8 of 16 (same note as above); a low agreement is the expected finding, not a harness failure.
 
 **3. Latency smoke**
-- First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything: `uv run python scripts/smoke_ratio.py literature --out results/comparison-final/checkpoint-0/tables/literature-range.json --source <paper, e.g. arXiv id> --figure <figure or table> --gpu <GPU> --batch <batch of the case> --rule "<decoding rule as stated, or not stated>" --ar-model <the AR base> --quantity speedup|time-ratio --lo <lo> --hi <hi> --notes "<how you read the numbers>"` writes it and refuses to overwrite it. The range is descriptive: it is reported next to the measured value, with every mismatch, and it never ends checkpoint 0.
+- First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything: `uv run python scripts/smoke_ratio.py literature --out results/comparison-final/checkpoint-0/tables/literature-range.json --source <paper, e.g. arXiv id> --figure <figure or table> --gpu <GPU> --batch <batch of the case> --rule "<decoding rule as stated, or not stated>" --ar-model <the AR base> --quantity speedup|time-ratio --lo <lo> --hi <hi> --notes "<how you read the numbers>"` writes it and refuses to overwrite it. Enter the paper's numbers as printed: `--quantity speedup` if the paper reports a speedup (dLLM over AR), `time-ratio` only if it reports t_dLLM / t_AR; a wrong choice flips `in_range` and the file cannot be overwritten, so check it before you run the command. For a single reported value, set lo = hi and say so in `--notes`. The range is descriptive: it is reported next to the measured value, with every mismatch, and it never ends checkpoint 0.
 - Then time Fast-dLLM v2 with τ = 0.9 and the sub-block cache on, against Qwen2.5-7B-Instruct at the same batch, on the same prompts and caps.
   - Use the MGSM pilot items in Spanish and in English.
-  - Batch 1: all 50 items per language: `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --tau 0.9` and `uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1`.
-  - Batch 8 and batch 16 (16 only if it fits): 48 of those items, so that every batch is full (6 × 8, 3 × 16): `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --require-full-batches --batch <8|16> --tau 0.9` and `uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --require-full-batches --batch <8|16>`. All through `job.sh --gpu`, one at a time; `--finished-rows keep` is the default.
-  - Drop sensitivity run, at the global batch only, per language: the same dLLM command with `--finished-rows drop` (`--limit 48 --require-full-batches --batch <global batch> --tau 0.9`). Then its keep-vs-drop agreement: `uv run python scripts/batch_agreement.py --keep-vs-drop --reference <keep file at the global batch> --other <drop file at the same batch> --json results/comparison-final/checkpoint-0/tables/keep-vs-drop-<lang>.json`.
-- Save the output tokens of every timed run (check d needs them).
+  - Batch 1: all 50 items per language: `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --tau 0.9 --warmup 1 --repeats 1` and `uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --warmup 1 --repeats 1`.
+  - Batch 8 and batch 16 (16 only if it fits): 48 of those items, so that every batch is full (6 × 8, 3 × 16): `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --require-full-batches --batch <8|16> --tau 0.9 --warmup 1 --repeats 1` and `uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --require-full-batches --batch <8|16> --warmup 1 --repeats 1`. All through `job.sh --gpu`, one at a time; `--finished-rows keep` is the default.
+  - Drop sensitivity run (a diagnostic, after the pilot; see the order above), at the global batch only, per language: the same dLLM command with `--finished-rows drop` (`--limit 48 --require-full-batches --batch <global batch> --tau 0.9 --warmup 1 --repeats 1`). Then its keep-vs-drop agreement: `uv run python scripts/batch_agreement.py --keep-vs-drop --reference <keep file at the global batch> --other <drop file at the same batch> --json results/comparison-final/checkpoint-0/tables/keep-vs-drop-<lang>.json`.
 - Use the wall time to finish the same items, with model load and warmup outside the timer. Report wall time, output words per second, tokens per second, tokens per forward (tokens over decode + commit forwards) and forwards per output word ((decode + commit) forwards over output words), with the decode-only forwards per word beside it and the prefill reported apart. The primary row is `--finished-rows keep`; the `drop` sensitivity row goes into table 40 with its keep-vs-drop agreement.
 - The English ratio is compared with the literature range at the batch closest to the literature case's batch (table 40's `in_range` flag). The comparison is descriptive: an out-of-range ratio is reported with your diagnosis and every mismatch (GPU, batch, decoding rule, output length), and checkpoint 0 continues.
 - The Spanish ratio and the Spanish vs English comparison are descriptive.
@@ -189,7 +196,7 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 **4. Pilot**
 - Fast-dLLM v2 at k = 1, k = 4 and τ = 0.9, Spanish and English, on the 50 pilot items of every benchmark, at the global batch.
 - Then the power recompute ("Power recompute" above). The pre-built specs are `configs/experiments/cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml` and `cp0-pilot-ifeval.yaml` (batch 16; to fall back to 8 after a failed memory check, change `batch` in all three and nothing else, as their comments say). Run each with `bench.py run` through `job.sh --gpu` (one at a time), then `bench.py score --metric broken_words@2 --taus 1.5,2.0`, then `bench.py rows`, which writes `results/cp0-pilot-*/items.csv`. Then `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-0/tables`.
-- Batch-effect check (a diagnostic, run after the pilot; proposed 2026-11-09, see the spec's comment): `configs/experiments/cp0-batch1-mgsm.yaml` runs the MGSM pilot at k = 1 and k = 4 at batch 1. Run it with `bench.py run` through `job.sh --gpu`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`. Report in RESULT.md, per language and k, broken words per 100 words and the MGSM score at batch 1 next to the same cells at the global batch, and the token agreement of each pair of run directories (`uv run python scripts/batch_agreement.py --reference <batch-1 run dir> --other <global-batch run dir> --json results/comparison-final/checkpoint-0/tables/batch-effect-<cell>.json`). Descriptive: no label, and it never stops the run.
+- Batch-effect check (a diagnostic, run after the pilot; proposed 2026-11-09, see the spec's comment): `configs/experiments/cp0-batch1-mgsm.yaml` runs the MGSM pilot at k = 1 and k = 4 at batch 1. Run it with `bench.py run` through `job.sh --gpu`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`. Report in RESULT.md, per language and k, broken words per 100 words and the MGSM score at batch 1 next to the same cells at the global batch, and the token agreement of each pair of run directories (`uv run python scripts/batch_agreement.py --reference <batch-1 run dir> --other <global-batch run dir> --json results/comparison-final/checkpoint-0/tables/batch-effect-k<1|4>.json`, with the run directories `runs/cp0-batch1-mgsm-fast-dllm-v2-7b-k<k>-b1-s0` and `runs/cp0-pilot-mgsm-fast-dllm-v2-7b-k<k>-b<global batch>-s0`; each holds both languages: run `bench.py rows` on `cp0-batch1-mgsm.yaml` too, and split broken words and scores by language with the `lang` column of each experiment's `items.csv`). Descriptive: no label, and it never stops the run.
 
 **5. CPU work**
 - Table 35 from the FLORES+ references: `uv run python scripts/fertility.py --out-dir results/comparison-final/checkpoint-0/tables` (all 1012 sentences per language; tokens per word over all tokens, the primary rate, and over the word-assigned tokens beside it; percentile bootstrap over sentences, 2,000 resamples, seed 0).
@@ -197,7 +204,7 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
   - 100 words the metric flags (single-token duplicates count as flagged);
   - 50 unflagged words of at least 2 tokens;
   - a second-labeller file (`annotation-<lang>-second.csv`, separate and blind) with 50 of the flagged and the 50 unflagged words. The key (`annotation-<lang>-key.csv`) un-blinds the sheet: never share it with labellers, never commit it.
-- If a language has fewer than 100 flagged words, include all of them and write how many are missing (a `SHORTFALL` file).
+- If a language has fewer than 100 flagged words, the script includes all of them and writes how many are missing in `annotation-<lang>-SHORTFALL.txt` (it writes that file even when nothing is missing; do not write your own).
 - R3 noise check: `uv run python scripts/word_rule_agreement.py --runs <the run directories of the three pilot specs> --json results/comparison-final/checkpoint-0/tables/word_rule_agreement.json` (CPU, tokenizer only). Report its agreement per model and language in RESULT.md.
 
 # Checkpoints 1–3
@@ -227,7 +234,7 @@ Deliver 33 and 39 (both tier B, see Plots and tables), and the final version of 
 
 Use the spec-final `shells.md` layouts where one is named. Spanish and English always appear side by side.
 
-**Tier B, deferred.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main yet (matplotlib is not a dependency). The humans add the renderers between checkpoints; you do not build them. Until a renderer is on main, report each one absent in RESULT.md with the reason "renderer not built yet (tier B)", and write the CSVs they would read when the data exists.
+**Tier B, deferred.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main yet (matplotlib is not a dependency). The humans add the renderers between checkpoints; you do not build them. Until a renderer is on main, report each one absent in RESULT.md with the reason "renderer not built yet (tier B)". Checkpoint 0 writes no tier-B CSVs.
 
 Plots (tier B, not built on main):
 - 30. Broken words per 100 words vs k, Spanish vs English, Fast-dLLM v2, with LLaDA at k = 1 and 4 (F3a.2).
@@ -241,7 +248,7 @@ Plots (tier B, not built on main):
 
 Tables (38, 39, 41 and 42 are tier B, not built):
 - 35. Tokens per word and % multi-token words, by tokenizer (qwen2.5, llada) and language (T0.1 layout). `scripts/fertility.py`.
-- 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Sheet: `scripts/annotation_sheet.py`. The reader is `analysis/table36.py`, which has no script on main: until one exists, table 36 is reported with the reason "reader not wired to a script". Recall: "not estimated".
+- 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Sheet: `scripts/annotation_sheet.py`. The reader is `analysis/table36.py`, which has no script on main. In checkpoint 0 table 36 reads "absent: no human labels". Recall: "not estimated".
   - The humans supply the labels in `results/comparison-final/human_labels/`.
   - If none are there, the cell reads "absent: no human labels".
 - 37. The decision at k = 4 on broken words: Spanish minus English difference, interval, label and validation status. `scripts/table37.py table`, with the per-benchmark rows beside the pooled one.
@@ -258,21 +265,37 @@ Tables (38, 39, 41 and 42 are tier B, not built):
 
 Write everything to `results/comparison-final/checkpoint-<N>/`:
 - `RESULT.md`. The first line is a one-line headline with the key number:
-  - in checkpoint 0: the measured ratio against the literature range and the recomputed smallest detectable effect;
+  - in checkpoint 0: the English time ratio t_dLLM / t_AR and the speedup, `keep`, at the batch closest to the literature case's batch, against the literature range; then "SDE (m = 1, τ 1.5): <value> vs margin 1";
   - afterwards: the table 37 difference, its interval, its label and its validation status.
 
-  Then:
-  - every table filled so far, in markdown;
-  - the list of plots;
-  - deviations from this prompt;
-  - absent cells, each with its reason;
-  - failures, each classified as model/harness or spec;
-  - which conclusions no human has reviewed.
-- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV. No plot renderer exists on main yet (tier B): until one is merged, no plots are written.
-- `COST.md`: measured L4-hours per cell and per checkpoint, plus the projection for every remaining checkpoint.
+  Then, in this order, with these section titles: "Tables" (every table filled so far, in markdown), "Plots" (the list, or "none" with the reason), "Deviations and choices", "Absent cells" (each with its reason), "Failures" (each classified as model/harness or spec), "Not reviewed by a human".
+- `tables/`: CSV, Markdown or JSON files, each named below or by its script. `plots/*.png` once a renderer exists (tier B); every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV.
+- `COST.md`: measured L4-hours per `job.sh` job and for the checkpoint, plus the projection for every remaining checkpoint. Extrapolate a setting you did not measure from the nearest measured one and label it "extrapolated".
 - `PROGRESS.md`: one line "HH:MM done / next" every 15 minutes, written by the ticker (`ticker.sh`), not by you. Set its "next" text with `job.sh note "<text>"`.
 - `RUNLOG.md`: every job with its start, end and exit code, written by the job wrapper (`job.sh`), not by you.
 - `DONE`, written last.
+
+**Checkpoint 0 deliverables (checklist).** All under `results/comparison-final/checkpoint-0/`. Check every line before you write `DONE`; a line you cannot fill goes to "Absent cells" with its reason.
+
+| Path | Contents | Written by |
+|---|---|---|
+| `RESULT.md` | headline (above); then: tables 35, 36 ("absent: no human labels"), 40 and 43 in markdown; the SDE at m = 1 and m = 5 and the "No reach"; check (d) cached and cache-off agreement per language, with a diagnosis; keep-vs-drop agreement; the batch-effect check (broken words per 100 words and MGSM score per language and k at batch 1 and at the global batch, with each pair's token agreement); the R3 agreement per model and language; every parity and GPU test with passed / failed / skipped counts and each skip's reason; then the sections listed above. No plots, and do not run `table37.py table` on the pilot. | you |
+| `COST.md` | as above | you |
+| `tables/memory.csv`, `tables/memory.md` | global batch and peak allocated and reserved memory | `smoke_ratio.py memory` |
+| `tables/literature-range.json` | literature case and range, written before any timing | `smoke_ratio.py literature` |
+| `tables/table40.csv`, `tables/table40.md` | latency smoke, by language and batch, with the `drop` row | `smoke_ratio.py table`, run once, after the diagnostics |
+| `tables/check-d-es.json`, `tables/check-d-en.json` | check (d), sub-block cache on | `batch_agreement.py --intersect` |
+| `tables/check-d-nocache-es.json`, `tables/check-d-nocache-en.json` | check (d), cache off | `batch_agreement.py --intersect` |
+| `tables/keep-vs-drop-es.json`, `tables/keep-vs-drop-en.json` | keep-vs-drop token agreement | `batch_agreement.py --keep-vs-drop` |
+| `tables/batch-effect-k1.json`, `tables/batch-effect-k4.json` | batch 1 vs global batch token agreement, MGSM pilot | `batch_agreement.py` |
+| `tables/sde.csv` | power recompute | `table37.py power` |
+| `tables/35.csv`, `tables/35.md`, `tables/35.json` | table 35 | `fertility.py` |
+| `tables/word_rule_agreement.json` | R3 noise check | `word_rule_agreement.py` |
+| `tables/table43.md` | checks (a)–(c) pass or fail with test counts, (d) as measured agreement, global batch, peak memory | you |
+| `annotation/annotation-es.csv`, `annotation-en.csv`, `annotation-<lang>-second.csv`, `annotation-<lang>-key.csv`, `annotation-<lang>-SHORTFALL.txt` | blinded sheets, second-labeller files, keys (never commit or share them), shortfall | `annotation_sheet.py` |
+| `DONE` | empty; written last | you |
+
+Outside this folder, the bench writes `results/cp0-pilot-{mgsm,flores,ifeval}/` and `results/cp0-batch1-mgsm/` (`report.json`, `summary.csv`, `paired.csv`, `items.csv`), and the speed scripts write `runs/speed/*.json`. Leave them where they are and cite their paths in RESULT.md. `RUNLOG.md`, `PROGRESS.md`, `jobs/` and `launch-env.txt` are written by the launcher and wrappers, never by you.
 
 Raw generations and per-step traces go under `runs/` (gitignored) and stay on the disk; the launcher collects your session trace.
 
