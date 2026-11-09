@@ -509,6 +509,56 @@ def broken_words_by_sample(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[
     return out
 
 
+def broken_words_at_tau(rows: Iterable[Mapping[str, Any]], tau: float) -> dict[str, dict[str, Any]]:
+    """`broken_words_by_sample` of one run at `tau` instead of each row's primary tau: every
+    word row is read through its stored `by_tau` classification at `tau` (a tau the rows were
+    not scored at raises, naming the ones they have), so the sensitivity tau needs no rescoring.
+    The word count does not depend on tau (exclusion is tau-free), so the `n_words` check holds.
+    `bw_tau` is `tau` for every sample."""
+    tau = float(tau)
+    out = broken_words_by_sample({**r, "tau": tau} if r["kind"] != "sample" else r for r in rows)
+    for value in out.values():
+        value["bw_tau"] = tau
+    return out
+
+
+def rows_at_tau(
+    item_rows: Iterable[Mapping[str, Any]], tau: float, *, results_root: Path
+) -> list[dict[str, Any]]:
+    """Copies of items rows with their `bw_*` columns rebuilt at `tau` from the stored
+    broken_words@2 rows (`results_root/<experiment>/metrics/broken_words@2/<run_id>.jsonl`,
+    read with the cell-id filter and the words-stamp check of `read_scored_rows`), one run at a
+    time (sample ids repeat across runs). A run without rows, or an item missing from them,
+    raises: a rebuilt table never silently mixes taus. The input rows are not changed."""
+    from dllm_planners.metrics.broken_words_v2 import SCORER, read_scored_rows
+
+    rows = list(item_rows)
+    runs: dict[tuple[str, str, str], dict[str, dict[str, Any]]] = {}
+    for row in rows:
+        key = (row["experiment"], row["run_id"], row["cell_id"])
+        if key not in runs:
+            try:
+                scored = list(read_scored_rows(key[0], results_root, {key[1]: key[2]}))
+            except FileNotFoundError:
+                scored = []
+            runs[key] = broken_words_at_tau(scored, tau)
+            if not runs[key]:
+                raise ValueError(
+                    f"no {SCORER} rows for run {key[1]!r} (cell {key[2]!r}) under {results_root}: "
+                    f"run `bench.py score --metric {SCORER}` before rebuilding tau {tau}"
+                )
+    out = []
+    for row in rows:
+        sample = runs[(row["experiment"], row["run_id"], row["cell_id"])].get(row["item_id"])
+        if sample is None:
+            raise ValueError(f"{row['run_id']}/{row['item_id']}: no {SCORER} row (rescore)")
+        sample = dict(sample)
+        if sample.pop("lang") != row["lang"]:
+            raise ValueError(f"{row['run_id']}/{row['item_id']}: scored in another language")
+        out.append({**row, **sample})
+    return out
+
+
 # --- rows -------------------------------------------------------------------------------------
 
 DimsFor = Callable[[str], Any]
@@ -952,6 +1002,8 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     # across batch sizes, against batch-1 or LLaDA cells (Ciro, 2026-11-07); words are \p{L}+
     # (out_words, spec-final §2.6; plan 2026-11-08 Task 8)
     "nfe_gen_per_word": ("nfe_gen", "out_words"),
+    # decode-only forwards per word, printed beside nfe_gen_per_word (Ciro, 2026-11-08, item 2)
+    "nfe_decode_per_word": ("nfe_decode", "out_words"),
 }
 DEFAULT_CELL_KEYS = ("model", "setting", "lang")
 SCOPE_KEYS = ("experiment", "benchmark", "prompt_condition")
@@ -996,6 +1048,52 @@ def contrast_rows(
     return out, dropped
 
 
+def contrast_rows_pooled(
+    rows: Iterable[Mapping[str, Any]],
+    stats: str,
+    *,
+    strata_key: str = "benchmark",
+    cell_keys: Sequence[str] = DEFAULT_CELL_KEYS,
+    item_key: str = "pair",
+    where: Callable[[Mapping[str, Any]], bool] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str], int]:
+    """`contrast_rows` over several values of `strata_key` (table 37 pools MGSM, FLORES+ and
+    IFEval, one experiment each): returns the contrast rows of every stratum, {item: stratum}
+    for `bootstrap_contrast(strata=...)`, and the rows dropped for a null stat. Within one
+    stratum the `SCOPE_KEYS` rule of `contrast_rows` still holds (one experiment and one prompt
+    condition per benchmark, so pilot and main rows, or 0-shot and 8-shot, never mix). Raises
+    when `strata_key` is in `cell_keys` (cells per stratum pool nothing), a row has no stratum,
+    or an item id sits in two strata (checked before null rows are dropped)."""
+    if strata_key in cell_keys:
+        raise ValueError(f"strata_key {strata_key!r} is in cell_keys {tuple(cell_keys)}")
+    kept = [r for r in rows if where is None or where(r)]
+    strata: dict[str, str] = {}
+    for row in kept:
+        value = row[strata_key]
+        if value is None or value == "":
+            raise ValueError(f"row {row.get('item_id')!r} has no {strata_key}")
+        item = row[item_key]
+        if strata.setdefault(item, value) != value:
+            raise ValueError(
+                f"item {item!r} sits in two strata ({strata[item]!r} and {value!r}) of "
+                f"{strata_key!r}: the stratified bootstrap needs one stratum per item"
+            )
+    out: list[dict[str, Any]] = []
+    dropped = 0
+    for value in sorted(set(strata.values())):
+        part, n = contrast_rows(
+            kept,
+            stats,
+            cell_keys=cell_keys,
+            item_key=item_key,
+            where=lambda r, v=value: r[strata_key] == v,
+        )
+        out += part
+        dropped += n
+    used = {r["item"] for r in out}
+    return out, {i: s for i, s in strata.items() if i in used}, dropped
+
+
 __all__ = [
     "COLUMN_TYPES",
     "CONDITIONS",
@@ -1009,11 +1107,14 @@ __all__ = [
     "check_dataset_meta",
     "broken_words_by_sample",
     "build_item_rows",
+    "broken_words_at_tau",
     "content_counts",
     "contrast_rows",
+    "contrast_rows_pooled",
     "generation_cost_columns",
     "dataset_condition",
     "read_items_csv",
+    "rows_at_tau",
     "shrink_problems",
     "write_items_csv",
 ]
