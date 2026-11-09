@@ -3,9 +3,10 @@ Work autonomously on the task below. No human is available while a checkpoint ru
 You run on a Google Cloud VM with one NVIDIA L4 24 GB, in a clone of the repo `dllm-planners` (masked diffusion LLM "planners", Spanish vs English).
 - **Hard stop.** The humans set a hard stop with `--max-run-duration`, so the VM can die in the middle of a job. Write every result to disk as soon as it exists, and make every job resumable by skipping items already on disk.
 - **Network and environment.** Use the network to download models and datasets, the official Fast-dLLM code and papers. Use the repo's uv environment (`uv sync`, `uv run ...`).
-- **Branch.** Put any new code on a new local branch named as AGENTS.md says, with type `exp`, and keep your commits on it.
+- **Branch.** Put any new code on a new local branch named as AGENTS.md says, with type `exp`, and keep your commits on it. You may commit locally; pushing is denied.
 - **Conventions.** Follow AGENTS.md "Claims and evidence" and "Research-code conventions": seed everything, count forward passes inside the loop, and write a manifest for every run.
 - **Approval.** Your launch is the humans' approval for this checkpoint's GPU jobs and for downloading the three models below.
+- **Worker and launch.** `specs/comparison_experiment/worker/run.sh` starts you (model `claude-opus-5-5`, effort `xhigh`, no fallback model). Start a GPU job only with `bash specs/comparison_experiment/worker/job.sh start <name> --gpu -- <command>`, and poll it with `job.sh wait`. CPU commands run directly only from the scripts your `settings.json` allows: `scripts/bench.py` plan, status, score, aggregate, report, rows and export-annotation; `scripts/fertility.py`, `scripts/annotation_sheet.py`, `scripts/table37.py`, `scripts/smoke_ratio.py`, `scripts/batch_agreement.py`, `scripts/word_rule_agreement.py`; and the pytest and ruff commands listed there. No arbitrary `python -c`. You cannot create `HUMAN_APPROVED`: only a human does.
 - **Precedence.** Where this prompt and `specs/comparison_experiment/spec-final/` disagree, this prompt wins. Use spec-final only for the definitions this prompt points to.
 
 # Reusable machinery (read it before writing your own)
@@ -14,29 +15,27 @@ The harness was built and tested on CPU before your first launch. Use it; do not
 - If a piece is missing or fails its tests, that is a model/harness failure. Report it with the evidence.
 - Small fixes on your `exp` branch are allowed only if the tests pass; record each one as a deviation.
 
-Paths in `<angle brackets>` are filled in when that code is merged.
-
-- `ARCHITECTURE.md`: codemap and invariants. One loop owns the forward pass and the forward-pass counter. All planners are identical at one token per step. Every AR `generate` call passes `use_model_defaults=False`.
+- `ARCHITECTURE.md`: codemap and invariants. One loop per execution mode owns the forward pass and the forward-pass counter (`decode()` at batch 1, `decode_batch()` for the batched decoder). All planners are identical at one token per step. Every AR `generate` call passes `use_model_defaults=False`.
 - `configs/models.yaml`: pinned revisions for `fast-dllm-v2-7b`, `llada-8b-instruct` and `qwen2.5-7b-instruct-ar`, plus the AR prompt routes. Qwen gets Fast-dLLM v2's rendered prompt ids with stop `[151645]`.
 - `src/dllm_planners/decoding/loop.py` `decode()`: batch 1. LLaDA runs through it.
   - Count rules are in `decoding/planners/count.py`; grouping rules are in `decoding/planners/grouping.py`.
-  - The word map is in `tokenization/words.py` (`WordMap`, `is_predicted_word_start`).
-- The batched Fast-dLLM v2 decoder `<path>`. It is built on the official `batch_sample` (https://github.com/NVlabs/Fast-dLLM, `v2/generation_functions.py`, `use_block_cache=True`).
+  - The word map is in `tokenization/words.py` (`WordMap`). The rule that assigns a masked candidate to a word is R3 in `tokenization/predicted_words.py` (`word_ids`, OD-51, decided 2026-11-08).
+- The batched Fast-dLLM v2 decoder: `decode_batch()` in `src/dllm_planners/decoding/batch_loop.py`, driven through `load_fast_dllm_v2_batch` in `src/dllm_planners/models/fast_dllm_v2_batch.py`. It is built on the official `batch_sample` (https://github.com/NVlabs/Fast-dLLM, `v2/generation_functions.py`, `use_block_cache=True`).
   - It supports these count rules: `threshold` (the official rule), `top-k` (exactly k tokens per step inside the active sub-block) and PARD (threshold on the leftmost contiguous accepted prefix, 2607.24306 §4).
   - It supports these grouping arms: `co-reveal`, `one-per-word`, `random-paced`, no-adjacent-pair and the shifted-boundary placebo.
   - It records, for every token, the forward pass that revealed it, and the forward passes per row.
-  - The rule that assigns a masked position to a word is documented in `<path>`.
-  - `tests/support/official_v2.py` is the verbatim oracle of the official batch-1 generate.
+  - The rule that assigns a masked position to a word is R3 in `tokenization/predicted_words.py` (decided 2026-11-08; its docstring has the definition and the evidence).
+  - `tests/support/official_v2_batch.py` is a verbatim transcription of the official `batch_sample` (one marked patch); `tests/support/official_v2.py` is the verbatim oracle of the official batch-1 generate. Neither is edited to make a test pass.
 - Batched AR decoding with HF `generate` that keeps its outputs: `src/dllm_planners/models/ar_generate.py` and `speed/batching.py` (PR #21).
 - Datasets and scoring (PRs #17 and #19):
   - Converters for MGSM, FLORES+ and IFEval/IFEval_es, with paired es/en ids and a pilot-split field.
-  - Scorers: MGSM flexible-extract exact match, FLORES+ corpus chrF++, IFEval prompt-level strict.
+  - Scorers: MGSM flexible-extract exact match, FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74), IFEval prompt-level strict. `broken_words@2` cuts FLORES+ items the same way (stamp `letters+nlcut`).
   - `broken_words@2` for es and en with the spec-final §2.6 subtypes.
-  - The 10,000-resample paired bootstrap and the pooled contrast.
+  - The 10,000-resample paired bootstrap (seed 0, strata by benchmark) and the pooled contrast (`analysis/contrasts.py`, `analysis/table37.py`).
   - The per-item results rows.
   - MMLU-ProX and Dream code in those PRs is not used.
-- `scripts/bench.py plan|run|status|score|report|export-annotation` runs on `configs/experiments/*.yaml`. `max_new_tokens` is set per spec, so write one spec per benchmark. The plot and table scripts are `<path>`.
-- `src/dllm_planners/speed/ar.py`, `scripts/speed_ar.py`, `scripts/check_env.py --forward <key>`, GPU parity tests in `tests/gpu/` (`uv run pytest -m gpu`), and the L4 setup in `vault/55-runbooks/runbook-gcp-l4.md`.
+- `scripts/bench.py plan|run|status|score|report|export-annotation` runs on `configs/experiments/*.yaml`. `max_new_tokens` is set per spec, so write one spec per benchmark. Table scripts: `scripts/fertility.py` (35), `scripts/annotation_sheet.py` (the table 36 sheet), `scripts/table37.py` (37), `scripts/smoke_ratio.py` (40 and 43). No plot renderer exists on main (see Plots and tables).
+- `src/dllm_planners/speed/ar.py` and `speed/dllm.py`, `scripts/speed_ar.py` and `scripts/speed_dllm.py` (wall clock; scopes `ar-only` and `dllm-batched`), `scripts/batch_agreement.py` (check d), `scripts/word_rule_agreement.py` (R3 noise check), `scripts/check_env.py --forward <key>`, GPU parity tests in `tests/gpu/` (`uv run pytest -m gpu`; `tests/gpu/test_batch_v2_gpu.py` for the batched decoder), and the L4 setup in `vault/55-runbooks/runbook-gcp-l4.md`.
 - spec-final `spec.md`:
   - §2.2: benchmarks, n, token caps, scoring, and the 50-item pilot split held out.
   - §2.6: definition of a word; broken words per 100 words with non-word, splice and duplicate subtypes; tokens per word.
@@ -65,7 +64,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
-- Start checkpoint N > 0 only if the folder of checkpoint N − 1 contains a `HUMAN_APPROVED` file. If it does not, write one line saying so and exit.
+- Start checkpoint N > 0 only if the folder of checkpoint N − 1 contains a `HUMAN_APPROVED` file. If it does not, write one line saying so and exit. `run.sh` checks the same file before it starts you, and you check it again.
 - The humans write `HUMAN_APPROVED` only after three checks: the measured cost fits what remains, they audited the work, and the partial tables and plots are already valuable and verified.
 
 **Ending a checkpoint**
@@ -84,7 +83,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
   - `top-k` with k ∈ {1, 2, 4, 8};
   - `threshold` with τ = 0.9;
   - PARD at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
-- **Forward passes of a row at batch > 1:** the forward passes in which that row still had a masked position in its active sub-block. Forward passes per output word (plot 33, tables 40 and 42) use this count. Report the batch's total forward passes separately; the difference is the time a row waits for the rest of its batch.
+- **Forward passes of a row at batch > 1:** its decode forwards (the forward passes in which that row still had a masked position in its active sub-block) plus its commit forwards (the commits of its generation blocks while it was unfinished). Forward passes per output word (plot 33, tables 40 and 42) use (decode + commit) forwards over output words as the headline, with decode-only forwards per word printed beside it; prefill forwards are reported apart. Tokens per forward use the same denominator. Report the batch's total forward passes separately; the difference is the time a row waits for the rest of its batch.
+- **Finished rows.** `keep` (finished rows stay in the batch, inert, as in HF `generate`) is the primary setting. `drop` (the official removal) runs only as the sensitivity row of table 40, with its keep-vs-drop token agreement (`scripts/batch_agreement.py --keep-vs-drop`).
 
 **Batch size**
 - One global batch for every Fast-dLLM v2 and Qwen run: 16 if the checkpoint 0 memory check passes, otherwise 8.
@@ -109,12 +109,12 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 | Benchmark | Set | Cap | Main items per language |
 |---|---|---|---|
 | MGSM | native CoT, 0-shot, 250 items | 512 | 200 |
-| FLORES+ | devtest, 1012 sentences, cut at the first newline. en→es is the Spanish condition; es→en is the English condition | 128 | 962 |
+| FLORES+ | devtest, 1012 sentences, stripped of leading whitespace and then cut at the first newline (OD-74). en→es is the Spanish condition; es→en is the English condition | 128 | 962 |
 | IFEval / IFEval_es | 541 prompts | 1280 | 491 |
 
 - IFEval runs only on Fast-dLLM v2 and Qwen.
 - The 50 pilot items per benchmark and language stay out of the main analysis.
-- FLORES+ is gated on Hugging Face. If access is missing, report its cells as absent.
+- FLORES+ is gated on Hugging Face. The launcher refuses to start without the built file `datasets/gated/flores-plus-devtest-v1*.jsonl`; if it goes missing during a run, report its cells as absent, with that reason.
 - If the cap forces fewer items, cut items evenly across benchmarks; keep every benchmark.
 
 # Decision and statistics
@@ -131,7 +131,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Decision contrast (table 37).** For Fast-dLLM v2 at k = 4, take the rise in broken words per 100 words from k = 1 to k = 4 (the spec-final Q3a.2 contrast).
 - Report Spanish minus English, pooled over MGSM, FLORES+ and IFEval.
-- Pool across benchmarks for broken words, which have the same unit everywhere; report scores per benchmark.
+- Pool across benchmarks for broken words, which have the same unit everywhere: the rate is taken over the union of the items (100 × broken words over words). Print the per-benchmark contrasts beside the pooled one; report scores per benchmark.
 
 **Intervals.** Paired bootstrap over items, 10,000 resamples, seed 0. Resample the Spanish and English versions of an item together, and resample within each benchmark.
 
@@ -143,45 +143,46 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Power recompute.** Before any grid, recompute power with the pilot's real variance.
 - Compute the smallest detectable effect of the table 37 contrast at the full main-analysis n, using spec-final §2.8's formula and the pilot's bootstrap standard error.
-- Print it next to the margin of 1. The humans read it; continue the run.
+- Print it next to the margin of 1, with m = 5 and the "No reach" (`scripts/table37.py power`). The humans read it; continue the run.
 
 # Checkpoint 0
 
 **1. Load and memory**
 - Load the three models on the L4 in bf16 (`scripts/check_env.py --forward <key>`) and run their GPU parity tests.
-- Memory check, Fast-dLLM v2 (sub-block cache on) and Qwen: one batch of 16 of the longest IFEval prompts, with EOS suppressed so outputs reach the 1280 cap.
-- If both fit, the global batch is 16; otherwise it is 8. Record peak allocated and reserved memory.
+- Memory check, Fast-dLLM v2 (sub-block cache on) and Qwen: one batch of the 16 longest IFEval prompts across Spanish and English (`--dataset datasets/ifeval-v1.jsonl`, no `--lang`), with the stop suppressed so outputs reach the 1280 cap: `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-ifeval.yaml --memory-check --dataset datasets/ifeval-v1.jsonl` and `uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-ifeval.yaml --memory-check --dataset datasets/ifeval-v1.jsonl` (both through `job.sh`; the AR batch is 16 by default with `--memory-check`).
+- If both fit, the global batch is 16; otherwise it is 8. Record peak allocated and reserved memory. `scripts/smoke_ratio.py memory` writes the choice and both peaks.
 
 **2. Validate the batched Fast-dLLM v2 decoder** on cases with a known answer before you trust it:
-- (a) with the official rule (threshold), it reproduces the official `batch_sample` token for token;
-- (b) at batch 1 with the sub-block cache off, it reproduces the harness loop for top-k;
-- (c) at one token per step, every arm equals `co-reveal`;
-- (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: the share of identical items and the first differing step. Evaluate (d) at the end of step 3, before the pilot.
+- (a) with the official rule (threshold), it reproduces the official `batch_sample` token for token (CPU: `tests/oracle/test_batch_loop_vs_official.py`; GPU: `uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py`, which also checks the planner path against the vectorized threshold path);
+- (b) at batch 1 with the sub-block cache off, it reproduces the harness loop for top-k (CPU: `tests/integration/test_batch_trace_identity.py`);
+- (c) at one token per step, every arm equals `co-reveal` (CPU: `tests/integration/test_arms_check_c.py`);
+- (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: `scripts/batch_agreement.py --reference <batch-1 speed file> --other <batch-8 or batch-16 speed file> --intersect --json <file>`, which compares the items both sides hold (the 48 shared items; excluded ids are listed). Report the share of identical items and, for each differing item, the first differing token: its index, block and sub-block. Evaluate (d) at the end of step 3, before the pilot. After the smoke, also run the cache-off diagnostic, to separate the shared cache refresh from bf16 batch numerics, through `job.sh`, per language (`--lang es`, then `--lang en`): `speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch 1 --tau 0.9 --no-block-cache`, and `speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --batch <global batch> --require-full-batches --tau 0.9 --no-block-cache`. Then `scripts/batch_agreement.py --reference <no-cache B=1 file> --other <no-cache global-batch file> --intersect`. Report its agreement next to the cached one, never in table 40. The flag is a diagnostic: its files are refused by the smoke table and by `--memory-check`.
 
-A mismatch you cannot explain is a harness failure: stop.
+A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: stop. Check (d) is reported with a diagnosis and never stops the run.
 
 **3. Latency smoke**
-- First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything.
+- First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything: `scripts/smoke_ratio.py literature` writes it and refuses to overwrite it. The range is descriptive: it is reported next to the measured value, with every mismatch, and it never ends checkpoint 0.
 - Then time Fast-dLLM v2 with τ = 0.9 and the sub-block cache on, against Qwen2.5-7B-Instruct at the same batch, on the same prompts and caps.
   - Use the MGSM pilot items in Spanish and in English.
   - Batch 1: all 50 items per language.
-  - Batch 8 and batch 16 (16 only if it fits): 48 of those items, so that every batch is full (6 × 8, 3 × 16).
+  - Batch 8 and batch 16 (16 only if it fits): 48 of those items, so that every batch is full (6 × 8, 3 × 16): `--limit 48 --require-full-batches`. Commands, through `job.sh`: `speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch N --tau 0.9` (`--finished-rows keep` by default; English with `--lang en`) and `speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch N`.
 - Save the output tokens of every timed run (check d needs them).
-- Use the wall time to finish the same items, with model load and warmup outside the timer. Report wall time, output words per second, tokens per second, tokens per forward and forwards per output word.
-- The English ratio must fall in the literature range at the batch closest to the literature case's batch. If it does not, report it with your diagnosis and end checkpoint 0 there.
+- Use the wall time to finish the same items, with model load and warmup outside the timer. Report wall time, output words per second, tokens per second, tokens per forward (tokens over decode + commit forwards) and forwards per output word ((decode + commit) forwards over output words), with the decode-only forwards per word beside it and the prefill reported apart. The primary row is `--finished-rows keep`; the `drop` sensitivity row goes into table 40 with its keep-vs-drop agreement.
+- The English ratio is compared with the literature range at the batch closest to the literature case's batch (table 40's `in_range` flag). The comparison is descriptive: an out-of-range ratio is reported with your diagnosis and every mismatch (GPU, batch, decoding rule, output length), and checkpoint 0 continues.
 - The Spanish ratio and the Spanish vs English comparison are descriptive.
 
 **4. Pilot**
 - Fast-dLLM v2 at k = 1, k = 4 and τ = 0.9, Spanish and English, on the 50 pilot items of every benchmark, at the global batch.
-- Then the power recompute.
+- Then the power recompute. The pre-built specs are `configs/experiments/cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml` and `cp0-pilot-ifeval.yaml` (batch 16; to fall back to 8 after a failed memory check, change `batch` in all three and nothing else, as their comments say). Run each with `bench.py run` through `job.sh`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`, then `bench.py rows`, which writes `results/cp0-pilot-*/items.csv`. Then `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-0/tables`.
 
 **5. CPU work**
-- Table 35 from the FLORES+ references.
-- One blinded annotation sheet per language for table 36 (`scripts/bench.py export-annotation`, or an equivalent for runs outside the bench), drawn from the pilot outputs:
-  - 100 words the metric flags;
-  - 50 unflagged multi-token words;
-  - a second-labeller column on 50 of the flagged and on the 50 unflagged.
-- If a language has fewer than 100 flagged words, include all of them and write how many are missing.
+- Table 35 from the FLORES+ references: `uv run python scripts/fertility.py --out-dir results/comparison-final/checkpoint-0/tables` (all 1012 sentences per language; tokens per word over all tokens, the primary rate, and over the word-assigned tokens beside it; percentile bootstrap over sentences, 2,000 resamples, seed 0).
+- One blinded annotation sheet per language for table 36 (`uv run python scripts/annotation_sheet.py --specs configs/experiments/cp0-pilot-mgsm.yaml configs/experiments/cp0-pilot-flores.yaml configs/experiments/cp0-pilot-ifeval.yaml --lang es --out-dir results/comparison-final/checkpoint-0/annotation`, and the same with `--lang en`), drawn from the pilot outputs after their `broken_words@2` scores, at tau 1.5 and seed 0, round-robin over the cells (experiment x setting):
+  - 100 words the metric flags (single-token duplicates count as flagged);
+  - 50 unflagged words of at least 2 tokens;
+  - a second-labeller file (`annotation-<lang>-second.csv`, separate and blind) with 50 of the flagged and the 50 unflagged words. The key (`annotation-<lang>-key.csv`) un-blinds the sheet: never share it with labellers, never commit it.
+- If a language has fewer than 100 flagged words, include all of them and write how many are missing (a `SHORTFALL` file).
+- R3 noise check: `uv run python scripts/word_rule_agreement.py --runs <the run directories of the three pilot specs> --json results/comparison-final/checkpoint-0/tables/word_rule_agreement.json` (CPU, tokenizer only). Report its agreement per model and language in RESULT.md.
 
 # Checkpoints 1–3
 
@@ -189,28 +190,30 @@ A mismatch you cannot explain is a harness failure: stop.
 - k sweep: Fast-dLLM v2, top-k × `co-reveal`, k = 1, 2, 4 and 8, Spanish and English, on all main items of MGSM, FLORES+ and IFEval.
 - The τ = 0.9 cell: Fast-dLLM v2, threshold × `co-reveal`, on the same items and languages.
 - The LLaDA control.
-- If an annotation sheet has fewer than 100 flagged words, complete it from this checkpoint's k = 8 outputs (same format).
-- Deliver 30, 31, 34, 35, 37, 41 and 42.
+- If an annotation sheet has fewer than 100 flagged words, complete it from this checkpoint's k = 8 outputs (same format) with `annotation_sheet.py --top-up`, which keeps existing row ids.
+- Deliver 37 (`scripts/table37.py table`, with `--validation` from table 36 once human labels exist). Plots 30, 31 and 34 and tables 41 and 42 are tier B (see Plots and tables).
 
 **Checkpoint 2:** the grouping arms (E3b) at k = 4, Spanish first, then English.
 - Arms, defined in spec-final §6.0: `co-reveal` (reuse the k = 4 cell), `one-per-word`, `random-paced`, no-adjacent-pair and the shifted-boundary placebo.
 - Benchmarks: MGSM and IFEval.
 - When fewer than 4 positions are eligible, reveal fewer and report the shortfall.
-- Use the documented rule that assigns a masked position to a word.
-- Deliver 32 and 38, and update 34 and 41.
+- Use the documented rule that assigns a masked position to a word (R3, `tokenization/predicted_words.py`).
+- Deliver 32 and 38, and update 34 and 41 (all tier B, see Plots and tables).
 
 **Checkpoint 3**, in this order:
 1. Frontier: `one-per-word` at k = 2 and 8, Spanish first, then English, on MGSM and IFEval.
 2. PARD at its official configuration, Spanish and English, on MGSM and IFEval.
 3. AR anchor: Qwen2.5-7B-Instruct on MGSM, FLORES+ and IFEval, Spanish and English, all main items.
 
-Deliver 33 and 39, and the final version of every item.
+Deliver 33 and 39 (both tier B, see Plots and tables), and the final version of every table that has a renderer.
 
 # Plots and tables
 
 Use the spec-final `shells.md` layouts where one is named. Spanish and English always appear side by side.
 
-Plots:
+**Tier B, not built.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main (matplotlib is not a dependency). This run does not build them: each is reported absent in RESULT.md with the reason "renderer not built (tier B)".
+
+Plots (tier B, not built on main):
 - 30. Broken words per 100 words vs k, Spanish vs English, Fast-dLLM v2, with LLaDA at k = 1 and 4 (F3a.2).
 - 31. Score relative to k = 1 vs k, Spanish vs English; descriptive (F3a.1 layout, intervals only).
 - 32. Forest plot at k = 4: each arm minus `co-reveal`, in broken words and in score, with 95% intervals (F3b.1 layout, intervals only).
@@ -220,20 +223,20 @@ Plots:
   - Threshold τ = 0.9 and PARD are single points at the cost they realized.
 - 34. Mechanism: break rate by how many pieces of the word were revealed in the same step.
 
-Tables:
-- 35. Tokens per word and % multi-token words, by tokenizer (qwen2.5, llada) and language (T0.1 layout).
-- 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Recall: "not estimated".
+Tables (38, 39, 41 and 42 are tier B, not built):
+- 35. Tokens per word and % multi-token words, by tokenizer (qwen2.5, llada) and language (T0.1 layout). `scripts/fertility.py`.
+- 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Sheet: `scripts/annotation_sheet.py`. The reader is `analysis/table36.py`, which has no script on main: until one exists, table 36 is reported with the reason "reader not wired to a script". Recall: "not estimated".
   - The humans supply the labels in `results/comparison-final/human_labels/`.
   - If none are there, the cell reads "absent: no human labels".
-- 37. The decision at k = 4 on broken words: Spanish minus English difference, interval, label and validation status.
+- 37. The decision at k = 4 on broken words: Spanish minus English difference, interval, label and validation status. `scripts/table37.py table`, with the per-benchmark rows beside the pooled one.
 - 38. Validity of each arm: realized tokens per forward pass, steps with a shortfall, and extra forward passes compared with `co-reveal` (T3b.1).
 - 39. AR anchor: scores of Qwen2.5-7B-Instruct on the same benchmarks and languages.
 - 40. Latency smoke, by language and batch (1, 8, 16):
   - the measured dLLM/AR time ratio and output words per second;
-  - the literature range (English only), with the source and every mismatch (GPU, batch, decoding rule, output length).
+  - the literature range (English only), with the source and every mismatch (GPU, batch, decoding rule, output length). Built by `scripts/smoke_ratio.py literature` (before timing) and `table`; the `finished_rows: drop` sensitivity row is added where it exists.
 - 41. Qualitative examples of broken words, drawn at random with a fixed seed (T3b.2).
 - 42. The τ = 0.9 cell, Spanish vs English, descriptive: broken words per 100 words, score per benchmark, tokens per forward and forwards per output word.
-- 43. Decoder validation: checks (a)–(d) with pass or fail, the chosen global batch and peak memory.
+- 43. Decoder validation: checks (a)–(d) with pass or fail, the chosen global batch and peak memory. `scripts/smoke_ratio.py memory` gives the batch and the peaks; the pass or fail of each check is written by hand from its test output and the `batch_agreement.py` report.
 
 # Output contract
 
@@ -249,10 +252,10 @@ Write everything to `results/comparison-final/checkpoint-<N>/`:
   - absent cells, each with its reason;
   - failures, each classified as model/harness or spec;
   - which conclusions no human has reviewed.
-- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV.
+- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV. No plot renderer exists on main (tier B): no plots are written in this run.
 - `COST.md`: measured L4-hours per cell and per checkpoint, plus the projection for every remaining checkpoint.
-- `PROGRESS.md`: one line "HH:MM done / next" every 15 minutes.
-- `RUNLOG.md`: every GPU command with its start, end and exit code.
+- `PROGRESS.md`: one line "HH:MM done / next" every 15 minutes, written by the ticker (`ticker.sh`), not by you. Set its "next" text with `job.sh note "<text>"`.
+- `RUNLOG.md`: every job with its start, end and exit code, written by the job wrapper (`job.sh`), not by you.
 - `DONE`, written last.
 
 Raw generations and per-step traces go under `runs/` (gitignored) and stay on the disk; the launcher collects your session trace.
