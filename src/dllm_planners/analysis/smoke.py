@@ -14,7 +14,8 @@ being the `finished_rows: keep` dLLM files. Per side, wall = mean over repeats o
 outside the files' timers). speedup = AR wall / dLLM wall, time ratio = dLLM wall / AR wall. Words
 and tokens per second are the files' own (sum over sum); the dLLM tokens per forward and forwards
 per word are the file's (decode + commit denominator, decode-only beside it; Ciro decisions 2,
-2026-11-08). English rows carry the literature range, its source and every mismatch (GPU, batch,
+2026-11-08), and the file's totals of prefill forwards and of batch forwards (counted once per
+batch call). English rows carry the literature range, its source and every mismatch (GPU, batch,
 decoding rule, AR model, output length). `in_range` is set only on the measured English row whose
 batch is closest to the literature case's batch (ties: the smaller batch) and is labelled
 descriptive: by Ciro decision 1 (2026-11-08) it is reported, it never ends checkpoint 0. A cell
@@ -71,6 +72,7 @@ COLUMNS = (
     "dllm_wall_s", "ar_wall_s", "speedup_ar_over_dllm", "time_ratio_dllm_over_ar",
     "dllm_words_per_s", "ar_words_per_s", "dllm_tokens_per_s", "ar_tokens_per_s",
     "dllm_tokens_per_forward", "dllm_gen_forwards_per_word", "dllm_decode_forwards_per_word",
+    "dllm_prefill_forwards", "dllm_batch_forwards",
     "dllm_mean_output_tokens", "ar_mean_output_tokens", "dllm_gpu", "ar_gpu",
     "lit_source", "lit_figure", "lit_gpu", "lit_batch", "lit_decoding_rule",
     "lit_speedup_ar_over_dllm_lo", "lit_speedup_ar_over_dllm_hi",
@@ -490,6 +492,11 @@ def smoke_table(
                 row["dllm_tokens_per_forward"] = d[0].get("tokens_per_forward")
                 row["dllm_gen_forwards_per_word"] = d[0].get("gen_forwards_per_word")
                 row["dllm_decode_forwards_per_word"] = d[0].get("decode_forwards_per_word")
+                # totals as in the file: prefill_forwards sums the prefill-role forwards of every
+                # row and repeat (reported apart from the headline); counters.batch_fwd is the
+                # number of forwards the batches ran, summed once per call (not per row)
+                row["dllm_prefill_forwards"] = d[0].get("prefill_forwards")
+                row["dllm_batch_forwards"] = (d[0].get("counters") or {}).get("batch_fwd")
             if row["status"] == "measured":
                 row["speedup_ar_over_dllm"] = row["ar_wall_s"] / row["dllm_wall_s"]
                 row["time_ratio_dllm_over_ar"] = row["dllm_wall_s"] / row["ar_wall_s"]
@@ -594,13 +601,18 @@ def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, A
         "| lang | batch | status | n items | dLLM wall s | AR wall s | "
         "speedup (t_AR / t_dLLM) | time ratio (t_dLLM / t_AR) | "
         "dLLM words/s | AR words/s | dLLM tok/s | AR tok/s | dLLM tok/fwd | "
-        "dLLM fwd/word (decode+commit) | dLLM fwd/word (decode) | in range |"
+        "dLLM fwd/word (decode+commit) | dLLM fwd/word (decode) | "
+        "dLLM prefill fwd (total) | dLLM batch fwd (total) | in range |"
     )
     lines = [
         "# Table 40: latency smoke, Fast-dLLM v2 vs AR, by language and batch",
         "",
         f"speedup = {SPEEDUP_DEF}; time ratio = {TIME_RATIO_DEF}. Wall = mean over repeats of "
-        "the summed batch walls (time to finish the row's items). [measured]",
+        "the summed batch walls (time to finish the row's items). Prefill and batch forwards are "
+        "totals over all rows and repeats of the file: prefill is reported apart from the "
+        "decode + commit headline; batch forwards are the forwards the batches ran, counted once "
+        "per batch call (not per row), so they are not comparable to the per-word figures. "
+        "[measured]",
         "",
         f"models: dLLM {_models(rows, 'dllm_model')} (tau {_models(rows, 'dllm_tau')}), "
         f"AR {_models(rows, 'ar_model')}",
@@ -613,7 +625,7 @@ def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, A
         "speedup_ar_over_dllm", "time_ratio_dllm_over_ar", "dllm_words_per_s", "ar_words_per_s",
         "dllm_tokens_per_s",
         "ar_tokens_per_s", "dllm_tokens_per_forward", "dllm_gen_forwards_per_word",
-        "dllm_decode_forwards_per_word", "in_range",
+        "dllm_decode_forwards_per_word", "dllm_prefill_forwards", "dllm_batch_forwards", "in_range",
     )  # fmt: skip
     for r in rows:
         lines.append("| " + " | ".join(_fmt(r.get(k)) for k in keys) + " |")

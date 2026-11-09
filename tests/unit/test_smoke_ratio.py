@@ -199,6 +199,26 @@ def test_six_rows_with_spec_item_counts(tmp_path, runs):
         assert r["dllm_words_per_s"] > 0 and r["ar_tokens_per_s"] > 0
 
 
+def test_prefill_and_batch_forwards_are_the_files_totals(tmp_path, runs):
+    rows = table(tmp_path, runs)
+    for r in rows:
+        src = runs[("dllm", r["lang"], r["batch"])]
+        assert r["dllm_prefill_forwards"] == src["prefill_forwards"] >= 0
+        assert r["dllm_batch_forwards"] == src["counters"]["batch_fwd"] > 0
+        # the files' own pairing: batch forwards are counted per call, prefill per row
+        assert r["dllm_batch_forwards"] == sum(b["batch_fwd"] for b in src["per_batch"])
+
+    # a record without them leaves the cells empty, never guessed
+    def strip(key, obj):
+        if key == ("dllm", "es", 1):
+            obj.pop("prefill_forwards")
+            obj.pop("counters")
+
+    rows = table(tmp_path, runs, lit=tmp_path / "lit.json", edit=strip)
+    es1 = next(r for r in rows if (r["lang"], r["batch"]) == ("es", 1))
+    assert es1["dllm_prefill_forwards"] is None and es1["dllm_batch_forwards"] is None
+
+
 def test_ratio_arithmetic_and_english_boundary(tmp_path, runs):
     def edit(key, obj):
         if key[2] == 1:
@@ -728,12 +748,14 @@ def test_cli_end_to_end(tmp_path, runs, memory_runs, capsys):
     md = md_out.read_text(encoding="utf-8")
     assert "descriptive" in md and "arXiv 2509.26328" in md
     assert "speedup (t_AR / t_dLLM)" in md and "time ratio (t_dLLM / t_AR)" in md
+    assert "dLLM prefill fwd (total)" in md and "dLLM batch fwd (total)" in md
     assert f"dLLM {DLLM_KEY}" in md and f"AR {AR_KEY}" in md
     with csv_out.open(encoding="utf-8", newline="") as h:
         header = next(csv.reader(h))
     assert {"speedup_ar_over_dllm", "time_ratio_dllm_over_ar", "dllm_model", "ar_model"} <= set(
         header
     )
+    assert {"dllm_prefill_forwards", "dllm_batch_forwards"} <= set(header)
     assert "speedup" not in header and "time_ratio" not in header
 
     d, a = memory_runs
