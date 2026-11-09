@@ -177,6 +177,16 @@ def test_job_command_allowlist(repo: Path) -> None:
         ["env", "FOO=1", "uv", "run", "python", "scripts/bench.py", "plan", "x.yaml"],
         ["git", "push"],
         ["curl", "http://x"],
+        # GPU tests: only the named files, optionally -rA (pytest deletes an existing --basetemp)
+        ["uv run pytest -m gpu"],
+        ["uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py --basetemp=runs"],
+        ["uv run pytest -m gpu --basetemp=results tests/gpu/test_batch_v2_gpu.py"],
+        ["uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA --junitxml=results/x.xml"],
+        ["uv run pytest -m gpu tests/gpu/test_other_gpu.py -rA"],
+        [
+            "env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu "
+            "tests/gpu/test_parity_gpu.py -rA --basetemp=runs"
+        ],
     ]
     for i, cmd in enumerate(refused):
         r = _bash(repo, JOB, "start", f"bad{i}", "--", *cmd)
@@ -186,7 +196,13 @@ def test_job_command_allowlist(repo: Path) -> None:
     # the other allowed prefixes
     assert (
         _bash(
-            repo, JOB, "start", "gpu-tests", "--gpu", "--", "uv", "run", "pytest", "-m", "gpu"
+            repo,
+            JOB,
+            "start",
+            "gpu-tests",
+            "--gpu",
+            "--",
+            "uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA",
         ).returncode
         == 0
     )

@@ -18,6 +18,12 @@ MIN_DISK_GB="${WORKER_MIN_DISK_GB:-40}"
 
 # uv installs to ~/.local/bin, which a non-interactive shell does not have on PATH.
 export PATH="$HOME/.local/bin:$PATH"
+# Strip Anthropic and cloud credentials from every subprocess the worker starts (Bash calls and jobs): only the claude process
+# itself keeps them. Without this, any command could print the API key into a log or the committed trace.
+export CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
+# Optional spend cap for the claude session (API billing): WORKER_MAX_BUDGET_USD=<dollars>.
+BUDGET_ARGS=()
+if [ -n "${WORKER_MAX_BUDGET_USD:-}" ]; then BUDGET_ARGS=(--max-budget-usd "$WORKER_MAX_BUDGET_USD"); fi
 
 [ -z "${CLAUDECODE:-}" ] || { echo "Run this from a plain terminal, not from inside Claude Code."; exit 1; }
 if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f .env ]; then
@@ -117,6 +123,7 @@ DIRTY=false
   echo "uv: $(command -v uv)"
   echo "model: $MODEL"
   echo "effort: $EFFORT"
+  echo "max_budget_usd: ${WORKER_MAX_BUDGET_USD:-none}"
   echo "settings_sha256: $(sha_of "$W/settings.json")"
   echo "session_id: $SID"
   echo "gpu: $(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2> /dev/null | head -n 1)"
@@ -153,7 +160,7 @@ BASH_DEFAULT_TIMEOUT_MS=1200000 BASH_MAX_TIMEOUT_MS=1200000 "$CLAUDE_BIN" -p \
   --setting-sources project --strict-mcp-config \
   --agents "$W/agent.json" --agent experiment-worker \
   --model "$MODEL" --effort "$EFFORT" \
-  --permission-mode dontAsk \
+  --permission-mode dontAsk   "${BUDGET_ARGS[@]}" \
   --session-id "$SID" \
   --output-format stream-json --verbose \
   --append-system-prompt "$APPEND" \

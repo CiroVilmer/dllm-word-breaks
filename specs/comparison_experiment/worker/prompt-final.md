@@ -2,7 +2,7 @@ Work autonomously on the task below. No human is available while a checkpoint ru
 
 You run on a Google Cloud VM with one NVIDIA L4 24 GB, in a clone of the repo `dllm-planners` (masked diffusion LLM "planners", Spanish vs English).
 - **Hard stop.** The humans set a hard stop with `--max-run-duration`, so the VM can die in the middle of a job. Write every result to disk as soon as it exists, and make every job resumable by skipping items already on disk.
-- **Network and environment.** Use the network to download models and datasets, the official Fast-dLLM code and papers. Use the repo's uv environment (`uv sync`, `uv run ...`).
+- **Network and environment.** Use the network to download models and datasets, the official Fast-dLLM code and papers. Use the repo's uv environment (`uv sync --locked`, `uv run ...`).
 - **Branch.** Put any new code on a new local branch named as AGENTS.md says, with type `exp`, and keep your commits on it. You may commit locally; pushing is denied.
 - **Conventions.** Follow AGENTS.md "Claims and evidence" and "Research-code conventions": seed everything, count forward passes inside the loop, and write a manifest for every run.
 - **Approval.** Your launch is the humans' approval for this checkpoint's GPU jobs and for downloading the three models below.
@@ -52,6 +52,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - The ceiling is 197 L4-hours, estimated at batch 1, against about 270 available. The experiments were sized to fit it.
   - Fast-dLLM v2 and Qwen run at the global batch, so the real cost should be well below the ceiling.
   - Use the throughput you measure, not these estimates, for every projection: take it from the smoke and pilot throughput at the global batch, never from the hours that `bench.py plan` prints (its estimates ignore the batch size: tier B).
+  - Before your first measurement, project with the throughput measured on this VM on 2026-11-09 (`vault/30-experiments/2026-11-09-vm-prelaunch-checks.md`; MGSM Spanish, 16 items, cap 256, one repeat, τ = 0.9): Fast-dLLM v2 24.2 / 75.9 / 83.8 tokens per second at batch 1 / 8 / 16, Qwen2.5-7B 16.7 / 92.6 / 162.5. These are rough; replace them with your own as soon as the smoke has run. The lack of a measurement is never a reason not to start a checkpoint-0 job.
 - Count wall-clock hours of the VM since your launch.
 - Each checkpoint has its own cap. Start a job only if its projected end fits within that cap.
 
@@ -66,7 +67,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
 - GPU jobs run one at a time through `job.sh`: it refuses a second `--gpu` start while one is running, and a GPU command without `--gpu`.
 - Start checkpoint N > 0 only if the folder of checkpoint N − 1 contains a `HUMAN_APPROVED` file. If it does not, write one line saying so and exit. `run.sh` checks the same file before it starts you, and you check it again.
-- The humans write `HUMAN_APPROVED` only after three checks: the measured cost fits what remains, they audited the work, and the partial tables and plots are already valuable and verified.
+- The humans write `HUMAN_APPROVED` only after three checks: the measured cost fits what remains, they audited the work, and the partial tables (and plots, once a renderer exists) are already valuable and verified.
 
 **Ending a checkpoint**
 - End every checkpoint in this order:
@@ -148,6 +149,12 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 # Checkpoint 0
 
+**Order of the GPU jobs, and what is dropped first.** Run the GPU jobs in this order: (1) load and parity, (2) memory check, (3) latency smoke (literature range first), (4) the pilot (the three `cp0-pilot-*` specs), and only then (5) the diagnostics: the cache-off runs of check (d), the `drop` sensitivity runs and the batch-effect check of step 4. If the cap gets tight, drop diagnostics first, in reverse order of this list; never skip or shorten the pilot, which feeds the power recompute and the annotation sheets.
+
+**Never cut the pilot pairs.** Run every pilot spec on all its items (50 pairs per benchmark). Never pass `--limit` to `bench.py run` on these specs: on batched cells it keeps the longest prompts, mostly Spanish, and breaks the es/en pairs. `--limit 48 --require-full-batches` is used only on the smoke's speed scripts, as written below.
+
+**Timing repeats.** Pass `--warmup 1 --repeats 1` to every `speed_dllm.py` and `speed_ar.py` timing run of the smoke and of the diagnostics (not to `--memory-check`). The smoke is descriptive; more repeats would cost GPU time without changing a decision.
+
 **1. Load and memory**
 - Load the three models on the L4 in bf16 (`scripts/check_env.py --forward <key>`, through `job.sh --gpu`; download a missing snapshot first with `scripts/download_models.py <key>`, also through `job.sh --gpu`) and run their GPU parity tests, one `job.sh --gpu` job each, one after the other:
   - `env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py -rA` (Fast-dLLM v2 7B against the official generate; `job.sh` accepts this one env prefix and no other);
@@ -165,7 +172,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - (c) at one token per step, every arm equals `co-reveal` (CPU: `tests/integration/test_arms_check_c.py`);
 - (d) report token agreement between the global batch and batch 1. Take it from the smoke's τ = 0.9 runs on the same MGSM items, without extra generations: `uv run python scripts/batch_agreement.py --reference <batch-1 speed file> --other <batch-8 or batch-16 speed file> --intersect --json results/comparison-final/checkpoint-0/tables/check-d-<lang>.json`, which compares the items both sides hold (the 48 shared items; excluded ids are listed). Report the share of identical items and, for each differing item, the first differing token: its index, block and sub-block. Evaluate (d) at the end of step 3, before the pilot. After the smoke, also run the cache-off diagnostic, to separate the shared cache refresh from bf16 batch numerics, through `job.sh --gpu`, per language (`--lang es`, then `--lang en`): `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --batch 1 --tau 0.9 --no-block-cache`, and `uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang <es|en> --limit 48 --batch <global batch> --require-full-batches --tau 0.9 --no-block-cache`. Then `scripts/batch_agreement.py --reference <no-cache B=1 file> --other <no-cache global-batch file> --intersect`. Report its agreement next to the cached one, never in table 40. The flag is a diagnostic: its files are refused by the smoke table and by `--memory-check`.
 
-A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: stop. Check (d) is reported with a diagnosis and never stops the run.
+A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: stop. Check (d) is reported with a diagnosis and never stops the run: in table 43 its result is the measured agreement, not pass or fail. Expect it to be low: on 2026-11-09 Fast-dLLM v2 agreed with batch 1 on 2 of 16 items at batch 8 and 16, and Qwen on 8 of 16 (same note as above); a low agreement is the expected finding, not a harness failure.
 
 **3. Latency smoke**
 - First pick the literature case of Fast-dLLM v2 against its AR base: paper, table, GPU, batch and decoding rule. Write its dLLM/AR time ratio range to a file before you time anything: `uv run python scripts/smoke_ratio.py literature --out results/comparison-final/checkpoint-0/tables/literature-range.json --source <paper, e.g. arXiv id> --figure <figure or table> --gpu <GPU> --batch <batch of the case> --rule "<decoding rule as stated, or not stated>" --ar-model <the AR base> --quantity speedup|time-ratio --lo <lo> --hi <hi> --notes "<how you read the numbers>"` writes it and refuses to overwrite it. The range is descriptive: it is reported next to the measured value, with every mismatch, and it never ends checkpoint 0.
@@ -181,7 +188,8 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 
 **4. Pilot**
 - Fast-dLLM v2 at k = 1, k = 4 and τ = 0.9, Spanish and English, on the 50 pilot items of every benchmark, at the global batch.
-- Then the power recompute. The pre-built specs are `configs/experiments/cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml` and `cp0-pilot-ifeval.yaml` (batch 16; to fall back to 8 after a failed memory check, change `batch` in all three and nothing else, as their comments say). Run each with `bench.py run` through `job.sh --gpu` (one at a time), then `bench.py score --metric broken_words@2 --taus 1.5,2.0`, then `bench.py rows`, which writes `results/cp0-pilot-*/items.csv`. Then `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-0/tables`.
+- Then the power recompute ("Power recompute" above). The pre-built specs are `configs/experiments/cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml` and `cp0-pilot-ifeval.yaml` (batch 16; to fall back to 8 after a failed memory check, change `batch` in all three and nothing else, as their comments say). Run each with `bench.py run` through `job.sh --gpu` (one at a time), then `bench.py score --metric broken_words@2 --taus 1.5,2.0`, then `bench.py rows`, which writes `results/cp0-pilot-*/items.csv`. Then `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-0/tables`.
+- Batch-effect check (a diagnostic, run after the pilot; proposed 2026-11-09, see the spec's comment): `configs/experiments/cp0-batch1-mgsm.yaml` runs the MGSM pilot at k = 1 and k = 4 at batch 1. Run it with `bench.py run` through `job.sh --gpu`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`. Report in RESULT.md, per language and k, broken words per 100 words and the MGSM score at batch 1 next to the same cells at the global batch, and the token agreement of each pair of run directories (`uv run python scripts/batch_agreement.py --reference <batch-1 run dir> --other <global-batch run dir> --json results/comparison-final/checkpoint-0/tables/batch-effect-<cell>.json`). Descriptive: no label, and it never stops the run.
 
 **5. CPU work**
 - Table 35 from the FLORES+ references: `uv run python scripts/fertility.py --out-dir results/comparison-final/checkpoint-0/tables` (all 1012 sentences per language; tokens per word over all tokens, the primary rate, and over the word-assigned tokens beside it; percentile bootstrap over sentences, 2,000 resamples, seed 0).
@@ -219,7 +227,7 @@ Deliver 33 and 39 (both tier B, see Plots and tables), and the final version of 
 
 Use the spec-final `shells.md` layouts where one is named. Spanish and English always appear side by side.
 
-**Tier B, not built.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main (matplotlib is not a dependency). This run does not build them: each is reported absent in RESULT.md with the reason "renderer not built (tier B)".
+**Tier B, deferred.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main yet (matplotlib is not a dependency). The humans add the renderers between checkpoints; you do not build them. Until a renderer is on main, report each one absent in RESULT.md with the reason "renderer not built yet (tier B)", and write the CSVs they would read when the data exists.
 
 Plots (tier B, not built on main):
 - 30. Broken words per 100 words vs k, Spanish vs English, Fast-dLLM v2, with LLaDA at k = 1 and 4 (F3a.2).
@@ -244,7 +252,7 @@ Tables (38, 39, 41 and 42 are tier B, not built):
   - the literature range (English only), with the source and every mismatch (GPU, batch, decoding rule, output length). Built by `scripts/smoke_ratio.py literature` (before timing) and `table`: `uv run python scripts/smoke_ratio.py table --literature results/comparison-final/checkpoint-0/tables/literature-range.json --dllm <the keep dLLM files> --ar <the AR files> [--drop <the drop files> --drop-agreement <the keep-vs-drop reports>] --out-csv results/comparison-final/checkpoint-0/tables/table40.csv --out-md results/comparison-final/checkpoint-0/tables/table40.md`; the `finished_rows: drop` sensitivity row is added where it exists. The table also prints each dLLM cell's prefill forward total and the batch's total forward passes (counted once per batch call).
 - 41. Qualitative examples of broken words, drawn at random with a fixed seed (T3b.2).
 - 42. The τ = 0.9 cell, Spanish vs English, descriptive: broken words per 100 words, score per benchmark, tokens per forward and forwards per output word.
-- 43. Decoder validation: checks (a)–(d) with pass or fail, the chosen global batch and peak memory. `scripts/smoke_ratio.py memory` gives the batch and the peaks; the pass or fail of each check is written by hand from its test output and the `batch_agreement.py` report.
+- 43. Decoder validation: checks (a)–(c) with pass or fail, check (d) as its measured agreement (no pass or fail), the chosen global batch and peak memory. `scripts/smoke_ratio.py memory` gives the batch and the peaks; the pass or fail of each check is written by hand from its test output and the `batch_agreement.py` report.
 
 # Output contract
 
@@ -260,7 +268,7 @@ Write everything to `results/comparison-final/checkpoint-<N>/`:
   - absent cells, each with its reason;
   - failures, each classified as model/harness or spec;
   - which conclusions no human has reviewed.
-- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV. No plot renderer exists on main (tier B): no plots are written in this run.
+- `tables/*.csv` and `plots/*.png`. Every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV. No plot renderer exists on main yet (tier B): until one is merged, no plots are written.
 - `COST.md`: measured L4-hours per cell and per checkpoint, plus the projection for every remaining checkpoint.
 - `PROGRESS.md`: one line "HH:MM done / next" every 15 minutes, written by the ticker (`ticker.sh`), not by you. Set its "next" text with `job.sh note "<text>"`.
 - `RUNLOG.md`: every job with its start, end and exit code, written by the job wrapper (`job.sh`), not by you.

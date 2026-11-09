@@ -108,7 +108,23 @@
       "Write(./.worker_state/**)",
       "Write(./results/comparison-final/*/RUNLOG.md)",
       "Write(./results/comparison-final/*/PROGRESS.md)",
-      "Write(./results/comparison-final/*/jobs/**)"
+      "Write(./results/comparison-final/*/jobs/**)",
+      "Bash(uv run pytest *basetemp*)",
+      "Bash(uv run pytest *junit*)",
+      "Bash(git add -f *)",
+      "Bash(git add * -f *)",
+      "Bash(git add * -f)",
+      "Bash(git add --force*)",
+      "Bash(git add * --force*)",
+      "Bash(git commit -F*)",
+      "Bash(git commit * -F*)",
+      "Bash(git commit *--file*)",
+      "Bash(grep *ANTHROPIC*)",
+      "Bash(grep *HF_TOKEN*)",
+      "Bash(grep *sk-ant*)",
+      "Bash(env)",
+      "Bash(env *)",
+      "Bash(printenv*)"
     ]
   }
 }

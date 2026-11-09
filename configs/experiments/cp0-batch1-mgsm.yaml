@@ -1,0 +1,14 @@
+# Checkpoint 0 batch-effect check (proposed 2026-11-09, pending Ciro's review): the MGSM pilot cells of
+# cp0-pilot-mgsm.yaml at top-k k = 1 and k = 4, but at batch 1, to compare broken words, scores and tokens with
+# the global-batch pilot cells. Fast-dLLM v2 agreed with batch 1 on 2/16 items at B = 8 and 16 on 2026-11-09
+# (vault/30-experiments/2026-11-09-vm-prelaunch-checks.md), and the shared sub-block cache refresh couples rows,
+# so the batch could bias the k4 - k1 and es - en differences rather than only add noise [hypothesis].
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp0-batch1-mgsm.yaml
+name: cp0-batch1-mgsm
+description: Checkpoint 0 batch-effect check, mgsm, 50 pilot pairs per language, Fast-dLLM v2 7B at top-k k=1 and k=4, batched engine at batch 1.
+dataset: datasets/mgsm-cot-0shot-v1-pilot.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [1, 4], engine: batched, batch: [1]}

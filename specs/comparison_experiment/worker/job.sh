@@ -22,7 +22,10 @@ NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
 # The only env prefix allowed: the v2-7B GPU parity test (tests/gpu/test_parity_gpu.py reads DLLM_PARITY_MODEL).
 PARITY_CMD='env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py'
 PARITY_RE="${PARITY_CMD//./\.}"
-CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|uv run pytest -m gpu( |$)|'"$PARITY_RE"'( |$))'
+# GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
+# existing --basetemp directory, so a free argument list could wipe runs/ or results/.
+GPU_TESTS_RE='uv run pytest -m gpu tests/gpu/(test_parity_llada_gpu|test_batch_v2_gpu|test_ar_generate_gpu)\.py( -rA)?$'
+CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|'"$GPU_TESTS_RE"'|'"$PARITY_RE"'( -rA)?$)'
 GPU_SCRIPTS=" speed_dllm speed_ar check_env download_models "
 
 die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
