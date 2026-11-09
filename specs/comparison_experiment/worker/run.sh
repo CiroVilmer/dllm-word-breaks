@@ -26,11 +26,16 @@ BUDGET_ARGS=()
 if [ -n "${WORKER_MAX_BUDGET_USD:-}" ]; then BUDGET_ARGS=(--max-budget-usd "$WORKER_MAX_BUDGET_USD"); fi
 
 [ -z "${CLAUDECODE:-}" ] || { echo "Run this from a plain terminal, not from inside Claude Code."; exit 1; }
-if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f .env ]; then
-  # Only this one variable is read from .env: the launcher does not source the whole file.
-  ANTHROPIC_API_KEY="$(grep -E '^ANTHROPIC_API_KEY=' .env | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true)"
-  export ANTHROPIC_API_KEY
-fi
+# The key lives outside the repo (WORKER_KEY_FILE, default ~/.config/dllm-worker/anthropic.env, chmod 600), so no command
+# run inside the checkout reads it by accident; the repo .env is a fallback only.
+KEY_FILE="${WORKER_KEY_FILE:-$HOME/.config/dllm-worker/anthropic.env}"
+for f in "$KEY_FILE" .env; do
+  if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f "$f" ]; then
+    # Only this one variable is read: the launcher does not source the whole file.
+    ANTHROPIC_API_KEY="$(grep -E '^ANTHROPIC_API_KEY=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true)"
+    export ANTHROPIC_API_KEY
+  fi
+done
 [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: the worker authenticates with it (export it or put it in .env)."; exit 1; }
 
 # Checkpoint: the first of 0..3 without DONE.

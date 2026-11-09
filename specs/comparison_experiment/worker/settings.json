@@ -124,7 +124,17 @@
       "Bash(grep *sk-ant*)",
       "Bash(env)",
       "Bash(env *)",
-      "Bash(printenv*)"
+      "Bash(printenv*)",
+      "Bash(cat *.env*)",
+      "Bash(head *.env*)",
+      "Bash(tail *.env*)",
+      "Bash(grep *.env*)",
+      "Bash(cat *dllm-worker*)",
+      "Bash(head *dllm-worker*)",
+      "Bash(tail *dllm-worker*)",
+      "Bash(grep *dllm-worker*)",
+      "Bash(ls *dllm-worker*)",
+      "Read(~/.config/**)"
     ]
   }
 }
