@@ -202,8 +202,9 @@ def top_up(
     new_f = round_robin(flagged_pool, max(0, n_flagged - have_f), rng)
     new_u = round_robin(unflagged_pool, max(0, n_unflagged - have_u), rng)
     used = {k["row_id"] for k in key}
-    added = [(r, False, _new_key(rng, used)) for r in new_f]
-    added += [(r, True, _new_key(rng, used)) for r in new_u]
+    drawn = [(r, False) for r in new_f] + [(r, True) for r in new_u]
+    rng.shuffle(drawn)  # the appended tail must not reveal flag or cell by its order
+    added = [(r, unfl, _new_key(rng, used)) for r, unfl in drawn]
     have_df = sum(k["flagged"] == "yes" and k["in_second"] == "yes" for k in key)
     eligible = [k["row_id"] for k in key if k["flagged"] == "yes" and k["in_second"] == "no"]
     eligible += [k for _, u, k in added if not u]
@@ -212,7 +213,10 @@ def top_up(
     extra = set(rng2.sample(eligible, min(need, len(eligible))))
     extra |= {k for _, u, k in added if u}
     sheet = list(existing["sheet"]) + [_sheet_row(r, k) for r, _, k in added]
-    second = list(existing["second"]) + [s for s in sheet if s["row_id"] in extra]
+    in_second = {k["row_id"] for k in key if k["in_second"] == "yes"}
+    new_second = [s for s in sheet if s["row_id"] in extra and s["row_id"] not in in_second]
+    random.Random(f"{seed}:second-topup-order").shuffle(new_second)
+    second = list(existing["second"]) + new_second
     key = [{**k, "in_second": "yes" if k["row_id"] in extra else k["in_second"]} for k in key]
     key += [_key_row(r, k, tau, k in extra) for r, _, k in added]
     return {

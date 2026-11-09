@@ -36,10 +36,14 @@ def _labels(path: Path, known: set[str]) -> dict[str, str]:
     if not path.exists():
         return {}
     out: dict[str, str] = {}
+    seen: set[str] = set()
     for r in _read(path):
         rid = (r.get("row_id") or "").strip()
         if rid not in known:
             raise ValueError(f"{path.name}: row_id {rid!r} is not in the key")
+        if rid in seen:
+            raise ValueError(f"{path.name}: duplicate row_id {rid!r}")
+        seen.add(rid)
         if (r.get("label") or "").strip():
             out[rid] = r["label"].strip()
     return out
@@ -57,12 +61,22 @@ def table36_row(lang: str, labels_dir: Path, key_dir: Path) -> dict:
         "n_double": 0,
     }
     key_path = key_dir / f"annotation-{lang}-key.csv"
+    label_files = [
+        labels_dir / f"annotation-{lang}-labels.csv",
+        labels_dir / f"annotation-{lang}-second-labels.csv",
+    ]
     if not key_path.exists():
+        if any(f.exists() for f in label_files):
+            raise ValueError(f"key missing: {key_path} (label files exist for {lang})")
         return absent
     key = _read(key_path)
     known = {k["row_id"] for k in key}
     first = _labels(labels_dir / f"annotation-{lang}-labels.csv", known)
     second = _labels(labels_dir / f"annotation-{lang}-second-labels.csv", known)
+    not_double = {k["row_id"] for k in key if k["in_second"] != "yes"}
+    stray = sorted(set(second) & not_double)
+    if stray:
+        raise ValueError(f"second labels for rows not in the second sheet: {stray[:5]}")
     flagged_labels = [first.get(k["row_id"]) for k in key if k["flagged"] == "yes"]
     if not any(binary_label(x) is not None for x in flagged_labels):
         return absent

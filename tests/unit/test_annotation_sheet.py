@@ -155,3 +155,21 @@ def test_write_sheet_files(tmp_path):
         "multi_token",
         "in_second",
     ]
+
+
+def test_top_up_tail_is_shuffled_and_second_extras_too(tmp_path):
+    first = ann.draw_sheet(
+        pool(0, 5) + [word("mgsm", "k1", i, broken=True) for i in range(30)], "es"
+    )
+    ann.write_sheet(first, tmp_path, "es")
+    existing = ann.read_existing(tmp_path, "es")
+    extra = [word("k8", "k8", i, broken=True) for i in range(200)]
+    extra += [word("k8", "k8", 1000 + i, broken=False) for i in range(200)]
+    out = ann.top_up(existing, extra, "es", n_unflagged=50)
+    n_old = len(existing["sheet"])
+    flag = {k["row_id"]: k["flagged"] for k in out["key"]}
+    tail = [flag[s["row_id"]] for s in out["sheet"][n_old:]]
+    assert set(tail) == {"yes", "no"}
+    assert tail != sorted(tail) and tail != sorted(tail, reverse=True)
+    new_second = [s["row_id"] for s in out["second"][len(existing["second"]) :]]
+    assert new_second != [s["row_id"] for s in out["sheet"][n_old:] if s["row_id"] in new_second]

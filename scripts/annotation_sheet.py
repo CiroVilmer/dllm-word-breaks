@@ -4,7 +4,12 @@
         --out-dir results/comparison-final/checkpoint-0/annotation [--tau 1.5] [--seed 0] [--top-up]
 
 `--top-up` appends rows from the given specs (checkpoint 1, k = 8) to the sheet already in
---out-dir without changing existing row ids. Code: `dllm_planners.analysis.annotation`."""
+--out-dir without changing existing row ids.
+
+WARNING: annotation-<lang>-key.csv un-blinds the sheet (cell, flag, subtype). Never share it with
+labellers and never commit it (gitignored as results/**/annotation-*-key.csv). Give them
+annotation-<lang>.csv, and the second labeller only annotation-<lang>-second.csv.
+Code: `dllm_planners.analysis.annotation`."""
 
 from __future__ import annotations
 

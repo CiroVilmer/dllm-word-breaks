@@ -96,3 +96,29 @@ def test_empty_label_file_is_absent(drawn):
         tmp / "human_labels" / "annotation-es-labels.csv", {k["row_id"]: "" for k in out["key"]}
     )
     assert table36(tmp / "human_labels", tmp / "key")[0]["precision"] == "absent: no human labels"
+
+
+def test_label_files_without_key_raise(tmp_path):
+    write_labels(tmp_path / "human_labels" / "annotation-es-labels.csv", {"w0": "ok"})
+    with pytest.raises(ValueError, match="key missing"):
+        table36(tmp_path / "human_labels", tmp_path / "key")
+
+
+def test_duplicate_row_ids_in_a_label_file_raise(drawn):
+    out, tmp = drawn
+    rid = out["key"][0]["row_id"]
+    path = tmp / "human_labels" / "annotation-es-labels.csv"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"row_id,label\n{rid},ok\n{rid},broken\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate row_id"):
+        table36(tmp / "human_labels", tmp / "key")
+
+
+def test_second_labels_on_rows_outside_the_second_sheet_raise(drawn):
+    out, tmp = drawn
+    first = {k["row_id"]: "broken" for k in out["key"] if k["flagged"] == "yes"}
+    write_labels(tmp / "human_labels" / "annotation-es-labels.csv", first)
+    outside = next(k["row_id"] for k in out["key"] if k["in_second"] == "no")
+    write_labels(tmp / "human_labels" / "annotation-es-second-labels.csv", {outside: "ok"})
+    with pytest.raises(ValueError, match="not in the second sheet"):
+        table36(tmp / "human_labels", tmp / "key")

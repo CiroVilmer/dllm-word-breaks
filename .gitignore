@@ -69,6 +69,8 @@ results/*/annotation_pools.csv
 # The same two files of the broken_words@2 sheets (one per language)
 results/*/annotation_key_v2_*.csv
 results/*/annotation_pools_v2_*.csv
+# Unblinding key of the cross-benchmark sheet (scripts/annotation_sheet.py), at any depth
+results/**/annotation-*-key.csv
 
 # arXiv PDFs for literature/ (large, third-party): re-fetch with scripts/fetch_literature.py
 literature/pdfs/
