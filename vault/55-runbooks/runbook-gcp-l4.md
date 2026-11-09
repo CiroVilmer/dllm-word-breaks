@@ -2,17 +2,17 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-10-28
+updated: 2026-11-08
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
 stage: both
-related: ["[[2026-10-22-gcp-education-credits-gpu]]", "[[2026-10-17-cloud-gpu-options]]", "[[runbook-gpu-4090]]", "[[models-comparison]]", "[[ADR-0010-model-handling]]", "[[open-questions]]", "[[project-overview]]"]
+related: ["[[2026-10-22-gcp-education-credits-gpu]]", "[[2026-10-17-cloud-gpu-options]]", "[[runbook-gpu-4090]]", "[[models-comparison]]", "[[ADR-0010-model-handling]]", "[[2026-11-08-launch-readiness]]", "[[open-questions]]", "[[project-overview]]"]
 ---
 
 # Runbook: GPU L4 en Google Cloud con los créditos de la materia
 
-> Guía práctica para usar una NVIDIA L4 (24 GB) en Compute Engine con los créditos educativos (50 USD por persona). Investigación y fuentes: [[2026-10-22-gcp-education-credits-gpu]]. **Probado hasta `check_env.py`**: los pasos 1 a 5 los hizo Ciro el 2026-10-22 y la Parte B y la Parte C hasta la puerta 6 el 2026-10-24, en su proyecto `dllm-planners` (VM `dllm-research-l4`) [medido: n = 1 cuenta, 1 VM]. Lo que sigue (descargar pesos, corridas, scp, costos reales) no se probó: está en `[hipótesis]` hasta que alguien lo corra y corrija acá. Los nombres de menú están como los muestra la consola en español. Sin revisión humana.
+> Guía práctica para usar una NVIDIA L4 (24 GB) en Compute Engine con los créditos educativos (50 USD por persona). Investigación y fuentes: [[2026-10-22-gcp-education-credits-gpu]]. **Probado hasta `check_env.py`**: los pasos 1 a 5 los hizo Ciro el 2026-10-22 y la Parte B y la Parte C hasta la puerta 6 el 2026-10-24, en su proyecto `dllm-planners` (VM `dllm-research-l4`) [medido: n = 1 cuenta, 1 VM]. Lo que sigue (descargar pesos, corridas, scp, costos reales) no se probó: está en `[hipótesis]` hasta que alguien lo corra y corrija acá. La Parte E (lanzar el worker autónomo del experimento de comparación) se escribió el 2026-11-08 a partir de scripts con tests de CPU y de la documentación de Google y de Claude Code; ningún paso de la Parte E se corrió todavía en la VM `[hipótesis]`. Los nombres de menú están como los muestra la consola en español. Sin revisión humana.
 
 ## Cómo nos ayuda
 
@@ -21,9 +21,9 @@ related: ["[[2026-10-22-gcp-education-credits-gpu]]", "[[2026-10-17-cloud-gpu-op
 - **Para probar.** Smoke tests de modelos grandes, pins de torch y transformers con pesos reales (pregunta abierta en [[open-questions]]), paridad en bf16 (hasta ahora solo hay paridad en fp16 en la 2060) y cuánto cambian las salidas entre fp16 y bf16 (ver [[H-001-co-reveal-broken-words]] y [[2026-10-19-ciro-fast-dllm-v2-first-runs]]).
 - **Para benchmarks de planners.** Comparaciones de planners (calidad vs NFE real) si la comparación entera corre en la misma L4. Ver "Reglas para benchmarks" abajo: el reloj de la L4 no se compara con el de la 4090.
 
-### Limitación actual del harness
+### Estado del harness para la comparación
 
-Hoy `configs/models.yaml` y `scripts/run.py` solo tienen `fast-dllm-v2-1.5b` y `qwen3-0.6b-mdlm` [medido: `run.py --help`, 2026-10-22]. Para correr un modelo grande hay que agregar primero su entrada en el registro y su adapter, con su test de paridad. Fast-dLLM v2 7B usa el mismo código que el 1.5B, así que probablemente alcance con una entrada nueva más la paridad `[hipótesis]`. Dream y LLaDA necesitan adapters nuevos. Mientras tanto, la L4 sirve para los modelos chicos en bf16 y para verificar el entorno.
+`configs/models.yaml` fija las revisiones de `fast-dllm-v2-7b`, `llada-8b-instruct` y `qwen2.5-7b-instruct-ar` (además de `dream-7b-instruct`, `fast-dllm-v2-1.5b`, `qwen3-0.6b-mdlm` y otros chicos) [medido: `configs/models.yaml`, 2026-11-08]. El experimento de comparación lo corre un worker autónomo (`claude -p`) con `specs/comparison_experiment/worker/prompt-final.md`; el lanzador, el wrapper de jobs y el ticker están en `specs/comparison_experiment/worker/` (Parte E).
 
 ## Costos (resumen)
 
@@ -108,7 +108,7 @@ Si el campo de valor no deja pasar de 0, o la respuesta es un rechazo o "contact
 - No reservar IP estática.
 - **Crear**. Desde ese momento cobra por segundo.
 
-Equivalente por CLI, a verificar `[hipótesis]` (sobre todo la familia de imagen, que hay que listar primero):
+Equivalente por CLI, a verificar `[hipótesis]` (sobre todo la familia de imagen, que hay que listar primero). La VM de Ciro se llama `dllm-research-l4`; para la comparación la VM se usa **detenida y vuelta a iniciar**, no se recrea (ver "E2. Tope de tiempo" en la Parte E):
 
 ```
 gcloud compute images list --project deeplearning-platform-release --no-standard-images --filter="family~cu12" --format="value(family)" | sort -u
@@ -133,10 +133,10 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
    git clone https://github.com/CiroVilmer/dllm-planners.git && cd dllm-planners
    uv sync --locked
    ```
-5. **Variables** (en `~/.bashrc` o dentro de tmux): `export HF_HOME=$HOME/hf-home`.
+5. **Variables** (en `~/.bashrc` o dentro de tmux): `export HF_HOME=$HOME/hf-home`. Los secretos van en `.env` (ver la Parte E), no en el shell ni en el historial.
 6. **Chequeo del entorno**: `uv run python scripts/check_env.py`. Tiene que ver CUDA y la L4.
 7. **Forward de un modelo chico** (descarga ~3 GB; avisar antes, AGENTS.md): `uv run python scripts/check_env.py --forward fast-dllm-v2-1.5b`.
-8. **Modelos grandes**: solo cuando tengan entrada en `configs/models.yaml` y adapter (ver "Limitación actual"). La descarga de más de 2 GB se pregunta antes (AGENTS.md).
+8. **Modelos grandes**: tienen entrada en `configs/models.yaml` (ver "Estado del harness para la comparación"). La descarga de más de 2 GB se pregunta antes (AGENTS.md); para la comparación se hace en la Parte E.
 
 ## Parte D: correr, traer resultados, apagar
 
@@ -160,6 +160,76 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 - **Apagar al terminar**: **Instancias de VM → ⋮ → Detener**, o `gcloud compute instances stop <iniciales>-l4`. Detenida no cobra GPU ni CPU, pero el disco sí (~10 USD/mes por 100 GB).
 - **Si no se va a usar por semanas**: borrar la VM y su disco (**Borrar**, o `gcloud compute instances delete <iniciales>-l4`). Se pierden el entorno y los pesos; se rearma con la Parte C.
 - **Red de seguridad opcional**: **Compute Engine → Programas de instancias** para detenerla a una hora fija, por si alguien se olvida `[no verificado]` en la consola.
+
+## Parte E: lanzar el worker autónomo de la comparación
+
+> Fuentes: `specs/comparison_experiment/worker/` (scripts y `prompt-final.md`), [[2026-11-08-launch-readiness]] sección (a), y las páginas de Google "limit-vm-runtime" y "spot" `[fuente: documentación de Google Cloud, leída por la investigación del 2026-11-08]`. Los scripts tienen tests de CPU (`tests/unit/test_worker_scripts.py`); **nada de esto se corrió todavía en la VM** `[hipótesis]`. Sin revisión humana.
+
+### E1. Preparar la VM (una vez)
+
+1. VM `dllm-research-l4` con las Partes A a C hechas (`uv sync --locked`, `check_env.py`).
+2. **`.env`** en la raíz del repo de la VM (gitignored). Contiene `HF_TOKEN=...` (con acceso a FLORES+, que es gated) y `ANTHROPIC_API_KEY=...`. No pegar ninguno de los dos en el shell. `chmod 600 .env`. `run.sh` lee solo `ANTHROPIC_API_KEY` de `.env` si no está en el entorno.
+3. **FLORES+**: `uv run python scripts/build_benchmarks.py build flores-plus-devtest` (con el nombre explícito; sin nombres, `build` lo saltea sin avisar). Tiene que quedar `datasets/gated/flores-plus-devtest-v1*.jsonl`. Si falta, el lanzador aborta.
+4. **Diccionarios Hunspell** (para `broken_words@2`): `uv run python scripts/fetch_dictionaries.py`. Quedan en `.cache/hunspell/`; si faltan, el lanzador aborta.
+5. **Pesos** (más de 2 GB: avisar antes, AGENTS.md): `uv run python scripts/download_models.py fast-dllm-v2-7b llada-8b-instruct qwen2.5-7b-instruct-ar`. Son ~48 GB según [[models-comparison]] `[hipótesis]`; con 150 GB de disco entran.
+6. **Claude CLI** en la VM (Node y `claude`); `claude --version` queda anotado en `launch-env.txt`. La autenticación es `ANTHROPIC_API_KEY`, no el login por navegador ni `CLAUDE_CODE_OAUTH_TOKEN` (si hubiera los dos, gana la API key sin avisar).
+7. Clonar con un token **de solo lectura** y sin credenciales de escritura: el worker tiene `git push` denegado en `settings.json`, pero una regla de prefijo no es una barrera de seguridad; la barrera real es no tener credenciales de escritura en la VM `[fuente: documentación de permisos de Claude Code; hipótesis de que el token de solo lectura alcanza]`.
+
+### E2. Tope de tiempo de la VM (antes de cada arranque)
+
+El tope duro lo pone Compute Engine. El reloj **se reinicia en cada arranque**: se calcula como último inicio + duración y se borra al detener `[fuente: limit-vm-runtime]`. Entonces `--max-run-duration` limita una corrida de la VM, no el gasto total: las horas L4 acumuladas hay que llevarlas a mano (anotarlas en el log de sesión después de cada corrida).
+
+```
+gcloud compute instances stop dllm-research-l4 --zone us-central1-a
+gcloud compute instances set-scheduling dllm-research-l4 --zone us-central1-a \
+  --max-run-duration=<tope del checkpoint + 10%> --instance-termination-action=STOP
+gcloud compute instances start dllm-research-l4 --zone us-central1-a
+```
+
+- `STOP`, no `DELETE`: así sobreviven los pesos y `runs/`. El tope mínimo es 30 s y el corte puede empezar hasta 30 s tarde `[fuente: limit-vm-runtime]`.
+- Duración: el tope en horas L4 de `prompt-final.md` para ese checkpoint más 10 %, en formato `Nh` (por ejemplo `110h`). Hacerlo **antes de cada** `start`, también después de un corte por preemption.
+- Si la VM es Spot y Google la corta, queda `TERMINATED` con el disco; nada la relanza sola: hay que hacer `start` a mano y volver a correr `run.sh` `[fuente: documentación de Spot de Google]`.
+
+### E3. Lanzar
+
+Dentro de tmux, desde la raíz del repo, en una terminal común (no dentro de Claude Code):
+
+```
+tmux new -s worker
+bash specs/comparison_experiment/worker/run.sh
+# desacoplar: Ctrl-b, luego d
+```
+
+El lanzador (`run.sh`) hace, en este orden: rechaza correr dentro de Claude Code; exige `ANTHROPIC_API_KEY`; elige el primer `results/comparison-final/checkpoint-N` (N de 0 a 3) sin `DONE`; si N > 0 exige `checkpoint-(N-1)/HUMAN_APPROVED` y, si falta, imprime una línea y sale con 0 sin llamar a Claude; verifica `claude`, `nvidia-smi`, `uv`, 100 GB libres, FLORES+ y diccionarios; toma un lock; guarda el número en `.worker_state/checkpoint`; escribe `launch-env.txt` (fecha, commit, dirty, versión de claude, modelo, esfuerzo, sha256 de `settings.json`, GPU); arranca `ticker.sh`; y corre `claude -p` con modelo `claude-opus-5-5`, esfuerzo `xhigh`, sin modelo de respaldo, `--permission-mode dontAsk` y los permisos de `worker/settings.json`.
+
+Qué mirar mientras corre:
+
+- `results/comparison-final/checkpoint-N/PROGRESS.md`: una línea cada 15 minutos que escribe el ticker aunque el modelo se cuelgue (que el ticker siga escribiendo y no haya jobs corriendo es en sí una señal).
+- `results/comparison-final/checkpoint-N/RUNLOG.md`: lo escribe `job.sh`, no el modelo; cada `START` y `END` con su código de salida. Un `START` sin `END` es un job que murió con la VM; `job.sh status` lo muestra como `LOST`.
+- `runs/worker/<ts>-ckpt-N/session.jsonl` (`tail -f`): la traza en vivo; `stderr.log` al lado.
+- `bash specs/comparison_experiment/worker/job.sh status`: una línea por job (`RUNNING`, `DONE`, `FAILED`, `LOST`).
+
+Si el worker se cae (límite de rate, preemption, error): volver a correr `run.sh`. El worker arranca con `job.sh list`, retoma los jobs de la corrida anterior y no repite lo terminado. El lanzador nunca mata jobs en curso al salir: los imprime.
+
+### E4. Puerta entre checkpoints
+
+Cuando el worker termina un checkpoint escribe `DONE`. **Solo una persona crea `checkpoint-N/HUMAN_APPROVED`**, a mano, después de revisar los chequeos de `prompt-final.md`. El worker no puede crearlo (regla `deny` en `settings.json`) y el lanzador lo exige además del chequeo propio del agente. Con todos los checkpoints en `DONE` el lanzador lo dice y sale con 0. Al terminar el último, detener la VM.
+
+### E5. Traer los resultados
+
+El worker puede hacer `git commit` en su rama local pero no `push`. Dos caminos, ambos sin credenciales de escritura en la VM `[hipótesis]`:
+
+```
+# en la VM
+git bundle create ~/ckpt-N.bundle main..HEAD
+# para lo que no se commitea (trazas y runs)
+tar czf ~/worker-runs.tgz runs/worker
+# en la laptop (PowerShell)
+gcloud compute scp --zone us-central1-a --strict-host-key-checking=no <usuario-vm>@dllm-research-l4:/home/<usuario-vm>/ckpt-N.bundle .
+git fetch .\ckpt-N.bundle <rama>:<rama>
+```
+
+Si `gcloud compute scp` falla en Windows porque usa `pscp` (no expande `~` y no acepta host nuevo), poner la ruta completa y `--strict-host-key-checking=no`. Último recurso, con el SSH del navegador, el truco de base64 por ssh: en la VM `base64 -w0 archivo` y copiar la salida; en la laptop decodificarla con `[IO.File]::WriteAllBytes(<ruta>, [Convert]::FromBase64String(<texto>))` `[hipótesis]`; sirve solo para archivos chicos (la salida tiene que entrar en el terminal).
 
 ## Reglas para benchmarks
 
@@ -188,3 +258,6 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 - [ ] Precio real de Spot en la factura y costo de disco e IP del primer día.
 - [ ] Que los otros tres integrantes obtengan la cuota. Franco: `GPUs (all regions)` = 1 pedida y aprobada; las dos de L4 en `us-central1` están en 1 (no se registró si venían así) [medido: 2026-10-28, `gcloud compute project-info describe` y `regions describe`]. Faltan Baltasar y Lorenzo.
 - [ ] Corrida de referencia L4 vs 4090 (tokens y NFE iguales o no).
+- [ ] `set-scheduling --max-run-duration=... --instance-termination-action=STOP` sobre la VM existente `dllm-research-l4` (Parte E2): que acepte el cambio y que corte de verdad.
+- [ ] Un dry run de `run.sh` en la VM sin jobs de GPU, para ver con una corrida real que `dontAsk` deniega `git push` y la escritura de `HUMAN_APPROVED` (los tests de CPU no lo prueban).
+- [ ] Que los jobs lanzados con `job.sh` sobrevivan al corte del proceso `claude` (`setsid`, Parte E3).
