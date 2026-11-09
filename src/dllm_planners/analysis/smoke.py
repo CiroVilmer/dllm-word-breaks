@@ -22,10 +22,15 @@ with no file is written as absent, never guessed. Optional `drop` files (`finish
 the sensitivity set) add drop columns to the matching row; keep-vs-drop agreement is read from
 `scripts/batch_agreement.py --keep-vs-drop --json` reports, not recomputed.
 
-Memory summary (`memory_summary`): the two memory-check files (16 longest IFEval prompts across
-es + en, Ciro decision 8; stop suppressed so every row should reach the 1280 cap). Global batch
-16 if both fit at 16 and reached the cap, else 8 (spec checkpoint 0 step 1). The fallback 8 is
-the spec's rule, not a measurement: nothing here shows that batch 8 fits.
+Model identity: every dLLM file (keep and drop) names one `model` and one `tau`, every AR file
+one `model`, and each AR file's `pairs_with` is that dLLM model. Item sets: per language the
+batch 8 and batch 16 ids are one set ("48 of those items") inside the batch 1 ids.
+
+Memory summary (`memory_summary`): memory-check pairs (dLLM + AR, longest IFEval prompts across
+es + en, Ciro decision 8; stop suppressed so every row should reach the 1280 cap), at batch 16
+and, when Ciro falls back, at batch 8. Global batch (spec checkpoint 0 step 1): 16 if the batch
+16 pair fit (no OOM, cap reached on both sides), else 8 if a batch 8 pair was measured and fit,
+else none fits (a batch that was not measured is never assumed to fit).
 """
 
 from __future__ import annotations
@@ -44,8 +49,8 @@ LANGS = ("es", "en")
 LITERATURE_LANG = "en"
 DLLM_SCOPE, AR_SCOPE = "dllm-batched", "ar-only"
 QUANTITIES = ("speedup", "time-ratio")
-MEMORY_BATCH = 16
-FALLBACK_BATCH = 8
+MEMORY_BATCHES = (16, 8)  # preference order of the global batch
+NONE_FITS = "none fits"
 MEMORY_CAP = 1280
 IN_RANGE_LABEL = (
     "descriptive: reported next to the literature range, never ends checkpoint 0 "
@@ -55,19 +60,23 @@ SPEEDUP_DEF = "t_AR / t_dLLM (above 1 when the dLLM is faster)"
 TIME_RATIO_DEF = "t_dLLM / t_AR = 1 / speedup (the spec's dLLM/AR time ratio)"
 
 COLUMNS = (
-    "lang", "batch", "status", "n_items", "dllm_repeats", "ar_repeats",
-    "dllm_wall_s", "ar_wall_s", "speedup", "time_ratio",
+    "lang", "batch", "status", "n_items", "dllm_model", "dllm_tau", "ar_model",
+    "dllm_repeats", "ar_repeats",
+    "dllm_wall_s", "ar_wall_s", "speedup_ar_over_dllm", "time_ratio_dllm_over_ar",
     "dllm_words_per_s", "ar_words_per_s", "dllm_tokens_per_s", "ar_tokens_per_s",
     "dllm_tokens_per_forward", "dllm_gen_forwards_per_word", "dllm_decode_forwards_per_word",
     "dllm_mean_output_tokens", "ar_mean_output_tokens", "dllm_gpu", "ar_gpu",
     "lit_source", "lit_figure", "lit_gpu", "lit_batch", "lit_decoding_rule",
-    "lit_speedup_lo", "lit_speedup_hi", "lit_time_ratio_lo", "lit_time_ratio_hi",
+    "lit_speedup_ar_over_dllm_lo", "lit_speedup_ar_over_dllm_hi",
+    "lit_time_ratio_dllm_over_ar_lo", "lit_time_ratio_dllm_over_ar_hi",
     "lit_check_batch", "in_range", "in_range_label", "mismatches",
-    "drop_wall_s", "drop_speedup", "drop_n_items", "drop_n_identical", "drop_share_identical",
+    "drop_wall_s", "drop_speedup_ar_over_dllm", "drop_n_items", "drop_n_identical",
+    "drop_share_identical",
     "dllm_file", "ar_file", "drop_file",
 )  # fmt: skip
 MEMORY_COLUMNS = (
-    "side", "model", "scope", "batch", "oom", "reached_cap", "new_tokens_min", "new_tokens_max",
+    "side", "model", "pairs_with", "scope", "batch", "oom", "reached_cap", "new_tokens_min",
+    "new_tokens_max",
     "peak_allocated_gib", "peak_reserved_gib", "gpu", "error", "file",
 )  # fmt: skip
 
@@ -119,6 +128,9 @@ def write_literature_range(
     for name, value in {**fields, "ar_model": ar_model}.items():
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be a non-empty string")
+    for name, value in (("gpu", gpu), ("ar_model", ar_model)):
+        if not _tokens(value):
+            raise ValueError(f"{name} {value!r} has no letter or digit to match on")
     if now is None:
         now = datetime.now(UTC)
     if now.tzinfo is None:
@@ -256,8 +268,15 @@ def _index(
     return out
 
 
-def _norm(text: str | None) -> str:
-    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+def _tokens(text: str | None) -> set[str]:
+    """Whole lowercase letter/digit runs: "A100" -> {"a100"}, "NVIDIA L40S" -> {"nvidia",
+    "l40s"}, so "A10" does not match "A100" and "L4" does not match "L40S"."""
+    return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
+def _matches(literature: str, measured: str | None) -> bool:
+    """Every token of the literature name appears as a whole token of the measured name."""
+    return bool(measured) and _tokens(literature) <= _tokens(measured)
 
 
 def _rule(rec: Mapping[str, Any]) -> str:
@@ -275,9 +294,8 @@ def _mismatches(
     """Every way the measured English row differs from the literature case, or cannot be shown
     to match it."""
     out = []
-    lit_gpu = _norm(lit["gpu"])
     measured = [row["dllm_gpu"], row["ar_gpu"]]
-    if not all(g and lit_gpu in _norm(g) for g in measured):
+    if not all(_matches(lit["gpu"], g) for g in measured):
         out.append(f"gpu: literature {lit['gpu']}, measured dLLM {measured[0]} / AR {measured[1]}")
     if row["batch"] != lit["batch"]:
         out.append(f"batch: literature {lit['batch']}, measured {row['batch']}")
@@ -285,7 +303,7 @@ def _mismatches(
     if ours != lit["decoding_rule"]:
         out.append(f"decoding rule: literature {lit['decoding_rule']!r}, measured {ours!r}")
     ar_model = None if ar is None else ar.get("model")
-    if not ar_model or _norm(lit["ar_model"]) not in _norm(ar_model):
+    if not _matches(lit["ar_model"], ar_model):
         out.append(f"AR model: literature {lit['ar_model']}, measured {ar_model}")
     out.append(
         "output length: not recorded in the literature range; measured mean output tokens per "
@@ -293,6 +311,63 @@ def _mismatches(
         " (the smoke times the same items to completion, each model's own output length)"
     )
     return out
+
+
+def _one(files: Iterable[tuple[Mapping[str, Any], str]], field: str, what: str) -> Any:
+    """The single value of `field` across `files`; refuses a missing or differing value."""
+    seen: dict[Any, str] = {}
+    for rec, where in files:
+        value = rec.get(field)
+        if value is None:
+            raise ValueError(f"{where}: {field} missing ({what})")
+        seen.setdefault(value, where)
+    if len(seen) > 1:
+        listed = ", ".join(f"{v!r} ({w})" for v, w in seen.items())
+        raise ValueError(f"{what}: {field} differs across files: {listed}")
+    return next(iter(seen), None)
+
+
+def _check_identity(
+    dllm: Mapping[tuple[str, int], tuple[dict[str, Any], str]],
+    ar: Mapping[tuple[str, int], tuple[dict[str, Any], str]],
+    drop: Mapping[tuple[str, int], tuple[dict[str, Any], str]],
+) -> None:
+    """One dLLM model and tau (keep and drop files), one AR model, and every AR file paired
+    with that dLLM model (`pairs_with`)."""
+    d_files = [*dllm.values(), *drop.values()]
+    d_model = _one(d_files, "model", "dLLM model")
+    _one(d_files, "tau", "dLLM tau")
+    _one(ar.values(), "model", "AR model")
+    if d_model is None:
+        return
+    for rec, where in ar.values():
+        if rec.get("pairs_with") != d_model:
+            raise ValueError(
+                f"{where}: pairs_with {rec.get('pairs_with')!r} is not the dLLM model {d_model!r}"
+            )
+
+
+def _check_item_subsets(cells: Mapping[tuple[str, int], tuple[dict[str, Any], str]]) -> None:
+    """Spec: batch 8 and 16 run on "48 of those items" (the batch 1 items): per language the
+    batch 8 and 16 id sets are equal and inside the batch 1 set (checked on the cells present)."""
+    for lang in LANGS:
+        ids = {
+            b: (set(cells[(lang, b)][0]["item_ids"]), cells[(lang, b)][1])
+            for b in SMOKE_BATCHES
+            if (lang, b) in cells
+        }
+        if 8 in ids and 16 in ids and ids[8][0] != ids[16][0]:
+            raise ValueError(
+                f"lang {lang}: batch 8 and batch 16 item_ids are not the same set "
+                f"({ids[8][1]} vs {ids[16][1]})"
+            )
+        for b in (8, 16):
+            if 1 in ids and b in ids and not ids[b][0] <= ids[1][0]:
+                extra = sorted(ids[b][0] - ids[1][0])
+                raise ValueError(
+                    f"lang {lang}: batch {b} item_ids are not a subset of the batch 1 items "
+                    f"({ids[b][1]} has {extra})"
+                )
 
 
 def _agreements(
@@ -339,6 +414,8 @@ def smoke_table(
     max_new = {r["max_new_tokens"] for r, _ in timing}
     if len(max_new) > 1:
         raise ValueError(f"max_new_tokens differs across the timing files: {sorted(max_new)}")
+    _check_identity(dllm, ar, drop)
+    _check_item_subsets({**ar, **dllm})
     for key, (rec, where) in ar.items():
         if key in dllm:
             _same(dllm[key][0], rec, f"{dllm[key][1]} vs {where}")
@@ -379,21 +456,23 @@ def smoke_table(
                 row[f"{side}_tokens_per_s"] = rec.get("tokens_per_s")
                 row[f"{side}_mean_output_tokens"] = _mean_tokens(rec, reps)
                 row[f"{side}_gpu"] = _gpu(rec)
+                row[f"{side}_model"] = rec.get("model")
                 row[f"{side}_file"] = where
             if d is not None:
+                row["dllm_tau"] = d[0].get("tau")
                 row["dllm_tokens_per_forward"] = d[0].get("tokens_per_forward")
                 row["dllm_gen_forwards_per_word"] = d[0].get("gen_forwards_per_word")
                 row["dllm_decode_forwards_per_word"] = d[0].get("decode_forwards_per_word")
             if row["status"] == "measured":
-                row["speedup"] = row["ar_wall_s"] / row["dllm_wall_s"]
-                row["time_ratio"] = row["dllm_wall_s"] / row["ar_wall_s"]
+                row["speedup_ar_over_dllm"] = row["ar_wall_s"] / row["dllm_wall_s"]
+                row["time_ratio_dllm_over_ar"] = row["dllm_wall_s"] / row["ar_wall_s"]
             dr = drop.get((lang, batch))
             if dr is not None:
                 wall, _ = _wall(dr[0])
                 row["drop_wall_s"] = wall
                 row["drop_file"] = dr[1]
                 if a is not None:
-                    row["drop_speedup"] = row["ar_wall_s"] / wall
+                    row["drop_speedup_ar_over_dllm"] = row["ar_wall_s"] / wall
             if lang == LITERATURE_LANG:
                 row.update(
                     lit_source=lit["source"],
@@ -401,10 +480,10 @@ def smoke_table(
                     lit_gpu=lit["gpu"],
                     lit_batch=lit["batch"],
                     lit_decoding_rule=lit["decoding_rule"],
-                    lit_speedup_lo=lit["speedup"]["lo"],
-                    lit_speedup_hi=lit["speedup"]["hi"],
-                    lit_time_ratio_lo=lit["time_ratio"]["lo"],
-                    lit_time_ratio_hi=lit["time_ratio"]["hi"],
+                    lit_speedup_ar_over_dllm_lo=lit["speedup"]["lo"],
+                    lit_speedup_ar_over_dllm_hi=lit["speedup"]["hi"],
+                    lit_time_ratio_dllm_over_ar_lo=lit["time_ratio"]["lo"],
+                    lit_time_ratio_dllm_over_ar_hi=lit["time_ratio"]["hi"],
                 )
                 row["mismatches"] = _mismatches(
                     lit, row, None if d is None else d[0], None if a is None else a[0]
@@ -436,7 +515,8 @@ def smoke_table(
     if measured_en:
         check = min(measured_en, key=lambda r: (abs(r["batch"] - lit["batch"]), r["batch"]))
         lo, hi = lit["speedup"]["lo"], lit["speedup"]["hi"]
-        check["in_range"] = lo <= check["speedup"] <= hi  # on the stored speedup, inclusive
+        # on the stored speedup, inclusive; never on the derived time ratio
+        check["in_range"] = lo <= check["speedup_ar_over_dllm"] <= hi
         check["in_range_label"] = IN_RANGE_LABEL
         for r in rows:
             if r["lang"] == LITERATURE_LANG:
@@ -474,12 +554,18 @@ def write_csv(rows: Sequence[Mapping[str, Any]], path: Path | str, columns: Sequ
             writer.writerow({c: _cell(row.get(c)) for c in columns})
 
 
+def _models(rows: Sequence[Mapping[str, Any]], key: str) -> str:
+    found = sorted({str(r[key]) for r in rows if r.get(key) is not None})
+    return ", ".join(found) if found else "none"
+
+
 def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, Any]) -> str:
     """Markdown of table 40: the measured rows, then the literature case and the English
     mismatches. Labels: walls and rates [measured]; the range [sourced, as typed]."""
     lit = literature
     head = (
-        "| lang | batch | status | n items | dLLM wall s | AR wall s | speedup | time ratio | "
+        "| lang | batch | status | n items | dLLM wall s | AR wall s | "
+        "speedup (t_AR / t_dLLM) | time ratio (t_dLLM / t_AR) | "
         "dLLM words/s | AR words/s | dLLM tok/s | AR tok/s | dLLM tok/fwd | "
         "dLLM fwd/word (decode+commit) | dLLM fwd/word (decode) | in range |"
     )
@@ -489,12 +575,16 @@ def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, A
         f"speedup = {SPEEDUP_DEF}; time ratio = {TIME_RATIO_DEF}. Wall = mean over repeats of "
         "the summed batch walls (time to finish the row's items). [measured]",
         "",
+        f"models: dLLM {_models(rows, 'dllm_model')} (tau {_models(rows, 'dllm_tau')}), "
+        f"AR {_models(rows, 'ar_model')}",
+        "",
         head,
         "|" + "---|" * (head.count("|") - 1),
     ]
     keys = (
-        "lang", "batch", "status", "n_items", "dllm_wall_s", "ar_wall_s", "speedup",
-        "time_ratio", "dllm_words_per_s", "ar_words_per_s", "dllm_tokens_per_s",
+        "lang", "batch", "status", "n_items", "dllm_wall_s", "ar_wall_s",
+        "speedup_ar_over_dllm", "time_ratio_dllm_over_ar", "dllm_words_per_s", "ar_words_per_s",
+        "dllm_tokens_per_s",
         "ar_tokens_per_s", "dllm_tokens_per_forward", "dllm_gen_forwards_per_word",
         "dllm_decode_forwards_per_word", "in_range",
     )  # fmt: skip
@@ -506,8 +596,9 @@ def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, A
         "",
         f"- source: {lit['source']}, {lit['figure']}; GPU {lit['gpu']}; batch {lit['batch']}; "
         f"decoding rule: {lit['decoding_rule']}; AR model {lit['ar_model']}",
-        f"- speedup range {_fmt(lit['speedup']['lo'])} to {_fmt(lit['speedup']['hi'])} "
-        f"(time ratio {_fmt(lit['time_ratio']['lo'])} to {_fmt(lit['time_ratio']['hi'])}); "
+        f"- speedup (t_AR / t_dLLM) range {_fmt(lit['speedup']['lo'])} to "
+        f"{_fmt(lit['speedup']['hi'])} (time ratio t_dLLM / t_AR {_fmt(lit['time_ratio']['lo'])} "
+        f"to {_fmt(lit['time_ratio']['hi'])}); "
         f"written {lit['written_at_utc']}; notes: {lit.get('notes')}",
         "- [sourced, as typed into `scripts/smoke_ratio.py literature`; not verified by code]",
         f"- in range: {IN_RANGE_LABEL}",
@@ -521,7 +612,8 @@ def render_table40(rows: Sequence[Mapping[str, Any]], literature: Mapping[str, A
         for r in drops:
             lines.append(
                 f"- {r['lang']} batch {r['batch']}: drop wall {_fmt(r['drop_wall_s'])} s, "
-                f"speedup {_fmt(r['drop_speedup'])}, keep-vs-drop identical "
+                f"speedup (t_AR / t_dLLM) {_fmt(r['drop_speedup_ar_over_dllm'])}, keep-vs-drop "
+                "identical "
                 f"{_fmt(r['drop_n_identical'])}/{_fmt(r['drop_n_items'])}"
             )
     return "\n".join(lines) + "\n"
@@ -535,10 +627,11 @@ def _check_memory(rec: Mapping[str, Any], where: str, *, scope: str, cap: int) -
         raise ValueError(f"{where}: not a memory-check file (kind {rec.get('kind')!r})")
     if rec.get("scope") != scope:
         raise ValueError(f"{where}: scope {rec.get('scope')!r}, expected {scope!r}")
-    if rec.get("batch_requested") != MEMORY_BATCH or rec.get("batch") != MEMORY_BATCH:
+    batch = rec.get("batch")
+    if batch not in MEMORY_BATCHES or rec.get("batch_requested") != batch:
         raise ValueError(
-            f"{where}: the memory check runs one batch of {MEMORY_BATCH} (batch "
-            f"{rec.get('batch')}, requested {rec.get('batch_requested')})"
+            f"{where}: the memory check runs one batch of 16 or 8 (batch {batch}, requested "
+            f"{rec.get('batch_requested')})"
         )
     if rec.get("lang") is not None:
         raise ValueError(
@@ -552,61 +645,118 @@ def _check_memory(rec: Mapping[str, Any], where: str, *, scope: str, cap: int) -
         )
 
 
+def _memory_index(
+    sources: Any, *, scope: str, side: str, cap: int
+) -> dict[int, tuple[dict[str, Any], str]]:
+    if isinstance(sources, str | Path | Mapping):
+        sources = [sources]
+    out: dict[int, tuple[dict[str, Any], str]] = {}
+    for source in sources:
+        rec, where = _load(source)
+        _check_memory(rec, where, scope=scope, cap=cap)
+        batch = rec["batch"]
+        if batch in out:
+            raise ValueError(f"two {side} memory files at batch {batch}: {out[batch][1]}, {where}")
+        out[batch] = (rec, where)
+    return out
+
+
+def _memory_row(side: str, rec: Mapping[str, Any], where: str) -> dict[str, Any]:
+    new = rec.get("new_tokens") or []
+    return {
+        "side": side,
+        "model": rec.get("model"),
+        "pairs_with": rec.get("pairs_with"),
+        "scope": rec.get("scope"),
+        "batch": rec.get("batch"),
+        "oom": bool(rec.get("oom")),
+        "reached_cap": bool(rec.get("reached_cap")) and not rec.get("oom"),
+        "new_tokens_min": min(new) if new else None,
+        "new_tokens_max": max(new) if new else None,
+        "peak_allocated_gib": rec.get("peak_allocated_gib"),
+        "peak_reserved_gib": rec.get("peak_reserved_gib"),
+        "gpu": _gpu(rec),
+        "error": rec.get("error"),
+        "file": where,
+    }
+
+
 def memory_summary(
-    dllm_mem: Path | str | Mapping[str, Any],
-    ar_mem: Path | str | Mapping[str, Any],
+    dllm_mem: Any,
+    ar_mem: Any,
     *,
     max_new_tokens: int = MEMORY_CAP,
 ) -> dict[str, Any]:
-    """The global batch and both peaks for table 43. Refuses non-memory files, wrong scopes, a
-    batch other than 16, a language filter, a cap other than `max_new_tokens` (default the
-    spec's IFEval cap 1280), and differing `ids` or dataset. An OOM or `reached_cap: false` is
-    not a refusal: it gives the fallback batch 8."""
-    d, d_where = _load(dllm_mem)
-    a, a_where = _load(ar_mem)
-    _check_memory(d, d_where, scope=DLLM_SCOPE, cap=max_new_tokens)
-    _check_memory(a, a_where, scope=AR_SCOPE, cap=max_new_tokens)
-    if sorted(d.get("ids") or []) != sorted(a.get("ids") or []):
-        raise ValueError(f"{d_where} vs {a_where}: ids differ ({d.get('ids')} vs {a.get('ids')})")
-    sha_d = (d.get("dataset") or {}).get("sha256")
-    sha_a = (a.get("dataset") or {}).get("sha256")
-    if sha_d and sha_a and sha_d != sha_a:
-        raise ValueError(f"{d_where} vs {a_where}: dataset sha256 differs")
-    rows, reasons = [], []
-    for side, rec, where in (("dllm", d, d_where), ("ar", a, a_where)):
-        new = rec.get("new_tokens") or []
-        rows.append(
-            {
-                "side": side,
-                "model": rec.get("model"),
-                "scope": rec.get("scope"),
-                "batch": rec.get("batch"),
-                "oom": bool(rec.get("oom")),
-                "reached_cap": bool(rec.get("reached_cap")) and not rec.get("oom"),
-                "new_tokens_min": min(new) if new else None,
-                "new_tokens_max": max(new) if new else None,
-                "peak_allocated_gib": rec.get("peak_allocated_gib"),
-                "peak_reserved_gib": rec.get("peak_reserved_gib"),
-                "gpu": _gpu(rec),
-                "error": rec.get("error"),
-                "file": where,
-            }
+    """The global batch and the peaks for table 43. `dllm_mem` and `ar_mem` are one memory-check
+    file each, or several (one per batch: 16, and 8 when Ciro falls back); files pair by batch.
+    Refuses non-memory files, wrong scopes, a batch other than 16 or 8, a file without a partner
+    at its batch, two files of one side at one batch, a language filter, a cap other than
+    `max_new_tokens` (default the spec's IFEval cap 1280), differing `ids` or dataset within a
+    pair, an AR `pairs_with` that is not the dLLM `model`, and differing models across batches.
+    An OOM or `reached_cap: false` is not a refusal: that batch does not fit. Global batch: 16
+    if the 16 pair fit, else 8 if an 8 pair was measured and fit, else "none fits"
+    (`global_batch` None; an unmeasured batch is never assumed to fit)."""
+    d_idx = _memory_index(dllm_mem, scope=DLLM_SCOPE, side="dLLM", cap=max_new_tokens)
+    a_idx = _memory_index(ar_mem, scope=AR_SCOPE, side="AR", cap=max_new_tokens)
+    if set(d_idx) != set(a_idx):
+        raise ValueError(
+            f"memory files do not pair by batch (dLLM at {sorted(d_idx)}, AR at {sorted(a_idx)})"
         )
-        if rec.get("oom"):  # checked first: reached_cap is also false on an OOM record
-            reasons.append(f"{side} ({rec.get('model')}): OOM at batch {MEMORY_BATCH}")
-        elif not rec.get("reached_cap"):
-            reasons.append(f"{side} ({rec.get('model')}): reached_cap false")
-    fits = not reasons
+    rows: list[dict[str, Any]] = []
+    fits: dict[int, bool] = {}
+    reasons: list[str] = []
+    ids: dict[int, list[str]] = {}
+    for batch in MEMORY_BATCHES:
+        if batch not in d_idx:
+            continue
+        (d, d_where), (a, a_where) = d_idx[batch], a_idx[batch]
+        if sorted(d.get("ids") or []) != sorted(a.get("ids") or []):
+            raise ValueError(
+                f"{d_where} vs {a_where}: ids differ ({d.get('ids')} vs {a.get('ids')})"
+            )
+        sha_d = (d.get("dataset") or {}).get("sha256")
+        sha_a = (a.get("dataset") or {}).get("sha256")
+        if sha_d and sha_a and sha_d != sha_a:
+            raise ValueError(f"{d_where} vs {a_where}: dataset sha256 differs")
+        if not d.get("model") or a.get("pairs_with") != d.get("model"):
+            raise ValueError(
+                f"{a_where}: pairs_with {a.get('pairs_with')!r} is not the dLLM model "
+                f"{d.get('model')!r} ({d_where})"
+            )
+        ids[batch] = list(d.get("ids") or [])
+        ok = True
+        for side, rec, where in (("dllm", d, d_where), ("ar", a, a_where)):
+            rows.append(_memory_row(side, rec, where))
+            if rec.get("oom"):  # checked first: reached_cap is also false on an OOM record
+                reasons.append(f"{side} ({rec.get('model')}): OOM at batch {batch}")
+                ok = False
+            elif not rec.get("reached_cap"):
+                reasons.append(f"{side} ({rec.get('model')}): reached_cap false at batch {batch}")
+                ok = False
+        fits[batch] = ok
+    for side in ("dllm", "ar"):
+        models = {r["model"] for r in rows if r["side"] == side}
+        if len(models) > 1:
+            raise ValueError(f"the {side} memory files name different models: {sorted(models)}")
+    chosen = next((b for b in MEMORY_BATCHES if fits.get(b)), None)
+    not_measured = [b for b in MEMORY_BATCHES if b not in fits]
+    if chosen is not None:
+        reason = f"both fit at batch {chosen} and reached the {max_new_tokens} cap"
+        if reasons:
+            reason = "; ".join(reasons) + f" -> {reason}"
+    else:
+        reason = "; ".join(reasons)
+        if not_measured:
+            reason += f"; batch {', '.join(map(str, not_measured))} not measured"
+        reason += f" -> {NONE_FITS}"
     return {
-        "global_batch": MEMORY_BATCH if fits else FALLBACK_BATCH,
-        "reason": (
-            f"both fit at batch {MEMORY_BATCH} and reached the {max_new_tokens} cap"
-            if fits
-            else "; ".join(reasons) + f" -> fallback {FALLBACK_BATCH} (spec rule; not measured)"
-        ),
+        "global_batch": chosen,
+        "status": NONE_FITS if chosen is None else "fits",
+        "reason": reason,
+        "measured_batches": [b for b in MEMORY_BATCHES if b in fits],
+        "fits": {str(b): fits[b] for b in fits},
         "max_new_tokens": max_new_tokens,
-        "ids": list(d.get("ids") or []),
-        "prompt_lens": d.get("prompt_lens"),
+        "ids": ids,
         "rows": rows,
     }
 
@@ -620,8 +770,9 @@ def render_table43_memory(summary: Mapping[str, Any]) -> str:
     lines = [
         "# Table 43 (memory part): global batch and peak memory",
         "",
-        f"global batch: {summary['global_batch']} ({summary['reason']}) [measured peaks; the "
-        "choice is the spec rule]",
+        f"global batch: {summary['global_batch'] or NONE_FITS} ({summary['reason']}) [measured "
+        "peaks; the choice is the spec rule]",
+        f"measured batches: {', '.join(map(str, summary['measured_batches']))}",
         "",
         head,
         "|" + "---|" * (head.count("|") - 1),
@@ -644,5 +795,6 @@ def render_table43_memory(summary: Mapping[str, Any]) -> str:
             )
             + " |"
         )
-    lines += ["", f"prompts: {len(summary['ids'])} ids, max_new_tokens {summary['max_new_tokens']}"]
+    counts = ", ".join(f"batch {b}: {len(i)} ids" for b, i in summary["ids"].items())
+    lines += ["", f"prompts: {counts}; max_new_tokens {summary['max_new_tokens']}"]
     return "\n".join(lines) + "\n"

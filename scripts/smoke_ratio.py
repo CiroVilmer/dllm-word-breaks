@@ -5,16 +5,17 @@ Usage:
         --batch N --rule R --ar-model M --quantity speedup|time-ratio --lo X --hi Y --notes TEXT
     uv run python scripts/smoke_ratio.py table --literature FILE --dllm F... --ar F... \
         [--drop F...] [--drop-agreement F...] --out-csv FILE --out-md FILE
-    uv run python scripts/smoke_ratio.py memory --dllm F --ar F --out-csv FILE --out-md FILE \
-        [--max-new-tokens 1280]
+    uv run python scripts/smoke_ratio.py memory --dllm F... --ar F... --out-csv FILE \
+        --out-md FILE [--max-new-tokens 1280]
 
 `literature` writes the published case BEFORE any timing (refuses an existing file); its numbers
 are typed in, never hard-coded. `table` reads the speed JSON files of scripts/speed_dllm.py
 (finished_rows keep; `--drop` for the drop sensitivity files) and scripts/speed_ar.py, one file
 per (language, batch), and writes table 40. The English in-range flag is descriptive (Ciro
 decision 1, 2026-11-08): an out-of-range ratio is reported, the exit code stays 0. `memory`
-reads the two memory-check files and writes the global batch (16 if both fit, else 8) and both
-peaks for table 43. Any refusal prints `error: ...` and exits 1.
+reads the memory-check pairs (batch 16, and 8 on a fallback) and writes the global batch (16 if
+the 16 pair fit, else 8 if an 8 pair fit, else none fits) and the peaks for table 43.
+Any refusal prints `error: ...` and exits 1.
 Code: `dllm_planners.analysis.smoke`.
 """
 
@@ -66,8 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     tab.add_argument("--out-md", type=Path, required=True)
 
     mem = sub.add_parser("memory", help="global batch and peak memory for table 43")
-    mem.add_argument("--dllm", type=Path, required=True)
-    mem.add_argument("--ar", type=Path, required=True)
+    mem.add_argument("--dllm", type=Path, nargs="+", required=True, help="batch 16 (and 8)")
+    mem.add_argument("--ar", type=Path, nargs="+", required=True, help="batch 16 (and 8)")
     mem.add_argument("--out-csv", type=Path, required=True)
     mem.add_argument("--out-md", type=Path, required=True)
     mem.add_argument("--max-new-tokens", type=int, default=MEMORY_CAP)
@@ -108,14 +109,16 @@ def main(argv: list[str] | None = None) -> int:
             _write_md(args.out_md, render_table40(rows, literature))
             for r in rows:
                 flag = "" if r["in_range"] is None else f", in range {r['in_range']} (descriptive)"
-                speed = "absent" if r["speedup"] is None else f"speedup {r['speedup']:.3f}"
+                sp = r["speedup_ar_over_dllm"]
+                speed = "absent" if sp is None else f"speedup t_AR/t_dLLM {sp:.3f}"
                 print(f"{r['lang']} batch {r['batch']}: {r['status']}, {speed}{flag}")
             print(f"-> {args.out_csv}, {args.out_md}")
         else:
             summary = memory_summary(args.dllm, args.ar, max_new_tokens=args.max_new_tokens)
             write_csv(summary["rows"], args.out_csv, MEMORY_COLUMNS)
             _write_md(args.out_md, render_table43_memory(summary))
-            print(f"global batch {summary['global_batch']}: {summary['reason']}")
+            chosen = summary["global_batch"] or summary["status"]
+            print(f"global batch {chosen}: {summary['reason']}")
             print(f"-> {args.out_csv}, {args.out_md}")
     except (ValueError, FileExistsError, FileNotFoundError) as err:
         print(f"error: {err}", file=sys.stderr)

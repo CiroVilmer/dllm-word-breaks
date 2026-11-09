@@ -167,6 +167,8 @@ def test_literature_time_ratio_input_derives_speedup(tmp_path):
         ({"quantity": "tokens"}, "quantity"),
         ({"now": datetime(2000, 1, 1)}, "timezone"),
         ({"batch": 0}, "batch"),
+        ({"gpu": "--"}, "no letter or digit"),
+        ({"ar_model": "?"}, "no letter or digit"),
     ],
 )
 def test_literature_refusals(tmp_path, kw, match):
@@ -208,11 +210,14 @@ def test_ratio_arithmetic_and_english_boundary(tmp_path, runs):
     es1 = next(r for r in rows if (r["lang"], r["batch"]) == ("es", 1))
     for r in (en1, es1):
         assert r["dllm_wall_s"] == pytest.approx(10.0) and r["ar_wall_s"] == pytest.approx(25.0)
-        assert r["speedup"] == pytest.approx(2.5) and r["time_ratio"] == pytest.approx(0.4)
+        assert r["speedup_ar_over_dllm"] == pytest.approx(2.5)
+        assert r["time_ratio_dllm_over_ar"] == pytest.approx(0.4)
     assert en1["in_range"] is True  # 2.5 is the upper bound, inclusive
     assert en1["in_range_label"].startswith("descriptive")
-    assert en1["lit_speedup_lo"] == 2.0 and en1["lit_source"] == "arXiv 2509.26328"
-    assert es1["in_range"] is None and es1["lit_speedup_lo"] is None and es1["mismatches"] == []
+    assert en1["lit_speedup_ar_over_dllm_lo"] == 2.0 and en1["lit_source"] == "arXiv 2509.26328"
+    assert en1["lit_time_ratio_dllm_over_ar_hi"] == 0.5
+    assert es1["in_range"] is None and es1["lit_speedup_ar_over_dllm_lo"] is None
+    assert es1["mismatches"] == []
     for r in rows:
         if (r["lang"], r["batch"]) != ("en", 1):
             assert r["in_range"] is None
@@ -244,7 +249,7 @@ def test_spanish_rows_never_flagged(tmp_path, runs):
     rows = table(tmp_path, runs)
     for r in rows:
         if r["lang"] == "es":
-            assert r["in_range"] is None and r["lit_speedup_lo"] is None
+            assert r["in_range"] is None and r["lit_speedup_ar_over_dllm_lo"] is None
 
 
 def test_english_rows_carry_mismatches(tmp_path, runs):
@@ -262,7 +267,7 @@ def test_closest_batch_picks_existing_row(tmp_path, runs):
     rows = table(tmp_path, runs, lit=lit, skip={("dllm", "en", 16), ("ar", "en", 16)})
     en16 = next(r for r in rows if (r["lang"], r["batch"]) == ("en", 16))
     en8 = next(r for r in rows if (r["lang"], r["batch"]) == ("en", 8))
-    assert en16["status"].startswith("absent") and en16["speedup"] is None
+    assert en16["status"].startswith("absent") and en16["speedup_ar_over_dllm"] is None
     assert en8["in_range"] is not None and en8["lit_check_batch"] == 8
     assert len(rows) == 6
 
@@ -271,7 +276,7 @@ def test_missing_ar_side_is_absent_not_guessed(tmp_path, runs):
     rows = table(tmp_path, runs, skip={("ar", "es", 8)})
     es8 = next(r for r in rows if (r["lang"], r["batch"]) == ("es", 8))
     assert es8["status"] == "absent: no AR file"
-    assert es8["speedup"] is None and es8["ar_wall_s"] is None
+    assert es8["speedup_ar_over_dllm"] is None and es8["ar_wall_s"] is None
     assert es8["dllm_wall_s"] is not None
 
 
@@ -338,7 +343,7 @@ def test_realized_batch_mismatch_cannot_pair(tmp_path, runs):
     """dLLM B 8 without an AR B 8 file: never paired with the AR B 16 file, the cell is absent."""
     rows = table(tmp_path, runs, skip={("ar", "es", 8)})
     es8 = next(r for r in rows if (r["lang"], r["batch"]) == ("es", 8))
-    assert es8["status"] == "absent: no AR file" and es8["speedup"] is None
+    assert es8["status"] == "absent: no AR file" and es8["speedup_ar_over_dllm"] is None
 
 
 def test_refuses_drop_with_other_items(tmp_path, runs):
@@ -374,6 +379,108 @@ def test_refuses_duplicate_cell(tmp_path, runs):
         smoke_table(literature(tmp_path), paths["dllm"], paths["ar"])
 
 
+def _edit_where(pred, change):
+    def edit(key, obj):
+        if pred(key):
+            change(obj)
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("pred", "change", "match"),
+    [
+        (
+            lambda k: k == ("dllm", "es", 8),
+            lambda o: o.update(model="fast-dllm-v2-1.5b"),
+            "dLLM model: model differs",
+        ),
+        (
+            lambda k: k == ("ar", "en", 16),
+            lambda o: o.update(model="qwen3-8b-ar"),
+            "AR model: model differs",
+        ),
+        (
+            lambda k: k[0] == "ar",
+            lambda o: o.update(pairs_with="fast-dllm-v2-1.5b"),
+            "pairs_with 'fast-dllm-v2-1.5b' is not the dLLM model",
+        ),
+        (lambda k: k == ("dllm", "en", 1), lambda o: o.update(tau=0.7), "dLLM tau: tau differs"),
+        (lambda k: k == ("dllm", "en", 1), lambda o: o.pop("model"), "model missing"),
+    ],
+)
+def test_model_identity_refusals(tmp_path, runs, pred, change, match):
+    with pytest.raises(ValueError, match=match):
+        table(tmp_path, runs, edit=_edit_where(pred, change))
+
+
+def test_drop_with_other_tau_refused(tmp_path, runs):
+    paths = files(tmp_path, runs)
+    drop = json.loads(json.dumps(runs[("drop", "en", 8)]))
+    drop["tau"] = 0.5
+    with pytest.raises(ValueError, match="dLLM tau: tau differs"):
+        smoke_table(
+            literature(tmp_path), paths["dllm"], paths["ar"],
+            drop_files=[write(tmp_path / "drop.json", drop)],
+        )  # fmt: skip
+
+
+def test_model_columns(tmp_path, runs):
+    rows = table(tmp_path, runs)
+    assert {r["dllm_model"] for r in rows} == {DLLM_KEY}
+    assert {r["ar_model"] for r in rows} == {AR_KEY} and {r["dllm_tau"] for r in rows} == {0.9}
+
+
+def test_refuses_batch_8_and_16_on_different_items(tmp_path, runs):
+    """B 16 files relabelled consistently (both sides): the 48 at B 16 are not the 48 at B 8."""
+
+    def edit(key, obj):
+        if key[1:] == ("es", 16):
+            obj.clear()
+            obj.update(relabel(runs[key], "mgsm-es-0001", "mgsm-es-0049"))
+
+    with pytest.raises(ValueError, match="batch 8 and batch 16 item_ids are not the same set"):
+        table(tmp_path, runs, edit=edit)
+
+
+def test_refuses_batch_8_items_outside_batch_1(tmp_path, runs):
+    def edit(key, obj):
+        if key[1:] in (("en", 8), ("en", 16)):
+            obj.clear()
+            obj.update(relabel(runs[key], "mgsm-en-0001", "mgsm-en-0099"))
+
+    with pytest.raises(ValueError, match="batch 8 item_ids are not a subset of the batch 1"):
+        table(tmp_path, runs, edit=edit)
+
+
+@pytest.mark.parametrize(
+    ("lit_gpu", "measured", "mismatch"),
+    [
+        ("A100", "NVIDIA A100-SXM4-80GB", False),
+        ("A10", "NVIDIA A100-SXM4-80GB", True),
+        ("L4", "NVIDIA L4", False),
+        ("L4", "NVIDIA L40S", True),
+    ],
+)
+def test_gpu_matches_whole_tokens(tmp_path, runs, lit_gpu, measured, mismatch):
+    def edit(key, obj):
+        obj["env"] = {**obj["env"], "gpu": measured}
+
+    rows = table(tmp_path, runs, lit=literature(tmp_path, gpu=lit_gpu), edit=edit)
+    en1 = next(r for r in rows if (r["lang"], r["batch"]) == ("en", 1))
+    assert any(m.startswith("gpu:") for m in en1["mismatches"]) is mismatch
+
+
+@pytest.mark.parametrize(
+    ("lit_model", "mismatch"),
+    [("Qwen2.5-7B-Instruct", False), ("Qwen2.5-7B", False), ("Qwen2.5-7", True)],
+)
+def test_ar_model_matches_whole_tokens(tmp_path, runs, lit_model, mismatch):
+    rows = table(tmp_path, runs, lit=literature(tmp_path, ar_model=lit_model))
+    en1 = next(r for r in rows if (r["lang"], r["batch"]) == ("en", 1))
+    assert any(m.startswith("AR model:") for m in en1["mismatches"]) is mismatch
+
+
 def test_drop_sensitivity_columns_and_agreement(tmp_path, runs):
     lit = literature(tmp_path)
     paths = files(tmp_path, runs)
@@ -390,7 +497,7 @@ def test_drop_sensitivity_columns_and_agreement(tmp_path, runs):
     rows = smoke_table(lit, paths["dllm"], paths["ar"], drop_files=[drop], drop_agreement=[agree])
     assert len(rows) == 6
     en8 = next(r for r in rows if (r["lang"], r["batch"]) == ("en", 8))
-    assert en8["drop_wall_s"] > 0 and en8["drop_speedup"] > 0
+    assert en8["drop_wall_s"] > 0 and en8["drop_speedup_ar_over_dllm"] > 0
     assert en8["drop_share_identical"] == pytest.approx(47 / 48)
     assert all(r["drop_wall_s"] is None for r in rows if r is not en8)
 
@@ -434,42 +541,102 @@ def _mem(memory_runs, *, dllm=None, ar=None):
     return d, a
 
 
+@pytest.fixture(scope="module")
+def memory_runs8():
+    """The fallback pair: the 8 longest prompts, both sides."""
+    adapter = FastDLLMv2BatchAdapter(StubV2BatchModel(seed=1), mask_id=63, stop_id=62, pad_id=61)
+    prompts = {**prompts_for("es", 10), **prompts_for("en", 10)}
+    d = memory_check(adapter, prompts, batch=8, max_new_tokens=MNT, dataset=DATASET)
+    a = memory_check_ar(
+        tiny_ar_model("qwen2"), prompts, model_key=AR_KEY, pair=PAIR, batch=8,
+        max_new_tokens=MNT, dataset=DATASET,
+    )  # fmt: skip
+    return {**d, "model": DLLM_KEY, **_context()}, {**a, **_context()}
+
+
+OOM = {"oom": True, "reached_cap": False, "new_tokens": None}
+
+
 def test_memory_both_fit_gives_16(memory_runs):
     d, a = _mem(memory_runs)
     assert d["reached_cap"] and a["reached_cap"]
     out = memory_summary(d, a, max_new_tokens=MNT)
-    assert out["global_batch"] == 16
+    assert out["global_batch"] == 16 and out["status"] == "fits"
+    assert out["measured_batches"] == [16]
     assert [r["side"] for r in out["rows"]] == ["dllm", "ar"]
-    assert {"peak_allocated_gib", "peak_reserved_gib"} <= set(out["rows"][0])
+    assert {"peak_allocated_gib", "peak_reserved_gib", "batch"} <= set(out["rows"][0])
 
 
-def test_memory_one_oom_gives_8(memory_runs):
-    d, a = _mem(memory_runs, ar=lambda o: o.update(oom=True, reached_cap=False, new_tokens=None))
+def test_memory_16_fits_wins_over_8(memory_runs, memory_runs8):
+    (d16, a16), (d8, a8) = _mem(memory_runs), _mem(memory_runs8)
+    out = memory_summary([d16, d8], [a8, a16], max_new_tokens=MNT)
+    assert out["global_batch"] == 16 and out["measured_batches"] == [16, 8]
+    assert [r["batch"] for r in out["rows"]] == [16, 16, 8, 8]
+
+
+def test_memory_one_oom_at_16_without_8_pair_is_none(memory_runs):
+    d, a = _mem(memory_runs, ar=lambda o: o.update(OOM))
     out = memory_summary(d, a, max_new_tokens=MNT)
-    assert out["global_batch"] == 8 and "OOM" in out["reason"]
+    assert out["global_batch"] is None and out["status"] == "none fits"
+    assert "OOM at batch 16" in out["reason"] and "batch 8 not measured" in out["reason"]
 
 
-def test_memory_cap_not_reached_gives_8(memory_runs):
+def test_memory_cap_not_reached_at_16_without_8_pair_is_none(memory_runs):
     d, a = _mem(memory_runs, dllm=lambda o: o.update(reached_cap=False))
     out = memory_summary(d, a, max_new_tokens=MNT)
-    assert out["global_batch"] == 8 and "reached_cap" in out["reason"]
+    assert out["global_batch"] is None and "reached_cap false at batch 16" in out["reason"]
+
+
+def test_memory_oom_at_16_and_8_pair_fits_gives_8(memory_runs, memory_runs8):
+    d16, a16 = _mem(memory_runs, ar=lambda o: o.update(OOM))
+    d8, a8 = _mem(memory_runs8)
+    out = memory_summary([d16, d8], [a16, a8], max_new_tokens=MNT)
+    assert out["global_batch"] == 8 and out["fits"] == {"16": False, "8": True}
+    assert "OOM at batch 16" in out["reason"]
+
+
+def test_memory_8_pair_alone(memory_runs8):
+    d8, a8 = _mem(memory_runs8)
+    out = memory_summary(d8, a8, max_new_tokens=MNT)
+    assert out["global_batch"] == 8 and out["measured_batches"] == [8]
+    assert len(out["ids"][8]) == 8
+
+
+def test_memory_neither_fits(memory_runs, memory_runs8):
+    d16, a16 = _mem(memory_runs, dllm=lambda o: o.update(OOM))
+    d8, a8 = _mem(memory_runs8, ar=lambda o: o.update(reached_cap=False))
+    out = memory_summary([d16, d8], [a16, a8], max_new_tokens=MNT)
+    assert out["global_batch"] is None and out["status"] == "none fits"
 
 
 @pytest.mark.parametrize(
     ("change", "match"),
     [
-        (lambda o: o["ids"].__setitem__(0, "mgsm-es-0099"), "ids"),
-        (lambda o: o.update(kind=None), "memory"),
-        (lambda o: o.update(scope="dllm-batched"), "scope"),
-        (lambda o: o.update(batch=8, batch_requested=8), "16"),
-        (lambda o: o.update(lang="es"), "lang"),
-        (lambda o: o.update(max_new_tokens=MNT + 1), "max_new_tokens"),
+        (lambda o: o["ids"].__setitem__(0, "mgsm-es-0099"), "ids differ"),
+        (lambda o: o.update(kind=None), "not a memory-check file"),
+        (lambda o: o.update(scope="dllm-batched"), "expected 'ar-only'"),
+        (lambda o: o.update(batch=4, batch_requested=4), "one batch of 16 or 8"),
+        (lambda o: o.update(batch_requested=32), "one batch of 16 or 8"),
+        (lambda o: o.update(lang="es"), "lang must be unset"),
+        (lambda o: o.update(max_new_tokens=MNT + 1), "runs to the"),
+        (lambda o: o.update(pairs_with="fast-dllm-v2-1.5b"), "is not the dLLM model"),
     ],
 )
 def test_memory_refusals(memory_runs, change, match):
     d, a = _mem(memory_runs, ar=change)
     with pytest.raises(ValueError, match=match):
         memory_summary(d, a, max_new_tokens=MNT)
+
+
+def test_memory_refuses_unpaired_batches_and_model_change(memory_runs, memory_runs8):
+    (d16, a16), (d8, a8) = _mem(memory_runs), _mem(memory_runs8)
+    with pytest.raises(ValueError, match="do not pair by batch"):
+        memory_summary(d16, a8, max_new_tokens=MNT)
+    with pytest.raises(ValueError, match="two dLLM memory files at batch 16"):
+        memory_summary([d16, d16], a16, max_new_tokens=MNT)
+    a8["model"] = "qwen3-8b-ar"
+    with pytest.raises(ValueError, match="the ar memory files name different models"):
+        memory_summary([d16, d8], [a16, a8], max_new_tokens=MNT)
 
 
 def test_memory_default_cap_is_1280(memory_runs):
@@ -522,6 +689,14 @@ def test_cli_end_to_end(tmp_path, runs, memory_runs, capsys):
         assert len(list(csv.DictReader(h))) == 6
     md = md_out.read_text(encoding="utf-8")
     assert "descriptive" in md and "arXiv 2509.26328" in md
+    assert "speedup (t_AR / t_dLLM)" in md and "time ratio (t_dLLM / t_AR)" in md
+    assert f"dLLM {DLLM_KEY}" in md and f"AR {AR_KEY}" in md
+    with csv_out.open(encoding="utf-8", newline="") as h:
+        header = next(csv.reader(h))
+    assert {"speedup_ar_over_dllm", "time_ratio_dllm_over_ar", "dllm_model", "ar_model"} <= set(
+        header
+    )
+    assert "speedup" not in header and "time_ratio" not in header
 
     d, a = memory_runs
     dm, am = write(tmp_path / "dm.json", d), write(tmp_path / "am.json", a)
@@ -529,7 +704,10 @@ def test_cli_end_to_end(tmp_path, runs, memory_runs, capsys):
     mem = ["memory", "--dllm", str(dm), "--ar", str(am), "--out-csv", str(mcsv)]
     mem += ["--out-md", str(mmd), "--max-new-tokens", str(MNT)]
     assert main(mem) == 0
-    assert "global batch: 16" in mmd.read_text(encoding="utf-8")
+    text = mmd.read_text(encoding="utf-8")
+    assert "global batch: 16" in text and "measured batches: 16" in text
+    with mcsv.open(encoding="utf-8", newline="") as h:
+        assert {r["model"] for r in csv.DictReader(h)} == {DLLM_KEY, AR_KEY}
     assert main([*mem[:-2], "--max-new-tokens", "1280"]) == 1
 
 
