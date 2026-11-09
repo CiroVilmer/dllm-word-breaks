@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-08
 updated: 2026-11-08
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, harness, experiment-spec, issue-22, launch-readiness, statistics, output-contract, launcher]
 stage: both
 log: "[[2026-11-07-ciro-harness-gaps]]"
-consumed_by: ""
+consumed_by: "[[2026-11-08-ciro-launch-readiness]]"
 related: ["[[2026-11-07-harness-gaps-final-spec]]", "[[2026-11-07-batched-dllm-decoding]]", "[[2026-11-08-e3b-arms-pard-word-rule]]", "[[ADR-0014-e3b-arms-and-pard]]", "[[2026-11-06-ciro-final-worker-spec]]"]
 ---
 
