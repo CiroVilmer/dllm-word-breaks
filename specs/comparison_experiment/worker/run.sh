@@ -18,9 +18,12 @@ MIN_DISK_GB="${WORKER_MIN_DISK_GB:-40}"
 
 # uv installs to ~/.local/bin, which a non-interactive shell does not have on PATH.
 export PATH="$HOME/.local/bin:$PATH"
-# Strip Anthropic and cloud credentials from every subprocess the worker starts (Bash calls and jobs): only the claude process
-# itself keeps them. Without this, any command could print the API key into a log or the committed trace.
-export CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1
+# Subprocess credential scrubbing stays OFF on purpose. With CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, Claude Code 2.1.319 requires
+# bubblewrap + socat, forces the permission mode to default and runs every Bash call in a sandbox (measured on the VM,
+# 2026-11-09 canary); the detached GPU jobs of job.sh, the uv and HF caches and the GPU itself would then sit inside that
+# sandbox, which was never tested. The key is protected instead by: a key file outside the repo (chmod 600), deny rules on
+# reading it, .env, env and printenv, and a spend-capped key that is rotated after the run.
+export CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=0
 # Optional spend cap for the claude session (API billing): WORKER_MAX_BUDGET_USD=<dollars>.
 BUDGET_ARGS=()
 if [ -n "${WORKER_MAX_BUDGET_USD:-}" ]; then BUDGET_ARGS=(--max-budget-usd "$WORKER_MAX_BUDGET_USD"); fi
