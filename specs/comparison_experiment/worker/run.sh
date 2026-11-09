@@ -4,7 +4,7 @@
 # It picks the first checkpoint 0..3 without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
 # environment, records launch-env.txt and starts `claude -p` with prompt-final.md. Runbook: vault/55-runbooks/runbook-gcp-l4.md.
 # Pinned (ADR / launch-readiness decision 9, 2026-11-08): model claude-opus-5-5, effort xhigh, no fallback model.
-# Auth is ANTHROPIC_API_KEY (required). Test hooks: WORKER_CLAUDE_BIN (stub claude), WORKER_MIN_DISK_GB (default 100).
+# Auth is ANTHROPIC_API_KEY (required). Test hooks: WORKER_CLAUDE_BIN (stub claude), WORKER_MIN_DISK_GB (default 40).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -13,7 +13,8 @@ W=specs/comparison_experiment/worker
 MODEL=claude-opus-5-5
 EFFORT=xhigh
 CLAUDE_BIN="${WORKER_CLAUDE_BIN:-claude}"
-MIN_DISK_GB="${WORKER_MIN_DISK_GB:-100}"
+# 40 GB: about 77 GB were free on the VM before the Qwen download (measured 2026-11-09), and ~15 GB more went since.
+MIN_DISK_GB="${WORKER_MIN_DISK_GB:-40}"
 
 # uv installs to ~/.local/bin, which a non-interactive shell does not have on PATH.
 export PATH="$HOME/.local/bin:$PATH"
@@ -32,9 +33,37 @@ for i in 0 1 2 3; do
   if [ ! -f "results/comparison-final/checkpoint-$i/DONE" ]; then N="$i"; break; fi
 done
 if [ -z "$N" ]; then echo "All checkpoints (0..3) are DONE: nothing to launch."; exit 0; fi
-if [ "$N" -gt 0 ] && [ ! -f "results/comparison-final/checkpoint-$((N - 1))/HUMAN_APPROVED" ]; then
-  echo "Checkpoint $N is waiting: results/comparison-final/checkpoint-$((N - 1))/HUMAN_APPROVED does not exist (a human creates it after review)."
-  exit 0
+if [ "$N" -gt 0 ]; then
+  PREV="results/comparison-final/checkpoint-$((N - 1))"
+  if [ ! -f "$PREV/HUMAN_APPROVED" ]; then
+    echo "Checkpoint $N is waiting: $PREV/HUMAN_APPROVED does not exist (a human creates it after review)."
+    exit 0
+  fi
+  # The worker cannot write HUMAN_APPROVED with Write/Edit, but allowed commands take output flags (--json, --out-csv, ...).
+  # So the file counts only if it is newer than the end of the previous launch and of every job of that checkpoint, and no
+  # job of that checkpoint is still running (a job that ends after the launch could write it).
+  mtime_of() { stat -c %Y "$1" 2> /dev/null || stat -f %m "$1"; }
+  APPROVED_AT="$(mtime_of "$PREV/HUMAN_APPROVED")"
+  LAUNCH_END_TS="$(grep -E ' LAUNCH END ' "$PREV/RUNLOG.md" 2> /dev/null | tail -n 1 | awk '{print $2}' || true)"
+  if [ -z "$LAUNCH_END_TS" ]; then
+    echo "Checkpoint $N refused: $PREV/RUNLOG.md has no 'LAUNCH END' line, so HUMAN_APPROVED cannot be dated against the launch. Check the previous launch, append '- <ISO UTC> LAUNCH END exit=manual' to RUNLOG.md and re-create HUMAN_APPROVED."
+    exit 1
+  fi
+  LAUNCH_END_EPOCH="$(date -u -d "$LAUNCH_END_TS" +%s)"
+  LATEST="$LAUNCH_END_EPOCH"
+  for e in "$PREV"/jobs/*/end_epoch; do
+    [ -f "$e" ] || continue
+    [ "$(cat "$e")" -le "$LATEST" ] || LATEST="$(cat "$e")"
+  done
+  if [ "$APPROVED_AT" -le "$LATEST" ]; then
+    echo "Checkpoint $N refused: $PREV/HUMAN_APPROVED is not newer than the end of that checkpoint's last launch or job ($(date -u -d "@$LATEST" +%Y-%m-%dT%H:%M:%SZ)); a human must create it after reading the results."
+    exit 1
+  fi
+  PREV_RUNNING="$(WORKER_STATUS_CHECKPOINT=$((N - 1)) bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
+  if [ -n "$PREV_RUNNING" ]; then
+    echo "Checkpoint $N refused: jobs of checkpoint $((N - 1)) are still running: $PREV_RUNNING"
+    exit 1
+  fi
 fi
 CK="results/comparison-final/checkpoint-$N"
 
@@ -118,7 +147,8 @@ This launch runs checkpoint $N; output folder results/comparison-final/checkpoin
 PROMPT="$(tr -d '\r' < "$W/prompt-final.md")"
 
 set +e
-BASH_MAX_TIMEOUT_MS=1200000 "$CLAUDE_BIN" -p \
+# BASH_DEFAULT_TIMEOUT_MS matters: without it a Bash call is cut at 120 s, before `job.sh wait` (840 s) returns.
+BASH_DEFAULT_TIMEOUT_MS=1200000 BASH_MAX_TIMEOUT_MS=1200000 "$CLAUDE_BIN" -p \
   --settings "$W/settings.json" \
   --setting-sources project --strict-mcp-config \
   --agents "$W/agent.json" --agent experiment-worker \

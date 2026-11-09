@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Job wrapper for the comparison worker: every GPU command and every long command goes through here, so
 # RUNLOG.md is written by the wrapper, not by the model.
-#   job.sh start <name> [--gpu] [--rerun] -- <cmd...>   launch detached, exit 0
+#   job.sh start <name> [--gpu] [--rerun] -- <cmd...>   launch detached, exit 0. GPU commands (speed_dllm, speed_ar, check_env,
+#                                                       download_models, `bench.py run`, `pytest -m gpu`) need --gpu, and only one
+#                                                       --gpu job runs at a time (a LOST one does not count)
 #   job.sh wait <name>|--any [--max SECS]               exit 0 ended OK, 1 ended with failure/LOST, 10 still running
 #   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
 #   job.sh note "<text>"                                the "next:" text of the ticker
@@ -9,20 +11,29 @@
 # State: results/comparison-final/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
 # N is read from .worker_state/checkpoint, which only run.sh writes; the agent cannot choose it.
 # Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup
-# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id).
+# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
+# `status` and `list` read another checkpoint's jobs; start, wait and note always use .worker_state/checkpoint.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
 POLL="${JOB_POLL_SECONDS:-20}"
 NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
-CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|uv run pytest -m gpu( |$))'
+# The only env prefix allowed: the v2-7B GPU parity test (tests/gpu/test_parity_gpu.py reads DLLM_PARITY_MODEL).
+PARITY_CMD='env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py'
+PARITY_RE="${PARITY_CMD//./\.}"
+CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|uv run pytest -m gpu( |$)|'"$PARITY_RE"'( |$))'
+GPU_SCRIPTS=" speed_dllm speed_ar check_env download_models "
 
 die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-[ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
-N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+if [ -n "${WORKER_STATUS_CHECKPOINT:-}" ] && { [ "${1:-}" = status ] || [ "${1:-}" = list ]; }; then
+  N="$WORKER_STATUS_CHECKPOINT"
+else
+  [ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
+  N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+fi
 case "$N" in 0|1|2|3) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
 CK="results/comparison-final/checkpoint-$N"
 JOBS="$CK/jobs"
@@ -65,6 +76,39 @@ job_names() {
   done
 }
 
+# True when the (already allowlisted) command needs the GPU: a GPU script, `bench.py run`, or `pytest -m gpu`.
+needs_gpu() {
+  local t
+  read -ra t <<< "$1"   # whitespace-split, so extra spaces cannot hide the subcommand
+  case "${t[0]:-}" in
+    env) return 0 ;;   # the only env prefix is the GPU parity test
+    uv)
+      if [ "${t[1]:-}" = pytest ]; then return 0; fi
+      if [ "${t[1]:-}" = run ] && [ "${t[2]:-}" = pytest ]; then return 0; fi
+      if [ "${t[1]:-}" = run ] && [ "${t[2]:-}" = python ]; then
+        local script="${t[3]:-}"
+        script="${script##*/}"; script="${script%.py}"
+        case "$GPU_SCRIPTS" in *" $script "*) return 0 ;; esac
+        if [ "$script" = bench ] && [ "${t[4]:-}" = run ]; then return 0; fi
+      fi ;;
+  esac
+  return 1
+}
+
+# Prints the name of a RUNNING job with the gpu marker in any checkpoint (a LOST one does not count), if there is one.
+running_gpu_job() {
+  local d s
+  for d in results/comparison-final/checkpoint-*/jobs/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"
+    case "${d##*/}" in _*) continue ;; esac
+    [ -f "$d/gpu" ] || continue
+    s="$(job_state "$d" | cut -d' ' -f1)"
+    if [ "$s" = RUNNING ]; then echo "${d##*/}"; return 0; fi
+  done
+  return 1
+}
+
 # name state elapsed exit
 status_line() {
   local s_state s_code s_el
@@ -90,6 +134,13 @@ cmd_start() {
     *\;*|*\&*|*\|*|*\`*|*\$\(*|*\$\{*|*\>*|*\<*) die "command contains a shell operator: one simple command only" ;;
   esac
   [[ "$cmd" =~ $CMD_ALLOW_RE ]] || die "command not allowed through job.sh: $cmd"
+  if needs_gpu "$cmd" && [ "$gpu" != 1 ]; then die "this command uses the GPU: start it with --gpu ($cmd)"; fi
+  if [ "$gpu" = 1 ]; then
+    local other
+    if other="$(running_gpu_job)" && [ "$other" != "$name" ]; then
+      die "GPU job '$other' is still running: one GPU job at a time (job.sh wait $other, then start this one)"
+    fi
+  fi
   local d="$JOBS/$name"
   if [ -d "$d" ]; then
     if [ ! -f "$d/exit" ] && alive "$d" && ! other_boot "$d"; then die "job '$name' is already running"; fi

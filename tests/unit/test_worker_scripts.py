@@ -37,6 +37,7 @@ CLAUDE_STUB = """#!/usr/bin/env bash
 if [ "$1" = "--version" ]; then echo "9.9.9 (stub)"; exit 0; fi
 for a in "$@"; do printf '%s\\n' "$a"; done > "$STUB_ARGV_FILE"
 echo "BASH_MAX_TIMEOUT_MS=$BASH_MAX_TIMEOUT_MS" >> "$STUB_ARGV_FILE"
+echo "BASH_DEFAULT_TIMEOUT_MS=$BASH_DEFAULT_TIMEOUT_MS" >> "$STUB_ARGV_FILE"
 echo '{"type":"result"}'
 exit "${STUB_CLAUDE_EXIT:-0}"
 """
@@ -134,7 +135,18 @@ def test_job_name_validation(repo: Path) -> None:
 def test_job_command_allowlist(repo: Path) -> None:
     ck = _set_checkpoint(repo)
     ok = _bash(
-        repo, JOB, "start", "good", "--", "uv", "run", "python", "scripts/bench.py", "run", "x.yaml"
+        repo,
+        JOB,
+        "start",
+        "good",
+        "--gpu",
+        "--",
+        "uv",
+        "run",
+        "python",
+        "scripts/bench.py",
+        "run",
+        "x.yaml",
     )
     assert ok.returncode == 0, ok.stderr
     _bash(repo, JOB, "wait", "good", "--max", "20")
@@ -156,6 +168,13 @@ def test_job_command_allowlist(repo: Path) -> None:
         ["uv run python scripts/benchmark.py x"],
         ["uv", "run", "python", "scripts/run.py", "x"],
         ["uv", "run", "pytest", "tests/unit"],
+        # the only env prefix is the v2-7B parity test: no other variable, model, test file or order
+        ["env", "DLLM_PARITY_MODEL=fast-dllm-v2-1.5b", "uv", "run", "pytest", "-m", "gpu"],
+        ["env", "HF_HOME=/x", "uv", "run", "pytest", "-m", "gpu", "tests/gpu/test_parity_gpu.py"],
+        ["env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_x_gpu.py"],
+        ["env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpuXpy"],
+        ["env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run python scripts/bench.py run x.yaml"],
+        ["env", "FOO=1", "uv", "run", "python", "scripts/bench.py", "plan", "x.yaml"],
         ["git", "push"],
         ["curl", "http://x"],
     ]
@@ -173,6 +192,94 @@ def test_job_command_allowlist(repo: Path) -> None:
     )
     assert (ck / "jobs" / "gpu-tests" / "gpu").exists()
     _bash(repo, JOB, "wait", "gpu-tests", "--max", "20")
+    # the one allowed env prefix: the v2-7B GPU parity test, with its own flags after it
+    parity = _bash(
+        repo,
+        JOB,
+        "start",
+        "parity",
+        "--gpu",
+        "--",
+        "env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu "
+        "tests/gpu/test_parity_gpu.py -rA",
+    )
+    assert parity.returncode == 0, parity.stderr
+    assert _bash(repo, JOB, "wait", "parity", "--max", "20").returncode == 0
+    log = (ck / "jobs" / "parity" / "log").read_text()
+    assert "stub uv: run pytest -m gpu tests/gpu/test_parity_gpu.py -rA" in log, log
+
+
+def test_job_gpu_commands_need_the_gpu_flag(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+    needs_gpu = [
+        "uv run python scripts/speed_dllm.py --model m",
+        "uv run python scripts/speed_ar.py --model m",
+        "uv run python scripts/check_env.py --forward m",
+        "uv run python scripts/download_models.py m",
+        "uv run python scripts/bench.py run x.yaml",
+        "uv run python scripts/bench.py   run x.yaml",
+        "uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA",
+        "env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py",
+    ]
+    for i, cmd in enumerate(needs_gpu):
+        r = _bash(repo, JOB, "start", f"g{i}", "--", cmd)
+        assert r.returncode != 0 and "--gpu" in r.stderr, (cmd, r.stderr)
+    assert _runlog(ck) == []
+    # CPU commands start without the flag
+    for i, sub in enumerate(("plan", "score", "report", "status")):
+        r = _bash(repo, JOB, "start", f"c{i}", "--", f"uv run python scripts/bench.py {sub} x.yaml")
+        assert r.returncode == 0, r.stderr
+    assert (
+        _bash(
+            repo, JOB, "start", "wa", "--", "uv run python scripts/word_rule_agreement.py"
+        ).returncode
+        == 0
+    )
+    for n in ("c0", "c1", "c2", "c3", "wa"):
+        _bash(repo, JOB, "wait", n, "--max", "20")
+
+
+def test_job_gpu_jobs_run_one_at_a_time(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+
+    def gpu(name: str, *tail: str) -> subprocess.CompletedProcess[str]:
+        return _bash(
+            repo,
+            JOB,
+            "start",
+            name,
+            "--gpu",
+            "--",
+            "uv",
+            "run",
+            "python",
+            "scripts/speed_dllm.py",
+            *tail,
+        )
+
+    assert gpu("first", "0", "4").returncode == 0
+    second = gpu("second", "0", "0")
+    assert second.returncode != 0 and "one GPU job at a time" in second.stderr, second.stderr
+    assert "first" in second.stderr
+    assert not (ck / "jobs" / "second").exists()
+    # a CPU job is not blocked
+    assert _start(repo, "cpu", 0, 0).returncode == 0
+    assert _bash(repo, JOB, "wait", "first", "--max", "30").returncode == 0
+    assert _bash(repo, JOB, "wait", "cpu", "--max", "30").returncode == 0
+    # after it ended the next GPU job starts
+    assert gpu("second", "0", "0").returncode == 0
+    assert _bash(repo, JOB, "wait", "second", "--max", "30").returncode == 0
+    # a LOST gpu job (dead pid, no exit file) does not block
+    ghost = ck / "jobs" / "ghost"
+    ghost.mkdir(parents=True)
+    (ghost / "cmd").write_text("uv run python scripts/speed_dllm.py 0 0\n")
+    (ghost / "gpu").write_text("")
+    (ghost / "start_epoch").write_text(f"{int(time.time()) - 100}\n")
+    (ghost / "pid").write_text("999999\n")
+    assert " LOST " in _bash(repo, JOB, "status", "ghost").stdout
+    third = gpu("third", "0", "0")
+    assert third.returncode == 0, third.stderr
+    assert _bash(repo, JOB, "wait", "third", "--max", "30").returncode == 0
 
 
 def test_job_start_wait_exit_codes(repo: Path) -> None:
@@ -337,6 +444,15 @@ def _launch(repo: Path, **extra: str) -> subprocess.CompletedProcess[str]:
     return _bash(repo, RUN, **env)
 
 
+def _approve(ck: Path, delta: float = 60) -> Path:
+    """Create HUMAN_APPROVED with an mtime `delta` seconds from now (a human, after the launch)."""
+    f = ck / "HUMAN_APPROVED"
+    f.write_text("")
+    t = time.time() + delta
+    os.utime(f, (t, t))
+    return f
+
+
 def _argv(repo: Path) -> list[str]:
     return (repo.parent / "argv.txt").read_text().splitlines()
 
@@ -379,6 +495,8 @@ def test_launcher_picks_first_checkpoint_without_done(repo: Path) -> None:
     prompt = (repo / W / "prompt-final.md").read_text().replace("\r", "")
     assert prompt.strip()[:40] in "\n".join(argv)
     assert "BASH_MAX_TIMEOUT_MS=1200000" in argv
+    # without the default, a Bash call is cut at 120 s, before `job.sh wait` (840 s) returns
+    assert "BASH_DEFAULT_TIMEOUT_MS=1200000" in argv
     ck = repo / "results" / "comparison-final" / "checkpoint-0"
     env_txt = (ck / "launch-env.txt").read_text()
     for key in (
@@ -398,12 +516,117 @@ def test_launcher_picks_first_checkpoint_without_done(repo: Path) -> None:
 
     # checkpoint 0 done and approved: the next launch targets checkpoint 1
     (ck / "DONE").write_text("")
-    (ck / "HUMAN_APPROVED").write_text("")
+    _approve(ck)
     assert _launch(repo).returncode == 0
     assert (repo / ".worker_state" / "checkpoint").read_text().strip() == "1"
     assert "checkpoint 1; output folder results/comparison-final/checkpoint-1/" in "\n".join(
         _argv(repo)
     )
+
+
+def _finished_checkpoint(repo: Path, launch_end_ago: int = 3600) -> Path:
+    """Checkpoint 0 with DONE and a RUNLOG whose last LAUNCH END is `launch_end_ago` seconds old."""
+    ck = repo / "results" / "comparison-final" / "checkpoint-0"
+    ck.mkdir(parents=True)
+    (ck / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - launch_end_ago))
+    (ck / "RUNLOG.md").write_text(
+        f"- 2020-01-01T00:00:00Z LAUNCH END exit=1\n- {end} LAUNCH END exit=0\n"
+    )
+    return ck
+
+
+def test_launcher_gate_refuses_an_approval_older_than_the_launch_end(repo: Path) -> None:
+    # A worker could write a file named HUMAN_APPROVED through an allowed output flag (--json,
+    # --out-csv) during its launch. Only a file newer than the launch end and every job end counts.
+    _ready(repo)
+    ck = _finished_checkpoint(repo, launch_end_ago=3600)
+    _approve(ck, delta=-7200)  # written 2 h ago, before the launch ended
+    r = _launch(repo)
+    assert r.returncode != 0 and "not newer" in r.stdout and "HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    assert not (repo / ".worker_state" / "checkpoint").exists()
+    # the same file, touched after the launch ended, is accepted
+    _approve(ck, delta=-60)
+    assert _launch(repo).returncode == 0
+    assert (repo / ".worker_state" / "checkpoint").read_text().strip() == "1"
+
+
+def test_launcher_gate_needs_a_launch_end_line(repo: Path) -> None:
+    _ready(repo)
+    ck = repo / "results" / "comparison-final" / "checkpoint-0"
+    ck.mkdir(parents=True)
+    (ck / "DONE").write_text("")
+    (ck / "RUNLOG.md").write_text(
+        "- 2026-11-09T10:00:00Z START x :: uv run python scripts/bench.py plan a\n"
+    )
+    _approve(ck)
+    r = _launch(repo)
+    assert r.returncode != 0 and "LAUNCH END" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+
+
+def test_launcher_gate_refuses_approval_older_than_a_job_end_or_with_a_running_job(
+    repo: Path,
+) -> None:
+    _ready(repo)
+    ck = _finished_checkpoint(repo, launch_end_ago=3600)
+    job = ck / "jobs" / "late"
+    job.mkdir(parents=True)
+    (job / "cmd").write_text("uv run python scripts/batch_agreement.py\n")
+    (job / "start_epoch").write_text(f"{int(time.time()) - 600}\n")
+    (job / "end_epoch").write_text(f"{int(time.time()) - 30}\n")  # ended after the launch end
+    (job / "exit").write_text("0\n")
+    _approve(ck, delta=-60)  # newer than the launch end, older than the job's end
+    r = _launch(repo)
+    assert r.returncode != 0 and "not newer" in r.stdout, r.stdout
+    _approve(ck, delta=60)
+    assert _launch(repo).returncode == 0
+    # a job of the previous checkpoint still running refuses the next one
+    (repo / "results" / "comparison-final" / "checkpoint-1" / "DONE").write_text("")
+    ck1 = repo / "results" / "comparison-final" / "checkpoint-1"
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck1 / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+    run = ck1 / "jobs" / "still"
+    run.mkdir(parents=True)
+    (run / "cmd").write_text("uv run python scripts/batch_agreement.py\n")
+    (run / "start_epoch").write_text(f"{int(time.time())}\n")
+    # MSYS and Windows pids differ, so ask bash for a pid it can signal
+    try:
+        bpid = subprocess.run(
+            [BASH, "-c", "sleep 30 > /dev/null 2>&1 < /dev/null & echo $!"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+        (run / "pid").write_text(bpid + "\n")
+        _approve(ck1, delta=60)
+        r = _launch(repo)
+        assert r.returncode != 0 and "still running" in r.stdout, r.stdout
+    finally:
+        subprocess.run([BASH, "-c", f"kill {bpid}"], timeout=10)
+
+
+def test_launcher_disk_default_is_40_gb(repo: Path) -> None:
+    _ready(repo)
+
+    def df_stub(free_gb: int) -> None:
+        _write_exec(
+            repo.parent / "bin" / "df",
+            "#!/usr/bin/env bash\n"
+            "echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n"
+            f"echo 'fs 999999999 1 {free_gb * 1048576} 1% /'\n",
+        )
+
+    df_stub(30)
+    r = _launch(repo, WORKER_MIN_DISK_GB="")  # empty = unset: the default applies
+    assert r.returncode != 0 and "at least 40 GB" in r.stdout and "30 GB" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    df_stub(45)
+    assert _launch(repo, WORKER_MIN_DISK_GB="").returncode == 0
+    df_stub(45)
+    r = _launch(repo, WORKER_MIN_DISK_GB="50")  # the env var overrides it
+    assert r.returncode != 0 and "at least 50 GB" in r.stdout, r.stdout
 
 
 def test_launcher_propagates_claude_exit_code(repo: Path) -> None:
@@ -503,7 +726,11 @@ def _bash_rule_matches(rule: str, command: str) -> bool:
 
 def test_settings_json_policy() -> None:
     cfg = json.loads((WORKER_SRC / "settings.json").read_text())
-    allow, deny = cfg["permissions"]["allow"], cfg["permissions"]["deny"]
+    # The real policy is the worker file plus the repo's .claude/settings.json (loaded by
+    # `--setting-sources project`); deny rules beat allow rules, so allow is the union.
+    project = json.loads((REPO / ".claude" / "settings.json").read_text())
+    allow = cfg["permissions"]["allow"] + project["permissions"]["allow"]
+    deny = cfg["permissions"]["deny"] + project["permissions"].get("deny", [])
     assert "Bash(git push *)" in deny and "Bash(git push)" in deny
     assert not any("python -c" in a for a in allow)
     assert "Bash" not in allow and "Bash(*)" not in allow
@@ -550,18 +777,25 @@ def test_settings_json_policy() -> None:
         "uv run pytest tests/integration/test_arms_check_c.py -k foo",
     ):
         assert permitted(ok), ok
-    for bad in (
-        "uv run pytest -m gpu",
+    # The project file allows `uv run pytest *`, so these are permitted too. They are safe because
+    # pyproject's addopts (`-m 'not gpu'`) deselects every GPU test and each way to change that
+    # (-m, -o, -p, -c, --rootdir, `..`, any path with "gpu") is denied below.
+    assert "-m 'not gpu'" in (REPO / "pyproject.toml").read_text()
+    for cpu_by_addopts in (
         "uv run pytest",
-        "uv run pytest tests/gpu",
-        "uv run pytest -q tests/gpu",
-        "uv run pytest -q tests/unit/../gpu/test_batch_v2_gpu.py",
-        "uv run pytest -q tests/unit/test_x.py -m gpu",
         "uv run pytest -q tests/oracle",
         "uv run pytest -q tests/integration",
         "uv run pytest -q tests/oracle/test_other.py",
         "uv run pytest -q tests/integration/test_loop_full.py",
         "uv run pytest tests/integration/test_arms_check_c_other.py -x",
+    ):
+        assert permitted(cpu_by_addopts), cpu_by_addopts
+    for bad in (
+        "uv run pytest -m gpu",
+        "uv run pytest tests/gpu",
+        "uv run pytest -q tests/gpu",
+        "uv run pytest -q tests/unit/../gpu/test_batch_v2_gpu.py",
+        "uv run pytest -q tests/unit/test_x.py -m gpu",
         "uv run pytest -q tests/integration/test_arms_check_c.py -m gpu",
         "uv run pytest -q tests/integration/test_arms_check_c.py -mgpu",
         "uv run pytest -q tests/oracle/test_batch_loop_vs_official.py/../x.py",
@@ -605,6 +839,23 @@ def test_settings_json_policy() -> None:
         "Read(.env*)",
     ):
         assert must in deny, must
+    # `uv sync` (allowed by the project file) cannot upgrade; `ruff format` cannot rewrite files;
+    # allowed git commands cannot write a file through --output (a HUMAN_APPROVED forgery route)
+    for ok in ("uv sync --locked", "uv run ruff check .", "git diff HEAD~1", "git log -n 3"):
+        assert permitted(ok), ok
+    for bad in (
+        "uv sync --upgrade",
+        "uv sync --upgrade-package x",
+        "uv sync --locked -U",
+        "uv sync -P torch",
+        "uv run ruff format .",
+        "uv run ruff format --check",
+        "git diff --output=results/comparison-final/checkpoint-0/HUMAN_APPROVED",
+        "git log --output=x",
+        "git show HEAD --output=x",
+        "git diff --output x",
+    ):
+        assert not permitted(bad), bad
     # a wildcard rule needs the space before `*` (`git diff*` would also match `git diff-index`)
     assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
 
