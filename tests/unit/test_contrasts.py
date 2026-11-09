@@ -298,11 +298,11 @@ def test_chrf_bootstrap_replicates_equal_sacrebleu_paired_bootstrap():
     sb = np.array([s.score for s in sb])
     rows = _chrf_rows("A", HYPS_A) + _chrf_rows("B", HYPS_B)
     m = C.chrf_metric()
-    one = C.bootstrap_contrast(rows, {"A": 1.0}, m, n_resamples=b, keep_replicates=True)
+    one = C.bootstrap_contrast(rows, {"A": 1.0}, m, n_resamples=b, keep_replicates=True, seed=12345)
     np.testing.assert_allclose(one.replicates, sa, rtol=1e-6)
     assert estimate_ci(one.replicates) == pytest.approx(estimate_ci(sa), rel=1e-5)
     diff = C.bootstrap_contrast(
-        rows, C.difference("A", "B"), m, n_resamples=b, keep_replicates=True
+        rows, C.difference("A", "B"), m, n_resamples=b, keep_replicates=True, seed=12345
     )
     np.testing.assert_allclose(diff.replicates, sa - sb, rtol=1e-5, atol=1e-4)
     assert np.std(sa - sb) > 0.5  # the tolerance is far below the spread
@@ -382,8 +382,8 @@ def _fake(estimate, lo, hi, eq_lo, eq_hi, kind="accuracy", p=0.5):
         ((0.1, 0.2, 0.11, 0.19), "positive", "yes", True, False),
         ((-0.03, 0.03, -0.02, 0.02), "negative", "no", False, True),
         ((-0.10, 0.03, -0.08, 0.02), "negative", "inconclusive", False, False),
-        # Lakens's "different and equivalent": yes wins, flags show it
-        ((-0.04, -0.01, -0.035, -0.015), "negative", "yes", True, True),
+        # "different and equivalent": No-first (prereg §2.2, prompt-final), flags show it
+        ((-0.04, -0.01, -0.035, -0.015), "negative", "no", True, True),
     ],
 )
 def test_decide_labels(ci, direction, label, sig, eq):
@@ -848,3 +848,240 @@ def test_min_items_guard():
     assert d.label is C.Label.INCONCLUSIVE and d.reason == "too few items (5 < 20)"
     assert C.decide(r, "positive", min_items=5).label is C.Label.YES
     assert C.noninferior(r, "negative") is None
+
+
+# --- task 5: seed 0, strata, No-first labels, SDE from an SE ----------------------------------
+
+
+def test_default_seed_is_zero_and_10000():
+    assert C.BOOT_SEED == 0 and C.N_RESAMPLES == 10_000
+    rows = _rows("A", np.arange(40) % 3) + _rows("B", np.arange(40) % 5)
+    w, m = C.difference("A", "B"), C.mean_metric()
+    kw = {"n_resamples": 200, "keep_replicates": True}
+    one = C.bootstrap_contrast(rows, w, m, **kw)
+    two = C.bootstrap_contrast(rows, w, m, **kw)
+    other = C.bootstrap_contrast(rows, w, m, seed=1, **kw)
+    assert one.seed == 0
+    np.testing.assert_array_equal(one.replicates, two.replicates)
+    assert not np.array_equal(one.replicates, other.replicates)
+
+
+def _strata_data(sizes=(("mgsm", 30), ("flores", 50), ("ifeval", 20))):
+    """Pooled-ratio rows (broken, words) for es and en cells over several benchmarks; the item
+    id is the pair id, shared by es and en. Returns rows, strata, hand sums per (bench, lang)."""
+    rng = np.random.default_rng(3)
+    rate = {"mgsm": 0.02, "flores": 0.10, "ifeval": 0.05}
+    rows, strata, sums = [], {}, {}
+    for bench, n in sizes:
+        for i in range(n):
+            pair = f"{bench}-{i:04d}"
+            strata[pair] = bench
+            for lang, extra in (("es", 0.01), ("en", 0.0)):
+                words = int(rng.integers(20, 60))
+                broken = int(rng.binomial(words, rate[bench] + extra))
+                rows.append({"item": pair, "cell": lang, "stats": (broken, words)})
+                acc = sums.setdefault((bench, lang), [0, 0])
+                acc[0] += broken
+                acc[1] += words
+    return rows, strata, sums
+
+
+def test_strata_pooled_ratio_estimate():
+    rows, strata, sums = _strata_data()
+    r = C.bootstrap_contrast(
+        rows, C.difference("es", "en"), C.broken_words_per_100(), n_resamples=50, strata=strata
+    )
+    for lang in ("es", "en"):
+        broken = sum(v[0] for (_, lg), v in sums.items() if lg == lang)
+        words = sum(v[1] for (_, lg), v in sums.items() if lg == lang)
+        assert r.cell_values[lang] == pytest.approx(100 * broken / words)
+    assert r.estimate == pytest.approx(r.cell_values["es"] - r.cell_values["en"])
+    assert r.strata_sizes == {"flores": 50, "ifeval": 20, "mgsm": 30}
+    assert r.n_items == {"es": 100, "en": 100}
+
+
+def test_strata_did_equals_hand_value():
+    rows, strata, _ = _strata_data()
+    rows4 = []
+    for r in rows:
+        rows4.append({**r, "cell": ("k4", r["cell"])})
+        rows4.append({**r, "cell": ("k1", r["cell"]), "stats": (r["stats"][0] // 2, r["stats"][1])})
+    w = C.q_parallelism_change(
+        k_es=("k4", "es"), k1_es=("k1", "es"), k_en=("k4", "en"), k1_en=("k1", "en")
+    )
+    r = C.bootstrap_contrast(rows4, w, C.broken_words_per_100(), n_resamples=20, strata=strata)
+
+    def rate(k, lang):
+        b = sum(x["stats"][0] for x in rows4 if x["cell"] == (k, lang))
+        n = sum(x["stats"][1] for x in rows4 if x["cell"] == (k, lang))
+        return 100 * b / n
+
+    hand = (rate("k4", "es") - rate("k1", "es")) - (rate("k4", "en") - rate("k1", "en"))
+    assert r.estimate == pytest.approx(hand)
+
+
+def _capture_idx(monkeypatch):
+    seen = []
+    real = C._chunk_sums
+
+    def spy(arr, idx, seed_idx=None):
+        seen.append((arr.shape[0], idx.copy()))
+        return real(arr, idx, seed_idx)
+
+    monkeypatch.setattr(C, "_chunk_sums", spy)
+    return seen
+
+
+def test_strata_keep_sizes_per_resample_and_share_es_en_draws(monkeypatch):
+    rows, strata, _ = _strata_data()
+    seen = _capture_idx(monkeypatch)
+    C.bootstrap_contrast(
+        rows, C.difference("es", "en"), C.broken_words_per_100(), n_resamples=40, strata=strata
+    )
+    assert len(seen) == 2  # one call per cell, one chunk
+    (_, idx_es), (_, idx_en) = seen
+    np.testing.assert_array_equal(idx_es, idx_en)  # es and en drawn together
+    # stratum-major layout: flores [0,50), ifeval [50,70), mgsm [70,100); a draw never leaves
+    # its stratum, so each resample has exactly n_s draws from stratum s
+    assert idx_es.shape == (40, 100)
+    for lo, hi in ((0, 50), (50, 70), (70, 100)):
+        block = idx_es[:, lo:hi]
+        assert ((block >= lo) & (block < hi)).all()
+
+
+def test_strata_draw_sizes_override(monkeypatch):
+    rows, strata, _ = _strata_data()
+    seen = _capture_idx(monkeypatch)
+    r = C.bootstrap_contrast(
+        rows,
+        C.difference("es", "en"),
+        C.broken_words_per_100(),
+        n_resamples=10,
+        strata=strata,
+        draw_sizes={"mgsm": 200, "flores": 962, "ifeval": 491},
+    )
+    n_rows, idx = seen[0]
+    assert n_rows == 100 and idx.shape == (10, 200 + 962 + 491)
+    assert r.strata_sizes == {"flores": 962, "ifeval": 491, "mgsm": 200}
+    assert r.n_items == {"es": 100, "en": 100}  # items per cell stay the data size
+    assert (idx[:, :962] < 50).all() and (idx[:, 962 : 962 + 491] >= 50).all()
+    assert (idx[:, 962 + 491 :] >= 70).all()
+
+
+def test_strata_single_stratum_same_estimate_as_unstratified():
+    rows, strata, _ = _strata_data(sizes=(("mgsm", 60),))
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    plain = C.bootstrap_contrast(rows, w, m, n_resamples=500)
+    strat = C.bootstrap_contrast(rows, w, m, n_resamples=500, strata=strata)
+    assert strat.estimate == plain.estimate and strat.cell_values == plain.cell_values
+    assert strat.n_items == plain.n_items and strat.strata_sizes == {"mgsm": 60}
+    assert plain.strata_sizes == {}
+    assert strat.se == pytest.approx(plain.se, rel=0.25)  # same law, a different stream
+
+
+def test_strata_none_is_byte_identical_to_unstratified_default():
+    rows, _, _ = _strata_data()
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    a = C.bootstrap_contrast(rows, w, m, n_resamples=100, keep_replicates=True)
+    b = C.bootstrap_contrast(rows, w, m, n_resamples=100, keep_replicates=True, strata=None)
+    np.testing.assert_array_equal(a.replicates, b.replicates)
+
+
+def test_strata_se_below_unstratified_with_different_strata_means():
+    rng = np.random.default_rng(5)
+    rows, strata = [], {}
+    for bench, mu, n in (("flores", 0.0, 40), ("ifeval", 10.0, 40)):
+        for i in range(n):
+            pair = f"{bench}-{i:03d}"
+            strata[pair] = bench
+            rows.append({"item": pair, "cell": "A", "value": mu + rng.normal(0, 1)})
+            rows.append({"item": pair, "cell": "B", "value": rng.normal(0, 1)})
+    w, m = {"A": 1.0}, C.mean_metric()  # the pooled mean mixes the two strata
+    plain = C.bootstrap_contrast(rows, w, m, n_resamples=2000)
+    strat = C.bootstrap_contrast(rows, w, m, n_resamples=2000, strata=strata)
+    assert strat.se < 0.5 * plain.se
+
+
+def test_strata_chunk_invariance(monkeypatch):
+    rows, strata, _ = _strata_data()
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    kw = {"n_resamples": 120, "strata": strata, "keep_replicates": True}
+    full = C.bootstrap_contrast(rows, w, m, **kw)
+    monkeypatch.setattr(C, "_CHUNK_VALUES", 700)  # a few resamples per chunk
+    small = C.bootstrap_contrast(rows, w, m, **kw)
+    np.testing.assert_array_equal(full.replicates, small.replicates)
+
+
+def test_strata_errors():
+    rows, strata, _ = _strata_data()
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    missing = dict(strata)
+    del missing["mgsm-0000"]
+    with pytest.raises(ValueError, match="no stratum"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, strata=missing)
+    with pytest.raises(ValueError, match="paired"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, strata=strata, paired=False)
+    with pytest.raises(ValueError, match="needs strata"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, draw_sizes={"mgsm": 5})
+    with pytest.raises(ValueError, match="unknown stratum"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, strata=strata, draw_sizes={"x": 5})
+    with pytest.raises(ValueError, match=">= 1"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, strata=strata, draw_sizes={"mgsm": 0})
+    with pytest.raises(ValueError, match="empty stratum"):
+        C.bootstrap_contrast(rows, w, m, n_resamples=10, strata={**strata, "mgsm-0001": ""})
+
+
+@pytest.mark.parametrize(
+    ("eq", "ci95", "label", "below"),
+    [
+        ((-0.9, 0.9), (-1.2, 1.2), "no", False),  # 90% inside (-1, 1): No
+        ((-0.9, 0.9), (0.05, 0.8), "no", True),  # also significant: No, effect below delta
+        ((-1.0, 0.5), (-1.2, 0.7), "inconclusive", False),  # exactly -1 is not strictly inside
+        ((0.3, 1.4), (0.2, 1.5), "yes", False),
+        ((-1.4, -0.3), (-1.5, -0.2), "reverse", False),
+        ((-0.3, 1.2), (-0.5, 1.5), "inconclusive", False),
+    ],
+)
+def test_decide_no_first_table37_labels(eq, ci95, label, below):
+    r = _fake(0.0, *ci95, *eq, kind="broken_per_100")
+    d = C.decide(r, "positive")
+    assert (d.label.value, d.effect_below_delta) == (label, below)
+    assert d.delta == 1.0
+
+
+def test_decide_effect_first_keeps_old_order():
+    r = _fake(0.0, 0.05, 0.8, -0.9, 0.9, kind="broken_per_100")
+    assert C.decide(r, "positive", precedence="effect-first").label is C.Label.YES
+    assert C.decide(r, "positive").label is C.Label.NO
+    with pytest.raises(ValueError, match="precedence"):
+        C.decide(r, "positive", precedence="other")
+    # the Holm label follows the same order: equivalence is not adjusted by Holm
+    assert C.decide(r, "positive", p_holm=0.01).label_holm is C.Label.NO
+    first = C.decide(r, "positive", p_holm=0.01, precedence="effect-first")
+    assert first.label_holm is C.Label.YES
+    out = C.decide_family({"k": _fake(-0.1, -0.2, -0.01, -0.18, -0.02, p=0.001)}, "Q2.1")
+    assert out["k"].effect_below_delta is False and out["k"].label is C.Label.YES
+
+
+@pytest.mark.parametrize(("m", "sde"), [(1, 0.84048), (5, 1.02523)])
+def test_sde_from_se_formula_values(m, sde):
+    d = C.sde_from_se(0.30, n_tests=m)
+    assert d.sde == pytest.approx(sde, abs=1e-4)
+    assert d.se_full == 0.30 and d.n_tests == m and d.alpha == 0.05 and d.power == 0.80
+    assert d.equivalence_margin == pytest.approx(0.87792, abs=1e-4)  # "No reach"
+    assert d.no_reach == d.equivalence_margin
+
+
+def test_sde_from_se_agrees_with_pilot_path_and_validates():
+    rows, _, _ = _strata_data()
+    pilot = C.bootstrap_contrast(
+        rows, C.difference("es", "en"), C.broken_words_per_100(), n_resamples=300
+    )
+    old = C.smallest_detectable_effect(pilot, 240, n_tests=5)
+    new = C.sde_from_se(old.se_full, n_tests=5)
+    assert (new.sde, new.equivalence_margin) == pytest.approx((old.sde, old.equivalence_margin))
+    for bad in (0.0, -1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="se_full"):
+            C.sde_from_se(bad)
+    with pytest.raises(ValueError, match="n_tests"):
+        C.sde_from_se(0.3, n_tests=0)

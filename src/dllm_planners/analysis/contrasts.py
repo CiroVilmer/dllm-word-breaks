@@ -18,7 +18,16 @@ agent's choice [hypothesis: not reviewed by a human], argued in
   `w @ stats` (so corpus metrics are recomputed on every resample) and the contrast is
   sum(weight_c * metric_c). Indices: `np.random.default_rng(seed).choice(n, size=(B, n))`, the
   draw of sacrebleu's paired bootstrap (`significance._paired_bs_test`), generated in chunks
-  (same stream); default seed 12345 = sacrebleu's `SACREBLEU_SEED`.
+  (same stream). Default seed 0 (`prompt-final.md` "Decision and statistics"); pass
+  `seed=12345` (sacrebleu's `SACREBLEU_SEED`) to reproduce sacrebleu's draw.
+- Strata (paired only): `strata` maps an item id to a stratum (the benchmark in table 37), and
+  items are then resampled WITHIN each stratum (every resample keeps each stratum's draw
+  count), with the es and en versions of an item drawn together; the metric is still computed
+  once on the pooled sums (a pooled ratio is the sum of broken over the sum of words across
+  strata). One generator per stratum, `default_rng([seed, 2, stratum_index])` over the sorted
+  stratum labels, so the draws do not depend on the chunk size. `draw_sizes` sets a stratum's
+  draws per resample (default its size): drawing the full-analysis n from a pilot gives the SE
+  at the full n for `sde_from_se`. `strata=None` is the unstratified stream above, unchanged.
 - Missing items (paired): the contrast uses the ids present in EVERY cell of the contrast; the
   ids left out of each cell are returned in `dropped`; `strict=True` raises instead.
 - Seeds: `seeds="mean"` (default) averages a cell's per-seed stats per item before resampling
@@ -35,10 +44,14 @@ agent's choice [hypothesis: not reviewed by a human], argued in
   It is NOT sacrebleu's p-value (that one tests a centred |difference|).
 - Inputs: every stat must be finite (a NaN or inf raises). A contrast whose cells have zero
   weight (the Q3a.5 builder when both languages choose the same planner) is exactly 0.
-- Labels: "yes" = 95% CI entirely on the predicted side of 0; "reverse" = 95% CI entirely on the
-  other side; "no" = 90% CI inside (-delta, +delta); "inconclusive" otherwise. "yes"/"reverse"
-  win over "no" when both hold (Lakens 2017's "different and equivalent"); the `significant`
-  and `equivalent` flags show that case. The Holm label requires the Holm-adjusted p < alpha
+- Labels: "no" = 90% CI strictly inside (-delta, +delta) (open interval); "yes" = 95% CI
+  entirely on the predicted side of 0; "reverse" = 95% CI entirely on the other side;
+  "inconclusive" otherwise. Default precedence "no-first" (the order of `prompt-final.md`
+  "Decision and statistics" and preregistration §2.2, decided by Ciro 2026-11-08): when the
+  effect is significant AND inside the margin the label is "no" and
+  `Decision.effect_below_delta` is True (the "No (effect below delta)" variant).
+  `precedence="effect-first"` is the older order, "yes"/"reverse" win over "no" (Lakens 2017's
+  "different and equivalent"). The Holm label requires the Holm-adjusted p < alpha
   for "yes"/"reverse"; Holm does not adjust the equivalence ("no") call. Below `MIN_ITEMS`
   resampled items a contrast is "inconclusive" (reason "too few items"): with tiny n the
   percentile bootstrap gives near-zero-width CIs.
@@ -57,10 +70,10 @@ from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from statistics import NormalDist
-from typing import Any
+from typing import Any, Literal
 
 N_RESAMPLES = 10_000
-BOOT_SEED = 12345
+BOOT_SEED = 0
 CI_LEVEL = 0.95
 EQUIVALENCE_CI_LEVEL = 0.90
 ALPHA = 0.05
@@ -325,6 +338,7 @@ class ContrastResult:
     `incomplete_seeds[cell]`: used items whose seed set differs from the cell's most common one
     (e.g. one of Dream's two seeds missing); with seeds='mean' they are averaged over the seeds
     they have, and `strict=True` raises instead.
+    `strata_sizes[stratum]`: draws per resample from that stratum (empty without strata).
     CIs and p are None when fewer than half of the replicates are defined."""
 
     metric: str
@@ -350,6 +364,7 @@ class ContrastResult:
     incomplete_seeds: dict[Hashable, tuple[str, ...]] = field(default_factory=dict)
     unit_contrasts: tuple[float, ...] | None = field(default=None, repr=False)
     replicates: Any = field(default=None, repr=False)
+    strata_sizes: dict[str, int] = field(default_factory=dict)
 
     @property
     def n_units(self) -> int:
@@ -402,7 +417,7 @@ def _counts(idx: Any, n: int) -> Any:
 def _chunk_sums(arr: Any, idx: Any, seed_idx: Any = None) -> Any:
     """Summed stats [c, d] of one chunk of resamples for one cell, given the item draws and,
     for a multi-seed cell under seeds='resample', the seed draws [c, n, K]."""
-    n = idx.shape[1]
+    n = arr.shape[0]  # rows of the cell's matrix (idx may hold more draws than rows)
     if arr.ndim == 2:
         return _counts(idx, n) @ arr
     if arr.shape[1] == 1:
@@ -439,11 +454,15 @@ def bootstrap_contrast(
     ci_level: float = CI_LEVEL,
     equivalence_ci_level: float = EQUIVALENCE_CI_LEVEL,
     keep_replicates: bool = False,
+    strata: Mapping[str, str] | None = None,
+    draw_sizes: Mapping[str, int] | None = None,
 ) -> ContrastResult:
     """Bootstrap the contrast sum(weights[c] * metric(cell c)) over items (module doc).
 
     `paired=False` resamples each cell's own items independently (a control for tests and for
-    cells that do not share items); no items are dropped then."""
+    cells that do not share items); no items are dropped then. `strata` (paired only) maps
+    every common item id to a stratum and resamples within strata; `draw_sizes` overrides a
+    stratum's draws per resample (module doc)."""
     import numpy as np
 
     if seeds not in ("mean", "resample"):
@@ -453,6 +472,10 @@ def bootstrap_contrast(
     cells = list(weights)
     if not cells:
         raise ValueError("empty contrast")
+    if strata is not None and not paired:
+        raise ValueError("strata need paired=True")
+    if draw_sizes is not None and strata is None:
+        raise ValueError("draw_sizes needs strata")
     data = _collect(rows, cells, metric)
 
     dropped: dict[Hashable, tuple[str, ...]] = {c: () for c in cells}
@@ -465,6 +488,13 @@ def bootstrap_contrast(
             raise ValueError(f"items missing in some cells (dropped per cell: {detail})")
         if not common:
             raise ValueError("no item is present in every cell of the contrast")
+        if strata is not None:
+            missing = [i for i in common if i not in strata]
+            if missing:
+                raise ValueError(f"no stratum for {len(missing)} item(s), e.g. {missing[0]!r}")
+            if any(not strata[i] for i in common):
+                raise ValueError("empty stratum label")
+            common = sorted(common, key=lambda i: (strata[i], i))  # stratum-major, contiguous
         ids = {c: common for c in cells}
     else:
         ids = {c: sorted(data[c]) for c in cells}
@@ -495,6 +525,24 @@ def bootstrap_contrast(
         unit_contrasts = tuple(float(v) for v in per_item)
 
     rng = np.random.default_rng(seed)  # item draws: the same stream as sacrebleu
+    blocks: list[tuple[int, int, int, Any]] = []  # (lo, n_rows, n_draws, generator) per stratum
+    strata_sizes: dict[str, int] = {}
+    if strata is not None:
+        sizes: dict[str, int] = {}
+        for i in ids[cells[0]]:
+            sizes[strata[i]] = sizes.get(strata[i], 0) + 1
+        draw_map = dict(draw_sizes or {})
+        unknown = sorted(set(draw_map) - set(sizes))
+        if unknown:
+            raise ValueError(f"draw_sizes has unknown stratum label(s): {unknown}")
+        lo = 0
+        for s_idx, label in enumerate(sorted(sizes)):
+            n_draw = int(draw_map.get(label, sizes[label]))
+            if n_draw < 1:
+                raise ValueError(f"draw_sizes[{label!r}] must be >= 1, got {n_draw}")
+            blocks.append((lo, sizes[label], n_draw, np.random.default_rng([seed, 2, s_idx])))
+            strata_sizes[label] = n_draw
+            lo += sizes[label]
     # seeds='resample': the multi-seed cells must share their seed labels; paired, one seed draw
     # per drawn item is shared by all of them (separate stream, so chunking does not change it).
     multi = [c for c in cells if arrays[c].ndim == 3 and arrays[c].shape[1] > 1]
@@ -510,7 +558,16 @@ def bootstrap_contrast(
     while done < n_resamples:
         c_size = min(chunk, n_resamples - done)
         total = np.zeros(c_size)
-        if paired:
+        if paired and blocks:
+            idx = np.concatenate(
+                [
+                    lo + g.choice(n_s, size=(c_size, n_d), replace=True)
+                    for lo, n_s, n_d, g in blocks
+                ],
+                axis=1,
+            )
+            draws = {c: idx for c in cells}
+        elif paired:
             n = len(ids[cells[0]])
             idx = rng.choice(n, size=(c_size, n), replace=True)
             draws = {c: idx for c in cells}
@@ -521,7 +578,7 @@ def bootstrap_contrast(
         seed_draws: dict[Hashable, Any] = {}
         if multi and paired:
             k = arrays[multi[0]].shape[1]
-            shared = seed_rng.integers(0, k, size=(c_size, len(ids[cells[0]]), k))
+            shared = seed_rng.integers(0, k, size=(c_size, draws[cells[0]].shape[1], k))
             seed_draws = dict.fromkeys(multi, shared)
         elif multi:
             for c in multi:
@@ -571,6 +628,7 @@ def bootstrap_contrast(
         incomplete_seeds=incomplete,
         unit_contrasts=unit_contrasts,
         replicates=reps if keep_replicates else None,
+        strata_sizes=strata_sizes,
     )
 
 
@@ -757,8 +815,8 @@ QUESTIONS: dict[str, QuestionRule] = {
 class Decision:
     """`label` from the CIs alone; `label_holm` (when a Holm p is given) requires p_holm < alpha
     for yes/reverse. `significant`: the 95% CI excludes 0; `equivalent`: the 90% CI is inside
-    (-delta, +delta). Both true is Lakens's "different and equivalent": the label says yes or
-    reverse."""
+    (-delta, +delta). Both true is Lakens's "different and equivalent": under "no-first" the
+    label is no and `effect_below_delta` is True; under "effect-first" it says yes or reverse."""
 
     label: Label
     label_holm: Label | None
@@ -770,6 +828,7 @@ class Decision:
     p_holm: float | None
     reason: str | None = None
     holm_m: int | None = None
+    effect_below_delta: bool = False
 
 
 def _margin(result: ContrastResult, delta: float | None) -> float:
@@ -789,10 +848,14 @@ def decide(
     alpha: float = ALPHA,
     min_items: int = MIN_ITEMS,
     holm_m: int | None = None,
+    precedence: Literal["no-first", "effect-first"] = "no-first",
 ) -> Decision:
     """Decision label of one contrast (module doc). `delta` defaults to the metric's margin.
     Fewer than `min_items` resampled items, or undefined CIs, give "inconclusive" with a
-    `reason`."""
+    `reason`. `precedence`: "no-first" (default) puts "no" before "yes"/"reverse";
+    "effect-first" is the older order."""
+    if precedence not in ("no-first", "effect-first"):
+        raise ValueError(f"precedence must be 'no-first' or 'effect-first', got {precedence!r}")
     direction = Direction(direction)
     delta = _margin(result, delta)
     lo, hi = result.ci_low, result.ci_high
@@ -819,11 +882,18 @@ def decide(
     equivalent = -delta < result.eq_low and result.eq_high < delta
     yes = below if direction is Direction.NEGATIVE else above
     rev = above if direction is Direction.NEGATIVE else below
+    effect = Label.YES if yes else Label.REVERSE if rev else None
     fallback = Label.NO if equivalent else Label.INCONCLUSIVE
-    label = Label.YES if yes else Label.REVERSE if rev else fallback
+    if precedence == "no-first":
+        label = Label.NO if equivalent else (effect or Label.INCONCLUSIVE)
+    else:
+        label = effect or fallback
     label_holm = None
     if p_holm is not None:
-        label_holm = label if (label in (Label.YES, Label.REVERSE) and p_holm < alpha) else fallback
+        wins = (
+            effect is not None and p_holm < alpha and not (precedence == "no-first" and equivalent)
+        )
+        label_holm = effect if wins else fallback
     return Decision(
         label,
         label_holm,
@@ -835,6 +905,7 @@ def decide(
         p_holm,
         None,
         holm_m,
+        significant and equivalent,
     )
 
 
@@ -880,6 +951,7 @@ def decide_family(
     delta: float | Mapping[Hashable, float] | None = None,
     alpha: float = ALPHA,
     min_items: int = MIN_ITEMS,
+    precedence: Literal["no-first", "effect-first"] = "no-first",
 ) -> dict[Hashable, Decision]:
     """Labels for one question over its family (model x benchmark keys): Holm over the
     p-values of every result (an undefined p counts as 1, so m is the whole family and never
@@ -905,6 +977,7 @@ def decide_family(
             alpha=alpha,
             min_items=min_items,
             holm_m=len(ps),
+            precedence=precedence,
         )
     return out
 
@@ -927,6 +1000,11 @@ class DetectableEffect:
     power: float
     n_tests: int
     method: str
+
+    @property
+    def no_reach(self) -> float:
+        """Alias of `equivalence_margin`: the margin below which "no" is out of reach."""
+        return self.equivalence_margin
 
 
 def smallest_detectable_effect(
@@ -970,3 +1048,23 @@ def smallest_detectable_effect(
     eq_alpha = (1 - EQUIVALENCE_CI_LEVEL) / 2
     margin = (z(1 - eq_alpha) + z(1 - (1 - power) / 2)) * se_full
     return DetectableEffect(sde, margin, se_full, n_pilot, n_full, alpha, power, n_tests, method)
+
+
+def sde_from_se(
+    se_full: float, *, n_tests: int = 1, alpha: float = ALPHA, power: float = POWER
+) -> DetectableEffect:
+    """SDE from a standard error already projected to the full n (e.g. the SE of a stratified
+    bootstrap on the pilot with `draw_sizes` at the full per-benchmark n):
+    (z_{1-alpha/(2m)} + z_power) * SE with m = `n_tests` (spec-final §2.8; m = 1 unadjusted,
+    m = Holm's family size). `equivalence_margin` (property `no_reach`) is
+    (z_0.95 + z_0.90) * SE, the smallest margin at which a true zero contrast gets "no" with
+    `power`. `n_pilot` and `n_full` are 0 (not known from an SE); method "SE given"."""
+    if not (math.isfinite(se_full) and se_full > 0):
+        raise ValueError(f"se_full must be a positive finite number, got {se_full!r}")
+    if n_tests < 1:
+        raise ValueError(f"n_tests must be >= 1, got {n_tests!r}")
+    z = NormalDist().inv_cdf
+    sde = (z(1 - alpha / n_tests / 2) + z(power)) * se_full
+    eq_alpha = (1 - EQUIVALENCE_CI_LEVEL) / 2
+    margin = (z(1 - eq_alpha) + z(1 - (1 - power) / 2)) * se_full
+    return DetectableEffect(sde, margin, se_full, 0, 0, alpha, power, n_tests, "SE given")
