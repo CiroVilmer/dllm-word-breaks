@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Job wrapper for the comparison worker: every GPU command and every long command goes through here, so
+# RUNLOG.md is written by the wrapper, not by the model.
+#   job.sh start <name> [--gpu] [--rerun] -- <cmd...>   launch detached, exit 0
+#   job.sh wait <name>|--any [--max SECS]               exit 0 ended OK, 1 ended with failure/LOST, 10 still running
+#   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
+#   job.sh note "<text>"                                the "next:" text of the ticker
+#   job.sh list                                         status lines plus the command, for resuming after a relaunch
+# State: results/comparison-final/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
+# N is read from .worker_state/checkpoint, which only run.sh writes; the agent cannot choose it.
+# Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup path).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+cd "$ROOT"
+POLL="${JOB_POLL_SECONDS:-20}"
+NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
+CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|uv run pytest -m gpu( |$))'
+
+die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
+now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+[ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
+N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+case "$N" in 0|1|2|3) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
+CK="results/comparison-final/checkpoint-$N"
+JOBS="$CK/jobs"
+RUNLOG="$CK/RUNLOG.md"
+
+check_name() { [[ "$1" =~ $NAME_RE ]] || die "invalid job name '$1' (allowed: $NAME_RE)"; }
+alive() { [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
+
+# Prints "STATE exit elapsed" for the job directory $1.
+job_state() {
+  local d="$1" st en el code
+  st="$(cat "$d/start_epoch" 2>/dev/null || date +%s)"
+  if [ -f "$d/exit" ]; then
+    code="$(tr -d '[:space:]' < "$d/exit")"
+    en="$(cat "$d/end_epoch" 2>/dev/null || date +%s)"
+    el=$((en - st))
+    if [ "$code" = 0 ]; then echo "DONE $code $el"; else echo "FAILED $code $el"; fi
+  elif alive "$d"; then
+    echo "RUNNING - $(( $(date +%s) - st ))"
+  elif [ ! -f "$d/pid" ] && [ $(( $(date +%s) - st )) -lt 10 ]; then
+    echo "RUNNING - $(( $(date +%s) - st ))"   # launched a moment ago, pid file not written yet
+  else
+    echo "LOST - $(( $(date +%s) - st ))"
+  fi
+}
+
+job_names() {
+  local d
+  [ -d "$JOBS" ] || return 0
+  for d in "$JOBS"/*/; do
+    [ -d "$d" ] || continue
+    d="${d%/}"; d="${d##*/}"
+    case "$d" in _*) continue ;; esac
+    echo "$d"
+  done
+}
+
+# name state elapsed exit
+status_line() {
+  local s_state s_code s_el
+  read -r s_state s_code s_el <<< "$(job_state "$JOBS/$1")"
+  echo "$1 $s_state ${s_el}s $s_code"
+}
+
+cmd_start() {
+  local name="${1:-}" gpu=0 rerun=0
+  [ -n "$name" ] || die "usage: job.sh start <name> [--gpu] [--rerun] -- <cmd...>"
+  shift
+  check_name "$name"
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    case "$1" in --gpu) gpu=1 ;; --rerun) rerun=1 ;; *) die "unknown option '$1'" ;; esac
+    shift
+  done
+  [ "${1:-}" = "--" ] || die "missing '--' before the command"
+  shift
+  [ $# -gt 0 ] || die "empty command"
+  local cmd="$*"
+  case "$cmd" in
+    *$'\n'*|*$'\r'*) die "command contains a newline" ;;
+    *\;*|*\&*|*\|*|*\`*|*\$\(*|*\$\{*|*\>*|*\<*) die "command contains a shell operator: one simple command only" ;;
+  esac
+  [[ "$cmd" =~ $CMD_ALLOW_RE ]] || die "command not allowed through job.sh: $cmd"
+  local d="$JOBS/$name"
+  if [ -d "$d" ]; then
+    if [ ! -f "$d/exit" ] && alive "$d"; then die "job '$name' is already running"; fi
+    [ "$rerun" = 1 ] || die "job '$name' already exists (state: $(job_state "$d" | cut -d' ' -f1)); use --rerun or a new name"
+    mkdir -p "$JOBS/_old"
+    mv "$d" "$JOBS/_old/$name-$(date +%s)"
+  fi
+  mkdir -p "$d"
+  printf '%s\n' "$cmd" > "$d/cmd"
+  if [ "$gpu" = 1 ]; then : > "$d/gpu"; fi
+  now_iso > "$d/start"
+  date +%s > "$d/start_epoch"
+  printf -- '- %s START %s :: %s\n' "$(cat "$d/start")" "$name" "$cmd" >> "$RUNLOG"
+  if [ "${WORKER_NO_SETSID:-0}" != 1 ] && command -v setsid > /dev/null 2>&1; then
+    echo setsid > "$d/launcher"
+    setsid nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+  else
+    echo nohup > "$d/launcher"
+    nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+  fi
+  local i
+  for i in $(seq 1 50); do
+    [ -f "$d/pid" ] && break
+    sleep 0.1
+  done
+  echo "started $name (log: $d/log)"
+}
+
+cmd_wait() {
+  local target="${1:-}" max=840
+  [ -n "$target" ] || die "usage: job.sh wait <name>|--any [--max SECS]"
+  shift
+  if [ "${1:-}" = "--max" ]; then
+    max="${2:-}"
+    shift 2 || true
+  fi
+  [[ "$max" =~ ^[0-9]+$ ]] || die "--max needs whole seconds"
+  if [ -n "${BASH_MAX_TIMEOUT_MS:-}" ]; then
+    local cap=$(( BASH_MAX_TIMEOUT_MS / 1000 - 60 ))
+    if [ "$cap" -gt 0 ] && [ "$max" -gt "$cap" ]; then max="$cap"; fi
+  fi
+  local names=() n s code
+  if [ "$target" = "--any" ]; then
+    for n in $(job_names); do
+      s="$(job_state "$JOBS/$n" | cut -d' ' -f1)"
+      if [ "$s" = RUNNING ]; then names+=("$n"); fi
+    done
+    if [ ${#names[@]} -eq 0 ]; then echo "no running jobs"; exit 0; fi
+  else
+    check_name "$target"
+    [ -d "$JOBS/$target" ] || die "no such job '$target'"
+    names=("$target")
+  fi
+  local waited=0 step
+  while :; do
+    for n in "${names[@]}"; do
+      read -r s code _ <<< "$(job_state "$JOBS/$n")"
+      if [ "$s" != RUNNING ]; then
+        status_line "$n"
+        if [ "$s" = DONE ]; then exit 0; fi
+        exit 1
+      fi
+    done
+    if [ "$waited" -ge "$max" ]; then
+      for n in "${names[@]}"; do
+        printf '%s last_log="%s"\n' "$(status_line "$n")" "$(tail -n 1 "$JOBS/$n/log" 2>/dev/null | tr -d '\r' | cut -c1-160)"
+      done
+      exit 10
+    fi
+    step="$POLL"
+    if [ $((max - waited)) -lt "$step" ]; then step=$((max - waited)); fi
+    sleep "$step"
+    waited=$((waited + step))
+  done
+}
+
+cmd_status() {
+  local n
+  if [ -n "${1:-}" ]; then
+    check_name "$1"
+    [ -d "$JOBS/$1" ] || die "no such job '$1'"
+    status_line "$1"
+  else
+    for n in $(job_names); do status_line "$n"; done
+  fi
+}
+
+cmd_list() {
+  local n
+  for n in $(job_names); do echo "$(status_line "$n") :: $(cat "$JOBS/$n/cmd")"; done
+}
+
+cmd_note() {
+  [ $# -gt 0 ] || die "usage: job.sh note \"<text>\""
+  local text="$*"
+  text="${text//$'\n'/ }"
+  mkdir -p "$CK"
+  printf '%s\n' "$text" > "$CK/note"
+  printf -- '- %s %s\n' "$(now_iso)" "$text" >> "$CK/notes.log"
+  echo "noted"
+}
+
+sub="${1:-}"
+if [ $# -gt 0 ]; then shift; fi
+case "$sub" in
+  start) cmd_start "$@" ;;
+  wait) cmd_wait "$@" ;;
+  status) cmd_status "$@" ;;
+  note) cmd_note "$@" ;;
+  list) cmd_list ;;
+  *) die "usage: job.sh start|wait|status|note|list" ;;
+esac

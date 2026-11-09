@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Launcher of the autonomous comparison worker (run it on the L4 VM, in tmux, from a plain terminal):
+#   bash specs/comparison_experiment/worker/run.sh
+# It picks the first checkpoint 0..3 without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
+# environment, records launch-env.txt and starts `claude -p` with prompt-final.md. Runbook: vault/55-runbooks/runbook-gcp-l4.md.
+# Pinned (ADR / launch-readiness decision 9, 2026-11-08): model claude-opus-5-5, effort xhigh, no fallback model.
+# Auth is ANTHROPIC_API_KEY (required). Test hooks: WORKER_CLAUDE_BIN (stub claude), WORKER_MIN_DISK_GB (default 100).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+cd "$ROOT"
+W=specs/comparison_experiment/worker
+MODEL=claude-opus-5-5
+EFFORT=xhigh
+CLAUDE_BIN="${WORKER_CLAUDE_BIN:-claude}"
+MIN_DISK_GB="${WORKER_MIN_DISK_GB:-100}"
+
+[ -z "${CLAUDECODE:-}" ] || { echo "Run this from a plain terminal, not from inside Claude Code."; exit 1; }
+if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f .env ]; then
+  # Only this one variable is read from .env: the launcher does not source the whole file.
+  ANTHROPIC_API_KEY="$(grep -E '^ANTHROPIC_API_KEY=' .env | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true)"
+  export ANTHROPIC_API_KEY
+fi
+[ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: the worker authenticates with it (export it or put it in .env)."; exit 1; }
+
+# Checkpoint: the first of 0..3 without DONE.
+N=""
+for i in 0 1 2 3; do
+  if [ ! -f "results/comparison-final/checkpoint-$i/DONE" ]; then N="$i"; break; fi
+done
+if [ -z "$N" ]; then echo "All checkpoints (0..3) are DONE: nothing to launch."; exit 0; fi
+if [ "$N" -gt 0 ] && [ ! -f "results/comparison-final/checkpoint-$((N - 1))/HUMAN_APPROVED" ]; then
+  echo "Checkpoint $N is waiting: results/comparison-final/checkpoint-$((N - 1))/HUMAN_APPROVED does not exist (a human creates it after review)."
+  exit 0
+fi
+CK="results/comparison-final/checkpoint-$N"
+
+# Environment.
+command -v "$CLAUDE_BIN" > /dev/null 2>&1 || { echo "claude binary not found ($CLAUDE_BIN)."; exit 1; }
+command -v nvidia-smi > /dev/null 2>&1 && nvidia-smi > /dev/null 2>&1 || { echo "nvidia-smi is missing or fails: no GPU."; exit 1; }
+command -v uv > /dev/null 2>&1 || { echo "uv not found."; exit 1; }
+FREE_GB=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1048576 ))
+[ "$FREE_GB" -ge "$MIN_DISK_GB" ] || { echo "Free disk is ${FREE_GB} GB, need at least ${MIN_DISK_GB} GB."; exit 1; }
+ls datasets/gated/flores-plus-devtest-v1*.jsonl > /dev/null 2>&1 || {
+  echo "datasets/gated/flores-plus-devtest-v1*.jsonl is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: uv run python scripts/build_benchmarks.py build flores-plus-devtest"
+  exit 1
+}
+[ -n "$(find .cache/hunspell -type f 2> /dev/null | head -n 1)" ] || {
+  echo ".cache/hunspell has no dictionaries. Run: uv run python scripts/fetch_dictionaries.py"
+  exit 1
+}
+
+# Lock: one worker per checkout.
+mkdir -p .worker_state
+if [ -f .worker_state/lock ] && kill -0 "$(cat .worker_state/lock)" 2> /dev/null; then
+  echo "Another worker is running (pid $(cat .worker_state/lock))."
+  exit 1
+fi
+echo $$ > .worker_state/lock
+echo "$N" > .worker_state/checkpoint
+mkdir -p "$CK"
+
+new_uuid() {
+  if [ -r /proc/sys/kernel/random/uuid ]; then cat /proc/sys/kernel/random/uuid
+  elif command -v uuidgen > /dev/null 2>&1; then uuidgen | tr 'A-Z' 'a-z'
+  elif command -v python3 > /dev/null 2>&1; then python3 -c "import uuid; print(uuid.uuid4())"
+  elif command -v python > /dev/null 2>&1; then python -c "import uuid; print(uuid.uuid4())"
+  else uv run --no-project python -I -c "import uuid; print(uuid.uuid4())"
+  fi
+}
+sha_of() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+TS="$(date -u +%Y%m%dT%H%M%SZ)"
+OUT="runs/worker/$TS-ckpt-$N"
+mkdir -p "$OUT"
+SID="$(new_uuid)"
+DIRTY=false
+[ -z "$(git status --porcelain 2> /dev/null)" ] || DIRTY=true
+{
+  echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "checkpoint: $N"
+  echo "commit: $(git rev-parse HEAD 2> /dev/null || echo unknown)"
+  echo "dirty: $DIRTY"
+  echo "claude_version: $("$CLAUDE_BIN" --version 2> /dev/null || echo unknown)"
+  echo "model: $MODEL"
+  echo "effort: $EFFORT"
+  echo "settings_sha256: $(sha_of "$W/settings.json")"
+  echo "session_id: $SID"
+  echo "gpu: $(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2> /dev/null | head -n 1)"
+} | tee -a "$CK/launch-env.txt"
+
+TPID=""
+CPID=""
+cleanup() {
+  local code="$1"
+  [ -z "$TPID" ] || kill "$TPID" 2> /dev/null || true
+  printf -- '- %s LAUNCH END exit=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$code" >> "$CK/RUNLOG.md"
+  mkdir -p "$OUT/trace"
+  cp -r "$HOME"/.claude/projects/*/"$SID".jsonl "$HOME"/.claude/projects/*/"$SID" "$OUT/trace/" 2> /dev/null || true
+  echo "Launch ended with exit $code. Session: $OUT/session.jsonl"
+  local running
+  running="$(bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
+  [ -z "$running" ] || { echo "Jobs still running (not killed):"; echo "$running"; }
+  rm -f .worker_state/lock
+}
+on_signal() { [ -z "$CPID" ] || kill "$CPID" 2> /dev/null || true; cleanup 143; exit 143; }
+trap on_signal TERM INT
+
+bash "$W/ticker.sh" > /dev/null 2>&1 &
+TPID=$!
+
+APPEND="$(tr -d '\r' < "$W/append-system-prompt.md")
+This launch runs checkpoint $N; output folder results/comparison-final/checkpoint-$N/"
+PROMPT="$(tr -d '\r' < "$W/prompt-final.md")"
+
+set +e
+BASH_MAX_TIMEOUT_MS=1200000 "$CLAUDE_BIN" -p \
+  --settings "$W/settings.json" \
+  --setting-sources project --strict-mcp-config \
+  --agents "$W/agent.json" --agent experiment-worker \
+  --model "$MODEL" --effort "$EFFORT" \
+  --permission-mode dontAsk \
+  --session-id "$SID" \
+  --output-format stream-json --verbose \
+  --append-system-prompt "$APPEND" \
+  "$PROMPT" < /dev/null > "$OUT/session.jsonl" 2> "$OUT/stderr.log" &
+CPID=$!
+wait "$CPID"
+CODE=$?
+set -e
+cleanup "$CODE"
+exit "$CODE"

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Writes one PROGRESS.md line every TICK_SECONDS (default 900), independent of the model, so it keeps writing
+# if the worker hangs. Started and killed by run.sh.
+#   HH:MM done: <jobs finished since the last tick, or -> / next: <last note, or running jobs, or ->
+# Jobs already finished at start-up are the baseline, so a relaunch does not re-report them.
+set -u
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+cd "$ROOT"
+N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+CK="results/comparison-final/checkpoint-$N"
+JOBS="$CK/jobs"
+TICK="${TICK_SECONDS:-900}"
+mkdir -p "$CK"
+SEEN=" "
+ended() {
+  local d n
+  for d in "$JOBS"/*/; do
+    [ -d "$d" ] || continue
+    n="${d%/}"; n="${n##*/}"
+    case "$n" in _*) continue ;; esac
+    [ -f "$d/exit" ] && echo "$n"
+  done
+  return 0
+}
+for n in $(ended); do SEEN="$SEEN$n "; done
+while :; do
+  sleep "$TICK"
+  done_list=""
+  for n in $(ended); do
+    case "$SEEN" in
+      *" $n "*) ;;
+      *) SEEN="$SEEN$n "; done_list="$done_list${done_list:+, }$n:exit=$(tr -d '[:space:]' < "$JOBS/$n/exit")" ;;
+    esac
+  done
+  next=""
+  [ -s "$CK/note" ] && next="$(head -n 1 "$CK/note")"
+  if [ -z "$next" ]; then
+    for d in "$JOBS"/*/; do
+      [ -d "$d" ] || continue
+      n="${d%/}"; n="${n##*/}"
+      case "$n" in _*) continue ;; esac
+      if [ ! -f "$d/exit" ] && [ -f "$d/pid" ] && kill -0 "$(cat "$d/pid")" 2>/dev/null; then
+        next="$next${next:+, }$n"
+      fi
+    done
+  fi
+  printf '%s done: %s / next: %s\n' "$(date -u +%H:%M)" "${done_list:--}" "${next:--}" >> "$CK/PROGRESS.md"
+done
