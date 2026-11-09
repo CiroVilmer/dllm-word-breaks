@@ -196,8 +196,13 @@ def table37(
 ) -> list[dict[str, Any]]:
     """Rows `pooled`, `mgsm`, `flores`, `ifeval` (module doc). A benchmark without rows gives a
     row with n_pairs 0 and null numbers. `validation`: {lang: {"precision": p, "kappa": k}}
-    from table 36; a language absent is "unvalidated"."""
+    from table 36; a language absent is "unvalidated". Pilot rows (split "pilot") raise: the 50
+    pilot items per benchmark stay out of the main analysis (prompt-final "Data")."""
     picked, low, high = _select(rows, model=model, k_low=k_low, k_high=k_high, tau=tau)
+    if any(r["split"] == "pilot" for r in picked):
+        raise ValueError(
+            "table 37 is computed on main rows; pilot rows (split 'pilot') are refused"
+        )
     status = {
         lang: validation_status(
             (validation or {}).get(lang, {}).get("precision"),

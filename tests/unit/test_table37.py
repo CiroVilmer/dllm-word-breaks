@@ -5,6 +5,7 @@ results, not experiment results."""
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
 import math
@@ -27,7 +28,7 @@ EXP = {"mgsm": "cp0-pilot-mgsm", "flores": "cp0-pilot-flores", "ifeval": "cp0-pi
 COND = {"mgsm": "mgsm-cot-0shot", "flores": "flores-plus-devtest", "ifeval": "ifeval"}
 
 
-def item_row(bench, i, lang, k, broken, words, *, split="pilot", bw_tau=1.5, **extra):
+def item_row(bench, i, lang, k, broken, words, *, split="main", bw_tau=1.5, **extra):
     row = dict.fromkeys(I.RESULTS_COLUMNS_V0)
     pair = f"{bench}-{i:04d}"
     row.update(
@@ -238,6 +239,24 @@ def test_table37_refuses_two_settings_for_one_k():
     assert out[0]["setting_high"] == "k4-b16"
 
 
+def test_table37_refuses_pilot_rows():
+    # prompt-final: the 50 pilot items per benchmark and language stay out of the main analysis
+    rows = synthetic_rows(sizes=(("mgsm", 25),), split="pilot")
+    with pytest.raises(ValueError, match="pilot"):
+        T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=10)
+
+
+def test_selector_matches_the_planner_block_a_real_run_writes():
+    # the items columns k and grouping_rule come from the manifest's planner.describe()
+    # (analysis/items.py build_item_rows); rate_kind from the spec's cell (bench/spec.py)
+    from dllm_planners.bench.spec import TOPK_KIND
+    from dllm_planners.decoding.planners.planner import build_planner
+
+    block = build_planner("topk", "co-reveal", tau=None, k=4).describe()
+    assert block["count"]["params"]["k"] == 4 and block["grouping"]["rule"] == "co-reveal"
+    assert TOPK_KIND == "topk"
+
+
 def test_table37_absent_benchmark_gives_an_empty_row():
     rows = synthetic_rows(sizes=(("mgsm", 25), ("ifeval", 25)))
     out = {r["scope"]: r for r in T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5,
@@ -250,7 +269,7 @@ def test_table37_absent_benchmark_gives_an_empty_row():
 
 
 def test_power_single_stratum_resized_se_matches_prereg_rule_1():
-    rows = synthetic_rows(sizes=(("mgsm", 50),))
+    rows = synthetic_rows(sizes=(("mgsm", 50),), split="pilot")
     p = T.power_recompute(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, draw_sizes={"mgsm": 200})
     # prereg §4 rule 1: SE at main n = SE_boot x sqrt(n_pilot / n_main)
     assert p["se_full"] == pytest.approx(p["se_pilot_pooled"] * math.sqrt(50 / 200), rel=0.03)
@@ -262,7 +281,7 @@ def test_power_single_stratum_resized_se_matches_prereg_rule_1():
 
 
 def test_power_default_draw_sizes_are_the_main_n():
-    rows = synthetic_rows(sizes=(("mgsm", 50), ("flores", 50), ("ifeval", 50)))
+    rows = synthetic_rows(sizes=(("mgsm", 50), ("flores", 50), ("ifeval", 50)), split="pilot")
     p = T.power_recompute(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=200)
     assert json.loads(p["n_full_by_stratum"]) == {"flores": 962, "ifeval": 491, "mgsm": 200}
     assert json.loads(p["n_pilot_by_stratum"]) == {"flores": 50, "ifeval": 50, "mgsm": 50}
@@ -270,10 +289,10 @@ def test_power_default_draw_sizes_are_the_main_n():
 
 
 def test_power_refuses_strata_without_a_draw_size_and_main_rows():
-    rows = synthetic_rows(sizes=(("mgsm", 30), ("flores", 30)))
+    rows = synthetic_rows(sizes=(("mgsm", 30), ("flores", 30)), split="pilot")
     with pytest.raises(ValueError, match="draw_sizes"):
         T.power_recompute(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, draw_sizes={"mgsm": 200})
-    main = synthetic_rows(sizes=(("mgsm", 30),), split="main")
+    main = synthetic_rows(sizes=(("mgsm", 30),))
     with pytest.raises(ValueError, match="pilot"):
         T.power_recompute(main, model=MODEL, k_low=1, k_high=4, tau=1.5, draw_sizes={"mgsm": 200})
 
@@ -354,11 +373,12 @@ def _write_items(tmp_path, rows):
 
 def test_cli_power_and_table_write_their_files(tmp_path, capsys):
     cli = _cli()
-    rows = synthetic_rows(sizes=(("mgsm", 25), ("flores", 25), ("ifeval", 25)))
-    items = _write_items(tmp_path, rows)
+    sizes = (("mgsm", 25), ("flores", 25), ("ifeval", 25))
+    pilot = _write_items(tmp_path / "pilot", synthetic_rows(sizes=sizes, split="pilot"))
+    items = _write_items(tmp_path / "main", synthetic_rows(sizes=sizes))
     out = tmp_path / "out"
     assert (
-        cli.main(["power", "--items", *items, "--out-dir", str(out), "--n-resamples", "200"]) == 0
+        cli.main(["power", "--items", *pilot, "--out-dir", str(out), "--n-resamples", "200"]) == 0
     )
     first = capsys.readouterr().out.splitlines()[0]
     assert first.startswith("SDE m=1: ") and first.endswith(" vs margin 1")
@@ -376,9 +396,38 @@ def test_cli_power_and_table_write_their_files(tmp_path, capsys):
 
 def test_cli_tau_2_rebuilds_from_the_stored_rows(tmp_path):
     cli = _cli()
-    rows = synthetic_rows(sizes=(("mgsm", 25),))
+    rows = [
+        item_row("mgsm", i, lang, k, 0, 3)
+        for i in range(25)
+        for lang in ("es", "en")
+        for k in (1, 4)
+    ]
     items = _write_items(tmp_path, rows)
     out = tmp_path / "out"
     # no broken_words@2 rows next to the items: tau 2.0 cannot be rebuilt and says so
     with pytest.raises(SystemExit, match="broken_words@2"):
         cli.main(["table", "--items", *items, "--out-dir", str(out), "--tau", "2.0"])
+    # stored rows: every output is "el agua sube" (3 words, none broken at either tau) except the
+    # k=4 es output of pair 0, "el económ sube" (broken at tau 2.0 only)
+    for k in (1, 4):
+        run_id, cell_id = rows[0]["run_id"].replace("k1-", f"k{k}-"), f"cell-mgsm-{k}"
+        samples = [
+            (r["item_id"], r["lang"], ECONOM if (k, r["item_id"]) == (4, "mgsm-es-0000") else
+             toks("el", "agua", "sube"))
+            for r in rows
+            if r["k"] == k
+        ]  # fmt: skip
+        write_rows(
+            tmp_path / EXP["mgsm"] / "metrics/broken_words@2" / f"{run_id}.jsonl",
+            bw_rows(run_id, cell_id, samples),
+        )
+    estimate = {}
+    for tau in ("1.5", "2.0"):
+        argv = ["table", "--items", *items, "--out-dir", str(out / tau), "--tau", tau]
+        assert cli.main([*argv, "--n-resamples", "50"]) == 0
+        with (out / tau / "table37.csv").open(encoding="utf-8", newline="") as handle:
+            pooled = next(csv.DictReader(handle))
+        assert pooled["scope"] == "pooled" and pooled["tau"] == tau
+        estimate[tau] = float(pooled["estimate"])
+    assert estimate["1.5"] == 0.0
+    assert estimate["2.0"] == pytest.approx(100 * 1 / (3 * 25))  # one broken word in es at k=4
