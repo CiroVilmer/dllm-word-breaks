@@ -45,7 +45,7 @@ command -v uv > /dev/null 2>&1 || { echo "uv not found."; exit 1; }
 FREE_GB=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1048576 ))
 [ "$FREE_GB" -ge "$MIN_DISK_GB" ] || { echo "Free disk is ${FREE_GB} GB, need at least ${MIN_DISK_GB} GB."; exit 1; }
 ls datasets/gated/flores-plus-devtest-v1*.jsonl > /dev/null 2>&1 || {
-  echo "datasets/gated/flores-plus-devtest-v1*.jsonl is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: uv run python scripts/build_benchmarks.py build flores-plus-devtest"
+  echo "datasets/gated/flores-plus-devtest-v1*.jsonl is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: set -a; . ./.env; set +a; uv run python scripts/build_benchmarks.py build flores-plus-devtest"
   exit 1
 }
 [ -n "$(find .cache/hunspell -type f 2> /dev/null | head -n 1)" ] || {

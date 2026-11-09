@@ -536,8 +536,11 @@ def test_settings_json_policy() -> None:
     # only CPU pytest forms run; every way to drop the `-m 'not gpu'` default is refused
     for ok in (
         "uv run pytest -q",
-        "uv run pytest -q tests/unit -k x",
-        "uv run pytest tests/unit tests/unit/test_x.py",
+        "uv run pytest -q tests/unit",
+        "uv run pytest tests/unit",
+        "uv run pytest -q tests/unit/test_x.py",
+        "uv run pytest tests/unit/test_x.py -k foo",
+        "uv run pytest -q tests/unit/test_x.py::test_a",
     ):
         assert permitted(ok), ok
     for bad in (
@@ -545,6 +548,8 @@ def test_settings_json_policy() -> None:
         "uv run pytest",
         "uv run pytest tests/gpu",
         "uv run pytest -q tests/gpu",
+        "uv run pytest -q tests/unit/../gpu/test_batch_v2_gpu.py",
+        "uv run pytest -q tests/unit/test_x.py -m gpu",
         "uv run pytest -q tests/unit -o addopts=",
         "uv run pytest -q tests/unit --override-ini addopts=",
         "uv run pytest -q tests/unit --override-ini=addopts=",
@@ -578,7 +583,7 @@ def test_settings_json_policy() -> None:
     ):
         assert must in deny, must
     # a wildcard rule needs the space before `*` (`git diff*` would also match `git diff-index`)
-    assert all(a.endswith(" *)") or "*" not in a for a in bash_allow)
+    assert all(a.endswith((" *)", "/*)")) or "*" not in a for a in bash_allow)
 
 
 def test_agent_json_defines_experiment_worker() -> None:
