@@ -295,7 +295,7 @@ def test_job_note_and_list(repo: Path) -> None:
 def test_ticker_writes_progress_lines(repo: Path) -> None:
     ck = _set_checkpoint(repo)
     proc = subprocess.Popen(
-        [BASH, f"{W}/ticker.sh"],
+        [BASH, "-c", f"bash {W}/ticker.sh & wait"],
         cwd=repo,
         env=_env(repo, TICK_SECONDS="1"),
         stdout=subprocess.DEVNULL,
@@ -491,7 +491,10 @@ def _bash_rule_matches(rule: str, command: str) -> bool:
     body = rule[len("Bash(") : -1]
     if body.endswith(" *"):
         prefix = body[:-2]
-        return command == prefix or command.startswith(prefix + " ")
+        if "*" not in prefix:
+            return command == prefix or command.startswith(prefix + " ")
+        pattern = "^" + ".*".join(re.escape(p) for p in prefix.split("*")) + "( .*)?$"
+        return re.match(pattern, command) is not None
     if "*" in body:
         pattern = "^" + ".*".join(re.escape(p) for p in body.split("*")) + "$"
         return re.match(pattern, command) is not None
@@ -524,8 +527,39 @@ def test_settings_json_policy() -> None:
         _bash_rule_matches(a, "uv run python scripts/build_benchmarks.py build x")
         for a in bash_allow
     )
-    # `uv run pytest *` is allowed, but the GPU suite is denied explicitly
-    assert any(_bash_rule_matches(d, "uv run pytest -m gpu") for d in deny if d.startswith("Bash("))
+    bash_deny = [d for d in deny if d.startswith("Bash(")]
+
+    def permitted(cmd: str) -> bool:
+        allowed = any(_bash_rule_matches(r, cmd) for r in bash_allow)
+        return allowed and not any(_bash_rule_matches(r, cmd) for r in bash_deny)
+
+    # only CPU pytest forms run; every way to drop the `-m 'not gpu'` default is refused
+    for ok in (
+        "uv run pytest -q",
+        "uv run pytest -q tests/unit -k x",
+        "uv run pytest tests/unit tests/unit/test_x.py",
+    ):
+        assert permitted(ok), ok
+    for bad in (
+        "uv run pytest -m gpu",
+        "uv run pytest",
+        "uv run pytest tests/gpu",
+        "uv run pytest -q tests/gpu",
+        "uv run pytest -q tests/unit -o addopts=",
+        "uv run pytest -q tests/unit --override-ini addopts=",
+        "uv run pytest -q tests/unit --override-ini=addopts=",
+        "uv run pytest -q tests/unit -m ''",
+        "uv run pytest -q tests/unit -m gpu",
+        "uv run pytest -q tests/unit -p no:randomly",
+        "uv run pytest -q tests/unit -c other.ini",
+        "uv run pytest -q tests/unit --rootdir /x",
+        "uv run pytest -o addopts= tests/gpu",
+    ):
+        assert not permitted(bad), bad
+    assert not any(_bash_rule_matches(a, "sed -n 1w /x p") for a in bash_allow)
+    assert not any(_bash_rule_matches(a, "git branch -D x") for a in bash_allow)
+    assert any(_bash_rule_matches(a, "git branch --show-current") for a in bash_allow)
+    assert any(_bash_rule_matches(a, "git branch --list x*") for a in bash_allow)
     assert any(
         _bash_rule_matches(d, "git push --force origin x") for d in deny if d.startswith("Bash(")
     )
@@ -541,12 +575,6 @@ def test_settings_json_policy() -> None:
         "Bash(curl *)",
         "Bash(wget *)",
         "Read(.env*)",
-        "Edit(/results/comparison-final/*/HUMAN_APPROVED)",
-        "Write(/results/comparison-final/*/HUMAN_APPROVED)",
-        "Edit(/specs/comparison_experiment/worker/**)",
-        "Write(/specs/comparison_experiment/worker/**)",
-        "Edit(/specs/comparison_experiment/spec-final/**)",
-        "Write(/specs/comparison_experiment/spec-final/**)",
     ):
         assert must in deny, must
     # a wildcard rule needs the space before `*` (`git diff*` would also match `git diff-index`)
@@ -565,3 +593,109 @@ def test_launcher_reads_only_api_key_from_dotenv(repo: Path) -> None:
     r = _launch(repo, ANTHROPIC_API_KEY="")
     assert r.returncode == 0, r.stdout + r.stderr
     assert (repo.parent / "argv.txt").exists()
+
+
+def _resolve_path_rule(pattern: str, settings_dir: Path, cwd: Path) -> str:
+    """Anchor a Read/Edit/Write rule pattern as the permissions docs say (read 2026-11-09).
+
+    `//p` is absolute, `~/p` is under home, `/p` is relative to the dir of a `--settings <file>`,
+    `p` and `./p` are relative to the current directory (the launcher cds to the repo root).
+    """
+    if pattern.startswith("//"):
+        return pattern[1:]
+    if pattern.startswith("~/"):
+        return "~/" + pattern[2:]
+    if pattern.startswith("/"):
+        return (settings_dir / pattern[1:]).as_posix()
+    return (cwd / pattern.removeprefix("./")).as_posix()
+
+
+def test_settings_path_rules_resolve_to_the_repo_root() -> None:
+    cfg = json.loads((WORKER_SRC / "settings.json").read_text())
+    deny = cfg["permissions"]["deny"]
+    settings_dir = WORKER_SRC
+    root = REPO
+    expected = {
+        "results/comparison-final/*/HUMAN_APPROVED": root / "results",
+        "results/comparison-final/*/RUNLOG.md": root / "results",
+        "results/comparison-final/*/PROGRESS.md": root / "results",
+        "results/comparison-final/*/jobs/**": root / "results",
+        ".worker_state/**": root / ".worker_state",
+        "specs/comparison_experiment/spec-final/**": root / "specs" / "comparison_experiment",
+        "specs/comparison_experiment/worker/**": root / "specs" / "comparison_experiment",
+    }
+    path_rules = [d for d in deny if d.startswith(("Edit(", "Write("))]
+    for tool in ("Edit", "Write"):
+        for tail, under in expected.items():
+            rules = [d for d in path_rules if d.startswith(tool + "(") and d.endswith(tail + ")")]
+            assert len(rules) == 1, (tool, tail)
+            inner = rules[0][len(tool) + 1 : -1]
+            assert not inner.startswith("/") or inner.startswith("//"), inner
+            resolved = Path(_resolve_path_rule(inner, settings_dir, root))
+            assert resolved.is_relative_to(under), (inner, resolved)
+            assert resolved == root / tail, (inner, resolved)
+            if "worker" not in tail:
+                # the bug this guards: `/results/...` would land under specs/.../worker/results/...
+                assert not resolved.is_relative_to(settings_dir), (inner, resolved)
+    # and the old, wrongly anchored form really would have landed under the settings dir
+    wrong = Path(
+        _resolve_path_rule("/results/comparison-final/*/HUMAN_APPROVED", settings_dir, root)
+    )
+    assert wrong.is_relative_to(settings_dir)
+
+
+def test_job_lost_after_reboot_boot_id_mismatch(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+    boot1, boot2 = repo.parent / "boot1", repo.parent / "boot2"
+    boot1.write_text("aaaa\n")
+    boot2.write_text("bbbb\n")
+    assert _start(repo, "keep", 0, 30, WORKER_BOOT_ID_FILE=boot1.as_posix()).returncode == 0
+    assert (ck / "jobs" / "keep" / "boot_id").read_text() == "aaaa\n"
+    same = _bash(repo, JOB, "status", "keep", WORKER_BOOT_ID_FILE=boot1.as_posix())
+    assert " RUNNING " in same.stdout, same.stdout
+    other = _bash(repo, JOB, "status", "keep", WORKER_BOOT_ID_FILE=boot2.as_posix())
+    assert " LOST " in other.stdout, other.stdout
+    assert (
+        _bash(
+            repo, JOB, "wait", "keep", "--max", "2", WORKER_BOOT_ID_FILE=boot2.as_posix()
+        ).returncode
+        == 1
+    )
+    pid = (ck / "jobs" / "keep" / "pid").read_text().strip()
+    subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
+    _bash(repo, JOB, "wait", "keep", "--max", "20", WORKER_BOOT_ID_FILE=boot1.as_posix())
+
+
+def test_ticker_exits_when_its_parent_is_gone(repo: Path) -> None:
+    _set_checkpoint(repo)
+    script = f"bash {W}/ticker.sh > /dev/null 2>&1 < /dev/null & echo $!; sleep 1"
+    r = subprocess.run(
+        [BASH, "-c", script],
+        cwd=repo,
+        env=_env(repo, TICK_SECONDS="600"),
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    pid = r.stdout.strip().splitlines()[-1]
+    for _ in range(20):
+        gone = subprocess.run([BASH, "-c", f"kill -0 {pid}"], capture_output=True).returncode != 0
+        if gone:
+            break
+        time.sleep(1)
+    if not gone:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+    assert gone, "the ticker outlived its parent"
+
+
+def test_launcher_finds_uv_in_local_bin_and_records_it(repo: Path) -> None:
+    _ready(repo)
+    home_bin = repo.parent / "home" / ".local" / "bin"
+    home_bin.mkdir(parents=True)
+    shutil.move(str(repo.parent / "bin" / "uv"), str(home_bin / "uv"))
+    r = _launch(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    env_txt = (
+        repo / "results" / "comparison-final" / "checkpoint-0" / "launch-env.txt"
+    ).read_text()
+    assert re.search(r"^uv: .*\.local/bin/uv$", env_txt, re.M), env_txt

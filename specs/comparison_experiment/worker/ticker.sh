@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Writes one PROGRESS.md line every TICK_SECONDS (default 900), independent of the model, so it keeps writing
-# if the worker hangs. Started and killed by run.sh.
+# if the worker hangs. Started and killed by run.sh; it also exits by itself when run.sh is gone.
 #   HH:MM done: <jobs finished since the last tick, or -> / next: <last note, or running jobs, or ->
 # Jobs already finished at start-up are the baseline, so a relaunch does not re-report them.
 set -u
+PARENT="$PPID"
+trap 'exit 0' TERM INT HUP
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
@@ -24,7 +26,12 @@ ended() {
 }
 for n in $(ended); do SEEN="$SEEN$n "; done
 while :; do
-  sleep "$TICK"
+  # sleep in 1 s slices so the ticker notices when run.sh is gone and does not outlive it
+  for ((t = 0; t < TICK; t++)); do
+    kill -0 "$PARENT" 2> /dev/null || exit 0
+    sleep 1
+  done
+  kill -0 "$PARENT" 2> /dev/null || exit 0
   done_list=""
   for n in $(ended); do
     case "$SEEN" in

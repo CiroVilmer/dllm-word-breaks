@@ -8,7 +8,8 @@
 #   job.sh list                                         status lines plus the command, for resuming after a relaunch
 # State: results/comparison-final/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
 # N is read from .worker_state/checkpoint, which only run.sh writes; the agent cannot choose it.
-# Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup path).
+# Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup
+# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -28,6 +29,9 @@ JOBS="$CK/jobs"
 RUNLOG="$CK/RUNLOG.md"
 
 check_name() { [[ "$1" =~ $NAME_RE ]] || die "invalid job name '$1' (allowed: $NAME_RE)"; }
+BOOT_FILE="${WORKER_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
+# A job recorded under another boot id survived a reboot only on paper: its pid may belong to something else now.
+other_boot() { [ -f "$1/boot_id" ] && [ -r "$BOOT_FILE" ] && [ "$(cat "$1/boot_id")" != "$(cat "$BOOT_FILE")" ]; }
 alive() { [ -f "$1/pid" ] && kill -0 "$(cat "$1/pid")" 2>/dev/null; }
 
 # Prints "STATE exit elapsed" for the job directory $1.
@@ -39,6 +43,8 @@ job_state() {
     en="$(cat "$d/end_epoch" 2>/dev/null || date +%s)"
     el=$((en - st))
     if [ "$code" = 0 ]; then echo "DONE $code $el"; else echo "FAILED $code $el"; fi
+  elif other_boot "$d"; then
+    echo "LOST - $(( $(date +%s) - st ))"
   elif alive "$d"; then
     echo "RUNNING - $(( $(date +%s) - st ))"
   elif [ ! -f "$d/pid" ] && [ $(( $(date +%s) - st )) -lt 10 ]; then
@@ -86,7 +92,7 @@ cmd_start() {
   [[ "$cmd" =~ $CMD_ALLOW_RE ]] || die "command not allowed through job.sh: $cmd"
   local d="$JOBS/$name"
   if [ -d "$d" ]; then
-    if [ ! -f "$d/exit" ] && alive "$d"; then die "job '$name' is already running"; fi
+    if [ ! -f "$d/exit" ] && alive "$d" && ! other_boot "$d"; then die "job '$name' is already running"; fi
     [ "$rerun" = 1 ] || die "job '$name' already exists (state: $(job_state "$d" | cut -d' ' -f1)); use --rerun or a new name"
     mkdir -p "$JOBS/_old"
     mv "$d" "$JOBS/_old/$name-$(date +%s)"

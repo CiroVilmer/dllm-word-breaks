@@ -23,6 +23,8 @@ on_signal() {
   exit 143
 }
 trap on_signal TERM INT
+BOOT_FILE="${WORKER_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
+[ -r "$BOOT_FILE" ] && cp "$BOOT_FILE" "$D/boot_id"
 echo $$ > "$D/pid"
 bash -c "$(cat "$D/cmd")" >> "$D/log" 2>&1 < /dev/null &
 CHILD=$!

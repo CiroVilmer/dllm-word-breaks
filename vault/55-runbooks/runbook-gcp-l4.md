@@ -127,12 +127,17 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 
 1. **Entrar**: `gcloud compute ssh <iniciales>-l4`. La primera vez la imagen puede ofrecer instalar el driver NVIDIA: aceptar. **Pegar los comandos de a uno**: el instalador de uv termina con `exec $SHELL` si se lo encadena así, y eso descarta el resto de lo pegado [medido: 2026-10-24]. Trabajar en `~`, no en `/home`.
 2. **Driver**: `nvidia-smi`. Tiene que mostrar la L4 y un driver >= 570.26, que es lo que pide la wheel `cu128` de torch del repo (ver [[runbook-gpu-4090]], puerta 3). Con la imagen de arriba: driver 580.178.04, L4 con 23034 MiB [medido: 2026-10-24].
-3. **uv**: `curl -LsSf https://astral.sh/uv/install.sh | sh` y reabrir la sesión. El repo usa Python 3.11 (`.python-version`); uv lo baja solo.
-4. **Clonar el repo.** Es privado: hace falta autenticarse en GitHub desde la VM, por ejemplo con `gh auth login` o un token personal de solo lectura. **No dejar tokens en el disco al borrar la VM.**
+3. **uv**: `curl -LsSf https://astral.sh/uv/install.sh | sh` y reabrir la sesión. El repo usa Python 3.11 (`.python-version`); uv lo baja solo. `uv` queda en `~/.local/bin`, que **no** está en el PATH de un shell no interactivo [medido 2026-11-09, VM de Ciro]; `worker/run.sh` agrega `~/.local/bin` al PATH y anota `command -v uv` en `launch-env.txt`.
+4. **Llevar el código a la VM.** El repo es privado y la VM **no tiene credenciales de git**: `git pull` se cuelga esperando usuario [medido 2026-11-09, VM de Ciro]. El código llega por `git bundle`, sin credenciales en la VM:
    ```
-   git clone https://github.com/CiroVilmer/dllm-planners.git && cd dllm-planners
+   # en la laptop (raíz del repo): <commit-de-la-VM> es el HEAD que tiene la VM (git rev-parse HEAD allá)
+   git bundle create main.bundle <commit-de-la-VM>..main
+   gcloud compute scp main.bundle cvilmer@dllm-research-l4:/home/cvilmer/main.bundle --zone us-central1-a --strict-host-key-checking=no
+   # en la VM
+   cd ~/dllm-planners && git fetch ~/main.bundle main:refs/remotes/bundle/main && git merge --ff-only bundle/main
    uv sync --locked
    ```
+   Eso se midió con una VM que ya tenía el repo [medido 2026-11-09]. Para una VM nueva sin repo, `git clone ~/main.bundle dllm-planners` con un bundle completo (`git bundle create main.bundle main`) debería servir `[hipótesis]`. No dejar tokens en el disco.
 5. **Variables** (en `~/.bashrc` o dentro de tmux): `export HF_HOME=$HOME/hf-home`. Los secretos van en `.env` (ver la Parte E), no en el shell ni en el historial.
 6. **Chequeo del entorno**: `uv run python scripts/check_env.py`. Tiene que ver CUDA y la L4.
 7. **Forward de un modelo chico** (descarga ~3 GB; avisar antes, AGENTS.md): `uv run python scripts/check_env.py --forward fast-dllm-v2-1.5b`.
@@ -168,12 +173,12 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
 ### E1. Preparar la VM (una vez)
 
 1. VM `dllm-research-l4` con las Partes A a C hechas (`uv sync --locked`, `check_env.py`).
-2. **`.env`** en la raíz del repo de la VM (gitignored). Contiene `HF_TOKEN=...` (con acceso a FLORES+, que es gated) y `ANTHROPIC_API_KEY=...`. No pegar ninguno de los dos en el shell. `chmod 600 .env`. `run.sh` lee solo `ANTHROPIC_API_KEY` de `.env` si no está en el entorno.
-3. **FLORES+**: `uv run python scripts/build_benchmarks.py build flores-plus-devtest` (con el nombre explícito; sin nombres, `build` lo saltea sin avisar). Tiene que quedar `datasets/gated/flores-plus-devtest-v1*.jsonl`. Si falta, el lanzador aborta.
+2. **`.env`** en la raíz del repo de la VM (gitignored). Contiene `HF_TOKEN=...` (con acceso a FLORES+, que es gated) y `ANTHROPIC_API_KEY=...`. No pegar ninguno de los dos en el shell. `chmod 600 .env`. Va en `~/dllm-planners/.env` de la VM [medido 2026-11-09]. Ojo: `gcloud compute ssh` en Windows no pasa stdin (plink se lo come), así que `echo ... | gcloud compute ssh ...` no escribe el archivo: pasar los valores dentro de `--command`, o escribirlos desde una sesión SSH del navegador [medido 2026-11-09]. `run.sh` lee solo `ANTHROPIC_API_KEY` de `.env` si no está en el entorno; `HF_TOKEN` lo leen los scripts de Python por su cuenta, pero el `build_benchmarks.py` del paso siguiente necesita tenerlo exportado: `set -a; . ./.env; set +a` [medido 2026-11-09].
+3. **FLORES+**: `set -a; . ./.env; set +a` y después `uv run python scripts/build_benchmarks.py build flores-plus-devtest` (con el nombre explícito; sin nombres, `build` lo saltea sin avisar). Tiene que quedar `datasets/gated/flores-plus-devtest-v1*.jsonl`. Si falta, el lanzador aborta.
 4. **Diccionarios Hunspell** (para `broken_words@2`): `uv run python scripts/fetch_dictionaries.py`. Quedan en `.cache/hunspell/`; si faltan, el lanzador aborta.
 5. **Pesos** (más de 2 GB: avisar antes, AGENTS.md): `uv run python scripts/download_models.py fast-dllm-v2-7b llada-8b-instruct qwen2.5-7b-instruct-ar`. Son ~48 GB según [[models-comparison]] `[hipótesis]`; con 150 GB de disco entran.
 6. **Claude CLI** en la VM (Node y `claude`); `claude --version` queda anotado en `launch-env.txt`. La autenticación es `ANTHROPIC_API_KEY`, no el login por navegador ni `CLAUDE_CODE_OAUTH_TOKEN` (si hubiera los dos, gana la API key sin avisar).
-7. Clonar con un token **de solo lectura** y sin credenciales de escritura: el worker tiene `git push` denegado en `settings.json`, pero una regla de prefijo no es una barrera de seguridad; la barrera real es no tener credenciales de escritura en la VM `[fuente: documentación de permisos de Claude Code; hipótesis de que el token de solo lectura alcanza]`.
+7. **Sin credenciales de git en la VM**: no hay token ni clave de GitHub (ver Parte C, paso 4), así que el worker no puede hacer `push` aunque quisiera [medido 2026-11-09: `git pull` se cuelga sin credenciales]. Además tiene `git push` denegado en `settings.json`, pero una regla de prefijo no es una barrera de seguridad `[fuente: documentación de permisos de Claude Code]`; la barrera real es que no existan credenciales. No agregar ninguna para esta corrida.
 
 ### E2. Tope de tiempo de la VM (antes de cada arranque)
 
@@ -217,11 +222,12 @@ Cuando el worker termina un checkpoint escribe `DONE`. **Solo una persona crea `
 
 ### E5. Traer los resultados
 
-El worker puede hacer `git commit` en su rama local pero no `push`. Dos caminos, ambos sin credenciales de escritura en la VM `[hipótesis]`:
+El worker puede hacer `git commit` en su rama local pero no `push`. Dos caminos, ambos sin credenciales de escritura en la VM (el bundle con base explícita no se probó todavía `[hipótesis]`; `gcloud compute scp` y `tar` sí [medido 2026-10-25]):
 
 ```
 # en la VM
-git bundle create ~/ckpt-N.bundle main..HEAD
+# <base> = el commit que figura en `commit:` de checkpoint-N/launch-env.txt (el HEAD con el que arrancó el worker)
+git bundle create ~/ckpt-N.bundle <base>..HEAD
 # para lo que no se commitea (trazas y runs)
 tar czf ~/worker-runs.tgz runs/worker
 # en la laptop (PowerShell)

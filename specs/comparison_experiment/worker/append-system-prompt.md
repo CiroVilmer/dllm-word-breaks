@@ -4,3 +4,4 @@ Harness rules for this unattended run (the launcher appends the checkpoint numbe
 - The wrapper writes `RUNLOG.md` (every job start and end, with its exit code) and the ticker writes `PROGRESS.md` (one line every 15 minutes). Do not write either file yourself.
 - On start, run `bash specs/comparison_experiment/worker/job.sh list`. Jobs shown there as RUNNING or DONE come from an earlier launch of this checkpoint: they are yours, so resume them and do not restart finished work.
 - GPU commands outside `job.sh` are denied. `python -c` is denied. You cannot push, and you cannot create `HUMAN_APPROVED`: only a human does.
+- Never run model code outside `job.sh`: a code fix is tested with CPU tests only (`uv run pytest -q tests/unit ...`).

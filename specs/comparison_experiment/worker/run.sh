@@ -15,6 +15,9 @@ EFFORT=xhigh
 CLAUDE_BIN="${WORKER_CLAUDE_BIN:-claude}"
 MIN_DISK_GB="${WORKER_MIN_DISK_GB:-100}"
 
+# uv installs to ~/.local/bin, which a non-interactive shell does not have on PATH.
+export PATH="$HOME/.local/bin:$PATH"
+
 [ -z "${CLAUDECODE:-}" ] || { echo "Run this from a plain terminal, not from inside Claude Code."; exit 1; }
 if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -f .env ]; then
   # Only this one variable is read from .env: the launcher does not source the whole file.
@@ -82,6 +85,7 @@ DIRTY=false
   echo "commit: $(git rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty: $DIRTY"
   echo "claude_version: $("$CLAUDE_BIN" --version 2> /dev/null || echo unknown)"
+  echo "uv: $(command -v uv)"
   echo "model: $MODEL"
   echo "effort: $EFFORT"
   echo "settings_sha256: $(sha_of "$W/settings.json")"
@@ -104,7 +108,7 @@ cleanup() {
   rm -f .worker_state/lock
 }
 on_signal() { [ -z "$CPID" ] || kill "$CPID" 2> /dev/null || true; cleanup 143; exit 143; }
-trap on_signal TERM INT
+trap on_signal TERM INT HUP
 
 bash "$W/ticker.sh" > /dev/null 2>&1 &
 TPID=$!
