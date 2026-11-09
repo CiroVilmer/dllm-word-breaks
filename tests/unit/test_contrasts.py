@@ -1085,3 +1085,75 @@ def test_sde_from_se_agrees_with_pilot_path_and_validates():
             C.sde_from_se(bad)
     with pytest.raises(ValueError, match="n_tests"):
         C.sde_from_se(0.3, n_tests=0)
+
+
+# --- task 6 follow-ups: effect_below_delta, projected results, seeds='resample' with strata ----
+
+
+def test_effect_below_delta_only_under_no_first():
+    r = _fake(0.0, 0.05, 0.8, -0.9, 0.9, kind="broken_per_100")  # significant and equivalent
+    no_first = C.decide(r, "positive")
+    assert no_first.effect_below_delta is True and no_first.label is C.Label.NO
+    first = C.decide(r, "positive", precedence="effect-first")
+    assert first.label is C.Label.YES and first.effect_below_delta is False
+    assert first.significant and first.equivalent  # the flags themselves are unchanged
+
+
+def test_decide_refuses_a_draw_sizes_projected_result():
+    rows, strata, _ = _strata_data()
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    real = C.bootstrap_contrast(rows, w, m, n_resamples=50, strata=strata)
+    assert real.strata_items == {"flores": 50, "ifeval": 20, "mgsm": 30}
+    C.decide(real, "positive")  # draws = items: accepted
+    projected = C.bootstrap_contrast(
+        rows, w, m, n_resamples=50, strata=strata, draw_sizes={"mgsm": 200}
+    )
+    assert projected.strata_items == real.strata_items
+    with pytest.raises(ValueError, match="sde_from_se"):
+        C.decide(projected, "positive")
+    with pytest.raises(ValueError, match="sde_from_se"):
+        C.decide_family({"pooled": projected}, "Q3a.2")
+    # an explicit draw size equal to the stratum size is not a projection
+    same = C.bootstrap_contrast(rows, w, m, n_resamples=50, strata=strata, draw_sizes={"mgsm": 30})
+    C.decide(same, "positive")
+
+
+def _two_seed_strata_rows():
+    rows, strata, _ = _strata_data()
+    out = []
+    for r in rows:
+        b, n = r["stats"]
+        out.append({**r, "seed": 0})
+        out.append({**r, "seed": 1, "stats": (b + 1, n)})
+    return out, strata
+
+
+def test_seeds_resample_with_strata_and_draw_sizes_shape_and_chunk_invariance(monkeypatch):
+    rows, strata = _two_seed_strata_rows()
+    w, m = C.difference("es", "en"), C.broken_words_per_100()
+    sizes = {"mgsm": 200, "flores": 962, "ifeval": 491}
+    kw = {
+        "n_resamples": 30,
+        "seeds": "resample",
+        "strata": strata,
+        "draw_sizes": sizes,
+        "keep_replicates": True,
+    }
+    seen = []
+    real = C._chunk_sums
+
+    def spy(arr, idx, seed_idx=None):
+        seen.append((arr.shape, idx.shape, None if seed_idx is None else seed_idx.shape))
+        return real(arr, idx, seed_idx)
+
+    monkeypatch.setattr(C, "_chunk_sums", spy)
+    full = C.bootstrap_contrast(rows, w, m, **kw)
+    total = sum(sizes.values())
+    assert seen == [((100, 2, 2), (30, total), (30, total, 2))] * 2  # es, en; one chunk
+    assert full.strata_sizes == {"flores": 962, "ifeval": 491, "mgsm": 200}
+    assert full.replicates.shape == (30,) and np.isfinite(full.replicates).all()
+    seen.clear()
+    monkeypatch.setattr(C, "_CHUNK_VALUES", 1000)  # 1000 // 400 values = 2 resamples per chunk
+    small = C.bootstrap_contrast(rows, w, m, **kw)
+    assert len(seen) == 2 * 15
+    np.testing.assert_array_equal(full.replicates, small.replicates)

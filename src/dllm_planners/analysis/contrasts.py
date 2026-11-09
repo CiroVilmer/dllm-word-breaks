@@ -338,7 +338,10 @@ class ContrastResult:
     `incomplete_seeds[cell]`: used items whose seed set differs from the cell's most common one
     (e.g. one of Dream's two seeds missing); with seeds='mean' they are averaged over the seeds
     they have, and `strict=True` raises instead.
-    `strata_sizes[stratum]`: draws per resample from that stratum (empty without strata).
+    `strata_sizes[stratum]`: draws per resample from that stratum (empty without strata);
+    `strata_items[stratum]`: items of that stratum in the data. They differ only when
+    `draw_sizes` projected the draws to another n: such a result is for `sde_from_se` only and
+    `decide` refuses it.
     CIs and p are None when fewer than half of the replicates are defined."""
 
     metric: str
@@ -365,6 +368,7 @@ class ContrastResult:
     unit_contrasts: tuple[float, ...] | None = field(default=None, repr=False)
     replicates: Any = field(default=None, repr=False)
     strata_sizes: dict[str, int] = field(default_factory=dict)
+    strata_items: dict[str, int] = field(default_factory=dict)
 
     @property
     def n_units(self) -> int:
@@ -629,6 +633,7 @@ def bootstrap_contrast(
         unit_contrasts=unit_contrasts,
         replicates=reps if keep_replicates else None,
         strata_sizes=strata_sizes,
+        strata_items=dict(sorted(sizes.items())) if strata is not None else {},
     )
 
 
@@ -816,7 +821,8 @@ class Decision:
     """`label` from the CIs alone; `label_holm` (when a Holm p is given) requires p_holm < alpha
     for yes/reverse. `significant`: the 95% CI excludes 0; `equivalent`: the 90% CI is inside
     (-delta, +delta). Both true is Lakens's "different and equivalent": under "no-first" the
-    label is no and `effect_below_delta` is True; under "effect-first" it says yes or reverse."""
+    label is no and `effect_below_delta` is True; under "effect-first" it says yes or reverse
+    and `effect_below_delta` stays False (the flag names the "No (effect below delta)" label)."""
 
     label: Label
     label_holm: Label | None
@@ -853,9 +859,16 @@ def decide(
     """Decision label of one contrast (module doc). `delta` defaults to the metric's margin.
     Fewer than `min_items` resampled items, or undefined CIs, give "inconclusive" with a
     `reason`. `precedence`: "no-first" (default) puts "no" before "yes"/"reverse";
-    "effect-first" is the older order."""
+    "effect-first" is the older order. A result whose draws per stratum differ from its items
+    per stratum (`draw_sizes`, a projection to another n) raises: its CIs describe no data."""
     if precedence not in ("no-first", "effect-first"):
         raise ValueError(f"precedence must be 'no-first' or 'effect-first', got {precedence!r}")
+    if result.strata_sizes != result.strata_items:
+        raise ValueError(
+            f"draws per stratum {result.strata_sizes} differ from the items per stratum "
+            f"{result.strata_items}: a draw_sizes-projected result is for sde_from_se only, "
+            "never for a label"
+        )
     direction = Direction(direction)
     delta = _margin(result, delta)
     lo, hi = result.ci_low, result.ci_high
@@ -905,7 +918,7 @@ def decide(
         p_holm,
         None,
         holm_m,
-        significant and equivalent,
+        precedence == "no-first" and significant and equivalent,
     )
 
 
