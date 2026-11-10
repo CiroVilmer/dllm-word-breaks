@@ -44,7 +44,10 @@ def _git(*args: str, root: Path) -> str | None:
 
 
 def git_info(root: Path = ROOT) -> dict[str, Any]:
-    status = _git("status", "--porcelain", root=root)
+    """`dirty` means tracked files differ from HEAD (modified, staged, deleted). Untracked files
+    (output folders such as `results/`, `runs/`) do not count: they do not change the code that
+    produced a run."""
+    status = _git("status", "--porcelain", "--untracked-files=no", root=root)
     return {
         "sha": _git("rev-parse", "HEAD", root=root),
         "dirty": None if status is None else bool(status),
