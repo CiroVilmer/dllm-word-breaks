@@ -121,7 +121,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 # Decision and statistics
 
-**The decision metric.** The paper's decision rests only on broken words per 100 words: spec-final §2.6, pooled over the cell's items. The rate covers Spanish and English and includes the subtypes. Use a Zipf threshold of 1.5 as primary and 2.0 as sensitivity. Do not tune it.
+**The decision metric.** The paper's decision rests only on word breaks per 100 scored words (Ciro, 2026-11-10, after the checkpoint 0 pilot): word breaks = non_word + splice of spec-final §2.6, pooled over the cell's items; duplicates are not word breaks. The rate covers Spanish and English. Use a Zipf threshold of 1.5 as primary and 2.0 as sensitivity. Do not tune it. Duplicates are reported apart and never enter the label: repetition (duplicates per 100 words) and a loop-sample rate (share of samples whose duplicates are at least 15% of their words), both descriptive, from `table37.py table` (`table37_descriptive.csv`). IFEval items whose instructions ask for a response language other than the item's own (`language:response_language`) are left out of the word-break metric, with their pair, and the excluded ids are printed (`table37_excluded.csv`). The old metric (all subtypes pooled) stays available as a sensitivity: `scripts/table37.py ... --metric all`.
 
 **Validation status of the metric**
 - Table 37 carries a validation status per language: "unvalidated" until human labels exist.
@@ -131,13 +131,13 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Quality** is a guard and is descriptive: report scores with intervals only. The only label in the whole deliverable is table 37's. The τ = 0.9 cell, the smoke's Spanish vs English comparison and the E3b arms are descriptive.
 
-**Decision contrast (table 37).** For Fast-dLLM v2 at k = 4, take the rise in broken words per 100 words from k = 1 to k = 4 (the spec-final Q3a.2 contrast).
+**Decision contrast (table 37).** For Fast-dLLM v2 at k = 4, take the rise in word breaks per 100 words from k = 1 to k = 4 (the spec-final Q3a.2 contrast, on the word-break metric above).
 - Report Spanish minus English, pooled over MGSM, FLORES+ and IFEval.
-- Pool across benchmarks for broken words, which have the same unit everywhere: the rate is taken over the union of the items (100 × broken words over words). Print the per-benchmark contrasts beside the pooled one; report scores per benchmark.
+- Pool across benchmarks for word breaks, which have the same unit everywhere: the rate is taken over the union of the items (100 × word breaks over words). Print the per-benchmark contrasts beside the pooled one; report scores per benchmark.
 
 **Intervals.** Paired bootstrap over items, 10,000 resamples, seed 0. Resample the Spanish and English versions of an item together, and resample within each benchmark.
 
-**Labels for table 37** (margin: 1 broken word per 100 words). Apply the first that holds:
+**Labels for table 37** (margin: 1 word break per 100 words). Apply the first that holds:
 1. "No" if the 90% interval lies strictly between −1 and +1.
 2. "Yes" if the 95% interval lies entirely above zero (more breakage in Spanish).
 3. "Reverse" if the 95% interval lies entirely below zero.
@@ -145,7 +145,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Power recompute.** Before any grid, recompute power with the pilot's real variance.
 - Compute the smallest detectable effect of the table 37 contrast at the full main-analysis n, using spec-final §2.8's formula and the pilot's bootstrap standard error.
-- Print it next to the margin of 1, with m = 5 and the "No reach" (`scripts/table37.py power`). The humans read it; continue the run.
+- Print it next to the margin of 1, with m = 5 and the "No reach" (`scripts/table37.py power`, on the word-break metric by default, with the same IFEval response-language exclusion). The humans read it; continue the run.
 
 # Checkpoint 0
 
@@ -197,7 +197,7 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 **4. Pilot**
 - Fast-dLLM v2 at k = 1, k = 4 and τ = 0.9, Spanish and English, on the 50 pilot items of every benchmark, at the global batch.
 - Then the power recompute ("Power recompute" above). The pre-built specs are `configs/experiments/cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml` and `cp0-pilot-ifeval.yaml` (batch 16; to fall back to 8 after a failed memory check, change `batch` in all three and nothing else, as their comments say). Run each with `bench.py run` through `job.sh --gpu` (one at a time), then `bench.py score --metric broken_words@2 --taus 1.5,2.0`, then `bench.py rows`, which writes `results/cp0-pilot-*/items.csv`. Then `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-0/tables`.
-- Batch-effect check (a diagnostic, run after the pilot; proposed 2026-11-09, see the spec's comment): `configs/experiments/cp0-batch1-mgsm.yaml` runs the MGSM pilot at k = 1 and k = 4 at batch 1. Run it with `bench.py run` through `job.sh --gpu`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`. Then `bench.py aggregate configs/experiments/cp0-batch1-mgsm.yaml --metric broken_words@2` (and the same for `cp0-pilot-mgsm.yaml` if not done), which writes `summary_broken_words_v2.csv` per language. Report in RESULT.md broken words per 100 words per language and k, and the MGSM score per k (both languages together, from `summary.csv`), at batch 1 next to the same cells at the global batch, and the token agreement of each pair of run directories (`uv run python scripts/batch_agreement.py --reference <batch-1 run dir> --other <global-batch run dir> --json results/comparison-final/checkpoint-0/tables/batch-effect-k<1|4>.json`, with the run directories `runs/cp0-batch1-mgsm-fast-dllm-v2-7b-k<k>-b1-s0` and `runs/cp0-pilot-mgsm-fast-dllm-v2-7b-k<k>-b<global batch>-s0`; each holds both languages, and the agreement is reported over both). Descriptive: no label, and it never stops the run.
+- Batch-effect check (a diagnostic, run after the pilot; proposed 2026-11-09, see the spec's comment): `configs/experiments/cp0-batch1-mgsm.yaml` runs the MGSM pilot at k = 1 and k = 4 at batch 1. Run it with `bench.py run` through `job.sh --gpu`, then `bench.py score --metric broken_words@2 --taus 1.5,2.0`. Then `bench.py aggregate configs/experiments/cp0-batch1-mgsm.yaml --metric broken_words@2` (and the same for `cp0-pilot-mgsm.yaml` if not done), which writes `summary_broken_words_v2.csv` per language. Report in RESULT.md broken words per 100 words per language and k (the `broken_words@2` aggregate: all subtypes, descriptive), and the MGSM score per k (per language, mean `quality_primary` of `items.csv` from `uv run python scripts/table37.py scores --items results/cp0-batch1-mgsm/items.csv results/cp0-pilot-mgsm/items.csv --out-dir results/comparison-final/checkpoint-0/tables`, which writes `scores.csv`; `summary.csv` holds no task score; run `bench.py rows` on `cp0-batch1-mgsm.yaml` first), at batch 1 next to the same cells at the global batch, and the token agreement of each pair of run directories (`uv run python scripts/batch_agreement.py --reference <batch-1 run dir> --other <global-batch run dir> --json results/comparison-final/checkpoint-0/tables/batch-effect-k<1|4>.json`, with the run directories `runs/cp0-batch1-mgsm-fast-dllm-v2-7b-k<k>-b1-s0` and `runs/cp0-pilot-mgsm-fast-dllm-v2-7b-k<k>-b<global batch>-s0`; each holds both languages, and the agreement is reported over both). Descriptive: no label, and it never stops the run.
 
 **5. CPU work** (after step 1, which downloads the tokenizers; table 35 can run before the pilot)
 - Table 35 from the FLORES+ references: `uv run python scripts/fertility.py --out-dir results/comparison-final/checkpoint-0/tables` (all 1012 sentences per language; tokens per word over all tokens, the primary rate, and over the word-assigned tokens beside it; percentile bootstrap over sentences, 2,000 resamples, seed 0).
@@ -252,7 +252,7 @@ Tables (38, 39, 41 and 42 are tier B, not built):
 - 36. Validation of the broken-word metric against human labels, by language: precision (with its Wilson 95% interval) and Cohen's kappa. Sheet: `scripts/annotation_sheet.py`. The reader is `analysis/table36.py`, which has no script on main. In checkpoint 0 table 36 reads "absent: no human labels". Recall: "not estimated".
   - The humans supply the labels in `results/comparison-final/human_labels/`.
   - If none are there, the cell reads "absent: no human labels".
-- 37. The decision at k = 4 on broken words: Spanish minus English difference, interval, label and validation status. `scripts/table37.py table`, with the per-benchmark rows beside the pooled one.
+- 37. The decision at k = 4 on word breaks (non_word + splice per 100 words): Spanish minus English difference, interval, label and validation status. `scripts/table37.py table`, with the per-benchmark rows beside the pooled one.
 - 38. Validity of each arm: realized tokens per forward pass, steps with a shortfall, and extra forward passes compared with `co-reveal` (T3b.1).
 - 39. AR anchor: scores of Qwen2.5-7B-Instruct on the same benchmarks and languages.
 - 40. Latency smoke, by language and batch (1, 8, 16):
