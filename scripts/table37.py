@@ -3,9 +3,22 @@
 Usage:
     uv run python scripts/table37.py power --items F... --out-dir D [--tau 1.5|2.0] \
         [--draw-sizes mgsm=200,flores=962,ifeval=491] \
-        [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S]
+        [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S] \
+        [--metric word_break|all]
+    uv run python scripts/table37.py scores --items F... --out-dir D
     uv run python scripts/table37.py table --items F... --out-dir D [--validation F] \
-        [--tau 1.5|2.0] [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S]
+        [--tau 1.5|2.0] [--model KEY] [--k-low 1] [--k-high 4] [--n-resamples N] [--seed S] \
+        [--metric word_break|all]
+
+`--metric`: `word_break` (default, primary since 2026-11-10) = non_word + splice per 100 words,
+duplicates excluded, IFEval items asking for another response language excluded (ids printed and
+written to `<out-dir>/table37_excluded.csv`); `all` = the old pooled metric (every broken-word
+subtype, no exclusion), a sensitivity. `table` also writes `<out-dir>/table37_descriptive.csv`:
+repetition (duplicates per 100 words) and the loop-sample rate, never labelled.
+
+`scores` writes `<out-dir>/scores.csv`: mean `quality_primary` per experiment, model, setting and
+language (any split; no metric, no label). It is the source of the batch-effect check's MGSM
+score, because `summary.csv` holds no task score.
 
 `--items`: the `results/<exp>/items.csv` of each benchmark's experiment (`bench.py rows`); the
 pilot ones for `power`, the main ones for `table`. `power` writes `<out-dir>/sde.csv` and prints
@@ -65,10 +78,16 @@ def parse_draw_sizes(text: str) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("power", "table"))
+    parser.add_argument("command", choices=("power", "table", "scores"))
     parser.add_argument("--items", nargs="+", type=Path, required=True, help="items.csv files")
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--tau", type=float, choices=(1.5, 2.0), default=1.5, help="Zipf tau")
+    parser.add_argument(
+        "--metric",
+        choices=tuple(T.METRICS),
+        default=T.DEFAULT_METRIC,
+        help="word_break (non_word + splice, default) or all (old pooled sensitivity)",
+    )
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--k-low", type=int, default=1)
     parser.add_argument("--k-high", type=int, default=4)
@@ -91,7 +110,21 @@ def main(argv: list[str] | None = None) -> int:
         "tau": args.tau,
         "n_resamples": args.n_resamples,
         "seed": args.seed,
+        "metric": args.metric,
     }
+    if args.command == "scores":
+        try:
+            rows = [r for path in args.items for r in read_items_csv(path)]
+        except (OSError, ValueError) as err:
+            raise SystemExit(f"error: {err}") from err
+        scores = T.quality_scores(rows)
+        T.write_csv(args.out_dir / "scores.csv", T.SCORE_COLUMNS, scores)
+        for sc in scores:
+            print(
+                f"{sc['experiment']} {sc['model']} {sc['setting']} {sc['lang']}: "
+                f"{sc['score']:.4f} (n={sc['n_items']})"
+            )
+        return 0
     try:
         rows = load_rows(args.items, model=args.model, ks=(args.k_low, args.k_high), tau=args.tau)
         if args.command == "power":
@@ -106,11 +139,20 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(lines))
             return 0
         validation = None if args.validation is None else T.read_validation(args.validation)
-        table = T.table37(rows, validation=validation, **kw)
+        details: dict[str, Any] = {}
+        table = T.table37(rows, validation=validation, details=details, **kw)
     except (OSError, ValueError, TypeError) as err:
         raise SystemExit(f"error: {err}") from err
     T.write_csv(args.out_dir / "table37.csv", T.TABLE_COLUMNS, table)
-    md = T.markdown(table)
+    T.write_csv(
+        args.out_dir / "table37_descriptive.csv", T.DESCRIPTIVE_COLUMNS, details["descriptive"]
+    )
+    T.write_csv(
+        args.out_dir / "table37_excluded.csv",
+        ("item_id", "pair", "lang"),
+        details["excluded_items"],
+    )
+    md = T.markdown(table, details)
     (args.out_dir / "table37.md").write_text(md, encoding="utf-8", newline="\n")
     print(md, end="")
     return 0

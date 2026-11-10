@@ -990,6 +990,9 @@ CONTRAST_STATS: dict[str, tuple[str, ...]] = {
     "quality_primary": ("quality_primary",),  # 0/1 items: mean_metric()
     "chrf": ("chrf_stats",),  # chrf_metric()
     "broken_per_100": ("bw_broken", "bw_words"),  # broken_words_per_100()
+    # word breaks (non_word + splice, no duplicates); `bw_word_break` is derived by
+    # analysis/table37.py (`_prepare`), it is not an items column
+    "word_break_per_100": ("bw_word_break", "bw_words"),
     "broken_per_100_multi": ("bw_broken_multi", "bw_multi"),
     "ifeval_inst_strict": ("ifeval_inst_strict_followed", "ifeval_inst_n"),  # pooled_ratio
     "ifeval_inst_loose": ("ifeval_inst_loose_followed", "ifeval_inst_n"),

@@ -52,6 +52,11 @@ def item_row(bench, i, lang, k, broken, words, *, split="main", bw_tau=1.5, **ex
         bw_tau=bw_tau,
         bw_words=words,
         bw_broken=broken,
+        bw_scorer=T.ACCEPTED_BW_SCORER,
+        bw_non_word=broken,  # all broken words are non-words unless a test says otherwise
+        bw_splice=0,
+        bw_duplicate=0,
+        ifeval_has_language_instr=False if bench == "ifeval" else None,
         nfe_decode=40,
         out_words=20,
     )
@@ -139,7 +144,7 @@ def test_two_experiments_inside_one_stratum_raise():
 def test_null_bw_rows_are_dropped_and_counted():
     rows = synthetic_rows()
     rows[0] = {**rows[0], "bw_words": None, "bw_broken": None}
-    rows[5] = {**rows[5], "bw_broken": None}
+    rows[5] = {**rows[5], "bw_broken": None, "bw_non_word": None}
     out, _, dropped = I.contrast_rows_pooled(rows, "broken_per_100")
     assert dropped == 2 and len(out) == len(rows) - 2
     table = {r["scope"]: r for r in T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5,
@@ -561,3 +566,173 @@ def test_cli_bad_validation_is_a_clean_error(tmp_path):
         argv = ["table", "--items", *items, "--out-dir", str(tmp_path / "o")]
         with pytest.raises(SystemExit, match="error: "):
             cli.main([*argv, "--validation", str(validation), "--n-resamples", "10"])
+
+
+# --- word breaks (primary metric, 2026-11-10), repetition, response-language exclusion ---------
+
+
+def _table(rows, **kw):
+    kw = {"n_resamples": 100, **kw}
+    return {r["scope"]: r for r in T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, **kw)}
+
+
+def _mixed_rows():
+    """Per item: 2 non_word, 1 splice, 3 duplicates in 100 words; es at k=4 has extra duplicates
+    only, so word breaks do not move while the old `all` metric does."""
+    rows = []
+    for i in range(20):
+        for lang in ("es", "en"):
+            for k in (1, 4):
+                dup = 3 + (5 if (lang == "es" and k == 4) else 0)
+                rows.append(
+                    item_row(
+                        "mgsm",
+                        i,
+                        lang,
+                        k,
+                        6 + dup - 3,
+                        100,
+                        bw_non_word=2,
+                        bw_splice=1,
+                        bw_duplicate=dup,
+                    )  # fmt: skip
+                )
+    return rows
+
+
+def test_word_break_is_the_default_and_leaves_duplicates_out():
+    rows = _mixed_rows()
+    assert T.DEFAULT_METRIC == "word_break"
+    default = _table(rows)["pooled"]
+    assert default["metric"] == "word_break" and default["estimate"] == pytest.approx(0.0)
+    old = _table(rows, metric="all")["pooled"]
+    assert old["metric"] == "all" and old["estimate"] == pytest.approx(5.0)  # 100 * 5 / 100
+
+
+def test_word_break_estimate_equals_hand_non_word_plus_splice():
+    rows = synthetic_rows()
+    for r in rows:
+        r["bw_non_word"], r["bw_splice"] = r["bw_broken"] // 2, r["bw_broken"] - r["bw_broken"] // 2
+        assert T.word_break_count(r) == r["bw_broken"]
+    assert _table(rows)["pooled"]["estimate"] == pytest.approx(hand_did(rows))
+    rows[0] = {**rows[0], "bw_splice": None}
+    assert T.word_break_count(rows[0]) is None
+    assert _table(rows)["pooled"]["n_dropped_null"] == 1
+
+
+def test_unknown_metric_and_foreign_stamp_are_refused():
+    with pytest.raises(ValueError, match="unknown metric"):
+        _table(synthetic_rows(), metric="bogus")
+    rows = [{**r, "bw_scorer": "broken_words@3"} for r in synthetic_rows()]
+    with pytest.raises(ValueError, match="broken_words@3"):
+        _table(rows)
+
+
+def test_descriptive_reports_repetition_and_loop_sample_rate():
+    rows = _mixed_rows()
+    # one degenerate sample: 20 of 100 words are duplicates (>= 15%)
+    rows[0] = {**rows[0], "bw_duplicate": 20}
+    details = {}
+    _table(rows, details=details)
+    cell = {(d["scope"], d["setting"], d["lang"]): d for d in details["descriptive"]}
+    es1 = cell[("pooled", SETTING[1], "es")]
+    assert rows[0]["lang"] == "es" and rows[0]["k"] == 1
+    assert es1["n_samples"] == 20 and es1["loop_samples"] == 1
+    assert es1["loop_sample_rate"] == pytest.approx(1 / 20)
+    assert es1["repetition_per_100"] == pytest.approx((19 * 3 + 20) / 20)
+    assert es1["word_break_per_100"] == pytest.approx(3.0)
+    assert cell[("pooled", SETTING[4], "en")]["loop_samples"] == 0
+    md = T.markdown(T.table37(rows, model=MODEL, k_low=1, k_high=4, tau=1.5, n_resamples=50,
+                              details=details), details)  # fmt: skip
+    assert "Repetition" in md and "| pooled |" in md
+
+
+def _ifeval_rows(flagged_pairs):
+    rows = []
+    for i in range(30):
+        for lang in ("es", "en"):
+            for k in (1, 4):
+                rows.append(
+                    item_row(
+                        "ifeval",
+                        i,
+                        lang,
+                        k,
+                        2 if lang == "es" and k == 4 else 0,
+                        100,
+                        ifeval_has_language_instr=f"ifeval-{i:04d}" in flagged_pairs,
+                    )  # fmt: skip
+                )
+    return rows
+
+
+def test_response_language_exclusion_drops_whole_pairs_and_lists_ids():
+    flagged = {"ifeval-0003", "ifeval-0007"}
+    rows = _ifeval_rows(flagged)
+    kept, excluded = T.exclude_response_language(rows)
+    assert [e["item_id"] for e in excluded if e["lang"] == "es"] == [
+        "ifeval-es-0003",
+        "ifeval-es-0007",
+    ]
+    assert len(excluded) == 4 and len(kept) == len(rows) - 2 * 4  # 2 pairs x 2 langs x 2 k
+    assert all(r["pair"] not in flagged for r in kept)
+    details = {}
+    out = _table(rows, details=details)
+    assert out["pooled"]["n_pairs"] == 28 and out["ifeval"]["n_excluded_pairs"] == 2
+    assert out["mgsm"]["n_excluded_pairs"] == 0
+    assert "ifeval-es-0003" in T.markdown(list(out.values()), details)
+    # the old metric keeps every item
+    assert _table(rows, metric="all")["pooled"]["n_pairs"] == 30
+
+
+def test_response_language_exclusion_needs_the_flag_and_spares_other_benchmarks():
+    rows = _ifeval_rows(set()) + synthetic_rows(sizes=(("mgsm", 5),))
+    kept, excluded = T.exclude_response_language(rows)
+    assert excluded == [] and len(kept) == len(rows)
+    rows[0] = {**rows[0], "ifeval_has_language_instr": None}
+    with pytest.raises(ValueError, match="ifeval_has_language_instr"):
+        T.exclude_response_language(rows)
+
+
+def test_power_applies_metric_and_exclusion():
+    rows = synthetic_rows(sizes=(("ifeval", 30),), split="pilot")
+    rows = [{**r, "ifeval_has_language_instr": r["pair"] == "ifeval-0001"} for r in rows]
+    power = T.power_recompute(rows, model=MODEL, k_low=1, k_high=4, tau=1.5,
+                              draw_sizes={"ifeval": 491}, n_resamples=100)  # fmt: skip
+    assert power["metric"] == "word_break" and power["n_excluded_pairs"] == 1
+    assert power["n_pilot"] == 29
+
+
+def test_cli_metric_flag_and_extra_outputs(tmp_path, capsys):
+    cli = _cli()
+    items = _write_items(tmp_path / "main", _ifeval_rows({"ifeval-0002"}))
+    out = tmp_path / "out"
+    argv = ["table", "--items", *items, "--out-dir", str(out), "--n-resamples", "50"]
+    assert cli.main(argv) == 0
+    md = (out / "table37.md").read_text(encoding="utf-8")
+    assert "word breaks" in md and "ifeval-es-0002" in md
+    assert (out / "table37_descriptive.csv").read_text(encoding="utf-8").startswith("scope,")
+    assert "ifeval-es-0002" in (out / "table37_excluded.csv").read_text(encoding="utf-8")
+    assert cli.main([*argv, "--metric", "all"]) == 0
+    assert "broken words" in (out / "table37.md").read_text(encoding="utf-8")
+    with pytest.raises(SystemExit):
+        cli.main([*argv, "--metric", "bogus"])
+
+
+def test_cli_scores_gives_the_mean_task_score_per_cell(tmp_path, capsys):
+    cli = _cli()
+    rows = [
+        item_row("mgsm", i, lang, k, 0, 10, quality_primary=float(i % 2 == 0 or k == 4))
+        for i in range(10)
+        for lang in ("es", "en")
+        for k in (1, 4)
+    ]
+    rows += [item_row("flores", 0, "es", 1, 0, 10)]  # null quality_primary: no score row
+    items = _write_items(tmp_path, rows)
+    out = tmp_path / "out"
+    assert cli.main(["scores", "--items", *items, "--out-dir", str(out)]) == 0
+    with (out / "scores.csv").open(encoding="utf-8", newline="") as handle:
+        got = {(r["setting"], r["lang"]): r for r in csv.DictReader(handle)}
+    assert len(got) == 4 and got[(SETTING[1], "es")]["score"] == "0.5"
+    assert got[(SETTING[4], "en")]["score"] == "1.0" and got[(SETTING[1], "en")]["n_items"] == "10"
+    assert "0.5000 (n=10)" in capsys.readouterr().out
