@@ -211,6 +211,7 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 # Checkpoints 1–3
 
 **Checkpoint 1**
+- **First, before any GPU job: rescore the checkpoint 0 pilot with the current detector (CPU only).** The detector changed after checkpoint 0 (stamp `letters+nlcut+det2`), so the pilot's `broken_words@2` rows are stale and readers refuse them. For each of `cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml`, `cp0-pilot-ifeval.yaml` and `cp0-batch1-mgsm.yaml`: `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, then `bench.py rows`. Then rerun the power recompute on the three pilot item files with the decision metric: `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-1/tables` (default metric `word_break`), and the pilot task scores with `scripts/table37.py scores` on the same files (output in the same folder). Report the new SDE next to the margin of 1, the pilot estimate, and the checkpoint 0 values (13.21 and 6.57 with the old all-subtype metric) in RESULT.md, section "Tables". These do not stop the run.
 - k sweep: Fast-dLLM v2, top-k × `co-reveal`, k = 1, 2, 4 and 8, Spanish and English, on all main items of MGSM, FLORES+ and IFEval.
 - The τ = 0.9 cell: Fast-dLLM v2, threshold × `co-reveal`, on the same items and languages.
 - The LLaDA control.
