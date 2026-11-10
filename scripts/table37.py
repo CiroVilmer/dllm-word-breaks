@@ -16,9 +16,11 @@ written to `<out-dir>/table37_excluded.csv`); `all` = the old pooled metric (eve
 subtype, no exclusion), a sensitivity. `table` also writes `<out-dir>/table37_descriptive.csv`:
 repetition (duplicates per 100 words) and the loop-sample rate, never labelled.
 
-`scores` writes `<out-dir>/scores.csv`: mean `quality_primary` per experiment, model, setting and
-language (any split; no metric, no label). It is the source of the batch-effect check's MGSM
-score, because `summary.csv` holds no task score.
+`scores` writes `<out-dir>/scores.csv`: the task score per experiment, model, setting and
+language (any split; no label): mean `quality_primary` for MGSM and IFEval, corpus chrF++ for
+FLORES+, each with a percentile 95% interval from a bootstrap over the cell's items
+(`--n-resamples`, `--seed`; `--n-resamples 0` gives none). It is the source of the batch-effect
+check's MGSM score, because `summary.csv` holds no task score.
 
 `--items`: the `results/<exp>/items.csv` of each benchmark's experiment (`bench.py rows`); the
 pilot ones for `power`, the main ones for `table`. `power` writes `<out-dir>/sde.csv` and prints
@@ -117,12 +119,17 @@ def main(argv: list[str] | None = None) -> int:
             rows = [r for path in args.items for r in read_items_csv(path)]
         except (OSError, ValueError) as err:
             raise SystemExit(f"error: {err}") from err
-        scores = T.quality_scores(rows)
+        scores = T.quality_scores(rows, n_resamples=args.n_resamples, seed=args.seed)
         T.write_csv(args.out_dir / "scores.csv", T.SCORE_COLUMNS, scores)
         for sc in scores:
+            ci = (
+                f" CI95 [{sc['ci95_low']:.4f}, {sc['ci95_high']:.4f}]"
+                if sc["ci95_low"] is not None
+                else ""
+            )
             print(
                 f"{sc['experiment']} {sc['model']} {sc['setting']} {sc['lang']}: "
-                f"{sc['score']:.4f} (n={sc['n_items']})"
+                f"{sc['score']:.4f} (n={sc['n_items']}){ci}, {sc['metric']}"
             )
         return 0
     try:

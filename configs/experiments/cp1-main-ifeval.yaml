@@ -1,0 +1,18 @@
+# Checkpoint 1, ifeval main items: Fast-dLLM v2 7B k sweep (top-k x co-reveal, k = 1, 2, 4, 8) and the
+# threshold tau = 0.9 cell, batched engine at the global batch 16 (set by the checkpoint 0 memory
+# check, results/comparison-final/checkpoint-0/tables/memory.md). The dataset holds IFEval (en) and
+# IFEval_es (es), 491 main pairs; the 50 pilot pairs are held out. Cell order puts the table 37
+# cells (k = 1, 4) first, then tau = 0.9, then k = 2 and 8.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp1-main-ifeval.yaml
+name: cp1-main-ifeval
+description: Checkpoint 1, ifeval, 491 main pairs per language, Fast-dLLM v2 7B at top-k k=1, 2, 4, 8 and threshold tau=0.9, batch 16.
+dataset: datasets/ifeval-v1-main.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [1, 4], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold, tau: [0.9], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [2, 8], engine: batched, batch: [16]}

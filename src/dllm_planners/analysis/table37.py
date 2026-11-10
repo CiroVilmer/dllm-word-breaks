@@ -385,24 +385,82 @@ def descriptive(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-SCORE_COLUMNS = ("experiment", "model", "setting", "lang", "n_items", "score")
+SCORE_COLUMNS = (
+    "experiment",
+    "model",
+    "setting",
+    "lang",
+    "n_items",
+    "score",
+    "metric",
+    "ci95_low",
+    "ci95_high",
+    "n_resamples",
+    "seed",
+)
+SCORE_MEAN = "mean quality_primary"
+SCORE_CHRF = "corpus chrF++"
 
 
-def quality_scores(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """Mean `quality_primary` (0/1 per item: MGSM exact match, IFEval prompt-level strict) per
-    experiment, model, setting and language, over the rows with a score. Descriptive; any split.
-    FLORES+ rows have a null `quality_primary` (corpus chrF++ is not a mean) and give no row.
-    The source of the batch-effect check's MGSM score: `summary.csv` holds no task score."""
-    groups: dict[tuple, list[float]] = {}
+def _score_ci(values: Any, n_resamples: int, seed: int, chrf: bool) -> tuple[float, float]:
+    """Percentile 95% interval of a cell's score from a bootstrap over its items: each resample
+    is a multinomial draw of n items with replacement (`numpy.random.default_rng(seed)`); the
+    score is the mean (0/1 scores) or corpus chrF++ of the summed sentence statistics."""
+    import numpy as np
+
+    values = np.asarray(values, dtype=np.float64)
+    n = len(values)
+    rng = np.random.default_rng(seed)
+    counts = rng.multinomial(n, np.full(n, 1.0 / n), size=n_resamples).astype(np.float64)
+    reps = C.chrf_f_score(counts @ values) if chrf else counts @ values / n
+    lo, hi = np.percentile(reps, [2.5, 97.5])
+    return float(lo), float(hi)
+
+
+def quality_scores(
+    rows: Iterable[Mapping[str, Any]], *, n_resamples: int = 0, seed: int = C.BOOT_SEED
+) -> list[dict[str, Any]]:
+    """Task score per experiment, model, setting and language. Descriptive; any split; no label.
+    MGSM (exact match) and IFEval (prompt-level strict) rows: the mean of the 0/1
+    `quality_primary` over the rows with a score (metric `mean quality_primary`). FLORES+ rows
+    (null `quality_primary`, per-sentence `chrf_stats`): corpus chrF++ (0-100) of the summed
+    statistics (metric `corpus chrF++`, `contrasts.chrf_f_score`). A row with neither gives
+    nothing. With `n_resamples` > 0, `ci95_low`/`ci95_high` are the percentile 95% interval of a
+    bootstrap over the cell's items (`_score_ci`, `seed`); otherwise they are null. The source of
+    the batch-effect check's MGSM score: `summary.csv` holds no task score."""
+    groups: dict[tuple, list[Any]] = {}
     for r in rows:
-        if r["quality_primary"] is None:
+        if r["quality_primary"] is not None:
+            value, metric = float(r["quality_primary"]), SCORE_MEAN
+        elif r.get("chrf_stats") is not None:
+            value, metric = [float(v) for v in r["chrf_stats"]], SCORE_CHRF
+        else:
             continue
-        key = (r["experiment"], r["model"], r["setting"], r["lang"])
-        groups.setdefault(key, []).append(float(r["quality_primary"]))
-    return [
-        dict(zip(SCORE_COLUMNS[:4], key, strict=True), n_items=len(v), score=sum(v) / len(v))
-        for key, v in sorted(groups.items())
-    ]
+        key = (r["experiment"], r["model"], r["setting"], r["lang"], metric)
+        groups.setdefault(key, []).append(value)
+    out = []
+    for key, values in sorted(groups.items()):
+        chrf = key[4] == SCORE_CHRF
+        if chrf:
+            score = float(C.chrf_f_score([[sum(col) for col in zip(*values, strict=True)]])[0])
+        else:
+            score = sum(values) / len(values)
+        lo = hi = None
+        if n_resamples > 0:
+            lo, hi = _score_ci(values, n_resamples, seed, chrf)
+        out.append(
+            dict(
+                zip(SCORE_COLUMNS[:4], key[:4], strict=True),
+                n_items=len(values),
+                score=score,
+                metric=key[4],
+                ci95_low=lo,
+                ci95_high=hi,
+                n_resamples=n_resamples if n_resamples > 0 else None,
+                seed=seed if n_resamples > 0 else None,
+            )
+        )
+    return out
 
 
 def _weights(model: str, low: str, high: str) -> dict:

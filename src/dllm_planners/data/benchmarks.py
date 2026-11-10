@@ -328,6 +328,20 @@ def split_files(bench: Benchmark) -> dict[str, tuple[DatasetItem, ...]]:
     return files
 
 
+def random_pairs(
+    items: Sequence[DatasetItem], n_pairs: int, seed: int
+) -> tuple[DatasetItem, ...]:
+    """`n_pairs` pairs drawn uniformly at random, without replacement, from the items' sorted pair
+    keys with `random.Random(seed).sample`, and both languages of each drawn pair, in id order.
+    Used for a seeded random share of an existing split (the checkpoint 1 LLaDA control: 25% of
+    the main items, seed 0); unlike `-sub<N>` it does not depend on the split permutation."""
+    pairs = check_paired(items)
+    if not 1 <= n_pairs <= len(pairs):
+        raise ValueError(f"n_pairs must be in [1, {len(pairs)}], got {n_pairs}")
+    chosen = random.Random(seed).sample(pairs, n_pairs)
+    return keep_pairs(items, chosen)
+
+
 def split_pairs(bench: Benchmark) -> dict[str, list[str]]:
     """{file suffix: sorted pair keys} for the metadata (the full file is all pairs)."""
     return {

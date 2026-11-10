@@ -736,3 +736,27 @@ def test_cli_scores_gives_the_mean_task_score_per_cell(tmp_path, capsys):
     assert len(got) == 4 and got[(SETTING[1], "es")]["score"] == "0.5"
     assert got[(SETTING[4], "en")]["score"] == "1.0" and got[(SETTING[1], "en")]["n_items"] == "10"
     assert "0.5000 (n=10)" in capsys.readouterr().out
+    es1 = got[(SETTING[1], "es")]
+    assert es1["metric"] == T.SCORE_MEAN and es1["n_resamples"] == "10000" and es1["seed"] == "0"
+    assert 0.0 <= float(es1["ci95_low"]) < 0.5 < float(es1["ci95_high"]) <= 1.0
+    k4 = got[(SETTING[4], "en")]  # every item scores 1: a degenerate interval
+    assert float(k4["ci95_low"]) == float(k4["ci95_high"]) == 1.0
+
+
+def test_quality_scores_flores_is_corpus_chrf_with_a_bootstrap_interval():
+    from sacrebleu.metrics.chrf import CHRF
+
+    hyps = ["the cat sat on the mat", "a dog barked", "hello world", "rain falls on the hill"]
+    refs = ["the cat sat on a mat", "the dog barked loudly", "hello there world", "rain on hills"]
+    stats = C.chrf_sentence_stats(hyps, refs)
+    rows = [
+        item_row("flores", i, "es", 1, 0, 10, chrf_stats=list(s)) for i, s in enumerate(stats)
+    ]
+    (got,) = T.quality_scores(rows, n_resamples=500, seed=0)
+    expected = CHRF(word_order=2).corpus_score(hyps, [refs]).score
+    assert got["metric"] == T.SCORE_CHRF and got["n_items"] == 4
+    assert got["score"] == pytest.approx(expected, abs=1e-9)
+    assert got["ci95_low"] <= got["score"] <= got["ci95_high"]
+    assert T.quality_scores(rows, n_resamples=500, seed=0) == [got]  # seeded
+    (plain,) = T.quality_scores(rows)  # no resamples: no interval
+    assert plain["ci95_low"] is None and plain["n_resamples"] is None

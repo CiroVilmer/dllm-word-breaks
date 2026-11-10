@@ -1,0 +1,16 @@
+# Checkpoint 1, LLaDA family control on mgsm: the LL-k cell of spec-final §2.1 (block = token cap,
+# k tokens per step through the official top-k schedule, steps = cap / k, low-confidence order,
+# greedy, no KV cache, batch 1 through the harness loop) at k = 1 and k = 4. Items: 25% of the 200
+# main pairs, 50 pairs drawn at random with seed 0, the same pair ids in es and en
+# (scripts/build_benchmarks.py subsample ... --pairs 50 --seed 0; meta beside the dataset).
+# EOS-confidence suppression is on (the model default; absent key = on).
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp1-llada-mgsm.yaml
+name: cp1-llada-mgsm
+description: Checkpoint 1 LLaDA control, mgsm, 50 random main pairs (seed 0) per language, LLaDA-8B-Instruct at k=1 and k=4 tokens per step, block = cap 512, batch 1, EOS suppression on.
+dataset: datasets/mgsm-cot-0shot-v1-main-r50s0.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: llada-8b-instruct
+    block_size: 512
+    rate: {kind: steps_fraction, values: [1, 4]}
