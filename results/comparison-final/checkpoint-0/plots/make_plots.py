@@ -58,27 +58,28 @@ def get(lang, col):
     return [d[b] for b in B]
 
 
-fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
-for ax, lang, title in zip(axes, ("es", "en"), ("Spanish", "English")):
-    ax.plot(
-        B,
-        get(lang, "dllm_words_per_s"),
-        "o-",
-        color=DLLM,
-        label="Fast-dLLM v2 (τ 0.9, sub-block cache)",
-    )
-    ax.plot(
-        B, get(lang, "ar_words_per_s"), "s-", color=AR, label="Qwen2.5-7B-Instruct (HF generate)"
-    )
-    ax.set_xticks(B)
-    ax.set_xlabel("batch size")
-    ax.set_title(f"{title}: output words per second")
-    ax.grid(alpha=0.3)
-axes[0].set_ylabel("words / s")
-axes[0].legend(fontsize=8)
+fig, axes = plt.subplots(2, 2, figsize=(9, 6.6), sharex=True)
+for col, (lang, title) in enumerate((("es", "Spanish"), ("en", "English"))):
+    for row, (unit, dcol, acol) in enumerate(
+        (
+            ("tokens / s", "dllm_tokens_per_s", "ar_tokens_per_s"),
+            ("words / s", "dllm_words_per_s", "ar_words_per_s"),
+        )
+    ):
+        ax = axes[row][col]
+        ax.plot(B, get(lang, dcol), "o-", color=DLLM, label="Fast-dLLM v2 (τ 0.9, sub-block cache)")
+        ax.plot(B, get(lang, acol), "s-", color=AR, label="Qwen2.5-7B-Instruct (HF generate)")
+        ax.set_xticks(B)
+        ax.set_title(f"{title}: output {unit}")
+        ax.grid(alpha=0.3)
+        if col == 0:
+            ax.set_ylabel(unit)
+        if row == 1:
+            ax.set_xlabel("batch size")
+axes[0][0].legend(fontsize=8)
 footer(
     fig,
-    "MGSM pilot, n = 50 (B=1) / 48 (B=8,16) per language, one repeat, finished rows keep. Source: tables/table40.csv",
+    "MGSM pilot, n = 50 (B=1) / 48 (B=8,16) per language, one repeat, finished rows keep. Both models use the Qwen2.5 tokenizer (tokens/s comparable); words/s = \p{L}+ words. Source: tables/table40.csv",
 )
 save(fig, "smoke-throughput.png")
 
