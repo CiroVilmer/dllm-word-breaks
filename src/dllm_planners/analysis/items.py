@@ -257,8 +257,11 @@ CONDITIONS: dict[str, tuple[str, int]] = {
     "flores-plus-devtest": ("flores", 0),
 }
 _DATASET_RE = re.compile(
-    r"^(?P<cond>[a-z0-9-]+?)-v(?P<version>\d+)(?:-(?P<split>pilot|main|sub\d+))?$"
+    r"^(?P<cond>[a-z0-9-]+?)-v(?P<version>\d+)(?:-(?P<split>pilot|main|sub\d+|main-r\d+s\d+))?$"
 )
+# `<condition>-v<N>-main-r<pairs>s<seed>`: seeded random pairs of the -main file, written by
+# `scripts/build_benchmarks.py subsample` with its own `<name>.meta.json` beside it
+_SEEDED_SPLIT_RE = re.compile(r"main-r\d+s\d+")
 
 
 def _match(name: str):
@@ -266,14 +269,16 @@ def _match(name: str):
     if match is None or match.group("cond") not in CONDITIONS:
         raise ValueError(
             f"dataset {name!r} is not a benchmark dataset of data/benchmarks.py "
-            f"(<condition>-v<N>[-pilot|-main|-subN], conditions {sorted(CONDITIONS)})"
+            f"(<condition>-v<N>[-pilot|-main|-subN|-main-r<N>s<S>], conditions "
+            f"{sorted(CONDITIONS)})"
         )
     return match
 
 
 def dataset_condition(name: str) -> tuple[str, str, int, str]:
     """(benchmark, prompt condition, shots, split) of a benchmark dataset file stem
-    (`<condition>-v<N>[-pilot|-main|-sub<N>]`); split "full" without a suffix."""
+    (`<condition>-v<N>[-pilot|-main|-sub<N>|-main-r<N>s<S>]`); split "full" without a suffix.
+    A `-main-r<N>s<S>` file (seeded random pairs of -main) has split `main-r<N>s<S>`."""
     match = _match(name)
     cond = match.group("cond")
     bench, shots = CONDITIONS[cond]
@@ -290,6 +295,8 @@ def check_dataset_meta(name: str, sha256: str, datasets_dir: Path | None = None)
         datasets_dir = ROOT / "datasets"
     match = _match(name)
     meta_path = Path(datasets_dir) / f"{match.group('cond')}-v{match.group('version')}.meta.json"
+    if _SEEDED_SPLIT_RE.fullmatch(match.group("split") or ""):
+        return _check_seeded_meta(name, sha256, Path(datasets_dir), meta_path)
     try:
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
         recorded = meta["files"][f"{name}.jsonl"]["sha256"]
@@ -303,6 +310,34 @@ def check_dataset_meta(name: str, sha256: str, datasets_dir: Path | None = None)
             "not the benchmark file its name says (renamed or edited?)"
         )
     return meta_path
+
+
+def _check_seeded_meta(name: str, sha256: str, datasets_dir: Path, bench_meta: Path) -> Path:
+    """A `-main-r<N>s<S>` file: its own `<name>.meta.json` (in `datasets_dir` or its `gated/`)
+    must record this sha256, and the source it was drawn from must be the `-main` file whose
+    sha256 the benchmark metadata records. Returns the subsample's meta path."""
+    candidates = [datasets_dir / f"{name}.meta.json", datasets_dir / "gated" / f"{name}.meta.json"]
+    path = next((p for p in candidates if p.is_file()), candidates[0])
+    try:
+        sub = json.loads(path.read_text(encoding="utf-8"))
+        source = Path(sub["source"]).name
+        recorded = json.loads(bench_meta.read_text(encoding="utf-8"))["files"][source]["sha256"]
+        ok = (
+            sub["sha256"] == sha256
+            and sub["source_sha256"] == recorded
+            and source == f"{name.rsplit('-r', 1)[0]}.jsonl"
+        )
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        raise ValueError(
+            f"dataset {name!r}: no subsample metadata in {path} or no recorded source sha256 in "
+            f"{bench_meta} ({type(err).__name__}: {err})"
+        ) from err
+    if not ok:
+        raise ValueError(
+            f"dataset {name!r} (sha256 {sha256}) does not match {path.name} or its source is not "
+            f"the -main file recorded in {bench_meta.name}"
+        )
+    return path
 
 
 def _src_lang(item, bench: str) -> str:

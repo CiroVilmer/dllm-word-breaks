@@ -309,6 +309,45 @@ def test_dataset_sha_is_checked_against_the_committed_metadata(tmp_path):
         check_dataset_meta("ifeval-v1-pilot", sha, tmp_path)  # file not listed
 
 
+def test_seeded_subsample_of_main_is_checked_against_its_own_meta_and_source(tmp_path):
+    import importlib.util
+    import json
+
+    from dllm_planners.analysis.items import check_dataset_meta
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.models.registry import ROOT
+
+    assert dataset_condition("mgsm-cot-0shot-v1-main-r50s0") == (
+        "mgsm",
+        "mgsm-cot-0shot",
+        0,
+        "main-r50s0",
+    )
+    spec = importlib.util.spec_from_file_location(
+        "build_benchmarks_script", ROOT / "scripts" / "build_benchmarks.py"
+    )
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    source = ROOT / "datasets" / "ifeval-v1-main.jsonl"
+    (tmp_path / "ifeval-v1.meta.json").write_text(
+        (ROOT / "datasets" / "ifeval-v1.meta.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    out = tmp_path / "ifeval-v1-main-r5s0.jsonl"
+    assert script.cmd_subsample(source, 5, 0, out) == 0
+    _, sha = read_dataset(out)
+    got = check_dataset_meta("ifeval-v1-main-r5s0", sha, tmp_path)
+    assert got.name == "ifeval-v1-main-r5s0.meta.json"
+    with pytest.raises(ValueError, match="does not match"):
+        check_dataset_meta("ifeval-v1-main-r5s0", "0" * 64, tmp_path)  # edited file
+    meta = json.loads(got.read_text(encoding="utf-8"))
+    meta["source_sha256"] = "1" * 64  # drawn from another file than the recorded -main
+    got.write_text(json.dumps(meta), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match"):
+        check_dataset_meta("ifeval-v1-main-r5s0", sha, tmp_path)
+    with pytest.raises(ValueError, match="no subsample metadata"):
+        check_dataset_meta("ifeval-v1-main-r6s0", sha, tmp_path)
+
+
 def test_contrast_rows_refuse_to_pool_benchmarks_conditions_or_experiments():
     rows = [
         _cr("m", "k2", "es", "p1", 0, 1.0, benchmark="mgsm", prompt_condition="mgsm-cot-0shot"),
