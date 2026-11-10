@@ -6,11 +6,12 @@ Existing files are skipped, so re-running only fetches what is missing. Requests
 3 seconds to respect arXiv's rate limits.
 
 Usage:
-    uv run python scripts/fetch_literature.py
+    uv run python scripts/fetch_literature.py [--help]
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 import urllib.request
@@ -49,7 +50,17 @@ def fetch(arxiv_id: str) -> bytes:
         return response.read()
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(
+        description=(
+            "Download the arXiv PDFs listed in literature/papers.txt into literature/pdfs/ "
+            "(existing files are skipped; requests are spaced by 3 seconds). Takes no options."
+        )
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    build_parser().parse_args(argv)
     if not LIST_FILE.exists():
         raise SystemExit(f"missing {LIST_FILE}")
     entries = read_entries(LIST_FILE)

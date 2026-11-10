@@ -4,8 +4,18 @@ prompt-final.md` "Decision and statistics" and "Power recompute"; spec-final §2
 preregistration §4. Research note: vault/10-research/investigations/2026-11-08-launch-readiness.md
 (plan 2026-11-08-launch-readiness, Task 6). [hypothesis: not reviewed by a human.]
 
-- Contrast (spec-final Q3a.2): Fast-dLLM v2, broken words per 100 words (`broken_words@2`
-  `bw_broken / bw_words`), (BW_es(k_high) - BW_es(k_low)) - (BW_en(k_high) - BW_en(k_low)),
+- Primary metric (Ciro, 2026-11-10, after the checkpoint 0 pilot): WORD BREAKS = `bw_non_word` +
+  `bw_splice` per 100 scored words (`bw_words`); duplicates are left out (subtypes are exclusive,
+  duplicate > splice > non_word, so a word counted as a duplicate is never a word break).
+  `metric="all"` is the old pooled metric (`bw_broken`, every subtype), kept as a sensitivity.
+  Duplicates are reported apart, never inside the label: repetition = `bw_duplicate` per 100
+  words, and the loop-sample rate = share of samples whose duplicates are >= `LOOP_DUP_FRACTION`
+  (15%) of their scored words (from the rows only: a "run of identical words" needs the text,
+  which the rows do not hold). [hypothesis: the 15% cut is a convention, not calibrated.]
+  `metric="word_break"` also drops IFEval items that ask for a response language other than
+  their own (`exclude_response_language`).
+- Contrast (spec-final Q3a.2): Fast-dLLM v2, the metric above per 100 words,
+  (BW_es(k_high) - BW_es(k_low)) - (BW_en(k_high) - BW_en(k_low)),
   built with `QUESTIONS["Q3a.2"].build`. "Pooled" = 100 x sum broken / sum words over the UNION
   of the items of MGSM, FLORES+ and IFEval per cell, recomputed on every resample (Ciro,
   2026-11-08, decision 5); the per-benchmark contrasts are printed beside it, descriptive.
@@ -57,7 +67,13 @@ from typing import Any, Literal
 from dllm_planners.analysis import contrasts as C
 from dllm_planners.analysis.items import contrast_rows_pooled
 
-MARGIN = 1.0  # broken words per 100 words
+MARGIN = 1.0  # word breaks (primary) or broken words per 100 words
+# The detector stamp the items rows must carry in `bw_scorer` (`metrics.broken_words_v2.SCORER`).
+# ONE place to change when the detector gets a new row stamp/version (see `_check_stamp`).
+ACCEPTED_BW_SCORER = "broken_words@2"
+METRICS = {"word_break": "word_break_per_100", "all": "broken_per_100"}
+DEFAULT_METRIC = "word_break"
+LOOP_DUP_FRACTION = 0.15  # a sample is a degenerate loop when duplicates / words >= this
 STRATA = ("mgsm", "flores", "ifeval")
 MAIN_DRAW_SIZES: dict[str, int] = {"mgsm": 200, "flores": 962, "ifeval": 491}
 HOLM_M = 5  # Q3a.2 family (model x benchmark), spec-final Q3a.2
@@ -82,6 +98,8 @@ TABLE_COLUMNS = (
     "n_pairs",
     "n_dropped_null",
     "n_dropped_unpaired",
+    "n_excluded_pairs",
+    "metric",
     "label",
     "effect_below_delta",
     "reason",
@@ -91,6 +109,19 @@ TABLE_COLUMNS = (
     "n_resamples",
     "seed",
     "margin",
+)
+DESCRIPTIVE_COLUMNS = (
+    "scope",
+    "setting",
+    "lang",
+    "n_samples",
+    "words",
+    "word_break",
+    "word_break_per_100",
+    "duplicate",
+    "repetition_per_100",
+    "loop_samples",
+    "loop_sample_rate",
 )
 SDE_COLUMNS = (
     "contrast",
@@ -111,6 +142,8 @@ SDE_COLUMNS = (
     "n_pilot_by_stratum",
     "n_full_by_stratum",
     "n_dropped_null",
+    "n_excluded_pairs",
+    "metric",
     "n_resamples",
     "seed",
 )
@@ -245,6 +278,133 @@ def _select(
     return picked, low, high
 
 
+def _check_metric(metric: str) -> str:
+    if metric not in METRICS:
+        raise ValueError(f"unknown metric {metric!r}: {sorted(METRICS)}")
+    return metric
+
+
+def _check_stamp(rows: Sequence[Mapping[str, Any]]) -> None:
+    """Rows with broken words must carry `bw_scorer == ACCEPTED_BW_SCORER`: a table never mixes
+    detector versions (an unscored row has null counts and is kept for the null-drop count)."""
+    found = {r["bw_scorer"] for r in rows if r["bw_words"] is not None}
+    if found - {ACCEPTED_BW_SCORER}:
+        raise ValueError(
+            f"rows carry detector stamp(s) {sorted(map(str, found))}, table 37 accepts only "
+            f"{ACCEPTED_BW_SCORER!r} (table37.ACCEPTED_BW_SCORER): rescore and rebuild the rows"
+        )
+
+
+def word_break_count(row: Mapping[str, Any]) -> int | None:
+    """non_word + splice of one items row, None when either count is null."""
+    a, b = row.get("bw_non_word"), row.get("bw_splice")
+    return None if a is None or b is None else int(a) + int(b)
+
+
+def exclude_response_language(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[list[Mapping[str, Any]], list[dict[str, Any]]]:
+    """Drop IFEval items that ask for a response language other than the item's own, and the
+    pair of each (both languages, every setting), so the paired contrast stays balanced.
+    Source of truth: the row's `ifeval_has_language_instr`, set at scoring from the lm-eval doc's
+    instruction ids (`language:response_language`, `es:language:response_language` for IFEval_es;
+    `scoring/quality.py`); the dataset jsonl does not store instruction ids. In
+    `datasets/ifeval-v1.jsonl` no item asks for its own language (`metrics/response_language.py`;
+    62 of 1,082 ask for another one [measured 2026-11-02]), so the flag equals "asks for another
+    language". An IFEval row with a null flag raises (items rows built without it). Returns
+    (kept rows, excluded [{item_id, pair, lang}] of the flagged items, sorted)."""
+    flagged: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        if r["benchmark"] != "ifeval":
+            continue
+        flag = r.get("ifeval_has_language_instr")
+        if flag is None:
+            raise ValueError(
+                f"{r['item_id']}: ifeval_has_language_instr is null, cannot apply the response-"
+                "language exclusion: rebuild items.csv (`bench.py rows`)"
+            )
+        if flag:
+            flagged[r["item_id"]] = {"item_id": r["item_id"], "pair": r["pair"], "lang": r["lang"]}
+    pairs = {v["pair"] for v in flagged.values()}
+    kept = [r for r in rows if not (r["benchmark"] == "ifeval" and r["pair"] in pairs)]
+    return kept, sorted(flagged.values(), key=lambda v: v["item_id"])
+
+
+def _prepare(
+    rows: Sequence[Mapping[str, Any]], metric: str
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Rows copied with `bw_word_break`, the stamp checked, and (word_break only) the response-
+    language exclusion applied. Returns (rows, excluded items)."""
+    _check_metric(metric)
+    _check_stamp(rows)
+    excluded: list[dict[str, Any]] = []
+    if metric == "word_break":
+        rows, excluded = exclude_response_language(rows)
+    return [{**r, "bw_word_break": word_break_count(r)} for r in rows], excluded
+
+
+def descriptive(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Per scope (pooled + each benchmark), setting and language: word breaks per 100 words,
+    repetition (duplicates per 100 words) and the loop-sample rate (`LOOP_DUP_FRACTION`).
+    Descriptive, never labelled. Rows with a null count are skipped. `rows` come from
+    `_prepare`."""
+    usable = [
+        r
+        for r in rows
+        if None not in (r["bw_words"], r["bw_word_break"], r["bw_duplicate"]) and r["bw_words"] > 0
+    ]
+    out = []
+    for scope in ("pooled", *STRATA):
+        part = usable if scope == "pooled" else [r for r in usable if r["benchmark"] == scope]
+        for setting in sorted({r["setting"] for r in part}):
+            for lang in LANGS:
+                cell = [r for r in part if r["setting"] == setting and r["lang"] == lang]
+                if not cell:
+                    continue
+                words = sum(r["bw_words"] for r in cell)
+                wb = sum(r["bw_word_break"] for r in cell)
+                dup = sum(r["bw_duplicate"] for r in cell)
+                loops = sum(
+                    1 for r in cell if r["bw_duplicate"] >= LOOP_DUP_FRACTION * r["bw_words"]
+                )
+                out.append(
+                    {
+                        "scope": scope,
+                        "setting": setting,
+                        "lang": lang,
+                        "n_samples": len(cell),
+                        "words": words,
+                        "word_break": wb,
+                        "word_break_per_100": 100 * wb / words,
+                        "duplicate": dup,
+                        "repetition_per_100": 100 * dup / words,
+                        "loop_samples": loops,
+                        "loop_sample_rate": loops / len(cell),
+                    }
+                )
+    return out
+
+
+SCORE_COLUMNS = ("experiment", "model", "setting", "lang", "n_items", "score")
+
+
+def quality_scores(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Mean `quality_primary` (0/1 per item: MGSM exact match, IFEval prompt-level strict) per
+    experiment, model, setting and language, over the rows with a score. Descriptive; any split.
+    FLORES+ rows have a null `quality_primary` (corpus chrF++ is not a mean) and give no row.
+    The source of the batch-effect check's MGSM score: `summary.csv` holds no task score."""
+    groups: dict[tuple, list[float]] = {}
+    for r in rows:
+        if r["quality_primary"] is None:
+            continue
+        key = (r["experiment"], r["model"], r["setting"], r["lang"])
+        groups.setdefault(key, []).append(float(r["quality_primary"]))
+    return [
+        dict(zip(SCORE_COLUMNS[:4], key, strict=True), n_items=len(v), score=sum(v) / len(v))
+        for key, v in sorted(groups.items())
+    ]
+
+
 def _weights(model: str, low: str, high: str) -> dict:
     return QUESTION.build(
         k_es=(model, high, "es"),
@@ -254,8 +414,10 @@ def _weights(model: str, low: str, high: str) -> dict:
     )
 
 
-def _bootstrap(rows, *, model, low, high, n_resamples, seed, draw_sizes=None):
-    out, strata, dropped = contrast_rows_pooled(rows, "broken_per_100")
+def _bootstrap(
+    rows, *, model, low, high, n_resamples, seed, draw_sizes=None, metric=DEFAULT_METRIC
+):
+    out, strata, dropped = contrast_rows_pooled(rows, METRICS[metric])
     if not out:
         return None, strata, dropped
     result = C.bootstrap_contrast(
@@ -280,6 +442,8 @@ def table37(
     n_resamples: int = C.N_RESAMPLES,
     seed: int = C.BOOT_SEED,
     validation: Mapping[str, Mapping[str, float | None]] | None = None,
+    metric: str = DEFAULT_METRIC,
+    details: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Rows `pooled`, `mgsm`, `flores`, `ifeval` (module doc). A benchmark without rows gives a
     row with n_pairs 0 and null numbers. `validation`: {lang: {"precision": p, "kappa": k}}
@@ -287,7 +451,10 @@ def table37(
     split "main" or "sub<N>" are accepted: "pilot" and "full" (the unsuffixed dataset, which
     holds the pilot items) raise, since the 50 pilot items per benchmark stay out of the main
     analysis (prompt-final "Data"). A pooled contrast with no pair (e.g. broken_words@2 never
-    scored, every bw_* null) raises."""
+    scored, every bw_* null) raises. `metric`: "word_break" (default, primary) or "all" (old
+    pooled metric, sensitivity). `details`, when given, is filled with `excluded_items` (the
+    response-language exclusion, `exclude_response_language`) and `descriptive`
+    (`descriptive` rows)."""
     picked, low, high = _select(rows, model=model, k_low=k_low, k_high=k_high, tau=tau)
     bad = sorted({str(r["split"]) for r in picked if not _MAIN_SPLIT.match(str(r["split"]))})
     if bad:
@@ -295,6 +462,11 @@ def table37(
             f"table 37 is computed on main rows (split 'main' or 'sub<N>'); got split(s) {bad} "
             "('full' and 'pilot' hold the pilot items)"
         )
+    picked, excluded = _prepare(picked, metric)
+    n_excl_pairs = len({e["pair"] for e in excluded})
+    if details is not None:
+        details["excluded_items"] = excluded
+        details["descriptive"] = descriptive(picked)
     checked = normalize_validation(validation)
     status = {lang: validation_status(**checked[lang]) for lang in LANGS}
     exploratory = "failed validation" in status.values()
@@ -302,7 +474,13 @@ def table37(
     for scope in ("pooled", *STRATA):
         part = picked if scope == "pooled" else [r for r in picked if r["benchmark"] == scope]
         res, _, dropped = _bootstrap(
-            part, model=model, low=low, high=high, n_resamples=n_resamples, seed=seed
+            part,
+            model=model,
+            low=low,
+            high=high,
+            n_resamples=n_resamples,
+            seed=seed,
+            metric=metric,
         )
         row: dict[str, Any] = dict.fromkeys(TABLE_COLUMNS)
         row.update(
@@ -314,6 +492,8 @@ def table37(
             n_pairs=0,
             n_dropped_null=dropped,
             n_dropped_unpaired=0,
+            n_excluded_pairs=n_excl_pairs if scope in ("pooled", "ifeval") else 0,
+            metric=metric,
             exploratory=exploratory if scope == "pooled" else None,
             validation_es=status["es"],
             validation_en=status["en"],
@@ -359,6 +539,7 @@ def power_recompute(
     n_resamples: int = C.N_RESAMPLES,
     seed: int = C.BOOT_SEED,
     holm_m: int = HOLM_M,
+    metric: str = DEFAULT_METRIC,
 ) -> dict[str, Any]:
     """SDE of the pooled table 37 contrast at the main n from the pilot's stratified bootstrap
     SE (module doc). The strata present must be exactly `draw_sizes`' (a stratum without a draw
@@ -367,7 +548,15 @@ def power_recompute(
     splits = {r["split"] for r in picked}
     if splits != {"pilot"}:
         raise ValueError(f"power recompute needs pilot rows only (split 'pilot'), got {splits}")
-    kw = {"model": model, "low": low, "high": high, "n_resamples": n_resamples, "seed": seed}
+    picked, excluded = _prepare(picked, metric)
+    kw = {
+        "model": model,
+        "low": low,
+        "high": high,
+        "n_resamples": n_resamples,
+        "seed": seed,
+        "metric": metric,
+    }
     pilot, strata, dropped = _bootstrap(picked, **kw)
     present = set(strata.values())
     if pilot is None or present != set(draw_sizes):
@@ -380,7 +569,7 @@ def power_recompute(
     m1 = C.sde_from_se(full.se, n_tests=1)
     mh = C.sde_from_se(full.se, n_tests=holm_m)
     return {
-        "contrast": "Q3a.2 pooled, es minus en, k_high minus k_low",
+        "contrast": f"Q3a.2 pooled {metric}, es minus en, k_high minus k_low",
         "model": model,
         "setting_low": low,
         "setting_high": high,
@@ -398,6 +587,8 @@ def power_recompute(
         "n_pilot_by_stratum": json.dumps(pilot.strata_items, sort_keys=True),
         "n_full_by_stratum": json.dumps(full.strata_sizes, sort_keys=True),
         "n_dropped_null": dropped,
+        "n_excluded_pairs": len({e["pair"] for e in excluded}),
+        "metric": metric,
         "n_resamples": n_resamples,
         "seed": seed,
     }
@@ -454,11 +645,12 @@ def label_text(row: Mapping[str, Any]) -> str:
     return text
 
 
-def markdown(rows: Sequence[Mapping[str, Any]]) -> str:
+def markdown(rows: Sequence[Mapping[str, Any]], details: Mapping[str, Any] | None = None) -> str:
     first = rows[0]
+    name = "word breaks (non_word + splice)" if first["metric"] == "word_break" else "broken words"
     lines = [
         f"Table 37: {first['model']} {first['setting_high']} vs {first['setting_low']}, rise in "
-        "broken words per 100 words, Spanish minus English (Q3a.2).",
+        f"{name} per 100 words, Spanish minus English (Q3a.2).",
         "",
         "| Scope | Estimate | 90% CI | 95% CI | Pairs | Label | Validation |",
         "|---|---|---|---|---|---|---|",
@@ -474,11 +666,43 @@ def markdown(rows: Sequence[Mapping[str, Any]]) -> str:
         "",
         f"Zipf tau {first['tau']}; paired bootstrap stratified by benchmark, "
         f"{first['n_resamples']} resamples, seed {first['seed']}; margin {first['margin']:g} "
-        "broken word per 100 words. Only the pooled row is labelled (No first, then Yes, "
+        "per 100 words. Only the pooled row is labelled (No first, then Yes, "
         "Reverse, Inconclusive); the per-benchmark rows are descriptive. Rows dropped for null "
         f"broken words: {dropped}.",
     ]
+    if details is not None:
+        lines += _details_lines(first, details)
     return "\n".join(lines) + "\n"
+
+
+def _details_lines(first: Mapping[str, Any], details: Mapping[str, Any]) -> list[str]:
+    lines: list[str] = []
+    excluded = details.get("excluded_items") or []
+    if first["metric"] == "word_break":
+        ids = ", ".join(e["item_id"] for e in excluded) or "none"
+        lines += [
+            "",
+            f"IFEval response-language exclusion: {len(excluded)} item(s) ask for a response "
+            f"language other than their own, {first['n_excluded_pairs']} pair(s) dropped from "
+            f"the word-break metric. Excluded ids: {ids}.",
+        ]
+    desc = details.get("descriptive") or []
+    if desc:
+        lines += [
+            "",
+            "Repetition (duplicates per 100 words) and loop-sample rate (share of samples whose "
+            f"duplicates are >= {LOOP_DUP_FRACTION:.0%} of their words), descriptive, no label:",
+            "",
+            "| Scope | Setting | Lang | Samples | Word breaks/100 | Repetition/100 | Loops |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for d in desc:
+            lines.append(
+                f"| {d['scope']} | {d['setting']} | {d['lang']} | {d['n_samples']} | "
+                f"{d['word_break_per_100']:.2f} | {d['repetition_per_100']:.2f} | "
+                f"{d['loop_samples']} ({d['loop_sample_rate']:.1%}) |"
+            )
+    return lines
 
 
 def sde_lines(power: Mapping[str, Any]) -> list[str]:
@@ -493,18 +717,28 @@ def sde_lines(power: Mapping[str, Any]) -> list[str]:
 
 
 __all__ = [
+    "ACCEPTED_BW_SCORER",
+    "DEFAULT_METRIC",
+    "DESCRIPTIVE_COLUMNS",
+    "LOOP_DUP_FRACTION",
     "MAIN_DRAW_SIZES",
     "MARGIN",
+    "METRICS",
+    "SCORE_COLUMNS",
     "SDE_COLUMNS",
     "TABLE_COLUMNS",
+    "descriptive",
+    "exclude_response_language",
     "is_plain_topk",
     "label_text",
     "markdown",
     "normalize_validation",
     "read_validation",
     "power_recompute",
+    "quality_scores",
     "sde_lines",
     "table37",
     "validation_status",
+    "word_break_count",
     "write_csv",
 ]
