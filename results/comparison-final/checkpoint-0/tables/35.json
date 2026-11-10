@@ -1,0 +1,26 @@
+{
+  "table": 35,
+  "status": "draft, not reviewed by a human",
+  "git": {
+    "sha": "8b3b75a6a5289900645d257f8b57bcbe7e526f9c",
+    "dirty": true,
+    "branch": "cv/exp-comparison-cp0"
+  },
+  "n_resamples": 2000,
+  "seed": 0,
+  "sentences": {
+    "es": 1012,
+    "en": 1012
+  },
+  "tokenizers": {
+    "qwen2.5": {
+      "revision": "0661abf5f9f0ee338970d091052a26c8efa51974",
+      "models": "Fast-dLLM v2 7B, Dream-v0-Instruct-7B, Qwen2.5-7B-Instruct"
+    },
+    "llada": {
+      "revision": "08b83a6feb34df1a6011b80c3c00c7563e963b07",
+      "models": "LLaDA-8B-Instruct"
+    }
+  },
+  "add_special_tokens": false
+}

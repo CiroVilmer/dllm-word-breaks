@@ -1,0 +1,67 @@
+- 2026-11-09T19:29:15Z START download :: uv run python scripts/download_models.py fast-dllm-v2-7b llada-8b-instruct qwen2.5-7b-instruct-ar
+- 2026-11-09T19:29:18Z END download exit=0 elapsed=3s
+- 2026-11-09T19:29:23Z START checkenv-v2 :: uv run python scripts/check_env.py --forward fast-dllm-v2-7b
+- 2026-11-09T19:31:01Z END checkenv-v2 exit=0 elapsed=98s
+- 2026-11-09T19:31:07Z START checkenv-llada :: uv run python scripts/check_env.py --forward llada-8b-instruct
+- 2026-11-09T19:32:39Z END checkenv-llada exit=0 elapsed=92s
+- 2026-11-09T19:36:30Z START checkenv-qwen :: uv run python scripts/check_env.py --forward qwen2.5-7b-instruct-ar
+- 2026-11-09T19:38:02Z END checkenv-qwen exit=0 elapsed=92s
+- 2026-11-09T19:38:21Z START gputest-parity-v2 :: env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py -rA
+- 2026-11-09T19:41:12Z END gputest-parity-v2 exit=0 elapsed=171s
+- 2026-11-09T19:41:23Z START gputest-batch-v2 :: uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA
+- 2026-11-09T19:42:17Z END gputest-batch-v2 exit=0 elapsed=54s
+- 2026-11-09T19:42:36Z START gputest-parity-llada :: uv run pytest -m gpu tests/gpu/test_parity_llada_gpu.py -rA
+- 2026-11-09T19:53:01Z END gputest-parity-llada exit=0 elapsed=625s
+- 2026-11-09T19:53:11Z START gputest-ar-generate :: uv run pytest -m gpu tests/gpu/test_ar_generate_gpu.py -rA
+- 2026-11-09T19:55:11Z END gputest-ar-generate exit=0 elapsed=120s
+- 2026-11-09T19:55:16Z START memcheck-v2-b16 :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-ifeval.yaml --memory-check --dataset datasets/ifeval-v1.jsonl
+- 2026-11-09T20:00:00Z END memcheck-v2-b16 exit=0 elapsed=284s
+- 2026-11-09T20:00:23Z START memcheck-ar-b16 :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-ifeval.yaml --memory-check --dataset datasets/ifeval-v1.jsonl
+- 2026-11-09T20:03:51Z END memcheck-ar-b16 exit=0 elapsed=208s
+- 2026-11-09T20:04:12Z START smoke-v2-b1-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch 1 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T20:12:53Z END smoke-v2-b1-es exit=0 elapsed=521s
+- 2026-11-09T20:13:02Z START smoke-v2-b1-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --batch 1 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T20:19:16Z END smoke-v2-b1-en exit=0 elapsed=374s
+- 2026-11-09T20:19:31Z START smoke-ar-b1-es :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch 1 --warmup 1 --repeats 1
+- 2026-11-09T20:32:42Z END smoke-ar-b1-es exit=0 elapsed=791s
+- 2026-11-09T20:33:03Z START smoke-ar-b1-en :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --batch 1 --warmup 1 --repeats 1
+- 2026-11-09T20:46:36Z END smoke-ar-b1-en exit=0 elapsed=813s
+- 2026-11-09T20:46:51Z START smoke-v2-b16-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --require-full-batches --batch 16 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T20:50:54Z END smoke-v2-b16-es exit=0 elapsed=243s
+- 2026-11-09T20:50:58Z START smoke-v2-b16-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --require-full-batches --batch 16 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T20:53:53Z END smoke-v2-b16-en exit=0 elapsed=175s
+- 2026-11-09T20:54:09Z START smoke-ar-b16-es :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --require-full-batches --batch 16 --warmup 1 --repeats 1
+- 2026-11-09T20:57:15Z END smoke-ar-b16-es exit=0 elapsed=186s
+- 2026-11-09T20:57:19Z START smoke-ar-b16-en :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --require-full-batches --batch 16 --warmup 1 --repeats 1
+- 2026-11-09T21:00:03Z END smoke-ar-b16-en exit=0 elapsed=164s
+- 2026-11-09T21:00:24Z START smoke-v2-b8-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --require-full-batches --batch 8 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T21:04:10Z END smoke-v2-b8-es exit=0 elapsed=226s
+- 2026-11-09T21:04:30Z START smoke-v2-b8-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --require-full-batches --batch 8 --tau 0.9 --warmup 1 --repeats 1
+- 2026-11-09T21:07:16Z END smoke-v2-b8-en exit=0 elapsed=166s
+- 2026-11-09T21:07:35Z START smoke-ar-b8-es :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --require-full-batches --batch 8 --warmup 1 --repeats 1
+- 2026-11-09T21:11:26Z END smoke-ar-b8-es exit=0 elapsed=231s
+- 2026-11-09T21:11:41Z START smoke-ar-b8-en :: uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --require-full-batches --batch 8 --warmup 1 --repeats 1
+- 2026-11-09T21:15:05Z END smoke-ar-b8-en exit=0 elapsed=204s
+- 2026-11-09T21:15:08Z START pilot-mgsm :: uv run python scripts/bench.py run configs/experiments/cp0-pilot-mgsm.yaml
+- 2026-11-09T21:30:37Z END pilot-mgsm exit=0 elapsed=929s
+- 2026-11-09T21:30:40Z START pilot-flores :: uv run python scripts/bench.py run configs/experiments/cp0-pilot-flores.yaml
+- 2026-11-09T21:34:23Z END pilot-flores exit=0 elapsed=223s
+- 2026-11-09T21:34:34Z START pilot-ifeval :: uv run python scripts/bench.py run configs/experiments/cp0-pilot-ifeval.yaml
+- 2026-11-09T22:18:50Z END pilot-ifeval exit=0 elapsed=2656s
+- 2026-11-09T22:19:13Z START diag-batch1-mgsm :: uv run python scripts/bench.py run configs/experiments/cp0-batch1-mgsm.yaml
+- 2026-11-09T22:22:22Z START r3-agreement :: uv run python scripts/word_rule_agreement.py --runs runs/cp0-pilot-mgsm-fast-dllm-v2-7b-k1-b16-s0 runs/cp0-pilot-mgsm-fast-dllm-v2-7b-k4-b16-s0 runs/cp0-pilot-mgsm-fast-dllm-v2-7b-tau0.9-b16-s0 runs/cp0-pilot-flores-fast-dllm-v2-7b-k1-b16-s0 runs/cp0-pilot-flores-fast-dllm-v2-7b-k4-b16-s0 runs/cp0-pilot-flores-fast-dllm-v2-7b-tau0.9-b16-s0 runs/cp0-pilot-ifeval-fast-dllm-v2-7b-k1-b16-s0 runs/cp0-pilot-ifeval-fast-dllm-v2-7b-k4-b16-s0 runs/cp0-pilot-ifeval-fast-dllm-v2-7b-tau0.9-b16-s0 --json results/comparison-final/checkpoint-0/tables/word_rule_agreement.json
+- 2026-11-09T22:24:33Z END r3-agreement exit=0 elapsed=131s
+- 2026-11-09T22:57:15Z END diag-batch1-mgsm exit=0 elapsed=2282s
+- 2026-11-09T22:57:35Z START diag-drop-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --require-full-batches --batch 16 --tau 0.9 --finished-rows drop --warmup 1 --repeats 1
+- 2026-11-09T23:01:02Z END diag-drop-es exit=0 elapsed=207s
+- 2026-11-09T23:01:22Z START diag-drop-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --require-full-batches --batch 16 --tau 0.9 --finished-rows drop --warmup 1 --repeats 1
+- 2026-11-09T23:04:00Z END diag-drop-en exit=0 elapsed=158s
+- 2026-11-09T23:04:10Z START diag-nocache-b1-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --batch 1 --tau 0.9 --no-block-cache --warmup 1 --repeats 1
+- 2026-11-09T23:13:02Z END diag-nocache-b1-es exit=0 elapsed=532s
+- 2026-11-09T23:13:23Z START diag-nocache-b16-es :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --batch 16 --require-full-batches --tau 0.9 --no-block-cache --warmup 1 --repeats 1
+- 2026-11-09T23:19:14Z END diag-nocache-b16-es exit=0 elapsed=351s
+- 2026-11-09T23:19:37Z START diag-nocache-b1-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --batch 1 --tau 0.9 --no-block-cache --warmup 1 --repeats 1
+- 2026-11-09T23:26:15Z END diag-nocache-b1-en exit=0 elapsed=398s
+- 2026-11-09T23:26:29Z START diag-nocache-b16-en :: uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --limit 48 --batch 16 --require-full-batches --tau 0.9 --no-block-cache --warmup 1 --repeats 1
+- 2026-11-09T23:31:09Z END diag-nocache-b16-en exit=0 elapsed=280s
+- 2026-11-09T23:36:31Z LAUNCH END exit=0

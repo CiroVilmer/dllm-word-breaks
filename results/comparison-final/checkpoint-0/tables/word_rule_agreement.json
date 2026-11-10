@@ -1,0 +1,66 @@
+{
+  "models": {
+    "fast-dllm-v2-7b@0661abf5f9f0ee338970d091052a26c8efa51974": {
+      "hf_id": "Efficient-Large-Model/Fast_dLLM_v2_7B",
+      "revision": "0661abf5f9f0ee338970d091052a26c8efa51974",
+      "runs": [
+        "cp0-pilot-mgsm-fast-dllm-v2-7b-k1-b16-s0",
+        "cp0-pilot-mgsm-fast-dllm-v2-7b-k4-b16-s0",
+        "cp0-pilot-mgsm-fast-dllm-v2-7b-tau0.9-b16-s0",
+        "cp0-pilot-flores-fast-dllm-v2-7b-k1-b16-s0",
+        "cp0-pilot-flores-fast-dllm-v2-7b-k4-b16-s0",
+        "cp0-pilot-flores-fast-dllm-v2-7b-tau0.9-b16-s0",
+        "cp0-pilot-ifeval-fast-dllm-v2-7b-k1-b16-s0",
+        "cp0-pilot-ifeval-fast-dllm-v2-7b-k4-b16-s0",
+        "cp0-pilot-ifeval-fast-dllm-v2-7b-tau0.9-b16-s0"
+      ],
+      "by_language": {
+        "en": {
+          "samples": 450,
+          "steps": 64964,
+          "steps_skipped_no_top1": 0,
+          "steps_multi": 57993,
+          "steps_conflict_changed": 3085,
+          "candidates": 306275,
+          "candidates_past_output": 3021,
+          "token_agree": 283850,
+          "pairs": 744604,
+          "pair_agree": 737919,
+          "wrong_join": 3204,
+          "wrong_split": 3481,
+          "candidates_ambiguous": 2,
+          "predicted_differs_from_final": 61857,
+          "chosen_tok_differs_from_top1": 204,
+          "token_agreement": 0.9267814872255327,
+          "pair_agreement": 0.9910220734779829,
+          "wrong_join_rate": 0.00430295835101611,
+          "wrong_split_rate": 0.0046749681710009615,
+          "share_steps_conflict_changed": 0.053196075388408946
+        },
+        "es": {
+          "samples": 450,
+          "steps": 75020,
+          "steps_skipped_no_top1": 0,
+          "steps_multi": 67147,
+          "steps_conflict_changed": 17773,
+          "candidates": 355825,
+          "candidates_past_output": 3079,
+          "token_agree": 308550,
+          "pairs": 869082,
+          "pair_agree": 826912,
+          "wrong_join": 20449,
+          "wrong_split": 21721,
+          "candidates_ambiguous": 0,
+          "predicted_differs_from_final": 93087,
+          "chosen_tok_differs_from_top1": 156,
+          "token_agreement": 0.8671397456614909,
+          "pair_agreement": 0.9514775360667923,
+          "wrong_join_rate": 0.023529425301640122,
+          "wrong_split_rate": 0.02499303863156756,
+          "share_steps_conflict_changed": 0.2646879235111025
+        }
+      },
+      "notes": "R3 agreement with the final output's \\p{L}+ words under prediction noise; definitions in dllm_planners.analysis.word_rule_agreement. Not reviewed by a human."
+    }
+  }
+}

@@ -1,0 +1,1 @@
+uv run python scripts/speed_dllm.py --model fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang es --limit 48 --batch 16 --require-full-batches --tau 0.9 --no-block-cache --warmup 1 --repeats 1

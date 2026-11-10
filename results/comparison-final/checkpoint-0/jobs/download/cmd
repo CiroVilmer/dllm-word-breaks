@@ -1,0 +1,1 @@
+uv run python scripts/download_models.py fast-dllm-v2-7b llada-8b-instruct qwen2.5-7b-instruct-ar

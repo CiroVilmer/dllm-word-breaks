@@ -1,0 +1,1 @@
+uv run python scripts/check_env.py --forward fast-dllm-v2-7b

@@ -1,0 +1,1 @@
+uv run pytest -m gpu tests/gpu/test_parity_llada_gpu.py -rA

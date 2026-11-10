@@ -1,0 +1,1 @@
+uv run pytest -m gpu tests/gpu/test_ar_generate_gpu.py -rA

@@ -1,0 +1,3 @@
+side,status,model,pairs_with,scope,batch,oom,reached_cap,new_tokens_min,new_tokens_max,peak_allocated_gib,peak_reserved_gib,gpu,error,file
+dllm,measured,fast-dllm-v2-7b,,dllm-batched,16,no,yes,1280,1280,16.506,21.752,NVIDIA L4,,runs/speed/20261109-195648-fast-dllm-v2-7b-dllm-b16-memory.json
+ar,measured,qwen2.5-7b-instruct-ar,fast-dllm-v2-7b,ar-only,16,no,yes,1280,1280,16.232,17.035,NVIDIA L4,,runs/speed/20261109-200039-qwen2.5-7b-instruct-ar-b16-memory.json

@@ -1,0 +1,2 @@
+contrast,model,setting_low,setting_high,tau,estimate_pilot,se_pilot_pooled,se_full,sde_m1,sde_m5,holm_m,no_reach,margin,n_pilot,n_full,n_pilot_by_stratum,n_full_by_stratum,n_dropped_null,n_resamples,seed
+"Q3a.2 pooled, es minus en, k_high minus k_low",fast-dllm-v2-7b,k1-b16,k4-b16,1.5,13.205668863831768,6.801531598020345,2.3468257564128927,6.574832348653145,8.020160941784548,5,6.867763079450212,1.0,150,1653,"{""flores"": 50, ""ifeval"": 50, ""mgsm"": 50}","{""flores"": 962, ""ifeval"": 491, ""mgsm"": 200}",0,10000,0

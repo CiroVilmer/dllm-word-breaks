@@ -1,0 +1,1 @@
+uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA

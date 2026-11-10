@@ -1,0 +1,1 @@
+uv run python scripts/speed_ar.py --model qwen2.5-7b-instruct-ar --pairs-with fast-dllm-v2-7b --spec configs/experiments/cp0-pilot-mgsm.yaml --lang en --batch 1 --warmup 1 --repeats 1

@@ -1,0 +1,32 @@
+{
+  "kind": "literature_range",
+  "source": "arXiv 2509.26328v1 (Wu et al., Fast-dLLM v2), p.1",
+  "figure": "Figure 1(b) batch size 1 bars, with the Figure 1(a) caption",
+  "gpu": "NVIDIA A100",
+  "decoding_rule": "not stated",
+  "batch": 1,
+  "ar_model": "Qwen2.5-7B-Instruct",
+  "quantity_input": "speedup",
+  "input_range": [
+    2.54,
+    2.595
+  ],
+  "speedup": {
+    "lo": 2.54,
+    "hi": 2.595,
+    "definition": "t_AR / t_dLLM (above 1 when the dLLM is faster)"
+  },
+  "time_ratio": {
+    "lo": 0.3853564547206165,
+    "hi": 0.39370078740157477,
+    "definition": "t_dLLM / t_AR = 1 / speedup (the spec's dLLM/AR time ratio)"
+  },
+  "notes": "Read by the worker from the PDF text layer on 2026-11-09. Fig. 1(b) (A100, GSM8K per Fig. 1(a)) prints throughput labels at batch size 1: Qwen-2.5-7B-Instruct 39.5 tokens/s, Fast-dLLM v2(7B) 102.5 tokens/s, so speedup = 102.5/39.5 = 2.595 (hi, computed from the printed bars). The Fig. 1(a) caption states 'Fast-dLLM v2 (7B) achieves 2.54x higher throughput than Qwen2.5-7B-Instruct' in A100 with no batch size (lo). Both are throughput ratios (tokens/s), not wall time for the same items; generation length and prompt set for Fig. 1 are not stated. Decoding rule not stated in Fig. 1; Sec. 4.1 says threshold 1 unless otherwise stated, while Fig. 4 reports 101.7 tokens/s at threshold 0.9 on GSM8K, close to the 102.5 bar, which suggests (hypothesis, unverified) threshold 0.9. Batch 4 in the same figure: 217.5 vs 113.2 tokens/s (1.92x), not used. Fig. 5 (A100/H100, threshold 0.9, sub-block cache) prints only 'Speedup: 1.5x' (A100) and '1.8x' (H100) at batch 64; not used because our batches are 1, 8, 16 and its per-batch values are only in the plot.",
+  "claim": "sourced as typed by whoever ran this command; not verified by this code",
+  "written_at_utc": "2026-11-09T19:38:41+00:00",
+  "git": {
+    "sha": "8b3b75a6a5289900645d257f8b57bcbe7e526f9c",
+    "dirty": true,
+    "branch": "cv/exp-comparison-cp0"
+  }
+}
