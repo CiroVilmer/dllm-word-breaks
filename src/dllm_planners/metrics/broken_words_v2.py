@@ -9,6 +9,26 @@ grep -l "broken_words@2" -- results/` and `git ls-files results/ | grep -i broke
 both empty on 2026-11-08 (the precedent is items/0, changed in place while no file of it was
 committed). Rows scored before that date under the same name are not comparable; rescore them.
 
+DETECTOR REVISION `det2` (2026-11-10; note vault/10-research/investigations/2026-11-10-broken-
+words-v2-detector-fixes.md; from an audit of the 2026-11-09 pilot outputs, agent judgment, not human
+labels). Every row carries `"words": WORDS_STAMP` = `letters+nlcut+det2`; rows with another stamp
+(`letters+nlcut`, or none) were scored by the first detector and are refused by `read_scored_rows`
+and so by every reader: rescore (`bench.py score --metric broken_words@2`), never mix. Changes:
+- a duplicate needs the two words to be adjacent: the text between them may hold only whitespace,
+  sentence/clause punctuation (. , ; : ! ? … ¿ ¡ - — –), quotes and round/square brackets
+  (`is_adjacent`); digits, operators, braces, backslashes, markup break the pair ("minutos + 20
+  minutos", "x = 110 - 10
+2x");
+- a word with a letter outside the Latin script (Arabic, Cyrillic, Hangul, CJK, Greek...; U+FFFD,
+  ª and º do not count) has the skip `other_script`: it is in `EXCLUDED`, so it is left out of the
+  word count and of duplicate pairs, and the sample row reports it in `n_other_script`. Greek math
+  letters are excluded too. KNOWN LIMITATION: a third language in Latin script (e.g. Swahili
+  "kwa") is NOT detected: it would need a lexicon per candidate language and guessing gives false
+  positives; such words still count as foreign, splice or non_word;
+- words inside an HTML/XML tag or comment, a fenced code block or an inline code span have the skip
+  `markup` (they stay in the word count, unchecked, like `digits`; `markup_spans`). A "x<y and z>w"
+  reads as a tag [hypothesis: rare].
+
 PROVISIONAL definitions [hypothesis: not validated against human annotation; the gate is
 02-metrics.md §5]:
 - Words (`letter_words`): maximal runs of letters, `\\p{L}+` (`tokenization/words.py`, scheme
@@ -73,6 +93,7 @@ from __future__ import annotations
 
 import bisect
 import re
+import unicodedata
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -97,6 +118,7 @@ from dllm_planners.metrics.words import (
     SKIP_CUT_BY_LENGTH,
     SKIP_DIGITS,
     SKIP_NO_LETTERS,
+    SKIP_OTHER_SCRIPT,
     SKIP_SPECIAL,
     Word,
     cut_at_stop,
@@ -115,9 +137,11 @@ from dllm_planners.trace import io as trace_io
 SCORER = "broken_words@2"
 # Stamp of the word definition on every row (`"words"`): `letter_words` = maximal runs of letters
 # (`tokenization/words.py`) over the text cut at the stop token and, on FLORES items, at the first
-# newline after the stripped start ("nlcut", OD-74). Rows scored with another definition are
-# refused by every reader (`read_scored_rows`) so they never mix with fresh rows silently.
-WORDS_STAMP = "letters+nlcut"
+# newline after the stripped start ("nlcut", OD-74), plus the detector revision (`DETECTOR`).
+# Rows scored with another stamp are refused by every reader (`read_scored_rows`) so they never mix
+# with fresh rows silently.
+DETECTOR = "det2"
+WORDS_STAMP = f"letters+nlcut+{DETECTOR}"
 
 
 LANGS = ("es", "en")
@@ -150,10 +174,16 @@ CLASS_FIELDS = (
 SKIP_URL = "url"
 SKIP_EMAIL = "email"
 SKIP_LATEX = "latex"
+SKIP_MARKUP = "markup"
 _URL_RE = re.compile(r"(?i)^(?:https?://|www\.)\S")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 _LATEX_RE = re.compile(r"[\\$^{}]|_\{")
 _CHUNK_RE = re.compile(r"\S+")
+# HTML/XML tags and comments, fenced code and inline code: their words are skipped (`markup`)
+_MARKUP_RE = re.compile(r"<!--.*?-->|</?[A-Za-z][^<>\n]*>|```.*?```|`[^`\n]+`", re.DOTALL)
+# the only characters allowed between two words for the second to be a duplicate of the first:
+# whitespace, sentence and clause punctuation, quotes and round/square brackets (module doc)
+_DUP_GAP_CHARS = frozenset(".,;:!?…¿¡-—–«»\"'()[]“”‘’„")
 # characters between a sentence end and the next word: spaces, closing and opening quotes and
 # brackets ("fin.» ¿Qué", "dijo. (Luego")
 _GAP_TRAIL = CLOSERS + "¿¡«\"'([{“‘„"
@@ -171,6 +201,27 @@ def chunk_skip(chunk: str) -> str | None:
     if _LATEX_RE.search(chunk):
         return SKIP_LATEX
     return None
+
+
+def markup_spans(text: str) -> list[tuple[int, int]]:
+    """[start, end) of every HTML/XML tag, HTML comment, fenced code block and inline code span."""
+    return [m.span() for m in _MARKUP_RE.finditer(text)]
+
+
+def is_other_script(raw: str) -> bool:
+    """True when the word has a letter outside the Latin script (module doc). U+FFFD, ª and º do
+    not count; a Latin letter is one whose Unicode name contains LATIN."""
+    for ch in raw:
+        if ch in "�ªº":
+            continue
+        if "LATIN" not in unicodedata.name(ch, ""):
+            return True
+    return False
+
+
+def is_adjacent(gap: str) -> bool:
+    """True when the text between two words has only whitespace and `_DUP_GAP_CHARS`."""
+    return all(ch.isspace() or ch in _DUP_GAP_CHARS for ch in gap)
 
 
 def _starts_sentence(gap: str) -> bool:
@@ -218,6 +269,8 @@ def letter_words(
         last_run = hit[-1] if hit else None
     chunks = [m.span() for m in _CHUNK_RE.finditer(text)]
     chunk_starts = [s for s, _ in chunks]
+    markup = markup_spans(text)
+    markup_starts = [s for s, _ in markup]
     words: list[Word] = []
     prev_end: int | None = None
     for r, (start, end) in enumerate(runs):
@@ -230,6 +283,10 @@ def letter_words(
             skip = SKIP_SPECIAL
         elif not any(ch.isalpha() for ch in norm):
             skip = SKIP_NO_LETTERS  # a run of U+FFFD only
+        elif is_other_script(raw):
+            skip = SKIP_OTHER_SCRIPT
+        elif _in_spans(markup, markup_starts, start):
+            skip = SKIP_MARKUP
         else:
             skip = chunk_skip(text[c_start:c_end]) or skip_reason(
                 raw, sentence_start=sentence_start
@@ -243,6 +300,12 @@ def letter_words(
     if words and length_stopped and words[-1].skip not in EXCLUDED:
         words[-1].skip = SKIP_CUT_BY_LENGTH
     return words
+
+
+def _in_spans(spans: Sequence[tuple[int, int]], starts: Sequence[int], pos: int) -> bool:
+    """True when `pos` falls inside one of the sorted, disjoint `spans`."""
+    i = bisect.bisect_right(starts, pos) - 1
+    return i >= 0 and pos < spans[i][1]
 
 
 def text_pieces(word: Word) -> list[Mapping[str, Any]]:
@@ -271,8 +334,9 @@ def read_scored_rows(
         if row.get("words") != WORDS_STAMP:
             raise ValueError(
                 f"{SCORER} rows of {exp!r} (run {row.get('run_id')!r}) carry the word definition "
-                f"{row.get('words')!r}, not {WORDS_STAMP!r} (rows scored before the stamp existed "
-                f"have none): rescore with `bench.py score --metric {SCORER}`"
+                f"{row.get('words')!r}, not {WORDS_STAMP!r} (rows of an older detector or scored "
+                f"before the stamp existed have another or none): rescore with "
+                f"`bench.py score --metric {SCORER}`"
             )
         yield row
 
@@ -556,7 +620,7 @@ def score_sample(
         if prev is None or prev.skip in EXCLUDED or w.skip in EXCLUDED:
             dup_raw = dup = pair_co = dup_start = None
         else:
-            dup_raw = w.norm == prev.norm
+            dup_raw = w.norm == prev.norm and is_adjacent(text[prev.end : w.start])
             dup_decided = dup_raw and w.norm not in DUP_ALLOWLIST[lang]
             dup_start = dup_decided and w.sentence_start
             dup = dup_decided and not (dup_skip_sentence_start and w.sentence_start)
@@ -608,6 +672,7 @@ def score_sample(
         "n_kept": len(kept),
         "n_kept_fwds": len({int(t["reveal_fwd"]) for t in kept}),
         "n_words": sum(1 for r in rows if r["skip"] not in EXCLUDED),
+        "n_other_script": sum(1 for r in rows if r["skip"] == SKIP_OTHER_SCRIPT),
         "reference": reference_kind(manifest),
         **decoding_fields(manifest, base.get("setting")),
         "kept_text": text,

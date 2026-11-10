@@ -297,7 +297,7 @@ def test_fresh_v2_rows_carry_the_word_definition_stamp(experiment):
     spec, runs, results, cell = experiment
     v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
     rows = list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
-    assert rows and {r["words"] for r in rows} == {v2.WORDS_STAMP} == {"letters+nlcut"}
+    assert rows and {r["words"] for r in rows} == {v2.WORDS_STAMP} == {"letters+nlcut+det2"}
 
 
 def test_unstamped_v2_rows_are_refused_by_every_reader(experiment):
@@ -321,6 +321,20 @@ def test_v2_rows_with_another_word_definition_are_refused(experiment):
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     with pytest.raises(ValueError, match="whitespace"):
         list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
+
+
+def test_rows_of_the_first_detector_are_refused_not_mixed(experiment):
+    spec, runs, results, cell = experiment
+    v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    path = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    rows = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    for r in rows:
+        r["words"] = "letters+nlcut"  # the stamp before detector det2 (2026-11-10)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    with pytest.raises(ValueError, match=r"letters\+nlcut'"):
+        list(v2.read_scored_rows("sc2", results, spec_cells(spec)))
+    with pytest.raises(ValueError, match="rescore"):
+        agg2.aggregate_v2("sc2", results_root=results, cells=spec_cells(spec))
 
 
 def test_items_reader_refuses_unstamped_rows(experiment):

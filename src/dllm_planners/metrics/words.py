@@ -47,7 +47,8 @@ SKIP_PROPER_NOUN = "proper_noun"
 SKIP_SPECIAL = "special"
 SKIP_CUT_BY_LENGTH = "cut_by_length"
 SKIP_NO_LETTERS = "no_letters"
-EXCLUDED = frozenset({SKIP_SPECIAL, SKIP_CUT_BY_LENGTH, SKIP_NO_LETTERS})
+SKIP_OTHER_SCRIPT = "other_script"
+EXCLUDED = frozenset({SKIP_SPECIAL, SKIP_CUT_BY_LENGTH, SKIP_NO_LETTERS, SKIP_OTHER_SCRIPT})
 """Skip reasons that remove a word from every count (it is not a word of the model's answer)."""
 
 

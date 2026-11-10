@@ -195,7 +195,7 @@ def flores_words(tokens, sample_id="flores-es-0001", **kw):
 
 
 def test_stamp_names_the_newline_cut():
-    assert v2.WORDS_STAMP == "letters+nlcut"
+    assert v2.WORDS_STAMP.startswith("letters+nlcut+")
 
 
 def test_leading_newlines_are_stripped_on_flores_items():
