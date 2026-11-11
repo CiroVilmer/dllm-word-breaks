@@ -1,0 +1,2 @@
+contrast,model,setting_low,setting_high,tau,estimate_pilot,se_pilot_pooled,se_full,sde_m1,sde_m5,holm_m,no_reach,margin,n_pilot,n_full,n_pilot_by_stratum,n_full_by_stratum,n_dropped_null,n_excluded_pairs,metric,n_resamples,seed
+"Q3a.2 pooled word_break, es minus en, k_high minus k_low",fast-dllm-v2-7b,k1-b16,k4-b16,1.5,9.132974521070015,2.060557516153935,0.733174692492174,2.054051380780596,2.5055882466615014,5,2.1455662271158094,1.0,147,1653,"{""flores"": 50, ""ifeval"": 47, ""mgsm"": 50}","{""flores"": 962, ""ifeval"": 491, ""mgsm"": 200}",0,3,word_break,10000,0

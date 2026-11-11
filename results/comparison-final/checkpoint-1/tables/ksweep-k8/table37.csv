@@ -1,0 +1,5 @@
+scope,model,setting_low,setting_high,tau,estimate,ci90_low,ci90_high,ci95_low,ci95_high,se,n_pairs,n_dropped_null,n_dropped_unpaired,n_excluded_pairs,metric,label,effect_below_delta,reason,exploratory,validation_es,validation_en,n_resamples,seed,margin
+pooled,fast-dllm-v2-7b,k1-b16,k8-b16,1.5,-0.5273879233720715,-0.9178037385048611,-0.11758544134633431,-0.9953148376270641,-0.031820025461447306,0.24630223695412898,1625,0,0,28,word_break,no,true,,false,unvalidated,unvalidated,10000,0,1.0
+mgsm,fast-dllm-v2-7b,k1-b16,k8-b16,1.5,2.9301424717537468,1.678275075489449,4.446629922390556,1.4829887980426844,4.806368077344803,0.8477017310923814,200,0,0,0,word_break,,,,,unvalidated,unvalidated,10000,0,1.0
+flores,fast-dllm-v2-7b,k1-b16,k8-b16,1.5,2.369857815357655,1.9879081242505467,2.7729602156927053,1.9136600747414472,2.8553102563475408,0.23895195665416247,962,0,0,0,word_break,,,,,unvalidated,unvalidated,10000,0,1.0
+ifeval,fast-dllm-v2-7b,k1-b16,k8-b16,1.5,-1.5086769642058422,-2.0062628934144593,-1.003297192570646,-2.1050951471142314,-0.9138648645356104,0.30342328771562727,463,0,0,28,word_break,,,,,unvalidated,unvalidated,10000,0,1.0

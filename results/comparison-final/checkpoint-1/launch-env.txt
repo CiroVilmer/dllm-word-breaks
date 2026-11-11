@@ -1,0 +1,12 @@
+date_utc: 2026-11-10T02:32:00Z
+checkpoint: 1
+commit: 6276f062a58f3ec6f673f493a7c34d93d3093e4d
+dirty: true
+claude_version: 2.1.319 (Claude Code)
+uv: /home/cvilmer/.local/bin/uv
+model: claude-opus-5-5
+effort: xhigh
+max_budget_usd: 80
+settings_sha256: e1388ddb10ec91b3840e2053d36b15bfa9807c1c2a78ffbce8d7e065aef09569
+session_id: ff2725c6-2bb8-453e-b085-755f2eaff956
+gpu: NVIDIA L4, 580.178.04, 23034 MiB

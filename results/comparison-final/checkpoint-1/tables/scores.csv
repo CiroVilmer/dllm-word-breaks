@@ -1,0 +1,19 @@
+experiment,model,setting,lang,n_items,score,metric,ci95_low,ci95_high,n_resamples,seed
+cp0-pilot-flores,fast-dllm-v2-7b,k1-b16,en,50,54.41082759798306,corpus chrF++,50.927113098270716,58.149297904040964,10000,0
+cp0-pilot-flores,fast-dllm-v2-7b,k1-b16,es,50,44.86958529366983,corpus chrF++,40.84954202402621,48.57510048991011,10000,0
+cp0-pilot-flores,fast-dllm-v2-7b,k4-b16,en,50,42.38672769812233,corpus chrF++,37.61243236924837,46.96627366509614,10000,0
+cp0-pilot-flores,fast-dllm-v2-7b,k4-b16,es,50,30.149585899977275,corpus chrF++,27.34444300308647,32.95082816265809,10000,0
+cp0-pilot-flores,fast-dllm-v2-7b,tau0.9-b16,en,50,54.21900791312506,corpus chrF++,50.838721876858465,57.80835090243296,10000,0
+cp0-pilot-flores,fast-dllm-v2-7b,tau0.9-b16,es,50,44.46843984166353,corpus chrF++,40.42155294705521,48.16526521780915,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,k1-b16,en,50,0.52,mean quality_primary,0.38,0.66,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,k1-b16,es,50,0.34,mean quality_primary,0.22,0.48,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,k4-b16,en,50,0.46,mean quality_primary,0.32,0.6,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,k4-b16,es,50,0.2,mean quality_primary,0.1,0.32,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,tau0.9-b16,en,50,0.5,mean quality_primary,0.36,0.64,10000,0
+cp0-pilot-ifeval,fast-dllm-v2-7b,tau0.9-b16,es,50,0.34,mean quality_primary,0.22,0.48,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,k1-b16,en,50,0.78,mean quality_primary,0.66,0.88,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,k1-b16,es,50,0.72,mean quality_primary,0.6,0.84,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,k4-b16,en,50,0.4,mean quality_primary,0.26,0.54,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,k4-b16,es,50,0.22,mean quality_primary,0.12,0.34,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,tau0.9-b16,en,50,0.78,mean quality_primary,0.66,0.88,10000,0
+cp0-pilot-mgsm,fast-dllm-v2-7b,tau0.9-b16,es,50,0.7,mean quality_primary,0.56,0.82,10000,0

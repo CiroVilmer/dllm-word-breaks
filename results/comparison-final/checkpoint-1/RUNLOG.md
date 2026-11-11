@@ -1,0 +1,11 @@
+- 2026-11-10T02:40:45Z START cp1-v2-mgsm :: uv run python scripts/bench.py run configs/experiments/cp1-main-mgsm.yaml
+- 2026-11-10T04:15:42Z END cp1-v2-mgsm exit=0 elapsed=5697s
+- 2026-11-10T04:16:03Z START cp1-v2-flores :: uv run python scripts/bench.py run configs/experiments/cp1-main-flores.yaml
+- 2026-11-10T05:54:24Z END cp1-v2-flores exit=0 elapsed=5901s
+- 2026-11-10T05:54:41Z START cp1-v2-ifeval :: uv run python scripts/bench.py run configs/experiments/cp1-main-ifeval.yaml
+- 2026-11-10T16:05:15Z END cp1-v2-ifeval exit=0 elapsed=36634s
+- 2026-11-10T16:05:32Z START cp1-llada-mgsm :: uv run python scripts/bench.py run configs/experiments/cp1-llada-mgsm.yaml
+- 2026-11-10T21:09:47Z END cp1-llada-mgsm exit=0 elapsed=18255s
+- 2026-11-10T21:10:04Z START cp1-llada-flores :: uv run python scripts/bench.py run configs/experiments/cp1-llada-flores.yaml
+- 2026-11-10T23:33:10Z END cp1-llada-flores exit=0 elapsed=8586s
+- 2026-11-10T23:48:08Z LAUNCH END exit=0

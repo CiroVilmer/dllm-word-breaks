@@ -1,0 +1,1 @@
+uv run python scripts/bench.py run configs/experiments/cp1-llada-mgsm.yaml
