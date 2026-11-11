@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-09
-updated: 2026-11-09
+updated: 2026-11-10
 author: ciro
 written_by: claude-code
 tags: [prompt, checkpoint-0, vm, launch, worker]
 stage: both
 log: "[[2026-11-08-ciro-launch-readiness]]"
-consumed_by: ""
+consumed_by: "[[2026-11-06-ciro-final-worker-spec]]"
 related: ["[[2026-11-08-launch-readiness]]", "[[2026-11-09-vm-prelaunch-checks]]", "[[runbook-gcp-l4]]"]
 ---
 

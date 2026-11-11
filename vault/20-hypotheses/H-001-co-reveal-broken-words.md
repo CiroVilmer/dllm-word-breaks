@@ -2,7 +2,7 @@
 type: hypothesis
 status: draft
 created: 2026-10-19
-updated: 2026-10-26
+updated: 2026-11-10
 author: ciro
 written_by: claude-code
 tags: [hypothesis, co-reveal, threshold, fast-dllm-v2]
@@ -59,7 +59,10 @@ Se fija antes de correr el piloto (`configs/experiments/h001-pilot.yaml`) y de m
 ## Experimentos
 
 - [[2026-10-26-h001-smoke]]: validación del banco y de la métrica con los modelos chicos (no es un test de la hipótesis).
+- [[2026-11-10-comparison-checkpoints-0-1]]: experimento de comparación, checkpoints 0 y 1 (Fast-dLLM v2 7B, MGSM / FLORES+ / IFEval, es vs en, con control en inglés).
 
 ## Estado y evidencia
 
 `draft`. Sin evidencia causal; solo la observación descripta arriba. Sin revisión humana.
+
+Actualización 2026-11-10: la tabla 37 del experimento de comparación da +7,75 palabras rotas cada 100 (k = 1 → 4, español menos inglés, pooleado), IC 95 % [+6,50, +9,04], etiqueta "Yes" `[medido: [[2026-11-10-comparison-checkpoints-0-1]]]`. Sigue `draft`: la métrica no tiene validación humana y la evidencia es observacional; el test causal es E3b (checkpoint 2). Sin revisión humana.

@@ -1,20 +1,20 @@
 ---
 type: log
-status: draft
+status: active
 created: 2026-11-06
-updated: 2026-11-06
+updated: 2026-11-10
 author: ciro
 written_by: claude-code
-tags: [log, experiment-spec, issue-20, issue-22, worker-prompt, batching]
+tags: [log, experiment-spec, issue-20, issue-22, worker-prompt, batching, checkpoint-0, checkpoint-1, l4]
 stage: both
 branch: "cv/docs-worker-spec-final"
-prompt: "[[2026-11-06-ciro-harness-gaps-final-spec]]"
-related: ["[[2026-11-02-ciro-comparison-spec-one-shot]]", "[[2026-11-02-ciro-harness-wave1]]", "[[2026-11-02-harness-readiness-audit]]"]
+prompt: "[[2026-11-10-ciro-checkpoint2-prep]]"
+related: ["[[2026-11-10-comparison-checkpoints-0-1]]", "[[2026-11-09-vm-prelaunch-checks]]", "[[2026-11-06-ciro-harness-gaps-final-spec]]", "[[2026-11-02-ciro-comparison-spec-one-shot]]", "[[2026-11-02-ciro-harness-wave1]]", "[[2026-11-02-harness-readiness-audit]]"]
 ---
 
 # 2026-11-06 Spec final del worker: punto intermedio entre el plan de Juan (#20) y spec-final (#18)
 
-> **Sesión en curso** (`status: draft`). Ciro vuelve a esta misma sesión cuando Juan responda el issue #22. Este log se completa entonces.
+> Sesión larga, del 2026-11-06 al 2026-11-10: spec final (06), preparación y lanzamiento del checkpoint 0 (08-09), análisis y checkpoint 1 (09-10). Juan no respondió el #22 en ese lapso. Consumió el prompt [[2026-11-09-ciro-checkpoint0-launch]].
 
 ## Objetivo de la sesión
 
@@ -43,6 +43,14 @@ Llegar a la versión final del spec del experimento de comparación: un punto in
   - los pasos previos al primer lanzamiento;
   - la copia del spec.
 - Se escribió el prompt de arranque [[2026-11-06-ciro-harness-gaps-final-spec]] para la sesión de relevamiento del harness.
+
+**2026-11-08 a 2026-11-10 (lanzamiento y checkpoints 0 y 1):**
+- Revisión del estado del harness con subagentes y reescritura del prompt [[2026-11-08-ciro-harness-launch-readiness]] (Tier A / B, pruebas cortas en la VM). Otra sesión construyó el Tier A.
+- Revisión previa al lanzamiento (3 subagentes + 2 relecturas del prompt "como el worker"): arreglos al launcher (`--basetemp`, fugas de la key, tope de gasto, key fuera del repo) y al prompt (orden de trabajos, repeticiones, pares del piloto, checklist de entregables).
+- En la VM: pasos 5-7, canario de permisos, `claude` CLI, unificación de la cache de HF (se borró `~/hf-home`), VM pasada de SPOT a estándar. Ver [[2026-11-09-vm-prelaunch-checks]].
+- Checkpoint 0 lanzado (2026-11-09 19:28 UTC) y terminado en 4,12 h. Resultados y plots commiteados.
+- Auditoría de la métrica sobre el piloto: los duplicados eran bucles de repetición; las palabras rotas reales (non_word + splice) dan un efecto estable. Se cambió la métrica primaria y se arreglaron 3 bugs del detector (`det2`).
+- Checkpoint 1 lanzado (2026-11-10 02:32 UTC), terminado en 21,3 h con `DONE`; vigilante de auto-apagado en la VM. Resultados, plots (subagente) y planillas de anotación con `det2` commiteados. Informe PDF borrador (subagente Opus xhigh) en rama aparte.
 
 ## Decisiones
 
@@ -75,6 +83,17 @@ Decididas por Ciro, 2026-11-06:
 **Orden**
 - Checkpoint 3: frontera → PARD → Qwen. Motivo: si el tope corta, sobrevive la parte de investigación.
 
+**2026-11-08 a 2026-11-10** (Ciro):
+- El worker usa una API key con tope de gasto (USD 80 por checkpoint), no la cuenta Max. Motivo: el límite de 5 h de la suscripción cortaría una corrida desatendida.
+- Push denegado al worker. Motivo: revisión humana entre checkpoints y no poner un token de GitHub en la VM.
+- La VM pasa a modo estándar (no SPOT). Motivo: que no la detengan a mitad de un checkpoint.
+- Métrica primaria de la tabla 37 = palabras rotas (non_word + splice); duplicados aparte como repetición. Motivo: auditoría del piloto; decidido antes de ver datos principales.
+- IFEval se queda en la decisión poolada, sin los ítems que piden otro idioma.
+- Batch 16 se mantiene, sin réplica a batch 1. Motivo: el contraste de palabras rotas casi no cambia con el batch en el piloto.
+- Planillas de anotación regeneradas con `det2`; las de `det1` no se usan.
+- Los resultados de cada checkpoint se commitean a `main`; el borrador del informe va a una rama propia.
+- El scrub de credenciales del subproceso queda apagado (`=0`). Motivo: con `=1` Claude Code mete cada comando en un sandbox bubblewrap (medido en el canario).
+
 ## Hallazgos
 
 - **Sub-bloque de 8.** Fast-dLLM v2 solo revela posiciones del sub-bloque activo de 8 [fuente: `tests/support/official_v2.py:76-118`, copia del `generate` oficial].
@@ -92,6 +111,12 @@ Decididas por Ciro, 2026-11-06:
 - **Planilla.** Con 100 palabras marcadas y p̂ = 0,80, la cota inferior de Wilson da 0,711. Un recall ajustado necesitaría más de 1.500 etiquetas por idioma [calculado por un subagente].
 - **Harness sin mergear.** La rama local `cv/docs-harness-log` (worktree `../dllm-planners-harness`) tiene el log de la tanda 1 del harness y el prompt de la tanda 2 (`2026-11-03-ciro-harness-wave2`), que no están en `main`. El prompt nuevo lo reemplaza.
 - **Sin revisión humana más allá de Ciro:** todas las conclusiones de los subagentes, las horas (modelo de costo a batch 1, sin medir) y el prompt final.
+- **Checkpoints 0 y 1:** resultados en [[2026-11-10-comparison-checkpoints-0-1]]. Tabla 37: +7,75 palabras rotas cada 100, IC 95 % [+6,50, +9,04], "Yes", sin validar `[medido]`.
+- **Costo real:** checkpoint 0 = 3,85 L4-h y USD 24,5 de API; checkpoint 1 = 20,85 L4-h y USD 17,8 `[medido]`. Muy por debajo de la estimación a batch 1.
+- **Velocidad:** la ventaja de Fast-dLLM v2 sobre Qwen desaparece con el batch, y en español a batch 16 pierde (0,69×) `[medido, n = 48]`.
+- **Batch:** batch 16 cambia los tokens de casi todas las salidas, también sin caché (causa probable: numérica bf16 `[hipótesis]`).
+- **Métrica:** la auditoría encontró 3 bugs del detector y que los duplicados eran bucles de repetición `[juicio de agente]`. Notas: [[2026-11-10-word-break-primary-metric]], [[2026-11-10-broken-words-v2-detector-fixes]].
+- **Operación:** stockout de L4 frecuente en `us-central1-a` (SPOT y estándar); el worker modificó código a mitad del checkpoint 1 (documentado, solo análisis).
 
 ## Archivos y ramas tocados
 
@@ -100,8 +125,12 @@ Decididas por Ciro, 2026-11-06:
 - Issue: #22 (publicado). PR: ninguno.
 - Sin commitear, a propósito: `specs/comparison_experiment/draft-checkpoints/`, que son borradores de trabajo en español.
 - Sin pushear, de antes de esta sesión: la rama `cv/docs-experiment-spec`, con 2 commits (estimación de horas y recortes propuestos).
+- 2026-11-08 a 11-10, en `main` (pusheado): `4c84bbd` prompt de lanzamiento; `8344491`, `f73c918`, `82dcf03`, `73b3553`, `8b3b75a` launcher y prompt-final; `ea1c319` nota de la VM; `a6ddd6e`, `9c3a940` resultados y plots del checkpoint 0; `16c5ae1`, `6276f06` detector det2, métrica de palabras rotas y prompt del checkpoint 1; `b5d9364`, `d5a0576` código del worker; `c42e19c` resultados del checkpoint 1; `f3a096e` plots del checkpoint 1; `ec412ce` planillas det2.
+- Rama `cv/exp-cp1-draft-analysis` (`8025779`, pusheada): informe PDF borrador en `reports/2026-11-10-cp0-cp1-draft/`. Worktree local `../dllm-planners-analysis` con las salidas crudas de Fast-dLLM v2 del checkpoint 1.
 
 ## Problemas / bloqueos
+
+- 2026-11-08 a 11-10: stockout de L4 en `us-central1-a` (hasta 52 intentos para arrancar); la sesión de `gcloud` venció dos veces durante la noche; `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` rompía el lanzamiento (hacía falta bubblewrap). Error mío: calculé mal la hora del tope de 40 h (lo di como del mismo día).
 
 - El MCP de GitHub falló la autenticación, así que se usó `gh` CLI.
 - Bloqueo: falta la respuesta de Juan en el #22. Las preguntas son:
@@ -111,12 +140,7 @@ Decididas por Ciro, 2026-11-06:
 
 ## Próximos pasos
 
-- Esperar la respuesta de Juan en el #22. Después, en esta misma sesión:
-  - ajustar `prompt-final.md`;
-  - cerrar el k de E3b y SetCommit;
-  - dar el ok al tamaño de la planilla.
-- Investigación profunda con subagentes para buscar correcciones al plan:
-  - la configuración oficial de PARD;
-  - si el paper de Fast-dLLM v2 estudia el tamaño del sub-bloque;
-  - los números citados de papers.
-- En paralelo, una sesión nueva desde [[2026-11-06-ciro-harness-gaps-final-spec]]: mergear #17, #19 y #21 y relevar lo que le falta al harness.
+- Sesión nueva desde [[2026-11-10-ciro-checkpoint2-prep]]: relevar los resultados de los checkpoints 0 y 1, cerrar el k de E3b (sigue esperando a Juan en el #22) y preparar el checkpoint 2.
+- Etiquetado humano de las planillas `det2` (`results/comparison-final/checkpoint-0/annotation-det2/`) para la tabla 36.
+- Actualizar el informe borrador con los datos finales del checkpoint 1 (LLaDA incluido).
+- Rotar la API key del worker al terminar el experimento.

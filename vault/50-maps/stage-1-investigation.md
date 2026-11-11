@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-02
+updated: 2026-11-10
 author: ciro
 written_by: claude-code
 tags: [stage-1, moc]
@@ -52,3 +52,5 @@ Los tres grandes (Fast-dLLM v2 7B, LLaDA-8B-Instruct, Dream-7B-Instruct) corren 
 ## Spec del experimento de comparación (issue #14)
 
 La Etapa 1 queda dentro del spec de comparación (E0, E2): decisiones en `specs/comparison_experiment/decisions/`, investigación en [[2026-10-31-experiment-spec-research]] y [[2026-11-02-comparison-metrics]], log [[2026-11-02-ciro-comparison-experiment-spec]]. Borradores sin revisión humana.
+
+Resultados (2026-11-10): chequeos de la VM [[2026-11-09-vm-prelaunch-checks]] y checkpoints 0 y 1 [[2026-11-10-comparison-checkpoints-0-1]] (tabla 37: +7,75 palabras rotas cada 100, "Yes", sin validar). Sin revisión humana.
