@@ -2,7 +2,7 @@
 type: experiment
 status: draft
 created: 2026-11-10
-updated: 2026-11-10
+updated: 2026-11-12
 author: ciro
 written_by: claude-code
 tags: [experiment, comparison-experiment, checkpoint-0, checkpoint-1, broken-words, word-breaks, batching, l4]
@@ -18,6 +18,8 @@ related: ["[[2026-11-09-vm-prelaunch-checks]]", "[[2026-11-06-ciro-final-worker-
 
 # Experimento de comparación: checkpoints 0 y 1 (2026-11-09 a 2026-11-10)
 
+> **2026-11-12:** Ciro revisó y aprobó el checkpoint 1 para seguir (`HUMAN_APPROVED`, [[2026-11-12-ciro-checkpoint2-prep]]). La métrica sigue sin validación humana y las lecturas marcadas como hipótesis siguen sin revisar.
+>
 > **Sin revisión humana.** Todo es `[medido]` por el worker autónomo en la L4 (`dllm-research-l4`), salvo lo marcado. Fuentes: `results/comparison-final/checkpoint-0/RESULT.md` y `checkpoint-1/RESULT.md` (en `main`), y los plots en `checkpoint-*/plots/`. La métrica de palabras rotas no tiene validación humana todavía (tabla 36 ausente).
 
 ## Objetivo

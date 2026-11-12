@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-10
-updated: 2026-11-10
+updated: 2026-11-12
 author: ciro
 written_by: claude-code
 tags: [prompt, comparison-experiment, checkpoint-1, checkpoint-2, e3b, results-review]
 stage: both
 log: "[[2026-11-06-ciro-final-worker-spec]]"
-consumed_by: ""
+consumed_by: "[[2026-11-12-ciro-checkpoint2-prep]]"
 related: ["[[2026-11-10-comparison-checkpoints-0-1]]", "[[2026-11-09-vm-prelaunch-checks]]", "[[H-001-co-reveal-broken-words]]"]
 ---
 

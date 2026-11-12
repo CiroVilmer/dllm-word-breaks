@@ -2,7 +2,7 @@
 type: decision
 status: proposed
 created: 2026-11-08
-updated: 2026-11-08
+updated: 2026-11-12
 author: ciro
 written_by: claude-code
 tags: [adr, planner, grouping, e3b, pard, od-51]
@@ -101,4 +101,6 @@ Con k = 1, todo brazo elige exactamente lo mismo que `co-reveal`, sobre cualquie
 
 ## Estado
 
-`proposed`, 2026-11-08. Definiciones originales aprobadas por Ciro ese día; los fallos del controlador marcados arriba esperan su visto bueno; el paso a `accepted` lo hace una persona.
+`proposed`, 2026-11-08. Definiciones originales aprobadas por Ciro ese día; el paso a `accepted` lo hace una persona.
+
+2026-11-12: Ciro aprobó los fallos del controlador marcados arriba (los seis de la "Adenda de implementación" de [[2026-11-08-e3b-arms-pard-word-rule]] y el hash concreto de `random-paced`), antes de correr E3b ([[2026-11-12-ciro-checkpoint2-prep]]). También fijó k = 2 para E3b (checkpoint 2), en vez de k = 4. El ADR sigue `proposed` hasta que una persona lo pase a `accepted`.
