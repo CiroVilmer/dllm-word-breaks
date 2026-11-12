@@ -94,6 +94,11 @@ Decididas por Ciro, 2026-11-06:
 - Los resultados de cada checkpoint se commitean a `main`; el borrador del informe va a una rama propia.
 - El scrub de credenciales del subproceso queda apagado (`=0`). Motivo: con `=1` Claude Code mete cada comando en un sandbox bubblewrap (medido en el canario).
 
+**2026-11-12** (Ciro; todavía no está escrito en `prompt-final.md`, se aplica en la sesión de preparación del checkpoint 2):
+- El checkpoint 2 queda como está: los brazos de E3b con k = 2 (k fijado en [[2026-11-12-ciro-checkpoint2-prep]]). El checkpoint 3 usa k más alto y los planners que mejor funcionen en el 2.
+- SetCommit pasa al checkpoint 3, no al 2. Motivo: con k = 2 su retención `ceil(0,75·q)` conserva todo el top-k y elige lo mismo que `co-reveal` [fuente: código oficial leído por un subagente, sin ejecutar; ver [[2026-11-08-e3b-arms-pard-word-rule]]]. Con k = 4 puede cambiar a lo sumo 1 posición por paso, y con k = 8 a lo sumo 2 [calculado]. No está en el harness: hay que implementarlo ("solo selección", sin re-enmascarado).
+- La familia de umbral (umbral τ = 0,9, reutilizado del checkpoint 1, y PARD τ = 0,9) también queda en el checkpoint 3. Se compara contra su propia referencia (PARD menos umbral al mismo τ); contra la familia k, solo en la frontera.
+
 ## Hallazgos
 
 - **Sub-bloque de 8.** Fast-dLLM v2 solo revela posiciones del sub-bloque activo de 8 [fuente: `tests/support/official_v2.py:76-118`, copia del `generate` oficial].
