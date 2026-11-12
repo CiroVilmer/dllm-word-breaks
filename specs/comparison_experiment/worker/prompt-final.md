@@ -60,8 +60,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 |---|---|---|
 | 0 | L4 checks and memory check; decoder validation; pilot (k = 1, k = 4, τ = 0.9) and power recompute (9–11); latency smoke (≤ 5) | 16 |
 | 1 | k sweep of Fast-dLLM v2 (63); τ = 0.9 cell (13–30); LLaDA control (5.8) | 99 |
-| 2 | grouping arms at k = 4: Spanish (18.9), English (17.9) | 36.8 |
-| 3 | frontier of `one-per-word` at k = 2 and 8 (23); PARD (11.5); AR anchor, Qwen only (11) | 45.5 |
+| 2 | grouping arms at k = 2 (E3b), MGSM and IFEval, Spanish and English (projected 10–15 at batch 16 from checkpoint 1's COST.md) | 36.8 |
+| 3 | frontier of `one-per-word` at k = 4 and 8 (23); PARD (11.5); AR anchor, Qwen only (11) | 45.5 |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
@@ -218,15 +218,19 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 - If an annotation sheet has fewer than 100 flagged words, complete it from this checkpoint's k = 8 outputs (same format) with `annotation_sheet.py --top-up`, which keeps existing row ids.
 - Deliver 37 (`scripts/table37.py table`, with `--validation` from table 36 once human labels exist). Plots 30, 31 and 34 and tables 41 and 42 are tier B (see Plots and tables).
 
-**Checkpoint 2:** the grouping arms (E3b) at k = 4, Spanish first, then English.
-- Arms, defined in spec-final §6.0: `co-reveal` (reuse the k = 4 cell), `one-per-word`, `random-paced`, no-adjacent-pair and the shifted-boundary placebo.
-- Benchmarks: MGSM and IFEval.
-- When fewer than 4 positions are eligible, reveal fewer and report the shortfall.
+**Checkpoint 2:** the grouping arms (E3b) at k = 2 (Ciro, 2026-11-12; ADR-0014 leaves k open). Checkpoint 1's table 37 stays the only label; everything here is descriptive.
+- **Arms**, defined in spec-final §6.0 and ADR-0014 (`vault/40-decisions/ADR-0014-e3b-arms-and-pard.md`; its implementation details were approved by Ciro on 2026-11-12): `co-reveal` (reuse checkpoint 1's k = 2 cell of `cp1-main-mgsm` and `cp1-main-ifeval`; do not run it again), `one-per-word`, `random-paced`, `no-adjacent-pair` and the `shifted-boundary` placebo. All are top-k with k = 2 on Fast-dLLM v2 (spec key `grouping:`, see `src/dllm_planners/bench/spec.py`).
+- **Benchmarks:** MGSM and IFEval, Spanish and English, all main items (200 and 491 pairs), global batch 16. No FLORES+.
+- **Same flow as checkpoint 1, so that the batches match.** Write one spec per benchmark, `configs/experiments/cp2-arms-mgsm.yaml` and `cp2-arms-ifeval.yaml`, copied from `cp1-main-mgsm.yaml` and `cp1-main-ifeval.yaml`: the same `-main` dataset file (Spanish and English in one file), `max_new_tokens`, `seeds: [0]`, `engine: batched` and `batch: [16]`. Canonical batches then hold the same items as in checkpoint 1. Do not split the languages into separate files or specs: that changes the batches, and the batch changes the tokens (checkpoint 0, batch-effect check). Never pass `--limit`.
+- **Order**, so that a hard stop loses the least important cells: in each spec, `one-per-word`, then `random-paced`, then `no-adjacent-pair` and `shifted-boundary`. Run the MGSM spec before the IFEval spec. Check both specs with `bench.py plan` before the first GPU job.
+- When fewer than 2 positions are eligible, reveal fewer and report the shortfall (`items.csv`: `requested_total`, `shortfall_steps`, `shortfall_positions`).
 - Use the documented rule that assigns a masked position to a word (R3, `tokenization/predicted_words.py`).
-- Deliver 32 and 38, and update 34 and 41 (all tier B, see Plots and tables).
+- **After each spec** (CPU): `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`; at the end, `uv run python scripts/table37.py scores --items results/cp2-arms-mgsm/items.csv results/cp2-arms-ifeval/items.csv --out-dir results/comparison-final/checkpoint-2/tables`.
+- **Outcome**, per cell and language, descriptive: word breaks per 100 words (non_word + splice, detector det2, Zipf τ 1.5; 2.0 as sensitivity), the same metric as table 37; repetition (duplicates per 100 words) beside it; scores with intervals; realized tokens per forward from `summary.csv`. Word breaks are hand arithmetic from the `summary_broken_words_v2.csv` counts, as in checkpoint 1 (Deviations, item 9): say that they include the IFEval response-language items.
+- Paired arm − `co-reveal` contrasts with intervals (plot 32), table 38 and the updates of 34 and 41 have no script (`table37.py` leaves arm cells out on purpose). Report them absent with the reason "no script for the arm contrasts (tier B); the humans render them after the checkpoint". Do not write one.
 
 **Checkpoint 3**, in this order:
-1. Frontier: `one-per-word` at k = 2 and 8, Spanish first, then English, on MGSM and IFEval.
+1. Frontier: `one-per-word` at k = 4 and 8 on MGSM and IFEval, Spanish and English, with the same flow as checkpoint 2 (one spec per benchmark, both languages in one file, batch 16). Its k = 2 point comes from checkpoint 2.
 2. PARD at its official configuration, Spanish and English, on MGSM and IFEval.
 3. AR anchor: Qwen2.5-7B-Instruct on MGSM, FLORES+ and IFEval, Spanish and English, all main items.
 
@@ -236,15 +240,15 @@ Deliver 33 and 39 (both tier B, see Plots and tables), and the final version of 
 
 Use the spec-final `shells.md` layouts where one is named. Spanish and English always appear side by side.
 
-**Tier B, deferred.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main yet (matplotlib is not a dependency). The humans add the renderers between checkpoints; you do not build them. Until a renderer is on main, report each one absent in RESULT.md with the reason "renderer not built yet (tier B)", only in the checkpoint that would deliver it. Checkpoint 0 delivers none of them: its "Plots" section reads "none (tier B)" and it lists no later-checkpoint item as absent, and it writes no tier-B CSVs.
+**Tier B, deferred.** Plots 30 to 34 and tables 38, 39, 41 and 42 have no renderer on main yet (matplotlib is not a dependency). The humans add the renderers between checkpoints; you do not build them. `results/comparison-final/checkpoint-1/plots/make_plots.py` is the humans' renderer, run on a laptop after a checkpoint: do not run it. Until a renderer is on main, report each one absent in RESULT.md with the reason "renderer not built yet (tier B)", only in the checkpoint that would deliver it. Checkpoint 0 delivers none of them: its "Plots" section reads "none (tier B)" and it lists no later-checkpoint item as absent, and it writes no tier-B CSVs.
 
 Plots (tier B, not built on main):
 - 30. Broken words per 100 words vs k, Spanish vs English, Fast-dLLM v2, with LLaDA at k = 1 and 4 (F3a.2).
 - 31. Score relative to k = 1 vs k, Spanish vs English; descriptive (F3a.1 layout, intervals only).
-- 32. Forest plot at k = 4: each arm minus `co-reveal`, in broken words and in score, with 95% intervals (F3b.1 layout, intervals only).
+- 32. Forest plot at k = 2: each arm minus `co-reveal`, in word breaks and in score, with 95% intervals (F3b.1 layout, intervals only).
 - 33. Frontier: broken words and score vs forward passes per word.
   - One curve per arm. `co-reveal` has points at k = 1, 2, 4 and 8, and `one-per-word` at k = 2, 4 and 8.
-  - The other arms are single points at k = 4.
+  - The other arms are single points at k = 2.
   - Threshold τ = 0.9 and PARD are single points at the cost they realized.
 - 34. Mechanism: break rate by how many pieces of the word were revealed in the same step.
 
