@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-11-13
 author: ciro
 written_by: claude-code
 tags: [prompt, comparison-experiment, checkpoint-2, l4, gcp, vm-setup]
 stage: both
 log: "[[2026-11-12-ciro-checkpoint2-prep]]"
-consumed_by: ""
+consumed_by: "[[2026-11-13-franco-vm-setup]]"
 related: ["[[runbook-gcp-l4]]", "[[2026-11-09-vm-prelaunch-checks]]", "[[2026-11-10-comparison-checkpoints-0-1]]", "[[ADR-0014-e3b-arms-and-pard]]"]
 ---
 

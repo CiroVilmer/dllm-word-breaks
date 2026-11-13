@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-11-08
+updated: 2026-11-13
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -137,8 +137,8 @@ Parar en la primera puerta que falle y anotarlo acá. Es el mismo flujo de [[run
    cd ~/dllm-planners && git fetch ~/main.bundle main:refs/remotes/bundle/main && git merge --ff-only bundle/main
    uv sync --locked
    ```
-   Eso se midió con una VM que ya tenía el repo [medido 2026-11-09]. Para una VM nueva sin repo, `git clone ~/main.bundle dllm-planners` con un bundle completo (`git bundle create main.bundle main`) debería servir `[hipótesis]`. No dejar tokens en el disco.
-5. **Variables** (en `~/.bashrc` o dentro de tmux): `export HF_HOME=$HOME/hf-home`. Los secretos van en `.env` (ver la Parte E), no en el shell ni en el historial.
+   Eso se midió con una VM que ya tenía el repo [medido 2026-11-09]. Para una VM nueva sin repo, con un bundle completo (`git bundle create main.bundle main`): `git clone ~/main.bundle dllm-planners` y `git checkout main` (el clon avisa "remote HEAD refers to nonexistent ref" porque el bundle no trae `HEAD`; `checkout main` lo resuelve) [medido 2026-11-13, VM `fs-l4` de Franco, n = 1]. No dejar tokens en el disco.
+5. **Variables**: **no** definir `HF_HOME`; usar solo la caché por defecto `~/.cache/huggingface`. En la VM de Ciro `HF_HOME=~/hf-home` dejó una segunda caché que desperdició 45 GB [medido 2026-11-09, [[2026-11-09-vm-prelaunch-checks]]] (decisión de Ciro, 2026-11-12, en [[2026-11-12-ciro-checkpoint2-prep]]). Los secretos van en archivos con `chmod 600` (ver la Parte E), no en el shell ni en el historial: escribirlos con `read -rsp` desde una sesión `gcloud compute ssh` del mismo usuario de la VM (el SSH del navegador entra con otro usuario, derivado de la cuenta de Google, y deja el archivo en otro home) [medido 2026-11-13, VM `fs-l4`].
 6. **Chequeo del entorno**: `uv run python scripts/check_env.py`. Tiene que ver CUDA y la L4.
 7. **Forward de un modelo chico** (descarga ~3 GB; avisar antes, AGENTS.md): `uv run python scripts/check_env.py --forward fast-dllm-v2-1.5b`.
 8. **Modelos grandes**: tienen entrada en `configs/models.yaml` (ver "Estado del harness para la comparación"). La descarga de más de 2 GB se pregunta antes (AGENTS.md); para la comparación se hace en la Parte E.
@@ -237,6 +237,54 @@ git fetch .\ckpt-N.bundle <rama>:<rama>
 ```
 
 Si `gcloud compute scp` falla en Windows porque usa `pscp` (no expande `~` y no acepta host nuevo), poner la ruta completa y `--strict-host-key-checking=no`. Último recurso, con el SSH del navegador, el truco de base64 por ssh: en la VM `base64 -w0 archivo` y copiar la salida; en la laptop decodificarla con `[IO.File]::WriteAllBytes(<ruta>, [Convert]::FromBase64String(<texto>))` `[hipótesis]`; sirve solo para archivos chicos (la salida tiene que entrar en el terminal).
+
+### E6. Auto-stop al terminar el checkpoint
+
+La VM de Ciro tenía un auto-stop que nunca se escribió; este es el de la VM `fs-l4` (2026-11-13). Vive en `~/autostop.sh` de la VM, fuera del repo. Apaga la VM (`sudo shutdown -h now`; la VM queda `TERMINATED` con el disco, igual que con STOP) cuando, en 3 chequeos seguidos cada 120 s: la última línea no vacía de `results/comparison-final/checkpoint-N/RUNLOG.md` es un `LAUNCH END`, `WORKER_STATUS_CHECKPOINT=N job.sh status` no muestra ningún job `RUNNING` y el pid del lock de `run.sh` (`.worker_state/lock`) no está vivo. Variables: `AUTOSTOP_CHECKPOINT` (por defecto 2), `AUTOSTOP_REPO` (`~/dllm-planners`), `AUTOSTOP_INTERVAL`, `AUTOSTOP_CONFIRM`, `AUTOSTOP_DRY_RUN=1` (imprime en vez de apagar y sale).
+
+- **Lanzarlo después de `run.sh`**, en otra ventana de tmux: `bash ~/autostop.sh`. `run.sh` no escribe una línea de inicio en `RUNLOG.md`, así que si se relanza el worker con el auto-stop ya corriendo, el `LAUNCH END` de la corrida anterior cuenta como idle; los 3 chequeos (~6 min) dan margen para que `run.sh` tome el lock. Si el worker se cae y no queda ningún job corriendo, la VM se apaga: es a propósito (no pagar una VM ociosa); se relanza con E2 y E3.
+- **Probado en dry-run** con un repo falso y `job.sh` real, en la laptop y en la VM: sin `RUNLOG`, última línea `START`, `LAUNCH END` con un job `RUNNING`, job terminado con el lock vivo (los cuatro siguen esperando) y todo idle (imprime `DRY RUN` y sale con 0) [medido 2026-11-13, n = 1 por caso]. `sudo -n true` funciona en la VM. **No se probó** que apague la VM de verdad `[hipótesis]`.
+
+```bash
+#!/usr/bin/env bash
+# Stops the VM once the comparison worker has finished a checkpoint and no job of it is still running.
+set -uo pipefail
+REPO="${AUTOSTOP_REPO:-$HOME/dllm-planners}"
+N="${AUTOSTOP_CHECKPOINT:-2}"
+INTERVAL="${AUTOSTOP_INTERVAL:-120}"
+CONFIRM="${AUTOSTOP_CONFIRM:-3}"
+DRY="${AUTOSTOP_DRY_RUN:-0}"
+RUNLOG="$REPO/results/comparison-final/checkpoint-$N/RUNLOG.md"
+log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) autostop: $*"; }
+idle() {
+  [ -f "$RUNLOG" ] || { REASON="no $RUNLOG yet"; return 1; }
+  local last
+  last="$(grep -v '^[[:space:]]*$' "$RUNLOG" | tail -n 1)"
+  [[ "$last" == *" LAUNCH END "* ]] || { REASON="last RUNLOG line is not LAUNCH END"; return 1; }
+  if [ -f "$REPO/.worker_state/lock" ] && kill -0 "$(cat "$REPO/.worker_state/lock")" 2> /dev/null; then
+    REASON="run.sh lock pid is alive"; return 1
+  fi
+  local running
+  running="$(cd "$REPO" && WORKER_STATUS_CHECKPOINT="$N" bash specs/comparison_experiment/worker/job.sh status 2> /dev/null | grep ' RUNNING ' || true)"
+  [ -z "$running" ] || { REASON="jobs RUNNING: $(echo "$running" | tr '\n' ';')"; return 1; }
+  REASON="idle: $last"
+  return 0
+}
+log "watching checkpoint $N ($RUNLOG), every ${INTERVAL}s, $CONFIRM consecutive idle checks, dry_run=$DRY"
+hits=0
+while true; do
+  REASON=""
+  if idle; then hits=$((hits + 1)); else hits=0; fi
+  log "$REASON (idle checks $hits/$CONFIRM)"
+  if [ "$hits" -ge "$CONFIRM" ]; then
+    if [ "$DRY" = 1 ]; then log "DRY RUN: would run 'sudo shutdown -h now'"; exit 0; fi
+    log "stopping the VM"
+    sudo shutdown -h now
+    exit 0
+  fi
+  sleep "$INTERVAL"
+done
+```
 
 ## Reglas para benchmarks
 

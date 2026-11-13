@@ -187,7 +187,7 @@ PROVENANCE = [
     ("git.sha", "b" * 40, "git sha"),
     ("git.dirty", "flip", "git dirty flag"),
     ("dtype.effective", "bfloat16", "effective dtype"),
-    ("hardware.gpu", "NVIDIA L4", "GPU name"),
+    ("hardware.gpu", "Fake GPU (never real hardware)", "GPU name"),
     ("versions.torch", "9.9.9", "torch version"),
     ("versions.transformers", "9.9.9", "transformers version"),
 ]
