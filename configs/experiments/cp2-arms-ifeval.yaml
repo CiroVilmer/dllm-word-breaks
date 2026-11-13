@@ -1,0 +1,28 @@
+# Checkpoint 2, ifeval main items: the E3b grouping arms at k = 2 on Fast-dLLM v2 7B (top-k x arm,
+# ADR-0014, spec-final §6.0), batched engine at the global batch 16 (checkpoint 0 memory check,
+# results/comparison-final/checkpoint-0/tables/memory.md). Copied from cp1-main-ifeval.yaml: the
+# same -main dataset (IFEval (en) and IFEval_es (es) in one file, 491 main pairs; the 50 pilot
+# pairs held out), max_new_tokens, seeds, engine and batch, so the canonical batches hold the same
+# items as in checkpoint 1. co-reveal k = 2 is not rerun: it is checkpoint 1's cp1-main-ifeval
+# k2-b16 cell.
+# Cell order (a hard stop loses the least important cells): one-per-word, random-paced, then
+# no-adjacent-pair and the shifted-boundary placebo.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp2-arms-ifeval.yaml
+name: cp2-arms-ifeval
+description: Checkpoint 2, ifeval, 491 main pairs per language, Fast-dLLM v2 7B top-k k=2 with the E3b grouping arms (one-per-word, random-paced, no-adjacent-pair, shifted-boundary), batch 16.
+dataset: datasets/ifeval-v1-main.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    grouping: one-per-word
+    rate: {kind: topk, k: [2], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: random-paced
+    rate: {kind: topk, k: [2], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: no-adjacent-pair
+    rate: {kind: topk, k: [2], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: shifted-boundary
+    rate: {kind: topk, k: [2], engine: batched, batch: [16]}
