@@ -14,7 +14,7 @@ related: ["[[2026-11-12-ciro-franco-vm-setup]]", "[[2026-11-12-ciro-checkpoint2-
 
 # 2026-11-13 Setup de la VM L4 de Franco para el checkpoint 2
 
-> Consumió el prompt [[2026-11-12-ciro-franco-vm-setup]]. Todo lo `[medido]` de abajo es n = 1 VM, una repetición, corrido por Claude Code con aprobación de Franco. **Sin revisión humana**; Ciro todavía no entró a la VM (ver "Pendiente").
+> Consumió el prompt [[2026-11-12-ciro-franco-vm-setup]]. Todo lo `[medido]` de abajo es n = 1 VM, una repetición, corrido por Claude Code con aprobación de Franco. Ciro revisó la VM y confirmó que está lista para empezar (2026-11-13, mensaje relayado por Franco); el resto del log no lo revisó una persona.
 
 ## Objetivo de la sesión
 
@@ -90,17 +90,20 @@ Diferencias para Ciro: Python 3.11.18 vs 3.11.17 (patch de CPython; que no cambi
 
 ## Horas de VM
 
-Prendida desde 2026-11-13T13:35Z, sin detener. Al escribir este log (~14:05Z): ~0,5 h. Se actualiza al cerrar.
+- 13:35Z a 14:23Z (~0,8 h): setup y chequeos.
+- 14:23Z: detenida para cambiar el tope (GCP no deja cambiar `--max-run-duration` con la VM prendida: "Max run duration cannot be changed while the instance is running" [medido]); `set-scheduling --max-run-duration=41h --instance-termination-action=STOP` (147600 s).
+- `start` con stockout en us-central1-a: arrancó al intento 12, a las 14:37Z [medido]. Después del arranque: GPU, driver, HEAD `67c9159` limpio, secretos (600), `~/autostop.sh`, 15 GB de caché HF, 105 GB libres y claude 2.1.319 intactos [medido].
+- Queda **prendida** (pedido de Franco) desde 14:37Z, con tope de 41 h: se detiene sola a más tardar ~2026-11-15T07:37Z.
 
 ## Comandos de lanzamiento (los corre una persona)
 
-En la laptop (runbook E2; el tope de 41 h es el del checkpoint 2):
+El tope de 41 h ya está puesto desde el arranque de las 14:37Z (el reloj corre desde el arranque, no desde el lanzamiento del worker). Si se lanza mucho más tarde, o después de cualquier detención, repetir en la laptop (runbook E2):
 ```
 gcloud compute instances stop fs-l4 --zone us-central1-a
 gcloud compute instances set-scheduling fs-l4 --zone us-central1-a --max-run-duration=41h --instance-termination-action=STOP
 gcloud compute instances start fs-l4 --zone us-central1-a
-gcloud compute ssh fs-l4 --zone us-central1-a
 ```
+Entrar: `gcloud compute ssh fs-l4 --zone us-central1-a`.
 En la VM, en tmux (ventana 1 el worker, ventana 2 el auto-stop, **después** de arrancar el worker):
 ```
 tmux new -s worker
@@ -118,6 +121,6 @@ Si hay stockout al hacer `start`, reintentar en bucle (la VM está atada a us-ce
 
 ## Pendiente
 
-- Ciro entra por SSH (`gcloud compute ssh cvilmer@fs-l4 --zone us-central1-a --project dllms-planners-franco`), lee el repo con `sudo -iu franco` y confirma el setup y las diferencias de la tabla de entorno.
-- Ciro confirma la versión de imagen de su VM.
+- Lanzar el worker (lo hace una persona, con los comandos de arriba).
+- Ciro no registró la versión exacta de imagen de su VM; queda como diferencia posible sin confirmar.
 - No revisado por una persona: todo lo de este log.
