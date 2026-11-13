@@ -114,6 +114,13 @@ bash ~/autostop.sh
 ```
 Si hay stockout al hacer `start`, reintentar en bucle (la VM está atada a us-central1-a; no se mueve de zona sin recrearla).
 
+## Lanzamiento del checkpoint 2
+
+- Franco lanzó `run.sh` en tmux (`worker`) a las **2026-11-13T14:47:05Z** [medido: `checkpoint-2/launch-env.txt`]: commit `67c9159`, `dirty: false`, claude 2.1.319, `claude-opus-5-5` xhigh, budget USD 80, `settings_sha256` `e1388ddb…` (igual al del checkpoint 1), L4 580.178.04. Sesión `runs/worker/20261113T144705Z-ckpt-2/`.
+- Primer job GPU `cp2-arms-mgsm` arrancó a las 14:48:40Z; a los ~2 min, GPU al 100 % y 16 GB usados [medido]. El worker creó la rama local `cv/exp-comparison-cp2`.
+- `stderr.log`: "Ignoring 17 permissions.allow entries from .claude/settings.json: this workspace has not been trusted". Son las reglas del repo para sesiones humanas; los permisos del worker vienen de `worker/settings.json` (`--settings`). En el checkpoint 1 de Ciro también se denegaron `git branch -a` y `ruff format --check`, que están en esas 17 reglas, así que **probablemente** allá también se ignoraban `[hipótesis: no hay stderr del checkpoint 1 en el repo]`. Denegaciones hasta 14:50Z: `ls ~/.cache/huggingface/hub`, `git checkout -b` (el worker usó `git switch -c`, que sí está permitido), `pytest -q tests/unit -rs`. Ninguna bloquea.
+- Un `~/autostop.sh` lanzado fuera de tmux antes del worker se cortó (lo corté yo para empezar limpio); hay que relanzarlo en una segunda ventana de tmux del worker.
+
 ## Problemas / bloqueos
 
 - Stockout de L4 en las tres zonas de us-central1 durante ~21 min.
@@ -121,6 +128,7 @@ Si hay stockout al hacer `start`, reintentar en bucle (la VM está atada a us-ce
 
 ## Pendiente
 
-- Lanzar el worker (lo hace una persona, con los comandos de arriba).
+- Relanzar `bash ~/autostop.sh` en una segunda ventana de tmux (ver arriba).
+- Revisar el checkpoint 2 cuando el worker escriba `DONE` y crear `HUMAN_APPROVED` (una persona).
 - Ciro no registró la versión exacta de imagen de su VM; queda como diferencia posible sin confirmar.
 - No revisado por una persona: todo lo de este log.
