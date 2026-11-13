@@ -313,6 +313,6 @@ done
 - [ ] Precio real de Spot en la factura y costo de disco e IP del primer día.
 - [ ] Que los otros tres integrantes obtengan la cuota. Franco: `GPUs (all regions)` = 1 pedida y aprobada; las dos de L4 en `us-central1` están en 1 (no se registró si venían así) [medido: 2026-10-28, `gcloud compute project-info describe` y `regions describe`]. Faltan Baltasar y Lorenzo.
 - [ ] Corrida de referencia L4 vs 4090 (tokens y NFE iguales o no).
-- [ ] `set-scheduling --max-run-duration=... --instance-termination-action=STOP` sobre la VM existente `dllm-research-l4` (Parte E2): que acepte el cambio y que corte de verdad.
+- [ ] `set-scheduling --max-run-duration=... --instance-termination-action=STOP` (Parte E2): con la VM prendida GCP lo rechaza ("Max run duration cannot be changed while the instance is running"); con la VM detenida lo acepta (41 h en `fs-l4`) [medido 2026-11-13, Franco]. Al detenerla se libera la L4: el `start` siguiente puede chocar con stockout (12 intentos, ~14 min, en us-central1-a). Falta ver que corte de verdad.
 - [ ] Un dry run de `run.sh` en la VM sin jobs de GPU, para ver con una corrida real que `dontAsk` deniega `git push` y la escritura de `HUMAN_APPROVED` (los tests de CPU no lo prueban).
 - [ ] Que los jobs lanzados con `job.sh` sobrevivan al corte del proceso `claude` (`setsid`, Parte E3).

@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [log, comparison-experiment, checkpoint-2, l4, gcp, vm-setup]
 stage: both
 branch: "fs/chore-vm-setup-ckpt2"
-prompt: ""
+prompt: "[[2026-11-13-franco-checkpoint2-review]]"
 related: ["[[2026-11-12-ciro-franco-vm-setup]]", "[[2026-11-12-ciro-checkpoint2-prep]]", "[[runbook-gcp-l4]]", "[[2026-11-09-vm-prelaunch-checks]]", "[[ADR-0014-e3b-arms-and-pard]]"]
 ---
 
@@ -119,16 +119,30 @@ Si hay stockout al hacer `start`, reintentar en bucle (la VM está atada a us-ce
 - Franco lanzó `run.sh` en tmux (`worker`) a las **2026-11-13T14:47:05Z** [medido: `checkpoint-2/launch-env.txt`]: commit `67c9159`, `dirty: false`, claude 2.1.319, `claude-opus-5-5` xhigh, budget USD 80, `settings_sha256` `e1388ddb…` (igual al del checkpoint 1), L4 580.178.04. Sesión `runs/worker/20261113T144705Z-ckpt-2/`.
 - Primer job GPU `cp2-arms-mgsm` arrancó a las 14:48:40Z; a los ~2 min, GPU al 100 % y 16 GB usados [medido]. El worker creó la rama local `cv/exp-comparison-cp2`.
 - `stderr.log`: "Ignoring 17 permissions.allow entries from .claude/settings.json: this workspace has not been trusted". Son las reglas del repo para sesiones humanas; los permisos del worker vienen de `worker/settings.json` (`--settings`). En el checkpoint 1 de Ciro también se denegaron `git branch -a` y `ruff format --check`, que están en esas 17 reglas, así que **probablemente** allá también se ignoraban `[hipótesis: no hay stderr del checkpoint 1 en el repo]`. Denegaciones hasta 14:50Z: `ls ~/.cache/huggingface/hub`, `git checkout -b` (el worker usó `git switch -c`, que sí está permitido), `pytest -q tests/unit -rs`. Ninguna bloquea.
-- Un `~/autostop.sh` lanzado fuera de tmux antes del worker se cortó (lo corté yo para empezar limpio); hay que relanzarlo en una segunda ventana de tmux del worker.
+- Un `~/autostop.sh` lanzado fuera de tmux antes del worker se cortó (lo corté yo para empezar limpio). Después Franco lo relanzó en una terminal SSH común (fuera de tmux: muere al cerrarla), así que lo dejé además en su propia sesión de tmux: `tmux new -d -s autostop "bash ~/autostop.sh 2>&1 | tee -a ~/autostop.log"` (14:54:45Z; vigila el checkpoint 2) [medido]. Dos copias no se estorban: las dos apagan con la misma condición.
+- Estado a las 14:54Z [medido]: `run.sh`, `ticker.sh` y `claude -p` vivos; `cp2-arms-mgsm` en el brazo `one-per-word` (celda `…-k2-gopw-b16-s0`), batch 4, ~48 s por batch de 16; GPU 76–100 %, 16,3 GB; 105 GB libres; sin denegaciones nuevas.
 
 ## Problemas / bloqueos
 
 - Stockout de L4 en las tres zonas de us-central1 durante ~21 min.
-- Ninguno abierto en el setup.
+- Ninguno abierto en el setup. La revisión humana del checkpoint 2 queda pendiente.
 
-## Pendiente
+## Cómo mirar el avance
 
-- Relanzar `bash ~/autostop.sh` en una segunda ventana de tmux (ver arriba).
+Desde la laptop: `gcloud compute instances describe fs-l4 --zone us-central1-a --format="value(status)"` (RUNNING / TERMINATED). En la VM (`gcloud compute ssh fs-l4 --zone us-central1-a`, después `cd ~/dllm-planners`):
+```
+bash specs/comparison_experiment/worker/job.sh status        # un job por línea: RUNNING / DONE / FAILED / LOST
+cat results/comparison-final/checkpoint-2/RUNLOG.md          # START / END de cada job y LAUNCH END al terminar
+tail -n 5 results/comparison-final/checkpoint-2/PROGRESS.md  # ticker, una línea cada 15 min
+tail -n 3 results/comparison-final/checkpoint-2/jobs/*/log   # batches del job en curso
+tail -n 3 ~/autostop.log                                     # qué ve el auto-stop
+ls results/comparison-final/checkpoint-2/DONE                # existe cuando el worker terminó el checkpoint
+```
+Ver el worker en vivo: `tmux attach -t worker` (salir con `Ctrl-b d`, nunca `Ctrl-c`).
+
+## Próximos pasos
+
+- Cuando aparezca `DONE` (o la VM se detenga), seguir [[2026-11-13-franco-checkpoint2-review]]: traer los resultados (runbook E5) y revisar.
 - Revisar el checkpoint 2 cuando el worker escriba `DONE` y crear `HUMAN_APPROVED` (una persona).
 - Ciro no registró la versión exacta de imagen de su VM; queda como diferencia posible sin confirmar.
 - No revisado por una persona: todo lo de este log.
