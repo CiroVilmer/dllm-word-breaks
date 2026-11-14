@@ -1,0 +1,97 @@
+a,b,comparison,outcome,tau,scope,lang,estimate,ci95_low,ci95_high,value_a,value_b,n_items,n_resamples,seed
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,pooled,es,-4.9183,-5.97393,-3.92362,3.91226,8.83057,663,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,mgsm,es,-2.37208,-3.67155,-1.48076,1.187,3.55908,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,ifeval,es,-5.27497,-6.45462,-4.11874,4.29462,9.56958,463,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,pooled,es,-4.91784,-6.00857,-3.88696,4.34597,9.26381,663,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,mgsm,es,-2.20189,-3.51344,-1.26635,1.62313,3.82502,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,ifeval,es,-5.29829,-6.52955,-4.0949,4.72799,10.0263,463,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,score_pp (exact match),,mgsm,es,4.5,-2.5,11.5,50.5,46,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,score_pp (prompt-level strict),,ifeval,es,-0.407332,-4.48065,3.46232,44.1955,44.6029,491,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,pooled,en,-0.133453,-0.43285,0.185611,0.290617,0.42407,663,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,mgsm,en,-0.106124,-0.175339,-0.0491835,0.0419024,0.148026,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,1.5,ifeval,en,-0.139128,-0.487954,0.236312,0.330214,0.469341,463,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,pooled,en,-0.142231,-0.441793,0.177012,0.303853,0.446085,663,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,mgsm,en,-0.105654,-0.174689,-0.0488295,0.0670438,0.172697,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,word_breaks_per_100,2,ifeval,en,-0.149366,-0.499809,0.225237,0.341554,0.49092,463,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,score_pp (exact match),,mgsm,en,1,-2.5,4.5,68,67,200,10000,0
+k2-gopw-b16,k2-b16,one-per-word - co-reveal,score_pp (prompt-level strict),,ifeval,en,0.814664,-2.44399,4.07332,58.6558,57.8411,491,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,pooled,es,-1.33947,-2.40574,-0.238178,7.49109,8.83057,663,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,mgsm,es,-1.24145,-2.52149,-0.381636,2.31763,3.55908,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,ifeval,es,-1.33207,-2.58724,-0.0944385,8.23751,9.56958,463,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,pooled,es,-1.45099,-2.55173,-0.340336,7.81282,9.26381,663,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,mgsm,es,-1.32288,-2.59735,-0.452806,2.50214,3.82502,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,ifeval,es,-1.44725,-2.69122,-0.207828,8.57903,10.0263,463,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,score_pp (exact match),,mgsm,es,2,-2.5,6.5,48,46,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,score_pp (prompt-level strict),,ifeval,es,1.62933,-2.03666,5.29532,46.2322,44.6029,491,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,pooled,en,-0.00905246,-0.35149,0.409248,0.415018,0.42407,663,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,mgsm,en,-0.0523922,-0.121125,0.000670537,0.0956341,0.148026,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,1.5,ifeval,en,-0.00225096,-0.400901,0.478963,0.46709,0.469341,463,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,pooled,en,-0.0147461,-0.357983,0.400451,0.431338,0.446085,663,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,mgsm,en,-0.0521152,-0.120705,0.000843363,0.120582,0.172697,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,word_breaks_per_100,2,ifeval,en,-0.00891552,-0.407127,0.470459,0.482004,0.49092,463,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,score_pp (exact match),,mgsm,en,0,-1.5,1.5,67,67,200,10000,0
+k2-grp-b16,k2-b16,random-paced - co-reveal,score_pp (prompt-level strict),,ifeval,en,0,-2.85132,2.85132,57.8411,57.8411,491,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,pooled,es,-3.5002,-4.59381,-2.43552,5.33036,8.83057,663,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,mgsm,es,-1.32803,-2.67093,-0.36713,2.23105,3.55908,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,ifeval,es,-3.78086,-5.00394,-2.57256,5.78873,9.56958,463,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,pooled,es,-3.64207,-4.75599,-2.5403,5.62174,9.26381,663,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,mgsm,es,-1.14426,-2.50437,-0.124245,2.68075,3.82502,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,ifeval,es,-3.96959,-5.2159,-2.72879,6.05669,10.0263,463,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,score_pp (exact match),,mgsm,es,0,-8.5,8.5,46,46,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,score_pp (prompt-level strict),,ifeval,es,0.203666,-4.27699,4.48065,44.8065,44.6029,491,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,pooled,en,-0.155746,-0.423957,0.118488,0.268324,0.42407,663,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,mgsm,en,-0.0861681,-0.177345,-0.00590527,0.0618582,0.148026,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,1.5,ifeval,en,-0.166828,-0.476781,0.142196,0.302513,0.469341,463,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,pooled,en,-0.153154,-0.421589,0.119013,0.29293,0.446085,663,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,mgsm,en,-0.0613526,-0.154902,0.0243052,0.111345,0.172697,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,word_breaks_per_100,2,ifeval,en,-0.167921,-0.478345,0.142237,0.322999,0.49092,463,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,score_pp (exact match),,mgsm,en,0,-6,6,67,67,200,10000,0
+k2-gnap-b16,k2-b16,no-adjacent-pair - co-reveal,score_pp (prompt-level strict),,ifeval,en,0,-4.27699,4.27699,57.8411,57.8411,491,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,pooled,es,-0.184397,-1.5298,1.17927,8.64617,8.83057,663,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,mgsm,es,-0.235215,-0.739766,0.260558,3.32387,3.55908,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,ifeval,es,-0.187391,-1.7112,1.41228,9.38219,9.56958,463,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,pooled,es,-0.172313,-1.55148,1.2263,9.0915,9.26381,663,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,mgsm,es,-0.199383,-0.756147,0.35715,3.62563,3.82502,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,ifeval,es,-0.17891,-1.75499,1.44327,9.84737,10.0263,463,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,score_pp (exact match),,mgsm,es,-2.5,-10,5,43.5,46,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,score_pp (prompt-level strict),,ifeval,es,0,-3.66599,3.66599,44.6029,44.6029,491,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,pooled,en,0.147662,-0.160724,0.459443,0.571732,0.42407,663,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,mgsm,en,-0.00236292,-0.0272051,0.0221907,0.145663,0.148026,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,1.5,ifeval,en,0.170878,-0.182671,0.536026,0.640219,0.469341,463,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,pooled,en,0.143514,-0.163758,0.456164,0.589598,0.446085,663,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,mgsm,en,-0.00206311,-0.0270202,0.0226118,0.170634,0.172697,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,word_breaks_per_100,2,ifeval,en,0.166024,-0.189284,0.532234,0.656944,0.49092,463,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,score_pp (exact match),,mgsm,en,-1,-3.5,1.5,66,67,200,10000,0
+k2-gsb-b16,k2-b16,shifted-boundary (placebo) - co-reveal,score_pp (prompt-level strict),,ifeval,en,-2.64766,-5.90631,0.814664,55.1935,57.8411,491,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,pooled,es,-3.57883,-4.56269,-2.6028,3.91226,7.49109,663,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,mgsm,es,-1.13063,-1.51396,-0.764295,1.187,2.31763,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,ifeval,es,-3.94289,-5.06738,-2.83029,4.29462,8.23751,463,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,pooled,es,-3.46685,-4.44956,-2.47608,4.34597,7.81282,663,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,mgsm,es,-0.879009,-1.28877,-0.484612,1.62313,2.50214,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,ifeval,es,-3.85104,-4.97241,-2.72938,4.72799,8.57903,463,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,score_pp (exact match),,mgsm,es,2.5,-4.5,9,50.5,48,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,score_pp (prompt-level strict),,ifeval,es,-2.03666,-5.90631,2.03666,44.1955,46.2322,491,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,pooled,en,-0.1244,-0.549365,0.22519,0.290617,0.415018,663,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,mgsm,en,-0.0537317,-0.0889589,-0.0241775,0.0419024,0.0956341,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,1.5,ifeval,en,-0.136877,-0.631541,0.273251,0.330214,0.46709,463,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,pooled,en,-0.127485,-0.553248,0.223955,0.303853,0.431338,663,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,mgsm,en,-0.0535383,-0.0887603,-0.0237751,0.0670438,0.120582,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,word_breaks_per_100,2,ifeval,en,-0.14045,-0.635759,0.268447,0.341554,0.482004,463,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,score_pp (exact match),,mgsm,en,1,-3,5,68,67,200,10000,0
+k2-gopw-b16,k2-grp-b16,one-per-word - random-paced,score_pp (prompt-level strict),,ifeval,en,0.814664,-2.24033,3.86965,58.6558,57.8411,491,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,pooled,es,-4.73391,-5.98496,-3.54541,3.91226,8.64617,663,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,mgsm,es,-2.13687,-3.44891,-1.254,1.187,3.32387,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,ifeval,es,-5.08757,-6.53914,-3.77249,4.29462,9.38219,463,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,pooled,es,-4.74552,-6.00421,-3.56789,4.34597,9.0915,663,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,mgsm,es,-2.0025,-3.32824,-1.07848,1.62313,3.62563,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,ifeval,es,-5.11938,-6.57057,-3.79928,4.72799,9.84737,463,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),score_pp (exact match),,mgsm,es,7,-1,14.5,50.5,43.5,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),score_pp (prompt-level strict),,ifeval,es,-0.407332,-4.68432,3.86965,44.1955,44.6029,491,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,pooled,en,-0.281114,-0.557975,0.0159788,0.290617,0.571732,663,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,mgsm,en,-0.103761,-0.172138,-0.0500073,0.0419024,0.145663,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,1.5,ifeval,en,-0.310006,-0.630996,0.0514026,0.330214,0.640219,463,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,pooled,en,-0.285745,-0.563689,0.0134061,0.303853,0.589598,663,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,mgsm,en,-0.10359,-0.171592,-0.0499091,0.0670438,0.170634,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),word_breaks_per_100,2,ifeval,en,-0.31539,-0.638393,0.0445871,0.341554,0.656944,463,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),score_pp (exact match),,mgsm,en,2,-2,6,68,66,200,10000,0
+k2-gopw-b16,k2-gsb-b16,one-per-word - shifted-boundary (placebo),score_pp (prompt-level strict),,ifeval,en,3.46232,-0.203666,6.92464,58.6558,55.1935,491,10000,0

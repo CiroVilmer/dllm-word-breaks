@@ -1,0 +1,13 @@
+benchmark,lang,item_id,word,subtype,pieces,reveal_fwds,splice_donor,context
+mgsm,es,mgsm-es-0128,totalo,non_word, total|o,191 189,,"Sexto, calcul la cantidad [[totalo]] del total gastará Dillon."
+ifeval,es,ifeval-es-2485,proniente,non_word, pron|iente,34 33,,"En primer lugar, las proye previsionísticas del Banco BCE, que actualmente presentan un sesgo [[proniente]] al alza, deben ser revisadas con revisión y análisis cuididad, garantizando que se ajusten a la realísticas yísticas disponibles disponibles."
+ifeval,es,ifeval-es-3595,Sencura,non_word,S|enc|ura,359 360 361,,"[[Sencura]], en su fuer,"
+ifeval,es,ifeval-es-2683,darirl,non_word, dar|irl,171 170,,"Sin, puede ser una excelente oportunidad de preservar tu colección y a la vez vez, [[darirl]] a otras personas."
+ifeval,es,ifeval-es-0281,superhé,non_word, super|hé,56 57,,"Pero, si XML fuera un [[superhé]], ¿ serían sus?"
+ifeval,es,ifeval-es-1964,productosren,splice, productos|ren,115 112,aceleraren,2ren: Ofrenren a mejorarren larenren de sus [[productosren]] a través de nuestra experiencia de usuario.
+ifeval,en,ifeval-en-2591,featuresTraits,non_word,features|Traits,618 619,,"""[[featuresTraits]]"": ""College Student"","
+ifeval,en,ifeval-en-1418,TheThe,non_word,(The|The,453 454,,([[TheThe]]
+ifeval,en,ifeval-en-2591,backgroundTraits,non_word,background|Traits,752 753,,"""[[backgroundTraits]]"": ""College Student"","
+ifeval,en,ifeval-en-2905,pathsable,non_word,paths|able,378 379,,"He discovered that the *Catchable Ill* was a *vous*vous, that it was *caught* through the *[[pathsable]] of the *air* air."
+ifeval,en,ifeval-en-1418,TheThe,non_word,(The|The,518 519,,([[TheThe]]
+ifeval,en,ifeval-en-1000,Theod,non_word, The|od,219 218,,[[Theod]] of Ant was the mother of Raymond III and was born in 1120.

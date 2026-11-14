@@ -1,0 +1,21 @@
+setting,arm,lang,bin,n_samples,n_multi_words,word_breaks,wb_per_100_multi,ci95_low,ci95_high
+k2-b16,co-reveal,en,1,420,2087,282,13.5122,9.29297,18.5628
+k2-b16,co-reveal,en,2,305,1691,450,26.6115,15.7352,38.5927
+k2-b16,co-reveal,es,1,640,27389,6722,24.5427,21.9299,27.2072
+k2-b16,co-reveal,es,2,629,20311,9482,46.6841,42.0795,51.0562
+k2-gnap-b16,no-adjacent-pair,en,1,467,2904,411,14.1529,7.01291,24.1896
+k2-gnap-b16,no-adjacent-pair,en,2,65,170,47,27.6471,15.508,43.6376
+k2-gnap-b16,no-adjacent-pair,es,1,639,37705,7961,21.1139,18.5531,23.7274
+k2-gnap-b16,no-adjacent-pair,es,2,457,3064,1515,49.4452,42.1243,56.4632
+k2-gopw-b16,one-per-word,en,1,453,3649,500,13.7024,5.79148,24.9353
+k2-gopw-b16,one-per-word,en,2,4,5,5,100,100,100
+k2-gopw-b16,one-per-word,es,1,646,40691,6985,17.166,14.9124,19.7505
+k2-gopw-b16,one-per-word,es,2,99,115,87,75.6522,66.6667,83.786
+k2-grp-b16,random-paced,en,1,428,2438,397,16.2838,7.87707,27.3982
+k2-grp-b16,random-paced,en,2,260,1008,315,31.25,15.9389,49.4857
+k2-grp-b16,random-paced,es,1,643,30013,7611,25.359,22.6639,28.0908
+k2-grp-b16,random-paced,es,2,623,13374,5591,41.805,37.4077,46.1819
+k2-gsb-b16,shifted-boundary (placebo),en,1,425,2411,549,22.7706,13.6916,32.2486
+k2-gsb-b16,shifted-boundary (placebo),en,2,304,1155,443,38.355,28.1824,49.6681
+k2-gsb-b16,shifted-boundary (placebo),es,1,637,32325,8777,27.1524,23.7655,30.6877
+k2-gsb-b16,shifted-boundary (placebo),es,2,620,16062,7260,45.1999,39.1747,50.9894
