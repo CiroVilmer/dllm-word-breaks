@@ -121,3 +121,9 @@ Salen de [[2026-10-27-ar-baselines-harness]] (estado de cada pregunta en su últ
 - **Nombre del planner AR.** `top-k` con k = 1 más `paradigm: autoregressive` es el default del plan. Ciro lo preguntó y no hay respuesta registrada.
 - **Script de velocidad: entorno incompleto.** No se registran `vram_gib` ni `gpu_exclusive` (la 4090 es compartida, así que la contención cambia el reloj). Además, el script repite el loop de `run_ladder` en vez de llamarlo. Ninguna corrida en L4 todavía; decidir la máquina para los números de reloj.
   - 2026-10-28: corrido en la laptop (`qwen3-0.6b-ar`, batch 1 a 8; ver [[2026-10-28-ar-laptop-smoke]]). El JSON de velocidad sigue sin `vram_gib` ni `gpu_exclusive`.
+
+## Checkpoint 2, brazos E3b (2026-11-14)
+
+- **Identidad de tokens entre VMs.** `co-reveal` k = 2 corrió en la VM de Ciro y los brazos en la de Franco (mismo driver, torch, CUDA y transformers; Python 3.11.17 vs 3.11.18). No se midió si `co-reveal` da los mismos tokens en las dos VMs; sin eso, parte de cada diferencia brazo − `co-reveal` del gráfico 32 puede ser la máquina `[hipótesis]`. Ver [[2026-11-14-checkpoint2-arm-plots]].
+- **`steps_total` de T3b.1.** La tabla 38 usa `nfe_decode` como cantidad de pasos de decodificación; confirmar con Ciro.
+- **`one-per-word` con dos piezas en el mismo forward.** 115 de 40.806 palabras multi-token (es) y 5 de 3.654 (en) de la salida final tienen dos piezas reveladas juntas [medido: `checkpoint-2/plots/data/checks.md`]. La explicación probable (R3 sobre tokens predichos vs palabra final) no se verificó.

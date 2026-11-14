@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-11-13
+updated: 2026-11-14
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -223,7 +223,7 @@ Cuando el worker termina un checkpoint escribe `DONE`. **Solo una persona crea `
 
 ### E5. Traer los resultados
 
-El worker puede hacer `git commit` en su rama local pero no `push`. Dos caminos, ambos sin credenciales de escritura en la VM (el bundle con base explícita no se probó todavía `[hipótesis]`; `gcloud compute scp` y `tar` sí [medido 2026-10-25]):
+El worker puede hacer `git commit` en su rama local pero no `push`. Dos caminos, ambos sin credenciales de escritura en la VM (`gcloud compute scp` y `tar` [medido 2026-10-25]; el bundle con base explícita, en el checkpoint 2: Ciro creó `cp2.bundle` = `67c9159..cv/exp-comparison-cp2` y un tar de 613 MB en `fs-l4`, y en la laptop (WSL) `git bundle verify` y `git fetch <bundle> cv/exp-comparison-cp2:cv/exp-comparison-cp2` funcionaron, con un `gcloud compute scp` por archivo [medido 2026-11-14, n = 1; ver [[2026-11-14-franco-checkpoint2-results]]]):
 
 ```
 # en la VM
@@ -243,7 +243,7 @@ Si `gcloud compute scp` falla en Windows porque usa `pscp` (no expande `~` y no 
 La VM de Ciro tenía un auto-stop que nunca se escribió; este es el de la VM `fs-l4` (2026-11-13). Vive en `~/autostop.sh` de la VM, fuera del repo. Apaga la VM (`sudo shutdown -h now`; la VM queda `TERMINATED` con el disco, igual que con STOP) cuando, en 3 chequeos seguidos cada 120 s: la última línea no vacía de `results/comparison-final/checkpoint-N/RUNLOG.md` es un `LAUNCH END`, `WORKER_STATUS_CHECKPOINT=N job.sh status` no muestra ningún job `RUNNING` y el pid del lock de `run.sh` (`.worker_state/lock`) no está vivo. Variables: `AUTOSTOP_CHECKPOINT` (por defecto 2), `AUTOSTOP_REPO` (`~/dllm-planners`), `AUTOSTOP_INTERVAL`, `AUTOSTOP_CONFIRM`, `AUTOSTOP_DRY_RUN=1` (imprime en vez de apagar y sale).
 
 - **Lanzarlo después de `run.sh`**, en otra ventana de tmux: `bash ~/autostop.sh`. `run.sh` no escribe una línea de inicio en `RUNLOG.md`, así que si se relanza el worker con el auto-stop ya corriendo, el `LAUNCH END` de la corrida anterior cuenta como idle; los 3 chequeos (~6 min) dan margen para que `run.sh` tome el lock. Si el worker se cae y no queda ningún job corriendo, la VM se apaga: es a propósito (no pagar una VM ociosa); se relanza con E2 y E3.
-- **Probado en dry-run** con un repo falso y `job.sh` real, en la laptop y en la VM: sin `RUNLOG`, última línea `START`, `LAUNCH END` con un job `RUNNING`, job terminado con el lock vivo (los cuatro siguen esperando) y todo idle (imprime `DRY RUN` y sale con 0) [medido 2026-11-13, n = 1 por caso]. `sudo -n true` funciona en la VM. **No se probó** que apague la VM de verdad `[hipótesis]`.
+- **Probado en dry-run** con un repo falso y `job.sh` real, en la laptop y en la VM: sin `RUNLOG`, última línea `START`, `LAUNCH END` con un job `RUNNING`, job terminado con el lock vivo (los cuatro siguen esperando) y todo idle (imprime `DRY RUN` y sale con 0) [medido 2026-11-13, n = 1 por caso]. `sudo -n true` funciona en la VM. **Apagado real probado** en el checkpoint 2: `LAUNCH END` a las 02:00:28Z del 2026-11-14, idle 1/3 a 3/3 a las 02:00:47, 02:02:47 y 02:04:47Z, `stopping the VM` a las 02:04:47Z; GCP registró `compute.instances.guestTerminate` a las 02:05:25Z y la VM quedó `TERMINATED` [medido: `~/autostop.log` y Cloud Logging, n = 1; ver [[2026-11-14-franco-checkpoint2-results]]].
 
 ```bash
 #!/usr/bin/env bash

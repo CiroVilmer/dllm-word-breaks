@@ -49,3 +49,5 @@ Notas de modelo (borradores sin revisión humana; selección propuesta en [[ADR-
 ## Spec del experimento de comparación (issue #14)
 
 Decisiones en `specs/comparison_experiment/decisions/` (2026-11-02). Investigación: [[2026-10-31-experiment-spec-research]], [[2026-11-02-comparison-metrics]], [[2026-11-02-comparison-models]], [[2026-11-02-harness-readiness-audit]]. Sesiones siguientes: [[2026-11-02-ciro-harness-comparison-experiment]], [[2026-11-02-ciro-comparison-spec-plan]]. Log: [[2026-11-02-ciro-comparison-experiment-spec]]. Borradores sin revisión humana.
+
+Checkpoint 2 (brazos E3b a k = 2, 2026-11-13/14): resultados en `results/comparison-final/checkpoint-2/`, gráficos y tablas renderizados después de la corrida según [[2026-11-14-checkpoint2-arm-plots]]; log [[2026-11-14-franco-checkpoint2-results]]. Descriptivo, sin revisión humana.
