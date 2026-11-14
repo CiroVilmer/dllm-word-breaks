@@ -61,7 +61,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 | 0 | L4 checks and memory check; decoder validation; pilot (k = 1, k = 4, τ = 0.9) and power recompute (9–11); latency smoke (≤ 5) | 16 |
 | 1 | k sweep of Fast-dLLM v2 (63); τ = 0.9 cell (13–30); LLaDA control (5.8) | 99 |
 | 2 | grouping arms at k = 2 (E3b), MGSM and IFEval, Spanish and English (projected 10–15 at batch 16 from checkpoint 1's COST.md) | 36.8 |
-| 3 | frontier of `one-per-word` at k = 4 and 8 (23); PARD (11.5); AR anchor, Qwen only (11) | 45.5 |
+| 3 | frontier of `one-per-word` and `random-paced` at k = 4 and 8; PARD; AR anchor, Qwen only (projected 9–22 at batch 16 from checkpoints 1 and 2's COST.md) | 45.5 |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
@@ -229,12 +229,19 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 - **Outcome**, per cell and language, descriptive: word breaks per 100 words (non_word + splice, detector det2, Zipf τ 1.5; 2.0 as sensitivity), the same metric as table 37; repetition (duplicates per 100 words) beside it; scores with intervals; realized tokens per forward from `summary.csv`. Word breaks are hand arithmetic from the `summary_broken_words_v2.csv` counts, as in checkpoint 1 (Deviations, item 9): say that they include the IFEval response-language items.
 - Paired arm − `co-reveal` contrasts with intervals (plot 32), table 38 and the updates of 34 and 41 have no script (`table37.py` leaves arm cells out on purpose). Report them absent with the reason "no script for the arm contrasts (tier B); the humans render them after the checkpoint". Do not write one.
 
-**Checkpoint 3**, in this order:
-1. Frontier: `one-per-word` at k = 4 and 8 on MGSM and IFEval, Spanish and English, with the same flow as checkpoint 2 (one spec per benchmark, both languages in one file, batch 16). Its k = 2 point comes from checkpoint 2.
-2. PARD at its official configuration, Spanish and English, on MGSM and IFEval.
-3. AR anchor: Qwen2.5-7B-Instruct on MGSM, FLORES+ and IFEval, Spanish and English, all main items.
+**Checkpoint 3**, in this order (Ciro, 2026-11-14). Everything here is descriptive; checkpoint 1's table 37 stays the only label.
+1. **Frontier:** `one-per-word` and `random-paced` (top-k × grouping, as in checkpoint 2) at k = 4 and k = 8, Fast-dLLM v2, MGSM and IFEval, Spanish and English, all main items, batch 16. Their k = 2 points come from checkpoint 2, and the `co-reveal` points at k = 1, 2, 4 and 8 from checkpoint 1: do not run any of them again.
+2. **PARD:** count rule `threshold-prefix` × `co-reveal` (rate kind `threshold-prefix`, see `src/dllm_planners/bench/spec.py`) at its official configuration for Fast-dLLM v2 (2607.24306 §5; τ = 0.9 is expected: write down the value you used and where you read it), MGSM and IFEval, Spanish and English, all main items, batch 16. Its reference is checkpoint 1's threshold τ = 0.9 cell (`tau0.9-b16` of `cp1-main-mgsm` and `cp1-main-ifeval`): do not run it again.
+3. **AR anchor:** Qwen2.5-7B-Instruct (`qwen2.5-7b-instruct-ar`, `pairs_with: fast-dllm-v2-7b`, rate `{kind: autoregressive, engine: hf-generate, batch: [16]}`) on MGSM, FLORES+ and IFEval, Spanish and English, all main items.
 
-Deliver 33 and 39 (both tier B, see Plots and tables), and the final version of every table that has a renderer.
+- **Same flow as checkpoints 1 and 2.** One spec per benchmark and model family, copied from `cp1-main-{mgsm,flores,ifeval}.yaml`: the same `-main` dataset file (Spanish and English in one file), `max_new_tokens` and `seeds: [0]`; batch 16. Fast-dLLM v2: `configs/experiments/cp3-dllm-mgsm.yaml` and `cp3-dllm-ifeval.yaml`, with `engine: batched`. Qwen: `cp3-ar-mgsm.yaml`, `cp3-ar-flores.yaml` and `cp3-ar-ifeval.yaml`. Do not split the languages into separate files or specs. Never pass `--limit`. Check every spec with `bench.py plan` before the first GPU job.
+- **Order**, so that a hard stop loses the least important cells. Jobs: `cp3-dllm-mgsm`, `cp3-dllm-ifeval`, then `cp3-ar-mgsm`, `cp3-ar-ifeval`, `cp3-ar-flores`. Cells inside each Fast-dLLM v2 spec: `one-per-word` k = 4, `random-paced` k = 4, `one-per-word` k = 8, `random-paced` k = 8, then PARD.
+- When fewer than k positions are eligible, reveal fewer and report the shortfall (`items.csv`: `requested_total`, `shortfall_steps`, `shortfall_positions`).
+- **After each spec** (CPU): `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`. This includes the Qwen specs: Qwen's word breaks are scored like every other cell. At the end: `uv run python scripts/table37.py scores --items <the five cp3 items.csv> --out-dir results/comparison-final/checkpoint-3/tables`.
+- **Outcome**, per cell and language, descriptive, as in checkpoint 2: word breaks per 100 words (non_word + splice, det2, Zipf τ 1.5; 2.0 as sensitivity) by hand arithmetic from `summary_broken_words_v2.csv` (say that they include the IFEval response-language items); repetition beside it; scores with intervals; realized tokens per forward from `summary.csv`. For Qwen: scores and word breaks per benchmark and language (table 39).
+- Plot 33, table 39 and paired contrasts with intervals (arm or PARD minus its reference) have no script: report them absent with the reason "no script (tier B); the humans render them after the checkpoint". Do not write one.
+
+Deliver the outcome above, 33 and 39 (both tier B, see Plots and tables), and the final version of every table that has a renderer.
 
 # Plots and tables
 
@@ -247,9 +254,9 @@ Plots (tier B, not built on main):
 - 31. Score relative to k = 1 vs k, Spanish vs English; descriptive (F3a.1 layout, intervals only).
 - 32. Forest plot at k = 2: each arm minus `co-reveal`, in word breaks and in score, with 95% intervals (F3b.1 layout, intervals only).
 - 33. Frontier: broken words and score vs forward passes per word.
-  - One curve per arm. `co-reveal` has points at k = 1, 2, 4 and 8, and `one-per-word` at k = 2, 4 and 8.
-  - The other arms are single points at k = 2.
-  - Threshold τ = 0.9 and PARD are single points at the cost they realized.
+  - One curve per arm. `co-reveal` has points at k = 1, 2, 4 and 8; `one-per-word` and `random-paced` at k = 2, 4 and 8.
+  - `no-adjacent-pair` and `shifted-boundary` are single points at k = 2.
+  - Threshold τ = 0.9 and PARD are single points at the cost they realized; LLaDA (k = 1 and 4) and Qwen2.5-7B (one token per forward) are added as their own points.
 - 34. Mechanism: break rate by how many pieces of the word were revealed in the same step.
 
 Tables (38, 39, 41 and 42 are tier B, not built):
@@ -259,7 +266,7 @@ Tables (38, 39, 41 and 42 are tier B, not built):
   - If none are there, the cell reads "absent: no human labels".
 - 37. The decision at k = 4 on word breaks (non_word + splice per 100 words): Spanish minus English difference, interval, label and validation status. `scripts/table37.py table`, with the per-benchmark rows beside the pooled one.
 - 38. Validity of each arm: realized tokens per forward pass, steps with a shortfall, and extra forward passes compared with `co-reveal` (T3b.1).
-- 39. AR anchor: scores of Qwen2.5-7B-Instruct on the same benchmarks and languages.
+- 39. AR anchor: scores and word breaks per 100 words of Qwen2.5-7B-Instruct on the same benchmarks and languages.
 - 40. Latency smoke, by language and batch (1, 8, 16):
   - the measured dLLM/AR time ratio and output words per second;
   - the literature range (English only), with the source and every mismatch (GPU, batch, decoding rule, output length). Built by `scripts/smoke_ratio.py literature` (before timing) and `table` (run once, after the diagnostics): `uv run python scripts/smoke_ratio.py table --literature results/comparison-final/checkpoint-0/tables/literature-range.json --dllm <the keep dLLM files> --ar <the AR files> [--drop <the drop files> --drop-agreement <the keep-vs-drop reports>] --out-csv results/comparison-final/checkpoint-0/tables/table40.csv --out-md results/comparison-final/checkpoint-0/tables/table40.md`; the `finished_rows: drop` sensitivity row is added where it exists. The table also prints each dLLM cell's prefill forward total and the batch's total forward passes (counted once per batch call).
