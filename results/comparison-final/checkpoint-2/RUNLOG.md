@@ -1,0 +1,5 @@
+- 2026-11-13T14:48:40Z START cp2-arms-mgsm :: uv run python scripts/bench.py run configs/experiments/cp2-arms-mgsm.yaml
+- 2026-11-13T16:08:07Z END cp2-arms-mgsm exit=0 elapsed=4767s
+- 2026-11-13T16:08:30Z START cp2-arms-ifeval :: uv run python scripts/bench.py run configs/experiments/cp2-arms-ifeval.yaml
+- 2026-11-14T01:43:31Z END cp2-arms-ifeval exit=0 elapsed=34501s
+- 2026-11-14T02:00:28Z LAUNCH END exit=0
