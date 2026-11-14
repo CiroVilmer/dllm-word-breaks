@@ -1,0 +1,33 @@
+# Checkpoint 3, ifeval main items, Fast-dLLM v2 7B, batched engine at the global batch 16 (checkpoint 0
+# memory check, results/comparison-final/checkpoint-0/tables/memory.md):
+#   1. frontier: one-per-word and random-paced (top-k x grouping arm, ADR-0014, spec-final §6.0) at
+#      k = 4 and k = 8 (their k = 2 points are checkpoint 2's cp2-arms-ifeval; co-reveal at k = 1, 2, 4
+#      and 8 is checkpoint 1's cp1-main-ifeval: none of them is rerun);
+#   2. PARD: count rule threshold-prefix x co-reveal at tau = 0.9, the value 2607.24306 §5.2 states for
+#      Fast-dLLM v2 ("we use tau_c = 0.9 for Fast-dLLM v2 and SDAR"); its reference is checkpoint 1's
+#      tau0.9-b16 cell of cp1-main-ifeval (not rerun).
+# Copied from cp1-main-ifeval.yaml: the same -main dataset (IFEval en and IFEval_es in one file, 491
+# main pairs; the 50 pilot pairs held out), max_new_tokens, seeds, engine and batch, so the canonical
+# batches hold the same items as in checkpoints 1 and 2. Cell order (a hard stop loses the least
+# important cells): one-per-word k4, random-paced k4, one-per-word k8, random-paced k8, then PARD.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp3-dllm-ifeval.yaml
+name: cp3-dllm-ifeval
+description: Checkpoint 3, ifeval, 491 main pairs per language, Fast-dLLM v2 7B top-k one-per-word and random-paced at k=4 and 8, and PARD (threshold-prefix tau=0.9), batch 16.
+dataset: datasets/ifeval-v1-main.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    grouping: one-per-word
+    rate: {kind: topk, k: [4], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: random-paced
+    rate: {kind: topk, k: [4], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: one-per-word
+    rate: {kind: topk, k: [8], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    grouping: random-paced
+    rate: {kind: topk, k: [8], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [16]}

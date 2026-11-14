@@ -1,0 +1,15 @@
+# Checkpoint 3, ifeval main items: the AR anchor, Qwen2.5-7B-Instruct paired with Fast-dLLM v2 7B (its
+# rendered prompt ids and stop [151645], configs/models.yaml), greedy, HF generate with KV cache in
+# static left-padded batches of the global batch 16 (engine hf-generate, models/ar_generate.py).
+# Copied from cp1-main-ifeval.yaml: the same -main dataset (IFEval en and IFEval_es in one file, 491
+# main pairs; the 50 pilot pairs held out), max_new_tokens and seeds.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp3-ar-ifeval.yaml
+name: cp3-ar-ifeval
+description: Checkpoint 3, ifeval, 491 main pairs per language, AR anchor Qwen2.5-7B-Instruct (pairs with Fast-dLLM v2 7B), HF generate, batch 16.
+dataset: datasets/ifeval-v1-main.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: fast-dllm-v2-7b
+    rate: {kind: autoregressive, engine: hf-generate, batch: [16]}

@@ -1,0 +1,15 @@
+# Checkpoint 3, flores main items: the AR anchor, Qwen2.5-7B-Instruct paired with Fast-dLLM v2 7B (its
+# rendered prompt ids and stop [151645], configs/models.yaml), greedy, HF generate with KV cache in
+# static left-padded batches of the global batch 16 (engine hf-generate, models/ar_generate.py).
+# Copied from cp1-main-flores.yaml: the same -main dataset (en->es is the Spanish condition, es->en the
+# English one, 962 main pairs; the 50 pilot pairs held out), max_new_tokens and seeds.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp3-ar-flores.yaml
+name: cp3-ar-flores
+description: Checkpoint 3, flores, 962 main pairs per language, AR anchor Qwen2.5-7B-Instruct (pairs with Fast-dLLM v2 7B), HF generate, batch 16.
+dataset: datasets/gated/flores-plus-devtest-v1-main.jsonl
+max_new_tokens: 128
+seeds: [0]
+cells:
+  - model: qwen2.5-7b-instruct-ar
+    pairs_with: fast-dllm-v2-7b
+    rate: {kind: autoregressive, engine: hf-generate, batch: [16]}
