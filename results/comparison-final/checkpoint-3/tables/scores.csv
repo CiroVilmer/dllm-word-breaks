@@ -1,0 +1,27 @@
+experiment,model,setting,lang,n_items,score,metric,ci95_low,ci95_high,n_resamples,seed
+cp3-ar-flores,qwen2.5-7b-instruct-ar,ar-gen-b16,en,962,55.12248861272355,corpus chrF++,54.18648575796918,56.04160907980703,10000,0
+cp3-ar-flores,qwen2.5-7b-instruct-ar,ar-gen-b16,es,962,50.17956233211375,corpus chrF++,49.45659557497927,50.892963937870654,10000,0
+cp3-ar-ifeval,qwen2.5-7b-instruct-ar,ar-gen-b16,en,491,0.7413441955193483,mean quality_primary,0.7026476578411406,0.780040733197556,10000,0
+cp3-ar-ifeval,qwen2.5-7b-instruct-ar,ar-gen-b16,es,491,0.6619144602851323,mean quality_primary,0.6191446028513238,0.7026476578411406,10000,0
+cp3-ar-mgsm,qwen2.5-7b-instruct-ar,ar-gen-b16,en,200,0.79,mean quality_primary,0.73,0.845,10000,0
+cp3-ar-mgsm,qwen2.5-7b-instruct-ar,ar-gen-b16,es,200,0.755,mean quality_primary,0.695,0.815,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k4-gopw-b16,en,491,0.439918533604888,mean quality_primary,0.3971486761710794,0.48268839103869654,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k4-gopw-b16,es,491,0.2892057026476578,mean quality_primary,0.2484725050916497,0.329938900203666,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k4-grp-b16,en,491,0.4378818737270876,mean quality_primary,0.395112016293279,0.48268839103869654,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k4-grp-b16,es,491,0.2892057026476578,mean quality_primary,0.25045824847250514,0.329938900203666,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k8-gopw-b16,en,491,0.29938900203665986,mean quality_primary,0.25865580448065173,0.3380855397148676,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k8-gopw-b16,es,491,0.23421588594704684,mean quality_primary,0.1975560081466395,0.2729124236252546,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k8-grp-b16,en,491,0.3014256619144603,mean quality_primary,0.26272912423625255,0.3421588594704684,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,k8-grp-b16,es,491,0.22606924643584522,mean quality_primary,0.1894093686354379,0.26476578411405294,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,ptau0.9-b16,en,491,0.6537678207739308,mean quality_primary,0.6109979633401222,0.6965376782077393,10000,0
+cp3-dllm-ifeval,fast-dllm-v2-7b,ptau0.9-b16,es,491,0.5173116089613035,mean quality_primary,0.4745417515274949,0.5621181262729125,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k4-gopw-b16,en,200,0.435,mean quality_primary,0.365,0.505,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k4-gopw-b16,es,200,0.165,mean quality_primary,0.115,0.22,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k4-grp-b16,en,200,0.425,mean quality_primary,0.355,0.495,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k4-grp-b16,es,200,0.17,mean quality_primary,0.12,0.225,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k8-gopw-b16,en,200,0.065,mean quality_primary,0.035,0.1,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k8-gopw-b16,es,200,0.01,mean quality_primary,0.0,0.025,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k8-grp-b16,en,200,0.075,mean quality_primary,0.04,0.11,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,k8-grp-b16,es,200,0.005,mean quality_primary,0.0,0.015,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,ptau0.9-b16,en,200,0.835,mean quality_primary,0.78,0.885,10000,0
+cp3-dllm-mgsm,fast-dllm-v2-7b,ptau0.9-b16,es,200,0.635,mean quality_primary,0.565,0.7,10000,0

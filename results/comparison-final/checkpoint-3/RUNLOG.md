@@ -1,0 +1,13 @@
+- 2026-11-14T17:45:04Z START cp3-dllm-mgsm :: uv run python scripts/bench.py run configs/experiments/cp3-dllm-mgsm.yaml
+- 2026-11-14T19:05:15Z END cp3-dllm-mgsm exit=0 elapsed=4811s
+- 2026-11-14T19:05:20Z START cp3-dllm-ifeval :: uv run python scripts/bench.py run configs/experiments/cp3-dllm-ifeval.yaml
+- 2026-11-15T06:04:51Z END cp3-dllm-ifeval exit=0 elapsed=39571s
+- 2026-11-15T06:04:59Z START cp3-download-qwen :: uv run python scripts/download_models.py qwen2.5-7b-instruct-ar
+- 2026-11-15T06:05:01Z END cp3-download-qwen exit=0 elapsed=2s
+- 2026-11-15T06:26:09Z START cp3-ar-mgsm :: uv run python scripts/bench.py run configs/experiments/cp3-ar-mgsm.yaml
+- 2026-11-15T06:46:11Z END cp3-ar-mgsm exit=0 elapsed=1202s
+- 2026-11-15T06:46:32Z START cp3-ar-ifeval :: uv run python scripts/bench.py run configs/experiments/cp3-ar-ifeval.yaml
+- 2026-11-15T08:31:08Z END cp3-ar-ifeval exit=0 elapsed=6276s
+- 2026-11-15T08:31:29Z START cp3-ar-flores :: uv run python scripts/bench.py run configs/experiments/cp3-ar-flores.yaml
+- 2026-11-15T08:45:35Z END cp3-ar-flores exit=0 elapsed=846s
+- 2026-11-15T08:49:49Z LAUNCH END exit=0
