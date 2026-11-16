@@ -1,6 +1,6 @@
 # ruff: noqa: E501
-"""Builds the short results compendium of the comparison experiment (experiment 1): checkpoints 0 to 2,
-plus the planned content of checkpoint 3. Run from the repository root:
+"""Builds the short results compendium of the comparison experiment (experiment 1): checkpoints 0 to 3.
+Run from the repository root:
 
     uv run --no-project --with reportlab --with pillow python reports/experiment_1/build_pdf.py
 
@@ -23,7 +23,7 @@ from pdfkit import Doc, box, para, toc  # noqa: E402
 from reportlab.platypus import PageBreak, Spacer  # noqa: E402
 
 PDF = HERE / "experimento-1-resultados.pdf"
-TITLE = "Experimento 1: resultados de los checkpoints 0, 1 y 2"
+TITLE = "Experimento 1: resultados de los checkpoints 0 a 3"
 
 
 def cover():
@@ -31,7 +31,7 @@ def cover():
     add(Spacer(1, 1.2 * 28.35))
     add(
         para(
-            "Experimento 1 (comparación de planners)<br/>Resultados de los checkpoints 0, 1 y 2",
+            "Experimento 1 (comparación de planners)<br/>Resultados de los checkpoints 0 a 3",
             "title",
         )
     )
@@ -44,7 +44,7 @@ def cover():
     add(Spacer(1, 8))
     add(
         para(
-            "Procesamiento del Lenguaje Natural · Universidad de San Andrés · 14 de noviembre de 2026",
+            "Procesamiento del Lenguaje Natural · Universidad de San Andrés · 15 de noviembre de 2026",
             "center",
         )
     )
@@ -54,14 +54,14 @@ def cover():
             "COMPENDIO DE RESULTADOS: SIN ANÁLISIS Y SIN REVISIÓN HUMANA",
             [
                 "Reúne, por checkpoint, las tablas y los gráficos principales del experimento de comparación que están en el repositorio "
-                "(commit 3c525c4), cada uno con su archivo fuente y una línea sobre qué muestra. No hay interpretaciones ni conclusiones: "
+                "(commit 1e2b0e9), cada uno con su archivo fuente y una línea sobre qué muestra. No hay interpretaciones ni conclusiones: "
                 "es el punto de partida para los análisis del equipo. Los diagnósticos, el detalle por ítem y los costos completos quedan en los "
                 + mono("RESULT.md")
                 + " y "
                 + mono("COST.md")
                 + " de cada checkpoint.",
                 "<b>Estado.</b> Nada fue revisado por un humano, salvo las aprobaciones de checkpoint (HUMAN_APPROVED de los checkpoints 1 y 2). "
-                "La métrica de palabras rotas no está validada (tabla 36 ausente: no hay etiquetas humanas). El checkpoint 3 está en curso.",
+                "La métrica de palabras rotas no está validada (tabla 36 ausente: no hay etiquetas humanas). El checkpoint 3 terminó y todavía no tiene HUMAN_APPROVED.",
             ],
         )
     )
@@ -88,7 +88,7 @@ def how_to_read():
         ],
         [
             "Planners",
-            "top-k (k tokens por paso dentro del sub-bloque) o threshold τ = 0,9, con co-reveal; en el checkpoint 2, los brazos de agrupamiento a k = 2.",
+            "top-k (k tokens por paso dentro del sub-bloque) o threshold τ = 0,9, con co-reveal; brazos de agrupamiento a k = 2 (checkpoint 2) y a k = 4 y 8 (checkpoint 3); PARD (threshold-prefix, τ = 0,9) en el checkpoint 3.",
         ],
         [
             "Benchmarks",
@@ -130,7 +130,7 @@ def how_to_read():
         ["Faltante", "Pasos en los que un brazo revela menos de k = min(k, candidatos) tokens."],
         [
             "Intervalos",
-            "IC95 bootstrap percentil: pareado por ítem para los contrastes (10.000 remuestreos, semilla 0, es y en juntos, estratos por benchmark); por celda para los puntajes.",
+            "IC95 bootstrap percentil: pareado por ítem para los contrastes (10.000 remuestreos, semilla 0, es y en juntos, estratos por benchmark; en el checkpoint 3, es y en por separado); por celda para los puntajes y, en el checkpoint 3, para los word breaks de cada celda.",
         ],
         [
             "Etiqueta de la tabla 37",

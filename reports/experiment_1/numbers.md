@@ -37,3 +37,10 @@ Generado por `build_pdf.py`. Cada cuadro y figura del PDF con su página y sus a
 | 4.2 Validez de los brazos (tabla 38) | Cuadro 18 | 18 | `results/comparison-final/checkpoint-2/tables/table38.csv`<br>`results/comparison-final/checkpoint-2/tables/table38.md` |
 | 4.3 Palabras rotas según las piezas reveladas juntas (reemplaza al gráfico 34) | Figura 14 | 18 | `reports/experiment_1/figures/breaks-by-bin-cp2.png`<br>`reports/experiment_1/figures/data/breaks_by_bin_cp2.csv`<br>`results/comparison-final/checkpoint-2/plots/data/mechanism.csv` |
 | 4.4 Ejemplos de word breaks de one-per-word (tabla 41) | Cuadro 19 | 19 | `results/comparison-final/checkpoint-2/tables/table41.csv`<br>`results/comparison-final/checkpoint-2/tables/table41.md` |
+| 5.1 Frontera: palabras rotas y puntaje según forwards por palabra (gráfico 33) | Figura 15 | 20 | `results/comparison-final/checkpoint-3/plots/plot33-frontier.png`<br>`results/comparison-final/checkpoint-3/plots/data/cells.csv` |
+| 5.2 Word breaks y puntajes por celda | Cuadro 20 | 21 | `results/comparison-final/checkpoint-3/plots/data/cells.csv` |
+| 5.2 Word breaks y puntajes por celda | Cuadro 21 | 21 | `results/comparison-final/checkpoint-3/plots/data/cells.csv`<br>`results/comparison-final/checkpoint-3/tables/scores.csv`<br>`results/comparison-final/checkpoint-1/tables/main/scores.csv` |
+| 5.2 Word breaks y puntajes por celda | Figura 16 | 22 | `results/comparison-final/checkpoint-3/plots/wb-vs-score.png`<br>`results/comparison-final/checkpoint-3/plots/data/cells.csv` |
+| 5.3 PARD frente a threshold τ = 0,9 | Cuadro 22 | 23 | `results/comparison-final/checkpoint-3/tables/pard_vs_threshold.csv`<br>`results/comparison-final/checkpoint-3/tables/pard_vs_threshold.md` |
+| 5.4 Ancla AR: Qwen2.5-7B (tabla 39) | Cuadro 23 | 23 | `results/comparison-final/checkpoint-3/tables/table39.csv`<br>`results/comparison-final/checkpoint-3/tables/table39.md` |
+| 5.5 Palabras rotas según las piezas reveladas juntas (gráfico 34) | Figura 17 | 23 | `results/comparison-final/checkpoint-3/plots/plot34-breaks-by-bin.png`<br>`results/comparison-final/checkpoint-3/plots/data/breaks_by_bin.csv` |

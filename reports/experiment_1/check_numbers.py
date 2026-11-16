@@ -255,8 +255,124 @@ def bin_checks():
     return n
 
 
+def cp3_checks():
+    """Checkpoint 3's plotted cells (checkpoint-3/plots/data/cells.csv, from the per-item rows) against the
+    committed aggregates: counts without the exclusion vs each experiment's summary_broken_words_v2.csv;
+    scores and CI95 vs the score tables; the reference cells with the exclusion vs checkpoint 1 and 2 tables;
+    table 39 and the PARD contrast's cell values vs cells.csv; the plot 34 segments vs their totals."""
+    n = 0
+    R = registry
+    C3 = "results/comparison-final/checkpoint-3"
+    T1 = "results/comparison-final/checkpoint-1/tables"
+    cells = R.csv_rows(f"{C3}/plots/data/cells.csv")
+    desc = {
+        "k1-b16": f"{T1}/table37_descriptive.csv",
+        "k4-b16": f"{T1}/table37_descriptive.csv",
+        "k2-b16": f"{T1}/ksweep-k2/table37_descriptive.csv",
+        "k8-b16": f"{T1}/ksweep-k8/table37_descriptive.csv",
+    }
+    con = R.csv_rows("results/comparison-final/checkpoint-2/plots/data/contrasts.csv")
+    score_src = {
+        "cp3": f"{C3}/tables/scores.csv",
+        "cp1": f"{T1}/main/scores.csv",
+        "cp2": "results/comparison-final/checkpoint-2/tables/scores.csv",
+    }
+    by = {}
+    for c in cells:
+        exp, s, lang, b = c["experiment"], c["setting"], c["lang"], c["benchmark"]
+        by[(b, c["cell"], lang)] = c
+        where = f"cells.csv {exp} {s} {lang}"
+        w = R.find_row(
+            f"results/{exp}/summary_broken_words_v2.csv", {"setting": s, "lang": lang, "tau": "1.5"}
+        )
+        n += 1
+        if int(c["word_breaks_noexcl"]) != int(w["n_non_word"]) + int(w["n_splice"]) or int(
+            c["words_noexcl"]
+        ) != int(w["n_words"]):
+            FAIL.append(
+                f"[cp3] {where}: counts without the exclusion differ from results/{exp}/summary_broken_words_v2.csv"
+            )
+        sc = R.find_row(score_src[exp[:3]], {"experiment": exp, "setting": s, "lang": lang})
+        for mine, theirs in (
+            ("score", "score"),
+            ("score_ci95_low", "ci95_low"),
+            ("score_ci95_high", "ci95_high"),
+        ):
+            if c[mine] == "":
+                continue
+            n += 1
+            if not close(c[mine], sc[theirs], rel=1e-9):
+                FAIL.append(f"[cp3] {where}: {mine} differs from {score_src[exp[:3]]}")
+        ref = None
+        if exp.startswith("cp1-main"):
+            ref = (
+                R.find_row(desc[s], {"scope": b, "setting": s, "lang": lang})["word_break_per_100"]
+                if s in desc
+                else R.find_row(f"{T1}/table42.csv", {"scope": b, "setting": s, "lang": lang})[
+                    "word_breaks_per_100"
+                ]
+            )
+        elif exp.startswith("cp2-arms"):
+            ref = next(
+                x
+                for x in con
+                if x["a"] == s
+                and x["outcome"] == "word_breaks_per_100"
+                and x["tau"] == "1.5"
+                and x["scope"] == b
+                and x["lang"] == lang
+            )["value_a"]
+        if ref is not None:
+            n += 1
+            if not close(c["wb_per_100"], ref):
+                FAIL.append(f"[cp3] {where}: word breaks {c['wb_per_100']} != committed {ref}")
+    for t in R.csv_rows(f"{C3}/tables/table39.csv"):
+        c = by[(t["benchmark"], t["cell"], t["lang"])]
+        for col in (
+            "score",
+            "score_ci95_low",
+            "score_ci95_high",
+            "wb_per_100",
+            "wb_ci95_low",
+            "wb_ci95_high",
+        ):
+            n += 1
+            if not close(t[col], c[col], rel=1e-12):
+                FAIL.append(
+                    f"[cp3] table39 {t['benchmark']} {t['cell']} {t['lang']} {col} differs from cells.csv"
+                )
+    for p in R.csv_rows(f"{C3}/tables/pard_vs_threshold.csv"):
+        if p["scope"] == "pooled" or (p["outcome"] == "word_breaks_per_100" and p["tau"] != "1.5"):
+            continue
+        a, bb = by[(p["scope"], "pard", p["lang"])], by[(p["scope"], "tau", p["lang"])]
+        col, scale = (
+            ("wb_per_100", 1.0) if p["outcome"] == "word_breaks_per_100" else ("score", 100.0)
+        )
+        n += 2
+        if not close(p["value_a"], scale * float(a[col]), rel=1e-9) or not close(
+            p["value_b"], scale * float(bb[col]), rel=1e-9
+        ):
+            FAIL.append(
+                f"[cp3] pard_vs_threshold {p['outcome']} {p['scope']} {p['lang']}: cell values differ from cells.csv"
+            )
+    bins = R.csv_rows(f"{C3}/plots/data/breaks_by_bin.csv")
+    for key in {(r["cell"], r["lang"]) for r in bins}:
+        rs = [r for r in bins if (r["cell"], r["lang"]) == key]
+        tw, tb = int(rs[0]["cell_multi_words"]), int(rs[0]["cell_word_breaks"])
+        n += 1
+        if (
+            sum(int(r["n_multi_words"]) for r in rs) != tw
+            or sum(int(r["word_breaks"]) for r in rs) != tb
+            or not close(
+                sum(float(r["contribution_per_100_multi"]) for r in rs), 100 * tb / tw, rel=1e-9
+            )
+        ):
+            FAIL.append(f"[cp3] breaks_by_bin {key}: bins do not add up to the cell totals")
+    return n
+
+
 def cross_checks():
-    n = figure_checks() + bin_checks()
+    n = figure_checks() + bin_checks() + cp3_checks()
     R = registry
     res2 = R.text_of("results/comparison-final/checkpoint-2/RESULT.md")
     for b in ("mgsm", "ifeval"):
