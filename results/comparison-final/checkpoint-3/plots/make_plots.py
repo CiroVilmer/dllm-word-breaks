@@ -1,6 +1,6 @@
 # ruff: noqa: E501, E731
-"""Checkpoint 3 plots 33 and 34, table 39, the PARD minus threshold tau = 0.9 contrast and the word
-breaks vs score figure (frontier, PARD, Qwen2.5-7B AR anchor), 2026-11-15.
+"""Checkpoint 3 plots 33 and 34, table 39, the PARD minus threshold tau = 0.9 contrast (table and
+figure) and the word breaks vs score figure (frontier, PARD, Qwen2.5-7B AR anchor), 2026-11-15.
 
 Research note: vault/10-research/investigations/2026-11-15-checkpoint3-plots.md.
 
@@ -13,14 +13,18 @@ Two stages, one script (as the checkpoint 1 and 2 renderers):
      threshold tau = 0.9, the references; not rerun).
    Checks them against the committed aggregates (plots/data/checks.md) and writes plots/data/*.csv,
    tables/table39.{csv,md} and tables/pard_vs_threshold.{csv,md}. Read-only on both roots.
-2. plot: reads plots/data/ and writes plots/*.png.
+   With --cells-only (and both roots) it rebuilds only plots/data/cells.csv from the items rows
+   (no per-word rows), checks that the previous columns are unchanged and refreshes the cells and
+   forwards-per-token lines of plots/data/checks.md (added 2026-11-16 for fwd_per_token).
+2. plot: reads plots/data/ and writes plots/*.png (plot 33 against forwards per generated token
+   since 2026-11-16, and the PARD vs threshold tau = 0.9 figure).
 
 Reuses src/dllm_planners/analysis: items (rows, tau 2.0 rebuild, contrast rows), table37 (word
 breaks, IFEval response-language exclusion, scores) and contrasts (paired bootstrap). Everything
 is descriptive: no label, no Holm.
 
 Run (from the repo root):
-  uv run --with matplotlib python results/comparison-final/checkpoint-3/plots/make_plots.py results [--rows-root <dllm-planners checkout> --cp1-root <dllm-planners-analysis checkout>]
+  uv run --with matplotlib python results/comparison-final/checkpoint-3/plots/make_plots.py results [--rows-root <dllm-planners checkout> --cp1-root <dllm-planners-analysis checkout> [--cells-only]]
 """
 
 import csv
@@ -218,7 +222,7 @@ def boot_ratio(num, den):
 
 
 def derive_cells(data, log):
-    """One row per (benchmark, cell, language): forwards per word, word breaks [CI95], score [CI95]."""
+    """One row per (benchmark, cell, language): forwards per word and per token, word breaks [CI95], score [CI95]."""
     from dllm_planners.analysis import table37 as T37
 
     scores = {}
@@ -233,6 +237,11 @@ def derive_cells(data, log):
             kept, _ = T37.exclude_response_language(rs)
             for lang in LANGS:
                 allr = [r for r in rs if r["lang"] == lang]
+                assert all(r["n_content"] is not None and r["nfe_gen"] is not None for r in allr), (
+                    key,
+                    b,
+                    lang,
+                )
                 wbr = [
                     r
                     for r in kept
@@ -259,6 +268,9 @@ def derive_cells(data, log):
                         "out_words": sum(r["out_words"] for r in allr),
                         "fwd_per_word": sum(r["nfe_gen"] for r in allr)
                         / sum(r["out_words"] for r in allr),
+                        "n_content": sum(r["n_content"] for r in allr),
+                        "fwd_per_token": sum(r["nfe_gen"] for r in allr)
+                        / sum(r["n_content"] for r in allr),
                         "words_noexcl": sum(r["bw_words"] for r in allr),
                         "word_breaks_noexcl": sum(T37.word_break_count(r) for r in allr),
                         "n_items_wb": len(wbr),
@@ -276,7 +288,7 @@ def derive_cells(data, log):
                 )
     write_csv(DATA / "cells.csv", out)
     log.append(
-        f"- Cells: {len(out)} rows (benchmark x cell x language) written to plots/data/cells.csv: forwards per output word = sum(nfe_gen) / sum(out_words) over all items; word breaks with the IFEval exclusion, CI95 percentile bootstrap over the cell's items ({N_BOOT:,} resamples, seed {SEED}, ratio of sums); scores with table37.quality_scores (same bootstrap as scores.csv). LLaDA: no CI."
+        f"- Cells: {len(out)} rows (benchmark x cell x language) written to plots/data/cells.csv: forwards per output word = sum(nfe_gen) / sum(out_words) and forwards per token = sum(nfe_gen) / sum(n_content) (content tokens: generated tokens before the first stop token) over all items; word breaks with the IFEval exclusion, CI95 percentile bootstrap over the cell's items ({N_BOOT:,} resamples, seed {SEED}, ratio of sums); scores with table37.quality_scores (same bootstrap as scores.csv). LLaDA: no CI."
     )
     return out
 
@@ -525,6 +537,134 @@ def check_all(data, at20, cells, log):
         f"- Tokens per reveal forward (n_content / n_content_fwds, both languages) vs kept_tokens_per_reveal_fwd of results/cp3-*/summary.csv: {n} cells, {bad} differ (tolerance 1e-4)."
     )
     _ = T37
+
+
+TOKEN_MARK = "- Forwards per token"
+TOPK = ("co-reveal", "one-per-word", "random-paced", "no-adjacent-pair", "shifted-boundary")
+
+
+def check_tokens(data, cells, log):
+    """Forwards per token (plot 33's x) against the committed tokens per forward.
+
+    1/fwd_per_token = n_content / nfe_gen. The committed tokens per forward count content tokens
+    over the distinct forwards that revealed one (n_content / n_content_fwds, summary.csv and table
+    42) or over the forwards up to the last content token (table 42, in brackets); nfe_gen also
+    counts commit forwards and the forwards after the last content token, so 1/fwd_per_token is not
+    exactly k. Checks the item sums against the committed values, then reports the relation.
+    """
+    S = lambda rs, c: sum(r[c] for r in rs)
+    by = {(c["benchmark"], c["cell"], c["lang"]): c for c in cells}
+    bad = n = 0
+    # 1. per cell, both languages: n_content / n_content_fwds vs summary.csv (every experiment)
+    summ = {}
+    for prefix, benches in BENCH_OF.items():
+        for b in benches:
+            for w in rows(R / f"{prefix}-{b}/summary.csv"):
+                summ[(f"{prefix}-{b}", w["setting"])] = float(w["kept_tokens_per_reveal_fwd"])
+    for key, cell in CELLS.items():
+        for b in BENCH_OF[cell[3]]:
+            rs = cell_rows(data, key, b)
+            a = S(rs, "n_content") / S(rs, "n_content_fwds")
+            ref = summ[(f"{cell[3]}-{b}", cell_setting(key, b))]
+            n += 1
+            if abs(a - ref) > 1e-4:
+                bad += 1
+                log.append(f"  - DIFF tokens per reveal forward {b} {key}: {a:.5f} vs {ref}")
+            for lang in LANGS:
+                lr = [r for r in rs if r["lang"] == lang]
+                c = by[(b, key, lang)]
+                n += 1
+                if abs(c["fwd_per_token"] - S(lr, "nfe_gen") / S(lr, "n_content")) > 1e-12:
+                    bad += 1
+                    log.append(f"  - DIFF fwd_per_token {b} {key} {lang}")
+    # 2. per language: table 42 (checkpoint 1, k = 1, k = 4, tau = 0.9)
+    t42 = 0
+    for w in rows(CK1 / "tables/table42.csv"):
+        key = {"k1-b16": "co-k1", "k4-b16": "co-k4", "tau0.9-b16": "tau"}.get(w["setting"])
+        if key is None or w["scope"] not in PCT:
+            continue
+        lr = [r for r in cell_rows(data, key, w["scope"]) if r["lang"] == w["lang"]]
+        for col, a in (
+            ("tokens_per_forward", S(lr, "n_content") / S(lr, "n_content_fwds")),
+            (
+                "tokens_per_forward_to_last_content",
+                S(lr, "n_content") / S(lr, "nfe_to_last_content"),
+            ),
+        ):
+            n += 1
+            t42 += 1
+            if abs(a - float(w[col])) > 1e-4:
+                bad += 1
+                log.append(
+                    f"  - DIFF table 42 {col} {w['scope']} {w['setting']} {w['lang']}: {a:.5f} vs {w[col]}"
+                )
+    # 3. the relation
+    rel = defaultdict(list)
+    table = []
+    for b in ("mgsm", "ifeval", "flores"):
+        for key in (
+            "co-k1",
+            "co-k2",
+            "co-k4",
+            "co-k8",
+            "opw-k4",
+            "opw-k8",
+            "rp-k4",
+            "rp-k8",
+            "tau",
+            "pard",
+            "qwen",
+        ):
+            if (b, key, "es") not in by:
+                continue
+            vals = []
+            for lang in LANGS:
+                lr = [r for r in cell_rows(data, key, b) if r["lang"] == lang]
+                c = by[(b, key, lang)]
+                inv = 1 / c["fwd_per_token"]
+                tprf = S(lr, "n_content") / S(lr, "n_content_fwds")
+                commit = S(lr, "nfe_commit") / S(lr, "nfe_gen")
+                vals.append((c["fwd_per_token"], inv, tprf, commit))
+                rel[CELLS[key][0]].append(inv / tprf)
+                if CELLS[key][0] == "co-reveal":
+                    rel[f"co-reveal vs k = {CELLS[key][1]}"].append(inv / CELLS[key][1])
+                    rel["co-reveal vs k decode share"].append(inv / (CELLS[key][1] * (1 - commit)))
+            j = lambda i, d, vals=vals: " / ".join(f"{v[i]:.{d}f}" for v in vals)
+            table.append(
+                f"  | {BN[b]} | {CELLS[key][2]} | {j(0, 3)} | {j(1, 2)} | {j(2, 2)} | {j(3, 3)} |"
+            )
+    for key, cell in CELLS.items():
+        if cell[0] in TOPK and cell[0] != "co-reveal":
+            for b in BENCH_OF[cell[3]]:
+                for lang in LANGS:
+                    lr = [r for r in cell_rows(data, key, b) if r["lang"] == lang]
+                    rel[cell[0] + " (all k)"].append(
+                        (1 / by[(b, key, lang)]["fwd_per_token"])
+                        / (S(lr, "n_content") / S(lr, "n_content_fwds"))
+                    )
+    rng = lambda xs: f"{min(xs):.3f} to {max(xs):.3f}"
+    log.append(
+        f"{TOKEN_MARK} (plot 33's x: sum(nfe_gen) / sum(n_content), decode + commit forwards over content tokens, prefill out) vs the committed tokens per forward: "
+        f"{n} checks, {bad} differ. Item sums of n_content / n_content_fwds per cell (both languages) vs kept_tokens_per_reveal_fwd of results/{{cp1-main,cp1-llada,cp2-arms,cp3-dllm,cp3-ar}}-*/summary.csv (tolerance 1e-4); "
+        f"per language vs checkpoint-1/tables/table42.csv tokens_per_forward and tokens_per_forward_to_last_content ({t42} values, k = 1, 4 and τ = 0.9; tolerance 1e-4); fwd_per_token in cells.csv recomputed from the items (tolerance 1e-12)."
+    )
+    log.append(
+        "  Relation [measured, descriptive]: 1 / fwd_per_token over tokens per reveal forward (n_content / n_content_fwds), per cell and language: "
+        f"co-reveal {rng(rel['co-reveal'])} ({len(rel['co-reveal'])} values); one-per-word {rng(rel['one-per-word (all k)'])}, random-paced {rng(rel['random-paced (all k)'])} (k = 2, 4, 8, MGSM and IFEval); "
+        f"no-adjacent-pair {rng(rel['no-adjacent-pair (all k)'])}, shifted-boundary {rng(rel['shifted-boundary (all k)'])} (k = 2); threshold τ = 0.9 {rng(rel['threshold'])}; PARD {rng(rel['PARD'])}; Qwen {rng(rel['Qwen2.5-7B (AR)'])}. "
+        f"So 1 / fwd_per_token stays within a few percent of the tokens per reveal forward; nfe_gen counts the commit forwards too (their share of nfe_gen is in the table). "
+        f"Co-reveal, 1 / fwd_per_token over k: "
+        + "; ".join(f"k = {kk} {rng(rel[f'co-reveal vs k = {kk}'])}" for kk in (1, 2, 4, 8))
+        + ", so the x of k = 2, 4, 8 sits above 1/k (more so as k grows); "
+        f"1 / fwd_per_token over k x nfe_decode / nfe_gen: {rng(rel['co-reveal vs k decode share'])}, i.e. the gap to 1/k is about the commit share of the forwards. How the content tokens split between decode and commit forwards was not broken down here."
+    )
+    log.append(
+        "  | benchmark | cell | fwd per token (es / en) | 1 / fwd per token (es / en) | tokens per reveal forward (es / en) | commit share of nfe_gen (es / en) |"
+    )
+    log.append("  |---|---|---|---|---|---|")
+    log.extend(table)
+    if bad:
+        raise SystemExit("forwards per token checks differ")
 
 
 # --------------------------------------------------------------------------------------------- tables
@@ -820,6 +960,7 @@ def derive():
         )
     cells = derive_cells(data, log)
     check_all(data, at20, cells, log)
+    check_tokens(data, cells, log)
     derive_table39(cells)
     log.append(
         "- Table 39: tables/table39.{csv,md} from plots/data/cells.csv (Qwen, co-reveal k = 1 and threshold τ = 0.9 rows)."
@@ -827,6 +968,55 @@ def derive():
     derive_pard(data, at20, log)
     derive_bins(data, log)
     (DATA / "checks.md").write_text("\n".join(log) + "\n", encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    print("\n".join(log))
+
+
+def derive_cells_only():
+    """--cells-only: rebuild plots/data/cells.csv from the items rows alone (no per-word rows, so
+    no tau 2.0 rebuild, no PARD table, no plot 34 bins) and refresh its lines in checks.md.
+
+    Every column the previous cells.csv already had must come out unchanged (the derivation is
+    deterministic: same rows, seed 0); the checks that need the per-word rows keep the lines of the
+    last full derive.
+    """
+    old = rows(DATA / "cells.csv")
+    log = []
+    data = load()
+    cells = derive_cells(data, log)
+    new = rows(DATA / "cells.csv")
+    assert len(old) == len(new)
+    n = bad = 0
+    for a, b in zip(old, new, strict=True):
+        for c, v in a.items():
+            n += 1
+            if v != b[c] and (
+                num(v) is None or num(b[c]) is None or abs(num(v) - num(b[c])) > 1e-12
+            ):
+                bad += 1
+                print("DIFF", a["benchmark"], a["cell"], a["lang"], c, v, b[c])
+    if bad:
+        raise SystemExit(f"cells.csv: {bad} of {n} previous values changed")
+    log[0] += (
+        f" Rebuilt with --cells-only (items rows only): the {len(old[0])} previous columns of the {len(old)} rows are unchanged "
+        f"({n} values, 0 differ; tolerance 1e-12); the lines that need the per-word rows are from the last full derive."
+    )
+    check_tokens(data, cells, log)
+    lines = (DATA / "checks.md").read_text(encoding="utf-8").split("\n")
+    out, skip = [], False
+    for ln in lines:
+        if skip and ln.startswith("  "):
+            continue
+        skip = ln.startswith(TOKEN_MARK)
+        if skip:
+            continue
+        if ln.startswith("- Cells:"):
+            ln = log[0]
+        out.append(ln)
+        if ln.startswith("- Tokens per reveal forward"):
+            out.extend(log[1:])
+    assert log[0] in out and log[1] in out
+    (DATA / "checks.md").write_text("\n".join(out), encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     print("\n".join(log))
 
@@ -857,6 +1047,7 @@ def load_cells():
         r = dict(r)
         for c in (
             "fwd_per_word",
+            "fwd_per_token",
             "wb_per_100",
             "wb_ci95_low",
             "wb_ci95_high",
@@ -907,7 +1098,7 @@ def plot33(cells):
                         continue
                     if st["ls"]:
                         ax.plot(
-                            [c["fwd_per_word"] for c in fc],
+                            [c["fwd_per_token"] for c in fc],
                             [ys(c, what)[0] for c in fc],
                             ls=st["ls"],
                             color=COL[lang],
@@ -926,7 +1117,7 @@ def plot33(cells):
                         )
                         if lo is not None:
                             ax.errorbar(
-                                c["fwd_per_word"],
+                                c["fwd_per_token"],
                                 y,
                                 yerr=[[y - lo], [hi - y]],
                                 fmt="none",
@@ -936,7 +1127,7 @@ def plot33(cells):
                                 alpha=0.8,
                             )
                         ax.plot(
-                            c["fwd_per_word"],
+                            c["fwd_per_token"],
                             y,
                             marker=st["marker"],
                             ms=ms,
@@ -951,14 +1142,15 @@ def plot33(cells):
                         if c["k"] and fam in ("co-reveal", "one-per-word", "random-paced", "LLaDA"):
                             ax.annotate(
                                 str(c["k"]),
-                                (c["fwd_per_word"], y),
+                                (c["fwd_per_token"], y),
                                 xytext=(4, 3),
                                 textcoords="offset points",
                                 fontsize=7.5,
                                 color=COL[lang],
                             )
             ax.set_xscale("log")
-            ax.xaxis.set_major_locator(FixedLocator([0.3, 0.5, 0.7, 1, 2, 3, 5]))
+            ax.xaxis.set_major_locator(FixedLocator([0.125, 0.25, 0.5, 1, 2]))
+            ax.set_xlim(left=0.11)
             ax.xaxis.set_minor_locator(NullLocator())
             ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
             if what == "wb":
@@ -972,7 +1164,7 @@ def plot33(cells):
                 )
             else:
                 ax.set_ylabel(YLAB[b])
-            ax.set_xlabel("forwards (decode + commit) per output word (log)")
+            ax.set_xlabel("forwards (decode + commit) per generated token (log)")
             ax.grid(alpha=0.3)
     handles = [
         plt.Line2D(
@@ -1004,7 +1196,7 @@ def plot33(cells):
     fig.legend(handles=handles, loc="upper center", ncol=6, fontsize=9.5, frameon=False)
     footer(
         fig,
-        "Plot 33. x: (decode + commit) forwards / output words over all items (prefill out; Qwen: one forward per generated token; LLaDA: forwards counted in its loop, results/cp1-llada-*/items.csv). "
+        "Plot 33. x: (decode + commit) forwards / content tokens (generated tokens before the first stop token) over all items, prefill out; vertical grid lines at 1/8, 1/4, 1/2 and 1 (1/k for k = 8, 4, 2, 1). The top-k points sit right of 1/k: the tokens revealed per forward are below k and nfe also counts commit forwards (plots/data/checks.md). Qwen: one forward per generated token (x = 1,00). LLaDA: forwards counted in its loop (results/cp1-llada-*/items.csv), including forwards that revealed positions after the first stop token, so LLaDA k = 1 sits right of 1. "
         "Top row: word breaks (symmetric-log y, linear on [0, 0.05]); bottom row: score on all items (MGSM exact match and IFEval prompt-level strict in %, FLORES+ corpus chrF++). "
         "Bars: CI95, percentile bootstrap over the cell's items, 10,000 resamples, seed 0 (word breaks as a ratio of sums). Small numbers: k. Source: plots/data/cells.csv.",
     )
@@ -1109,6 +1301,201 @@ def wb_vs_score(cells):
     save(fig, "wb-vs-score.png", bottom=0.07, top=0.92)
 
 
+def pard_points(cells):
+    """Rows of plot-pard-vs-threshold.png: (benchmark, lang) -> {cell: cell row}, and the deltas."""
+    pick = {(c["benchmark"], c["lang"], c["cell"]): c for c in cells}
+    con = {}
+    for w in rows(T / "pard_vs_threshold.csv"):
+        if w["scope"] in PCT and w["tau"] in ("", "1.5"):
+            con[(w["outcome"], w["scope"], w["lang"])] = {
+                k: float(w[k]) for k in ("estimate", "ci95_low", "ci95_high", "value_a", "value_b")
+            }
+    return pick, con
+
+
+def plot_pard(cells):
+    """PARD tau = 0.9 (checkpoint 3) vs threshold tau = 0.9 (checkpoint 1): cost, word breaks and
+    score per benchmark x language, as paired dots; co-reveal k = 1 and Qwen2.5-7B as faint
+    references; PARD minus threshold (tables/pard_vs_threshold.csv) printed under each row."""
+    pick, con = pard_points(cells)
+    rows_ = [("mgsm", "es"), ("mgsm", "en"), ("ifeval", "es"), ("ifeval", "en")]
+    ypos = dict(zip(rows_, (4.6, 3.6, 1.6, 0.6), strict=True))
+    off = 0.15
+    dec = lambda v, d: f"{v:.{d}f}".replace(".", ",").replace("-", "−")
+    sgn = lambda v, d: ("+" if v > 0 else "") + dec(v, d)
+    panels = (
+        ("cost", "forwards (decode + commit)\nper generated token"),
+        ("wb", "word breaks per 100 words\n(symmetric-log)"),
+        ("score", "score (%): MGSM exact match,\nIFEval prompt-level strict"),
+    )
+    fig, axs = plt.subplots(1, 3, figsize=(11.5, 7.2), sharey=True)
+    pts = []
+    for ax, (what, xlab) in zip(axs, panels, strict=True):
+        for (b, lang), y in ypos.items():
+            col = COL[lang]
+            val = {}
+            for key in ("tau", "pard", "co-k1", "qwen"):
+                c = pick[(b, lang, key)]
+                if what == "cost":
+                    val[key] = (c["fwd_per_token"], None, None)
+                else:
+                    val[key] = ys(c, what)
+                pts.append(
+                    dict(
+                        zip(
+                            ("panel", "benchmark", "lang", "point", "x", "x_low", "x_high"),
+                            (what, b, lang, key, *val[key]),
+                            strict=True,
+                        )
+                    )
+                )
+            for key, mk in (("co-k1", "o"), ("qwen", "X")):
+                ax.plot(
+                    val[key][0], y, marker=mk, ms=7, ls="", color="#9ca3af", alpha=0.75, zorder=1
+                )
+            (xt, lot, hit), (xp, lop, hip) = val["tau"], val["pard"]
+            ax.plot([xt, xp], [y + off, y - off], color=col, lw=1.6, alpha=0.55, zorder=2)
+            for x, lo, hi, dy, mk, ms, mfc in (
+                (xt, lot, hit, off, "*", 15, "white"),
+                (xp, lop, hip, -off, "p", 11, col),
+            ):
+                if lo is not None:
+                    ax.errorbar(
+                        x,
+                        y + dy,
+                        xerr=[[x - lo], [hi - x]],
+                        fmt="none",
+                        ecolor=col,
+                        elinewidth=1.1,
+                        capsize=2.5,
+                        zorder=3,
+                    )
+                ax.plot(
+                    x,
+                    y + dy,
+                    marker=mk,
+                    ms=ms,
+                    ls="",
+                    color=col,
+                    mfc=mfc,
+                    mec=col if mfc == "white" else "black",
+                    mew=1.3 if mfc == "white" else 0.8,
+                    zorder=4,
+                )
+            if what == "cost":
+                d = xp - xt
+                txt = f"Δ {sgn(d, 3)} ({sgn(100 * d / xt, 0)} %)"
+            else:
+                k = con[("word_breaks_per_100" if what == "wb" else "score_pp", b, lang)]
+                d, unit = (2, "") if what == "wb" else (1, " pp")
+                if what == "wb" and max(abs(k["ci95_low"]), abs(k["ci95_high"])) < 0.5:
+                    d = 3
+                txt = f"Δ {sgn(k['estimate'], d)}{unit} [{dec(k['ci95_low'], d)}; {dec(k['ci95_high'], d)}]"
+            pts.append(
+                {
+                    "panel": what,
+                    "benchmark": b,
+                    "lang": lang,
+                    "point": "delta",
+                    "x": xp - xt if what == "cost" else k["estimate"],
+                    "x_low": None if what == "cost" else k["ci95_low"],
+                    "x_high": None if what == "cost" else k["ci95_high"],
+                    "text": txt,
+                }
+            )
+            ax.text(
+                0.99,
+                y - 0.43,
+                txt,
+                transform=ax.get_yaxis_transform(),
+                ha="right",
+                va="center",
+                fontsize=7.8,
+                color="#374151",
+            )
+        if what == "wb":
+            top = max(
+                pick[(b, lang, k)]["wb_ci95_high"]
+                for (b, lang) in rows_
+                for k in ("tau", "pard", "co-k1", "qwen")
+            )
+            symlog(ax, "x", top=top)
+            ax.set_xlim(-0.004, top * 1.5)
+        elif what == "cost":
+            ax.set_xlim(0.35, 1.08)
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
+        else:
+            ax.set_xlim(40, 90)
+        ax.set_xlabel(xlab, fontsize=9.5)
+        ax.set_title(
+            {
+                "cost": "cost (left = fewer forwards)",
+                "wb": "word breaks (left = fewer)",
+                "score": "score (right = higher)",
+            }[what],
+            fontsize=12,
+        )
+        ax.grid(axis="x", alpha=0.3)
+        ax.axhline(2.6, color="#d1d5db", lw=0.8)
+    axs[0].set_ylim(-0.1, 5.3)
+    axs[0].set_yticks([ypos[r] for r in rows_])
+    axs[0].set_yticklabels(
+        [f"{BN[b]} {'español' if lang == 'es' else 'inglés'}" for b, lang in rows_], fontsize=10.5
+    )
+    for t, (_, lang) in zip(axs[0].get_yticklabels(), rows_, strict=True):
+        t.set_color(COL[lang])
+    axs[0].tick_params(axis="y", length=0)
+    handles = [
+        plt.Line2D(
+            [],
+            [],
+            color="#374151",
+            marker="*",
+            ms=13,
+            ls="",
+            mfc="white",
+            mew=1.3,
+            label="threshold τ = 0,9 (checkpoint 1, VM de Ciro)",
+        ),
+        plt.Line2D(
+            [],
+            [],
+            color="#374151",
+            marker="p",
+            ms=10,
+            ls="",
+            mec="black",
+            label="PARD τ = 0,9 (checkpoint 3, VM de Franco)",
+        ),
+        plt.Line2D(
+            [], [], color="#9ca3af", marker="o", ms=7, ls="", label="referencia: co-reveal k = 1"
+        ),
+        plt.Line2D(
+            [], [], color="#9ca3af", marker="X", ms=7, ls="", label="referencia: Qwen2.5-7B AR"
+        ),
+        plt.Line2D([], [], color=ES, lw=5, label="español"),
+        plt.Line2D([], [], color=EN, lw=5, label="inglés"),
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=3, fontsize=8.6, frameon=False)
+    nwb = {
+        c["benchmark"]: c["n_items_wb"] for c in cells if c["cell"] == "pard" and c["lang"] == "es"
+    }
+    footer(
+        fig,
+        "PARD vs threshold τ = 0.9, Fast-dLLM v2 7B. Cost: (decode + commit) forwards / content tokens over all items, prefill out (a count over the cell, no CI; references at about 1). "
+        f"Word breaks with the IFEval exclusion (MGSM {nwb['mgsm']}, IFEval {nwb['ifeval']} items per language); score on all items (MGSM 200, IFEval 491). "
+        "Bars: CI95, percentile bootstrap over the cell's items, 10,000 resamples, seed 0 (word breaks as a ratio of sums). "
+        "Δ under each row: PARD minus threshold; word breaks and score: paired percentile bootstrap over item pairs, 10,000 resamples, seed 0 (tables/pard_vs_threshold.csv); cost: point difference (relative in brackets). "
+        "Grey: co-reveal k = 1 (checkpoint 1) and Qwen2.5-7B AR (checkpoint 3), no bars. Source: plots/data/cells.csv, tables/pard_vs_threshold.csv; plotted values in plots/data/pard_vs_threshold_points.csv.",
+    )
+    write_csv(
+        DATA / "pard_vs_threshold_points.csv",
+        pts,
+        ["panel", "benchmark", "lang", "point", "x", "x_low", "x_high", "text"],
+    )
+    save(fig, "plot-pard-vs-threshold.png", bottom=0.15, top=0.9)
+
+
 def plot34():
     data = rows(DATA / "breaks_by_bin.csv")
     fig, ax = plt.subplots(figsize=(13, 6.6))
@@ -1209,11 +1596,12 @@ def plot():
     cells = load_cells()
     plot33(cells)
     wb_vs_score(cells)
+    plot_pard(cells)
     plot34()
     print("wrote", sorted(p.name for p in OUT.glob("*.png")))
 
 
 if __name__ == "__main__":
     if ROWS and CP1:
-        derive()
+        derive_cells_only() if "--cells-only" in sys.argv else derive()
     plot()
