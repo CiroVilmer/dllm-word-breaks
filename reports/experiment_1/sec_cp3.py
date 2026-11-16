@@ -28,7 +28,7 @@ def build():
     sec("Checkpoint 3: frontera, PARD y ancla AR", 5)
     P(
         "<b>Pregunta.</b> A k = 4 y 8, ¿cuántas palabras rompen one-per-word y random-paced frente a co-reveal, y con qué puntaje? "
-        "¿Y PARD (τ = 0,9) frente a threshold τ = 0,9? ¿Dónde quedan Qwen2.5-7B (autoregresivo) y todos los planners en palabras rotas y puntaje según los forwards por palabra? Todo es descriptivo.",
+        "¿Y PARD (τ = 0,9) frente a threshold τ = 0,9? ¿Dónde quedan Qwen2.5-7B (autoregresivo) y todos los planners en palabras rotas y puntaje según los forwards por token? Todo es descriptivo.",
         "body0",
     )
     cost = "| **total** | | **52,708** | **14.64** |"
@@ -40,11 +40,13 @@ def build():
         "body0",
     )
 
-    sec("Frontera: palabras rotas y puntaje según forwards por palabra (gráfico 33)", "5.1", 2)
+    sec("Frontera: palabras rotas y puntaje según forwards por token (gráfico 33)", "5.1", 2)
     fig(
         f"{PL3}/plot33-frontier.png",
-        "Gráfico 33: word breaks por 100 palabras (arriba) y puntaje (abajo) según los forwards por palabra de salida, por benchmark, para todos los modelos y planners, español e inglés.",
-        "Eje x: (decode + commit) forwards / palabras de salida (log; Qwen: un forward por token). Curvas: co-reveal k = 1–8, one-per-word y random-paced k = 2–8; el resto, puntos únicos. "
+        "Gráfico 33: word breaks por 100 palabras (arriba) y puntaje (abajo) según los forwards por token generado, por benchmark, para todos los modelos y planners, español e inglés.",
+        "Eje x: (decode + commit) forwards / tokens de contenido (antes del primer token de stop), sin prefill, log; líneas verticales en 1/8, 1/4, 1/2 y 1 (1/k). Qwen: un forward por token (x = 1). "
+        "Top-k queda a la derecha de 1/k: revela menos de k tokens de contenido por forward y nfe cuenta también los forwards de commit (co-reveal k = 4: x ≈ 0,28–0,30; plots/data/checks.md). "
+        "Curvas: co-reveal k = 1–8, one-per-word y random-paced k = 2–8; el resto, puntos únicos. "
         "Word breaks en eje simétrico-logarítmico (lineal entre 0 y 0,05). IC95 bootstrap por celda (10.000, semilla 0); LLaDA sin IC. FLORES+ solo tiene co-reveal, τ = 0,9, LLaDA y Qwen.",
         sources=[f"{PL3}/plot33-frontier.png", CELLS],
     )
@@ -134,6 +136,19 @@ def build():
         "puntaje en puntos porcentuales sobre todos los ítems. Sin Holm ni etiqueta.",
         font=7.8,
         group_rows=(3,),
+    )
+    fig(
+        f"{PL3}/plot-pard-vs-threshold.png",
+        "PARD τ = 0,9 (checkpoint 3) frente a threshold τ = 0,9 (checkpoint 1): forwards por token, word breaks por 100 palabras y puntaje, por benchmark e idioma. "
+        "Cada par une threshold (estrella hueca) y PARD (pentágono); en gris, co-reveal k = 1 y Qwen2.5-7B.",
+        "Puntos de plots/data/cells.csv (IC95 por celda); Δ = PARD − threshold, de la tabla de arriba (IC95 pareado; costo: diferencia puntual, sin IC). "
+        "Las dos celdas corrieron en VMs distintas (identidad de tokens no medida); métrica de palabras rotas sin validar.",
+        sources=[
+            f"{PL3}/plot-pard-vs-threshold.png",
+            f"{D3}/pard_vs_threshold_points.csv",
+            CELLS,
+            f"{T3}/pard_vs_threshold.csv",
+        ],
     )
 
     sec("Ancla AR: Qwen2.5-7B (tabla 39)", "5.4", 2)

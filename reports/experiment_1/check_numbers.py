@@ -259,7 +259,10 @@ def cp3_checks():
     """Checkpoint 3's plotted cells (checkpoint-3/plots/data/cells.csv, from the per-item rows) against the
     committed aggregates: counts without the exclusion vs each experiment's summary_broken_words_v2.csv;
     scores and CI95 vs the score tables; the reference cells with the exclusion vs checkpoint 1 and 2 tables;
-    table 39 and the PARD contrast's cell values vs cells.csv; the plot 34 segments vs their totals."""
+    table 39 and the PARD contrast's cell values vs cells.csv; plot 33's forwards per token (vs nfe_gen /
+    n_content, and checkpoint 1's sums vs its cost_per_cell.csv); every point and printed delta of the PARD
+    vs threshold figure (plots/data/pard_vs_threshold_points.csv) vs cells.csv and the contrast table; the
+    plot 34 segments vs their totals."""
     n = 0
     R = registry
     C3 = "results/comparison-final/checkpoint-3"
@@ -355,6 +358,82 @@ def cp3_checks():
             FAIL.append(
                 f"[cp3] pard_vs_threshold {p['outcome']} {p['scope']} {p['lang']}: cell values differ from cells.csv"
             )
+    # plot 33's x: forwards per generated token; checkpoint 1 sums vs its cost_per_cell.csv
+    cost1 = "results/comparison-final/checkpoint-1/plots/data/cost_per_cell.csv"
+    for c in cells:
+        where = f"cells.csv {c['experiment']} {c['setting']} {c['lang']}"
+        n += 1
+        if not close(c["fwd_per_token"], int(c["nfe_gen"]) / int(c["n_content"]), rel=1e-12):
+            FAIL.append(f"[cp3] {where}: fwd_per_token != nfe_gen / n_content")
+        if c["experiment"].startswith("cp1-main"):
+            w = R.find_row(
+                cost1, {"scope": c["benchmark"], "setting": c["setting"], "lang": c["lang"]}
+            )
+            n += 2
+            if int(c["n_content"]) != int(w["content_tokens"]) or int(c["nfe_gen"]) != int(
+                w["gen_forwards"]
+            ):
+                FAIL.append(f"[cp3] {where}: content tokens or forwards differ from {cost1}")
+    # the PARD vs threshold figure: every plotted point and printed delta vs cells.csv and the contrast
+    pvt = {
+        (p["outcome"], p["scope"], p["lang"]): p
+        for p in R.csv_rows(f"{C3}/tables/pard_vs_threshold.csv")
+        if p["tau"] in ("", "1.5")
+    }
+
+    def dec(v, d):
+        return f"{v:.{d}f}".replace(".", ",").replace("-", "−")
+
+    def sgn(v, d):
+        return ("+" if v > 0 else "") + dec(v, d)
+
+    pts = R.csv_rows(f"{C3}/plots/data/pard_vs_threshold_points.csv")
+    seen = set()
+    for p in pts:
+        what, b, lang, key = p["panel"], p["benchmark"], p["lang"], p["point"]
+        seen.add((what, b, lang, key))
+        where = f"pard_vs_threshold_points {what} {b} {lang} {key}"
+        if key == "delta" and what == "cost":
+            t, a = by[(b, "tau", lang)], by[(b, "pard", lang)]
+            d = float(a["fwd_per_token"]) - float(t["fwd_per_token"])
+            want = [(p["x"], d)]
+            text = f"Δ {sgn(d, 3)} ({sgn(100 * d / float(t['fwd_per_token']), 0)} %)"
+        elif key == "delta":
+            k = pvt[("word_breaks_per_100" if what == "wb" else "score_pp", b, lang)]
+            est, lo, hi = (float(k[c]) for c in ("estimate", "ci95_low", "ci95_high"))
+            n += 1
+            if not close(est, float(k["value_a"]) - float(k["value_b"]), rel=1e-9):
+                FAIL.append(f"[cp3] {where}: estimate != value_a - value_b")
+            want = [(p["x"], est), (p["x_low"], lo), (p["x_high"], hi)]
+            d, unit = (2, "") if what == "wb" else (1, " pp")
+            if what == "wb" and max(abs(lo), abs(hi)) < 0.5:
+                d = 3
+            text = f"Δ {sgn(est, d)}{unit} [{dec(lo, d)}; {dec(hi, d)}]"
+        else:
+            c = by[(b, key, lang)]
+            text = ""
+            if what == "cost":
+                want = [(p["x"], float(c["fwd_per_token"]))]
+            else:
+                col, sc = ("wb_per_100", 1.0) if what == "wb" else ("score", 100.0)
+                lo, hi = (
+                    ("wb_ci95_low", "wb_ci95_high")
+                    if what == "wb"
+                    else ("score_ci95_low", "score_ci95_high")
+                )
+                want = [(p["x"], sc * float(c[col]))]
+                if c[lo] != "":
+                    want += [(p["x_low"], sc * float(c[lo])), (p["x_high"], sc * float(c[hi]))]
+        for mine, ref in want:
+            n += 1
+            if not close(mine, ref, rel=1e-12):
+                FAIL.append(f"[cp3] {where}: {mine} != {ref}")
+        n += 1
+        if p["text"] != text:
+            FAIL.append(f"[cp3] {where}: printed {p['text']!r}, expected {text!r}")
+    n += 1
+    if len(seen) != len(pts) or len(pts) != 3 * 4 * 5:
+        FAIL.append("[cp3] pard_vs_threshold_points.csv: not 3 panels x 4 rows x 5 points")
     bins = R.csv_rows(f"{C3}/plots/data/breaks_by_bin.csv")
     for key in {(r["cell"], r["lang"]) for r in bins}:
         rs = [r for r in bins if (r["cell"], r["lang"]) == key]

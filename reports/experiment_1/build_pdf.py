@@ -124,8 +124,8 @@ def how_to_read():
             "Duplicados por 100 palabras; muestra en loop = muestra cuyos duplicados son al menos el 15 % de sus palabras.",
         ],
         [
-            "Tokens por forward; forwards por palabra",
-            "Tokens de contenido por forward que reveló al menos uno; (decode + commit) forwards por palabra de salida.",
+            "Tokens por forward; forwards por palabra; forwards por token",
+            "Tokens de contenido por forward que reveló al menos uno; (decode + commit) forwards por palabra de salida; (decode + commit) forwards por token de contenido (gráfico 33 y PARD frente a threshold, checkpoint 3).",
         ],
         ["Faltante", "Pasos en los que un brazo revela menos de k = min(k, candidatos) tokens."],
         [
