@@ -154,10 +154,15 @@ def build():
     sec("Ancla AR: Qwen2.5-7B (tabla 39)", "5.4", 2)
     f = f"{T3}/table39.csv"
     rows, grp = [], []
-    names = {"qwen": "Qwen2.5-7B AR", "co-k1": "Fast-dLLM v2 k = 1", "tau": "Fast-dLLM v2 τ = 0,9"}
+    names = {
+        "qwen": "Qwen2.5-7B AR",
+        "co-k1": "Fast-dLLM v2 k = 1",
+        "tau": "Fast-dLLM v2 τ = 0,9",
+        "pard": "Fast-dLLM v2 PARD τ = 0,9",
+    }
     for b in ("mgsm", "ifeval", "flores"):
         grp.append(len(rows))
-        for key in ("qwen", "co-k1", "tau"):
+        for key in ("qwen", "co-k1", "tau") + (("pard",) if b != "flores" else ()):
             row = [BN[b], names[key]]
             kw, d = ({"scale": 100}, 1) if b != "flores" else ({}, 2)
             for lang in LANGS:
@@ -180,7 +185,7 @@ def build():
         ],
         rows,
         [1.2, 2.2, 2.1, 2.1, 1.9, 1.9],
-        f"Tabla 39: Qwen2.5-7B-Instruct (HF generate, batch 16) junto a Fast-dLLM v2 k = 1 y τ = 0,9 del checkpoint 1 {M}.",
+        f"Tabla 39: Qwen2.5-7B-Instruct (HF generate, batch 16) junto a Fast-dLLM v2 k = 1 y τ = 0,9 del checkpoint 1 y PARD τ = 0,9 del checkpoint 3 (solo MGSM e IFEval) {M}.",
         [f, f"{T3}/table39.md"],
         note="Puntaje: MGSM e IFEval en %, FLORES+ chrF++ de corpus. Word breaks con la exclusión de IFEval, τ_Z 1,5. IC95 bootstrap percentil por celda (10.000, semilla 0).",
         font=7.8,
