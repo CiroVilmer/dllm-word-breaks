@@ -174,6 +174,17 @@ def appendix():
         "que rearma los cuadros, vuelve a leer cada número de su archivo fuente y comprueba que aparece igual en la página del cuadro en el PDF.",
         "left",
     )
+    sec("Cómo funciona PARD", "B", 1)
+    P(
+        "<b>PARD</b> (Hou y Kwok, arXiv 2607.24306) usa el mismo criterio de confianza que el umbral "
+        "(τ = 0,9), pero solo acepta el prefijo contiguo desde la izquierda: en cada forward revela, "
+        "de izquierda a derecha, las posiciones enmascaradas del sub-bloque que superan τ, y se detiene "
+        "en la primera que no; si ninguna lo supera, revela la de más a la izquierda. Genera en orden "
+        "izquierda-a-derecha, como un modelo autoregresivo, pero puede aceptar varios tokens en un mismo "
+        "forward. El umbral, en cambio, acepta cualquier posición que supere τ, aunque tenga posiciones "
+        "sin revelar a su izquierda.",
+        "left",
+    )
 
 
 def build_story():
