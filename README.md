@@ -134,6 +134,37 @@ Baselines autoregresivos (`paradigm: autoregressive`, plan en `docs/plans/2026-1
 
 Otras grouping rules, métricas y análisis están planificados, no implementados. Verificaciones medidas: la paridad con el `generate()` oficial de Fast-dLLM v2 1.5B (14 casos de generación en una RTX 2060, fp16, Windows; ver el tema 6 en [Harness explicado](#harness-explicado)) y, el 2026-10-24 en una NVIDIA L4 en bf16, la de Fast-dLLM v2 7B (15 de 15) y LLaDA-8B-Instruct (14 de 14), corridas por Ciro (`vault/10-research/investigations/2026-10-24-large-model-adapters.md`). Esas conclusiones todavía no fueron revisadas por otra persona del equipo. El adapter de Qwen3-0.6B MDLM se verificó contra una transcripción textual del sampler de dLLM sobre un stub en CPU (`tests/oracle/test_qwen3_mdlm_stub.py`), y en GPU con los pesos reales (`tests/gpu/test_parity_qwen3_mdlm_gpu.py`): 38 de 38 casos iguales en tokens y NFE, en una RTX 2060, fp16, Windows (ver `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-gpu-parity.md` y `vault/60-logs/2026-10-20-ciro-qwen3-mdlm-blocks.md`).
 
+## Datos crudos del experimento 1
+
+Las generaciones, las trazas por paso (`runs/`), los `items.csv`, las filas de puntuación por palabra (`metrics/`) y las trazas del worker de los checkpoints 0 a 3 no están en git por su tamaño (unos 2,8 GB comprimidos). Están en un dataset de Hugging Face: **https://huggingface.co/datasets/CiroVil/dllm-planners-experiment-1**. La página es pública; para bajar los archivos hay que pedir acceso ("Request access") con una cuenta de Hugging Face, y se aprueba a mano. Las claves de las planillas de anotación no están incluidas.
+
+Un archivo por checkpoint (`cp0-raw.tar.zst`, `cp1-raw.tar.zst`, `cp2-raw.tgz`, `cp3-light.tar.zst` y `cp3-heavy.tar.zst`) más `SHA256SUMS`. Las rutas de adentro son relativas a la raíz del repo. Desde la raíz del repo, con el acceso aprobado:
+
+```bash
+uv run hf auth login                                   # token de lectura de una cuenta aprobada
+uv run hf download CiroVil/dllm-planners-experiment-1 --repo-type dataset --local-dir ../dllm-planners-raw
+(cd ../dllm-planners-raw && sha256sum -c SHA256SUMS)   # verificar antes de descomprimir
+tar -I zstd -xf ../dllm-planners-raw/cp1-raw.tar.zst   # igual con cp0, cp3-light y cp3-heavy
+tar xzf ../dllm-planners-raw/cp2-raw.tgz
+```
+
+`items.csv` y `metrics/` también se regeneran en CPU desde `runs/` (sin GPU), con la spec de cada celda en `configs/experiments/` (`cp0-*`, `cp1-*`, `cp2-arms-*`, `cp3-*`):
+
+```bash
+uv run python scripts/bench.py score configs/experiments/cp1-main-mgsm.yaml --metric broken_words@2 --taus 1.5,2.0
+uv run python scripts/bench.py aggregate configs/experiments/cp1-main-mgsm.yaml --metric broken_words@2
+uv run python scripts/bench.py rows configs/experiments/cp1-main-mgsm.yaml
+```
+
+Tablas, gráficos e informe:
+
+```bash
+uv run python scripts/table37.py table --items results/cp1-main-mgsm/items.csv results/cp1-main-flores/items.csv results/cp1-main-ifeval/items.csv --out-dir results/comparison-final/checkpoint-1/tables
+uv run python scripts/table37.py scores --items <items.csv de los checkpoints> --out-dir <carpeta>
+# gráficos de cada checkpoint: results/comparison-final/checkpoint-N/plots/make_plots.py (cómo correrlo, en el README.md de esa carpeta)
+uv run --no-project --with reportlab --with pillow python reports/experiment_1/build_pdf.py
+```
+
 ## Harness explicado
 
 Hacé clic en un tema para expandirlo. Fuentes: `ARCHITECTURE.md`, el código en `src/dllm_planners/` y la nota de diseño `vault/10-research/investigations/2026-10-19-harness-design.md`.
