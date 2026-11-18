@@ -1,6 +1,6 @@
 # Checkpoint 4: planner vs model on the same weights (issue #27)
 
-**Status: draft for review** (Juan and the team), 2026-11-18. Written by Claude Code with Ciro; every design decision below was taken by Ciro in that session. No human has reviewed the numbers yet: they come from an exploratory analysis of the stored per-item rows (`results/planner-vs-model/existing_data.py`, output in `existing_data.txt`), not from a new run. Rationale and sources: `vault/10-research/investigations/2026-11-18-planner-vs-model-test.md` (Spanish). Predictions written before the run: `predictions.md` in this folder.
+**Status: draft**, 2026-11-18. Written by Claude Code with Ciro; every design decision below was taken by Ciro in that session. No human has reviewed the numbers yet: they come from an exploratory analysis of the stored per-item rows (`results/planner-vs-model/existing_data.py`, output in `existing_data.txt`), not from a new run. Rationale and sources: `vault/10-research/investigations/2026-11-18-planner-vs-model-test.md` (Spanish). Predictions written before the run: `predictions.md` in this folder.
 
 Labels follow `AGENTS.md`: [measured] by us, [sourced] from a paper section we read, [hypothesis] otherwise.
 
@@ -193,7 +193,7 @@ Written before any run: `predictions.md`. Synthesis of three agent forecasters, 
 - Spanish margin: about +2 pp on IFEval and +0.9 chrF++ on FLORES+.
 - Small positive interaction.
 
-Under the rule in section 6 and the same-run SEs (section 4), the derived label probabilities on FLORES+ are about 75% present (36% of them relevant) for Q1 and 61% present for Q2. Ciro has not confirmed those yet. Team members add their own predictions to the same file before launch.
+Under the rule in section 6 and the same-run SEs (section 4), the derived label probabilities on FLORES+ are about 75% present (36% of them relevant) for Q1 and 61% present for Q2, confirmed by Ciro. These are the only predictions on record: the team decided not to add its own (Ciro, 2026-11-18).
 
 ## 10. Execution
 

@@ -98,7 +98,7 @@ Con los pesos fijos (Fast-dLLM v2 7B), puntaje acc por benchmark e idioma L ∈ 
 
 ## Decisiones (Ciro, 2026-11-18)
 
-El diseño completo está en `specs/comparison_experiment/checkpoint-4/preregistration.md`, en inglés, para que lo revisen Juan y el equipo. Las predicciones están en `predictions.md`, en la misma carpeta. Resumen:
+El diseño completo está en `specs/comparison_experiment/checkpoint-4/preregistration.md`, en inglés. Las predicciones están en `predictions.md`, en la misma carpeta. Resumen:
 
 1. **Preguntas primarias**: el margen en español (L2R − PARD, en español) y la interacción (margen en español − margen en inglés).
    - La descomposición planner/modelo se reporta, pero no se testea.
@@ -122,7 +122,7 @@ El diseño completo está en `specs/comparison_experiment/checkpoint-4/preregist
    - PARD de nuevo en IFEval solo si la réplica no reproduce el 100 % de los tokens de checkpoint 3.
    - Sin réplicas de k = 1 ni de τ.
 7. **Ejecución**: checkpoint 4 del worker existente, con un preregistro propio. El worker no asigna etiquetas: el análisis lo corren humanos con un script preregistrado. VM: probablemente la de Franco.
-8. **Predicciones**: hechas por agentes (tres subagentes y una síntesis) y confirmadas por Ciro. El equipo suma las suyas antes del lanzamiento.
+8. **Predicciones**: hechas por agentes (tres subagentes y una síntesis) y confirmadas por Ciro, incluidas las probabilidades derivadas para FLORES+. El equipo decidió no sumar predicciones propias: no tiene el expertise para hacerlas.
 9. **Mecanismo**: preregistrados la primera divergencia entre PARD y L2R (principal) y una regresión por ítem (secundaria). El código va después de la corrida. **En discusión**: Ciro todavía no está convencido.
 
 Costo: ~5,1 L4-horas, ~7,0 con la re-corrida condicional [hipótesis, desde tiempos medidos].
@@ -170,7 +170,6 @@ Recomiendo **C**. Es la opción más chica que puede decidir algo en "la mayorí
   - Su análisis de mecanismo sigue en discusión.
 - **FLORES+ paraleliza poco:** τ = 0,9 revela 1,15 (es) y 1,29 (en) tokens por forward [medido: `cells.csv`]. Si PARD hace lo mismo, los efectos en FLORES+ subestiman los de salidas largas [hipótesis]. Es el benchmark que decide, así que esto acota lo que se puede concluir.
 - **Análisis de mecanismo**: Ciro no está convencido de la primera divergencia. Queda en discusión.
-- **Probabilidades de etiquetas bajo la regla final** (`predictions.md`): las derivó el agente y Ciro todavía no las confirmó.
 - **Token identity entre VMs**, y qué efecto tuvo el `git_dirty` de checkpoint 1: lo mide la réplica.
 - **¿L2R es el techo de las reglas de prefijo en español?** En inglés lo es según 2607.24306 §5.2; en español no se sabe.
 - **Discrepancia con el paper de PARD**: en inglés, nuestro PARD − k1 en MGSM da +7,0 pp [2,0; 12,0], y el paper da PARD − Sequential Confidence = +0,2 en GSM8K. ¿Es por el setup, por el benchmark o por ruido entre VMs?

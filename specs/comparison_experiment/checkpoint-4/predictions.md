@@ -1,10 +1,9 @@
 # Checkpoint 4 predictions, written before any run
 
 Rules (preregistration §9):
-- Everyone writes their own prediction before seeing anyone else's.
-- Results of experiment 1 may be used; no output of a checkpoint 4 run may.
-- The commit that adds a prediction must come before the launch commit.
-- Afterwards we report, per person, how many true values fell inside their 80% intervals, and the Brier score of the label probabilities. These scores decide nothing.
+- These are the only predictions on record: the team decided not to write its own (Ciro, 2026-11-18).
+- They use the results of experiment 1 and no output of a checkpoint 4 run. The commit that adds them comes before the launch.
+- Afterwards we report how many true values fell inside the 80% intervals, and the Brier score of the label probabilities. These scores decide nothing.
 
 Quantities: margin = score(L2R) − score(PARD τ = 0.9); interaction = margin_es − margin_en. Accuracy in pp, FLORES+ in corpus chrF++ points. Values: point [80% interval].
 
@@ -44,7 +43,7 @@ These numbers are why Ciro moved the decision to FLORES+.
 - The standard errors are the same-run proxies of preregistration §4: 0.125 (Q1) and 0.141 (Q2) chrF++.
 - Labels are effect-first; "relevant" means the 95% CI lower bound is above 1 chrF++.
 
-**Not yet confirmed by Ciro.**
+Confirmed by Ciro, 2026-11-18.
 
 | FLORES+ | relevant | present, not relevant | below δ | reverse | inconclusive |
 |---|---|---|---|---|---|
@@ -55,21 +54,4 @@ With standard errors this small, every non-significant estimate also lies inside
 
 ## Other predictions on record
 
-- **#27**, written by Claude Fable 5.2 for Juan and not human-verified: L2R on MGSM about 70 es and 84 en, so an MGSM interaction of about +6 pp (5 to 7). Confidence 60%.
-
-## Team predictions
-
-Copy this block, fill it in without looking at the others, and commit before the launch.
-
-```
-Name:
-Date:
-1. L2R MGSM es / en (%):
-2. margin_es IFEval (pp):
-3. interaction IFEval (pp):
-4. margin_es FLORES+ (chrF++):
-5. interaction FLORES+ (chrF++):
-6. (optional) L2R word breaks per 100 words, es, MGSM / IFEval:
-FLORES+ labels, Q1 and Q2 (relevant / present / below δ / reverse / inconclusive, summing to 100%):
-One sentence of reasoning:
-```
+- **Issue #27**, written by an agent (Claude Fable 5.2), not human-verified: L2R on MGSM about 70 es and 84 en, so an MGSM interaction of about +6 pp (5 to 7). Confidence 60%.
