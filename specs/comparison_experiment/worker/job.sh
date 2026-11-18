@@ -37,7 +37,7 @@ else
   [ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
   N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
 fi
-case "$N" in 0|1|2|3) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
+case "$N" in 0|1|2|3|4) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
 CK="results/comparison-final/checkpoint-$N"
 JOBS="$CK/jobs"
 RUNLOG="$CK/RUNLOG.md"

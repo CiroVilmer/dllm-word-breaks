@@ -667,7 +667,7 @@ def test_launcher_gate_requires_human_approved(repo: Path) -> None:
 
 def test_launcher_all_done_exits_zero(repo: Path) -> None:
     _ready(repo)
-    for i in range(4):
+    for i in range(5):
         d = repo / "results" / "comparison-final" / f"checkpoint-{i}"
         d.mkdir(parents=True)
         (d / "DONE").write_text("")

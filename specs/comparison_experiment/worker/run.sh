@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Launcher of the autonomous comparison worker (run it on the L4 VM, in tmux, from a plain terminal):
 #   bash specs/comparison_experiment/worker/run.sh
-# It picks the first checkpoint 0..3 without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
+# It picks the first checkpoint 0..4 without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
 # environment, records launch-env.txt and starts `claude -p` with prompt-final.md. Runbook: vault/55-runbooks/runbook-gcp-l4.md.
 # Pinned (ADR / launch-readiness decision 9, 2026-11-08): model claude-opus-5-5, effort xhigh, no fallback model.
 # Auth is ANTHROPIC_API_KEY (required). Test hooks: WORKER_CLAUDE_BIN (stub claude), WORKER_MIN_DISK_GB (default 40).
@@ -41,12 +41,12 @@ for f in "$KEY_FILE" .env; do
 done
 [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: the worker authenticates with it (export it or put it in .env)."; exit 1; }
 
-# Checkpoint: the first of 0..3 without DONE.
+# Checkpoint: the first of 0..4 without DONE.
 N=""
-for i in 0 1 2 3; do
+for i in 0 1 2 3 4; do
   if [ ! -f "results/comparison-final/checkpoint-$i/DONE" ]; then N="$i"; break; fi
 done
-if [ -z "$N" ]; then echo "All checkpoints (0..3) are DONE: nothing to launch."; exit 0; fi
+if [ -z "$N" ]; then echo "All checkpoints (0..4) are DONE: nothing to launch."; exit 0; fi
 if [ "$N" -gt 0 ]; then
   PREV="results/comparison-final/checkpoint-$((N - 1))"
   if [ ! -f "$PREV/HUMAN_APPROVED" ]; then
