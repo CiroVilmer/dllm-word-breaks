@@ -62,7 +62,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 | 1 | k sweep of Fast-dLLM v2 (63); τ = 0.9 cell (13–30); LLaDA control (5.8) | 99 |
 | 2 | grouping arms at k = 2 (E3b), MGSM and IFEval, Spanish and English (projected 10–15 at batch 16 from checkpoint 1's COST.md) | 36.8 |
 | 3 | frontier of `one-per-word` and `random-paced` at k = 4 and 8; PARD; AR anchor, Qwen only (projected 9–22 at batch 16 from checkpoints 1 and 2's COST.md) | 45.5 |
-| 4 | issue #27, planner vs model: L2R on MGSM, FLORES+ and IFEval; PARD on FLORES+; PARD replicate on MGSM; PARD on IFEval only if the replicate differs (projected 5.1, or 7.0 with the rerun, from checkpoints 1 and 3's COST.md) | 10 |
+| 4 | issue #27, planner vs model: L2R on MGSM, FLORES+ and IFEval; PARD on FLORES+; PARD replicate on MGSM; PARD on IFEval only if the replicate differs (projected 5.1, or 7.0 with the rerun, from checkpoints 1 and 3's COST.md) | 20 |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.

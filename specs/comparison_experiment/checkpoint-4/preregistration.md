@@ -203,13 +203,22 @@ Under the rule in section 6 and the same-run SEs (section 4), the derived label 
 
 **Before launch** (code on a branch, one PR, because it touches a shared contract):
 1. This document and `predictions.md` merged.
-2. A "Checkpoint 4" section and a budget row in `worker/prompt-final.md`.
-3. `run.sh` and `job.sh` accept checkpoint 4. Today both hard-code 0..3.
-4. A replicate label in `scripts/batch_agreement.py`. It already compares two batch-16 runs with equal `finished_rows` (`tests/unit/test_batch_agreement.py`, `test_equal_finished_rows_at_b_gt_1_are_compared`), but its report calls every such comparison "check d". Add a label for a replicate comparison, plus a test. The worker may already run the script.
+2. A "Checkpoint 4" section and a budget row in `worker/prompt-final.md`, with a cap of 20 L4-hours (Ciro, 2026-11-18). The projection is 5.1 to 7.0.
+3. `run.sh` and `job.sh` accept checkpoint 4.
+4. A replicate mode in `scripts/batch_agreement.py` (`--replicate`, labelled `comparison: "replicate"`, never check d), with tests.
 5. The unit test of section 2.
-6. The analysis script of sections 3 to 6, with tests.
-7. `HUMAN_APPROVED` in `results/comparison-final/checkpoint-3/` after a human review. The gate needs it.
+6. The analysis script of sections 3 to 6, `scripts/checkpoint4.py`, with tests.
+7. `HUMAN_APPROVED` in `results/comparison-final/checkpoint-3/`, given by Ciro on 2026-11-18.
 8. Human approval of the launch.
+
+Items 2 to 7 are done in the PR that adds checkpoint 4. Item 8 is pending.
+
+**Figures**, fixed now and rendered by the humans after the run with `results/comparison-final/checkpoint-4/plots/make_plots.py` (written after the run, like the renderers of checkpoints 1 to 3):
+1. **Decision (forest plot).** Q1 and Q2 per benchmark, each with its 95% CI, the relevance threshold marked and the ±δ band shaded. FLORES+ is highlighted as the deciding benchmark. One panel per unit: pp, chrF++ and word breaks per 100 words.
+2. **Model vs planner.** Per benchmark, the Spanish excess deficit vs Qwen, G(PARD), split into the planner part (the interaction) and the model part, G(L2R), with intervals.
+3. **Order × parallelism square.** Scores of k = 1, threshold τ = 0.9, PARD and L2R, Spanish and English, as an interaction plot: one token per step vs adaptive on x, one line per order (confidence, left to right).
+4. **Updated frontier** (plot 33 of checkpoint 3): score against forwards per token, with L2R, and PARD on FLORES+, added.
+5. **Mechanism**, only with section 8: the token type at the first divergence, Spanish vs English.
 
 ## 11. Limitations and continuations
 
