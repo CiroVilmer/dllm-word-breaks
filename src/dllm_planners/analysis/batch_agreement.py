@@ -36,6 +36,18 @@ can change which rows get a full or partial forward, so the tokens can differ be
 drop at B > 1 (measured on the CPU stub, `tests/integration/test_batch_loop_planner.py`); how
 often that happens on real weights is what this mode reports, not something assumed.
 
+Replicate mode (`replicate`, CLI `--replicate`): token identity of two runs of the SAME decoder,
+settings, items and realized batch size, made at different times, on different VMs or under
+different experiment/spec names and git SHAs (e.g. the checkpoint 4 rerun of PARD against the
+checkpoint 3 run). It is labelled `comparison: "replicate"` in the report and never presented as
+check d (nothing here varies the batch size). The agreement fields are those of check d. Both
+sides are dLLM batched or both HF generate; it refuses different realized batch sizes, model
+keys or revisions, any other differing token-determining setting, different `finished_rows`
+(both sides must record the same value, or none) and, unless `intersect` is given (same meaning
+as in check d), different item sets. Experiment names and git SHAs are not compared; each side's
+provenance is in the report as in check d. A difference here is run-to-run nondeterminism (or a
+code or environment change), not an effect of batching; the mode does not tell which.
+
 Inputs (`load_source`):
 - a timing file of `scripts/speed_dllm.py` (`"scope": "dllm-batched"`) or `scripts/speed_ar.py`
   (`"scope": "ar-only"`): `per_batch[].ids` zipped with `per_batch[].output_ids`, which are the
@@ -557,6 +569,37 @@ def keep_vs_drop(reference: Source, other: Source) -> dict[str, Any]:
     report = _report(reference, other, shared)
     return {
         "comparison": "keep-vs-drop",
+        "reference_batch": reference.batch,
+        "other_batch": other.batch,
+        **report,
+    }
+
+
+def replicate(reference: Source, other: Source, *, intersect: bool = False) -> dict[str, Any]:
+    """Token agreement of two runs of the same decoder at the SAME realized batch size (module
+    docstring, "Replicate mode"). Not check d. Refuses different batch sizes, models,
+    token-determining settings or `finished_rows`, and different item sets unless `intersect`.
+    The report is labelled `comparison: "replicate"` and carries both batch sizes."""
+    shared = _check_pair(
+        reference,
+        other,
+        what="replicate compares two runs of the batched loop or two runs of HF generate",
+    )
+    if reference.batch is None or reference.batch != other.batch:
+        raise ValueError(
+            "refusing replicate: both sides must have the same realized batch size "
+            f"(reference batch {reference.batch}, other batch {other.batch})"
+        )
+    ref_rows = reference.settings.get("finished_rows")
+    other_rows = other.settings.get("finished_rows")
+    if ref_rows != other_rows:
+        raise ValueError(
+            "refusing replicate: both sides must have the same finished_rows "
+            f"(reference {ref_rows!r}, other {other_rows!r})"
+        )
+    report = _report(reference, other, shared, intersect=intersect)
+    return {
+        "comparison": "replicate",
         "reference_batch": reference.batch,
         "other_batch": other.batch,
         **report,
