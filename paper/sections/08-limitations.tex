@@ -5,6 +5,9 @@
 % - One model family (Fast-dLLM v2 7B) for the main results; LLaDA only as a control.
 % - One language pair (es/en); fertility differs by tokenizer.
 % - Word-break metric without human validation (table 36 pending).
+% - Repetition loops grow with k (pooled loop-sample rate at k = 4: 28.3% es, 16.7% en;
+%   checkpoint-1/plots/data/word_breaks_per_cell.csv): part of the RQ1 rise may come from
+%   general degeneration rather than word splitting alone.
 % - Greedy decoding, one seed: CIs cover item sampling, not run-to-run numerics.
 % - Cells on different VMs (checkpoint 1 vs 2-3); cross-VM token identity not measured.
 % - FLORES+ es/en rows differ in input language and reference; IFEval es/en not fully parallel.

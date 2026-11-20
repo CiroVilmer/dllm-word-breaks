@@ -37,10 +37,11 @@
   % Unverified expectation; must stay worded as such or be removed.
   \newcommand{\hyp}[1]{{\color{violet}\textbf{[HYPOTHESIS:} #1\textbf{]}}}
 \else
-  \newcommand{\todo}[1]{}
-  \newcommand{\evidence}[1]{}
-  \newcommand{\pending}[1]{}
-  \newcommand{\hyp}[1]{}
+  % \unskip drops the space before a hidden marker ("word \evidence{x}." -> "word.").
+  \newcommand{\todo}[1]{\unskip}
+  \newcommand{\evidence}[1]{\unskip}
+  \newcommand{\pending}[1]{\unskip}
+  \newcommand{\hyp}[1]{\unskip}
 \fi
 
 % Shared notation (keep names as in ADR-0001: count rule x grouping rule).
@@ -50,8 +51,10 @@
 \newcommand{\ltr}{L2R}
 
 % Working title: provisional, to be agreed by the team.
-\title{Which Tokens to Reveal Together? Unmasking Planners for\\
-  Diffusion Language Models in a High-Fertility Language}
+% Avoids "high-fertility": Spanish has 1.29x the tokens per word of English with Qwen2.5
+% (table 35); the strong statistic is 33.4% vs 5.9% multi-token words.
+\title{Which Tokens to Reveal Together?\\
+  Unmasking Planners for Diffusion Language Models in Spanish}
 
 \author{
   \textbf{Ciro Vilmer},
