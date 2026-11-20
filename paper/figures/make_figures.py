@@ -8,7 +8,7 @@ Reads:
 - results/comparison-final/checkpoint-3/plots/data/cells.csv (every cell: score, word breaks,
   forwards per generated token, with CI95)
 
-Writes paper/figures/fig-breaks-vs-k.pdf, paper/figures/fig-frontier.pdf and
+Writes paper/figures/fig-teaser.pdf, paper/figures/fig-breaks-vs-k.pdf, paper/figures/fig-frontier.pdf and
 paper/tables/grouping-arms.tex. Nothing is recomputed except pooling word breaks of MGSM + IFEval
 as a ratio of sums (checked against the checkpoint 2 and 3 RESULT.md values; the script fails on a
 mismatch). Research note: vault/10-research/investigations/2026-11-20-acl-paper-skeleton.md.
@@ -81,6 +81,95 @@ def read(path: Path) -> list[dict[str, str]]:
 
 def f(x: str) -> float:
     return float(x)
+
+
+# ---------------------------------------------------------------------------
+# Figure 1 (teaser): Spanish vs English score for the AR anchor and three Fast-dLLM v2 planners.
+
+TEASER = [
+    ("Qwen2.5-7B (AR)", "", "Qwen2.5 (AR)"),
+    ("co-reveal", "1", "dLLM, $k{=}1$"),
+    ("threshold", "", "dLLM, threshold"),
+    ("PARD", "", "dLLM, PARD"),
+]
+TEASER_MARK = {"es": "o", "en": "s"}
+
+
+def fig_teaser() -> None:
+    cells = read(RES / "checkpoint-3/plots/data/cells.csv")
+
+    def pick(bench: str, fam: str, k: str, lang: str) -> dict[str, str]:
+        rows = [
+            r
+            for r in cells
+            if r["benchmark"] == bench and r["family"] == fam and r["k"] == k and r["lang"] == lang
+        ]
+        if not rows:
+            raise SystemExit(f"teaser: no cell {bench} {fam} k={k!r} {lang}")
+        return rows[0]
+
+    fig, axes = plt.subplots(1, 2, figsize=(COL_W, 1.55), sharey=True, gridspec_kw={"wspace": 0.12})
+    ys = list(range(len(TEASER)))[::-1]
+    for ax, (bench, title) in zip(
+        axes, [("mgsm", "MGSM (exact match, %)"), ("ifeval", "IFEval (strict, %)")], strict=True
+    ):
+        for y, (fam, k, _lab) in zip(ys, TEASER, strict=True):
+            es = 100 * f(pick(bench, fam, k, "es")["score"])
+            en = 100 * f(pick(bench, fam, k, "en")["score"])
+            ax.plot([es, en], [y, y], color=GRID, lw=2.2, solid_capstyle="round", zorder=1)
+            for lang, v in (("es", es), ("en", en)):
+                ax.plot(
+                    v,
+                    y,
+                    marker=TEASER_MARK[lang],
+                    ms=4.5,
+                    color=LANG[lang]["color"],
+                    mec="white",
+                    mew=0.5,
+                    ls="none",
+                    zorder=3,
+                )
+            ax.annotate(
+                f"{en - es:.1f}",
+                (max(es, en), y),
+                xytext=(5, 0),
+                textcoords="offset points",
+                va="center",
+                fontsize=6.5,
+                color=MUTED,
+            )
+        ax.set_title(title)
+        ax.grid(axis="y", visible=False)
+        ax.set_xlim(40, 92)
+        ax.xaxis.set_major_locator(FixedLocator([50, 60, 70, 80, 90]))
+    axes[0].set_yticks(ys, [lab for _f, _k, lab in TEASER])
+    axes[0].tick_params(axis="y", length=0)
+    axes[1].tick_params(axis="y", length=0)
+    handles = [
+        Line2D(
+            [],
+            [],
+            color=LANG[lang]["color"],
+            marker=TEASER_MARK[lang],
+            ls="none",
+            ms=4.5,
+            mec="white",
+            mew=0.5,
+            label=LANG[lang]["name"],
+        )
+        for lang in ("es", "en")
+    ]
+    fig.legend(
+        handles=handles,
+        loc="lower center",
+        bbox_to_anchor=(0.55, 1.0),
+        ncol=2,
+        frameon=False,
+        handletextpad=0.3,
+        columnspacing=1.0,
+    )
+    fig.savefig(FIG / "fig-teaser.pdf", metadata={"CreationDate": None})
+    plt.close(fig)
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +421,7 @@ def main() -> None:
     FIG.mkdir(exist_ok=True)
     TAB.mkdir(exist_ok=True)
     table_arms()
+    fig_teaser()
     fig_breaks_vs_k()
     fig_frontier()
     print(
@@ -339,6 +429,7 @@ def main() -> None:
         *(
             p.relative_to(ROOT)
             for p in [
+                FIG / "fig-teaser.pdf",
                 FIG / "fig-breaks-vs-k.pdf",
                 FIG / "fig-frontier.pdf",
                 TAB / "grouping-arms.tex",

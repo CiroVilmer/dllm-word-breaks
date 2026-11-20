@@ -24,7 +24,7 @@ The **survey** was already delivered (separate, earlier deliverable); §2 can dr
 | § | File | Pages | Main claim (draft) | Evidence | Status |
 |---|---|---|---|---|---|
 | Abstract | `00-abstract.tex` | — | — | — | write last |
-| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were tested in English only; 33.4% vs 5.9% multi-token words (Qwen2.5); at k = 1 Fast-dLLM v2 already trails in Spanish (MGSM 61.5 vs 76.5; 2.4 vs 0.1 breaks/100), so planner vs model is the central question; RQ1-RQ3 | `checkpoint-0/tables/35.md`, `checkpoint-3/tables/table39.md`, `checkpoint-1/plots/data/word_breaks_per_cell.csv` | draft 3 (structure from Luciano: LLMs good -> AR slow -> dLLMs -> worse in Spanish (MGSM gap 21 vs 3.5 AR) -> what we test -> findings), not reviewed |
+| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were tested in English only; 33.4% vs 5.9% multi-token words (Qwen2.5); at k = 1 Fast-dLLM v2 already trails in Spanish (MGSM 61.5 vs 76.5; 2.4 vs 0.1 breaks/100), so planner vs model is the central question; RQ1-RQ3 | `checkpoint-0/tables/35.md`, `checkpoint-3/tables/table39.md`, `checkpoint-1/plots/data/word_breaks_per_cell.csv` | draft 4 (teaser Fig. 1, prior-work gap: Fayyaz, ParallelBench, PARD; structure from Luciano: LLMs good -> AR slow -> dLLMs -> worse in Spanish (MGSM gap 21 vs 3.5 AR) -> what we test -> findings), not reviewed |
 | 2 Related work | `02-background.tex` | 0.75–1.0 | Positioning | `literature/README.md`; read each paper | to research |
 | 3 Planners and word breaks | `03-framework.tex` | 0.75 | Planner = count rule × grouping rule; word-break metric; L2R reference | ADR-0001, ADR-0014, spec-final §2.6; checkpoint 4 preregistration §2 | draft 1 written 2026-11-20 (§3.1–3.2), not reviewed; §3.3 pending |
 | 4 Setup | `04-setup.tex` | 1.0 | Fast-dLLM v2 7B, L4, batch 16; MGSM / FLORES+ / IFEval es-en; paired bootstrap; preregistered | `specs/comparison_experiment/worker/prompt-final.md`, `spec-final/preregistration.md` | sourced from our specs |
@@ -42,14 +42,15 @@ Total budget for the main text: about 7.5–8 pages. Two or three figures in the
 
 ## Figures and tables (candidates)
 
-Rendered for the paper at column width (3.03 in) or text width (6.3 in) by `figures/make_figures.py` from committed CSVs, and Fig. 1 in TikZ (`figures/planners.tex`); see `figures/README.md`.
+Rendered for the paper at column width (3.03 in) or text width (6.3 in) by `figures/make_figures.py` from committed CSVs, and Fig. 2 in TikZ (`figures/planners.tex`); see `figures/README.md`.
 
 | Paper | Candidate | Source data |
 |---|---|---|
-| Fig. 1 (§3) | Diagram: one block, which positions each rule reveals (illustrative) | `figures/planners.tex` (done) |
-| Fig. 2 (§5.1) | Word breaks vs k, es vs en, pooled | `figures/fig-breaks-vs-k.pdf` (done) from `checkpoint-1/plots/data/word_breaks_per_cell.csv` |
-| Fig. 3 (§5.3) | Score vs forwards per token (frontier) | `figures/fig-frontier.pdf` (done) from `checkpoint-3/plots/data/cells.csv` |
-| Fig. 4 (§5.4) | Q1 / Q2 forest plot, or model vs planner bars | checkpoint 4 (pending) |
+| Fig. 1 (§1, teaser) | Dumbbell: MGSM and IFEval score es vs en for Qwen2.5 AR, k = 1, threshold, PARD; gap in points | `figures/fig-teaser.pdf` (done) from `checkpoint-3/plots/data/cells.csv` |
+| Fig. 2 (§3) | Diagram: one block, which positions each rule reveals (illustrative) | `figures/planners.tex` (done) |
+| Fig. 3 (§5.1) | Word breaks vs k, es vs en, pooled | `figures/fig-breaks-vs-k.pdf` (done) from `checkpoint-1/plots/data/word_breaks_per_cell.csv` |
+| Fig. 4 (§5.3) | Score vs forwards per token (frontier) | `figures/fig-frontier.pdf` (done) from `checkpoint-3/plots/data/cells.csv` |
+| Fig. 5 (§5.4) | Q1 / Q2 forest plot, or model vs planner bars | checkpoint 4 (pending) |
 | Tab. 1 (§5.2) | Grouping arms at k = 2 and 4: breaks and scores | `tables/grouping-arms.tex` (done) from `checkpoint-3/plots/data/cells.csv`; checked against both RESULT.md |
 | Tab. 2 (§5.3) | AR anchor vs Fast-dLLM v2 cells | `checkpoint-3/tables/table39.md` |
 

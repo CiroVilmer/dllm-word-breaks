@@ -1,11 +1,12 @@
 \section{Introduction}
 \label{sec:intro}
 % Budget: ~1 page. Rubric: Contribution (novelty vs SOTA), Presentation.
-% Draft 3 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
+% Draft 4 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
 % Structure asked by Luciano Del Corro (meeting 2026-11-20): (1) LLMs work well ->
 % (2) AR decoding is slow -> (3) dLLMs try to fix it -> (4) but they do not work well in
 % Spanish -> (5) we test whether this is true and why -> (6) results.
-% Sources read: Fast-dLLM v2 \S1 (AR paradigm, one-by-one decoding, dLLM parallelism),
+% Sources read: Fayyaz et al. abstract and "Multilingual Effort" (DiffusionGemma, default
+% settings); ParallelBench abstract; PARD abstract; Fast-dLLM v2 \S1 (AR paradigm, one-by-one decoding, dLLM parallelism),
 % \S3.2, \S4.1; Fast-dLLM \S1, \S2.2, \S3.3; PARD \S4, \S5; Petrov et al. and Rust et al.
 % abstracts.
 
@@ -26,10 +27,23 @@ independently, so two dependent positions can each be likely and still be wrong
 together \citep[\S2.2]{wu2025fastdllm}. The planners in use, a confidence
 threshold in Fast-dLLM \citep[\S3.3]{wu2025fastdllm} and its left-to-right
 variant PARD \citep[\S4]{hou2026pard}, were evaluated on English benchmarks only
-\citep[\S1]{wu2025fastdllm}\citep[\S4.1]{wu2025fastdllmv2}\citep[\S5]{hou2026pard}.
+(\citealp[\S1]{wu2025fastdllm}; \citealp[\S4.1]{wu2025fastdllmv2};
+\citealp[\S5]{hou2026pard}).
 
 % (4): but in Spanish they work worse.
-In Spanish they work worse. On MGSM, Fast-dLLM~v2 with its threshold planner
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig-teaser}
+  \caption{Fast-dLLM~v2 trails in Spanish far more than the autoregressive model
+    it was adapted from, whatever the planner. Scores in Spanish and English on
+    the parallel MGSM (200 items) and IFEval (491) sets; numbers are the
+    English--Spanish gap in points. $k{=}1$ commits one token per step; threshold
+    and PARD ($\tau = 0.9$) use 0.41--0.59 forward passes per token on MGSM.
+    CIs in Section~\ref{sec:results}.}
+  \label{fig:teaser}
+\end{figure}
+
+In Spanish they work worse (Figure~\ref{fig:teaser}). On MGSM, Fast-dLLM~v2 with its threshold planner
 scores 52.0\% in Spanish against 73.0\% in English, a 21-point gap; the
 autoregressive model it was adapted from has a gap of 3.5 points (75.5\% against
 79.0\%) \evidence{results/comparison-final/checkpoint-3/tables/table39.md}. A
@@ -42,16 +56,22 @@ commits pieces of one word in the same step can produce non-words such as
 \emph{f\'isicaica} or \emph{seamosos}, which our detector finds in Fast-dLLM~v2
 outputs \evidence{results/comparison-final/checkpoint-1/tables/table41.md}.
 \hyp{That pieces of one word are strongly dependent is H-001, not measured directly.}
-\todo{Teaser figure on page 1: one real Spanish output with a broken word under
-top-$k$ co-reveal next to the same item under one-per-word or PARD. Needs the
-per-item outputs from the HF dataset (runs/ here only has the checkpoint 2 arms).}
 Parallel commits are not the whole story, though: committing a single token per
 step, Fast-dLLM~v2 still scores 61.5\% against 76.5\% and breaks 2.4 words per
 100 against 0.1 in English
 \evidence{results/comparison-final/checkpoint-3/tables/table39.md; checkpoint-1/plots/data/word_breaks_per_cell.csv}.
 Part of the deficit may come from the planner and part from the model itself.
 
-% (5): what we test.
+% (5): what is known, what is missing, what we test.
+Parts of this picture are known. \citet{fayyaz2026speed} find, with one dLLM
+and its default decoding settings, that languages split into more tokens per
+word also need more forward passes per token and are translated worse.
+\citet{kang2025parallelbench} show that parallel decoding loses quality when the
+committed tokens depend strongly on each other, and \citet{hou2026pard} that
+block-diffusion models are more aligned with left-to-right decoding than earlier
+masked diffusion models. To our knowledge, no work varies the planner across
+languages, or asks whether a planner can close a language gap.
+
 We test this on Fast-dLLM~v2~7B in Spanish and English, on parallel versions of
 MGSM, FLORES+ and IFEval \citep{shi2022mgsm,nllb2022,zhou2023ifeval}. We write a
 planner as a \emph{count rule}, which caps how many positions are committed per
@@ -88,9 +108,10 @@ decision rules and margins in a preregistration before running. We ask:
     removes word breaks and improves both languages by about 11 points on MGSM,
     yet the English--Spanish gap stays at 20 points, against 3.5 for the
     autoregressive model (Section~\ref{sec:res-frontier}).
-  \item \pending{\textbf{RQ3.} A same-weights reference that commits one token
+  % Hidden in the final build until checkpoint 4 lands (an empty bullet otherwise).
+  \ifdraft\item \pending{\textbf{RQ3.} A same-weights reference that commits one token
     per step from left to right splits the remaining deficit into a planner part
-    and a model part (Section~\ref{sec:res-cp4}). Checkpoint 4, not run yet.}
+    and a model part (Section~\ref{sec:res-cp4}). Checkpoint 4, not run yet.}\fi
 \end{itemize}
 Code, preregistration and per-item outputs are released
 (Appendix~\ref{app:repro}).
