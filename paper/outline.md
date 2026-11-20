@@ -24,7 +24,7 @@ The **survey** was already delivered (separate, earlier deliverable); §2 can dr
 | § | File | Pages | Main claim (draft) | Evidence | Status |
 |---|---|---|---|---|---|
 | Abstract | `00-abstract.tex` | — | — | — | write last |
-| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were tested in English only; 33.4% vs 5.9% multi-token words (Qwen2.5); at k = 1 Fast-dLLM v2 already trails in Spanish (MGSM 61.5 vs 76.5; 2.4 vs 0.1 breaks/100), so planner vs model is the central question; RQ1-RQ3 | `checkpoint-0/tables/35.md`, `checkpoint-3/tables/table39.md`, `checkpoint-1/plots/data/word_breaks_per_cell.csv` | draft 4 (teaser Fig. 1, prior-work gap: Fayyaz, ParallelBench, PARD; structure from Luciano: LLMs good -> AR slow -> dLLMs -> worse in Spanish (MGSM gap 21 vs 3.5 AR) -> what we test -> findings), not reviewed |
+| 1 Introduction | `01-introduction.tex` | 1.5 (with teaser; raised from 1.0 after review 3) | Planners were tested in English only; 33.4% vs 5.9% multi-token words (Qwen2.5); at k = 1 Fast-dLLM v2 already trails in Spanish (MGSM 61.5 vs 76.5; 2.4 vs 0.1 breaks/100), so planner vs model is the central question; RQ1-RQ3 | `checkpoint-0/tables/35.md`, `checkpoint-3/tables/table39.md`, `checkpoint-1/plots/data/word_breaks_per_cell.csv` | draft 4 (teaser Fig. 1, prior-work gap: Fayyaz, ParallelBench, PARD; structure from Luciano: LLMs good -> AR slow -> dLLMs -> worse in Spanish (MGSM gap 21 vs 3.5 AR) -> what we test -> findings), not reviewed |
 | 2 Related work | `02-background.tex` | 0.75–1.0 | Positioning | `literature/README.md`; read each paper | to research |
 | 3 Planners and word breaks | `03-framework.tex` | 0.75 | Planner = count rule × grouping rule; word-break metric; L2R reference | ADR-0001, ADR-0014, spec-final §2.6; checkpoint 4 preregistration §2 | draft 1 written 2026-11-20 (§3.1–3.2), not reviewed; §3.3 pending |
 | 4 Setup | `04-setup.tex` | 1.0 | Fast-dLLM v2 7B, L4, batch 16; MGSM / FLORES+ / IFEval es-en; paired bootstrap; preregistered | `specs/comparison_experiment/worker/prompt-final.md`, `spec-final/preregistration.md` | sourced from our specs |
@@ -94,3 +94,14 @@ Review pasted by Franco (soundness 3/5, excitement 3.5/5). Not reviewed by a hum
 | W6 "order matters" across VMs, no CI | Only "point estimates above k = 1 at half its forward passes" | Paired CI (HF access) |
 | Q2 k = 1 order | "Since k = 1 commits in confidence order, not from left to right, the rest may come from the order of the commits or from the model" | |
 | Minor | Plain citation for one-pass-per-token; "as noted"; caption "the three decoding rules shown"; H-001 in prose ("if, as we hypothesize"); percentages only; desayuno = des + ay + uno, `uno` never written; "first MGSM item"; prior-work paragraph moved to §2 (one sentence left), method details moved to §4 | Length: ends at ~85% of page 2 left column (about 1.5 columns + teaser) |
+
+### Review 3 of the intro (2026-11-20) and what draft 7 did
+
+| Point | Change in draft 7 | Still open |
+|---|---|---|
+| W1 order hypothesis vs PARD's 20-point gap | RQ3: "PARD still commits several tokens per step; a one-token left-to-right reference isolates the order (§5.4)" | CP4 |
+| W2 "Not with the planners we test" | "Not PARD, the best planner we test on MGSM"; plus "in point estimates, no planner we test brings the MGSM gap below the 15 points of k = 1, except at k = 8, where both languages fall below 8%" (cells.csv: gaps 17.5-22.5 at k = 2, 25.5-29.5 at k = 4, 4.5-7.0 at k = 8); Table 1 gets an MGSM gap column (question 1) | Paired CIs (HF access) |
+| W3 "barely move" | "change little and without a consistent direction (MGSM +4.5, IFEval -0.4)" | |
+| W4 "conservative" | Intro: "Our detector misses truncations to one token" (false negatives only); §3.2 keeps the definition-level statement | |
+| Q2 same item under threshold | Not checkable here: only the k = 2 per-word rows of checkpoint 1 are local; the threshold rows are in the HF dataset | Look for a threshold example once the rows are available |
+| Minor | "determines what the speed-up costs in quality"; *cuánt* sentence moved to a comment (n = 1); contribution sentence before the RQs (factorization, controls, preregistered compute-counted comparison); budget raised to 1.5 pages | Truncation `\todo`: if not measured, the detector sentence already stands alone |
