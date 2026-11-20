@@ -49,7 +49,7 @@ Cómo armar en `paper/` el esqueleto del paper final del TP (formato ACL, máxim
 
 ## Preguntas abiertas
 
-- Compilación: Overleaf (decidido por Franco, 2026-11-20). Falta definir cómo se sincroniza con el repo.
+- Compilación: LaTeX local (TeX Live / MiKTeX), sin Overleaf: nadie tiene plan con Git (Franco, 2026-11-20). Franco todavía no instaló LaTeX; el resto del equipo sí.
 - ¿El paper incluye el checkpoint 4 como resultado principal o como sección final? Depende del resultado de hoy a la noche.
 - La survey ya se entregó (Franco, 2026-11-20); no es parte de este trabajo.
 - Falta citar: chrF++ (Popović 2017), FLORES+ (OLDI), IFEval_es; conseguir el BibTeX de ACL Anthology con DOI (la plantilla pide DOIs cuando hay).

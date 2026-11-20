@@ -53,9 +53,12 @@ All are already rendered under `results/comparison-final/checkpoint-*/plots/` or
 | Tab. 1 (§5.2) | Grouping arms at k = 2 and 4: breaks and scores | `checkpoint-2/RESULT.md`, `checkpoint-3/RESULT.md` |
 | Tab. 2 (§5.3) | AR anchor vs Fast-dLLM v2 cells | `checkpoint-3/tables/table39.md` |
 
+## Audience
+
+NLP researchers who know masked diffusion LMs only in outline: no tutorial on transformers or tokenization, but define planners, block decoding and the word-break metric (Franco, 2026-11-20).
+
 ## Open questions for the team
 
 1. Working title (in `main.tex`).
 2. Does checkpoint 4 go in as §5.4, or does it become the paper's central result? It depends on tonight's run.
-3. Compile on Overleaf (decided 2026-11-20); the repo stays the source of truth. How the two stay in sync: see `README.md`, "Build".
-4. Author order.
+3. Author order.

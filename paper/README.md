@@ -23,12 +23,13 @@ Before submitting: `grep -rn '\\todo\|\\pending\|\\hyp' sections/` must return n
 
 ## Build
 
-We compile on **Overleaf** (decided 2026-11-20). The repo is the source of truth: what is not in git does not exist for the paper.
+Local LaTeX, no Overleaf (decided 2026-11-20: nobody on the team has an Overleaf plan with Git). With TeX Live (or MiKTeX) installed:
 
-- **Free plan:** zip this folder and upload it to Overleaf as a new project ("New Project → Upload Project"). Edits made in Overleaf have to be copied back to the repo by hand. Keep one editor per section file at a time to avoid lost edits.
-- **Premium (Git integration):** the project owner needs a paid plan; then every member can `git clone https://git.overleaf.com/<project-id>` with the username `git` and an authentication token as the password (Account Settings → Generate token; tokens expire after one year). Overleaf's git has only one branch (`main`) and no symlinks or submodules [source: docs.overleaf.com, Git integration pages, read 2026-11-20]. Sync with `git subtree` or by copying `paper/`; the procedure is not set up yet.
+```
+cd paper && latexmk -pdf main.tex
+```
 
-Locally, with TeX Live: `cd paper && latexmk -pdf main.tex`. Build artifacts are gitignored; `main.pdf` is not committed.
+Build artifacts are gitignored; `main.pdf` is not committed.
 
 ## Rules
 
