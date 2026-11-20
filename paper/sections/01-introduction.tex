@@ -1,11 +1,11 @@
 \section{Introduction}
 \label{sec:intro}
 % Budget: ~1.5 pages with the teaser (raised from 1.0 after review 3). Rubric: Contribution (novelty vs SOTA), Presentation.
-% Draft 7 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
+% Draft 8 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
 % Structure asked by Luciano Del Corro (meeting 2026-11-20): (1) LLMs work well ->
 % (2) AR decoding is slow -> (3) dLLMs try to fix it -> (4) but they do not work well in
 % Spanish -> (5) we test whether this is true and why -> (6) results.
-% Drafts 5-7 answer the three intro reviews of 2026-11-20; outline.md "Intro review" lists
+% Drafts 5-8 answer the four intro reviews of 2026-11-20; outline.md "Intro review" lists
 % what changed and what is still open.
 % Sources read: Fast-dLLM v2 \S1, \S3.2, \S4.1; Fast-dLLM \S1, \S2.2, \S3.3; PARD abstract,
 % \S4, \S5; Fayyaz et al. abstract and "Multilingual Effort"; Petrov et al. and Rust et al.
@@ -71,7 +71,10 @@ to that gap, with a 95\% CI of $-1.5$ to $+13.5$ over 200 items, so our data
 cannot say how much of the gap parallel commits add
 \evidence{paper/tables/gap-contrast.md}. Since $k{=}1$ commits in confidence order,
 not from left to right, the rest may come from the order of the commits or from
-the model itself: its block-diffusion objective or its adaptation data.
+the model itself: its block-diffusion objective or its adaptation data. PARD
+commits from left to right but several tokens per step, so isolating the order
+requires a reference that commits one token per step from left to
+right\ifdraft{} (Section~\ref{sec:res-cp4})\fi.
 
 % (5): what is missing, what we test. Prior work in detail: Section 2.
 Prior work relates tokenization to dLLM decoding cost across languages
@@ -84,9 +87,9 @@ autoregressively, with forward passes counted and decision rules preregistered
 (Section~\ref{sec:setup}). We write a planner as a \emph{count rule}, which caps
 how many positions are committed per step, times a \emph{grouping rule}, which
 constrains how pieces of one word may be committed together, with controls for
-pace and word alignment (Section~\ref{sec:framework}). This factorization, its
-controls and a preregistered, compute-counted comparison across two languages are
-our methodological contribution. We ask:
+pace and word alignment (Section~\ref{sec:framework}). We contribute this
+factorization with its controls, and a preregistered comparison across two
+languages with forward passes counted in the decoding loop. We ask:
 \begin{description}
   \itemsep0em
   \item[RQ1] Does committing more tokens per step break more words in Spanish
@@ -114,16 +117,13 @@ our methodological contribution. We ask:
     (MGSM $+4.5$, IFEval $-0.4$ points; Section~\ref{sec:res-grouping};
     descriptive).
     \evidence{paper/tables/grouping-arms.tex}
-  \item \textbf{RQ3.} Not PARD, the best planner we test on MGSM. At similar
-    forward passes within each language, it beats the threshold planner by about
-    11 points in both languages (95\% CIs exclude zero), with point estimates
-    above $k{=}1$ at half its forward passes, and nearly removes word breaks; yet
-    its gap stays at 20 points, against 3.5 for the autoregressive model
-    (Section~\ref{sec:res-frontier}). In point estimates, no planner we test
-    brings the MGSM gap below the 15 points of $k{=}1$, except at $k{=}8$, where
-    both languages fall below 8\% (Section~\ref{sec:res-frontier}). PARD still commits
-    several tokens per step; a one-token left-to-right reference isolates the
-    order (Section~\ref{sec:res-cp4}).
+  \item \textbf{RQ3.} Not PARD, the best planner we test on MGSM: it beats the
+    threshold planner by about 11 points in both languages at similar forward
+    passes (95\% CIs exclude zero) and nearly removes word breaks, yet in point
+    estimates its gap stays at 20 points, against 3.5 for the autoregressive
+    model. No planner we test brings the gap below the 15 points of $k{=}1$,
+    except where both languages collapse ($k{=}8$;
+    Section~\ref{sec:res-frontier}).
     \pending{Paired CIs of PARD vs AR (gap difference) and PARD vs $k{=}1$ need
     the checkpoint 3 items.csv (HF dataset).}
 \end{itemize}

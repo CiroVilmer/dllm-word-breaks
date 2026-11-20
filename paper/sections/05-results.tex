@@ -58,6 +58,15 @@
 % \evidence{results/comparison-final/checkpoint-3/tables/pard_vs_threshold.md}
 % Caveat: the two cells ran on different VMs; cross-VM token identity not measured.
 % AR anchor vs PARD on MGSM: Qwen 75.5 es / 79.0 en; PARD 63.5 es / 83.5 en.
+% Moved from the intro (review 4): PARD point estimates exceed k = 1 in both languages
+% (63.5 vs 61.5 es, 83.5 vs 76.5 en) at about half the forward passes (0.57 / 0.45 vs ~1.0
+% per token); different VMs, no paired CI yet.
+% Review 4, W2: absolute gaps depend on floor and ceiling effects (k = 8: both languages
+% below 8%, gap 4.5; PARD en 83.5 is nearer the ceiling than threshold en 73.0). Say here why
+% k = 8 is excluded from gap comparisons, and add a relative gap (es / en) or restrict gap
+% comparisons to cells away from the floor.
+\todo{Floor/ceiling: relative gap (es/en) or restrict gap comparisons to cells away
+from the floor; say why $k{=}8$ is excluded.}
 % \evidence{results/comparison-final/checkpoint-3/tables/table39.md}
 % Figure: plot33-frontier.png (score vs forwards per token).
 \todo{Frontier (Figure~\ref{fig:frontier}); PARD vs threshold; the remaining Spanish gap vs Qwen.}

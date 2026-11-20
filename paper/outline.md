@@ -105,3 +105,17 @@ Review pasted by Franco (soundness 3/5, excitement 3.5/5). Not reviewed by a hum
 | W4 "conservative" | Intro: "Our detector misses truncations to one token" (false negatives only); §3.2 keeps the definition-level statement | |
 | Q2 same item under threshold | Not checkable here: only the k = 2 per-word rows of checkpoint 1 are local; the threshold rows are in the HF dataset | Look for a threshold example once the rows are available |
 | Minor | "determines what the speed-up costs in quality"; *cuánt* sentence moved to a comment (n = 1); contribution sentence before the RQs (factorization, controls, preregistered compute-counted comparison); budget raised to 1.5 pages | Truncation `\todo`: if not measured, the detector sentence already stands alone |
+
+### Review 4 of the intro (2026-11-20) and what draft 8 did
+
+- W1: the order sentence moved to the k = 1 paragraph and now holds with or without checkpoint 4 ("isolating the order requires a reference that commits one token per step from left to right"); its pointer to §5.4 is draft-only (`\ifdraft`).
+- W2 (floor/ceiling effects on absolute gaps): `\todo` in §5.3; the intro already excludes k = 8.
+- RQ3 bullet compacted to the proposed wording, with "in point estimates" on the 20 vs 3.5 gap; PARD vs k = 1 moved to a §5.3 comment.
+- Contribution sentence: "We contribute this factorization with its controls, and a preregistered comparison across two languages with forward passes counted in the decoding loop."
+
+### Intro checklist before switching to `\draftfalse`
+
+1. `\todo` single-token truncations: measure, or delete the marker (the detector sentence stands alone).
+2. `\pending` table 36: delete when validated or at submission (the prose already says "not human-validated").
+3. `\pending` paired CIs PARD vs AR and PARD vs k = 1: compute (needs checkpoint 3 `items.csv` from the HF dataset) or keep "in point estimates".
+4. Checkpoint 4: if it lands, add the RQ3 split and drop the `\ifdraft` around the §5.4 pointer; if not, make sure `sec:res-cp4` is not referenced in the final build (`grep -rn res-cp4 sections/`).
