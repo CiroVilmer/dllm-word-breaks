@@ -1,0 +1,61 @@
+# Paper outline
+
+Plan of the TP's final paper: ACL long paper, **at most 8 pages of content**. References, Limitations, Ethical considerations and appendices do not count towards that limit. Research note: `vault/10-research/investigations/2026-11-20-acl-paper-skeleton.md`.
+
+Status of every claim follows `AGENTS.md` ("Claims and evidence"). Nothing below has been reviewed by a human beyond the checkpoint approvals (checkpoints 1, 2 and 3 approved by Ciro). The word-break metric has no human validation (table 36 pending).
+
+## Deliverables and rubric
+
+The course rubric is adapted from ARR. Where each criterion is covered:
+
+| Criterion | Where it is answered |
+|---|---|
+| Soundness: claims backed by evidence | §5 Results (each number with `\evidence{file}` while drafting), App. C statistics |
+| Contribution: novelty vs the state of the art | §1 contributions, §2 related work (condensed survey) |
+| Experimental design: baselines, ablations, analysis | §4 setup (AR anchor, top-k, threshold, PARD), §5.2 grouping ablation with placebo, §6 analysis |
+| Limitations (mandatory) | `Limitations` section (unnumbered, before references) |
+| Presentation: clear writing, ACL format | official template `acl.sty` @ `d5adc82`; figures regenerated from `results/` |
+| Reproducibility: repo with code and data | App. E (repo, commits, HF dataset with per-item rows, commands) |
+
+The **survey** was already delivered (separate, earlier deliverable); §2 can draw on it but is written for this paper.
+
+## Sections, page budget, evidence
+
+| § | File | Pages | Main claim (draft) | Evidence | Status |
+|---|---|---|---|---|---|
+| Abstract | `00-abstract.tex` | — | — | — | write last |
+| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were designed and tested in English; Spanish has 33.4% multi-token words vs 5.9% (Qwen2.5 tokenizer) | `results/comparison-final/checkpoint-0/tables/35.md` | measured (fertility) + hypothesis (H-001) |
+| 2 Related work | `02-background.tex` | 0.75–1.0 | Positioning | `literature/README.md`; read each paper | to research |
+| 3 Planners and word breaks | `03-framework.tex` | 0.75 | Planner = count rule × grouping rule; word-break metric; L2R reference | ADR-0001, ADR-0014, spec-final §2.6; checkpoint 4 preregistration §2 | definitions |
+| 4 Setup | `04-setup.tex` | 1.0 | Fast-dLLM v2 7B, L4, batch 16; MGSM / FLORES+ / IFEval es-en; paired bootstrap; preregistered | `specs/comparison_experiment/worker/prompt-final.md`, `spec-final/preregistration.md` | sourced from our specs |
+| 5.1 Breaks vs parallelism | `05-results.tex` | 0.75 | k = 1 → 4: +7.75 [6.50, 9.04] more breaks/100 words in es than in en (label Yes) | `checkpoint-1/tables/table37.md`, `plot30-*` | measured, metric unvalidated |
+| 5.2 Grouping ablation | `05-results.tex` | 0.75 | At k = 2, es breaks/100: co-reveal 9.07, one-per-word 4.70, random-paced 8.05, no-adjacent-pair 5.76, shifted-boundary 9.18 | `checkpoint-2/RESULT.md`; k = 4 in `checkpoint-3/RESULT.md` | measured, descriptive |
+| 5.3 Frontier, PARD, AR anchor | `05-results.tex` | 0.75 | PARD − threshold τ 0.9, MGSM es +11.5 pp [3.5, 19.5]; Qwen AR 75.5 es / 79.0 en vs PARD 63.5 / 83.5 on MGSM | `checkpoint-3/tables/pard_vs_threshold.md`, `table39.md`, `plot33-frontier.png` | measured, descriptive; cross-VM |
+| 5.4 Planner vs model | `05-results.tex` | 0.75 | Q1 / Q2 on FLORES+, decomposition G(PARD) = interaction + G(L2R) | checkpoint 4 (not run) | **pending** |
+| 6 Analysis | `06-analysis.tex` | 0.5–0.75 | Breaks by co-revealed pieces; first divergence (if CP4 shows an effect) | `checkpoint-3/plots/plot34-breaks-by-bin.png`; CP4 §8 | measured / pending |
+| 7 Conclusion | `07-conclusion.tex` | 0.25 | — | — | write last |
+| Limitations | `08-limitations.tex` | (free) | list in the file | RESULT.md files, CP4 prereg §11 | to write |
+| Ethical considerations | `09-ethics.tex` | (free) | compute, licenses, AI use | `COST.md` files | to write |
+| Appendices | `appendix.tex` | (free) | metric, PARD, stats, full tables, reproducibility, AI use | `reports/experiment_1/` | to write |
+
+Total budget for the main text: about 7.5–8 pages. Two or three figures in the main text at most; the rest go to the appendix.
+
+## Figures and tables (candidates)
+
+All are already rendered under `results/comparison-final/checkpoint-*/plots/` or `reports/experiment_1/figures/`. For the paper they will be re-rendered at column width (3.03 in) with the same data; see `figures/README.md`.
+
+| Paper | Candidate | Source data |
+|---|---|---|
+| Fig. 1 (§3) | Diagram: one block, which positions each rule reveals | to draw |
+| Fig. 2 (§5.1) | Word breaks vs k, es vs en | `checkpoint-1/plots/plot30-word-breaks-vs-k.png`, `plots/data/word_breaks_per_cell.csv` |
+| Fig. 3 (§5.3) | Score vs forwards per token (frontier) | `checkpoint-3/plots/plot33-frontier.png` |
+| Fig. 4 (§5.4) | Q1 / Q2 forest plot, or model vs planner bars | checkpoint 4 (pending) |
+| Tab. 1 (§5.2) | Grouping arms at k = 2 and 4: breaks and scores | `checkpoint-2/RESULT.md`, `checkpoint-3/RESULT.md` |
+| Tab. 2 (§5.3) | AR anchor vs Fast-dLLM v2 cells | `checkpoint-3/tables/table39.md` |
+
+## Open questions for the team
+
+1. Working title (in `main.tex`).
+2. Does checkpoint 4 go in as §5.4, or does it become the paper's central result? It depends on tonight's run.
+3. Compile on Overleaf (decided 2026-11-20); the repo stays the source of truth. How the two stay in sync: see `README.md`, "Build".
+4. Author order.

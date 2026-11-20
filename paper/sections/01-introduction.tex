@@ -1,0 +1,43 @@
+\section{Introduction}
+\label{sec:intro}
+% Budget: ~1 page. Rubric: Contribution (novelty vs SOTA), Presentation.
+
+% P1. Masked diffusion LMs decode by revealing several positions per forward
+% pass; the speed-up comes from parallel reveals. Positions revealed in the same
+% step are predicted from per-position marginals, not jointly.
+% Cite: \citet{sahoo2024mdlm,nie2025llada,ye2025dream,wu2025fastdllm,wu2025fastdllmv2}.
+% Read the paper section before writing what each one says (ADR-0007).
+\todo{P1: what dLLMs are and why the planner (which positions to reveal) matters.}
+
+% P2. The gap: published planners are tuned and reported on English-dominant
+% benchmarks. In a high-fertility language, more words span several tokens, so
+% a parallel reveal can commit pieces of one word without seeing each other.
+% Measured fertility (Qwen2.5 tokenizer, FLORES+ devtest): 33.4% of Spanish words
+% vs 5.9% of English words are multi-token.
+% \evidence{results/comparison-final/checkpoint-0/tables/35.md}
+% Related fertility work: \citet{rust2021tokenizer,petrov2023unfairness}.
+% Speed by language: \citet{fayyaz2026speed} (read before citing).
+\todo{P2: the gap. Spanish fertility, why it can interact with parallel reveal.}
+\hyp{That pieces of one word are the most correlated positions is our hypothesis (H-001), not a measured fact.}
+
+% P3. What we do: (i) a planner vocabulary, count rule x grouping rule;
+% (ii) a controlled comparison on one model (Fast-dLLM v2 7B), Spanish vs
+% English, three benchmarks, at matched forward passes; (iii) a test of how much
+% of the Spanish deficit is the planner and how much the model.
+\todo{P3: what this paper does, in 3-4 sentences.}
+
+% P4. Contributions (bullet list; each bullet must map to a section and a result).
+\paragraph{Contributions.}
+\begin{itemize}
+  \item \todo{C1, measurement: parallel reveal raises the word-break rate much
+    more in Spanish than in English (checkpoint 1, table 37; Sec.~\ref{sec:res-breaks}).
+    Metric not validated by humans yet.}
+  \item \todo{C2, ablation of grouping rules at matched $k$ (checkpoints 2--3;
+    Sec.~\ref{sec:res-grouping}).}
+  \item \todo{C3, quality vs forward passes frontier including PARD and an AR
+    anchor (checkpoint 3; Sec.~\ref{sec:res-frontier}).}
+  \item \pending{C4, planner vs model decomposition with the L2R reference
+    (checkpoint 4; Sec.~\ref{sec:res-cp4}). Wording depends on the FLORES+ labels.}
+  \item \todo{C5, open harness, preregistered specs, per-item data
+    (Appendix~\ref{app:repro}).}
+\end{itemize}

@@ -1,0 +1,46 @@
+\section{Results}
+\label{sec:results}
+% Budget: ~2.5-3 pages, the core. Rubric: Soundness, Experimental design.
+% Every number: cite the file with \evidence{} while drafting. reports/experiment_1/numbers.md
+% maps every table and figure of the results compendium to its source.
+% Nothing here has been reviewed by a human beyond the checkpoint approvals.
+
+\subsection{Parallel reveal breaks more Spanish words}
+\label{sec:res-breaks}
+% Claim (measured, unvalidated metric): from k = 1 to k = 4, word breaks per 100
+% words rise +7.75 more in Spanish than in English, 95% CI [6.50, 9.04], pooled
+% over MGSM, FLORES+, IFEval; label Yes.
+% \evidence{results/comparison-final/checkpoint-1/tables/table37.md}
+% Figure: plot30-word-breaks-vs-k.png; scores vs k: plot31-score-relative-vs-k.png.
+% LLaDA control: checkpoint 1, table 13 of the compendium.
+\todo{Table 37 result, figure of breaks vs $k$, scores vs $k$, LLaDA control.}
+
+\subsection{Grouping rules: ablation at matched $k$}
+\label{sec:res-grouping}
+% Measured (descriptive): Spanish breaks/100 on MGSM + IFEval at k = 2: co-reveal 9.07,
+% one-per-word 4.70, random-paced 8.05, no-adjacent-pair 5.76, shifted-boundary 9.18.
+% \evidence{results/comparison-final/checkpoint-2/RESULT.md}
+% At k = 4: co-reveal 10.51, one-per-word 3.52, random-paced 7.98.
+% \evidence{results/comparison-final/checkpoint-3/RESULT.md}
+% random-paced controls for "fewer reveals per word"; shifted-boundary is the placebo.
+\todo{Arms table; what the placebo and random-paced rule out; scores per arm.}
+
+\subsection{Quality vs forward passes, PARD and the AR anchor}
+\label{sec:res-frontier}
+% Measured: PARD minus threshold tau = 0.9, MGSM es +11.50 pp [3.50, 19.50],
+% IFEval es +3.87 pp [0.20, 7.54]; Spanish breaks/100 on MGSM+IFEval -2.19 [-2.52, -1.89].
+% \evidence{results/comparison-final/checkpoint-3/tables/pard_vs_threshold.md}
+% Caveat: the two cells ran on different VMs; cross-VM token identity not measured.
+% AR anchor vs PARD on MGSM: Qwen 75.5 es / 79.0 en; PARD 63.5 es / 83.5 en.
+% \evidence{results/comparison-final/checkpoint-3/tables/table39.md}
+% Figure: plot33-frontier.png (score vs forwards per token).
+\todo{Frontier figure; PARD vs threshold; the remaining Spanish gap vs Qwen.}
+
+\subsection{Is it the planner or the model?}
+\label{sec:res-cp4}
+% Checkpoint 4 (issue #27). Q1 margin_es = L2R - PARD in Spanish; Q2 interaction =
+% margin_es - margin_en; decomposition G(PARD) = interaction + G(L2R).
+% FLORES+ decides; IFEval and MGSM bound. Preregistration and predictions on
+% branch cv/feat-checkpoint4-worker (specs/comparison_experiment/checkpoint-4/).
+% Planned figures: forest plot of Q1/Q2, model-vs-planner bar, order x parallelism square.
+\pending{Checkpoint 4 has not run (planned 2026-11-20 night). Write after the run and Ciro's approval.}

@@ -1,0 +1,14 @@
+\section*{Limitations}
+% Mandatory (ARR CFP: desk reject without it). Not counted in the 8 pages.
+% No new methods, analysis or results here.
+% Candidates, from the checkpoint reports and the checkpoint 4 preregistration §11:
+% - One model family (Fast-dLLM v2 7B) for the main results; LLaDA only as a control.
+% - One language pair (es/en); fertility differs by tokenizer.
+% - Word-break metric without human validation (table 36 pending).
+% - Greedy decoding, one seed: CIs cover item sampling, not run-to-run numerics.
+% - Cells on different VMs (checkpoint 1 vs 2-3); cross-VM token identity not measured.
+% - FLORES+ es/en rows differ in input language and reference; IFEval es/en not fully parallel.
+% - L2R is not AR decoding; G(L2R) mixes weights, diffusion objective and mask context.
+% - Batch effects: batch 1 vs 16 changes correctness on 24.5% (es) / 12.8% (en)
+%   of pilot MGSM items (checkpoint 0, n = 49 and 47).
+\todo{Limitations, from the list in the comments.}

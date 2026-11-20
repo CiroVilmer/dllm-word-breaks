@@ -1,0 +1,28 @@
+\section{Planners and Word Breaks}
+\label{sec:framework}
+% Budget: ~0.75 page. Rubric: Soundness (definitions), Presentation.
+% Sources: vault/40-decisions/ADR-0001-planner-naming.md, ADR-0014-e3b-arms-and-pard.md,
+% specs/comparison_experiment/spec-final/ (metric definition, §2.6).
+
+\subsection{A planner is a count rule and a grouping rule}
+\label{sec:planner}
+% Count rules: top-k, threshold (tau), threshold-prefix (PARD).
+% Grouping rules: co-reveal, one-per-word, random-paced, no-adjacent-pair,
+% shifted-boundary (placebo). Word assignment of masked positions: rule R3.
+% One small figure: a block with masked positions, which ones each rule reveals.
+\todo{Formal definition; a figure with one block under 3 rules.}
+
+\subsection{Measuring word breaks}
+\label{sec:metric}
+% Word break = non_word + splice, detector det2, Zipf threshold 1.5 (2.0 as
+% sensitivity), per 100 words. IFEval response-language exclusion (28 pairs).
+% Must state: no human validation yet (table 36 pending).
+\todo{Metric definition, what counts as a break, known failure modes.}
+
+\subsection{The reference for ``no planner''}
+\label{sec:l2r}
+% L2R = threshold-prefix x co-reveal at tau = 1.0: one token per step, the
+% leftmost masked position. It is not AR decoding (positions attend to masked
+% positions on their right inside the block). Source: checkpoint 4
+% preregistration §2 (branch cv/feat-checkpoint4-worker, not merged).
+\pending{Keep only if checkpoint 4 is in the paper.}

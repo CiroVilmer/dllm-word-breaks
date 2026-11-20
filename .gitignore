@@ -39,6 +39,7 @@ hf-cache/
 *.bbl
 *.synctex.gz
 *.toc
+paper/main.pdf
 
 # Obsidian opened on the repo root by mistake (the vault is vault/)
 /.obsidian/

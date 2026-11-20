@@ -1,0 +1,86 @@
+% Final paper of the UDESA NLP TP (ACL long paper, at most 8 pages of content).
+% Template: acl-org/acl-style-files @ d5adc823ff0f80f98c80405ca0ab66c68e684409 (2026-06-29).
+% Plan of the paper (claims, evidence, page budget, rubric): outline.md. Build: README.md.
+
+\documentclass[11pt]{article}
+
+% preprint = names + page numbers (drafts). Switch to [final] for the submitted version.
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+
+\graphicspath{{figures/}}
+
+% ---------------------------------------------------------------------------
+% Drafting macros. Set \drafttrue to show them; \draftfalse makes them vanish
+% (any leftover \todo or \pending in the final PDF is then invisible, so grep
+% for them before submitting: `grep -rn '\\todo\|\\pending' sections/`).
+\newif\ifdraft
+\drafttrue
+\ifdraft
+  % Something to write.
+  \newcommand{\todo}[1]{{\color{red}\textbf{[TODO:} #1\textbf{]}}}
+  % File that backs the claim next to it (path relative to the repo root).
+  \newcommand{\evidence}[1]{{\color{blue}\footnotesize[\texttt{#1}]}}
+  % Depends on checkpoint 4 (not run yet) or on another result we do not have.
+  \newcommand{\pending}[1]{{\color{orange}\textbf{[PENDING:} #1\textbf{]}}}
+  % Unverified expectation; must stay worded as such or be removed.
+  \newcommand{\hyp}[1]{{\color{violet}\textbf{[HYPOTHESIS:} #1\textbf{]}}}
+\else
+  \newcommand{\todo}[1]{}
+  \newcommand{\evidence}[1]{}
+  \newcommand{\pending}[1]{}
+  \newcommand{\hyp}[1]{}
+\fi
+
+% Shared notation (keep names as in ADR-0001: count rule x grouping rule).
+\newcommand{\planner}[2]{\textsc{#1}$\times$\textsc{#2}}
+\newcommand{\fdllm}{Fast-dLLM~v2}
+\newcommand{\pard}{PARD}
+\newcommand{\ltr}{L2R}
+
+% Working title: provisional, to be agreed by the team.
+\title{Which Tokens to Reveal Together? Unmasking Planners for\\
+  Diffusion Language Models in a High-Fertility Language}
+
+\author{
+  \textbf{Ciro Vilmer},
+  \textbf{Baltasar Oostdijk},
+  \textbf{Lorenzo Door},
+  \textbf{Franco Sandri}
+  \\
+  Universidad de San Andrés
+}
+
+\begin{document}
+\maketitle
+
+\input{sections/00-abstract}
+\input{sections/01-introduction}
+\input{sections/02-background}
+\input{sections/03-framework}
+\input{sections/04-setup}
+\input{sections/05-results}
+\input{sections/06-analysis}
+\input{sections/07-conclusion}
+
+% Not counted towards the 8 pages (ARR CFP): Limitations is mandatory,
+% Ethical considerations is optional, both go before the references.
+\input{sections/08-limitations}
+\input{sections/09-ethics}
+
+\bibliography{references}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}
