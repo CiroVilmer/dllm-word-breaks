@@ -10,7 +10,18 @@
 % Grouping rules: co-reveal, one-per-word, random-paced, no-adjacent-pair,
 % shifted-boundary (placebo). Word assignment of masked positions: rule R3.
 % One small figure: a block with masked positions, which ones each rule reveals.
-\todo{Formal definition; a figure with one block under 3 rules.}
+\todo{Formal definition, referring to Figure~\ref{fig:planners}.}
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\columnwidth}{!}{\input{figures/planners}}
+  \caption{One decoding step on one sub-block: which masked positions each rule
+    reveals (filled). Segmentation and confidences are illustrative, not model
+    output. Top-$k$ co-reveal commits two pieces of the same word, predicted
+    without seeing each other; one-per-word allows at most one piece per word per
+    step; PARD reveals only the leftmost contiguous run above $\tau$.}
+  \label{fig:planners}
+\end{figure}
 
 \subsection{Measuring word breaks}
 \label{sec:metric}

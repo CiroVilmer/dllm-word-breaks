@@ -54,3 +54,13 @@ Cómo armar en `paper/` el esqueleto del paper final del TP (formato ACL, máxim
 - La survey ya se entregó (Franco, 2026-11-20); no es parte de este trabajo.
 - Falta citar: chrF++ (Popović 2017), FLORES+ (OLDI), IFEval_es; conseguir el BibTeX de ACL Anthology con DOI (la plantilla pide DOIs cuando hay).
 - La métrica de word breaks no tiene validación humana (tabla 36): mientras no la tenga, el paper no puede decir "rompe palabras" sin esa salvedad.
+
+## Figuras del paper (agregado 2026-11-20)
+
+Pregunta: cómo pasar de las figuras de reporte (4-6 paneles, 10+ series, en `results/comparison-final/checkpoint-*/plots/`) a figuras legibles al ancho de columna ACL (3,03 in; doble columna 6,3 in `[fuente: acl-style-files formatting.md, "Layout"]`).
+
+- **Qué existe:** `results/comparison-final/checkpoint-3/plots/data/cells.csv` ya tiene, por benchmark × celda × idioma, puntaje con IC95, word breaks por 100 palabras con IC95 (ratio de sumas, exclusión IFEval) y forwards por token generado `[medido: generado por checkpoint-3/plots/make_plots.py, sin revisión humana]`. `checkpoint-1/plots/data/word_breaks_per_cell.csv` tiene el pooled por k. Los renderers existentes usan matplotlib como dependencia efímera (`uv run --with matplotlib`), sin tocar `pyproject.toml`.
+- **Reutilizar:** esos CSV tal cual (no se recalcula nada; los IC vienen de ahí). La convención de `uv run --with matplotlib`.
+- **Construir:** `paper/figures/make_figures.py`, que lee solo CSV commiteados y escribe PDF vectoriales y tablas `.tex`. Un diagrama TikZ del bloque (ilustrativo, sin afirmar la tokenización real).
+- **Set elegido por Franco (2026-11-20):** Fig. 1 diagrama de planners; Fig. 2 word breaks vs k pooled, es vs en; Fig. 3 frontera puntaje vs forwards por token (co-reveal, one-per-word, threshold, PARD, Qwen); Fig. 4 checkpoint 4 (pendiente); Tabla de brazos de grouping a k = 2 y 4.
+- **Cuidado:** los word breaks pooled del brazo se calculan como ratio de sumas sobre MGSM + IFEval a partir de `cells.csv`; el script compara contra los valores de `checkpoint-2/RESULT.md` y `checkpoint-3/RESULT.md` y falla si no coinciden.

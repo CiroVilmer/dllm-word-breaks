@@ -42,15 +42,15 @@ Total budget for the main text: about 7.5–8 pages. Two or three figures in the
 
 ## Figures and tables (candidates)
 
-All are already rendered under `results/comparison-final/checkpoint-*/plots/` or `reports/experiment_1/figures/`. For the paper they will be re-rendered at column width (3.03 in) with the same data; see `figures/README.md`.
+Rendered for the paper at column width (3.03 in) or text width (6.3 in) by `figures/make_figures.py` from committed CSVs, and Fig. 1 in TikZ (`figures/planners.tex`); see `figures/README.md`.
 
 | Paper | Candidate | Source data |
 |---|---|---|
-| Fig. 1 (§3) | Diagram: one block, which positions each rule reveals | to draw |
-| Fig. 2 (§5.1) | Word breaks vs k, es vs en | `checkpoint-1/plots/plot30-word-breaks-vs-k.png`, `plots/data/word_breaks_per_cell.csv` |
-| Fig. 3 (§5.3) | Score vs forwards per token (frontier) | `checkpoint-3/plots/plot33-frontier.png` |
+| Fig. 1 (§3) | Diagram: one block, which positions each rule reveals (illustrative) | `figures/planners.tex` (done) |
+| Fig. 2 (§5.1) | Word breaks vs k, es vs en, pooled | `figures/fig-breaks-vs-k.pdf` (done) from `checkpoint-1/plots/data/word_breaks_per_cell.csv` |
+| Fig. 3 (§5.3) | Score vs forwards per token (frontier) | `figures/fig-frontier.pdf` (done) from `checkpoint-3/plots/data/cells.csv` |
 | Fig. 4 (§5.4) | Q1 / Q2 forest plot, or model vs planner bars | checkpoint 4 (pending) |
-| Tab. 1 (§5.2) | Grouping arms at k = 2 and 4: breaks and scores | `checkpoint-2/RESULT.md`, `checkpoint-3/RESULT.md` |
+| Tab. 1 (§5.2) | Grouping arms at k = 2 and 4: breaks and scores | `tables/grouping-arms.tex` (done) from `checkpoint-3/plots/data/cells.csv`; checked against both RESULT.md |
 | Tab. 2 (§5.3) | AR anchor vs Fast-dLLM v2 cells | `checkpoint-3/tables/table39.md` |
 
 ## Audience

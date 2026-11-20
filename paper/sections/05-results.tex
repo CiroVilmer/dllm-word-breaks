@@ -13,7 +13,17 @@
 % \evidence{results/comparison-final/checkpoint-1/tables/table37.md}
 % Figure: plot30-word-breaks-vs-k.png; scores vs k: plot31-score-relative-vs-k.png.
 % LLaDA control: checkpoint 1, table 13 of the compendium.
-\todo{Table 37 result, figure of breaks vs $k$, scores vs $k$, LLaDA control.}
+\todo{Table 37 result (Figure~\ref{fig:breaks}), scores vs $k$, LLaDA control.}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{fig-breaks-vs-k}
+  \caption{Word breaks per 100 words vs $k$ for \fdllm{} 7B with top-$k$
+    co-reveal, pooled over MGSM, FLORES+ and IFEval (ratio of sums; bars: 95\%
+    bootstrap CI over items). At $k{=}8$ (hollow) most outputs are repetition
+    loops, which lowers the rate. Metric not yet validated against human labels.}
+  \label{fig:breaks}
+\end{figure}
 
 \subsection{Grouping rules: ablation at matched $k$}
 \label{sec:res-grouping}
@@ -23,7 +33,19 @@
 % At k = 4: co-reveal 10.51, one-per-word 3.52, random-paced 7.98.
 % \evidence{results/comparison-final/checkpoint-3/RESULT.md}
 % random-paced controls for "fewer reveals per word"; shifted-boundary is the placebo.
-\todo{Arms table; what the placebo and random-paced rule out; scores per arm.}
+\todo{Arms table (Table~\ref{tab:arms}); what the placebo and random-paced rule out.}
+
+\begin{table}[t]
+  \centering
+  \small
+  \input{tables/grouping-arms}
+  \caption{Grouping rules at matched $k$ (\fdllm{} 7B). Word breaks per 100 words
+    pooled over MGSM and IFEval (IFEval response-language exclusion, 28 pairs);
+    scores on all items. \textsc{shifted-boundary} is a placebo: the same rule as
+    \textsc{one-per-word} with word starts shifted one token to the right.
+    Descriptive, no test.}
+  \label{tab:arms}
+\end{table}
 
 \subsection{Quality vs forward passes, PARD and the AR anchor}
 \label{sec:res-frontier}
@@ -34,7 +56,18 @@
 % AR anchor vs PARD on MGSM: Qwen 75.5 es / 79.0 en; PARD 63.5 es / 83.5 en.
 % \evidence{results/comparison-final/checkpoint-3/tables/table39.md}
 % Figure: plot33-frontier.png (score vs forwards per token).
-\todo{Frontier figure; PARD vs threshold; the remaining Spanish gap vs Qwen.}
+\todo{Frontier (Figure~\ref{fig:frontier}); PARD vs threshold; the remaining Spanish gap vs Qwen.}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{fig-frontier}
+  \caption{Task score vs forwards per generated token (log scale; left is
+    faster) for \fdllm{} 7B under each planner, and Qwen2.5-7B-Instruct decoded
+    autoregressively (one forward per token). Bars: 95\% bootstrap CI over items.
+    FLORES+ has no one-per-word or PARD cell. Cells ran on two machines of the same
+    type; token identity across them was not measured.}
+  \label{fig:frontier}
+\end{figure*}
 
 \subsection{Is it the planner or the model?}
 \label{sec:res-cp4}
@@ -44,3 +77,6 @@
 % branch cv/feat-checkpoint4-worker (specs/comparison_experiment/checkpoint-4/).
 % Planned figures: forest plot of Q1/Q2, model-vs-planner bar, order x parallelism square.
 \pending{Checkpoint 4 has not run (planned 2026-11-20 night). Write after the run and Ciro's approval.}
+% Figure 4 (after the run): forest plot of Q1 and Q2 per benchmark with the relevance
+% threshold and the +-delta band, FLORES+ highlighted; or G(PARD) split into planner and
+% model parts. Add it to figures/make_figures.py from the checkpoint 4 analysis output.
