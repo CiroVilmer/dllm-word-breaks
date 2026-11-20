@@ -3,7 +3,10 @@
 % No new methods, analysis or results here.
 % Candidates, from the checkpoint reports and the checkpoint 4 preregistration §11:
 % - One model family (Fast-dLLM v2 7B) for the main results; LLaDA only as a control.
-% - One language pair (es/en); fertility differs by tokenizer.
+% - One language pair (es/en) and one dLLM: no claim about higher-fertility languages in
+%   general (intro review, question 4); fertility differs by tokenizer.
+% - Gap differences have paired CIs only where both cells' items are local: threshold vs k = 1
+%   on MGSM is +6.0 [-1.5, +13.5] (paper/tables/gap-contrast.md); PARD vs AR is pending.
 % - Word-break metric without human validation (table 36 pending).
 % - Repetition loops grow with k (pooled loop-sample rate at k = 4: 28.3% es, 16.7% en;
 %   checkpoint-1/plots/data/word_breaks_per_cell.csv): part of the RQ1 rise may come from

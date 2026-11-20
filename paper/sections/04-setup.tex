@@ -9,7 +9,12 @@
 % sub-block cache on, batched engine, batch 16, finished rows keep, stop at <|im_end|>.
 % \evidence{results/comparison-final/checkpoint-2/RESULT.md}
 % LLaDA-8B-Instruct as a control (checkpoint 1, batch 1).
-\todo{Model, decoding settings, hardware (NVIDIA L4).}
+% Intro review W3 (2026-11-20): declare here that cells were decoded on two L4 VMs
+% (checkpoint 1 on Ciro's VM: co-reveal k = 1..8, threshold; checkpoints 2-3 on Franco's VM:
+% grouping arms, PARD, Qwen AR) and that cross-VM token identity was not measured. Batch also
+% changes tokens: B = 16 vs B = 1 gives identical outputs on 4 of 48 Spanish and 14 of 48
+% English items (checkpoint 0 check d, results/comparison-final/checkpoint-0/tables/check-d-*.json).
+\todo{Model, decoding settings, hardware (NVIDIA L4, two VMs; see the comment above).}
 
 \paragraph{Baselines.}
 % AR anchor: Qwen2.5-7B-Instruct (HF generate, greedy, batch 16), the base of

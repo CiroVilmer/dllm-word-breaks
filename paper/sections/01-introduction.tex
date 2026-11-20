@@ -1,31 +1,31 @@
 \section{Introduction}
 \label{sec:intro}
 % Budget: ~1 page. Rubric: Contribution (novelty vs SOTA), Presentation.
-% Draft 4 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
+% Draft 5 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
 % Structure asked by Luciano Del Corro (meeting 2026-11-20): (1) LLMs work well ->
 % (2) AR decoding is slow -> (3) dLLMs try to fix it -> (4) but they do not work well in
 % Spanish -> (5) we test whether this is true and why -> (6) results.
-% Sources read: Fayyaz et al. abstract and "Multilingual Effort" (DiffusionGemma, default
-% settings); ParallelBench abstract; PARD abstract; Fast-dLLM v2 \S1 (AR paradigm, one-by-one decoding, dLLM parallelism),
-% \S3.2, \S4.1; Fast-dLLM \S1, \S2.2, \S3.3; PARD \S4, \S5; Petrov et al. and Rust et al.
+% Draft 5 answers the intro review of 2026-11-20 (W1-W6, questions, minor issues); see
+% outline.md "Intro review" for what changed and what is still open.
+% Sources read: Fast-dLLM v2 \S1 (AR paradigm, one token per pass), \S3.2, \S4.1; Fast-dLLM \S1,
+% \S2.2, \S3.3; PARD abstract, \S4, \S5; Fayyaz et al. abstract and "Multilingual Effort"
+% (DiffusionGemma, default settings); ParallelBench abstract; Petrov et al. and Rust et al.
 % abstracts.
 
-% (1) + (2): LLMs work well; autoregressive decoding is sequential.
-Autoregressive large language models perform well across a wide range of tasks
-and are the prevailing paradigm in deployed systems, but they generate one token
-per forward pass, strictly from left to right, so decoding cannot be
-parallelized \citep[\S1]{wu2025fastdllmv2}.
-
-% (3): dLLMs try to fix it; the planner sets the speed-quality trade-off.
-Diffusion language models (dLLMs) predict several masked positions in one
-forward pass and can commit more than one token per step
-\citep[\S1]{wu2025fastdllmv2}. Fast-dLLM~v2 adapts Qwen2.5-7B-Instruct to this
-regime with a block-diffusion objective \citep[\S3.2, \S4.1]{wu2025fastdllmv2}.
-The rule that picks which positions to commit, the \emph{planner}, decides how
-much quality the speed costs: positions committed in the same step are sampled
-independently, so two dependent positions can each be likely and still be wrong
-together \citep[\S2.2]{wu2025fastdllm}. The planners in use, a confidence
-threshold in Fast-dLLM \citep[\S3.3]{wu2025fastdllm} and its left-to-right
+% (1) + (2): LLMs work well; each token costs one forward pass.
+Autoregressive large language models are the prevailing paradigm in deployed
+systems, but each token they generate needs its own forward pass, as the
+Fast-dLLM~v2 authors note \citep[\S1]{wu2025fastdllmv2}.
+% (3): dLLMs try to fix it; the planner sets the price of the speed.
+Diffusion language models (dLLMs) predict many masked positions per forward pass
+and can commit several of them in one step. Fast-dLLM~v2
+\citep[\S3.2, \S4.1]{wu2025fastdllmv2} obtains such a model by adapting
+Qwen2.5-7B-Instruct with a block-diffusion objective. Which positions to commit is
+decided by a \emph{planner}, and the planner sets the price of the speed: positions
+committed in the same step are chosen independently from their marginals, so two
+dependent positions can each be likely and still be wrong together, as observed
+for Fast-dLLM \citep[\S2.2]{wu2025fastdllm}. The planners in use, the confidence
+threshold of Fast-dLLM \citep[\S3.3]{wu2025fastdllm} and its left-to-right
 variant PARD \citep[\S4]{hou2026pard}, were evaluated on English benchmarks only
 (\citealp[\S1]{wu2025fastdllm}; \citealp[\S4.1]{wu2025fastdllmv2};
 \citealp[\S5]{hou2026pard}).
@@ -35,83 +35,96 @@ variant PARD \citep[\S4]{hou2026pard}, were evaluated on English benchmarks only
   \centering
   \includegraphics[width=\columnwidth]{fig-teaser}
   \caption{Fast-dLLM~v2 trails in Spanish far more than the autoregressive model
-    it was adapted from, whatever the planner. Scores in Spanish and English on
-    the parallel MGSM (200 items) and IFEval (491) sets; numbers are the
-    English--Spanish gap in points. $k{=}1$ commits one token per step; threshold
-    and PARD ($\tau = 0.9$) use 0.41--0.59 forward passes per token on MGSM.
-    CIs in Section~\ref{sec:results}.}
+    it was adapted from, for all three decoding rules we test. Scores on the
+    parallel MGSM (200 items per language) and IFEval (491) sets; numbers are the
+    English--Spanish gap in points. $k{=}1$ commits the most confident position,
+    one per step; threshold and PARD ($\tau = 0.9$) use 0.41--0.59 forward passes
+    per token on MGSM. Per-cell CIs in Section~\ref{sec:results}.}
   \label{fig:teaser}
 \end{figure}
 
-In Spanish they work worse (Figure~\ref{fig:teaser}). On MGSM, Fast-dLLM~v2 with its threshold planner
-scores 52.0\% in Spanish against 73.0\% in English, a 21-point gap; the
-autoregressive model it was adapted from has a gap of 3.5 points (75.5\% against
-79.0\%) \evidence{results/comparison-final/checkpoint-3/tables/table39.md}. A
-plausible cause is tokenization: Spanish is split into more pieces per word
-\citep{rust2021tokenizer,petrov2023unfairness}, and with the Qwen2.5 tokenizer one
-in three words of the Spanish FLORES+ references spans two or more tokens
-(33.4\%), against one in seventeen in English (5.9\%)
+In Spanish, Fast-dLLM~v2 works markedly worse (Figure~\ref{fig:teaser}). On MGSM
+its threshold planner scores 52.0\% against 73.0\% in English, a 21-point gap; the
+autoregressive model it was adapted from has a gap of 3.5 points
+\evidence{results/comparison-final/checkpoint-3/tables/table39.md}. Tokenization
+is a natural suspect. Spanish words are split into more pieces
+\citep{rust2021tokenizer,petrov2023unfairness}: on the human-written FLORES+
+references, the Qwen2.5 tokenizer splits one Spanish word in three into two or
+more tokens (33.4\%), against one in seventeen in English (5.9\%)
 \evidence{results/comparison-final/checkpoint-0/tables/35.md}. A planner that
-commits pieces of one word in the same step can produce non-words such as
-\emph{f\'isicaica} or \emph{seamosos}, which our detector finds in Fast-dLLM~v2
-outputs \evidence{results/comparison-final/checkpoint-1/tables/table41.md}.
+commits two pieces of one word in the same step can then write a non-word: at two
+tokens per step, Fast-dLLM~v2 writes \emph{desay} for \emph{desayuno}
+(`breakfast') in an MGSM answer, committing \texttt{des} and \texttt{ay} in the
+same forward pass
+\evidence{results/cp1-main-mgsm/metrics/broken_words@2/*-k2-b16-s0.jsonl, mgsm-es-0000}.
+% Same answer: "magar" for "magdalenas" (pieces mag+ar, one forward), which the detector
+% misses (Zipf 1.64 >= 1.5): an example of the detector being conservative.
 \hyp{That pieces of one word are strongly dependent is H-001, not measured directly.}
-Parallel commits are not the whole story, though: committing a single token per
-step, Fast-dLLM~v2 still scores 61.5\% against 76.5\% and breaks 2.4 words per
-100 against 0.1 in English
-\evidence{results/comparison-final/checkpoint-3/tables/table39.md; checkpoint-1/plots/data/word_breaks_per_cell.csv}.
-Part of the deficit may come from the planner and part from the model itself.
+
+Yet most of the gap needs no parallel commits. Committing one token per step,
+Fast-dLLM~v2 already trails by 15.0 points on MGSM (61.5\% against 76.5\%), and the
+6.0 more points under the threshold planner cannot be told apart from zero on
+200 items (paired bootstrap 95\% CI $-1.5$ to $+13.5$)
+\evidence{paper/tables/gap-contrast.md}.
+The rest of the deficit may come from the order in which tokens are committed, or
+from the model itself: its block-diffusion objective or its adaptation data.
 
 % (5): what is known, what is missing, what we test.
 Parts of this picture are known. \citet{fayyaz2026speed} find, with one dLLM
-and its default decoding settings, that languages split into more tokens per
-word also need more forward passes per token and are translated worse.
+and its default decoding settings, that languages split into more tokens per word
+also need more forward passes per token and are translated worse.
 \citet{kang2025parallelbench} show that parallel decoding loses quality when the
 committed tokens depend strongly on each other, and \citet{hou2026pard} that
 block-diffusion models are more aligned with left-to-right decoding than earlier
 masked diffusion models. To our knowledge, no work varies the planner across
-languages, or asks whether a planner can close a language gap.
+languages, or asks how much of a language gap a planner can remove.
 
-We test this on Fast-dLLM~v2~7B in Spanish and English, on parallel versions of
+We study this on Fast-dLLM~v2~7B in Spanish and English, on parallel versions of
 MGSM, FLORES+ and IFEval \citep{shi2022mgsm,nllb2022,zhou2023ifeval}. We write a
 planner as a \emph{count rule}, which caps how many positions are committed per
-step, times a \emph{grouping rule}, which constrains how pieces of the same word
-may be committed together (Section~\ref{sec:framework}). Controls separate
-grouping from pace (a rule that commits as many tokens as the word-aware rule,
-chosen at random) and from word alignment (the same rule with shifted word
-boundaries). We count forward passes in the decoding loop, use
+step, times a \emph{grouping rule}, which constrains how pieces of one word may be
+committed together, with controls for pace and for word alignment
+(Section~\ref{sec:framework}). We count forward passes in the decoding loop, use
 Qwen2.5-7B-Instruct decoded autoregressively as the reference, and fixed the
-decision rules and margins in a preregistration before running. We ask:
+decision rules in a preregistration before running. We ask:
 \begin{description}
   \itemsep0em
   \item[RQ1] Does committing more tokens per step break more words in Spanish
     than in English?
-  \item[RQ2] At a controlled pace, does grouping by word matter?
-  \item[RQ3] How much of the Spanish deficit is due to the planner, and how much
-    to the model?
+  \item[RQ2] At a matched pace, does it matter which tokens are committed
+    together?
+  \item[RQ3] How much of the Spanish gap can a planner remove, and how much
+    belongs to the model?
 \end{description}
 
-% (6): results, one number each (CIs live in Section 5).
+% (6): results, one number each (per-cell CIs live in Section 5).
 \paragraph{Findings.}
 \begin{itemize}
   \itemsep0em
   \item \textbf{RQ1.} Going from one to four tokens per step adds 7.75 more
     detected word breaks per 100 words in Spanish than in English, alongside
-    more repetition loops in both languages (Section~\ref{sec:res-breaks}).
-    \todo{Tone down further if human validation (table 36) is not done before
-    submission.}
+    more repetition loops in both languages (Section~\ref{sec:res-breaks}). The
+    detector is not yet validated against human labels, but it flags almost no
+    breaks in the autoregressive model's Spanish (0.05 per 100 words on MGSM,
+    0.14 on IFEval), so it does not flag Spanish text wholesale
+    \evidence{results/comparison-final/checkpoint-3/tables/table39.md}.
+    \pending{Human validation (table 36).}
   \item \textbf{RQ2.} At two tokens per step, allowing one piece per word per
     step cuts Spanish word breaks by more than half, beyond what pace or
     adjacency explain, while a placebo with shifted boundaries does not; task
     scores do not change clearly (Section~\ref{sec:res-grouping}; descriptive).
-  \item \textbf{Compute.} At a similar number of forward passes, PARD nearly
-    removes word breaks and improves both languages by about 11 points on MGSM,
-    yet the English--Spanish gap stays at 20 points, against 3.5 for the
-    autoregressive model (Section~\ref{sec:res-frontier}).
-  % Hidden in the final build until checkpoint 4 lands (an empty bullet otherwise).
-  \ifdraft\item \pending{\textbf{RQ3.} A same-weights reference that commits one token
-    per step from left to right splits the remaining deficit into a planner part
-    and a model part (Section~\ref{sec:res-cp4}). Checkpoint 4, not run yet.}\fi
+  \item \textbf{RQ3.} A better planner helps both languages, not the gap. At a similar number of forward
+    passes within each language, PARD scores about 11 points above the threshold
+    planner on MGSM in both languages (95\% CIs exclude zero) and nearly removes
+    word breaks; its point estimates even exceed those of $k{=}1$ in both
+    languages with about half the forward passes, which suggests that commit
+    order matters, not only commit count. Yet its gap stays at 20 points, against
+    3.5 for the autoregressive model (Section~\ref{sec:res-frontier}).
+    \pending{Paired CI of the gap difference PARD vs AR (needs the checkpoint 3
+    items.csv from the HF dataset), and paired CI of PARD vs $k{=}1$.}
+    \ifdraft\pending{A same-weights reference that commits one token per step
+    from left to right splits the remaining gap into a planner part and a model
+    part (Section~\ref{sec:res-cp4}). Checkpoint 4, not run yet.}\fi
 \end{itemize}
-Code, preregistration and per-item outputs are released
+Code, preregistration and per-item outputs will be released
 (Appendix~\ref{app:repro}).

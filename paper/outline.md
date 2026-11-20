@@ -63,3 +63,21 @@ NLP researchers who know masked diffusion LMs only in outline: no tutorial on tr
 1. Working title (in `main.tex`).
 2. Does checkpoint 4 go in as §5.4, or does it become the paper's central result? It depends on tonight's run.
 3. Author order.
+
+## Intro review (2026-11-20) and what draft 5 did
+
+Review pasted by Franco (soundness 3/5, excitement 3.5/5). Not reviewed by a human after the changes.
+
+| Point | Change in draft 5 | Still open |
+|---|---|---|
+| W1 RQ3 unanswered, most of the gap at k = 1 | New paragraph: 15.0 of 21.0 points already at k = 1; threshold adds +6.0 [-1.5, +13.5] (`tables/gap-contrast.md`, paired bootstrap over 200 MGSM pairs, both cells checkpoint 1) | CP4 (L2R) for the planner/model split; title still about planners (team to decide) |
+| W2 examples from k = 4 degenerate text | Replaced by *desay* for *desayuno* at k = 2 co-reveal, pieces `des` + `ay` in forward 20 (mgsm-es-0000, `results/cp1-main-mgsm/metrics/broken_words@2/*-k2-b16-s0.jsonl`; prompt says "desayuno") | Same answer has *magar* for *magdalenas*, missed by the detector (Zipf 1.64): candidate for the metric appendix |
+| W3 no CI for 20 vs 3.5; cross-VM | Kept as point estimates with `\pending` for the paired CI; cross-VM and check d (4/48 es, 14/48 en identical B = 16 vs 1) noted in §4 and Limitations comments | PARD vs AR paired CI needs checkpoint 3 `items.csv` (HF dataset, gated: this machine's HF account has no access) |
+| W4 detector unvalidated | RQ1 finding cites the AR's Spanish rates (0.05 MGSM, 0.14 IFEval, table39) | Table 36 |
+| W5 RQs vs findings | RQ3 reworded ("how much of the gap can a planner remove, and how much belongs to the model?"); the PARD finding answers it | |
+| W6 PARD beats k = 1 | In RQ3: point estimates above k = 1 in both languages with about half the forwards; "suggests" order matters | Paired CI PARD vs k = 1 (needs checkpoint 3 items) |
+| Q1 adaptation data | "its block-diffusion objective or its adaptation data" | |
+| Q2 why k = 1 and not L2R | Caption says k = 1 commits the most confident position; L2R is CP4 | |
+| Q3 similar compute within or across languages | "within each language" | |
+| Q4 one pair, one model | Limitations comment: no claim about higher-fertility languages in general | |
+| Minor | "needs its own forward pass"; "chosen independently from their marginals"; caption "for all three decoding rules we test"; MGSM-only numbers in the k = 1 paragraph; 33.4% marked as tokenizer on human text; system named next to each Wu et al. citation; "will be released"; (1)+(2) cut to one sentence, controls moved to §3 | Length: still ~1.5 columns + teaser; final page budget to agree |
