@@ -21,7 +21,16 @@
 \paragraph{Tokenization and language.}
 % Fertility and cross-lingual cost: \citet{rust2021tokenizer,petrov2023unfairness};
 % dLLM speed across languages: \citet{fayyaz2026speed}.
-\todo{Fertility; why multilingual evaluation of planners is missing.}
+% Moved from the introduction (draft 6, review 2: length). Sources read: Fayyaz et al.
+% abstract and "Multilingual Effort"; ParallelBench abstract; PARD abstract.
+\citet{fayyaz2026speed} find, with one dLLM and its default decoding settings,
+that languages split into more tokens per word also need more forward passes per
+token and are translated worse. \citet{kang2025parallelbench} show that parallel
+decoding loses quality when the committed tokens depend strongly on each other,
+and \citet{hou2026pard} that block-diffusion models are more aligned with
+left-to-right decoding than earlier masked diffusion models. None of them varies
+the planner across languages.
+\todo{Fertility background; finish the paragraph.}
 
 \paragraph{Fair AR vs dLLM comparison.}
 % \citet{peng2025efficiency}: efficiency evaluation practices.

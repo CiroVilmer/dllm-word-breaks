@@ -77,7 +77,10 @@ rate is $100 \times \sum \text{breaks} / \sum \text{words}$ over its items.
 Immediate repetitions are counted separately, as a repetition rate. We report a
 Zipf threshold of 2.0 as sensitivity and exclude the 28 IFEval pairs whose
 instructions ask for a response in another language. \todo{Cite Hunspell,
-wordfreq; add the splice reference (2610.16516 \S4.6) after reading it.} The
+wordfreq; add the splice reference (2610.16516 \S4.6) after reading it.} The detector is conservative: a word written as a single token is never a
+break, so truncations such as \emph{Cl} for \emph{Claro} (pieces \texttt{Cl} +
+\texttt{aro}, the second never written) are not counted. \todo{Count single-token
+truncations per cell.} The
 detector has not been validated against human labels yet; Appendix~\ref{app:metric}
 gives examples. \pending{Human validation (table 36).}
 

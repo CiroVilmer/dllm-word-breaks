@@ -81,3 +81,16 @@ Review pasted by Franco (soundness 3/5, excitement 3.5/5). Not reviewed by a hum
 | Q3 similar compute within or across languages | "within each language" | |
 | Q4 one pair, one model | Limitations comment: no claim about higher-fertility languages in general | |
 | Minor | "needs its own forward pass"; "chosen independently from their marginals"; caption "for all three decoding rules we test"; MGSM-only numbers in the k = 1 paragraph; 33.4% marked as tokenizer on human text; system named next to each Wu et al. citation; "will be released"; (1)+(2) cut to one sentence, controls moved to §3 | Length: still ~1.5 columns + teaser; final page budget to agree |
+
+### Review 2 of the intro (2026-11-20) and what draft 6 did
+
+| Point | Change in draft 6 | Still open |
+|---|---|---|
+| W1 "most of the gap" not supported at 95% | "A 15-point gap is already present at one token per step"; threshold's +6.0 [-1.5, +13.5] called an exploratory contrast; "our data cannot say how much parallel commits add" | |
+| W2 detector misses single-token truncations | Intro and §3.2: the detector is conservative, *Cl* for *Claro* not counted (Qwen2.5: Claro = Cl + aro); `\todo` to count single-token truncations per cell and by grouping rule | Measurement (question 1) |
+| W3 *cuánt* not co-revealed (forwards 33, 35) | Said in the intro | |
+| W4 RQ3 asked more than answered | RQ3 = "Can a better planner close the Spanish gap?"; the planner/model split is a draft-only pending pointing to §5.4 | CP4 |
+| W5 causal wording in RQ2 | Numbers instead: 8.83 to 3.91, below pace-matched 7.49 and adjacency 5.33, placebo 8.65 | |
+| W6 "order matters" across VMs, no CI | Only "point estimates above k = 1 at half its forward passes" | Paired CI (HF access) |
+| Q2 k = 1 order | "Since k = 1 commits in confidence order, not from left to right, the rest may come from the order of the commits or from the model" | |
+| Minor | Plain citation for one-pass-per-token; "as noted"; caption "the three decoding rules shown"; H-001 in prose ("if, as we hypothesize"); percentages only; desayuno = des + ay + uno, `uno` never written; "first MGSM item"; prior-work paragraph moved to §2 (one sentence left), method details moved to §4 | Length: ends at ~85% of page 2 left column (about 1.5 columns + teaser) |
