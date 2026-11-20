@@ -1,68 +1,78 @@
 \section{Introduction}
 \label{sec:intro}
 % Budget: ~1 page. Rubric: Contribution (novelty vs SOTA), Presentation.
-% Draft 2 (2026-11-20, Claude Code with Franco, after Franco's review). NOT reviewed by a human.
-% Structure: hook -> problem (multi-token words) -> but (k = 1 already worse: planner or
-% model?) -> what we do -> RQs -> contributions, one number each (CIs live in Section 5).
-% Sources read: Fast-dLLM \S1, \S2.2, \S3.3; Fast-dLLM v2 \S3.2, \S4.1; PARD abstract, \S4, \S5;
-% Fayyaz et al. "Multilingual Effort"; Petrov et al. and Rust et al. abstracts.
+% Draft 3 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
+% Structure asked by Luciano Del Corro (meeting 2026-11-20): (1) LLMs work well ->
+% (2) AR decoding is slow -> (3) dLLMs try to fix it -> (4) but they do not work well in
+% Spanish -> (5) we test whether this is true and why -> (6) results.
+% Sources read: Fast-dLLM v2 \S1 (AR paradigm, one-by-one decoding, dLLM parallelism),
+% \S3.2, \S4.1; Fast-dLLM \S1, \S2.2, \S3.3; PARD \S4, \S5; Petrov et al. and Rust et al.
+% abstracts.
 
-Diffusion language models get their speed from committing several tokens per
-forward pass, and the rule that picks which positions to commit, the
-\emph{planner}, decides how much quality that speed costs: positions committed in
-the same step are sampled independently, so two dependent positions can each be
-likely and still be wrong together \citep[\S2.2]{wu2025fastdllm}. The planners in
-use, a confidence threshold in Fast-dLLM \citep[\S3.3]{wu2025fastdllm} and its
-left-to-right variant PARD \citep[\S4]{hou2026pard}, were designed and evaluated
-on English benchmarks only: Fast-dLLM \citep[\S1]{wu2025fastdllm},
-Fast-dLLM~v2 \citep[\S4.1]{wu2025fastdllmv2} and PARD \citep[\S5]{hou2026pard}
-report code, math, knowledge and instruction-following tasks, all in English.
+% (1) + (2): LLMs work well; autoregressive decoding is sequential.
+Autoregressive large language models perform well across a wide range of tasks
+and are the prevailing paradigm in deployed systems, but they generate one token
+per forward pass, strictly from left to right, so decoding cannot be
+parallelized \citep[\S1]{wu2025fastdllmv2}.
 
-Other languages are tokenized into more pieces per word
-\citep{rust2021tokenizer,petrov2023unfairness}. With the Qwen2.5 tokenizer of
-Fast-dLLM~v2, one in three words of the Spanish FLORES+ references spans two or
-more tokens (33.4\%), against one in seventeen in English (5.9\%)
-\evidence{results/comparison-final/checkpoint-0/tables/35.md}. If the pieces of
-a word depend strongly on each other, a planner that commits them in the same
-step can produce non-words such as \emph{f\'isicaica} or \emph{seamosos}, which
-our detector finds when Fast-dLLM~v2 commits four tokens per step
-\evidence{results/comparison-final/checkpoint-1/tables/table41.md}.
+% (3): dLLMs try to fix it; the planner sets the speed-quality trade-off.
+Diffusion language models (dLLMs) predict several masked positions in one
+forward pass and can commit more than one token per step
+\citep[\S1]{wu2025fastdllmv2}. Fast-dLLM~v2 adapts Qwen2.5-7B-Instruct to this
+regime with a block-diffusion objective \citep[\S3.2, \S4.1]{wu2025fastdllmv2}.
+The rule that picks which positions to commit, the \emph{planner}, decides how
+much quality the speed costs: positions committed in the same step are sampled
+independently, so two dependent positions can each be likely and still be wrong
+together \citep[\S2.2]{wu2025fastdllm}. The planners in use, a confidence
+threshold in Fast-dLLM \citep[\S3.3]{wu2025fastdllm} and its left-to-right
+variant PARD \citep[\S4]{hou2026pard}, were evaluated on English benchmarks only
+\citep[\S1]{wu2025fastdllm}\citep[\S4.1]{wu2025fastdllmv2}\citep[\S5]{hou2026pard}.
+
+% (4): but in Spanish they work worse.
+In Spanish they work worse. On MGSM, Fast-dLLM~v2 with its threshold planner
+scores 52.0\% in Spanish against 73.0\% in English, a 21-point gap; the
+autoregressive model it was adapted from has a gap of 3.5 points (75.5\% against
+79.0\%) \evidence{results/comparison-final/checkpoint-3/tables/table39.md}. A
+plausible cause is tokenization: Spanish is split into more pieces per word
+\citep{rust2021tokenizer,petrov2023unfairness}, and with the Qwen2.5 tokenizer one
+in three words of the Spanish FLORES+ references spans two or more tokens
+(33.4\%), against one in seventeen in English (5.9\%)
+\evidence{results/comparison-final/checkpoint-0/tables/35.md}. A planner that
+commits pieces of one word in the same step can produce non-words such as
+\emph{f\'isicaica} or \emph{seamosos}, which our detector finds in Fast-dLLM~v2
+outputs \evidence{results/comparison-final/checkpoint-1/tables/table41.md}.
 \hyp{That pieces of one word are strongly dependent is H-001, not measured directly.}
 \todo{Teaser figure on page 1: one real Spanish output with a broken word under
 top-$k$ co-reveal next to the same item under one-per-word or PARD. Needs the
 per-item outputs from the HF dataset (runs/ here only has the checkpoint 2 arms).}
-
-Parallel commits are not the whole story, though. Committing a single token per
-step, Fast-dLLM~v2 already trails in Spanish: 61.5\% against 76.5\% on MGSM, and
-2.4 word breaks per 100 words against 0.1 in English
+Parallel commits are not the whole story, though: committing a single token per
+step, Fast-dLLM~v2 still scores 61.5\% against 76.5\% and breaks 2.4 words per
+100 against 0.1 in English
 \evidence{results/comparison-final/checkpoint-3/tables/table39.md; checkpoint-1/plots/data/word_breaks_per_cell.csv}.
-Part of the Spanish deficit therefore comes from elsewhere: the order in which
-tokens are committed, or the model itself, which was adapted from
-Qwen2.5-7B-Instruct with a block-diffusion objective on the LLaMA-Nemotron
-post-training data \citep[\S3.2, \S4.1]{wu2025fastdllmv2}. Before
-designing a better planner for Spanish, we need to know how much of the deficit a
-planner can recover.
+Part of the deficit may come from the planner and part from the model itself.
 
-We study this on Fast-dLLM~v2~7B in Spanish and English, on parallel versions of
+% (5): what we test.
+We test this on Fast-dLLM~v2~7B in Spanish and English, on parallel versions of
 MGSM, FLORES+ and IFEval \citep{shi2022mgsm,nllb2022,zhou2023ifeval}. We write a
 planner as a \emph{count rule}, which caps how many positions are committed per
 step, times a \emph{grouping rule}, which constrains how pieces of the same word
 may be committed together (Section~\ref{sec:framework}). Controls separate
 grouping from pace (a rule that commits as many tokens as the word-aware rule,
 chosen at random) and from word alignment (the same rule with shifted word
-boundaries). We count forward passes in the decoding loop, compare against
-Qwen2.5-7B-Instruct decoded autoregressively, and fixed the decision rules and
-margins in a preregistration before running. We ask:
+boundaries). We count forward passes in the decoding loop, use
+Qwen2.5-7B-Instruct decoded autoregressively as the reference, and fixed the
+decision rules and margins in a preregistration before running. We ask:
 \begin{description}
   \itemsep0em
   \item[RQ1] Does committing more tokens per step break more words in Spanish
     than in English?
   \item[RQ2] At a controlled pace, does grouping by word matter?
-  \item[RQ3] How much of the remaining Spanish deficit is due to the planner,
-    and how much to the model?
+  \item[RQ3] How much of the Spanish deficit is due to the planner, and how much
+    to the model?
 \end{description}
 
-\paragraph{Contributions.}
+% (6): results, one number each (CIs live in Section 5).
+\paragraph{Findings.}
 \begin{itemize}
   \itemsep0em
   \item \textbf{RQ1.} Going from one to four tokens per step adds 7.75 more
@@ -81,6 +91,6 @@ margins in a preregistration before running. We ask:
   \item \pending{\textbf{RQ3.} A same-weights reference that commits one token
     per step from left to right splits the remaining deficit into a planner part
     and a model part (Section~\ref{sec:res-cp4}). Checkpoint 4, not run yet.}
-  \item \textbf{Open materials.} Decoding harness, preregistration and per-item
-    outputs (Appendix~\ref{app:repro}).
 \end{itemize}
+Code, preregistration and per-item outputs are released
+(Appendix~\ref{app:repro}).
