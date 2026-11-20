@@ -1,39 +1,90 @@
 \section{Planners and Word Breaks}
 \label{sec:framework}
 % Budget: ~0.75 page. Rubric: Soundness (definitions), Presentation.
-% Sources: vault/40-decisions/ADR-0001-planner-naming.md, ADR-0014-e3b-arms-and-pard.md,
-% specs/comparison_experiment/spec-final/ (metric definition, §2.6).
+% Draft 1 (2026-11-20, Claude Code with Franco). NOT reviewed by a human.
+% Sources: ADR-0001 (count x grouping), ADR-0014 (E3b arms, PARD, word rule R3),
+% spec-final \S2.6 (metric), investigation 2026-11-10-word-break-primary-metric;
+% Fast-dLLM \S3.3, Fast-dLLM v2 \S3.3, PARD \S4 (read in the PDFs).
 
-\subsection{A planner is a count rule and a grouping rule}
+\subsection{Decoding with a planner}
 \label{sec:planner}
-% Count rules: top-k, threshold (tau), threshold-prefix (PARD).
-% Grouping rules: co-reveal, one-per-word, random-paced, no-adjacent-pair,
-% shifted-boundary (placebo). Word assignment of masked positions: rule R3.
-% One small figure: a block with masked positions, which ones each rule reveals.
-\todo{Formal definition, referring to Figure~\ref{fig:planners}.}
+
+Fast-dLLM~v2 generates blocks of 32 tokens from left to right; each block
+attends bidirectionally to itself and causally to earlier blocks, and is refined
+over several steps within sub-blocks of 8 tokens
+\citep[\S3.3, \S4.1]{wu2025fastdllmv2}. At each step one forward pass gives, for
+every masked position $i$ of the active sub-block, a predicted token $\hat x_i$
+and its confidence $c_i$, the maximum softmax probability. The planner chooses
+the set $U$ of positions whose predictions are committed; the others stay masked
+and are predicted again at the next step. We write a planner as a count rule
+times a grouping rule (Figure~\ref{fig:planners}).
+
+\paragraph{Count rules.} \textsc{top-$k$} commits the $k$ most confident
+positions. \textsc{threshold} commits every position with $c_i > \tau$, and the
+single most confident one if none passes \citep[\S3.3]{wu2025fastdllm}.
+\textsc{threshold-prefix}, the rule of PARD, scans the masked positions from left
+to right and commits the longest run with $c_i > \tau$, falling back to the
+leftmost masked position when the run is empty \citep[\S4]{hou2026pard}. We use
+confidence as PARD's criterion and $\tau = 0.9$, the value PARD uses for
+Fast-dLLM~v2 \citep[\S5.2]{hou2026pard}.
+
+\paragraph{Grouping rules.} To group positions by word, each masked position is
+attached to the word of its left neighbour when its predicted piece does not
+start a new word: it has no leading-space marker, starts with a letter, and
+follows a piece that ends in a letter. With top-$k$ we compare five grouping rules,
+all taking candidates in order of confidence:
+\begin{itemize}
+  \itemsep0em
+  \item \textsc{co-reveal}: no constraint; pieces of one word may be committed
+    together.
+  \item \textsc{one-per-word}: skip a candidate whose word already has a piece
+    committed in this step.
+  \item \textsc{random-paced}: commit as many positions as \textsc{one-per-word}
+    would from the same state, drawn uniformly from the top-$k$ set. It matches
+    the pace of \textsc{one-per-word} without its grouping.
+  \item \textsc{no-adjacent-pair}: skip a candidate next to a position committed
+    in this step, regardless of words.
+  \item \textsc{shifted-boundary}: \textsc{one-per-word} with every word start
+    moved one token to the right, a placebo that keeps the rule and breaks its
+    alignment with words.
+\end{itemize}
+Contrasting \textsc{one-per-word} with \textsc{random-paced} separates the effect
+of grouping from the effect of committing fewer tokens per step;
+\textsc{no-adjacent-pair} tests whether adjacency alone explains it.
 
 \begin{figure}[t]
   \centering
   \resizebox{\columnwidth}{!}{\input{figures/planners}}
   \caption{One decoding step on one sub-block: which masked positions each rule
-    reveals (filled). Segmentation and confidences are illustrative, not model
+    commits (filled). Segmentation and confidences are illustrative, not model
     output. Top-$k$ co-reveal commits two pieces of the same word, predicted
     without seeing each other; one-per-word allows at most one piece per word per
-    step; PARD reveals only the leftmost contiguous run above $\tau$.}
+    step; PARD commits only the leftmost contiguous run above $\tau$.}
   \label{fig:planners}
 \end{figure}
 
 \subsection{Measuring word breaks}
 \label{sec:metric}
-% Word break = non_word + splice, detector det2, Zipf threshold 1.5 (2.0 as
-% sensitivity), per 100 words. IFEval response-language exclusion (28 pairs).
-% Must state: no human validation yet (table 36 pending).
-\todo{Metric definition, what counts as a break, known failure modes.}
 
-\subsection{The reference for ``no planner''}
+A \emph{word} is a maximal run of Unicode letters in the output, the same
+definition in both languages and for every model. A word spanning two or more
+output tokens is a \emph{break} if it is a non-word or a splice. A
+\emph{non-word} is absent from the Hunspell lexicon of its language, has a
+wordfreq Zipf frequency below 1.5, and is not in the other language's lexicon. A
+\emph{splice} joins the prefix of one lexicon word to the continuation of another
+word that appears whole in the same output, split at a token boundary. A cell's
+rate is $100 \times \sum \text{breaks} / \sum \text{words}$ over its items.
+Immediate repetitions are counted separately, as a repetition rate. We report a
+Zipf threshold of 2.0 as sensitivity and exclude the 28 IFEval pairs whose
+instructions ask for a response in another language. \todo{Cite Hunspell,
+wordfreq; add the splice reference (2610.16516 \S4.6) after reading it.} The
+detector has not been validated against human labels yet; Appendix~\ref{app:metric}
+gives examples. \pending{Human validation (table 36).}
+
+\subsection{A same-weights reference}
 \label{sec:l2r}
 % L2R = threshold-prefix x co-reveal at tau = 1.0: one token per step, the
-% leftmost masked position. It is not AR decoding (positions attend to masked
-% positions on their right inside the block). Source: checkpoint 4
-% preregistration §2 (branch cv/feat-checkpoint4-worker, not merged).
+% leftmost masked position (no confidence exceeds 1). It is not AR decoding:
+% positions still attend to masked positions on their right inside the block.
+% Source: checkpoint 4 preregistration \S2 (branch cv/feat-checkpoint4-worker).
 \pending{Keep only if checkpoint 4 is in the paper.}

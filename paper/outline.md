@@ -24,9 +24,9 @@ The **survey** was already delivered (separate, earlier deliverable); §2 can dr
 | § | File | Pages | Main claim (draft) | Evidence | Status |
 |---|---|---|---|---|---|
 | Abstract | `00-abstract.tex` | — | — | — | write last |
-| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were designed and tested in English; Spanish has 33.4% multi-token words vs 5.9% (Qwen2.5 tokenizer) | `results/comparison-final/checkpoint-0/tables/35.md` | measured (fertility) + hypothesis (H-001) |
+| 1 Introduction | `01-introduction.tex` | 1.0 | Planners were designed and tested in English; Spanish has 33.4% multi-token words vs 5.9% (Qwen2.5 tokenizer) | `results/comparison-final/checkpoint-0/tables/35.md` | draft 1 written 2026-11-20, not reviewed |
 | 2 Related work | `02-background.tex` | 0.75–1.0 | Positioning | `literature/README.md`; read each paper | to research |
-| 3 Planners and word breaks | `03-framework.tex` | 0.75 | Planner = count rule × grouping rule; word-break metric; L2R reference | ADR-0001, ADR-0014, spec-final §2.6; checkpoint 4 preregistration §2 | definitions |
+| 3 Planners and word breaks | `03-framework.tex` | 0.75 | Planner = count rule × grouping rule; word-break metric; L2R reference | ADR-0001, ADR-0014, spec-final §2.6; checkpoint 4 preregistration §2 | draft 1 written 2026-11-20 (§3.1–3.2), not reviewed; §3.3 pending |
 | 4 Setup | `04-setup.tex` | 1.0 | Fast-dLLM v2 7B, L4, batch 16; MGSM / FLORES+ / IFEval es-en; paired bootstrap; preregistered | `specs/comparison_experiment/worker/prompt-final.md`, `spec-final/preregistration.md` | sourced from our specs |
 | 5.1 Breaks vs parallelism | `05-results.tex` | 0.75 | k = 1 → 4: +7.75 [6.50, 9.04] more breaks/100 words in es than in en (label Yes) | `checkpoint-1/tables/table37.md`, `plot30-*` | measured, metric unvalidated |
 | 5.2 Grouping ablation | `05-results.tex` | 0.75 | At k = 2, es breaks/100: co-reveal 9.07, one-per-word 4.70, random-paced 8.05, no-adjacent-pair 5.76, shifted-boundary 9.18 | `checkpoint-2/RESULT.md`; k = 4 in `checkpoint-3/RESULT.md` | measured, descriptive |
