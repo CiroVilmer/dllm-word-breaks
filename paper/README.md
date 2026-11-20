@@ -23,7 +23,7 @@ Before submitting: `grep -rn '\\todo\|\\pending\|\\hyp' sections/` must return n
 
 ## Build
 
-Local LaTeX, no Overleaf (decided 2026-11-20: nobody on the team has an Overleaf plan with Git). With TeX Live (or MiKTeX) installed:
+Local LaTeX, no Overleaf (decided 2026-11-20: nobody on the team has an Overleaf plan with Git). On Debian/Ubuntu/WSL, TeX Live needs `sudo apt install texlive-latex-recommended texlive-latex-extra texlive-pictures texlive-fonts-recommended texlive-fonts-extra` (`texlive-fonts-extra` brings inconsolata). Then:
 
 ```
 cd paper && latexmk -pdf main.tex

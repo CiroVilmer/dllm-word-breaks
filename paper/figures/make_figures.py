@@ -308,9 +308,9 @@ def table_arms() -> None:
         "% Breaks: MGSM + IFEval pooled (ratio of sums), IFEval response-language exclusion (28 pairs), det2, Zipf 1.5.",
         "\\begin{tabular}{@{}llrrrr@{}}",
         "\\toprule",
-        " & & \\multicolumn{2}{c}{Breaks / 100 words} & \\multicolumn{2}{c}{Score, es (\\%)} \\\\",
+        " & & \\multicolumn{2}{c}{Breaks/100} & \\multicolumn{2}{c}{Score es (\\%)} \\\\",
         "\\cmidrule(lr){3-4}\\cmidrule(l){5-6}",
-        "$k$ & Grouping rule & es & en & MGSM & IFEval \\\\",
+        "$k$ & Grouping & es & en & MGSM & IFEval \\\\",
         "\\midrule",
     ]
     for k in (2, 4):
