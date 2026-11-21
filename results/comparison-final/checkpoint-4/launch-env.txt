@@ -1,0 +1,12 @@
+date_utc: 2026-11-21T02:33:04Z
+checkpoint: 4
+commit: 2bb1f98e0316e64c17461cff3569e9a71a22649e
+dirty: false
+claude_version: 2.1.319 (Claude Code)
+uv: /home/franco/.local/bin/uv
+model: claude-opus-5-5
+effort: xhigh
+max_budget_usd: 80
+settings_sha256: e1388ddb10ec91b3840e2053d36b15bfa9807c1c2a78ffbce8d7e065aef09569
+session_id: 0438173f-587a-4423-bb99-bdca7bacfa0a
+gpu: NVIDIA L4, 580.178.04, 23034 MiB

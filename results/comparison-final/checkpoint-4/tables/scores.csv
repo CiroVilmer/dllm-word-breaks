@@ -1,0 +1,11 @@
+experiment,model,setting,lang,n_items,score,metric,ci95_low,ci95_high,n_resamples,seed
+cp4-dllm-flores,fast-dllm-v2-7b,ptau0.9-b16,en,962,52.370389031918926,corpus chrF++,51.47495798976517,53.24441544556582,10000,0
+cp4-dllm-flores,fast-dllm-v2-7b,ptau0.9-b16,es,962,43.14977573674902,corpus chrF++,42.1160543864974,44.14599403150449,10000,0
+cp4-dllm-flores,fast-dllm-v2-7b,ptau1.0-b16,en,962,52.54225973185046,corpus chrF++,51.65003093636013,53.41437568836251,10000,0
+cp4-dllm-flores,fast-dllm-v2-7b,ptau1.0-b16,es,962,43.54683078361327,corpus chrF++,42.50281245134188,44.56935675990192,10000,0
+cp4-dllm-ifeval,fast-dllm-v2-7b,ptau1.0-b16,en,491,0.6537678207739308,mean quality_primary,0.6109979633401222,0.6945010183299389,10000,0
+cp4-dllm-ifeval,fast-dllm-v2-7b,ptau1.0-b16,es,491,0.5234215885947047,mean quality_primary,0.4786150712830957,0.5682281059063137,10000,0
+cp4-dllm-mgsm,fast-dllm-v2-7b,ptau0.9-b16,en,200,0.835,mean quality_primary,0.78,0.885,10000,0
+cp4-dllm-mgsm,fast-dllm-v2-7b,ptau0.9-b16,es,200,0.635,mean quality_primary,0.565,0.7,10000,0
+cp4-dllm-mgsm,fast-dllm-v2-7b,ptau1.0-b16,en,200,0.83,mean quality_primary,0.775,0.88,10000,0
+cp4-dllm-mgsm,fast-dllm-v2-7b,ptau1.0-b16,es,200,0.645,mean quality_primary,0.575,0.71,10000,0

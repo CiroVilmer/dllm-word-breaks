@@ -1,0 +1,7 @@
+- 2026-11-21T02:37:25Z START cp4-dllm-mgsm :: uv run python scripts/bench.py run configs/experiments/cp4-dllm-mgsm.yaml
+- 2026-11-21T03:23:36Z END cp4-dllm-mgsm exit=0 elapsed=2771s
+- 2026-11-21T03:23:48Z START cp4-dllm-flores :: uv run python scripts/bench.py run configs/experiments/cp4-dllm-flores.yaml
+- 2026-11-21T04:15:12Z END cp4-dllm-flores exit=0 elapsed=3084s
+- 2026-11-21T04:15:30Z START cp4-dllm-ifeval :: uv run python scripts/bench.py run configs/experiments/cp4-dllm-ifeval.yaml
+- 2026-11-21T06:57:28Z END cp4-dllm-ifeval exit=0 elapsed=9718s
+- 2026-11-21T07:06:14Z LAUNCH END exit=0
