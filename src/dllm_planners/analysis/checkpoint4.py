@@ -953,7 +953,8 @@ def lengths(cells, sources) -> list[dict]:
 
 TOKEN_IDENTITY_NOTE = (
     "Token identity between L2R and PARD cannot be computed from items.csv (it holds no token "
-    "ids). It belongs to the mechanism analysis (preregistration §8), from the run directories; "
+    "ids). It belongs to the exploratory mechanism analysis (preregistration §8), from the run "
+    "directories; "
     "scripts/batch_agreement.py refuses two runs with different settings. The dose table gives "
     "an upper bound of the identical share."
 )

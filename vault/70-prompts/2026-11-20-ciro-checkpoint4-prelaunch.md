@@ -22,7 +22,7 @@ Project: dllm-planners. Talk to me (Ciro) in Spanish. Written 2026-11-20.
 
 ### Goal
 
-Close the items that still block the launch of checkpoint 4 (GitHub issue #27, planner vs model) after the independent audit of 2026-11-20. Done when the preregistration's "Before launch" list (§10) has only "Human approval of the launch" left.
+Finish the follow-ups of the independent audit of checkpoint 4 (GitHub issue #27, planner vs model) of 2026-11-20. None of them blocks the launch: the preregistration's "Before launch" list (§10) has only "Human approval of the launch" left.
 
 ### Current state
 
@@ -50,7 +50,7 @@ Close the items that still block the launch of checkpoint 4 (GitHub issue #27, p
 
 ### Next steps
 
-1. **§8, the mechanism analysis.** It is still "under discussion" between my version (first divergence) and Franco's (word breaks when pieces of one word are co-revealed, with a τ dose-response, in `fs/docs-planner-broken-words-spec`). Closing it is item 9 of §10, because the link between Q2 and tokens per word rests on it. Its code, token identity between L2R and PARD included, is written after the run.
+1. **§8, the mechanism analysis, after the run.** It is exploratory (my decision, 2026-11-20), so nothing has to be fixed before launch. After the run, write its code, token identity between L2R and PARD included; my outline (first divergence) and Franco's (word breaks when pieces of one word are co-revealed, with a τ dose-response, in `fs/docs-planner-broken-words-spec`) are both allowed. Report whatever it finds as exploratory.
 2. **Issue #27.** My comment there links to `bae136d` and its "What the result decides" section is superseded by §6. Draft the update and ask me before posting anything on GitHub.
 3. **Paper draft (on `main`, `paper/`).** Tell me what to pass on to the authors: cite arXiv 2611.20693 in related work, and do not call L2R a ceiling. Do not edit `paper/` yourself.
 4. Optional: a paper note for 2611.20693 in `vault/10-research/papers/` with the `paper-researcher` agent. On this laptop that agent cannot open PDFs: extract the text first (see "Constraints").

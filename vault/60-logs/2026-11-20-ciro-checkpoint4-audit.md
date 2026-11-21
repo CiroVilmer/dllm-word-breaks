@@ -35,9 +35,10 @@ Auditar checkpoint 4 (issue #27, planner vs modelo) antes de lanzarlo, con una s
 - **No se suma ningún dataset (Ciro).** Los experimentos están avanzados; la preregistración dice explícito que no puede confirmar ni descartar 2 a 3 pp.
 - **H4 adoptado (Ciro).** Que L2R sea el techo es una hipótesis.
 - **H5, H9, H10, H11 adoptados.** Ciro dijo que los únicos que no lo convencían eran H6, H7 y H8.
+- **La §8 (mecanismo) es exploratoria (Ciro).** No es condición de lanzamiento; lo que encuentre sobre fertilidad se reporta como exploratorio.
 - **H6, H7, H8 no adoptados (Ciro).** Suman cómputo o son demasiado puntuales. Quedan como límites en la §11. Nota del agente: H6 no suma cómputo, porque la réplica ya corre.
 - **Qué decide.** La dirección no sale sola de un resultado: la decide el equipo con el profesor sobre cuatro lecturas fijadas antes de correr. Es la propuesta del agente a la pregunta de Ciro. Ciro descartó un paso de confirmación aparte.
-- **Un solo PR.** Se trabajó en `cv/docs-audit-checkpoint4`, apilada sobre `cv/feat-checkpoint4-worker`, y al final los commits se subieron a `cv/feat-checkpoint4-worker` por fast-forward, para que entren al PR #28 (Ciro dejó la elección al agente). No se mergeó a `main`: el PR toca un contrato compartido y la §8 sigue abierta.
+- **Un solo PR.** Se trabajó en `cv/docs-audit-checkpoint4`, apilada sobre `cv/feat-checkpoint4-worker`, y al final los commits se subieron a `cv/feat-checkpoint4-worker` por fast-forward, para que entren al PR #28 (Ciro dejó la elección al agente). No se mergeó a `main`: el PR toca un contrato compartido (el spec del worker).
 - **El script de recomputación va en `results/planner-vs-model/`**, junto al exploratorio, para que los `[medido]` de la nota tengan fuente. Ciro no lo pidió explícito: lo puede sacar.
 
 ## Hallazgos
@@ -75,7 +76,6 @@ Detalle y evidencia en [[2026-11-20-audit-checkpoint4]]. Ninguno fue revisado po
 
 Están en [[2026-11-20-ciro-checkpoint4-prelaunch]].
 
-- Cerrar la §8 (mecanismo) con Franco.
 - Actualizar el comentario de #27, con el visto bueno de Ciro.
 - Avisar a los autores del draft del paper: citar 2611.20693 y no llamar techo a L2R.
 

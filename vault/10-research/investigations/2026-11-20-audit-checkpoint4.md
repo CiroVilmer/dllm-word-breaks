@@ -90,7 +90,7 @@ Cada uno lleva su estado después de la revisión de Ciro del 2026-11-20.
 - En MGSM la interacción de PARD menos τ es +1,0 pp aditiva y −0,15 en log-odds: cambia de signo, ninguna significativa `[medido: audit_recompute.txt, sección 4]`. Las bases son 63,5 contra 83,5.
 - El idioma está confundido con la cantidad de datos de entrenamiento, la traducción del benchmark y la escala de la métrica.
 - El análisis de mecanismo (§8) seguía "under discussion" y sin código.
-- **Arreglo adoptado:** sensibilidad en log-odds para Q2 en accuracy; la preregistración dice "idioma" salvo que §8 lo sostenga; cerrar §8 es condición de lanzamiento.
+- **Arreglo adoptado:** sensibilidad en log-odds para Q2 en accuracy; la preregistración dice "idioma". La §8 queda declarada exploratoria (Ciro, 2026-11-20): checkpoint 4 no testea ninguna afirmación sobre tokens por palabra.
 
 ### H6. MGSM usa siempre el PARD de checkpoint 3 (media, no adoptado)
 

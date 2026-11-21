@@ -59,7 +59,7 @@ Sign convention: positive means PARD leaves quality on the table. (#27 writes PA
 **Q1, margin in Spanish:** margin_es = score_es(L2R) − score_es(PARD τ = 0.9). How much quality PARD's parallel commits cost Spanish, with order and weights fixed. Under the hypothesis that L2R is the ceiling of left-to-right rules, it also bounds what a better rule of that family (#26) can recover.
 
 **Q2, Spanish-specific part:** interaction = margin_es − margin_en. This is the part of the Spanish excess deficit that goes away when PARD's parallel commits are removed.
-- **It is a difference between two languages, not a measure of fertility.** Spanish and English also differ in training data, in the benchmark's translation and in baseline score. A link with tokens per word needs the mechanism analysis (section 8).
+- **It is a difference between two languages, not a measure of fertility.** Spanish and English also differ in training data, in the benchmark's translation and in baseline score. This checkpoint tests no claim about tokens per word: the mechanism analysis (section 8) is exploratory.
 - **It depends on the scale.** The baselines differ (MGSM: 63.5 vs 83.5), so an interaction in pp can change sign in log-odds. In the stored data, PARD minus threshold on MGSM is +1.0 pp and −0.15 log-odds, neither significant [measured: `results/planner-vs-model/audit_recompute.txt`, section 4]. Q2 on accuracy is also reported in log-odds (section 5).
 
 **Reported, not tested:**
@@ -230,9 +230,12 @@ Sign convention: positive means PARD leaves quality on the table. (#27 writes PA
 - **Cost:** about 5.1 L4-hours, or about 7.0 with the rerun, including ~150 s per model load. Taken from measured cell times [measured: `checkpoint-1/COST.md`, `checkpoint-3/COST.md`]; L2R is assumed to cost like k = 1 [hypothesis]. Budget so far: 50.25 of about 270 L4-hours.
 - **Not run:** k = 1 and threshold replicates (the square is descriptive), MMLU-ProX, more items.
 
-## 8. Mechanism analysis
+## 8. Mechanism analysis (exploratory)
 
-Preregistered here; the code is written after the run, since it does not touch the GPU jobs. **Status: under discussion with Ciro. It has to be closed before launch (section 10, item 9): the link between the interaction and tokens per word rests on it (section 3).**
+**Exploratory, not preregistered (Ciro, 2026-11-20).**
+- The outline below is a starting point. It can change after the run, and Franco's version (section 12) can replace it or be added.
+- The code is written after the run; it does not touch the GPU jobs.
+- Whatever it finds is reported as exploratory. No claim that links the interaction to tokens per word is a tested claim of this checkpoint.
 
 **Token identity.** The share of items whose L2R and PARD outputs are token-identical is computed here, from the run directories. `scripts/batch_agreement.py` refuses two runs with different settings, so this needs its own code.
 
@@ -246,7 +249,7 @@ Preregistered here; the code is written after the run, since it does not touch t
 
 **Secondary: item-level regression.** score(L2R) − score(PARD) per item on two counts from PARD's trace: same-word co-revealed piece pairs and all co-revealed tokens.
 
-**Interpretation.** Read as a mechanism only if FLORES+ shows an effect (reading 1 of section 6, rows 1 to 3). Otherwise it describes how PARD and L2R differ, with no causal claim.
+**Interpretation.** Read as a candidate mechanism only if FLORES+ shows an effect (reading 1 of section 6, rows 1 to 3), and never as a tested one. Otherwise it describes how PARD and L2R differ, with no causal claim.
 
 **Known facts for the reader** [measured]:
 - PARD reveals 1.76 tokens per content forward in Spanish vs 2.24 in English on MGSM, and 1.39 vs 1.37 on IFEval (`tpf_content`, checkpoint 3).
@@ -276,16 +279,15 @@ Under the labels of section 5 and the same-run SEs (section 4), the derived labe
 6. The analysis script of sections 3 to 6, `scripts/checkpoint4.py`, with tests. Revised on 2026-11-20 with section 6: it prints the four readings and assigns no direction.
 7. `HUMAN_APPROVED` in `results/comparison-final/checkpoint-3/`, given by Ciro on 2026-11-18.
 8. Human approval of the launch.
-9. Section 8 closed.
 
-Items 2 to 7 are done in the PR that adds checkpoint 4. Items 8 and 9 are pending.
+Items 2 to 7 are done in the PR that adds checkpoint 4. Item 8 is pending.
 
 **Figures**, fixed now and rendered by the humans after the run with `results/comparison-final/checkpoint-4/plots/make_plots.py` (written after the run, like the renderers of checkpoints 1 to 3):
 1. **Readings 1 and 2 (forest plot).** Q1 and Q2 per benchmark, each with its 95% CI, the relevance threshold marked and the ±δ band shaded. FLORES+ is highlighted as the tested benchmark. One panel per unit: pp, chrF++ and word breaks per 100 words.
 2. **Reading 4.** Per benchmark, the Spanish excess deficit vs Qwen, G(PARD), split into the interaction and what remains relative to L2R, G(L2R), with intervals.
 3. **Order × parallelism square.** Scores of k = 1, threshold τ = 0.9, PARD and L2R, Spanish and English, as an interaction plot: one token per step vs adaptive on x, one line per order (confidence, left to right).
 4. **Updated frontier** (plot 33 of checkpoint 3): score against forwards per token, with L2R, and PARD on FLORES+, added.
-5. **Mechanism**, only with section 8: the token type at the first divergence, Spanish vs English.
+5. **Mechanism** (exploratory), only with section 8: the token type at the first divergence, Spanish vs English.
 
 ## 11. Limitations and continuations
 
@@ -293,7 +295,7 @@ Items 2 to 7 are done in the PR that adds checkpoint 4. Items 8 and 9 are pendin
 - G(L2R) mixes weights, diffusion objective and mask context.
 - Existence is tested on translation only, where PARD commits the fewest tokens per forward (section 4). Accuracy effects are estimated, and an effect of 2 to 3 pp can be neither confirmed nor ruled out.
 - L2R is a reference, not a proven ceiling (section 2).
-- Q2 compares two languages. It does not isolate tokens per word (section 3).
+- Q2 compares two languages. It does not isolate tokens per word (section 3), and the mechanism analysis is exploratory (section 8).
 - One seed and greedy decoding: the CIs cover item sampling, not run-to-run numerics. The replicate uses the same items and batches, so it measures reproducibility across VMs. It does not measure how much a change of batch composition moves the outputs, which in the pilot flipped correctness on 24.5% of Spanish items (section 4). The first-divergence analysis of section 8 has no such baseline.
 - The MGSM contrasts take PARD from checkpoint 3 and L2R from checkpoint 4, even when the replicate differs.
 - The square takes k = 1 and threshold from checkpoint 1. Their English MGSM scores (76.5 and 73.0) are well below the confidence-order scores the PARD paper reports on GSM8K (83.6 and 82.5), while our PARD (83.5) matches its 83.8 [sourced: 2607.24306 Table 1 p. 7; measured: `existing_data.txt`]. Different items, cap and prompts; not explained.
@@ -322,7 +324,7 @@ A parallel draft by Franco (`fs/docs-planner-broken-words-spec`, v1 `b55e1e0`) w
 5. Both labels printed, with the deviations listed.
 6. The `paired.csv` statement.
 
-Not adopted: its PARD τ sweep, its fixed-leftmost-k rule and its GLMM robustness check. Its mechanism analysis (breaks when pieces of a word are co-revealed, with a τ dose-response) is still under discussion against section 8.
+Not adopted: its PARD τ sweep, its fixed-leftmost-k rule and its GLMM robustness check. Its mechanism analysis (breaks when pieces of a word are co-revealed, with a τ dose-response) was under discussion against section 8; section 8 is now exploratory, so either version can be used after the run.
 
 ## 13. Review round of 2026-11-20: independent audit
 
@@ -336,7 +338,7 @@ An agent session that took no part in the design audited this document, the work
 | H2. FLORES+ decided, and it is the benchmark where PARD commits the fewest tokens per forward | Sections 4 and 6: FLORES+ tests existence in translation only; the direction is a team decision from four readings; the dose is reported |
 | H3. The professor's 2 to 3 pp cannot be tested on MGSM or IFEval | Sections 4 and 6 say so; no benchmark is added |
 | H4. "L2R is the ceiling" was written as a fact | Section 2: [hypothesis], with the evidence for and against |
-| H5. Q2 compares languages, not fertility, and its sign can depend on the scale | Sections 3 and 5: wording, and Q2 in log-odds as a sensitivity; section 8 has to be closed before launch |
+| H5. Q2 compares languages, not fertility, and its sign can depend on the scale | Sections 3 and 5: wording, and Q2 in log-odds as a sensitivity. Section 8 is declared exploratory, so no claim about tokens per word is tested |
 | H9. No tool computes token identity between L2R and PARD | Moved from section 3 to section 8; section 3 reports an upper bound from `items.csv` |
 | H10. For accuracy, δ (5 pp) is above the relevance threshold (2 pp) | Section 5: the `threshold_reading` column |
 | H11. The share of outputs at the token cap differs by language and by planner | Section 5: a sensitivity without those pairs |
