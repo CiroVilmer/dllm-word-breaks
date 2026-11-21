@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-21
 updated: 2026-11-21
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, comparison-experiment, checkpoint-4, issue-27, l4, gcp, download]
 stage: 2
 log: "[[2026-11-21-ciro-checkpoint4-run]]"
-consumed_by: ""
+consumed_by: "[[2026-11-21-ciro-checkpoint4-run]]"
 related: ["[[runbook-gcp-l4]]", "[[2026-11-20-ciro-checkpoint4-launch]]"]
 ---
 

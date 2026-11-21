@@ -65,7 +65,7 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - `git fetch` del bundle: rama local `cv/exp-comparison-cp4` = `add67c9`, que agrega los tres specs `cp4-dllm-*.yaml` sobre `main`;
   - tars extraídos en la raíz con `--skip-old-files` (los `items.csv` y `runs/` son gitignored; `checkpoint-4/` y `results/cp4-dllm-*/` quedan sin trackear y sin commitear);
   - en `add67c9`: `uv run pytest -q` dio 3140 passed, 0 failed, 37 skipped, 88 deselected, 3 xfailed (24 min 52 s), y `uv run ruff check .` quedó limpio [medido].
-- **Datos crudos**: Ciro pidió traer también los run dirs (1,1 GB) y `metrics/` (1,2 GB) antes de apagar. No se pudo: el proyecto quedó con `billingEnabled: false` (ver Problemas).
+- **Datos crudos**: Ciro pidió traer también los run dirs (1,1 GB) y `metrics/` (1,2 GB) antes de apagar. En ese momento no se pudo, porque el proyecto había quedado con `billingEnabled: false` (ver Problemas). Cuando Franco restableció el billing y prendió la VM (15:32Z), los empaqueté en la VM (224 MB y 57 MB comprimidos), los bajé con los sha256 verificados, los extraje en el repo y detuve la VM a las 15:45:26Z [medido].
 
 ## Decisiones
 
@@ -92,14 +92,19 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   Los tres van al runbook ([[runbook-gcp-l4]] E3, E6 y "Si algo falla").
 - **Horas de VM de `fs-l4`** [medido: timestamps de GCP]:
   - corrida: de 02:26:23Z a 07:13:07Z, unas **4,78 h** (los jobs GPU suman 4,33 h según `COST.md`);
-  - segundo arranque (descarga): desde las 12:33:02Z; el fin es **desconocido** (ver Problemas).
+  - segundo arranque (descarga): de 12:33:02Z a 13:17:33Z, unas 0,74 h. Lo detuvo Google: `stop` por `gce-control-project-clh-flows@prod.google.com` y `cloud-cluster-manager@prod.google.com` (`gcloud compute operations list`);
+  - arranques de Franco: de 15:01:23Z a 15:03:25Z (los detuvo él), y de 15:32:08Z a 15:45:26Z (la detuve yo después de la descarga de datos crudos).
 - No revisado por una persona: todo lo de arriba, los números del worker y su inferencia sobre la misma máquina.
 
 ## Archivos y ramas tocados
 
 - Rama: `cv/docs-checkpoint4-run-log` (desde `main`), con este log, el prompt consumido, el prompt de relevo, [[runbook-gcp-l4]] y [[open-questions]].
-- Rama local `cv/exp-comparison-cp4` (`add67c9`, del worker, traída por bundle): sin merge, sin push.
-- Sin commitear en la laptop: `results/comparison-final/checkpoint-4/`, `results/cp4-dllm-{mgsm,flores,ifeval}/` (con los `items.csv`, gitignored) y `runs/worker/20261121T023304Z-ckpt-4/` (gitignored).
+- `main`: Franco mergeó `add67c9` (specs del worker) y `513f5cf` (resultados del cp4: 54 archivos idénticos byte a byte a la descarga de la VM, más la traza del worker pasada por `redact_trace.py`). En `origin/main` no hay ni `sk-ant-` ni `ANTHROPIC_API_KEY=` [medido]. Esta rama está rebaseada sobre `513f5cf`.
+- **Datos crudos en la laptop** (gitignored), del arranque de las 15:32Z [medido]:
+  - `cp4-run-dirs.tgz`, 224 MB, sha256 `2463dbd2…`, con los 5 run dirs `runs/cp4-dllm-*` completos (400, 400, 1924, 1924 y 982 samples, cada uno con `manifest.json`);
+  - `cp4-metrics.tgz`, 57 MB, `4d57c4df…`, con `results/cp4-dllm-*/metrics/`;
+  - los `items.csv`, los logs de cada job, `notes.log` y `runs/worker/20261121T023304Z-ckpt-4/` vienen de la primera descarga.
+  - Para el análisis de mecanismo (§8) ya no falta nada del cp4.
 - PR: ninguno.
 - VM `fs-l4`, como `franco`:
   - repo en `main` (`2bb1f98`), con la rama `cv/exp-comparison-cp4`;
@@ -117,14 +122,13 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
     - Estimación del gasto en `fs-l4` `[hipótesis]`: unas 34 h de VM entre el cp2, el cp3 y el cp4, a unos 0,85 USD/h (precio de terceros en [[2026-10-22-gcp-education-credits-gpu]], no verificado), más el disco de 150 GB. Da unos 33 USD de un cupón de hasta 50 USD, así que el fin del crédito no se explica solo con esto.
     - Otras causas posibles `[hipótesis]`: precio real más alto, cupón de menos de 50 USD, otros consumos en esa cuenta, o una desvinculación manual.
     - Lo puede ver Franco en la consola: Billing → Overview/Credits (crédito restante, cuenta abierta o cerrada) y la Activity del proyecto entre las 12:35 y las 13:34Z.
-  - Consecuencias:
-  - los run dirs (1,1 GB) y `metrics/` (1,2 GB) quedaron solo en el disco de la VM;
-  - no sé si la VM se detuvo ni a qué hora, así que las horas del segundo arranque quedan sin cerrar;
-  - qué hace GCP con el disco de un proyecto sin billing, y en qué plazo, no lo verifiqué.
+  - **Hora precisa del corte** [medido: `gcloud compute operations list`]: Google detuvo la VM a las 13:17:33Z, lo que encaja con que el billing se haya caído ahí.
+  - **Resuelto:** Franco vinculó el proyecto a otro billing account (`01CC41-…`, antes `01BBBC-…`) y la VM volvió a arrancar; los datos crudos estaban intactos y se bajaron. Por qué se cayó el billing sigue sin saberse.
 - Stockout de L4 en us-central1-a en los dos arranques: intentos 11 y 6.
 
 ## Próximos pasos
 
-- Franco: revisar el billing del proyecto y confirmar el estado de la VM. Después, con el prompt [[2026-11-21-ciro-checkpoint4-raw-data]], traer los run dirs y `metrics/`, y dejar la VM detenida.
-- Ciro: revisar `RESULT.md` y `COST.md` del checkpoint 4, decidir cómo se lee el replicado en la misma máquina frente a la §7 de la preregistración, y decidir si los resultados se commitean en `main` (como en el cp3) y si `cv/exp-comparison-cp4` se mergea.
+- Hecho en esta misma sesión: la descarga del prompt [[2026-11-21-ciro-checkpoint4-raw-data]] (queda `consumed`). `fs-l4` está `TERMINATED` desde las 15:45:26Z.
+- Ciro: revisar `RESULT.md` y `COST.md` del checkpoint 4 y decidir cómo se lee el replicado en la misma máquina frente a la §7 de la preregistración. Los resultados ya están en `main` (Franco).
+- Franco: averiguar por qué se cayó el billing account `01BBBC-…` (crédito, cuenta cerrada o desvinculación).
 - Después, los humanos: correr `scripts/checkpoint4.py` (preregistración §5 y §6). En esta sesión no se corrió ni se sacó ninguna conclusión.
