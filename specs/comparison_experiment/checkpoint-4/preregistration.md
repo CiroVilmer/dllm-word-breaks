@@ -278,9 +278,9 @@ Under the labels of section 5 and the same-run SEs (section 4), the derived labe
 5. The unit test of section 2.
 6. The analysis script of sections 3 to 6, `scripts/checkpoint4.py`, with tests. Revised on 2026-11-20 with section 6: it prints the four readings and assigns no direction.
 7. `HUMAN_APPROVED` in `results/comparison-final/checkpoint-3/`, given by Ciro on 2026-11-18.
-8. Human approval of the launch.
+8. Human approval of the launch: given by Ciro on 2026-11-20, after reading the revision of section 13.
 
-Items 2 to 7 are done in the PR that adds checkpoint 4. Item 8 is pending.
+Items 2 to 7 are done in the PR that adds checkpoint 4.
 
 **Figures**, fixed now and rendered by the humans after the run with `results/comparison-final/checkpoint-4/plots/make_plots.py` (written after the run, like the renderers of checkpoints 1 to 3):
 1. **Readings 1 and 2 (forest plot).** Q1 and Q2 per benchmark, each with its 95% CI, the relevance threshold marked and the ±δ band shaded. FLORES+ is highlighted as the tested benchmark. One panel per unit: pp, chrF++ and word breaks per 100 words.

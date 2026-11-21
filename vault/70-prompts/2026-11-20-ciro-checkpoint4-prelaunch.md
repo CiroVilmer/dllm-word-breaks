@@ -28,12 +28,12 @@ Finish the follow-ups of the independent audit of checkpoint 4 (GitHub issue #27
 
 - Checkpoint 4 has not run. Check first: if `results/comparison-final/checkpoint-4/` exists on any branch, tell me before going on.
 - The audit is written and the design was revised before any data: the preregistration no longer maps a result to a direction (§6), and the analysis script prints four readings instead.
-- All of it is on `cv/feat-checkpoint4-worker` (PR #28), pushed on 2026-11-20 on top of `bae136d`. The PR is not merged into `main`.
+- All of it went into PR #28 (`cv/feat-checkpoint4-worker`), which I asked to merge into `main` on 2026-11-20: check with `git log origin/main`. The launch itself has its own prompt, `vault/70-prompts/2026-11-20-ciro-checkpoint4-launch.md`.
 - Not reviewed by a human: the audit and its recomputation. §6 was written by the auditor; I dropped a separate confirmation step for it.
 
 ### Branch and files
 
-- Branch: `cv/feat-checkpoint4-worker` (run `git pull` first).
+- Branch: a new one from `main` (run `git pull` first).
 - Files:
   - `specs/comparison_experiment/checkpoint-4/preregistration.md` (§2 to §6, §8, §10, §11, new §13) and `predictions.md`;
   - `specs/comparison_experiment/worker/prompt-final.md`, section "Checkpoint 4" (two short paragraphs added);

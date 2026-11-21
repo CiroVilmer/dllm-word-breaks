@@ -74,7 +74,7 @@ Detalle y evidencia en [[2026-11-20-audit-checkpoint4]]. Ninguno fue revisado po
 
 ## Próximos pasos
 
-Están en [[2026-11-20-ciro-checkpoint4-prelaunch]].
+Ciro aprobó el lanzamiento y pidió mergear el PR #28 a `main` (2026-11-20). El lanzamiento y el seguimiento cada 30 minutos están en [[2026-11-20-ciro-checkpoint4-launch]]. Lo que no bloquea está en [[2026-11-20-ciro-checkpoint4-prelaunch]]:
 
 - Actualizar el comentario de #27, con el visto bueno de Ciro.
 - Avisar a los autores del draft del paper: citar 2611.20693 y no llamar techo a L2R.
