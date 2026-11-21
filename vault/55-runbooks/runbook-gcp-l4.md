@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-11-14
+updated: 2026-11-21
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -215,6 +215,8 @@ Qué mirar mientras corre:
 - `runs/worker/<ts>-ckpt-N/session.jsonl` (`tail -f`): la traza en vivo; `stderr.log` al lado.
 - `bash specs/comparison_experiment/worker/job.sh status`: una línea por job (`RUNNING`, `DONE`, `FAILED`, `LOST`).
 
+**Lanzado por SSH desde Claude Code** (checkpoint 4, VM `fs-l4`) [medido 2026-11-21, n = 1, ver [[2026-11-21-ciro-checkpoint4-run]]]: desde la laptop, `gcloud compute ssh fs-l4 --zone us-central1-a --command "sudo -iu franco bash -c 'tmux new -d -s worker \"cd ~/dllm-planners && WORKER_MAX_BUDGET_USD=80 bash specs/comparison_experiment/worker/run.sh 2>&1 | tee -a ~/cp4-run.out\"'"`. `CLAUDECODE` no pasa por SSH, así que `run.sh` no se niega; el tmux sobrevive al cerrar el SSH. Ojo: dentro de `--command`, un `~` sin comillas se expande al home del usuario SSH (`/home/cirov`) antes del `sudo`; usar rutas absolutas (`/home/franco/...`).
+
 Si el worker se cae (límite de rate, preemption, error): volver a correr `run.sh`. El worker arranca con `job.sh list`, retoma los jobs de la corrida anterior y no repite lo terminado. El lanzador nunca mata jobs en curso al salir: los imprime.
 
 ### E4. Puerta entre checkpoints
@@ -243,7 +245,7 @@ Si `gcloud compute scp` falla en Windows porque usa `pscp` (no expande `~` y no 
 La VM de Ciro tenía un auto-stop que nunca se escribió; este es el de la VM `fs-l4` (2026-11-13). Vive en `~/autostop.sh` de la VM, fuera del repo. Apaga la VM (`sudo shutdown -h now`; la VM queda `TERMINATED` con el disco, igual que con STOP) cuando, en 3 chequeos seguidos cada 120 s: la última línea no vacía de `results/comparison-final/checkpoint-N/RUNLOG.md` es un `LAUNCH END`, `WORKER_STATUS_CHECKPOINT=N job.sh status` no muestra ningún job `RUNNING` y el pid del lock de `run.sh` (`.worker_state/lock`) no está vivo. Variables: `AUTOSTOP_CHECKPOINT` (por defecto 2), `AUTOSTOP_REPO` (`~/dllm-planners`), `AUTOSTOP_INTERVAL`, `AUTOSTOP_CONFIRM`, `AUTOSTOP_DRY_RUN=1` (imprime en vez de apagar y sale).
 
 - **Lanzarlo después de `run.sh`**, en otra ventana de tmux: `bash ~/autostop.sh`. `run.sh` no escribe una línea de inicio en `RUNLOG.md`, así que si se relanza el worker con el auto-stop ya corriendo, el `LAUNCH END` de la corrida anterior cuenta como idle; los 3 chequeos (~6 min) dan margen para que `run.sh` tome el lock. Si el worker se cae y no queda ningún job corriendo, la VM se apaga: es a propósito (no pagar una VM ociosa); se relanza con E2 y E3.
-- **Probado en dry-run** con un repo falso y `job.sh` real, en la laptop y en la VM: sin `RUNLOG`, última línea `START`, `LAUNCH END` con un job `RUNNING`, job terminado con el lock vivo (los cuatro siguen esperando) y todo idle (imprime `DRY RUN` y sale con 0) [medido 2026-11-13, n = 1 por caso]. `sudo -n true` funciona en la VM. **Apagado real probado** en el checkpoint 2: `LAUNCH END` a las 02:00:28Z del 2026-11-14, idle 1/3 a 3/3 a las 02:00:47, 02:02:47 y 02:04:47Z, `stopping the VM` a las 02:04:47Z; GCP registró `compute.instances.guestTerminate` a las 02:05:25Z y la VM quedó `TERMINATED` [medido: `~/autostop.log` y Cloud Logging, n = 1; ver [[2026-11-14-franco-checkpoint2-results]]].
+- **Probado en dry-run** con un repo falso y `job.sh` real, en la laptop y en la VM: sin `RUNLOG`, última línea `START`, `LAUNCH END` con un job `RUNNING`, job terminado con el lock vivo (los cuatro siguen esperando) y todo idle (imprime `DRY RUN` y sale con 0) [medido 2026-11-13, n = 1 por caso]. `sudo -n true` funciona en la VM. **Apagado real probado** en el checkpoint 2: `LAUNCH END` a las 02:00:28Z del 2026-11-14, idle 1/3 a 3/3 a las 02:00:47, 02:02:47 y 02:04:47Z, `stopping the VM` a las 02:04:47Z; GCP registró `compute.instances.guestTerminate` a las 02:05:25Z y la VM quedó `TERMINATED` [medido: `~/autostop.log` y Cloud Logging, n = 1; ver [[2026-11-14-franco-checkpoint2-results]]]. De nuevo en el checkpoint 4 con `AUTOSTOP_CHECKPOINT=4`: `LAUNCH END exit=0` a las 07:06:14Z del 2026-11-21, 3/3 a las 07:12:05Z, `guestTerminate` a las 07:12:43Z [medido: `~/autostop.log` y `gcloud compute operations list`, n = 1; ver [[2026-11-21-ciro-checkpoint4-run]]]. Desde la laptop, sin permisos de Cloud Logging, `gcloud compute operations list --zones us-central1-a --filter="targetLink~fs-l4"` alcanza para distinguir el auto-stop (`guestTerminate`, usuario `system`) de un `stop` humano.
 
 ```bash
 #!/usr/bin/env bash
@@ -301,6 +303,7 @@ done
 - **"The zone does not have enough resources"**: stockout de L4 en esa zona; probar otra zona de `us-central1` o crearla como Spot o Estándar, según la que falló.
 - **`torch.cuda.is_available()` da `False`**: el driver no está instalado o es viejo para `cu128`. Volver a la puerta 2.
 - **Sin memoria de CPU al cargar un modelo grande**: pasar a `g2-standard-8`; se cambia con la VM detenida (**Editar → tipo de máquina**) `[hipótesis]`.
+- **"This API method requires billing to be enabled"** en `describe`, `ssh` o `scp`: el proyecto quedó con `billingEnabled: false` (se ve con `gcloud billing projects describe <proyecto>`); desde ese momento no se puede ni mirar la VM [medido 2026-11-21 en `dllms-planners-franco`, a mitad de una descarga; causa sin verificar]. Lo resuelve el dueño del billing account en la consola.
 - **Te quedaste sin crédito**: la VM se detiene. Pedirle más al docente, que lo pide a CloudEduGrants@google.com `[fuente: FAQ higher-ed]`.
 
 ## Qué no se probó (checklist para quien lo corra primero)

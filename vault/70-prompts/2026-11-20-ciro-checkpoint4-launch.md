@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-20
-updated: 2026-11-20
+updated: 2026-11-21
 author: ciro
 written_by: claude-code
 tags: [prompt, comparison-experiment, checkpoint-4, issue-27, l4, gcp, launch, monitoring]
 stage: 2
 log: "[[2026-11-20-ciro-checkpoint4-audit]]"
-consumed_by: ""
+consumed_by: "[[2026-11-21-ciro-checkpoint4-run]]"
 related: ["[[runbook-gcp-l4]]", "[[2026-11-20-audit-checkpoint4]]", "[[2026-11-13-franco-vm-setup]]", "[[2026-11-14-franco-checkpoint2-results]]", "[[2026-11-20-ciro-checkpoint4-prelaunch]]"]
 ---
 

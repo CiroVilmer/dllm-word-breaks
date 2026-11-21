@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-20
+updated: 2026-11-21
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -125,6 +125,7 @@ Salen de [[2026-10-27-ar-baselines-harness]] (estado de cada pregunta en su últ
 ## Checkpoint 2, brazos E3b (2026-11-14)
 
 - **Identidad de tokens entre VMs.** `co-reveal` k = 2 corrió en la VM de Ciro y los brazos en la de Franco (mismo driver, torch, CUDA y transformers; Python 3.11.17 vs 3.11.18). No se midió si `co-reveal` da los mismos tokens en las dos VMs; sin eso, parte de cada diferencia brazo − `co-reveal` del gráfico 32 puede ser la máquina `[hipótesis]`. Ver [[2026-11-14-checkpoint2-arm-plots]].
+  - 2026-11-21 (Ciro): el replicado PARD MGSM del checkpoint 4 dio 400/400 ítems idénticos contra el checkpoint 3, pero los dos corrieron en `fs-l4`, así que es identidad **en la misma máquina**, no entre VMs. Sigue abierta. Lo señaló el worker en `checkpoint-4/RESULT.md` (sección Failures), sin revisión humana. Ver [[2026-11-21-ciro-checkpoint4-run]].
 - **`steps_total` de T3b.1.** La tabla 38 usa `nfe_decode` como cantidad de pasos de decodificación; confirmar con Ciro.
 - **`one-per-word` con dos piezas en el mismo forward.** 115 de 40.806 palabras multi-token (es) y 5 de 3.654 (en) de la salida final tienen dos piezas reveladas juntas [medido: `checkpoint-2/plots/data/checks.md`]. La explicación probable (R3 sobre tokens predichos vs palabra final) no se verificó.
 
@@ -134,5 +135,6 @@ De [[2026-11-20-audit-checkpoint4]]. Ninguna tiene respuesta.
 
 - **Celdas por confianza debajo de lo publicado.** En MGSM inglés, k = 1 da 76,5 y threshold τ = 0,9 da 73,0 `[medido: results/planner-vs-model/existing_data.txt]`; el paper de PARD reporta 83,6 y 82,5 en GSM8K para los samplers por confianza, y 83,8 para PARD, contra nuestro 83,5 `[fuente: 2607.24306 Tabla 1, p. 7]`. Otros ítems, cap y prompts. Ya estaba planteada en [[2026-11-18-planner-vs-model-test]].
 - **Cuánto paraleliza PARD en FLORES+.** Sin dato hasta que corra checkpoint 4. Con threshold τ = 0,9 son 1,18 (es) y 1,32 (en) tokens por forward `[medido: results/planner-vs-model/audit_recompute.txt, sección 1]`.
+  - 2026-11-21: el checkpoint 4 ya corrió PARD τ = 0,9 en FLORES+; `summary.csv` da 1,231 kept tokens por forward que revela (es y en juntos) [medido por el worker: `results/cp4-dllm-flores/summary.csv`, sin revisión humana]. El dato por idioma está en `items.csv`, para `scripts/checkpoint4.py`.
 - **¿L2R es el techo de las reglas de prefijo?** Hipótesis en inglés y en español; ningún paper leído lo mide en español.
 - **¿El tamaño de batch tiene un efecto sistemático?** En el piloto, batch 16 da más accuracy que batch 1 en las cuatro celdas, con n de 47 a 49 `[medido: existing_data.txt, "Noise floor"]`. Puede ser ruido.
