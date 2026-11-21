@@ -255,32 +255,130 @@ def test_share_interval_nan_safe():
     assert share == 0.5 and n == 3 and 0.25 <= lo <= hi <= 0.5
 
 
-# --- decision ----------------------------------------------------------------------------------
+# --- readings (§6) ----------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("q1", "q2", "row"),
     [
         (K.RELEVANT, K.PRESENT, 1),
-        (K.PRESENT, K.RELEVANT, 1),
-        (K.PRESENT, K.BELOW, 2),
+        (K.RELEVANT, K.RELEVANT, 1),
         (K.RELEVANT, K.BELOW, 2),
-        (K.BELOW, K.BELOW, 3),
-        (K.BELOW, K.PRESENT, 4),
-        (K.PRESENT, K.INCONCLUSIVE, 4),
-        (K.REVERSE, K.BELOW, 4),
-        (None, None, 4),
+        (K.PRESENT, K.RELEVANT, 3),
+        (K.PRESENT, K.PRESENT, 3),
+        (K.PRESENT, K.BELOW, 3),
+        (K.BELOW, K.BELOW, 4),
+        (K.BELOW, K.PRESENT, 5),
+        (K.PRESENT, K.INCONCLUSIVE, 5),
+        (K.RELEVANT, K.REVERSE, 5),
+        (K.REVERSE, K.BELOW, 5),
+        (None, None, 5),
     ],
 )
-def test_decision_rows(q1, q2, row):
-    d = K.decision_row(q1, q2)
-    assert d["row"] == row and d["reading"] == K.DECISION_ROWS[row][0]
+def test_flores_reading_rows(q1, q2, row):
+    d = K.flores_reading(q1, q2)
+    assert d["row"] == row and (d["says"], d["does_not_say"]) == K.FLORES_ROWS[row]
     assert d["word_break_row"] is False
+    # no row assigns a direction (§6): the team decides
+    assert d["direction"] == K.TEAM_DECISION
 
 
-def test_decision_word_break_row():
-    assert K.decision_row(K.BELOW, K.BELOW, K.PRESENT)["word_break_row"] is True
-    assert K.decision_row(K.BELOW, K.BELOW, K.BELOW)["word_break_row"] is False
+def test_present_without_relevant_is_not_the_relevant_row():
+    assert (
+        K.flores_reading(K.PRESENT, K.PRESENT)["row"]
+        != K.flores_reading(K.RELEVANT, K.PRESENT)["row"]
+    )
+    assert "2 to 3 accuracy points" in K.FLORES_ROWS[3][1]
+    assert "model" in K.FLORES_ROWS[4][1]
+
+
+def test_flores_reading_word_break_row():
+    assert K.flores_reading(K.BELOW, K.BELOW, K.PRESENT)["word_break_row"] is True
+    assert K.flores_reading(K.BELOW, K.BELOW, K.BELOW)["word_break_row"] is False
+
+
+@pytest.mark.parametrize(
+    ("lo", "hi", "expected"),
+    [
+        (2.5, 6.0, K.AT_LEAST),
+        (0.5, 4.0, K.ABOVE_ZERO_OPEN),
+        (0.2, 1.5, K.ABOVE_ZERO_BELOW),
+        (-1.0, 1.5, K.BELOW_THRESHOLD),
+        (-1.0, 4.0, K.CANNOT_TELL),
+        (-4.0, -0.5, K.BELOW_ZERO),
+    ],
+)
+def test_threshold_reading(lo, hi, expected):
+    assert K.threshold_reading(lo, hi, 2.0, "pp") == expected.format(t="2 pp")
+
+
+def test_threshold_reading_absent_without_threshold_or_ci():
+    assert K.threshold_reading(0.1, 0.2, None, "pp") is None
+    assert K.threshold_reading(None, None, 2.0, "pp") is None
+    # an accuracy contrast inside ±5 pp is "below δ" and still cannot rule out 2 pp
+    s = K.summarize(_result(2.5, -0.5, 4.9, 0.0, 4.5), K.ACCURACY)
+    assert s["category"] == K.BELOW
+    assert s["threshold_reading"] == K.CANNOT_TELL.format(t="2 pp")
+    # word breaks have no threshold
+    assert (
+        K.summarize(_result(0.1, 0.05, 0.2, 0.06, 0.19), K.WORD_BREAKS)["threshold_reading"] is None
+    )
+
+
+def test_dose(cells):
+    for (_, role), rows in cells.items():
+        for r in rows:
+            r["n_content_fwds"] = 99 if role == K.L2R else 33
+    by = {(r["benchmark"], r["lang"]): r for r in K.dose(cells)}
+    assert set(by) == {(b, lang) for b in K.BENCHMARKS for lang in K.LANGS}
+    d = by[("flores", "es")]
+    assert d["n_pairs"] == N_PAIRS
+    assert d["tokens_per_forward_l2r"] == pytest.approx(1.0)
+    assert d["tokens_per_forward_pard"] == pytest.approx(3.0)
+    assert d["share_same_output_proxy"] == 0.0  # 0.9 vs 0.6 of n-grams matched
+    # MGSM es: PARD is right on the odd pairs, L2R on all of them
+    assert by[("mgsm", "es")]["share_same_output_proxy"] == pytest.approx(0.5)
+    assert by[("mgsm", "en")]["share_same_output_proxy"] == 1.0
+
+
+def test_dose_without_forward_counts(cells):
+    assert all(r["tokens_per_forward_pard"] is None for r in K.dose(cells))
+
+
+def test_logodds_sensitivity(cells):
+    # degenerate cells (accuracy 1) have no log-odds
+    by = {r["scope"]: r for r in K.logodds_sensitivity(cells, CFG)}
+    assert set(by) == set(K.ACCURACY_BENCHMARKS)
+    assert math.isnan(by["mgsm"]["log_odds"]) and by["mgsm"]["same_sign"] is None
+    acc = {
+        (K.L2R, "es"): lambda i: i % 4 != 0,  # 0.75
+        (K.PARD, "es"): lambda i: i % 2,  # 0.50
+        (K.L2R, "en"): lambda i: i % 5 != 0,  # 0.80
+        (K.PARD, "en"): lambda i: i % 4 != 0,  # 0.75
+    }
+    for role in (K.L2R, K.PARD):
+        for r in cells[("mgsm", role)]:
+            i = int(r["pair"].rsplit("-", 1)[1])
+            r["quality_primary"] = float(acc[(role, r["lang"])](i))
+    row = {r["scope"]: r for r in K.logodds_sensitivity(cells, CFG)}["mgsm"]
+    expected = (math.log(3) - 0.0) - (math.log(4) - math.log(3))
+    assert row["log_odds"] == pytest.approx(expected)
+    assert row["additive_pp"] == pytest.approx(20.0)
+    assert row["same_sign"] is True
+    assert row["ci95_low"] < row["log_odds"] < row["ci95_high"]
+
+
+def test_truncation_sensitivity(cells):
+    for r in cells[("flores", K.PARD)]:
+        if r["lang"] == "es" and int(r["pair"].rsplit("-", 1)[1]) < 10:
+            r["truncated"] = True
+    rows = K.truncation_sensitivity(cells, CFG)
+    flores = [r for r in rows if r["scope"] == "flores"]
+    assert [r["question"] for r in flores] == ["Q1", "Q2"]
+    assert all(r["n_items"] == N_PAIRS - 10 and r["n_excluded_pairs"] == 10 for r in flores)
+    assert all(r["table"] == "truncation_sensitivity" for r in rows)
+    mgsm = [r for r in rows if r["scope"] == "mgsm"]
+    assert all(r["n_items"] == N_PAIRS and r["n_excluded_pairs"] == 0 for r in mgsm)
 
 
 # --- cells -------------------------------------------------------------------------------------
@@ -361,14 +459,17 @@ def test_cli_end_to_end(tmp_path, capsys):
         "ifeval_sensitivity",
         "negative_control",
         "decomposition",
-        "decision",
+        "flores_reading",
+        "dose",
+        "logodds_sensitivity",
+        "truncation_sensitivity",
         "square",
         "lengths",
     ):
         assert f"{t}.csv" in names and f"{t}.md" in names
         md = (out / "a" / f"{t}.md").read_text(encoding="utf-8")
         assert "Not reviewed by a human." in md and "Sources:" in md and "Rule:" in md
-    for t in ("word_breaks", "square", "negative_control", "decision"):
+    for t in ("word_breaks", "square", "negative_control", "flores_reading"):
         assert "metric unvalidated" in (out / "a" / f"{t}.md").read_text(encoding="utf-8")
     assert "batch_agreement.py" in (out / "a" / "lengths.md").read_text(encoding="utf-8")
     a = (out / "a" / "scores.md").read_text(encoding="utf-8")
@@ -377,7 +478,11 @@ def test_cli_end_to_end(tmp_path, capsys):
     a_if = [ln for ln in a.splitlines() if ln.startswith("| ifeval | Q1")][0]
     b_if = [ln for ln in b.splitlines() if ln.startswith("| ifeval | Q1")][0]
     assert "+50.00" in a_if and "+0.00" in b_if
-    assert "Decision row" in capsys.readouterr().out
+    assert "Against threshold" in a
+    reading = (out / "a" / "flores_reading.md").read_text(encoding="utf-8")
+    assert "It does not say" in reading and K.TEAM_DECISION in reading
+    printed = capsys.readouterr().out
+    assert "FLORES+ reading, row" in printed and K.TEAM_DECISION in printed
 
 
 def test_cli_missing_file(tmp_path, capsys):
@@ -390,7 +495,7 @@ def test_cli_missing_file(tmp_path, capsys):
     assert cli.main([*args, "--out-dir", str(tmp_path / "o1")]) == 2
     assert "cp4-dllm-flores" in capsys.readouterr().err
     assert cli.main([*args, "--out-dir", str(tmp_path / "o2"), "--allow-missing"]) == 0
-    md = (tmp_path / "o2" / "decision.md").read_text(encoding="utf-8")
-    assert "Absent cells" in md and "flores/l2r" in md and "Row 4" in md
+    md = (tmp_path / "o2" / "flores_reading.md").read_text(encoding="utf-8")
+    assert "Absent cells" in md and "flores/l2r" in md and "Row 5" in md
     with pytest.raises(SystemExit):
         cli.main(["--results-dir", str(results)])  # --pard-ifeval is required

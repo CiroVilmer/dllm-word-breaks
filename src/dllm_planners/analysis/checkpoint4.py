@@ -17,8 +17,13 @@ Fixed by the preregistration:
 - Labels (§5): paired bootstrap over `pair`, 10,000 resamples, seed 0; effect-first label used,
   no-first label printed beside it; relevant = 95% CI lower bound above the relevance threshold;
   category relevant / present / below δ / reverse / inconclusive; thresholds below.
-- Decision (§6): the FLORES+ Q1 and Q2 score categories pick the row; the extra word-break row
-  when the FLORES+ Spanish word-break margin is "present".
+- Readings (§6, revised 2026-11-20, §13): no table here picks a direction; the team does.
+  Reading 1: the FLORES+ Q1 and Q2 score categories pick a row that says what holds in
+  translation, plus the extra word-break row when the FLORES+ Spanish word-break margin is
+  "present". Reading 2: `threshold_reading`, each contrast's 95% CI read against its relevance
+  threshold. Reading 3: `dose`. Reading 4: `decomposition`.
+- Sensitivities (§5): Q2 on the log-odds scale (accuracy), and Q1 and Q2 without the pairs
+  that reach the token cap.
 
 Choices not fixed by the spec (the agent's, not reviewed):
 
@@ -41,6 +46,13 @@ Choices not fixed by the spec (the agent's, not reviewed):
   are dropped by the bootstrap and counted (`n_unpaired`).
 - Rows whose broken words are at a Zipf tau other than 1.5, or from another detector than
   `broken_words@2`, raise.
+- `dose`: tokens per forward = sum of `n_content` over sum of `n_content_fwds`; "same output"
+  is a proxy from items.csv (equal score statistics and equal `n_content` in L2R and PARD),
+  an upper bound on the token-identical share.
+- The log-odds contrast is undefined (NaN) when a cell's accuracy is 0 or 1; its CI uses the
+  defined replicates.
+- A pair counts as truncated when any of its L2R or PARD rows, in either language, has
+  `truncated` true.
 """
 
 from __future__ import annotations
@@ -325,6 +337,33 @@ def category(effect_first: C.Label, relevant: bool | None, predicted: bool = Tru
     }.get(effect_first, INCONCLUSIVE)
 
 
+AT_LEAST, ABOVE_ZERO_OPEN, ABOVE_ZERO_BELOW, BELOW_THRESHOLD, CANNOT_TELL, BELOW_ZERO = (
+    "at least {t}",
+    "above 0, size not resolved against {t}",
+    "above 0, below {t}",
+    "below {t}, 0 not excluded",
+    "cannot tell 0 from {t}",
+    "below 0",
+)
+
+
+def threshold_reading(
+    ci_low: float | None, ci_high: float | None, threshold: float | None, unit: str
+) -> str | None:
+    """§6 reading 2: the 95% CI against 0 and the relevance threshold. None without a
+    threshold or a CI."""
+    if threshold is None or ci_low is None or ci_high is None:
+        return None
+    t = f"{threshold:g} {unit}"
+    if ci_low > threshold:
+        return AT_LEAST.format(t=t)
+    if ci_high < 0:
+        return BELOW_ZERO
+    if ci_low > 0:
+        return (ABOVE_ZERO_BELOW if ci_high < threshold else ABOVE_ZERO_OPEN).format(t=t)
+    return (BELOW_THRESHOLD if ci_high < threshold else CANNOT_TELL).format(t=t)
+
+
 def no_first_text(d: C.Decision) -> str:
     text = d.label.value
     if d.effect_below_delta:
@@ -341,10 +380,13 @@ def summarize(result: C.ContrastResult, key: str, *, predicted: bool = True) -> 
     nf = C.decide(result, C.Direction.POSITIVE, delta=delta, precedence="no-first")
     relevant: bool | None = None
     p_rel = None
+    reading = None
     if threshold is not None:
         relevant = ef.reason is None and result.ci_low is not None and result.ci_low > threshold
         if result.replicates is not None:
             p_rel = p_above(result.replicates, threshold)
+        if ef.reason is None:
+            reading = threshold_reading(result.ci_low, result.ci_high, threshold, UNITS[key])
     return {
         "metric": key,
         "unit": UNITS[key],
@@ -361,6 +403,7 @@ def summarize(result: C.ContrastResult, key: str, *, predicted: bool = True) -> 
         "delta": delta,
         "relevant": relevant,
         "p_relevant": p_rel,
+        "threshold_reading": reading,
         "label_effect_first": ef.label.value,
         "label_no_first": no_first_text(nf),
         "label_reason": ef.reason,
@@ -415,6 +458,7 @@ CONTRAST_COLUMNS = (
     "delta",
     "relevant",
     "p_relevant",
+    "threshold_reading",
     "label_effect_first",
     "label_no_first",
     "label_reason",
@@ -422,12 +466,12 @@ CONTRAST_COLUMNS = (
 )
 
 SCORE_ROLE = {
-    "flores": "decides",
+    "flores": "tested",
     "ifeval": "bound",
     "mgsm": "descriptive; bound",
     "mgsm+ifeval": "bound (pooled)",
 }
-WB_ROLE = {"flores": "decides (secondary)", "ifeval": "descriptive", "mgsm": "descriptive"}
+WB_ROLE = {"flores": "tested (secondary)", "ifeval": "descriptive", "mgsm": "descriptive"}
 
 
 def _scope_benches(scope: str) -> tuple[str, ...]:
@@ -596,55 +640,206 @@ def decomposition(cells, cfg: Config) -> list[dict]:
     return out
 
 
-# --- decision (§6) -----------------------------------------------------------------------------
+# --- readings (§6) ----------------------------------------------------------------------------
 
-DECISION_ROWS = {
+# Row -> (what the FLORES+ labels say, what they do not say).
+FLORES_ROWS = {
     1: (
-        "Parallel commits cost Spanish more than English, with weights and order fixed",
-        "Planner work aimed at Spanish (#26). Expected accuracy gain at most the IFEval/MGSM "
-        "upper bounds. Section 8 says which kind of rule",
+        "In translation, PARD's parallel commits cost Spanish at least 1 chrF++, and more than "
+        "they cost English",
+        "Translation only: the size in accuracy is reading 2",
     ),
     2: (
-        "PARD leaves quality in both languages; no Spanish-specific cost",
-        "Planner work helps both languages but does not close the Spanish gap",
+        "In translation, PARD's parallel commits cost Spanish at least 1 chrF++; the difference "
+        "between the two languages is under 1 chrF++",
+        "Translation only: the size in accuracy is reading 2",
     ),
     3: (
-        "PARD is within 1 chrF++ of the left-to-right ceiling. The Spanish excess deficit sits "
-        "in the model",
-        "Model side: continuations in section 11",
+        "A cost exists in Spanish translation; it is not shown to reach 1 chrF++",
+        "Not evidence of an effect of 2 to 3 accuracy points",
     ),
-    4: ("Not decided", "Report estimates and bounds; no change of direction on this result"),
+    4: (
+        "In translation, PARD is within 1 chrF++ of L2R in Spanish, and the two languages "
+        "differ by less than 1 chrF++",
+        "Does not place the MGSM or IFEval deficit in the model: FLORES+ outputs are short and "
+        "PARD commits few tokens in parallel there (reading 3)",
+    ),
+    5: ("Not resolved", "Estimates and intervals only"),
 }
+TEAM_DECISION = (
+    "No row picks the direction: the team decides it with the professor from the four readings "
+    "of §6"
+)
 WB_EXTRA_READING = (
     "The planner affects Spanish text quality even where scores do not move. A rule with PARD's "
     "speed and L2R's break rate becomes a candidate target, subject to the metric's validation"
 )
 
 
-def decision_row(q1: str | None, q2: str | None, wb_q1: str | None = None) -> dict[str, Any]:
-    """§6 row from the FLORES+ Q1 and Q2 score categories (None = absent), plus the extra
-    word-break row when the FLORES+ Spanish word-break margin is present."""
-    effect = (RELEVANT, PRESENT)
-    if q1 in effect and q2 in effect:
+def flores_reading(q1: str | None, q2: str | None, wb_q1: str | None = None) -> dict[str, Any]:
+    """§6 reading 1: the row of the FLORES+ Q1 and Q2 score categories (None = absent), plus
+    the extra word-break row when the FLORES+ Spanish word-break margin is present. A "present"
+    Q1 that is not "relevant" has its own row (3)."""
+    if q1 == RELEVANT and q2 in (RELEVANT, PRESENT):
         row = 1
-    elif q1 in effect and q2 == BELOW:
+    elif q1 == RELEVANT and q2 == BELOW:
         row = 2
-    elif q1 == BELOW and q2 == BELOW:
+    elif q1 == PRESENT and q2 in (RELEVANT, PRESENT, BELOW):
         row = 3
-    else:
+    elif q1 == BELOW and q2 == BELOW:
         row = 4
-    reading, direction = DECISION_ROWS[row]
+    else:
+        row = 5
+    says, does_not_say = FLORES_ROWS[row]
     extra = wb_q1 == PRESENT
     return {
         "flores_q1": q1,
         "flores_q2": q2,
         "flores_wb_q1": wb_q1,
         "row": row,
-        "reading": reading,
-        "direction": direction,
+        "says": says,
+        "does_not_say": does_not_say,
+        "direction": TEAM_DECISION,
         "word_break_row": extra,
         "word_break_reading": WB_EXTRA_READING if extra else None,
     }
+
+
+DOSE_COLUMNS = (
+    "benchmark",
+    "lang",
+    "n_pairs",
+    "tokens_per_forward_l2r",
+    "tokens_per_forward_pard",
+    "share_same_output_proxy",
+)
+
+
+def _tokens_per_forward(rows: Sequence[Mapping[str, Any]]) -> float | None:
+    pairs = [
+        (r["n_content"], r["n_content_fwds"])
+        for r in rows
+        if r.get("n_content") is not None and r.get("n_content_fwds") is not None
+    ]
+    fwds = sum(f for _, f in pairs)
+    return sum(t for t, _ in pairs) / fwds if fwds else None
+
+
+def dose(cells) -> list[dict]:
+    """§6 reading 3: how much PARD commits in parallel on each benchmark, and how often its
+    output can differ from L2R's. Per benchmark and language: tokens per forward of each
+    decoder, and the share of pairs whose L2R and PARD rows have equal score statistics and
+    equal `n_content` (identical tokens imply both, so it bounds the identical share above)."""
+    out = []
+    for bench in BENCHMARKS:
+        if not _has(cells, (bench,), (L2R, PARD)):
+            continue
+        for lang in LANGS:
+            l2r = {r["pair"]: r for r in cells[(bench, L2R)] if r["lang"] == lang}
+            pard = {r["pair"]: r for r in cells[(bench, PARD)] if r["lang"] == lang}
+            common = sorted(set(l2r) & set(pard))
+            same = sum(
+                1
+                for p in common
+                if _row_stats(l2r[p], bench, "score") == _row_stats(pard[p], bench, "score")
+                and l2r[p].get("n_content") == pard[p].get("n_content")
+            )
+            out.append(
+                {
+                    "benchmark": bench,
+                    "lang": lang,
+                    "n_pairs": len(common),
+                    "tokens_per_forward_l2r": _tokens_per_forward(list(l2r.values())),
+                    "tokens_per_forward_pard": _tokens_per_forward(list(pard.values())),
+                    "share_same_output_proxy": same / len(common) if common else None,
+                }
+            )
+    return out
+
+
+# --- sensitivities (§5) ------------------------------------------------------------------------
+
+LOGODDS_COLUMNS = (
+    "scope",
+    "question",
+    "n_items",
+    "log_odds",
+    "ci95_low",
+    "ci95_high",
+    "additive_pp",
+    "same_sign",
+    "n_defined",
+)
+
+
+def logit_metric() -> C.Metric:
+    """log(p / (1 - p)) of a cell's accuracy p (stats = (correct,)); NaN when p is 0 or 1."""
+
+    def agg(sums: Any, n: Any) -> Any:
+        import numpy as np
+
+        p = sums[:, 0] / n
+        ok = (p > 0) & (p < 1)
+        safe = np.where(ok, p, 0.5)
+        return np.where(ok, np.log(safe / (1 - safe)), np.nan)
+
+    return C.Metric("logit_accuracy", 1, "log_odds", agg)
+
+
+def logodds_sensitivity(cells, cfg: Config) -> list[dict]:
+    """Q2 on the log-odds scale, MGSM and IFEval: the es and en baselines differ, so an
+    interaction in pp can change sign on another scale. `same_sign` compares it with the
+    additive estimate. Q1 is not here: a single difference keeps its sign on any scale."""
+    out = []
+    for bench in ACCURACY_BENCHMARKS:
+        if not _has(cells, (bench,), (L2R, PARD)):
+            continue
+        sr = stat_rows(cells, (bench,), (L2R, PARD), "score")
+        w = q2_weights("score")
+        res = C.bootstrap_contrast(
+            sr.rows, w, logit_metric(), n_resamples=cfg.n_resamples, seed=cfg.seed
+        )
+        add = _boot(sr, w, ACCURACY, cfg, pooled=False).estimate
+        defined = not math.isnan(res.estimate)
+        out.append(
+            {
+                "scope": bench,
+                "question": "Q2",
+                "n_items": res.n_units,
+                "log_odds": res.estimate,
+                "ci95_low": res.ci_low,
+                "ci95_high": res.ci_high,
+                "additive_pp": add,
+                "same_sign": (res.estimate > 0) == (add > 0) if defined and add != 0 else None,
+                "n_defined": res.n_defined,
+            }
+        )
+    return out
+
+
+def truncated_pairs(cells, bench: str) -> set[str]:
+    return {r["pair"] for role in (L2R, PARD) for r in cells[(bench, role)] if r.get("truncated")}
+
+
+def truncation_sensitivity(cells, cfg: Config) -> list[dict]:
+    """Q1 and Q2 on scores, per benchmark, without the pairs that reach the token cap in any
+    L2R or PARD row: a few over-long outputs can carry a corpus chrF++ or accuracy margin."""
+    out = []
+    for bench in BENCHMARKS:
+        if not _has(cells, (bench,), (L2R, PARD)):
+            continue
+        cut = truncated_pairs(cells, bench)
+        keep = {r["pair"] for role in (L2R, PARD) for r in cells[(bench, role)]} - cut
+        if not keep:
+            continue
+        sr = stat_rows(cells, (bench,), (L2R, PARD), "score", pairs=keep)
+        key = metric_key(bench, "score")
+        for q, w in (("Q1", q1_weights("score")), ("Q2", q2_weights("score"))):
+            res = _boot(sr, w, key, cfg, pooled=False)
+            row = _contrast_row("truncation_sensitivity", bench, q, "sensitivity", res, key, sr)
+            row["n_excluded_pairs"] = len(cut)
+            out.append(row)
+    return out
 
 
 # --- descriptive -------------------------------------------------------------------------------
@@ -758,7 +953,9 @@ def lengths(cells, sources) -> list[dict]:
 
 TOKEN_IDENTITY_NOTE = (
     "Token identity between L2R and PARD cannot be computed from items.csv (it holds no token "
-    "ids): computed from run dirs with scripts/batch_agreement.py."
+    "ids). It belongs to the mechanism analysis (preregistration §8), from the run directories; "
+    "scripts/batch_agreement.py refuses two runs with different settings. The dose table gives "
+    "an upper bound of the identical share."
 )
 
 
@@ -782,7 +979,10 @@ def analyze(
         "ifeval_sensitivity": q_contrasts(cells, cfg, kind="score", sensitivity=True),
         "negative_control": negative_control(cells, cfg),
         "decomposition": decomposition(cells, cfg),
-        "decision": decision_row(cat(scores, "Q1"), cat(scores, "Q2"), cat(wb, "Q1")),
+        "flores_reading": flores_reading(cat(scores, "Q1"), cat(scores, "Q2"), cat(wb, "Q1")),
+        "dose": dose(cells),
+        "logodds_sensitivity": logodds_sensitivity(cells, cfg),
+        "truncation_sensitivity": truncation_sensitivity(cells, cfg),
         "square": square(cells, sources),
         "lengths": lengths(cells, sources),
     }
@@ -793,8 +993,11 @@ __all__ = [
     "CONTRAST_COLUMNS",
     "Config",
     "DECOMP_COLUMNS",
+    "DOSE_COLUMNS",
     "EQUIVALENCE_DELTA",
+    "FLORES_ROWS",
     "LENGTH_COLUMNS",
+    "LOGODDS_COLUMNS",
     "MissingCellError",
     "RELEVANCE_THRESHOLD",
     "SQUARE_COLUMNS",
@@ -802,10 +1005,12 @@ __all__ = [
     "analyze",
     "category",
     "cell_sources",
-    "decision_row",
     "decomposition",
+    "dose",
+    "flores_reading",
     "g_weights",
     "lengths",
+    "logodds_sensitivity",
     "negative_control",
     "q1_weights",
     "q2_weights",
@@ -815,4 +1020,6 @@ __all__ = [
     "square",
     "stat_rows",
     "summarize",
+    "threshold_reading",
+    "truncation_sensitivity",
 ]

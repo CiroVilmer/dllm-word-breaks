@@ -69,7 +69,7 @@ uv run python scripts/fertility.py --out-dir DIR [--datasets-dir DIR] [--n-resam
 uv run python scripts/annotation_sheet.py --specs SPEC... --lang es|en --out-dir DIR [--tau T] [--seed S] [--top-up]   # table 36 sheet, key (it un-blinds: never share it) and second-labeller file; no GPU
 uv run python scripts/table37.py power|table --items FILE... --out-dir DIR [--tau 1.5|2.0] [--draw-sizes mgsm=200,flores=962,ifeval=491] [--validation FILE]   # table 37 and the power recompute (SDE at m = 1 and 5, No reach); no GPU
 uv run python scripts/smoke_ratio.py literature|table|memory ...   # tables 40 and 43 (literature range written before timing, smoke ratio, memory batch); no GPU
-uv run python scripts/checkpoint4.py --pard-ifeval cp3|cp4 [--results-dir results] [--out-dir DIR] [--allow-missing]   # checkpoint 4 tables (L2R vs PARD Q1/Q2, decomposition, §6 decision row, square, lengths) from items.csv; no GPU
+uv run python scripts/checkpoint4.py --pard-ifeval cp3|cp4 [--results-dir results] [--out-dir DIR] [--allow-missing]   # checkpoint 4 tables (L2R vs PARD Q1/Q2, §6 readings, decomposition, dose, sensitivities, square, lengths) from items.csv; no GPU
 bash specs/comparison_experiment/worker/run.sh   # HUMAN-RUN on the L4 VM only: the autonomous checkpoint worker (claude-opus-5-5, xhigh; needs ANTHROPIC_API_KEY); job.sh is its GPU wrapper, never run it by hand
 ```
 

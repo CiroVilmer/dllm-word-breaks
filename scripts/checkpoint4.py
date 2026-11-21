@@ -10,7 +10,9 @@ Usage:
 §7 (cp3 when the MGSM replicate matched checkpoint 3 on all 400 items, else cp4). Reads
 `<results-dir>/<experiment>/items.csv` of cp1-main-*, cp3-dllm-{mgsm,ifeval}, cp3-ar-* and
 cp4-dllm-*. A missing file, setting or language fails, naming it; `--allow-missing` skips it and
-lists it as absent in every table. Writes CSV and Markdown tables to `--out-dir`.
+lists it as absent in every table. Writes CSV and Markdown tables to `--out-dir`. No table
+assigns a direction: the tables are the four readings of the preregistration §6 (FLORES+
+reading, each contrast against its threshold, dose, decomposition) and the sensitivities of §5.
 Definitions: `dllm_planners.analysis.checkpoint4` and
 `specs/comparison_experiment/checkpoint-4/preregistration.md` §3-§7.
 """
@@ -91,10 +93,13 @@ def footer(
 
 CONTRAST_RULE = (
     "Q1 margin_es = score_es(L2R) - score_es(PARD); Q2 = margin_es - margin_en; word breaks are "
-    "PARD - L2R (positive = PARD worse). Labels: effect-first (decides) and no-first (printed); "
+    "PARD - L2R (positive = PARD worse). Labels: effect-first (used) and no-first (printed); "
     "relevant = 95% CI lower bound above the relevance threshold (2 pp, 1 chrF++, none for word "
-    "breaks); below δ = 90% CI inside ±δ (5 pp, 1 chrF++, 0.25 breaks per 100 words). Only "
-    "FLORES+ decides, so no multiplicity correction; MGSM and IFEval are bounds or descriptive."
+    "breaks); below δ = 90% CI inside ±δ (5 pp, 1 chrF++, 0.25 breaks per 100 words). 'Against "
+    "threshold' reads the 95% CI against 0 and the relevance threshold (§6 reading 2): for "
+    "accuracy read it, not the category, because δ (5 pp) is above the threshold (2 pp). Only "
+    "the FLORES+ contrasts are tested, so no multiplicity correction; MGSM and IFEval are "
+    "estimates: this design cannot confirm or rule out an accuracy effect of 2 to 3 pp (§4)."
 )
 
 
@@ -103,8 +108,8 @@ def contrast_md(title: str, rows: Sequence[Mapping[str, Any]]) -> list[str]:
         f"# {title}",
         "",
         "| Scope | Question | Role | Estimate | 95% CI | 90% CI | SE | n | Relevant | "
-        "Effect-first | No-first | Category |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "Against threshold | Effect-first | No-first | Category |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         d = _digits(r["metric"])
@@ -112,11 +117,12 @@ def contrast_md(title: str, rows: Sequence[Mapping[str, Any]]) -> list[str]:
             f"| {r['scope']} | {r['question']} | {r['role']} | {_fmt(r['estimate'], d)} "
             f"{r['unit']} | {_ci(r['ci95_low'], r['ci95_high'], d)} | "
             f"{_ci(r['ci90_low'], r['ci90_high'], d)} | {_fmt(r['se'], d)} | {r['n_items']} | "
-            f"{_fmt(r['relevant'])} | {r['label_effect_first']} | {r['label_no_first']} | "
+            f"{_fmt(r['relevant'])} | {_fmt(r['threshold_reading'])} | "
+            f"{r['label_effect_first']} | {r['label_no_first']} | "
             f"{r['category']}{' (' + r['label_reason'] + ')' if r['label_reason'] else ''} |"
         )
     if not rows:
-        lines.append("| (no contrast: cells absent) |||||||||||| ")
+        lines.append("| (no contrast: cells absent) ||||||||||||| ")
     return lines
 
 
@@ -241,14 +247,91 @@ def write_all(
         ),
     )
 
-    d = result["decision"]
+    write_table(
+        out_dir,
+        "truncation_sensitivity",
+        K.CONTRAST_COLUMNS,
+        result["truncation_sensitivity"],
+        contrast_md(
+            "Truncation sensitivity: scores without the pairs that reach the token cap",
+            result["truncation_sensitivity"],
+        )
+        + ft(
+            src_q,
+            CONTRAST_RULE + " A pair is removed when any of its L2R or PARD rows, in either "
+            "language, has truncated true; the excluded count is in the CSV.",
+        ),
+    )
+
     md = [
-        "# Decision row (§6)",
+        "# Q2 on the log-odds scale (MGSM, IFEval)",
+        "",
+        "| Scope | n | Log-odds interaction | 95% CI | Additive (pp) | Same sign |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in result["logodds_sensitivity"]:
+        md.append(
+            f"| {r['scope']} | {r['n_items']} | {_fmt(r['log_odds'], 3)} | "
+            f"{_ci(r['ci95_low'], r['ci95_high'], 3)} | {_fmt(r['additive_pp'])} | "
+            f"{_fmt(r['same_sign'])} |"
+        )
+    if not result["logodds_sensitivity"]:
+        md.append("| (no contrast: cells absent) ||||||")
+    write_table(
+        out_dir,
+        "logodds_sensitivity",
+        K.LOGODDS_COLUMNS,
+        result["logodds_sensitivity"],
+        md
+        + ft(
+            _paths_for(sources, paths, cells, ("mgsm", "ifeval"), qroles),
+            "Sensitivity, not tested. Q2 with each cell's accuracy on the log-odds scale: the "
+            "es and en baselines differ, so an interaction in pp can change sign on another "
+            "scale. Undefined (NaN) when a cell's accuracy is 0 or 1.",
+        ),
+    )
+
+    md = [
+        "# Dose: how much PARD commits in parallel (§6 reading 3)",
+        "",
+        "| Benchmark | Lang | Pairs | Tokens per forward, L2R | Tokens per forward, PARD | "
+        "Same output, upper bound |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in result["dose"]:
+        md.append(
+            f"| {r['benchmark']} | {r['lang']} | {r['n_pairs']} | "
+            f"{_fmt(r['tokens_per_forward_l2r'], signed=False)} | "
+            f"{_fmt(r['tokens_per_forward_pard'], signed=False)} | "
+            f"{_fmt(r['share_same_output_proxy'], 3, signed=False)} |"
+        )
+    if not result["dose"]:
+        md.append("| (no dose: cells absent) ||||||")
+    write_table(
+        out_dir,
+        "dose",
+        K.DOSE_COLUMNS,
+        result["dose"],
+        md
+        + ft(
+            src_q,
+            "Descriptive. Tokens per forward = sum of n_content over sum of n_content_fwds. Same "
+            "output: share of pairs whose L2R and PARD rows have equal score statistics and "
+            "equal n_content; identical tokens imply both, so it is an upper bound of the "
+            "token-identical share.",
+        ),
+    )
+
+    d = result["flores_reading"]
+    md = [
+        "# FLORES+ reading (§6 reading 1)",
         "",
         f"FLORES+ Q1 category: {d['flores_q1'] or 'absent'}; Q2 category: "
         f"{d['flores_q2'] or 'absent'}.",
         "",
-        f"**Row {d['row']}.** Reading: {d['reading']}. Direction: {d['direction']}.",
+        f"**Row {d['row']}.** It says: {d['says']}. It does not say: {d['does_not_say']}.",
+        "",
+        f"{d['direction']}.",
     ]
     if d["word_break_row"]:
         md += [
@@ -265,14 +348,15 @@ def write_all(
     cols = tuple(d)
     write_table(
         out_dir,
-        "decision",
+        "flores_reading",
         cols,
         [d],
         md
         + ft(
             _paths_for(sources, paths, cells, ("flores",), qroles),
-            "§6 table keyed on the FLORES+ Q1 and Q2 effect-first categories; extra row when the "
-            "FLORES+ word-break Q1 is present.",
+            "§6 reading 1, keyed on the FLORES+ Q1 and Q2 effect-first categories; a present Q1 "
+            "that is not relevant has its own row; extra row when the FLORES+ word-break Q1 is "
+            "present. It assigns no direction.",
             wb=True,
         ),
     )
@@ -369,8 +453,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         cfg=cfg,
         pard_ifeval=args.pard_ifeval,
     )
-    d = result["decision"]
-    print(f"Decision row {d['row']}: {d['reading']}")
+    d = result["flores_reading"]
+    print(f"FLORES+ reading, row {d['row']}: {d['says']}")
+    print(d["direction"])
     if absent:
         print("Absent cells: " + ", ".join(f"{a['benchmark']}/{a['role']}" for a in absent))
     print(f"Wrote {len(written)} files to {args.out_dir}")
