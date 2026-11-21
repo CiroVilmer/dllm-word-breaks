@@ -36,8 +36,8 @@ Auditar checkpoint 4 (issue #27, planner vs modelo) antes de lanzarlo, con una s
 - **H4 adoptado (Ciro).** Que L2R sea el techo es una hipótesis.
 - **H5, H9, H10, H11 adoptados.** Ciro dijo que los únicos que no lo convencían eran H6, H7 y H8.
 - **H6, H7, H8 no adoptados (Ciro).** Suman cómputo o son demasiado puntuales. Quedan como límites en la §11. Nota del agente: H6 no suma cómputo, porque la réplica ya corre.
-- **Qué decide.** La dirección no sale sola de un resultado: la decide el equipo con el profesor sobre cuatro lecturas fijadas antes de correr. Es la propuesta del agente a la pregunta de Ciro; falta su confirmación.
-- **Rama aparte.** Se trabajó en `cv/docs-audit-checkpoint4`, apilada sobre `cv/feat-checkpoint4-worker`, porque esa rama está en uso en la carpeta principal.
+- **Qué decide.** La dirección no sale sola de un resultado: la decide el equipo con el profesor sobre cuatro lecturas fijadas antes de correr. Es la propuesta del agente a la pregunta de Ciro. Ciro descartó un paso de confirmación aparte.
+- **Un solo PR.** Se trabajó en `cv/docs-audit-checkpoint4`, apilada sobre `cv/feat-checkpoint4-worker`, y al final los commits se subieron a `cv/feat-checkpoint4-worker` por fast-forward, para que entren al PR #28 (Ciro dejó la elección al agente). No se mergeó a `main`: el PR toca un contrato compartido y la §8 sigue abierta.
 - **El script de recomputación va en `results/planner-vs-model/`**, junto al exploratorio, para que los `[medido]` de la nota tengan fuente. Ciro no lo pidió explícito: lo puede sacar.
 
 ## Hallazgos
@@ -52,7 +52,7 @@ Detalle y evidencia en [[2026-11-20-audit-checkpoint4]]. Ninguno fue revisado po
 
 ## Archivos y ramas tocados
 
-- Rama: `cv/docs-audit-checkpoint4`, creada desde `cv/feat-checkpoint4-worker` en `bae136d`. Sin push.
+- Rama: `cv/docs-audit-checkpoint4`, creada desde `cv/feat-checkpoint4-worker` en `bae136d`; sus commits se subieron a `cv/feat-checkpoint4-worker` (PR #28).
 - Commits:
   - `95a87c0` exp(results): recomputación de la auditoría.
   - `a400b8c` docs(vault): nota de auditoría, mapas y preguntas abiertas.
@@ -60,7 +60,7 @@ Detalle y evidencia en [[2026-11-20-audit-checkpoint4]]. Ninguno fue revisado po
   - `d4a1b7e` docs(spec): preregistración revisada (§13), predicciones y sección del worker.
   - `0cf125a` feat(analysis): cuatro lecturas en vez de una fila de decisión.
   - Este log y el prompt de relevo van en un commit posterior.
-- PR: ninguno. La rama es un fast-forward de la del PR #28.
+- PR: #28.
 - Tests: `pytest` completo, 3139 pasan, 35 salteados, 3 xfail `[medido: 2026-11-20, con el venv de la carpeta principal y el código del worktree]`. `ruff check .` pasa.
 - Fuera del repo: el PDF de 2611.20693 se copió a `literature/pdfs/` de la carpeta principal (ignorado por git).
 
@@ -75,8 +75,6 @@ Detalle y evidencia en [[2026-11-20-audit-checkpoint4]]. Ninguno fue revisado po
 
 Están en [[2026-11-20-ciro-checkpoint4-prelaunch]].
 
-- Decidir si la rama entra al PR #28 por fast-forward o va en un PR propio, y hacer push.
-- Ciro confirma o corrige la §6.
 - Cerrar la §8 (mecanismo) con Franco.
 - Actualizar el comentario de #27, con el visto bueno de Ciro.
 - Avisar a los autores del draft del paper: citar 2611.20693 y no llamar techo a L2R.

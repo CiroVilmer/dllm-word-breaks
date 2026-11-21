@@ -22,18 +22,18 @@ Project: dllm-planners. Talk to me (Ciro) in Spanish. Written 2026-11-20.
 
 ### Goal
 
-Close the items that still block the launch of checkpoint 4 (GitHub issue #27, planner vs model) after the independent audit of 2026-11-20. Done when the preregistration's "Before launch" list (§10) has only "Human approval of the launch" left, and the audit branch is in the PR.
+Close the items that still block the launch of checkpoint 4 (GitHub issue #27, planner vs model) after the independent audit of 2026-11-20. Done when the preregistration's "Before launch" list (§10) has only "Human approval of the launch" left.
 
 ### Current state
 
 - Checkpoint 4 has not run. Check first: if `results/comparison-final/checkpoint-4/` exists on any branch, tell me before going on.
 - The audit is written and the design was revised before any data: the preregistration no longer maps a result to a direction (§6), and the analysis script prints four readings instead.
-- Branch `cv/docs-audit-checkpoint4` holds all of it. It is stacked on `cv/feat-checkpoint4-worker` at `bae136d` (PR #28) and is a fast-forward of it. It was committed locally in the worktree `.claude/worktrees/audit-cp4`; check with `git branch -r` whether it was pushed.
-- Not reviewed by a human: the audit, its recomputation, and §6 as revised.
+- All of it is on `cv/feat-checkpoint4-worker` (PR #28), pushed on 2026-11-20 on top of `bae136d`. The PR is not merged into `main`.
+- Not reviewed by a human: the audit and its recomputation. §6 was written by the auditor; I dropped a separate confirmation step for it.
 
 ### Branch and files
 
-- Branch: `cv/docs-audit-checkpoint4` (run `git fetch` first; it may have been merged into `cv/feat-checkpoint4-worker` since).
+- Branch: `cv/feat-checkpoint4-worker` (run `git pull` first).
 - Files:
   - `specs/comparison_experiment/checkpoint-4/preregistration.md` (§2 to §6, §8, §10, §11, new §13) and `predictions.md`;
   - `specs/comparison_experiment/worker/prompt-final.md`, section "Checkpoint 4" (two short paragraphs added);
@@ -50,12 +50,10 @@ Close the items that still block the launch of checkpoint 4 (GitHub issue #27, p
 
 ### Next steps
 
-1. **Where the branch goes.** Ask me: fast-forward `cv/feat-checkpoint4-worker` to it (so it enters PR #28), or open its own PR. The main checkout has `cv/feat-checkpoint4-worker` checked out and another session may be using it, so do not move that branch from a worktree: run `git merge --ff-only cv/docs-audit-checkpoint4` in the main checkout, with my go-ahead. Then push.
-2. **§6, my confirmation.** §6 as revised is the auditor's proposal (four readings, three commitments, no automatic direction). Show it to me and apply what I change. This is item 9 of §10.
-3. **§8, the mechanism analysis.** It is still "under discussion" between my version (first divergence) and Franco's (word breaks when pieces of one word are co-revealed, with a τ dose-response, in `fs/docs-planner-broken-words-spec`). Closing it is item 10 of §10, because the link between Q2 and tokens per word rests on it. Its code, token identity between L2R and PARD included, is written after the run.
-4. **Issue #27.** My comment there links to `bae136d` and its "What the result decides" section is superseded by §6. Draft the update and ask me before posting anything on GitHub.
-5. **Paper draft (on `main`, `paper/`).** Tell me what to pass on to the authors: cite arXiv 2611.20693 in related work, and do not call L2R a ceiling. Do not edit `paper/` yourself.
-6. Optional: a paper note for 2611.20693 in `vault/10-research/papers/` with the `paper-researcher` agent. On this laptop that agent cannot open PDFs: extract the text first (see "Constraints").
+1. **§8, the mechanism analysis.** It is still "under discussion" between my version (first divergence) and Franco's (word breaks when pieces of one word are co-revealed, with a τ dose-response, in `fs/docs-planner-broken-words-spec`). Closing it is item 9 of §10, because the link between Q2 and tokens per word rests on it. Its code, token identity between L2R and PARD included, is written after the run.
+2. **Issue #27.** My comment there links to `bae136d` and its "What the result decides" section is superseded by §6. Draft the update and ask me before posting anything on GitHub.
+3. **Paper draft (on `main`, `paper/`).** Tell me what to pass on to the authors: cite arXiv 2611.20693 in related work, and do not call L2R a ceiling. Do not edit `paper/` yourself.
+4. Optional: a paper note for 2611.20693 in `vault/10-research/papers/` with the `paper-researcher` agent. On this laptop that agent cannot open PDFs: extract the text first (see "Constraints").
 
 ### Constraints
 

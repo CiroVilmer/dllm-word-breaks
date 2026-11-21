@@ -127,7 +127,7 @@ Cada uno lleva su estado después de la revisión de Ciro del 2026-11-20.
 
 ## Qué decide (respuesta a la pregunta de Ciro sobre H2)
 
-Propuesta del auditor, a confirmar por Ciro. Ningún resultado de checkpoint 4 decide solo la dirección. La decide el equipo con el profesor, mirando cuatro lecturas fijadas antes de correr:
+Propuesta del auditor; quedó en la §6 de la preregistración. Ciro descartó un paso de confirmación aparte (2026-11-20). Ningún resultado de checkpoint 4 decide solo la dirección. La decide el equipo con el profesor, mirando cuatro lecturas fijadas antes de correr:
 
 1. **Existencia en traducción (FLORES+, lo único que se testea).** ¿Los commits paralelos de PARD cuestan chrF++ en español, llegan a 1 chrF++, y cuestan más que en inglés?
 2. **Tamaño en accuracy (MGSM + IFEval, se estima).** El intervalo del margen español leído contra 2 pp: "al menos 2 pp", "mayor que 0, tamaño sin resolver", "menos de 2 pp" o "no distingue 0 de 2 pp". El último es el resultado esperado.

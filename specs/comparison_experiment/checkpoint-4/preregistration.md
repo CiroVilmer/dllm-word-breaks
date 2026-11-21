@@ -176,7 +176,7 @@ Sign convention: positive means PARD leaves quality on the table. (#27 writes PA
 
 ## 6. What each result says, and who decides
 
-**No result of this checkpoint picks the direction.** The team decides it with the professor, from the four readings below. They are fixed here, before any run, so that the discussion starts from the same table whatever the numbers are. (Proposed by the audit of 2026-11-20; Ciro confirms it before launch, section 10.)
+**No result of this checkpoint picks the direction.** The team decides it with the professor, from the four readings below. They are fixed here, before any run, so that the discussion starts from the same table whatever the numbers are. (Revised on 2026-11-20, section 13.)
 
 **Reading 1: does the cost exist in translation?** The only tested claim. Keyed on the FLORES+ labels:
 
@@ -232,7 +232,7 @@ Sign convention: positive means PARD leaves quality on the table. (#27 writes PA
 
 ## 8. Mechanism analysis
 
-Preregistered here; the code is written after the run, since it does not touch the GPU jobs. **Status: under discussion with Ciro. It has to be closed before launch (section 10): the link between the interaction and tokens per word rests on it (section 3).**
+Preregistered here; the code is written after the run, since it does not touch the GPU jobs. **Status: under discussion with Ciro. It has to be closed before launch (section 10, item 9): the link between the interaction and tokens per word rests on it (section 3).**
 
 **Token identity.** The share of items whose L2R and PARD outputs are token-identical is computed here, from the run directories. `scripts/batch_agreement.py` refuses two runs with different settings, so this needs its own code.
 
@@ -276,10 +276,9 @@ Under the labels of section 5 and the same-run SEs (section 4), the derived labe
 6. The analysis script of sections 3 to 6, `scripts/checkpoint4.py`, with tests. Revised on 2026-11-20 with section 6: it prints the four readings and assigns no direction.
 7. `HUMAN_APPROVED` in `results/comparison-final/checkpoint-3/`, given by Ciro on 2026-11-18.
 8. Human approval of the launch.
-9. Ciro's confirmation of section 6 as revised on 2026-11-20.
-10. Section 8 closed.
+9. Section 8 closed.
 
-Items 2 to 7 are done in the PR that adds checkpoint 4. Items 8 to 10 are pending.
+Items 2 to 7 are done in the PR that adds checkpoint 4. Items 8 and 9 are pending.
 
 **Figures**, fixed now and rendered by the humans after the run with `results/comparison-final/checkpoint-4/plots/make_plots.py` (written after the run, like the renderers of checkpoints 1 to 3):
 1. **Readings 1 and 2 (forest plot).** Q1 and Q2 per benchmark, each with its 95% CI, the relevance threshold marked and the ±δ band shaded. FLORES+ is highlighted as the tested benchmark. One panel per unit: pp, chrF++ and word breaks per 100 words.
@@ -346,6 +345,8 @@ An agent session that took no part in the design audited this document, the work
 - **H6.** Use the checkpoint 4 replicate, not checkpoint 3, as PARD for the MGSM contrasts. Too specific.
 - **H7.** A PARD replicate with shuffled batches, to measure the noise floor. More compute, too specific.
 - **H8.** Rerun k = 1 and threshold on MGSM in this job, to have the square in one run. More compute.
+
+**Section 6** was written by the auditor from H1 and H2, in answer to Ciro's question of what decides once FLORES+ does not. Ciro dropped a separate confirmation step for it (2026-11-20).
 
 **Not changed:** the cells, their order, the cost, the thresholds, the labels, the tests and the predictions.
 
