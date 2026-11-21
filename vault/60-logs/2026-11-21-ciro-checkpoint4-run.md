@@ -110,7 +110,14 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
 
 ## Problemas / bloqueos
 
-- **Billing desactivado en `dllms-planners-franco`** [medido ~12:45Z]: `gcloud billing projects describe` da `billingEnabled: false`, y `describe`, `ssh` y `scp` fallan con "This API method requires billing to be enabled". La causa no se verificó: puede ser el fin del crédito del cupón o una baja manual `[hipótesis]`. Consecuencias:
+- **Billing desactivado en `dllms-planners-franco`**: `gcloud billing projects describe` da `billingEnabled: false` (el proyecto sigue `ACTIVE`; el billing de `dllm-planners` de Ciro sigue activo), y `describe`, `ssh` y `scp` fallan con "This API method requires billing to be enabled".
+  - **Cuándo** [medido: logs locales de `gcloud`, `%APPDATA%\gcloud\logs\2026.11.21\`]: el último comando OK fue un `scp` a las 12:35:15Z y el primer error es de las 13:34:10Z. No tiene relación con el apagado de las 07:12Z, que fue el auto-stop al terminar (`~/autostop.log`: "idle checks 3/3… stopping the VM").
+  - **SSH directo** a la última IP externa (`34.71.244.153`, sin pasar por la API): timeout a las ~14:25Z [medido]. Probablemente la VM está detenida `[hipótesis]`.
+  - **Causa: desconocida.** Ciro no tiene permisos sobre el billing account `01BBBC-…` ni sobre los logs del proyecto.
+    - Estimación del gasto en `fs-l4` `[hipótesis]`: unas 34 h de VM entre el cp2, el cp3 y el cp4, a unos 0,85 USD/h (precio de terceros en [[2026-10-22-gcp-education-credits-gpu]], no verificado), más el disco de 150 GB. Da unos 33 USD de un cupón de hasta 50 USD, así que el fin del crédito no se explica solo con esto.
+    - Otras causas posibles `[hipótesis]`: precio real más alto, cupón de menos de 50 USD, otros consumos en esa cuenta, o una desvinculación manual.
+    - Lo puede ver Franco en la consola: Billing → Overview/Credits (crédito restante, cuenta abierta o cerrada) y la Activity del proyecto entre las 12:35 y las 13:34Z.
+  - Consecuencias:
   - los run dirs (1,1 GB) y `metrics/` (1,2 GB) quedaron solo en el disco de la VM;
   - no sé si la VM se detuvo ni a qué hora, así que las horas del segundo arranque quedan sin cerrar;
   - qué hace GCP con el disco de un proyecto sin billing, y en qué plazo, no lo verifiqué.
