@@ -1,0 +1,33 @@
+subset,n_pairs,contrast,estimate,ci95_low,ci95_high
+all pairs,962,Q1 = L2R - PARD (es),0.3971,0.2955,0.5138
+all pairs,962,Q2 = Q1_es - Q1_en,0.2252,0.0982,0.3568
+all pairs,962,k = 1 - L2R (es),2.0469,1.3484,2.8084
+all pairs,962,k = 1 - L2R (en),0.3017,-0.2730,0.8620
+all pairs,962,G(L2R),4.0525,2.6667,5.4501
+all pairs,962,G(PARD),4.2777,2.8848,5.6530
+all pairs,962,chrF++ l2r es,43.5468,,
+all pairs,962,chrF++ l2r en,52.5423,,
+all pairs,962,chrF++ pard es,43.1498,,
+all pairs,962,chrF++ pard en,52.3704,,
+all pairs,962,chrF++ k1 es,45.5937,,
+all pairs,962,chrF++ k1 en,52.8440,,
+all pairs,962,chrF++ tau es,44.9737,,
+all pairs,962,chrF++ tau en,52.6821,,
+all pairs,962,chrF++ qwen es,50.1796,,
+all pairs,962,chrF++ qwen en,55.1225,,
+no preamble in any cell,718,Q1 = L2R - PARD (es),0.4394,0.3000,0.5745
+no preamble in any cell,718,Q2 = Q1_es - Q1_en,0.2551,0.0864,0.4178
+no preamble in any cell,718,k = 1 - L2R (es),-0.9075,-1.2919,-0.5298
+no preamble in any cell,718,k = 1 - L2R (en),-0.2080,-0.5817,0.1472
+no preamble in any cell,718,G(L2R),-0.3211,-1.0344,0.4219
+no preamble in any cell,718,G(PARD),-0.0659,-0.8123,0.6995
+no preamble in any cell,718,chrF++ l2r es,48.9585,,
+no preamble in any cell,718,chrF++ l2r en,54.9880,,
+no preamble in any cell,718,chrF++ pard es,48.5192,,
+no preamble in any cell,718,chrF++ pard en,54.8038,,
+no preamble in any cell,718,chrF++ k1 es,48.0510,,
+no preamble in any cell,718,chrF++ k1 en,54.7800,,
+no preamble in any cell,718,chrF++ tau es,47.4392,,
+no preamble in any cell,718,chrF++ tau en,54.5597,,
+no preamble in any cell,718,chrF++ qwen es,50.9134,,
+no preamble in any cell,718,chrF++ qwen en,57.2640,,

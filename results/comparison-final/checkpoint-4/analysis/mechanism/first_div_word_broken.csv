@@ -1,0 +1,13 @@
+benchmark,lang,category,pard_broken,pard_ok,pard_skipped,pard_no_word,l2r_broken,l2r_ok,l2r_skipped,l2r_no_word
+mgsm,es,co_word_internal,8,2,3,1,0,14,0,0
+mgsm,es,co_word_start,1,42,3,0,0,46,0,0
+mgsm,en,co_word_internal,2,1,1,0,0,3,0,1
+mgsm,en,co_word_start,0,19,1,0,0,17,1,2
+flores,es,co_word_internal,54,4,8,19,0,58,5,22
+flores,es,co_word_start,2,130,12,34,1,129,14,34
+flores,en,co_word_internal,1,0,6,3,0,1,6,3
+flores,en,co_word_start,2,58,9,11,0,58,9,13
+ifeval,es,co_word_internal,59,8,9,1,3,53,8,13
+ifeval,es,co_word_start,0,107,11,0,5,95,11,7
+ifeval,en,co_word_internal,13,0,12,3,0,11,12,5
+ifeval,en,co_word_start,1,68,9,0,0,60,9,9

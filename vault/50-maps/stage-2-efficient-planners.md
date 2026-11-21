@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-20
+updated: 2026-11-21
 author: ciro
 written_by: claude-code
 tags: [stage-2, moc]
@@ -52,4 +52,4 @@ Decisiones en `specs/comparison_experiment/decisions/` (2026-11-02). Investigaci
 
 Checkpoint 2 (brazos E3b a k = 2, 2026-11-13/14): resultados en `results/comparison-final/checkpoint-2/`, gráficos y tablas renderizados después de la corrida según [[2026-11-14-checkpoint2-arm-plots]]; log [[2026-11-14-franco-checkpoint2-results]]. Descriptivo, sin revisión humana.
 
-Checkpoint 4 (issue #27, planner vs modelo; sin correr al 2026-11-20): diseño en `specs/comparison_experiment/checkpoint-4/preregistration.md`, investigación previa [[2026-11-18-planner-vs-model-test]], auditoría independiente antes del lanzamiento [[2026-11-20-audit-checkpoint4]] (revisión de la preregistración en su §13). Sin revisión humana.
+Checkpoint 4 (issue #27, planner vs modelo): diseño en `specs/comparison_experiment/checkpoint-4/preregistration.md`, investigación previa [[2026-11-18-planner-vs-model-test]], auditoría independiente antes del lanzamiento [[2026-11-20-audit-checkpoint4]] (revisión de la preregistración en su §13). Corrió el 2026-11-21 en `fs-l4` ([[2026-11-21-ciro-checkpoint4-run]]). Análisis pregunta por pregunta y mecanismo exploratorio en [[2026-11-21-checkpoint4-analysis]], con un PDF en `reports/checkpoint_4/checkpoint-4-analisis.pdf`. Sin revisión humana.

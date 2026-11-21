@@ -7,9 +7,9 @@ author: ciro
 written_by: claude-code
 tags: [log, comparison-experiment, checkpoint-4, issue-27, l4, gcp, launch, monitoring]
 stage: 2
-branch: "cv/docs-checkpoint4-run-log"
+branch: "cv/docs-checkpoint4-run-log, cv/exp-checkpoint4-analysis"
 prompt: "[[2026-11-21-ciro-checkpoint4-raw-data]]"
-related: ["[[2026-11-20-ciro-checkpoint4-launch]]", "[[2026-11-20-ciro-checkpoint4-audit]]", "[[2026-11-20-audit-checkpoint4]]", "[[runbook-gcp-l4]]", "[[2026-11-13-franco-vm-setup]]", "[[2026-11-14-franco-checkpoint2-results]]", "[[open-questions]]"]
+related: ["[[2026-11-20-ciro-checkpoint4-launch]]", "[[2026-11-21-checkpoint4-analysis]]", "[[2026-11-20-ciro-checkpoint4-audit]]", "[[2026-11-20-audit-checkpoint4]]", "[[runbook-gcp-l4]]", "[[2026-11-13-franco-vm-setup]]", "[[2026-11-14-franco-checkpoint2-results]]", "[[open-questions]]"]
 ---
 
 # 2026-11-21 Checkpoint 4: lanzamiento en `fs-l4`, seguimiento y descarga
@@ -67,6 +67,15 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - en `add67c9`: `uv run pytest -q` dio 3140 passed, 0 failed, 37 skipped, 88 deselected, 3 xfailed (24 min 52 s), y `uv run ruff check .` quedó limpio [medido].
 - **Datos crudos**: Ciro pidió traer también los run dirs (1,1 GB) y `metrics/` (1,2 GB) antes de apagar. En ese momento no se pudo, porque el proyecto había quedado con `billingEnabled: false` (ver Problemas). Cuando Franco restableció el billing y prendió la VM (15:32Z), los empaqueté en la VM (224 MB y 57 MB comprimidos), los bajé con los sha256 verificados, los extraje en el repo y detuve la VM a las 15:45:26Z [medido].
 
+- **Análisis de resultados (pedido de Ciro, misma sesión):**
+  - Rama `cv/exp-checkpoint4-analysis` (desde `cv/docs-checkpoint4-run-log`). Nota de investigación escrita antes del código: [[2026-11-21-checkpoint4-analysis]].
+  - `scripts/checkpoint4.py --pard-ifeval cp3` → `checkpoint-4/analysis/tables/` (no a `tables/`, para no pisar el `scores.csv` del worker).
+  - Dos subagentes en paralelo:
+    - el mecanismo de la §8 (`analysis/divergence.py`, 19 tests, y `checkpoint-4/analysis/mechanism.py`);
+    - las figuras de la §10 y los extras (`checkpoint-4/plots/make_plots.py`).
+  - Al mirar las salidas crudas agregué `examples.py` y `flores_preamble.py`.
+  - PDF en español: `reports/checkpoint_4/checkpoint-4-analisis.pdf` (24 páginas; reutiliza `reports/experiment_1/pdfkit.py`; cada número sale de un CSV, salvo las 4,33 L4-horas, que se citan de `COST.md`).
+
 ## Decisiones
 
 - Tope de 22 h para la corrida (20 L4-horas del checkpoint + 10 %, runbook E2) y de 2 h para el segundo arranque, que era solo de descarga (Ciro aprobó arrancar; el tope de 2 h lo elegí yo por ser más seguro).
@@ -95,6 +104,13 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - segundo arranque (descarga): de 12:33:02Z a 13:17:33Z, unas 0,74 h. Lo detuvo Google: `stop` por `gce-control-project-clh-flows@prod.google.com` y `cloud-cluster-manager@prod.google.com` (`gcloud compute operations list`);
   - arranques de Franco: de 15:01:23Z a 15:03:25Z (los detuvo él), y de 15:32:08Z a 15:45:26Z (la detuve yo después de la descarga de datos crudos).
 - No revisado por una persona: todo lo de arriba, los números del worker y su inferencia sobre la misma máquina.
+
+- **Análisis del checkpoint 4** [medido; nadie lo revisó; detalle en el PDF]:
+  - FLORES+: Q1 +0,40 [+0,29; +0,50] y Q2 +0,23 [+0,10; +0,36] chrF++, los dos «presentes», no relevantes: fila 3 de la §6.
+  - Accuracy (MGSM + IFEval): Q1 +0,72 [−0,87; +2,32] pp, «no distingue 0 de 2 pp».
+  - Palabras rotas en FLORES+ (PARD − L2R): +0,47 [+0,38; +0,56] por 100 palabras; la métrica no está validada.
+  - Ninguna primera divergencia cae en un token que PARD reveló solo.
+  - **No preregistrado:** el corte de FLORES+ puntúa un preámbulo en 15,9 % de las salidas en español de L2R y PARD. Sin esos pares, G(L2R) en FLORES+ baja de +4,05 a −0,32 chrF++. Puede afectar a los checkpoints 1 a 3 ([[open-questions]]).
 
 ## Archivos y ramas tocados
 
@@ -128,6 +144,7 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
 
 ## Próximos pasos
 
+- Ciro: leer el PDF del análisis y decidir qué hacer con el preámbulo de FLORES+ (¿cambiar el corte y recalcular FLORES+ de los checkpoints 1 a 4?), antes de llevar las lecturas al profesor.
 - Hecho en esta misma sesión: la descarga del prompt [[2026-11-21-ciro-checkpoint4-raw-data]] (queda `consumed`). `fs-l4` está `TERMINATED` desde las 15:45:26Z.
 - Ciro: revisar `RESULT.md` y `COST.md` del checkpoint 4 y decidir cómo se lee el replicado en la misma máquina frente a la §7 de la preregistración. Los resultados ya están en `main` (Franco).
 - Franco: averiguar por qué se cayó el billing account `01BBBC-…` (crédito, cuenta cerrada o desvinculación).

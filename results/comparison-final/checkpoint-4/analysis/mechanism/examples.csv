@@ -1,0 +1,16 @@
+benchmark,lang,category,sample_id,d,l2r_token,pard_token,l2r_context,pard_context
+flores,es,co_word_internal,flores-es-0007,45,az,ó,panel de jueces rech[[az]]ó la financ,panel de jueces rech[[ó]] la financi
+flores,es,co_word_internal,flores-es-0013,34,mp,í,de la Comisión Olí[[mp]]ica de los,de la Comisión Olí[[í]]mpica de
+flores,es,co_word_internal,flores-es-0014,2, de,amos,Estamos[[ de]] acuerdo con la,Estamos[[amos]]amos con la
+ifeval,es,co_word_internal,ifeval-es-0152,268, las,ista,de tierra.⏎⏎Una de[[ las]] ventajas más,de tierra.⏎⏎Una de[[ista]] de una autop
+ifeval,es,co_word_internal,ifeval-es-0219,65,il,idad,"conocida por su versat[[il]]idad, ya","conocida por su versat[[idad]], ya que"
+ifeval,es,co_word_internal,ifeval-es-1001,250, via,ías,4. Finalmente deberías[[ via]]jar a la,4. Finalmente deberías[[ías]] viajar a
+flores,en,co_word_internal,flores-en-0143,6, Win,frey,English sentence: Even though Oprah[[ Win]]frey cried during,English sentence: Even though Oprah[[frey]] cried during her
+flores,en,co_word_internal,flores-en-0427,6, Pic,u,"The Spanish sentence ""Machu[[ Pic]]chu cuenta con","The Spanish sentence ""Machu[[u]] Picchu cuenta"
+flores,en,co_word_internal,flores-en-0544,5, Union,.S,The cooperation between the Soviet[[ Union]] and the United,The cooperation between the Soviet[[.S]].S. and
+mgsm,es,co_punct_space,mgsm-es-0003,87, que,",",metros por semana.⏎⏎Así[[ que]] la respuesta final,"metros por semana.⏎⏎Así[[,]] James corre un"
+mgsm,es,co_punct_space,mgsm-es-0005,237, que,",",$64⏎⏎Así[[ que]] Kylar,"$64⏎⏎Así[[,]] Kylar"
+mgsm,es,co_punct_space,mgsm-es-0008,134,",", ,"la primera parte, es decir[[,]] 18","la primera parte, es decir[[ ]]180"
+mgsm,es,co_word_start,mgsm-es-0002,47, que, el,"las reparaciones, por lo[[ que]] el valor total","las reparaciones, por lo[[ el]] valor total de"
+mgsm,es,co_word_start,mgsm-es-0004,89, al, de,", calculamos la cantidad de[[ al]]imento que W",", calculamos la cantidad de[[ de]] alimento que"
+mgsm,es,co_word_start,mgsm-es-0016,174,undo, día,50 millas (seg[[undo]] día) =,50 millas (seg[[ día]]) =

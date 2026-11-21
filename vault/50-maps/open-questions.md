@@ -138,3 +138,15 @@ De [[2026-11-20-audit-checkpoint4]]. Ninguna tiene respuesta.
   - 2026-11-21: el checkpoint 4 ya corrió PARD τ = 0,9 en FLORES+; `summary.csv` da 1,231 kept tokens por forward que revela (es y en juntos) [medido por el worker: `results/cp4-dllm-flores/summary.csv`, sin revisión humana]. El dato por idioma está en `items.csv`, para `scripts/checkpoint4.py`.
 - **¿L2R es el techo de las reglas de prefijo?** Hipótesis en inglés y en español; ningún paper leído lo mide en español.
 - **¿El tamaño de batch tiene un efecto sistemático?** En el piloto, batch 16 da más accuracy que batch 1 en las cuatro celdas, con n de 47 a 49 `[medido: existing_data.txt, "Noise floor"]`. Puede ser ruido.
+
+## Checkpoint 4, análisis (2026-11-21)
+
+De [[2026-11-21-checkpoint4-analysis]] y del PDF `reports/checkpoint_4/checkpoint-4-analisis.pdf`. Ninguna tiene respuesta y nadie revisó los números.
+
+- **El puntaje de FLORES+ castiga un preámbulo.** En FLORES+ español, 15,9 % de las salidas de L2R y de PARD (7,8 % con k = 1 y threshold, 2,1 % con Qwen) abren con «Claro, aquí tienes la traducción…:», salto de línea, y la traducción después. `flores_cut` puntúa solo la primera línea, o sea el preámbulo [medido: `checkpoint-4/analysis/flores/preambles.csv`, con una heurística: primera línea que termina en «:» y texto después].
+  - Sin los pares con preámbulo en alguna celda (718 de 962), Q1 y Q2 casi no cambian. En cambio, G(L2R) en FLORES+ pasa de +4,05 a −0,32 chrF++ [−1,03; +0,42], y k = 1 − L2R en español pasa de +2,05 a −0,91 [medido: `checkpoint-4/analysis/flores/contrasts.csv`].
+  - Los resultados de FLORES+ de los checkpoints 1 a 3 usan el mismo puntaje y no se revisaron.
+  - ¿Hay que cambiar el corte (tomar la línea de la traducción) y recalcular? Es un cambio de spec y se decide en equipo.
+- **¿Por qué decodificar de izquierda a derecha escribe el doble de preámbulos que el orden por confianza, con los mismos pesos?** `[hipótesis: el orden por confianza fija primero tokens de contenido]`, sin verificar.
+- **Con threshold-prefix no se puede controlar la confianza en la primera divergencia.** Todo token co-revelado pasó τ = 0,9 por construcción, así que la predicción de «fragilidad» de la §8 solo se puede mirar por cuántos ítems divergen [medido: mínimo 0,902 en `checkpoint-4/analysis/mechanism/items.csv`].
+- **Las palabras rotas de más de PARD aparecen sobre todo fuera de las palabras con piezas co-reveladas.** En FLORES+ español, solo 79 de 184 palabras rotas de PARD tienen dos piezas propias reveladas juntas [medido: `checkpoint-4/analysis/mechanism/coreveal_breaks.csv`, sin la exclusión de IFEval]. ¿Las demás vienen de que las salidas siguen caminos distintos después de la primera divergencia? Sin verificar.

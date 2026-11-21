@@ -1,0 +1,3 @@
+mgsm: 400 paired samples; co-revealed tokens in the L2R outputs (before the stop token): 0
+flores: 1924 paired samples; co-revealed tokens in the L2R outputs (before the stop token): 0
+ifeval: 982 paired samples; co-revealed tokens in the L2R outputs (before the stop token): 0

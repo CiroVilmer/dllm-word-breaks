@@ -1,0 +1,5 @@
+table,scope,question,role,metric,unit,estimate,ci95_low,ci95_high,ci90_low,ci90_high,se,p_value,n_items,n_unpaired,n_dropped_null,n_excluded_pairs,relevance_threshold,delta,relevant,p_relevant,threshold_reading,label_effect_first,label_no_first,label_reason,category
+negative_control,mgsm,"replicate - cp3, es",negative control,accuracy_pp,pp,0.0,0.0,0.0,0.0,0.0,0.0,1.0,200,0,0,0,,5.0,,,,no,no,,below δ
+negative_control,mgsm,"replicate - cp3, en",negative control,accuracy_pp,pp,0.0,0.0,0.0,0.0,0.0,0.0,1.0,200,0,0,0,,5.0,,,,no,no,,below δ
+negative_control,mgsm,"replicate - cp3, es",negative control,word_breaks,breaks per 100 words,0.0,0.0,0.0,0.0,0.0,0.0,1.0,200,0,0,0,,0.25,,,,no,no,,below δ
+negative_control,mgsm,"replicate - cp3, en",negative control,word_breaks,breaks per 100 words,0.0,0.0,0.0,0.0,0.0,0.0,1.0,200,0,0,0,,0.25,,,,no,no,,below δ
