@@ -67,6 +67,7 @@
 2610.31120 2610.31120-setcommit-coordinated-token-commitments-for-few.pdf
 2610.31576 2610.31576-what-makes-a-good-unmasking-policy.pdf
 2610.35804 2610.35804-learning-when-to-commit-schedule-distillation.pdf
+2611.20693 2611.20693-fast-at-the-frontier-wrong-at.pdf
 # Block D: AR vs dLLM fairness, efficiency, serving (all of D)
 2510.18480 2510.18480-how-efficient-are-dlms.pdf
 2510.04146 2510.04146-perf-characterization-dlm-vs-arm.pdf

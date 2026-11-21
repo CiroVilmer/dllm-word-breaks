@@ -62,6 +62,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 | 1 | k sweep of Fast-dLLM v2 (63); τ = 0.9 cell (13–30); LLaDA control (5.8) | 99 |
 | 2 | grouping arms at k = 2 (E3b), MGSM and IFEval, Spanish and English (projected 10–15 at batch 16 from checkpoint 1's COST.md) | 36.8 |
 | 3 | frontier of `one-per-word` and `random-paced` at k = 4 and 8; PARD; AR anchor, Qwen only (projected 9–22 at batch 16 from checkpoints 1 and 2's COST.md) | 45.5 |
+| 4 | issue #27, planner vs model: L2R on MGSM, FLORES+ and IFEval; PARD on FLORES+; PARD replicate on MGSM; PARD on IFEval only if the replicate differs (projected 5.1, or 7.0 with the rerun, from checkpoints 1 and 3's COST.md) | 20 |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
@@ -84,7 +85,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - Decode with the batched decoder above. Count rules:
   - `top-k` with k ∈ {1, 2, 4, 8};
   - `threshold` with τ = 0.9;
-  - PARD (checkpoint 3 only; nothing to do for it in checkpoints 0–2) at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
+  - PARD (checkpoints 3 and 4; nothing to do for it in checkpoints 0–2) at its official configuration for Fast-dLLM v2 (2607.24306 §5). Read the paper and use its stated value; τ = 0.9 is expected. Write down the value you used.
+  - L2R (checkpoint 4 only): the same rule, `threshold-prefix`, at τ = 1.0. It reveals exactly one token per step, the leftmost masked position of the active sub-block.
 - **Forward passes of a row at batch > 1:** its decode forwards (the forward passes in which that row still had a masked position in its active sub-block) plus its commit forwards (the commits of its generation blocks while it was unfinished). Forward passes per output word (plot 33, tables 40 and 42) use (decode + commit) forwards over output words as the headline, with decode-only forwards per word printed beside it; prefill forwards are reported apart. Tokens per forward use the same denominator. Report the batch's total forward passes separately; the difference is the time a row waits for the rest of its batch.
 - **Finished rows.** `keep` (finished rows stay in the batch, inert, as in HF `generate`) is the primary setting. `drop` (the official removal) runs only as the sensitivity row of table 40, with its keep-vs-drop token agreement (`scripts/batch_agreement.py --keep-vs-drop`).
 
@@ -208,7 +210,7 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 - If a language has fewer than 100 flagged words, the script includes all of them and writes how many are missing in `annotation-<lang>-SHORTFALL.txt` (it writes that file even when nothing is missing; do not write your own).
 - R3 noise check: `uv run python scripts/word_rule_agreement.py --runs <the run directories of the three pilot specs> --json results/comparison-final/checkpoint-0/tables/word_rule_agreement.json` (CPU, tokenizer only). Report its agreement per model and language in RESULT.md.
 
-# Checkpoints 1–3
+# Checkpoints 1–4
 
 **Checkpoint 1**
 - **First, before any GPU job: rescore the checkpoint 0 pilot with the current detector (CPU only).** The detector changed after checkpoint 0 (stamp `letters+nlcut+det2`), so the pilot's `broken_words@2` rows are stale and readers refuse them. For each of `cp0-pilot-mgsm.yaml`, `cp0-pilot-flores.yaml`, `cp0-pilot-ifeval.yaml` and `cp0-batch1-mgsm.yaml`: `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, then `bench.py rows`. Then rerun the power recompute on the three pilot item files with the decision metric: `uv run python scripts/table37.py power --items results/cp0-pilot-mgsm/items.csv results/cp0-pilot-flores/items.csv results/cp0-pilot-ifeval/items.csv --out-dir results/comparison-final/checkpoint-1/tables` (default metric `word_break`), and the pilot task scores with `scripts/table37.py scores` on the same files (output in the same folder). Report the new SDE next to the margin of 1, the pilot estimate, and the checkpoint 0 values (13.21 and 6.57 with the old all-subtype metric) in RESULT.md, section "Tables". These do not stop the run.
@@ -242,6 +244,47 @@ A mismatch you cannot explain in checks (a), (b) or (c) is a harness failure: st
 - Plot 33, table 39 and paired contrasts with intervals (arm or PARD minus its reference) have no script: report them absent with the reason "no script (tier B); the humans render them after the checkpoint". Do not write one.
 
 Deliver the outcome above, 33 and 39 (both tier B, see Plots and tables), and the final version of every table that has a renderer.
+
+**Checkpoint 4**, issue #27: planner vs model on the same weights (Ciro, 2026-11-18). The design is preregistered in `specs/comparison_experiment/checkpoint-4/preregistration.md`: read §2, §7 and §10 before any job. Everything you deliver here is descriptive and you assign no labels. The humans run `scripts/checkpoint4.py` on your outputs afterwards; do not run it.
+
+Cells, all Fast-dLLM v2, Spanish and English, all main items, batch 16:
+1. **L2R:** count rule `threshold-prefix` × `co-reveal` at τ = 1.0 (rate kind `threshold-prefix`, `tau: [1.0]`), on MGSM, FLORES+ and IFEval.
+2. **PARD on FLORES+:** `threshold-prefix` × `co-reveal` at τ = 0.9, the value checkpoint 3 used.
+3. **PARD replicate on MGSM:** τ = 0.9 again, on the MGSM main items. Its reference is checkpoint 3's `ptau0.9-b16` cell of `cp3-dllm-mgsm`: do not change any setting.
+4. **PARD on IFEval, conditional.** After the MGSM job, compare the replicate's tokens with checkpoint 3's PARD:
+   - Run `uv run python scripts/batch_agreement.py --replicate --reference <checkpoint 3 PARD MGSM run dir> --other <checkpoint 4 PARD MGSM run dir> --json results/comparison-final/checkpoint-4/tables/replicate-mgsm.json`.
+   - If every item matches (n_identical equals n_items), the IFEval spec holds L2R only. Otherwise, add the PARD τ = 0.9 cell to the IFEval spec before its job starts.
+   - If checkpoint 3's run directories are not on this VM, write the comparison as absent with that reason and take the rerun branch.
+   - Write the branch you took, with its numbers, in RESULT.md.
+
+**L2R check.** After the MGSM job and before the next one, read the `steps.jsonl` of the first finished L2R sample in each language. Every decode step must have exactly one chosen position, the smallest of `cand`, with `why` = `forced_leftmost`. If not, stop: it is a model/harness failure, and no further L2R cell runs.
+
+**Same flow as checkpoints 1–3.**
+- One spec per benchmark, copied from `cp1-main-{mgsm,flores,ifeval}.yaml`: the same `-main` dataset file (Spanish and English in one file), `max_new_tokens`, `seeds: [0]`, `engine: batched` and `batch: [16]`. The specs are `configs/experiments/cp4-dllm-mgsm.yaml` (L2R, then the PARD replicate), `cp4-dllm-flores.yaml` (L2R, then PARD) and `cp4-dllm-ifeval.yaml` (L2R, then the conditional PARD).
+- Do not split the languages into separate files or specs. Never pass `--limit`. Check every spec with `bench.py plan` before the first GPU job.
+
+**Order.** Jobs `cp4-dllm-mgsm`, `cp4-dllm-flores`, then `cp4-dllm-ifeval`. If the cap would cut a job, drop whole cells from the end of this order. Do not cut items in this checkpoint.
+
+**After each spec** (CPU):
+- `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`.
+- `bench.py score --metric language_fidelity@1` and `bench.py aggregate --metric language_fidelity@1`, after fetching the model once with `scripts/fetch_lid.py`. If fidelity fails, report it absent with the error.
+- At the end: `uv run python scripts/table37.py scores --items <the three cp4 items.csv> --out-dir results/comparison-final/checkpoint-4/tables`.
+
+**Outcome**, per cell and language, descriptive, as in checkpoint 3:
+- scores with intervals;
+- word breaks per 100 words (non_word + splice, det2, Zipf τ 1.5; 2.0 as sensitivity), by hand arithmetic from `summary_broken_words_v2.csv`, saying that they include the IFEval response-language items;
+- repetition beside it;
+- realized tokens per forward from `summary.csv`;
+- the replicate comparison;
+- language fidelity where it ran.
+
+The contrasts, labels, readings, decomposition, dose, sensitivity and output-length tables and the mechanism analysis are the humans' (`scripts/checkpoint4.py`, preregistration §3–§8). Report them absent with the reason "humans' analysis, preregistration §5".
+
+**What RESULT.md must not say.** Do not write which direction the result supports. Do not call any number "the planner part" or "the model part", and do not call L2R a ceiling.
+
+**Run directories.** List in RESULT.md the run directory of every checkpoint 4 cell, per benchmark and language. Leave everything under `runs/` in place.
+
+**RESULT.md headline for checkpoint 4:** the replicate's token identity against checkpoint 3 (n_identical / n_items, per language), and the IFEval branch taken.
 
 # Plots and tables
 
@@ -279,7 +322,8 @@ Tables (38, 39, 41 and 42 are tier B, not built):
 Write everything to `results/comparison-final/checkpoint-<N>/`:
 - `RESULT.md`. The first line is a one-line headline with the key number:
   - in checkpoint 0: the English time ratio t_dLLM / t_AR and the speedup, `keep`, at the batch closest to the literature case's batch, against the literature range; then "SDE (m = 1, τ 1.5): <value> vs margin 1";
-  - afterwards: the table 37 difference, its interval, its label and its validation status.
+  - in checkpoints 1–3: the table 37 difference, its interval, its label and its validation status;
+  - in checkpoint 4: the headline its section defines.
 
   Then, in this order, with these section titles: "Tables" (every table filled so far, in markdown), "Plots" (the list, or "none" with the reason), "Deviations and choices", "Absent cells" (each with its reason), "Failures" (each classified as model/harness or spec), "Not reviewed by a human".
 - `tables/`: CSV, Markdown or JSON files, each named below or by its script. `plots/*.png` once a renderer exists (tier B); every plot footer names L4, bf16, the batch, the decoding, the commit SHA and the source CSV.

@@ -1,0 +1,70 @@
+== 1. Per cell: length, tokens per forward, share at the cap ==
+  mgsm    k1    es n= 200 content tokens= 258.4 words= 118.2 tokens per forward= 1.00 at cap=0.070
+  mgsm    k1    en n= 200 content tokens= 255.6 words= 129.3 tokens per forward= 1.00 at cap=0.030
+  mgsm    tau   es n= 200 content tokens= 268.6 words= 124.3 tokens per forward= 1.71 at cap=0.085
+  mgsm    tau   en n= 200 content tokens= 257.7 words= 130.4 tokens per forward= 2.44 at cap=0.040
+  mgsm    pard  es n= 200 content tokens= 252.6 words= 110.0 tokens per forward= 1.76 at cap=0.060
+  mgsm    pard  en n= 200 content tokens= 245.8 words= 124.2 tokens per forward= 2.25 at cap=0.035
+  mgsm    ar    es n= 200 content tokens= 253.0 words=  93.8 tokens per forward= 1.00 at cap=0.015
+  mgsm    ar    en n= 200 content tokens= 278.0 words= 122.0 tokens per forward= 1.00 at cap=0.010
+  ifeval  k1    es n= 491 content tokens= 489.4 words= 276.4 tokens per forward= 1.00 at cap=0.171
+  ifeval  k1    en n= 491 content tokens= 388.2 words= 270.8 tokens per forward= 1.00 at cap=0.106
+  ifeval  tau   es n= 491 content tokens= 494.0 words= 277.8 tokens per forward= 1.67 at cap=0.169
+  ifeval  tau   en n= 491 content tokens= 397.3 words= 278.3 tokens per forward= 1.57 at cap=0.116
+  ifeval  pard  es n= 491 content tokens= 447.9 words= 257.5 tokens per forward= 1.47 at cap=0.106
+  ifeval  pard  en n= 491 content tokens= 378.4 words= 258.7 tokens per forward= 1.46 at cap=0.086
+  ifeval  ar    es n= 491 content tokens= 320.2 words= 172.3 tokens per forward= 1.00 at cap=0.029
+  ifeval  ar    en n= 491 content tokens= 290.9 words= 199.4 tokens per forward= 1.00 at cap=0.024
+  flores  k1    es n= 962 content tokens=  47.2 words=  24.3 tokens per forward= 1.00 at cap=0.058
+  flores  k1    en n= 962 content tokens=  36.0 words=  25.9 tokens per forward= 1.00 at cap=0.019
+  flores  tau   es n= 962 content tokens=  47.5 words=  24.4 tokens per forward= 1.18 at cap=0.061
+  flores  tau   en n= 962 content tokens=  35.7 words=  25.9 tokens per forward= 1.32 at cap=0.017
+  flores  ar    es n= 962 content tokens=  43.8 words=  23.6 tokens per forward= 1.00 at cap=0.020
+  flores  ar    en n= 962 content tokens=  31.7 words=  23.0 tokens per forward= 1.00 at cap=0.005
+
+== 2. Spot checks of existing_data.txt (accuracy, pp) ==
+  mgsm pard-tau es  n=200 est=+11.50 CI95=[+3.50, +19.50] se=3.99 sd=56.0
+  mgsm pard-tau en  n=200 est=+10.50 CI95=[+5.00, +16.00] se=2.87 sd=40.6
+  mgsm pard-tau DiD n=200 est= +1.00 CI95=[-9.00, +10.50] se=5.07 sd=71.6
+  mgsm k1-tau es  n=200 est= +9.50 CI95=[+3.00, +16.00] se=3.23 sd=45.5
+  mgsm k1-tau en  n=200 est= +3.50 CI95=[+0.00, +7.50] se=1.91 sd=27.2
+  mgsm k1-tau DiD n=200 est= +6.00 CI95=[-1.50, +13.50] se=3.78 sd=53.7
+  mgsm pard-k1 es  n=200 est= +2.00 CI95=[-5.00, +9.00] se=3.68 sd=52.1
+  mgsm pard-k1 en  n=200 est= +7.00 CI95=[+2.00, +12.00] se=2.58 sd=36.8
+  mgsm pard-k1 DiD n=200 est= -5.00 CI95=[-14.00, +4.00] se=4.62 sd=64.8
+  ifeval k1-tau es  n=491 est= +1.83 CI95=[-0.81, +4.68] se=1.40 sd=30.9
+  ifeval k1-tau en  n=491 est= +0.00 CI95=[-2.24, +2.24] se=1.17 sd=26.3
+  ifeval k1-tau DiD n=491 est= +1.83 CI95=[-1.63, +5.50] se=1.81 sd=40.6
+  ifeval pard-k1 es  n=491 est= +2.04 CI95=[-1.83, +5.91] se=1.94 sd=43.3
+  ifeval pard-k1 en  n=491 est= +1.43 CI95=[-1.84, +4.89] se=1.75 sd=39.1
+  ifeval pard-k1 DiD n=491 est= +0.61 CI95=[-4.68, +5.70] se=2.68 sd=59.8
+
+== 3. k = 1 vs threshold 0.9: how often the output is the same ==
+  flores es: n=962 same chrF++ stats and length=591 (61.4%); sentence chrF++ difference mean=+0.555 sd=2.43; non-zero n=356 mean=+1.50
+  flores en: n=962 same chrF++ stats and length=760 (79.0%); sentence chrF++ difference mean=+0.138 sd=2.48; non-zero n=193 mean=+0.69
+  mgsm es: items whose correctness differs=21.5%
+  mgsm en: items whose correctness differs=7.5%
+  ifeval es: items whose correctness differs=9.6%
+  ifeval en: items whose correctness differs=6.9%
+
+== 4. es - en interaction: additive (pp) vs log-odds ==
+  mgsm pard-tau: additive  +1.00 pp [-9.0, +10.5] | log-odds -0.153 [-0.65, +0.32]
+  mgsm k1-tau: additive  +6.00 pp [-1.5, +13.5] | log-odds +0.203 [-0.13, +0.53]
+  mgsm pard-k1: additive  -5.00 pp [-14.0, +4.0] | log-odds -0.356 [-0.82, +0.10]
+  mgsm ar-pard: additive +16.50 pp [+8.0, +24.5] | log-odds +0.868 [+0.42, +1.34]
+  mgsm ar-k1: additive +11.50 pp [+2.5, +20.0] | log-odds +0.512 [+0.06, +0.97]
+  ifeval pard-tau: additive  +2.44 pp [-2.6, +7.3] | log-odds +0.092 [-0.12, +0.30]
+  ifeval k1-tau: additive  +1.83 pp [-1.6, +5.5] | log-odds +0.073 [-0.07, +0.22]
+  ifeval pard-k1: additive  +0.61 pp [-4.7, +5.7] | log-odds +0.019 [-0.20, +0.24]
+  ifeval ar-pard: additive  +5.70 pp [-0.4, +11.8] | log-odds +0.185 [-0.09, +0.46]
+  ifeval ar-k1: additive  +6.31 pp [+0.4, +12.0] | log-odds +0.204 [-0.06, +0.47]
+
+== 5. Power of a two-sided 5% paired test, by true margin ==
+  MGSM Q1 es, sd 45.5    se= 3.22 power at 2 pp=0.10 3 pp=0.15 5 pp=0.34 | detectable with 80%= 9.01 pp | pairs for 80% at 2 pp=4063
+  MGSM Q1 es, sd 52.0    se= 3.68 power at 2 pp=0.08 3 pp=0.13 5 pp=0.27 | detectable with 80%=10.30 pp | pairs for 80% at 2 pp=5306
+  MGSM Q2, sd 54.0       se= 3.82 power at 2 pp=0.08 3 pp=0.12 5 pp=0.26 | detectable with 80%=10.70 pp | pairs for 80% at 2 pp=5722
+  MGSM Q2, sd 65.0       se= 4.60 power at 2 pp=0.07 3 pp=0.10 5 pp=0.19 | detectable with 80%=12.88 pp | pairs for 80% at 2 pp=8291
+  IFEval Q1 es, sd 31.0  se= 1.40 power at 2 pp=0.30 3 pp=0.57 5 pp=0.95 | detectable with 80%= 3.92 pp | pairs for 80% at 2 pp=1886
+  IFEval Q1 es, sd 43.0  se= 1.94 power at 2 pp=0.18 3 pp=0.34 5 pp=0.73 | detectable with 80%= 5.44 pp | pairs for 80% at 2 pp=3629
+  IFEval Q2, sd 41.0     se= 1.85 power at 2 pp=0.19 3 pp=0.37 5 pp=0.77 | detectable with 80%= 5.18 pp | pairs for 80% at 2 pp=3299
+  IFEval Q2, sd 60.0     se= 2.71 power at 2 pp=0.11 3 pp=0.20 5 pp=0.45 | detectable with 80%= 7.59 pp | pairs for 80% at 2 pp=7064

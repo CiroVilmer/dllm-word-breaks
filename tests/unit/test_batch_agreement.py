@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from dllm_planners.analysis.batch_agreement import agreement, compare, keep_vs_drop, load_source
+from dllm_planners.analysis.batch_agreement import (
+    agreement,
+    compare,
+    keep_vs_drop,
+    load_source,
+    replicate,
+)
 from dllm_planners.trace.manifest import SCHEMA_VERSION
 
 
@@ -790,3 +796,160 @@ def test_cli_intersect_prints_the_exclusion_count(tmp_path, capsys):
     assert "48/48 identical" in text and "excluded 2 reference, 0 other" in text
     assert "i48" in text and "i49" in text
     assert json.loads(out.read_text("utf-8"))["excluded_reference"] == ["i48", "i49"]
+
+
+# --- replicate mode (same decoder, settings, items and batch size; never check d) -------------
+
+
+def _rep_side(tmp_path, name, outputs, *, rows="drop", batches=(("a", "b"),), **overrides):
+    return _kd_side(tmp_path, name, rows, outputs, batches=batches, **overrides)
+
+
+def _rep_engine(batches):
+    return {
+        "name": "batched",
+        "block_cache": True,
+        "small_block": 8,
+        "finished_rows": "drop",
+        "batch_size": 2,
+        "batches": batches,
+    }
+
+
+def test_replicate_of_identical_runs_is_all_identical(tmp_path):
+    outs = {"a": [1, 2, 3], "b": [4, 5]}
+    report = replicate(_rep_side(tmp_path, "r1.json", outs), _rep_side(tmp_path, "r2.json", outs))
+    assert report["comparison"] == "replicate"
+    assert (report["reference_batch"], report["other_batch"]) == (2, 2)
+    assert report["n_items"] == 2 and report["n_identical"] == 2
+    assert report["share_identical"] == 1.0
+    assert report["first_diff_token"] == {"a": None, "b": None}
+    assert report["median_first_diff"] is None
+
+
+def test_replicate_reports_the_first_difference_with_block_and_sub_block(tmp_path):
+    lens = {"a": 30, "b": 5}
+    ref = _rep_side(tmp_path, "r1.json", {"a": [1, 2, 3, 4], "b": [4, 5]}, prompt_lens=lens)
+    other = _rep_side(tmp_path, "r2.json", {"a": [1, 2, 9, 4], "b": [4, 5]}, prompt_lens=lens)
+    report = replicate(ref, other)
+    assert report["n_identical"] == 1
+    assert report["first_diff_token"] == {"a": 2, "b": None}
+    # p = 30 + 2 = 32: block 1, sub-block 0
+    assert report["first_diff_block"] == {"a": 1, "b": None}
+    assert report["first_diff_sub_block"] == {"a": 0, "b": None}
+    assert report["median_first_diff"] == 2
+
+
+def test_replicate_accepts_other_experiment_names_and_git_shas(tmp_path):
+    engine = _rep_engine([["a", "b"]])
+    ref = run_dir(
+        tmp_path / "cp3",
+        {"a": [1, 2], "b": [3]},
+        engine=engine,
+        extra={"experiment": "cp3-dllm-mgsm", "git": {"sha": "a" * 40}},
+    )
+    other = run_dir(
+        tmp_path / "cp4",
+        {"a": [1, 7], "b": [3]},
+        engine=engine,
+        extra={"experiment": "cp4-dllm-mgsm", "git": {"sha": "b" * 40}},
+    )
+    report = replicate(load_source(ref), load_source(other))
+    assert report["comparison"] == "replicate"
+    assert report["n_items"] == 2 and report["n_identical"] == 1
+    assert report["first_diff_token"] == {"a": 1, "b": None}
+    assert report["reference"]["path"] == str(ref) and report["other"]["path"] == str(other)
+    # a batched run directory on the other side gives the batch forward index
+    assert report["first_diff_fwd"] == {"a": 1, "b": None}
+
+
+@pytest.mark.parametrize("swap", [False, True], ids=["ref-b2", "ref-b1"])
+def test_replicate_refuses_different_realized_batch_sizes(tmp_path, swap):
+    outs = {"a": [1], "b": [2]}
+    b2 = _rep_side(tmp_path, "b2.json", outs)
+    b1 = _rep_side(tmp_path, "b1.json", outs, batches=(("a",), ("b",)))
+    ref, other = (b1, b2) if swap else (b2, b1)
+    with pytest.raises(ValueError, match="same realized batch size"):
+        replicate(ref, other)
+
+
+def test_replicate_refuses_different_models_and_revisions(tmp_path):
+    outs = {"a": [1], "b": [2]}
+    ref = _rep_side(tmp_path, "r1.json", outs)
+    with pytest.raises(ValueError, match="different models"):
+        replicate(ref, _rep_side(tmp_path, "m2.json", outs, model="other"))
+    with pytest.raises(ValueError, match=r"different settings \(revision\)"):
+        replicate(ref, _rep_side(tmp_path, "v2.json", outs, revision="s" * 40))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"), [("tau", 0.8), ("max_new_tokens", 32), ("block_cache", False)]
+)
+def test_replicate_refuses_different_token_determining_settings(tmp_path, key, value):
+    outs = {"a": [1], "b": [2]}
+    ref = _rep_side(tmp_path, "r1.json", outs)
+    other = _rep_side(tmp_path, "r2.json", outs, **{key: value})
+    with pytest.raises(ValueError, match="different settings"):
+        replicate(ref, other)
+
+
+def test_replicate_refuses_different_finished_rows(tmp_path):
+    outs = {"a": [1], "b": [2]}
+    ref = _rep_side(tmp_path, "keep.json", outs, rows="keep")
+    other = _rep_side(tmp_path, "drop.json", outs, rows="drop")
+    with pytest.raises(ValueError, match="same finished_rows"):
+        replicate(ref, other)
+
+
+def test_replicate_refuses_different_item_sets_unless_intersect(tmp_path):
+    ref = _rep_side(tmp_path, "r1.json", {"a": [1], "b": [2]})
+    other = _rep_side(
+        tmp_path, "r2.json", {"a": [1], "b": [9], "c": [3]}, batches=(("a", "b"), ("c",))
+    )
+    with pytest.raises(ValueError, match=r"only in other: \['c'\]"):
+        replicate(ref, other)
+    report = replicate(ref, other, intersect=True)
+    assert report["comparison"] == "replicate" and report["intersect"] is True
+    assert report["n_items"] == 2 and report["n_identical"] == 1
+    assert report["excluded_other"] == ["c"] and report["excluded_reference"] == []
+
+
+def test_replicate_refuses_an_ar_vs_dllm_pair_and_a_loop_run(tmp_path):
+    outs = {"a": [1], "b": [2]}
+    dllm = _rep_side(tmp_path, "d.json", outs)
+    ar = load_source(speed_json(tmp_path / "ar.json", "ar-only", [["a", "b"]], outs))
+    with pytest.raises(ValueError, match="different kinds of model"):
+        replicate(dllm, ar)
+    loop = load_source(run_dir(tmp_path / "loop", outs))
+    with pytest.raises(ValueError, match="not a batch decoder"):
+        replicate(dllm, loop)
+
+
+def test_check_d_output_is_unchanged_and_not_labelled(tmp_path):
+    outs = {"a": [1, 2], "b": [3]}
+    b2 = _rep_side(tmp_path, "b2.json", outs)
+    b1 = _rep_side(tmp_path, "b1.json", outs, batches=(("a",), ("b",)))
+    report = compare(b1, b2)
+    assert "comparison" not in report and "reference_batch" not in report
+    assert (report["reference"]["batch"], report["other"]["batch"]) == (1, 2)
+    # the same pair is refused by replicate, so the two modes never blur
+    with pytest.raises(ValueError, match="same realized batch size"):
+        replicate(b1, b2)
+
+
+def test_cli_replicate_flag(tmp_path, capsys):
+    cli = load_cli()
+    ref = _rep_side(tmp_path, "r1.json", {"a": [1, 2], "b": [3]})
+    other = _rep_side(tmp_path, "r2.json", {"a": [1, 9], "b": [3]})
+    base = ["--reference", ref.path, "--other", other.path]
+    out = tmp_path / "rep.json"
+    assert cli.main([*base, "--replicate", "--json", str(out)]) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["comparison"] == "replicate" and report["n_identical"] == 1
+    text = capsys.readouterr().out
+    assert "replicate" in text and "1/2 identical" in text
+    with pytest.raises(SystemExit):
+        cli.main([*base, "--replicate", "--keep-vs-drop"])
+    b1 = _rep_side(tmp_path, "b1.json", {"a": [1, 2], "b": [3]}, batches=(("a",), ("b",)))
+    with pytest.raises(SystemExit, match="same realized batch size"):
+        cli.main(["--reference", b1.path, "--other", other.path, "--replicate"])

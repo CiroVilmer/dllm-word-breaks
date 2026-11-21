@@ -85,6 +85,40 @@ def test_k1_like_behaviour_documented():
     assert sel.positions == (10,)
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+def test_tau_one_is_left_to_right_one_token(dtype):
+    # L2R of checkpoint 4 (preregistration §2): a probability is never > 1.0, so every step
+    # takes the fallback, even when confidences round to exactly 1.0 in the softmax dtype
+    sel = select([1.0, 1.0, 0.99, 1.0], tau=1.0, dtype=dtype)
+    assert sel.positions == (10,)
+    assert sel.why == ("forced_leftmost",)
+    sel = select([0.2, 1.0, 1.0], tau=1.0, pos=[14, 15, 20], dtype=dtype)
+    assert sel.positions == (14,)
+
+
+def test_decode_batch_tau_one_reveals_the_leftmost_candidate_each_step():
+    model = StubV2BatchModel(seed=2, stop_rate=0.0)
+    adapter = FastDLLMv2BatchAdapter(
+        model, mask_id=MASK, stop_id=STOP, pad_id=PAD, block_cache=False
+    )
+    gen = torch.Generator().manual_seed(1)
+    prompts = [torch.randint(0, 50, (n,), generator=gen) for n in (7, 30, 41)]
+    res = decode_batch(
+        adapter,
+        prompts,
+        64,
+        selection="planner",
+        finished_rows="keep",
+        planner=build_planner("threshold-prefix", tau=1.0),
+    )
+    for row in res.rows:
+        steps = [s for s in row.steps if s.role == "decode"]
+        assert steps
+        for s in steps:
+            assert len(s.chosen) == 1 and s.why == ("forced_leftmost",)
+            assert s.chosen[0] == min(s.cand)
+
+
 def test_names_and_params():
     rule = ThresholdPrefix(0.9)
     assert rule.name == "threshold-prefix" and rule.published_name == "PARD"

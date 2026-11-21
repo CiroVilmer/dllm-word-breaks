@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-31
+updated: 2026-11-20
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -127,3 +127,12 @@ Salen de [[2026-10-27-ar-baselines-harness]] (estado de cada pregunta en su últ
 - **Identidad de tokens entre VMs.** `co-reveal` k = 2 corrió en la VM de Ciro y los brazos en la de Franco (mismo driver, torch, CUDA y transformers; Python 3.11.17 vs 3.11.18). No se midió si `co-reveal` da los mismos tokens en las dos VMs; sin eso, parte de cada diferencia brazo − `co-reveal` del gráfico 32 puede ser la máquina `[hipótesis]`. Ver [[2026-11-14-checkpoint2-arm-plots]].
 - **`steps_total` de T3b.1.** La tabla 38 usa `nfe_decode` como cantidad de pasos de decodificación; confirmar con Ciro.
 - **`one-per-word` con dos piezas en el mismo forward.** 115 de 40.806 palabras multi-token (es) y 5 de 3.654 (en) de la salida final tienen dos piezas reveladas juntas [medido: `checkpoint-2/plots/data/checks.md`]. La explicación probable (R3 sobre tokens predichos vs palabra final) no se verificó.
+
+## Checkpoint 4, auditoría (2026-11-20)
+
+De [[2026-11-20-audit-checkpoint4]]. Ninguna tiene respuesta.
+
+- **Celdas por confianza debajo de lo publicado.** En MGSM inglés, k = 1 da 76,5 y threshold τ = 0,9 da 73,0 `[medido: results/planner-vs-model/existing_data.txt]`; el paper de PARD reporta 83,6 y 82,5 en GSM8K para los samplers por confianza, y 83,8 para PARD, contra nuestro 83,5 `[fuente: 2607.24306 Tabla 1, p. 7]`. Otros ítems, cap y prompts. Ya estaba planteada en [[2026-11-18-planner-vs-model-test]].
+- **Cuánto paraleliza PARD en FLORES+.** Sin dato hasta que corra checkpoint 4. Con threshold τ = 0,9 son 1,18 (es) y 1,32 (en) tokens por forward `[medido: results/planner-vs-model/audit_recompute.txt, sección 1]`.
+- **¿L2R es el techo de las reglas de prefijo?** Hipótesis en inglés y en español; ningún paper leído lo mide en español.
+- **¿El tamaño de batch tiene un efecto sistemático?** En el piloto, batch 16 da más accuracy que batch 1 en las cuatro celdas, con n de 47 a 49 `[medido: existing_data.txt, "Noise floor"]`. Puede ser ruido.
