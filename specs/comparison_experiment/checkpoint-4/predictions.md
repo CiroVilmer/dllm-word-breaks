@@ -38,7 +38,7 @@ The synthesis implies an MGSM interaction of (66 − 63.5) − (81 − 83.5) = +
 
 These numbers are why Ciro moved the decision to FLORES+.
 
-**Label probabilities under the final rule (FLORES+ decides; preregistration §5-6).** Derived by the lead agent from the synthesis, not given by the forecasters [hypothesis]:
+**Label probabilities on FLORES+, under the labels of preregistration §5.** The revision of 2026-11-20 (preregistration §13) changed what the labels are used for (§6), not the labels, so these numbers stand. Derived by the lead agent from the synthesis, not given by the forecasters [hypothesis]:
 - The true effect is normal, with the synthesis point as mean and the 80% interval as ±1.28 SD.
 - The standard errors are the same-run proxies of preregistration §4: 0.125 (Q1) and 0.141 (Q2) chrF++.
 - Labels are effect-first; "relevant" means the 95% CI lower bound is above 1 chrF++.

@@ -278,7 +278,11 @@ Cells, all Fast-dLLM v2, Spanish and English, all main items, batch 16:
 - the replicate comparison;
 - language fidelity where it ran.
 
-The contrasts, labels, decomposition, output-length tables and mechanism analysis are the humans' (`scripts/checkpoint4.py`, preregistration §3–§8). Report them absent with the reason "humans' analysis, preregistration §5".
+The contrasts, labels, readings, decomposition, dose, sensitivity and output-length tables and the mechanism analysis are the humans' (`scripts/checkpoint4.py`, preregistration §3–§8). Report them absent with the reason "humans' analysis, preregistration §5".
+
+**What RESULT.md must not say.** Do not write which direction the result supports. Do not call any number "the planner part" or "the model part", and do not call L2R a ceiling.
+
+**Run directories.** List in RESULT.md the run directory of every checkpoint 4 cell, per benchmark and language. Leave everything under `runs/` in place.
 
 **RESULT.md headline for checkpoint 4:** the replicate's token identity against checkpoint 3 (n_identical / n_items, per language), and the IFEval branch taken.
 
