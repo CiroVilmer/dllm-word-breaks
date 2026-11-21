@@ -1,0 +1,25 @@
+# Checkpoint 4 (issue #27, planner vs model on the same weights;
+# specs/comparison_experiment/checkpoint-4/preregistration.md §2, §7), mgsm main items, Fast-dLLM v2 7B,
+# batched engine at the global batch 16 (checkpoint 0 memory check,
+# results/comparison-final/checkpoint-0/tables/memory.md):
+#   1. L2R: count rule threshold-prefix x co-reveal at tau = 1.0 (slug ptau1.0-b16). A softmax
+#      probability is never > 1.0, so every step takes the fallback and reveals exactly one token, the
+#      leftmost masked position of the active sub-block;
+#   2. PARD replicate: threshold-prefix x co-reveal at tau = 0.9, the value checkpoint 3 used
+#      (2607.24306 §5.2). Its reference is checkpoint 3's ptau0.9-b16 cell of cp3-dllm-mgsm: every
+#      setting is the same, so the two runs can be compared token by token (batch_agreement.py
+#      --replicate).
+# Copied from cp1-main-mgsm.yaml (and cp3-dllm-mgsm.yaml): the same -main dataset (es and en in one
+# file, 200 main pairs; the 50 pilot pairs held out), max_new_tokens, seeds, engine and batch, so the
+# canonical batches hold the same items as in checkpoints 1 to 3. Cell order: L2R, then PARD.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp4-dllm-mgsm.yaml
+name: cp4-dllm-mgsm
+description: Checkpoint 4, mgsm, 200 main pairs per language, Fast-dLLM v2 7B L2R (threshold-prefix tau=1.0) and the PARD replicate (threshold-prefix tau=0.9), batch 16.
+dataset: datasets/mgsm-cot-0shot-v1-main.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [1.0], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [16]}

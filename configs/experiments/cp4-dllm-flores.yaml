@@ -1,0 +1,22 @@
+# Checkpoint 4 (issue #27, planner vs model on the same weights;
+# specs/comparison_experiment/checkpoint-4/preregistration.md §2, §7), flores main items, Fast-dLLM v2
+# 7B, batched engine at the global batch 16 (checkpoint 0 memory check,
+# results/comparison-final/checkpoint-0/tables/memory.md):
+#   1. L2R: count rule threshold-prefix x co-reveal at tau = 1.0 (slug ptau1.0-b16): exactly one token
+#      per step, the leftmost masked position of the active sub-block;
+#   2. PARD: threshold-prefix x co-reveal at tau = 0.9, the value checkpoint 3 used (2607.24306 §5.2).
+#      PARD did not run on FLORES+ before.
+# Copied from cp1-main-flores.yaml: the same -main dataset (en->es is the Spanish condition, es->en the
+# English one, 962 main pairs in one file; the 50 pilot pairs held out), max_new_tokens, seeds, engine
+# and batch, so the canonical batches hold the same items as in checkpoint 1. Cell order: L2R, then PARD.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp4-dllm-flores.yaml
+name: cp4-dllm-flores
+description: Checkpoint 4, flores, 962 main pairs per language, Fast-dLLM v2 7B L2R (threshold-prefix tau=1.0) and PARD (threshold-prefix tau=0.9), batch 16.
+dataset: datasets/gated/flores-plus-devtest-v1-main.jsonl
+max_new_tokens: 128
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [1.0], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [16]}

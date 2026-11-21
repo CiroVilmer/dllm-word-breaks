@@ -1,0 +1,20 @@
+# Checkpoint 4 (issue #27, planner vs model on the same weights;
+# specs/comparison_experiment/checkpoint-4/preregistration.md §2, §7), ifeval main items, Fast-dLLM v2
+# 7B, batched engine at the global batch 16 (checkpoint 0 memory check,
+# results/comparison-final/checkpoint-0/tables/memory.md):
+#   1. L2R: count rule threshold-prefix x co-reveal at tau = 1.0 (slug ptau1.0-b16): exactly one token
+#      per step, the leftmost masked position of the active sub-block;
+#   2. PARD at tau = 0.9 only if the MGSM replicate differs from checkpoint 3's PARD (conditional rule of
+#      preregistration §7); the worker adds that cell before this job starts, or leaves it out.
+# Copied from cp1-main-ifeval.yaml: the same -main dataset (IFEval en and IFEval_es in one file, 491
+# main pairs; the 50 pilot pairs held out), max_new_tokens, seeds, engine and batch, so the canonical
+# batches hold the same items as in checkpoints 1 to 3.
+# Plan: uv run python scripts/bench.py plan configs/experiments/cp4-dllm-ifeval.yaml
+name: cp4-dllm-ifeval
+description: Checkpoint 4, ifeval, 491 main pairs per language, Fast-dLLM v2 7B L2R (threshold-prefix tau=1.0), batch 16.
+dataset: datasets/ifeval-v1-main.jsonl
+max_new_tokens: 1280
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [1.0], engine: batched, batch: [16]}
