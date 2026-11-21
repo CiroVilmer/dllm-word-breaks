@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-11-18
-updated: 2026-11-18
+updated: 2026-11-20
 author: ciro
 written_by: claude-code
 tags: [research, issue-27, planner-vs-model, hypothesis-test, experiment-design, pard, power]
@@ -172,6 +172,7 @@ Recomiendo **C**. Es la opción más chica que puede decidir algo en "la mayorí
 - **Análisis de mecanismo**: Ciro no está convencido de la primera divergencia. Queda en discusión.
 - **Token identity entre VMs**, y qué efecto tuvo el `git_dirty` de checkpoint 1: lo mide la réplica.
 - **¿L2R es el techo de las reglas de prefijo en español?** En inglés lo es según 2607.24306 §5.2; en español no se sabe.
+  - Comentario de la auditoría, 2026-11-20 ([[2026-11-20-audit-checkpoint4]], H4): §5.2 dice que AR es el mejor en promedio, no en cada benchmark; en la Tabla 1 PARD le gana en MBPP Base con Fast-dLLM v2 (69,6 contra 69,3) `[fuente: 2607.24306 Tabla 1, p. 7]`. En inglés también es una hipótesis.
 - **Discrepancia con el paper de PARD**: en inglés, nuestro PARD − k1 en MGSM da +7,0 pp [2,0; 12,0], y el paper da PARD − Sequential Confidence = +0,2 en GSM8K. ¿Es por el setup, por el benchmark o por ruido entre VMs?
 - **Composición de idiomas de LLaMA-Nemotron**, y qué subset usó Fast-dLLM v2. La hipótesis central del profesor depende de esto y no está documentada.
 - **Validación del detector de palabras rotas** (tabla 36): sin ella, la rama "planner contra palabras rotas" no puede decidir nada.

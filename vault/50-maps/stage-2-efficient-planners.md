@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-02
+updated: 2026-11-20
 author: ciro
 written_by: claude-code
 tags: [stage-2, moc]
@@ -51,3 +51,5 @@ Notas de modelo (borradores sin revisión humana; selección propuesta en [[ADR-
 Decisiones en `specs/comparison_experiment/decisions/` (2026-11-02). Investigación: [[2026-10-31-experiment-spec-research]], [[2026-11-02-comparison-metrics]], [[2026-11-02-comparison-models]], [[2026-11-02-harness-readiness-audit]]. Sesiones siguientes: [[2026-11-02-ciro-harness-comparison-experiment]], [[2026-11-02-ciro-comparison-spec-plan]]. Log: [[2026-11-02-ciro-comparison-experiment-spec]]. Borradores sin revisión humana.
 
 Checkpoint 2 (brazos E3b a k = 2, 2026-11-13/14): resultados en `results/comparison-final/checkpoint-2/`, gráficos y tablas renderizados después de la corrida según [[2026-11-14-checkpoint2-arm-plots]]; log [[2026-11-14-franco-checkpoint2-results]]. Descriptivo, sin revisión humana.
+
+Checkpoint 4 (issue #27, planner vs modelo; sin correr al 2026-11-20): diseño en `specs/comparison_experiment/checkpoint-4/preregistration.md`, investigación previa [[2026-11-18-planner-vs-model-test]], auditoría independiente antes del lanzamiento [[2026-11-20-audit-checkpoint4]] (revisión de la preregistración en su §13). Sin revisión humana.
