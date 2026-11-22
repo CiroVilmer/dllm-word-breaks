@@ -101,3 +101,34 @@ No hacen falta fuentes nuevas: los métodos (bootstrap pareado por ítem, etique
   - El preámbulo de FLORES+ explica el G de FLORES+ y la ventaja de k = 1 sobre L2R en FLORES+ español.
 
   El detalle y las salvedades están en el PDF y en [[open-questions]].
+
+## Segunda ronda (2026-11-22): medición antes del veredicto
+
+Pedido de Ciro después de discutir el Cuadro 13. Se escribió antes del código.
+
+- **Fuentes nuevas.**
+  - Paper de Fast-dLLM v2 (2509.26328): §3.2, §4.1 y Tabla 1, verificados con el texto extraído del PDF. Parte de Qwen2.5-7B-Instruct y entrena con un subconjunto de LLaMA-Nemotron. El control «Nemo-FT» (next-token prediction con los mismos datos) mantiene IFEval (69,5 contra 70,8) y sube GSM8K (84,1). Fast-dLLM v2 cae en IFEval (61,4) y en MATH (61,6).
+  - Card de `nvidia/Llama-Nemotron-Post-Training-Dataset`: no declara idiomas. Tiene unos 22 M de muestras de math y 10 M de code.
+  - Card de `BSC-LT/IFEval_es`: traducción profesional de una sola persona; mismos 541 prompts y tipos de instrucción.
+  - lm-eval 0.4.13: los verificadores de `ifeval_es` cuentan con spaCy y usan `langdetect`; los de inglés usan NLTK y regex.
+  - Shi et al. 2022 (MGSM): traducción profesional y respuesta entera.
+- **Qué se construye (todo en CPU, análisis de sensibilidad; el puntaje oficial no cambia, porque cambiarlo es un cambio de spec que decide el equipo):**
+  1. **FLORES+ con la línea de la traducción.**
+     - Regla: si la primera línea termina en «:» y hay más texto, se puntúa la primera línea no vacía siguiente; si no, la primera línea, como hoy.
+     - Para todas las celdas de FLORES+ con run dirs: cp1 (k = 1, 2, 4, 8 y threshold, en el checkout `dllm-planners-analysis`), cp3 (Qwen) y cp4 (L2R y PARD).
+     - Chequeo previo: con el corte oficial, las estadísticas tienen que dar idénticas a `chrf_stats` de `items.csv`.
+     - Referencias: `build_benchmarks.py build flores-plus-devtest --offline`, desde la caché de HF.
+  2. **IFEval por tipo de instrucción**, con la re-puntuación de lm-eval (`scoring.lm_eval_replay.score_results`) sobre las salidas guardadas de Qwen, k = 1, L2R y PARD. Chequeo previo: el nivel de prompt tiene que dar igual que `quality_primary`.
+  3. **MGSM con `strict-match`** contra `flexible-extract`; los dos ya están en `items.csv`.
+  4. **Idioma de una muestra de LLaMA-Nemotron.** Se bajan rangos de bytes de cada jsonl con HTTP Range en offsets aleatorios (semilla 0) y se detecta el idioma con `langdetect`. Sin bajar los archivos enteros y sin datos del usuario en las requests. Sesgo conocido: muestrear por offset de bytes favorece las filas largas.
+- **Resultados de la segunda ronda** [medido; nadie los revisó]:
+  - **FLORES+ con la línea de la traducción** (`analysis/flores/rescored_contrasts.csv`; el puntaje oficial recalculado coincide con `items.csv` en las 8 celdas):
+    - G contra Qwen: k = 1 pasa de +2,31 a +0,00 [−0,68; +0,68]; threshold, de +2,77 a +0,45; L2R, de +4,05 a −0,65 [−1,35; +0,03]; PARD, de +4,28 a −0,41.
+    - Con co-reveal paralelo el déficit sigue: k = 2 +3,09, k = 4 +7,60, k = 8 +4,28.
+    - Q1 (+0,40) y Q2 (+0,24) no cambian.
+  - **IFEval por tipo de instrucción** (`analysis/ifeval/`; el nivel de prompt coincide con `items.csv` en las 4 celdas):
+    - La pérdida extra del español se concentra en `punctuation:no_comma` (L2R 32 % contra 85 % de Qwen en español; 79 % contra 97 % en inglés) y `startend:end_checker` (32 % contra 77 %).
+    - Sin los prompts con esas dos instrucciones (409 de 491 pares), la brecha extra baja de +5,1 a +2,4 pp.
+    - Las despedidas tipo «Espero que esto te ayude… ¡Que tengas un gran día!» aparecen en 79 de 491 salidas en español de L2R, contra 22 de Qwen (regex).
+  - **MGSM:** `strict-match` da 0 % en todas las celdas, porque el prompt no pide «La respuesta es»; no sirve para comparar.
+  - **LLaMA-Nemotron:** 0 de 1.600 registros muestreados en español (`analysis/nemotron/language.csv`).

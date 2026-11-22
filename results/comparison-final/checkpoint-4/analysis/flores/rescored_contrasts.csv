@@ -1,0 +1,31 @@
+cut,contrast,estimate,ci95_low,ci95_high,n_pairs
+official,Q1 = L2R - PARD (es),0.3971,0.2955,0.5138,962
+official,Q2 = Q1_es - Q1_en,0.2252,0.0982,0.3568,962
+official,k1 - L2R (es),2.0469,1.3484,2.8084,962
+official,k1 - L2R (en),0.3017,-0.2730,0.8620,962
+official,G(k1) = gap(k1) - gap(qwen),2.3074,1.0894,3.6221,962
+official,G(k2) = gap(k2) - gap(qwen),3.8212,2.6134,5.0290,962
+official,G(k4) = gap(k4) - gap(qwen),8.7966,7.5191,10.0280,962
+official,G(k8) = gap(k8) - gap(qwen),5.5193,4.0446,6.9229,962
+official,G(tau) = gap(tau) - gap(qwen),2.7654,1.5318,4.1140,962
+official,G(l2r) = gap(l2r) - gap(qwen),4.0525,2.6667,5.4501,962
+official,G(pard) = gap(pard) - gap(qwen),4.2777,2.8848,5.6530,962
+official,interaction k2 vs k1 = (k2-k1)_es - (k2-k1)_en,-1.5139,-2.5656,-0.5088,962
+official,interaction k4 vs k1 = (k4-k1)_es - (k4-k1)_en,-6.4892,-7.7078,-5.2861,962
+official,interaction k8 vs k1 = (k8-k1)_es - (k8-k1)_en,-3.2120,-4.6033,-1.8086,962
+official,interaction tau vs k1 = (tau-k1)_es - (tau-k1)_en,-0.4581,-0.7631,-0.2131,962
+translation_line,Q1 = L2R - PARD (es),0.4020,0.2533,0.5439,962
+translation_line,Q2 = Q1_es - Q1_en,0.2403,0.0719,0.4065,962
+translation_line,k1 - L2R (es),-0.7719,-1.1598,-0.3928,962
+translation_line,k1 - L2R (en),-0.1197,-0.4525,0.2182,962
+translation_line,G(k1) = gap(k1) - gap(qwen),0.0045,-0.6791,0.6770,962
+translation_line,G(k2) = gap(k2) - gap(qwen),3.0866,2.2219,3.9584,962
+translation_line,G(k4) = gap(k4) - gap(qwen),7.6007,6.5145,8.6625,962
+translation_line,G(k8) = gap(k8) - gap(qwen),4.2808,2.9856,5.5360,962
+translation_line,G(tau) = gap(tau) - gap(qwen),0.4495,-0.2830,1.1617,962
+translation_line,G(l2r) = gap(l2r) - gap(qwen),-0.6477,-1.3452,0.0343,962
+translation_line,G(pard) = gap(pard) - gap(qwen),-0.4074,-1.1203,0.2771,962
+translation_line,interaction k2 vs k1 = (k2-k1)_es - (k2-k1)_en,-3.0822,-3.7979,-2.3506,962
+translation_line,interaction k4 vs k1 = (k4-k1)_es - (k4-k1)_en,-7.5963,-8.5685,-6.6002,962
+translation_line,interaction k8 vs k1 = (k8-k1)_es - (k8-k1)_en,-4.2763,-5.4585,-3.0620,962
+translation_line,interaction tau vs k1 = (tau-k1)_es - (tau-k1)_en,-0.4451,-0.7766,-0.1741,962

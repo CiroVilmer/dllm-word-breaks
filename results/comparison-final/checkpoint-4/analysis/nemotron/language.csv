@@ -1,0 +1,17 @@
+file,field,n,en,es,other,top_other
+SFT/math/math_v1.1.jsonl,input,200,200,0,0,
+SFT/math/math_v1.1.jsonl,output,200,200,0,0,
+SFT/math/math_v1.jsonl,input,200,200,0,0,
+SFT/math/math_v1.jsonl,output,200,200,0,0,
+SFT/code/code_v1.1.jsonl,input,200,200,0,0,
+SFT/code/code_v1.1.jsonl,output,200,200,0,0,
+SFT/code/code_v1.jsonl,input,200,200,0,0,
+SFT/code/code_v1.jsonl,output,200,199,0,1,sv:1
+SFT/science/science.jsonl,input,200,200,0,0,
+SFT/science/science.jsonl,output,200,200,0,0,
+SFT/chat/chat.jsonl,input,200,181,0,19,fr:4;zh-cn:4;pt:3;short:2;id:2;ko:1;ja:1;hu:1;ca:1
+SFT/chat/chat.jsonl,output,200,189,0,11,zh-cn:5;fr:4;ko:1;ja:1
+SFT/safety/safety.jsonl,input,200,200,0,0,
+SFT/safety/safety.jsonl,output,200,200,0,0,
+RL/instruction_following/instruction_following.jsonl,input,200,200,0,0,
+RL/instruction_following/instruction_following.jsonl,output,200,0,0,200,short:200
