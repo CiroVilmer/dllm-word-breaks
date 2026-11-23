@@ -1,0 +1,13 @@
+subset,cell,lang,n,score
+all pairs,qwen,es,491,0.6619
+all pairs,qwen,en,491,0.7413
+all pairs,l2r,es,491,0.5234
+all pairs,l2r,en,491,0.6538
+all pairs,pard,es,491,0.5173
+all pairs,pard,en,491,0.6538
+without no_comma / end_checker,qwen,es,409,0.6870
+without no_comma / end_checker,qwen,en,409,0.7408
+without no_comma / end_checker,l2r,es,409,0.5770
+without no_comma / end_checker,l2r,en,409,0.6553
+without no_comma / end_checker,pard,es,409,0.5672
+without no_comma / end_checker,pard,en,409,0.6553

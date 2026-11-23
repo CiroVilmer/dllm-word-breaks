@@ -11,7 +11,7 @@
    among the first ones how many outputs never contain the gold number (a reasoning error rather than an
    extraction problem).
 
-Writes results/comparison-final/checkpoint-4/analysis/style/{ifeval_gap.csv,signoffs.csv,mgsm_overlap.csv}.
+Writes results/comparison-final/checkpoint-4/analysis/style/{ifeval_gap.csv,ifeval_scores.csv,signoffs.csv,mgsm_overlap.csv,mgsm_strict.csv,gaps.csv}.
 
 Run: uv run python results/comparison-final/checkpoint-4/analysis/style_checks.py
 Research note: vault/10-research/investigations/2026-11-21-checkpoint4-analysis.md.
@@ -144,6 +144,26 @@ def main() -> None:
                 row.update({"G_pp": "", "G_ci95_low": "", "G_ci95_high": ""})
             rows.append(row)
     write("ifeval_gap.csv", rows)
+
+    # real per-language scores of each cell on both subsets (same pairs as ifeval_gap.csv)
+    sc_rows = []
+    for subset, keep in [
+        ("all pairs", set(pairs)),
+        ("without no_comma / end_checker", {p for p in pairs if p not in styled}),
+    ]:
+        for c in IFEVAL:
+            for lang in ["es", "en"]:
+                v = [sc[c][item[(p, lang)]] for p in pairs if p in keep]
+                sc_rows.append(
+                    {
+                        "subset": subset,
+                        "cell": c,
+                        "lang": lang,
+                        "n": len(v),
+                        "score": f"{sum(v) / len(v):.4f}",
+                    }
+                )
+    write("ifeval_scores.csv", sc_rows)
 
     so = []
     for c, (_, _, run) in IFEVAL.items():
