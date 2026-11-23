@@ -82,6 +82,7 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - Con el OK de Ciro: FLORES+ re-puntuado con la línea de la traducción, IFEval por tipo de instrucción, MGSM con `strict-match` (no sirve: da 0 % en todo) y el idioma de una muestra de LLaMA-Nemotron (0 de 1.600 en español).
   - Documento corto `reports/checkpoint_4/checkpoint-4-lectura-critica.pdf` (7 páginas, para el equipo y el profesor); el análisis completo quedó en `reports/checkpoint_4/completo/`, como pidió Ciro.
   - Revisión de Ciro sobre ese documento: no usar G (la diferencia de diferencias) sino los puntajes reales de cada modelo e idioma; sacar de la propuesta el paso de corregir la medición; agregar el plan de entrenamiento del issue #27 (control en 1.5B, como autoregresivo y como difusión, y conversión con datos en español). Hecho. El análisis completo conserva G porque es parte del análisis preregistrado.
+  - Segunda revisión de Ciro: el documento corto queda solo con los puntajes oficiales; los puntajes corregidos de FLORES+ (línea de la traducción: no descarta ítems, cambia el texto puntuado en 153 de 962 salidas en español de L2R y PARD, los mismos ítems en los dos planners) y de IFEval quedan solo en el completo, porque confunden y el efecto ya es chico.
 
 ## Decisiones
 

@@ -1,7 +1,7 @@
 # ruff: noqa: E501
-"""Figure of the checkpoint 4 critical reading: the real scores of Qwen2.5-7B AR, L2R and PARD per
-benchmark and language, official and after the measurement corrections (FLORES+ translation line;
-IFEval without the no_comma / end_checker prompts), from the analysis CSVs. Run from the repo root:
+"""Figure of the checkpoint 4 critical reading: the official scores of Qwen2.5-7B AR, L2R and PARD per
+benchmark and language, with their 95% CIs, from the analysis CSVs. (The corrected FLORES+ and IFEval
+scores are only in the full report, reports/checkpoint_4/completo/.) Run from the repository root:
 
     uv run --with matplotlib python reports/checkpoint_4/figures.py
 
@@ -36,23 +36,13 @@ def main() -> None:
         for r in rows(CK4 / "plots/data/cells.csv")
         if r["cell"] in ("qwen", "l2r", "pard")
     }
-    flo = {
-        (r["cell"], r["lang"]): float(r["chrf_translation_line"])
-        for r in rows(CK4 / "analysis/flores/rescored.csv")
-    }
-    ife = {
-        (r["cell"], r["lang"]): 100 * float(r["score"])
-        for r in rows(CK4 / "analysis/style/ifeval_scores.csv")
-        if r["subset"] == "without no_comma / end_checker"
-    }
     scale = {"mgsm": 100, "flores": 1, "ifeval": 100}
-    corrected = {"flores": flo, "ifeval": ife}
     titles = {
         "mgsm": "MGSM (exact match, %)",
         "flores": "FLORES+ (chrF++ de corpus)",
         "ifeval": "IFEval (prompt-level strict, %)",
     }
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.9), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True)
     ylabels = []
     for ax, bench in zip(axes, ["mgsm", "flores", "ifeval"], strict=True):
         y = 0
@@ -75,18 +65,14 @@ def main() -> None:
                     lw=1.4,
                     ms=5,
                 )
-                ax.text(hi + 0.6, y + 0.18, f"{s:.1f}".replace(".", ","), fontsize=7, color=color)
-                if bench in corrected:
-                    c = corrected[bench][(m, lang)]
-                    ax.plot(c, y - 0.28, marker="D", mfc="white", mec=color, ms=5, lw=0)
-                    ax.text(
-                        c + 0.6,
-                        y - 0.42,
-                        f"{c:.1f}".replace(".", ","),
-                        fontsize=7,
-                        color=color,
-                        style="italic",
-                    )
+                ax.text(
+                    hi + 0.6,
+                    y + 0.05,
+                    f"{s:.1f}".replace(".", ","),
+                    fontsize=7.5,
+                    color=color,
+                    va="center",
+                )
                 ticks.append(y)
                 if bench == "mgsm":
                     ylabels.append(f"{mname} · {lname}")
@@ -103,7 +89,7 @@ def main() -> None:
     fig.text(
         0.01,
         0.01,
-        "Círculo con IC95: puntaje oficial. Rombo vacío: corregido (FLORES+: línea de la traducción; IFEval: sin los prompts de «no uses comas» y «terminá con la frase»). Sin revisión humana.",
+        "Puntajes oficiales con IC95 (bootstrap por ítem). Sin revisión humana.",
         fontsize=7,
         color="#555555",
     )
