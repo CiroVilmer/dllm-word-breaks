@@ -12,6 +12,7 @@ Reads (local, gitignored): the FLORES+ run dirs and items.csv of L2R and PARD (c
 tau 0.9 (cp1; run dirs from --cp1-runs, default the sibling dllm-planners-analysis checkout) and
 Qwen2.5-7B AR (cp3). Writes to results/comparison-final/checkpoint-4/analysis/flores/:
 - preambles.csv: per cell x language, n, n_preamble, share;
+- preamble_overlap.csv: per language, how many items carry a preamble in L2R, in PARD and in both;
 - contrasts.csv: corpus chrF++ contrasts on all pairs and on the pairs with no preamble in any of the
   five cells and either language: Q1 = L2R - PARD (es), Q2 = Q1_es - Q1_en, k = 1 - L2R (es, en),
   G(L2R), G(PARD); paired percentile bootstrap over pairs (es and en drawn together), 2000 resamples,
@@ -123,6 +124,28 @@ def main() -> None:
         w = csv.DictWriter(fh, fieldnames=list(pre_rows[0]))
         w.writeheader()
         w.writerows(pre_rows)
+
+    # which items carry a preamble in L2R and in PARD (is it the planner or the model?)
+    ov = []
+    for lang in ["es", "en"]:
+        sets = {
+            c: {i for i, x in data[c].items() if x["lang"] == lang and x["pre"]}
+            for c in ("l2r", "pard")
+        }
+        ov.append(
+            {
+                "lang": lang,
+                "n_l2r": len(sets["l2r"]),
+                "n_pard": len(sets["pard"]),
+                "n_both": len(sets["l2r"] & sets["pard"]),
+                "n_only_l2r": len(sets["l2r"] - sets["pard"]),
+                "n_only_pard": len(sets["pard"] - sets["l2r"]),
+            }
+        )
+    with open(OUT / "preamble_overlap.csv", "w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(ov[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(ov)
 
     pairs = sorted({x["pair"] for x in data["l2r"].values()})
     idx = {(x["pair"], x["lang"]): sid for sid, x in data["l2r"].items()}

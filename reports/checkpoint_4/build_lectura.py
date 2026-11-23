@@ -17,6 +17,7 @@ Not reviewed by a human.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -238,20 +239,95 @@ def s3(D):
 
 
 def s4(D):
+    s = D.score
+    ident = {
+        (r["benchmark"], r["lang"]): fl(r["share_identical"])
+        for r in rows(f"{A}/mechanism/identity.csv")
+    }
+    dose = {
+        (r["benchmark"], r["lang"]): fl(r["tokens_per_forward_pard"])
+        for r in rows(f"{TABLES}/dose.csv")
+    }
+    lens = {(r["benchmark"], r["role"], r["lang"]): r for r in rows(f"{TABLES}/lengths.csv")}
+    kinds = {
+        (r["cell"], r["lang"], r["kind"]): 100 * fl(r["strict_rate"])
+        for r in rows(f"{A}/ifeval/kinds.csv")
+    }
+    ovl = {r["lang"]: r for r in rows(f"{A}/flores/preamble_overlap.csv")}
+    fid_fail = one(
+        f"{CK4}/plots/data/fidelity.csv",
+        benchmark="flores",
+        cell="l2r",
+        lang="es",
+        subset="all",
+        reading="strip_math",
+    )
+    fail_en = json.loads(fid_fail["fail_labels"]).get("en", 0)
+    o, i = D.ov, D.inst
     sec("Qué explica cada caso", "4", newpage=False)
-    sec("MGSM: errores de razonamiento en español", "4.1", level=2, newpage=False)
-    o = D.ov
     P(
-        f"De los ítems en español que Qwen resuelve y L2R no ({o[('l2r', 'es')]['qwen_right_cell_wrong']}), en {o[('l2r', 'es')]['lost_gold_absent']} el número correcto no aparece en ningún lado de la salida: son errores de razonamiento, no de extracción. En inglés pasa al revés: L2R resuelve {o[('l2r', 'en')]['qwen_wrong_cell_right']} ítems que Qwen no y falla {o[('l2r', 'en')]['qwen_right_cell_wrong']} que Qwen sí {M}. El extractor tiene artefactos (por ejemplo, «8 centímetros… de la 1:00 p. m. a las 5:00 p. m.» se extrae como «00»), pero afectan igual a Qwen y a L2R. El modelo sigue escribiendo en español: la fidelidad de idioma de L2R en MGSM español es {num(D.fid[('mgsm', 'l2r', 'es', 'all')], 2)} {M}."
+        "Para cada benchmark: qué mide, qué vemos con los puntajes y qué puede estar detrás. Lo que no está medido va marcado como hipótesis."
     )
-    sec("FLORES+: el formato de la respuesta", "4.2", level=2, newpage=False)
+
+    sec("MGSM: el razonamiento matemático en español", "4.1", level=2, newpage=False)
     P(
-        f"El puntaje de FLORES+ mira solo la primera línea de la salida. En {pct(D.pre[('l2r', 'es')]['share'], 0)} de las traducciones al español, Fast-dLLM v2 escribe primero «Claro, aquí tienes la traducción al español de la frase en inglés:» y traduce en la línea siguiente; Qwen lo hace en {pct(D.pre[('qwen', 'es')]['share'], 0)} {M}. En esos casos se puntúa el preámbulo y no la traducción. Por eso el chrF++ oficial exagera la caída del español en traducción; la medición con la línea de la traducción está en {COMPLETO}."
+        "<b>Qué mide.</b> Problemas de matemática escolar resueltos con una cadena de razonamiento; se puntúa el último número de la respuesta. Son los mismos problemas en los dos idiomas, así que es el benchmark donde la comparación entre idiomas es más limpia."
     )
-    sec("IFEval: una caída general y dos instrucciones de formato", "4.3", level=2, newpage=False)
-    i = D.inst
     P(
-        f"En inglés, Fast-dLLM v2 pasa de {v(D.score('ifeval', 'en', 'qwen'))} (Qwen) a {v(D.score('ifeval', 'en', 'l2r'))}, como en el paper (70,8 a 61,4) {F}. En español cae más, y lo extra se concentra en dos instrucciones. «No uses comas»: Qwen la cumple en {num(i[('qwen', 'es', 'punctuation:no_comma')], 0)} % y L2R en {num(i[('l2r', 'es', 'punctuation:no_comma')], 0)} % (en inglés, {num(i[('qwen', 'en', 'punctuation:no_comma')], 0)} % y {num(i[('l2r', 'en', 'punctuation:no_comma')], 0)} %). «Terminá la respuesta con la frase X»: {num(i[('qwen', 'es', 'startend:end_checker')], 0)} % y {num(i[('l2r', 'es', 'startend:end_checker')], 0)} % {M}. Las dos chocan con un estilo nuevo: despedidas como «Espero que esto te ayude, ¡que tengas un gran día!» después de la respuesta, en {pct(D.so[('l2r', 'es')]['share'], 0)} de las respuestas en español de L2R contra {pct(D.so[('qwen', 'es')]['share'], 0)} de Qwen {M}."
+        f"<b>Qué vemos.</b> Fast-dLLM v2 mejora en inglés ({v(s('mgsm', 'en', 'qwen'))} con Qwen, {v(s('mgsm', 'en', 'l2r'))} con L2R) y empeora en español ({v(s('mgsm', 'es', 'qwen'))} y {v(s('mgsm', 'es', 'l2r'))}) {M}. De los {o[('l2r', 'es')]['qwen_right_cell_wrong']} ítems en español que Qwen resuelve y L2R no, en {o[('l2r', 'es')]['lost_gold_absent']} el número correcto no aparece en ningún lado de la salida: son errores de razonamiento, no de extracción. En inglés pasa al revés: L2R resuelve {o[('l2r', 'en')]['qwen_wrong_cell_right']} ítems que Qwen no y falla {o[('l2r', 'en')]['qwen_right_cell_wrong']} que Qwen sí. El extractor tiene artefactos (por ejemplo, «8 centímetros… de la 1:00 p. m. a las 5:00 p. m.» se extrae como «00»), pero afectan igual a Qwen y a L2R. El modelo sigue razonando en español: la fidelidad de idioma de L2R en MGSM español es {num(D.fid[('mgsm', 'l2r', 'es', 'all')], 2)} {M}."
+    )
+    P(
+        f"<b>El planner cambia el texto, no el resultado.</b> L2R y PARD escriben exactamente la misma respuesta en solo {pct(ident[('mgsm', 'es')], 0)} de los ítems en español, contra {pct(ident[('mgsm', 'en')], 0)} en inglés; aun así aciertan casi lo mismo ({v(s('mgsm', 'es', 'l2r'))} y {v(s('mgsm', 'es', 'pard'))}) {M}."
+    )
+    P(
+        f"<b>Por qué puede pasar</b> {H}. La mejora en inglés encaja con los datos de adaptación, que son casi todos matemática: en el paper, Qwen ajustado con next-token prediction sobre los mismos datos también mejora en GSM8K (71,4 a 84,1) {F}. Para la caída en español hay tres explicaciones compatibles, que pueden sumarse:"
+    )
+    B(
+        [
+            "<b>Datos:</b> todo ese entrenamiento de matemática está en inglés. El modelo reforzó el razonamiento en inglés y el español no se benefició, o se degradó.",
+            "<b>Objetivo:</b> la difusión pega más en el razonamiento difícil. En el paper, MATH baja de 73,3 a 61,6 solo con difusión (con next-token prediction queda en 72,0). Si para este modelo razonar en español es más difícil, el golpe es mayor.",
+            "<b>Máscaras:</b> dentro de cada bloque, las posiciones ven máscaras a su derecha, algo que Qwen no tiene; podría afectar más al español.",
+        ]
+    )
+    P("MGSM en otros idiomas y el entrenamiento del paso 4 de la sección 7 permiten distinguirlas.")
+
+    sec("FLORES+: traducción y formato de la respuesta", "4.2", level=2, newpage=False)
+    P(
+        "<b>Qué mide.</b> Traducción de oraciones sueltas, puntuada con chrF++ sobre la primera línea de la salida. «Español» es traducir del inglés al español e «inglés» es la dirección inversa: son dos tareas distintas, así que los niveles de un idioma y del otro no se comparan entre sí."
+    )
+    P(
+        f"<b>Qué vemos.</b> Fast-dLLM v2 queda debajo de Qwen en los dos idiomas: en inglés {v(s('flores', 'en', 'l2r'))} contra {v(s('flores', 'en', 'qwen'))}, en español {v(s('flores', 'es', 'l2r'))} contra {v(s('flores', 'es', 'qwen'))} {M}. La caída en español es mayor, y buena parte se explica por el formato. En {pct(D.pre[('l2r', 'es')]['share'], 0)} de las traducciones al español, Fast-dLLM v2 escribe primero «Claro, aquí tienes la traducción al español de la frase en inglés:» y traduce en la línea siguiente; Qwen lo hace en {pct(D.pre[('qwen', 'es')]['share'], 0)}. En esos casos se puntúa el preámbulo, no la traducción. Coincide con la fidelidad de idioma: las {fail_en} líneas de las traducciones al español de L2R que fallan el control de idioma se detectan como inglés {M}."
+    )
+    P(
+        f"<b>Es del modelo, no del planner:</b> el preámbulo aparece en exactamente los mismos {ovl['es']['n_both']} ítems en español con L2R y con PARD. El orden de decodificación sí lo cambia: con orden por confianza (k = 1, checkpoint 1) aparece en {pct(D.pre[('k1', 'es')]['share'], 0)} de los ítems {M}. Por qué decodificar de izquierda a derecha favorece el preámbulo no lo sabemos."
+    )
+    P(
+        f"<b>En traducción, el planner actúa poco:</b> PARD revela en promedio {num(dose[('flores', 'es')], 2)} tokens por paso en español, casi uno. Por eso la diferencia con L2R es chica ({v(s('flores', 'es', 'pard'))} contra {v(s('flores', 'es', 'l2r'))}), aunque el test la detecta. Donde sí se nota es en las palabras rotas: {num(D.wb[('flores', 'es', 'pard')], 2)} cada 100 palabras con PARD, {num(D.wb[('flores', 'es', 'l2r')], 2)} con L2R y {num(D.wbq[('flores', 'es')], 2)} con Qwen (métrica no validada) {M}."
+    )
+    P(
+        f"<b>Por qué Fast-dLLM traduce algo peor también en inglés</b> {H}: los datos de adaptación casi no tienen traducción (el chat es una fracción mínima del dataset [fuente: card de HF]), así que la traducción depende de lo que el modelo traía de Qwen."
+    )
+
+    sec("IFEval: seguir instrucciones al pie de la letra", "4.3", level=2, newpage=False)
+    P(
+        "<b>Qué mide.</b> Respuestas con instrucciones verificables (cantidad de palabras, no usar comas, terminar con una frase dada, formato JSON, etc.). Un prompt cuenta solo si se cumplen todas sus instrucciones, así que el puntaje es muy sensible al formato. La versión en español es una traducción profesional con verificadores propios (spaCy y langdetect); esa diferencia afecta igual a Qwen y a Fast-dLLM v2."
+    )
+    P(
+        f"<b>Qué vemos.</b> Fast-dLLM v2 cae en los dos idiomas: en inglés de {v(s('ifeval', 'en', 'qwen'))} a {v(s('ifeval', 'en', 'l2r'))}, en español de {v(s('ifeval', 'es', 'qwen'))} a {v(s('ifeval', 'es', 'l2r'))} {M}. La caída en inglés es la misma que reporta el paper (70,8 a 61,4), y ahí el control con next-token prediction sobre los mismos datos no cae (69,5) {F}: apunta al objetivo de difusión, no a los datos. La caída es general pero no pareja: en inglés, las instrucciones de palabras clave pasan de {num(kinds[('qwen', 'en', 'keywords')], 0)} % a {num(kinds[('l2r', 'en', 'keywords')], 0)} % y las de cómo empezar o terminar de {num(kinds[('qwen', 'en', 'startend')], 0)} % a {num(kinds[('l2r', 'en', 'startend')], 0)} %, mientras que las de formato quedan iguales ({num(kinds[('qwen', 'en', 'detectable_format')], 0)} % y {num(kinds[('l2r', 'en', 'detectable_format')], 0)} %) {M}."
+    )
+    P(
+        f"<b>Respuestas más largas.</b> En español, L2R genera en promedio {num(lens[('ifeval', 'l2r', 'es')]['mean_n_generated'], 0)} tokens contra {num(lens[('ifeval', 'qwen', 'es')]['mean_n_generated'], 0)} de Qwen, y llega al límite de 1.280 tokens en {pct(lens[('ifeval', 'l2r', 'es')]['share_truncated'], 1)} de las respuestas contra {pct(lens[('ifeval', 'qwen', 'es')]['share_truncated'], 1)} {M}. Una respuesta más larga tiene más chances de romper una restricción de largo o de formato {H}."
+    )
+    P(
+        f"<b>Lo que cae de más en español</b> se concentra en dos instrucciones. «No uses comas»: Qwen la cumple en {num(i[('qwen', 'es', 'punctuation:no_comma')], 0)} % y L2R en {num(i[('l2r', 'es', 'punctuation:no_comma')], 0)} % (en inglés, {num(i[('qwen', 'en', 'punctuation:no_comma')], 0)} % y {num(i[('l2r', 'en', 'punctuation:no_comma')], 0)} %). «Terminá la respuesta con la frase X»: {num(i[('qwen', 'es', 'startend:end_checker')], 0)} % y {num(i[('l2r', 'es', 'startend:end_checker')], 0)} % {M}. Las dos chocan con despedidas como «Espero que esto te ayude, ¡que tengas un gran día!» después de la respuesta, en {pct(D.so[('l2r', 'es')]['share'], 0)} de las respuestas en español de L2R contra {pct(D.so[('qwen', 'es')]['share'], 0)} de Qwen {M}."
+    )
+
+    sec("Lo que tienen en común: un cambio de estilo en español", "4.4", level=2, newpage=False)
+    P(
+        f"En los tres benchmarks, Fast-dLLM v2 responde en español con un estilo más de chat que Qwen: un preámbulo antes de traducir, una despedida al final («Espero que esta respuesta te sea útil. ¡Que tengas un gran día!», que también aparece en MGSM) o una nota después de la respuesta («Nota: esta respuesta se basa en…») {M}. Cada puntaje lo castiga de una manera distinta: FLORES+ puntúa la primera línea, IFEval pide no usar comas o terminar con una frase dada, y MGSM toma el último número (ahí el efecto es chico)."
+    )
+    P(
+        f"De dónde sale no lo sabemos: los datos de adaptación no tienen español, así que no lo aprendió de ejemplos en español. Una posibilidad es que sea un comportamiento de chat que el entrenamiento solo en inglés dejó de controlar en español {H}. Para cualquier evaluación futura en español, importa tanto el formato de la respuesta como su contenido."
     )
 
 
