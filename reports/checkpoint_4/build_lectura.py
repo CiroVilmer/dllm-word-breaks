@@ -12,7 +12,7 @@ analysis/ and plots/data/, checkpoint-3/tables/table39.csv), except the few cite
 issue or COST.md, which say so. Layout from reports/experiment_1/pdfkit.py; helpers from
 reports/checkpoint_4/completo/{data,story}.py.
 Research note: vault/10-research/investigations/2026-11-21-checkpoint4-analysis.md.
-Not reviewed by a human.
+Reviewed by Ciro on 2026-11-22 (the document; the full report and the scripts were not reviewed line by line).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE.parent / "experiment_1"))
 
 import pdfkit  # noqa: E402
 
-pdfkit.HEADER = "Checkpoint 4 · lectura crítica y propuesta · sin revisión humana · resultados completos en completo/"
+pdfkit.HEADER = "Checkpoint 4 · lectura crítica y propuesta · revisado por Ciro (2026-11-22) · resultados completos en completo/"
 
 from data import CK3_T39, CK4, TABLES, fl, num, one, pct, rows  # noqa: E402
 from pdfkit import Doc, para  # noqa: E402
@@ -131,7 +131,7 @@ def cover():
         "Cómo leer este documento",
         [
             f"Es la versión corta para el equipo y el profesor. Los resultados completos, con todas las tablas, los tests y las sensibilidades, están en <i>reports/checkpoint_4/completo/checkpoint-4-analisis.pdf</i>. Etiquetas: {M} lo midió el proyecto; <i>[fuente: …]</i> leído en la fuente; {H} interpretación sin verificar.",
-            "<b>Nada lo revisó una persona.</b> Los números salen de scripts y del worker autónomo; las lecturas son de Claude Code.",
+            "<b>Revisado por Ciro el 2026-11-22.</b> Los números salen de scripts y del worker autónomo; las lecturas las redactó Claude Code y las revisó Ciro. El análisis completo y los scripts no tuvieron una revisión humana tabla por tabla.",
             "Todo se lee sobre los <b>puntajes oficiales</b> de cada modelo en cada idioma: Qwen2.5-7B-Instruct, el modelo autoregresivo del que parte Fast-dLLM v2, y Fast-dLLM v2 con dos planners. <b>L2R</b> revela un token por paso, de izquierda a derecha. <b>PARD</b> (τ = 0,9) revela en paralelo los tokens de izquierda a derecha que superan el umbral de confianza.",
         ],
     )
@@ -427,7 +427,7 @@ def s8(D):
     sec("Limitaciones", "8", newpage=False)
     B(
         [
-            "Nada fue revisado por una persona. Una semilla, decodificación greedy; los intervalos cubren el muestreo de ítems, no la variación entre corridas.",
+            "La revisión humana (Ciro, 2026-11-22) es de este documento; el análisis completo y los scripts no se revisaron tabla por tabla. Una semilla, decodificación greedy; los intervalos cubren el muestreo de ítems, no la variación entre corridas.",
             "En FLORES+ e IFEval, el formato de las respuestas (preámbulos, despedidas) influye en el puntaje oficial; su peso está medido en el análisis completo. El conteo de preámbulos y despedidas usa heurísticas revisadas a ojo.",
             "La muestra de LLaMA-Nemotron describe el dataset, no el subconjunto exacto que usó el paper, que no lo dice.",
             "El cuadrado orden × paralelismo mezcla dos VMs; la identidad de tokens entre VMs no está medida.",

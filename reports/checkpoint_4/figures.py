@@ -89,7 +89,7 @@ def main() -> None:
     fig.text(
         0.01,
         0.01,
-        "Puntajes oficiales con IC95 (bootstrap por ítem). Sin revisión humana.",
+        "Puntajes oficiales con IC95 (bootstrap por ítem).",
         fontsize=7,
         color="#555555",
     )

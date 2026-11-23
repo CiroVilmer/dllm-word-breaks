@@ -136,3 +136,4 @@ Pedido de Ciro después de discutir el Cuadro 13. Se escribió antes del código
   - `reports/checkpoint_4/checkpoint-4-lectura-critica.pdf`: 7 páginas para el equipo y el profesor, con la propuesta de reorientar la línea principal al lado modelo;
   - el análisis completo pasó a `reports/checkpoint_4/completo/`, con un anexo B para esta ronda;
   - números extra en `checkpoint-4/analysis/style/` (`style_checks.py`): brechas con IC, G de IFEval sin `no_comma` ni `end_checker`, despedidas y MGSM ganados y perdidos.
+- **Revisión humana (2026-11-22):** Ciro revisó y dio por bueno el documento corto `reports/checkpoint_4/checkpoint-4-lectura-critica.pdf`. Esta nota, el análisis completo y los scripts siguen sin revisión humana tabla por tabla.
