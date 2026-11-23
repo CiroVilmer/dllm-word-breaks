@@ -1,0 +1,7 @@
+subset,n_pairs,cell,gap_en_minus_es_pp,G_pp,G_ci95_low,G_ci95_high
+all pairs,491,qwen,7.94,,,
+all pairs,491,l2r,13.03,5.09,-1.02,11.20
+all pairs,491,pard,13.65,5.70,-0.20,11.81
+without no_comma / end_checker,409,qwen,5.38,,,
+without no_comma / end_checker,409,l2r,7.82,2.44,-4.16,9.05
+without no_comma / end_checker,409,pard,8.80,3.42,-3.18,9.78

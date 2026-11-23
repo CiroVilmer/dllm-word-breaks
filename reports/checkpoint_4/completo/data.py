@@ -7,7 +7,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CK4 = "results/comparison-final/checkpoint-4"
 TABLES = f"{CK4}/analysis/tables"
 MECH = f"{CK4}/analysis/mechanism"

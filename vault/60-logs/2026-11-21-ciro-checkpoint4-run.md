@@ -76,6 +76,12 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - Al mirar las salidas crudas agregué `examples.py` y `flores_preamble.py`.
   - PDF en español: `reports/checkpoint_4/checkpoint-4-analisis.pdf` (24 páginas; reutiliza `reports/experiment_1/pdfkit.py`; cada número sale de un CSV, salvo las 4,33 L4-horas, que se citan de `COST.md`).
 
+- **Discusión del Cuadro 13 y segunda ronda de medición (2026-11-22):**
+  - Ciro planteó sus hipótesis: que Fast-dLLM v2 es un fine-tune en inglés y perdió el español, y que el objetivo de difusión va en otra dirección que next-token prediction.
+  - Dos agentes de investigación revisaron el paper de Fast-dLLM v2 (la Tabla 1 y el control Nemo-FT, verificados en el PDF), la construcción de IFEval_es y de MGSM, y la literatura sobre olvido multilingüe.
+  - Con el OK de Ciro: FLORES+ re-puntuado con la línea de la traducción, IFEval por tipo de instrucción, MGSM con `strict-match` (no sirve: da 0 % en todo) y el idioma de una muestra de LLaMA-Nemotron (0 de 1.600 en español).
+  - Documento corto `reports/checkpoint_4/checkpoint-4-lectura-critica.pdf` (7 páginas, para el equipo y el profesor); el análisis completo quedó en `reports/checkpoint_4/completo/`, como pidió Ciro.
+
 ## Decisiones
 
 - Tope de 22 h para la corrida (20 L4-horas del checkpoint + 10 %, runbook E2) y de 2 h para el segundo arranque, que era solo de descarga (Ciro aprobó arrancar; el tope de 2 h lo elegí yo por ser más seguro).
@@ -84,6 +90,8 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
 - Copia del `autostop.log` viejo antes de sobrescribirlo, porque es la evidencia del apagado real del cp2 citada en el runbook.
 - El log se llama `2026-11-21-ciro-checkpoint4-run` y no `…-checkpoint4-launch`, porque ese basename ya lo usa el prompt y el wikilink sería ambiguo.
 - `metrics/` no fue en la primera descarga porque se regenera desde `runs/` con `bench.py score`. Después Ciro pidió todos los datos crudos, pero el billing lo bloqueó.
+
+- Reorientar la línea principal al lado modelo, con el planner como línea secundaria de integridad del texto: es la propuesta del documento corto. Ciro pidió que el documento proponga una dirección concreta (2026-11-22); la decisión final es del equipo con el profesor.
 
 ## Hallazgos
 
@@ -111,6 +119,13 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - Palabras rotas en FLORES+ (PARD − L2R): +0,47 [+0,38; +0,56] por 100 palabras; la métrica no está validada.
   - Ninguna primera divergencia cae en un token que PARD reveló solo.
   - **No preregistrado:** el corte de FLORES+ puntúa un preámbulo en 15,9 % de las salidas en español de L2R y PARD. Sin esos pares, G(L2R) en FLORES+ baja de +4,05 a −0,32 chrF++. Puede afectar a los checkpoints 1 a 3 ([[open-questions]]).
+
+- **Segunda ronda** [medido, sin revisión humana]:
+  - Con la línea de la traducción, la brecha extra del español en FLORES+ desaparece para k = 1, threshold, L2R y PARD, y sigue para co-reveal con k ≥ 2.
+  - La brecha extra en IFEval baja de +5,1 a +2,4 pp sin `no_comma` ni `end_checker`, las dos instrucciones que chocan con las despedidas nuevas.
+  - MGSM (+15 pp) es la única brecha extra robusta.
+  - Los datos de adaptación no tienen español en la muestra.
+  - Ver [[fast-dllm-v2]].
 
 ## Archivos y ramas tocados
 

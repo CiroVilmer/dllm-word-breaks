@@ -716,7 +716,7 @@ def limits():
         "uv run python scripts/checkpoint4.py --pard-ifeval cp3 --out-dir results/comparison-final/checkpoint-4/analysis/tables",
         "uv run python results/comparison-final/checkpoint-4/analysis/mechanism.py",
         "uv run --with matplotlib python results/comparison-final/checkpoint-4/plots/make_plots.py",
-        "uv run --no-project --with reportlab --with pillow python reports/checkpoint_4/build_pdf.py",
+        "uv run --no-project --with reportlab --with pillow python reports/checkpoint_4/completo/build_pdf.py",
     ]:
         P(mono(c, 7.4), "note")
 
@@ -738,11 +738,19 @@ def build():
         extra()
     implications()
     limits()
+    for extra in EXTRA_END:
+        extra()
     return done()
 
 
 EXTRA: list = []  # section 9 (cost, fidelity, truncation) is added in extras.py
+EXTRA_END: list = []  # annex B (second measurement round) is added in round2.py
 EXTRA_LATE: list = []  # sections 11-12 (fidelity, mechanism) are added in extras.py
+
+try:
+    import round2  # noqa: F401
+except ModuleNotFoundError:
+    pass
 
 try:
     import extras  # noqa: F401  (registers its sections in EXTRA / EXTRA_LATE)

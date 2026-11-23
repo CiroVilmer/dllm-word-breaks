@@ -1,0 +1,7 @@
+benchmark,cell,n_pairs,gap_pp,ci95_low,ci95_high
+mgsm,qwen,200,3.50,-2.50,9.01
+mgsm,l2r,200,18.50,11.50,25.50
+mgsm,pard,200,20.00,13.00,27.00
+ifeval,qwen,491,7.94,3.67,12.02
+ifeval,l2r,491,13.03,8.55,17.72
+ifeval,pard,491,13.65,8.76,18.53

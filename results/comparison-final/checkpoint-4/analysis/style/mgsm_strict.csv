@@ -1,0 +1,7 @@
+cell,lang,n,flexible_extract,strict_match
+qwen,es,200,0.7550,0.0000
+qwen,en,200,0.7900,0.0000
+l2r,es,200,0.6450,0.0000
+l2r,en,200,0.8300,0.0000
+pard,es,200,0.6350,0.0000
+pard,en,200,0.8350,0.0000
