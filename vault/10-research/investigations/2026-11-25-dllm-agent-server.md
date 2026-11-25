@@ -54,8 +54,8 @@ Lo leído de los papers es solo el abstract: cualquier detalle de su scheduling 
 - Streaming por **replay** (decisión de Franco): se decodifica completo y después se emiten los pasos grabados por SSE (`StreamingResponse` de Starlette con `text/event-stream`; no hace falta dependencia nueva [hipótesis: no probado en este repo]).
 - Borde de bloque como punto natural para devolver filas terminadas: es la idea de BlockServe y la que habilitaría batching continuo más adelante [hipótesis: no evaluado para Fast-dLLM v2].
 - Tools definidas una vez (pydantic) y expuestas por HTTP al agente y por MCP (`mcp` v2, streamable HTTP montado en la misma app o aparte).
-- Agente: loop manual sobre la Messages API (`anthropic`), `claude-opus-5-5`.
-- Dependencias nuevas a aprobar, de a una: `anthropic` (fase 4) y `mcp` (fase 3). La fase 1 no agrega ninguna.
+- Agente (decisión de Franco, 2026-11-25: sin API paga): Claude Code conectado por MCP para desarrollo y demos, sin costo extra, y un loop propio contra una interfaz de modelo genérica, corrido con un modelo abierto local (candidato: `qwen2.5-7b-instruct-ar`, ya fijado en `configs/models.yaml`). La fuente de la API de Claude de la tabla queda como referencia del patrón del loop, no como dependencia.
+- Dependencias nuevas a aprobar: `mcp` (fase 3). La fase 1 no agrega ninguna.
 
 Descartados: adoptar SGLang o dInfer (no sirven Fast-dLLM v2 con nuestros planners), batching continuo en la fase 1 (`decode_batch()` no admite filas nuevas a mitad de corrida) y streaming en vivo en la fase 1 (cambia el contrato de los loops; va a la fase 2 en un PR propio).
 
@@ -63,5 +63,5 @@ Descartados: adoptar SGLang o dInfer (no sirven Fast-dLLM v2 con nuestros planne
 
 - ¿El equipo acepta [[ADR-0015-interactive-server-and-agent-tools]]?
 - ¿Qué pide la materia (entregables, fecha, criterios)?
-- ¿Quién paga la API de Claude del agente y de los usuarios simulados?
+- ¿El modelo del agente (un 7B instruct) entra en la 4090 junto al servidor de dLLMs? Sin medir.
 - Memoria: ¿qué batch entra con Fast-dLLM v2 1.5B en la 4090 con otros usando la GPU? Solo hay medición del 7B en la L4 (checkpoint 0) [hipótesis: el 1.5B entra con más margen].

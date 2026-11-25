@@ -48,8 +48,10 @@ Goals
   highlighted, and a planner selector.
 - G4. A tool layer over the server, exposed both to our own agent and as an **MCP server**, so
   any MCP client (Claude Code included) can use it.
-- G5. A research agent built on the Claude Messages API with an explicit agent loop, budgets
-  and human approval gates, whose sessions can be evaluated.
+- G5. A research agent with an explicit agent loop written by us, model-agnostic, run with a
+  local open-weights model (no API credits); budgets and human approval gates; sessions that can
+  be evaluated. Claude Code connected over MCP is the zero-cost agent client for development and
+  demos.
 - G6 (phase 5). Simulated users (multi-agent) that hold conversations with the server.
 - G7. Each phase teaches named agentic-AI concepts (section 3) and the docs say where each
   concept lives in the code.
@@ -66,7 +68,7 @@ Anti-goals (would make it a failure even if it runs)
 - Losing data: a generation or an agent session whose trace is not on disk.
 - Speed or quality numbers produced by the server presented as research results (they are
   demo/exploratory unless a run follows the bench protocol).
-- An agent that can spend GPU hours or API money without a cap and a human approval.
+- An agent that can spend GPU hours without a cap and a human approval.
 - Breaking a repo invariant silently (section 6).
 
 ## 3. Agentic-AI concepts this project covers
@@ -92,7 +94,7 @@ Short definitions; each is tied to the phase that implements it.
 All three share the server (phases 1-2); they differ in the agent's role.
 
 - **A. The agent uses the server as tools (research agent).** Covers every concept above and is
-  useful to the team. Cost: GPU and API spend need hard caps. **Chosen** (Franco, 2026-11-25).
+  useful to the team. Cost: GPU time needs hard caps. **Chosen** (Franco, 2026-11-25).
 - **B. Simulated users (multi-agent).** Agents with personas chat with the server; load test and
   conversation data. Fewer concepts (no rich tool use or planning). **Chosen as phase 5**, on the
   same server.
@@ -146,8 +148,9 @@ Facts that shape the design:
   demand. What is new is batching concurrent requests, conversations and the agent tool surface:
   `vault/40-decisions/ADR-0015-interactive-server-and-agent-tools.md` (`proposed`) extends stage 2
   with them. The team accepts or rejects it before phase 1 code. Everything binds to 127.0.0.1.
-- **New dependencies need approval (AGENTS.md).** Expected: `anthropic` (Claude API SDK), `mcp`
-  (MCP Python SDK), possibly an SSE helper. Ask before adding each.
+- **New dependencies need approval (AGENTS.md).** Expected: `mcp` (MCP Python SDK). No paid API
+  SDK (phase 4 runs a local model through `transformers`, already a dependency). Ask before
+  adding each.
 - Research-first: phase 0 writes `vault/10-research/investigations/2026-11-25-dllm-agent-server.md`
   before any code.
 - Invariants that stay: one loop owns forwards and counters; planners stay pure; seeds recorded;
@@ -162,7 +165,7 @@ human-run.
 ### Phase 0. Research note and ADR proposal
 - Investigation note (Spanish, vault conventions) with: dLLM serving prior art (SGLang dLLM
   support, dInfer, dLLM-Serve, BlockServe: block-level continuous batching), MCP Python SDK,
-  Claude API tool use, what we reuse vs build.
+  tool calling in agent loops, what we reuse vs build.
 - Draft ADR text for "local interactive inference server" for the team to accept or reject.
 
 ### Phase 1. Inference server core (G1, G2)
@@ -210,25 +213,37 @@ human-run.
   - `get_trace_summary(run_id)` -> per-step reveal counts, co-reveal, broken words
   - `score(run_ids, metric)` -> metric rows from the existing scorers
   - `compare(run_ids_a, run_ids_b, metric)` -> paired summary with CIs from `analysis/`
-  - `budget_status()` -> GPU seconds and API spend used / left
+  - `budget_status()` -> GPU seconds and agent tokens used / left
   - `read_results(experiment, ...)` -> committed bench results (`results/<exp>/summary.csv`,
     `report.json`), read-only, reusing `api/service.py`. Committed results are the evidence; new
     `generate` runs are exploratory (Claude's call, 2026-11-25).
 - Every tool call is logged with inputs, outputs and duration.
+- Claude Code connects to the MCP server as a client (`claude mcp add ...`, MCP SDK docs, page "real-host"), so the team has a working agent over these tools as soon as this phase lands, at no extra cost.
 - Process layout (Claude's call): the server is one process that owns the GPU; the agent is a separate
   process that reaches the tools over HTTP, the same path MCP clients use. The agent's harness
   applies the approval gate before it sends a costly call, so nothing waits in the server queue
   for approval.
 
 ### Phase 4. Research agent (G5)
-- Built on the Claude Messages API with the Python SDK, model `claude-opus-5-5`, adaptive
-  thinking, effort set explicitly (re-check the API docs at build time).
-- **Explicit agent loop** (send, read `stop_reason`, run tool calls, append all results in one
-  user message, repeat) so the team can read and explain each step. The SDK Tool Runner may
-  replace it after the manual loop works; Claude Managed Agents is the hosted alternative and is
-  out of scope because the tools need our local GPU.
-- Guardrails enforced by the harness, not the prompt: max turns, max GPU seconds, max API spend,
-  allowed tool list; any `generate` beyond a small free quota pauses for **human approval**
+- **No paid API** (decided by Franco, 2026-11-25). Two agent clients over the same phase 3 tools:
+  - **Claude Code over MCP** (no extra cost: the team already uses it). Available as soon as
+    phase 3 lands; used for development and demos. Its permission prompts are the human-in-the-loop
+    gate.
+  - **Our own agent loop** (the course's core deliverable), written against a small model
+    interface (`chat(messages, tools) -> reply with optional tool calls`) and run with a **local
+    open-weights instruct model**. Default candidate: `qwen2.5-7b-instruct-ar`, already pinned in
+    `configs/models.yaml` as an AR baseline. Phase 4 research checks how that model's chat template
+    expresses tool calls and how reliably it emits them [hypothesis: a 7B picks tools less
+    reliably than a frontier model; unmeasured]. Another backend (a hosted model, if credits ever
+    exist) plugs into the same interface.
+- **Explicit agent loop** (send, read the reply, parse tool calls, run them, append the results,
+  repeat until the model answers without a tool call) so the team can read and explain each
+  step, including what happens when the model emits a malformed call.
+- **GPU sharing**: the agent model and the dLLM server would share the 4090. Whether
+  Fast-dLLM v2 1.5B and a 7B instruct model fit together in 24 GB is unmeasured; fallbacks are a
+  smaller agent model or running the two at different times.
+- Guardrails enforced by the harness, not the prompt: max turns, max GPU seconds, max agent
+  tokens, allowed tool list; any `generate` beyond a small free quota pauses for **human approval**
   (CLI prompt or a page button).
 - Session flow: the agent writes a plan first (logged), runs tools, writes a final report in
   Markdown with every number linked to its run ids, and labels claims measured / hypothesis as
@@ -249,7 +264,7 @@ human-run.
   concurrently; an orchestrator starts them and stops at a budget.
 - Output: load metrics (queue wait, batch sizes, throughput) and a conversation dataset with
   full traces.
-- Model for personas: left open (cost decision for the team).
+- Model for personas: the same local model interface as phase 4 (no paid API).
 
 ## 8. What is left to the builder
 
@@ -263,7 +278,8 @@ human-run.
 
 - Q1. Does the team accept the ADR for a local interactive server (section 6)? Blocks phase 1.
 - Q2. Course requirements: deliverables, deadline, grading criteria. They may reorder phases.
-- Q3. Which API key and budget pays for the agent and the personas?
+- Q3. Closed (Franco, 2026-11-25): no paid API. Claude Code over MCP plus our own loop on a local
+  open model. Open instead: does the agent model fit on the 4090 next to the dLLM server?
 - Q4. Does the conversation data from phase 5 feed the paper? If yes, it needs a preregistered
   protocol, not ad-hoc runs.
 

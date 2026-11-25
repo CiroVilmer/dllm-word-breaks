@@ -21,7 +21,7 @@ related: ["[[ADR-0012-trace-viewer-architecture]]", "[[ADR-0013-api-read-scope-r
 
 1. varias conversaciones a la vez, con pedidos compatibles agrupados en una sola llamada a `decode_batch()` (Fast-dLLM v2);
 2. conversaciones de varios turnos guardadas junto a las trazas;
-3. una superficie de tools para agentes (HTTP y MCP), que un agente investigador usa llamando a la API de Claude desde otro proceso.
+3. una superficie de tools para agentes (HTTP y MCP), que usa un agente desde otro proceso: Claude Code por MCP, o un loop propio con un modelo abierto local (sin API paga).
 
 ## Opciones consideradas
 
@@ -41,7 +41,7 @@ Opción 1, propuesta por Franco.
 ## Consecuencias
 
 - `ARCHITECTURE.md` ("No user-facing serving", invariantes de `api/`) y `web/AGENTS.md` describen el alcance nuevo.
-- Dependencias nuevas, a aprobar de a una según `AGENTS.md`: `mcp` (tools por MCP) y `anthropic` (agente). La fase 1 no agrega ninguna.
+- Dependencia nueva, a aprobar según `AGENTS.md`: `mcp` (tools por MCP). Sin SDK de API paga. La fase 1 no agrega ninguna.
 - Un batch con más pedidos tarda más y bloquea el hilo de GPU mientras corre.
 - La GPU sigue retenida mientras haya un modelo cargado. En la 4090 compartida el servidor se prende a mano para demos y se apaga después.
 - `[hipótesis]` Que el 1.5B entre con batches útiles en la 4090 compartida no está medido.

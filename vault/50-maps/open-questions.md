@@ -159,5 +159,5 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 
 - ¿El equipo acepta [[ADR-0015-interactive-server-and-agent-tools]]? Bloquea el código de la fase 1.
 - ¿Qué pide la materia (entregables, fecha, criterios de evaluación)?
-- ¿Quién paga la API de Claude del agente investigador y de los usuarios simulados?
+- ¿El modelo del agente (candidato: Qwen2.5-7B-Instruct) entra en la 4090 junto al servidor de dLLMs (Fast-dLLM v2 1.5B)? Sin medir. Decidido el 2026-11-25: sin API paga.
 - ¿Qué batch entra con Fast-dLLM v2 1.5B en la 4090 compartida? `[hipótesis: entra con más margen que el 7B]`, sin medir.
