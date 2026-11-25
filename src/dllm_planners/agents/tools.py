@@ -15,9 +15,11 @@ Deviations from the spec are listed in docs/plans/2026-11-25-engineering-phase3-
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -26,6 +28,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from dllm_planners.agents.client import ServerClient, ServerError, ServerUnavailable
 from dllm_planners.analysis.aggregate import _word_counts  # the reports' own OOV counting
 from dllm_planners.metrics.broken_words import score_sample
+
+logger = logging.getLogger(__name__)
 
 LANGS = ("es", "en")
 SUMMARY_KEYS = (
@@ -49,6 +53,7 @@ class Budget:
     max_gpu_s: float = 600.0
     used_generations: int = 0
     used_batch_gpu_s: float = 0.0
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def spent(self) -> str | None:
         if self.used_generations >= self.max_generations:
@@ -57,19 +62,43 @@ class Budget:
             return f"budget spent: {self.used_batch_gpu_s:.1f} of {self.max_gpu_s} GPU seconds"
         return None
 
-    def charge(self, batch_gpu_s: float) -> None:
-        self.used_generations += 1
-        self.used_batch_gpu_s += batch_gpu_s
+    def reserve(self) -> str | None:
+        """Take one generation, or say why not. Check and take under one lock, so concurrent
+        calls (MCP runs sync tools in worker threads) never pass the cap together."""
+        with self._lock:
+            problem = self.spent()
+            if problem is None:
+                self.used_generations += 1
+            return problem
+
+    def release(self) -> None:
+        """Give back a reservation whose request never reached the server."""
+        with self._lock:
+            self.used_generations -= 1
+
+    def add_gpu(self, batch_gpu_s: float) -> None:
+        with self._lock:
+            self.used_batch_gpu_s += batch_gpu_s
 
     @classmethod
     def from_log(cls, log_path: Path, max_generations: int, max_gpu_s: float) -> Budget:
-        """The budget a previous session left: every logged `charged_gpu_s` is one generation."""
+        """The budget a previous session left: every logged `charged_gpu_s` is one generation. A
+        line that does not parse (a crash mid-write) is charged one generation if it mentions
+        generate, with no GPU seconds: conservative, and the server still starts."""
         budget = cls(max_generations=max_generations, max_gpu_s=max_gpu_s)
-        if Path(log_path).exists():
-            for line in Path(log_path).read_text(encoding="utf-8").splitlines():
+        if not Path(log_path).exists():
+            return budget
+        for n, line in enumerate(Path(log_path).read_text(encoding="utf-8").splitlines(), 1):
+            try:
                 entry = json.loads(line)
-                if "charged_gpu_s" in entry:
-                    budget.charge(float(entry["charged_gpu_s"]))
+            except ValueError:
+                logger.warning("%s line %d does not parse; charged conservatively", log_path, n)
+                if '"generate"' in line:
+                    budget.used_generations += 1
+                continue
+            if "charged_gpu_s" in entry:
+                budget.used_generations += 1
+                budget.used_batch_gpu_s += float(entry["charged_gpu_s"])
         return budget
 
 
@@ -129,18 +158,27 @@ def _ratio(num: float, den: float) -> float | None:
 
 
 class ToolBox:
-    def __init__(self, client: ServerClient, budget: Budget, log_path: Path | None = None):
+    def __init__(
+        self,
+        client: ServerClient,
+        budget: Budget,
+        log_path: Path | None = None,
+        *,
+        wait_timeout_s: float = 600.0,
+    ):
         self.client = client
         self.budget = budget
         self.log_path = Path(log_path) if log_path is not None else None
-        self._charged: float | None = None
+        self.wait_timeout_s = wait_timeout_s
+        self._local = threading.local()  # per-call charge: calls may run in parallel threads
+        self._log_lock = threading.Lock()
 
     # --- dispatch -----------------------------------------------------------------------------
 
     def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Validate, run, map errors to `{"error": ...}`, log. Never raises for agent mistakes."""
         start = time.monotonic()
-        self._charged = None
+        self._local.charged = None
         spec = SPECS.get(name)
         try:
             if spec is None:
@@ -152,6 +190,9 @@ class ToolBox:
             out = getattr(self, name)(parsed)
         except (ToolError, ServerUnavailable, ServerError, TimeoutError) as exc:
             out = {"error": str(exc)}
+        except Exception as exc:  # an unexpected shape or a bug: still an answer, still logged
+            logger.exception("tool %s failed", name)
+            out = {"error": f"internal error in {name}: {exc!r}"}
         self._log(name, arguments, out, time.monotonic() - start)
         return out
 
@@ -160,11 +201,14 @@ class ToolBox:
             return
         entry = {"tool": name, "input": arguments, "duration_s": round(duration_s, 4)}
         entry["error" if "error" in out else "output"] = out.get("error", out)
-        if self._charged is not None:
-            entry["charged_gpu_s"] = self._charged
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.log_path.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+        charged = getattr(self._local, "charged", None)
+        if charged is not None:
+            entry["charged_gpu_s"] = charged
+        line = json.dumps(entry, ensure_ascii=False, default=str) + "\n"
+        with self._log_lock:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(line)
 
     # --- helpers ------------------------------------------------------------------------------
 
@@ -189,16 +233,30 @@ class ToolBox:
         return {**self.client.planners(), "model": self.client.info()["model_key"]}
 
     def generate(self, inp: GenerateInput) -> dict:
-        problem = self.budget.spent()
+        problem = self.budget.reserve()
         if problem:
             raise ToolError(problem)
-        cid = inp.conversation_id or self.client.new_conversation()
-        settings = inp.model_dump(exclude={"prompt", "conversation_id"})
-        rid = self.client.post_turn(cid, inp.prompt, settings)
-        record = self.client.wait_record(rid)
+        try:
+            cid = inp.conversation_id or self.client.new_conversation()
+            settings = inp.model_dump(exclude={"prompt", "conversation_id"})
+            rid = self.client.post_turn(cid, inp.prompt, settings)
+        except Exception:
+            self.budget.release()  # nothing reached the GPU
+            raise
+        # From here the request is on the server: it is charged whatever happens next.
+        self._local.charged = 0.0
+        try:
+            record = self.client.wait_record(rid, timeout_s=self.wait_timeout_s)
+        except TimeoutError as exc:
+            self._local.charged = self.wait_timeout_s
+            self.budget.add_gpu(self.wait_timeout_s)
+            raise ToolError(
+                f"generation {rid} still pending or running after {self.wait_timeout_s} s; charged "
+                f"one generation and {self.wait_timeout_s} GPU seconds"
+            ) from exc
         gpu_s = max(0.0, record["finished_at"] - record["started_at"])
-        self.budget.charge(gpu_s)
-        self._charged = gpu_s
+        self._local.charged = gpu_s
+        self.budget.add_gpu(gpu_s)
         if record["status"] != "ok":
             raise ToolError(f"generation {rid} failed: {record['error']}")
         bundle, row = self._scored(rid)

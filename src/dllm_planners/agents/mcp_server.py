@@ -8,6 +8,8 @@ import inspect
 from typing import Any
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.tools.base import Tool
+from pydantic import ConfigDict
 
 from dllm_planners.agents.tools import TOOLS, ToolBox, ToolSpec
 
@@ -42,13 +44,28 @@ def _tool_function(toolbox: ToolBox, spec: ToolSpec):
     return run
 
 
+def _strict_tool(toolbox: ToolBox, spec: ToolSpec) -> Tool:
+    """The SDK's tool, with its argument model made strict. The SDK validates arguments with a
+    model that ignores unknown keys, so a misspelled field (`kk` for `k`) would be dropped and
+    the call would run without it; here it is rejected, as `ToolBox.call` would."""
+    tool = Tool.from_function(
+        _tool_function(toolbox, spec),
+        name=spec.name,
+        description=spec.description,
+        structured_output=True,
+    )
+    loose = tool.fn_metadata.arg_model
+    strict = type(
+        loose.__name__,
+        (loose,),
+        {"model_config": ConfigDict(arbitrary_types_allowed=True, extra="forbid")},
+    )
+    metadata = tool.fn_metadata.model_copy(update={"arg_model": strict})
+    return tool.model_copy(
+        update={"fn_metadata": metadata, "parameters": strict.model_json_schema(by_alias=True)}
+    )
+
+
 def build_mcp_server(toolbox: ToolBox) -> MCPServer:
-    server = MCPServer("dllm-tools", instructions=INSTRUCTIONS)
-    for spec in TOOLS:
-        server.add_tool(
-            _tool_function(toolbox, spec),
-            name=spec.name,
-            description=spec.description,
-            structured_output=True,
-        )
-    return server
+    tools = [_strict_tool(toolbox, spec) for spec in TOOLS]
+    return MCPServer("dllm-tools", instructions=INSTRUCTIONS, tools=tools)

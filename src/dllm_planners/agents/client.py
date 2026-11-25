@@ -74,7 +74,10 @@ class ServerClient:
             time.sleep(poll_s)
 
     def bundle(self, rid: str) -> dict:
-        return self._json("GET", f"/api/chat/requests/{rid}/bundle")
+        resp = self._request("GET", f"/api/chat/requests/{rid}/bundle")
+        if resp.status_code != 200:  # 202: still queued or running
+            raise ServerError(resp.status_code, f"request {rid} is still pending")
+        return resp.json()
 
     def experiment(self, name: str) -> dict:
         return self._json("GET", f"/api/experiments/{name}")

@@ -53,3 +53,14 @@ async def test_invalid_arguments_come_back_as_a_readable_result(server):
     text = " ".join(getattr(c, "text", "") for c in result.content)
     assert result.is_error or "error" in (result.structured_content or {})
     assert "planner" in text or "planner" in str(result.structured_content)
+
+
+@pytest.mark.anyio
+async def test_unknown_field_is_rejected_over_mcp(server):
+    async with Client(server, raise_exceptions=True) as client:
+        listed = await client.list_tools()
+        result = await client.call_tool("generate", {**GEN, "planner": "topk", "kk": 4})
+    generate = next(t for t in listed.tools if t.name == "generate")
+    assert generate.input_schema.get("additionalProperties") is False
+    assert result.is_error
+    assert "kk" in " ".join(getattr(c, "text", "") for c in result.content)

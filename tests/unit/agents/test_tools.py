@@ -8,6 +8,7 @@ from tests.support.agent_fakes import make_server
 from tests.support.serving_fakes import FakeBackend
 
 GEN = {"prompt": "hola", "planner": "threshold-prefix", "tau": 0.9, "max_new_tokens": 64}
+GEN_SETTINGS = {"planner": "threshold-prefix", "tau": 0.9, "max_new_tokens": 64}
 
 
 @pytest.fixture
@@ -152,3 +153,81 @@ def test_tool_specs_have_schemas():
         assert callable(getattr(ToolBox, spec.name))
         assert spec.json_schema()["type"] == "object"
         assert spec.description
+
+
+def test_pending_request_is_an_error_dict(tmp_path):
+    http, worker = make_server(tmp_path, start=False)
+    client = ServerClient(http)
+    rid = client.post_turn(client.new_conversation(), "hola", {**GEN_SETTINGS})
+    out = ToolBox(client, Budget()).call("get_trace_summary", {"request_id": rid})
+    worker.stop()
+    assert "pending" in out["error"]
+
+
+def test_unexpected_exception_is_an_error_dict_and_logged(box, monkeypatch):
+    def broken(rid):
+        raise KeyError("manifest")
+
+    monkeypatch.setattr(box.client, "bundle", broken)
+    out = box.call("score_broken_words", {"request_id": "abc123"})
+    assert "internal error" in out["error"]
+    assert json.loads(box.log_path.read_text().splitlines()[-1])["tool"] == "score_broken_words"
+
+
+def test_budget_survives_a_truncated_log_line(tmp_path):
+    log = tmp_path / "calls.jsonl"
+    log.write_text(
+        '{"tool": "generate", "charged_gpu_s": 1.5}\n{"tool": "generate", "charged_gp',
+        encoding="utf-8",
+    )
+    budget = Budget.from_log(log, max_generations=5, max_gpu_s=600)
+    assert budget.used_generations == 2  # the truncated generate line is charged, conservatively
+    assert budget.used_batch_gpu_s == 1.5
+
+
+def test_concurrent_generates_never_exceed_the_budget(tmp_path):
+    import threading
+    import time
+
+    http, worker = make_server(tmp_path)
+    log = tmp_path / "calls.jsonl"
+    toolbox = ToolBox(ServerClient(http), Budget(max_generations=1), log_path=log)
+    real_post = toolbox.client.post_turn
+    posts = []
+
+    def slow_post(*args, **kwargs):
+        posts.append(1)
+        time.sleep(0.2)  # both calls are inside generate before either finishes
+        return real_post(*args, **kwargs)
+
+    toolbox.client.post_turn = slow_post
+    outs = []
+    threads = [
+        threading.Thread(target=lambda: outs.append(toolbox.call("generate", GEN)))
+        for _ in range(2)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    worker.stop()
+    assert len(posts) == 1
+    assert sum("budget" in o.get("error", "") for o in outs) == 1
+    charged = [json.loads(x) for x in log.read_text().splitlines() if "charged_gpu_s" in x]
+    assert len(charged) == 1
+
+
+def test_timed_out_generate_is_charged(tmp_path):
+    http, worker = make_server(tmp_path, start=False)
+    log = tmp_path / "calls.jsonl"
+    toolbox = ToolBox(ServerClient(http), Budget(), log_path=log, wait_timeout_s=0.2)
+    out = toolbox.call("generate", GEN)
+    worker.stop()
+    assert "still" in out["error"]
+    assert toolbox.budget.used_generations == 1
+    assert json.loads(log.read_text().splitlines()[-1])["charged_gpu_s"] == 0.2
+
+
+def test_unknown_conversation_is_not_charged(box):
+    out = box.call("generate", {**GEN, "conversation_id": "nope123"})
+    assert "error" in out and box.budget.used_generations == 0
