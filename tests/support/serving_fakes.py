@@ -49,3 +49,21 @@ def fake_generation(request_id: str, *, seed: int = 0, prompt_len: int = 6, mnt:
     return Generation(
         request_id=request_id, manifest=manifest, steps=tuple(result.steps), result=sample
     )
+
+
+class FakeBackend:
+    """A `Backend` with no model: one fake generation per request, recording each job."""
+
+    model_key = "fake"
+
+    def __init__(self, *, batched: bool = True, fail_on: frozenset[int] = frozenset()) -> None:
+        self.batched = batched
+        self.fail_on = fail_on
+        self.calls: list[list[str]] = []
+
+    def run(self, requests):
+        index = len(self.calls)
+        self.calls.append([r.request_id for r in requests])
+        if index in self.fail_on:
+            raise RuntimeError(f"fake failure in job {index}")
+        return [fake_generation(r.request_id, seed=r.settings.seed) for r in requests]
