@@ -220,3 +220,36 @@ def test_stream_ends_with_an_error_when_the_worker_stops(tmp_path):
     worker.stop()
     frames_out = list(service.events(rid))
     assert len(frames_out) == 1 and frames_out[0].startswith("event: error")
+
+
+def test_bundle_of_a_finished_request(chat):
+    client, _, worker, _ = chat
+    rid = post_turn(client, new_conversation(client)).json()["request_id"]
+    worker.wait(rid, timeout=10)
+    resp = client.get(f"/api/chat/requests/{rid}/bundle")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["result"]["sample_id"] == rid and body["steps"]
+
+
+def test_bundle_of_a_failed_request_is_409(tmp_path):
+    client, _, worker, _ = make(tmp_path, FakeBackend(fail_on=frozenset({0})))
+    rid = post_turn(client, new_conversation(client)).json()["request_id"]
+    worker.wait(rid, timeout=10)
+    worker.stop()
+    resp = client.get(f"/api/chat/requests/{rid}/bundle")
+    assert resp.status_code == 409 and "fake failure" in resp.json()["detail"]
+
+
+def test_chat_runs_stay_out_of_the_api_runs_dir(chat, tmp_path):
+    from dllm_planners.bench.plan import measured_wall_times
+
+    client, _, worker, _ = chat
+    worker.wait(post_turn(client, new_conversation(client)).json()["request_id"], timeout=10)
+    assert client.get("/api/runs").json() == []
+    assert measured_wall_times(tmp_path / "runs") == {}
+
+
+def test_info_reports_the_model(chat):
+    client, _, _, _ = chat
+    assert client.get("/api/chat/info").json() == {"model_key": "fast-dllm-v2-1.5b", "max_batch": 8}

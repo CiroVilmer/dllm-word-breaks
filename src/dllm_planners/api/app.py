@@ -83,7 +83,8 @@ def create_app(
         datasets=Path(datasets_dir),
         registry=Path(registry_path),
     )
-    app.include_router(build_router(Path(runs_dir), TokenizerCache(tokenizer_loader), roots))
+    tokenizers = TokenizerCache(tokenizer_loader)
+    app.include_router(build_router(Path(runs_dir), tokenizers, roots))
     if chat is not None:
-        app.include_router(build_chat_router(chat))
+        app.include_router(build_chat_router(chat, tokenizers))
     return app

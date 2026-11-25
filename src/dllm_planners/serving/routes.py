@@ -9,8 +9,10 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
-from dllm_planners.api.errors import NotFound
+from dllm_planners.api.errors import Conflict, NotFound
 from dllm_planners.api.paths import check_run_id
+from dllm_planners.api.service import load_manifest, load_sample
+from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.runs.config import CO_REVEAL, GROUPINGS, PLANNERS
 from dllm_planners.serving.service import ChatService
 from dllm_planners.serving.types import DecodeSettings, PlannerName
@@ -35,7 +37,7 @@ class TurnBody(BaseModel):
     isolated: bool = False
 
 
-def build_chat_router(service: ChatService) -> APIRouter:
+def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRouter:
     router = APIRouter(prefix="/api/chat")
 
     @router.post("/conversations")
@@ -70,6 +72,25 @@ def build_chat_router(service: ChatService) -> APIRouter:
         if not service.known(request_id):
             raise NotFound(f"request {request_id!r} not found")
         return StreamingResponse(service.events(request_id), media_type="text/event-stream")
+
+    @router.get("/requests/{request_id}/bundle")
+    def request_bundle(request_id: str):
+        """The read-only API's sample bundle of a finished request (chat runs live under the
+        chat store, not the API's runs dir, so bench hour estimates never pool them)."""
+        check_run_id(request_id)
+        if service.worker.is_pending(request_id):
+            return JSONResponse(status_code=202, content={"status": "pending"})
+        record = service.store.record(request_id)
+        if record is None:
+            raise NotFound(f"request {request_id!r} not found")
+        if record.status != "ok" or record.run_id is None:
+            raise Conflict(record.error or f"request {request_id!r} has no run")
+        run_dir = service.store.runs_dir / record.run_id
+        return load_sample(run_dir, request_id, load_manifest(run_dir), tokenizers)
+
+    @router.get("/info")
+    def info() -> dict:
+        return {"model_key": service.model_key, "max_batch": service.worker.max_batch}
 
     @router.get("/planners")
     def planners() -> dict:
