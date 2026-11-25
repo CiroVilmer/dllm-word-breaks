@@ -152,3 +152,12 @@ De [[2026-11-21-checkpoint4-analysis]] y del PDF `reports/checkpoint_4/checkpoin
 - **Las palabras rotas de más de PARD aparecen sobre todo fuera de las palabras con piezas co-reveladas.** En FLORES+ español, solo 79 de 184 palabras rotas de PARD tienen dos piezas propias reveladas juntas [medido: `checkpoint-4/analysis/mechanism/coreveal_breaks.csv`, sin la exclusión de IFEval]. ¿Las demás vienen de que las salidas siguen caminos distintos después de la primera divergencia? Sin verificar.
 - **2026-11-22: re-puntuar FLORES+ con la línea de la traducción** elimina el déficit extra del español frente a Qwen en k = 1, threshold, L2R y PARD, pero no en co-reveal con k ≥ 2 [medido: `checkpoint-4/analysis/flores/rescored_contrasts.csv`, sin revisión humana]. ¿Se adopta como puntaje oficial? Es un cambio de spec.
 - **El estilo de Fast-dLLM v2 en español** (preámbulos, despedidas, notas al final) choca con tres puntajes: la primera línea de FLORES+, `no_comma` y `end_checker` de IFEval, y el último número de MGSM (efecto chico ahí) [medido]. ¿De dónde sale ese estilo, si los datos de adaptación casi no tienen español [medido: 0 de 1.600]? Sin verificar.
+
+## Proyecto de ingeniería (servidor con agentes)
+
+De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
+
+- ¿El equipo acepta [[ADR-0015-interactive-server-and-agent-tools]]? Bloquea el código de la fase 1.
+- ¿Qué pide la materia (entregables, fecha, criterios de evaluación)?
+- ¿Quién paga la API de Claude del agente investigador y de los usuarios simulados?
+- ¿Qué batch entra con Fast-dLLM v2 1.5B en la 4090 compartida? `[hipótesis: entra con más margen que el 7B]`, sin medir.

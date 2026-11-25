@@ -139,11 +139,13 @@ Facts that shape the design:
 
 ## 6. Constraints and repo rules this project touches
 
-- **ADR needed (decision for the team, not for the builder).** `ARCHITECTURE.md` invariants and
-  non-goals say "No user-facing serving: the only server is a local-only research API
-  (127.0.0.1, no auth), allowed per ADR-0012". This server decodes on request and writes runs.
-  Before phase 1 code, the team agrees on a new ADR (proposed by Franco; agents never create ADRs
-  on their own). Until then, everything binds to 127.0.0.1.
+- **ADR needed (decision for the team, not for the builder).** `ARCHITECTURE.md` says "No
+  user-facing serving: the only server is a local-only research API (127.0.0.1, no auth), allowed
+  per ADR-0012". Correction found in phase 0 (2026-11-25): ADR-0012 (accepted) already plans a
+  stage 2 of that API that decodes on request in one GPU thread with a resident model loaded on
+  demand. What is new is batching concurrent requests, conversations and the agent tool surface:
+  `vault/40-decisions/ADR-0015-interactive-server-and-agent-tools.md` (`proposed`) extends stage 2
+  with them. The team accepts or rejects it before phase 1 code. Everything binds to 127.0.0.1.
 - **New dependencies need approval (AGENTS.md).** Expected: `anthropic` (Claude API SDK), `mcp`
   (MCP Python SDK), possibly an SSE helper. Ask before adding each.
 - Research-first: phase 0 writes `vault/10-research/investigations/2026-11-25-dllm-agent-server.md`

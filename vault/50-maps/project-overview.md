@@ -92,3 +92,5 @@ Conceptos: [[planner]], [[count-rule]], [[grouping-rule]], [[fertility]], [[nfe]
 Modelos (borradores sin revisión humana): [[models-comparison]], [[fast-dllm-v2]], [[llada-8b]], [[dream-7b]], [[qwen3-0.6b-mdlm]], [[sdar]], [[llada-moe-7b-a1b]]; método: [[fast-dllm-v1]].
 
 Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]], [[2026-10-22-gcp-education-credits-gpu]], [[2026-10-24-large-model-adapters]]. Runbooks (`55-runbooks/`): [[runbook-gpu-4090]], [[runbook-gcp-l4]], [[runbook-trace-viewer]].
+
+Proyecto de ingeniería (servidor de inferencia de dLLMs con agentes, borrador sin revisión del equipo): diseño en `specs/engineering_project/2026-11-25-dllm-agent-server-design.md`, investigación [[2026-11-25-dllm-agent-server]], decisión propuesta [[ADR-0015-interactive-server-and-agent-tools]].
