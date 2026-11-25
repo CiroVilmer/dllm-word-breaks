@@ -165,3 +165,58 @@ def test_read_only_app_is_unchanged_without_chat(tmp_path):
         headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"},
     )
     assert pre.status_code == 400
+
+
+def test_failed_turn_is_left_out_of_the_next_prompt(tmp_path):
+    client, backend, worker, _ = make(tmp_path, FakeBackend(fail_on=frozenset({0})))
+    cid = new_conversation(client)
+    worker.wait(post_turn(client, cid, "uno").json()["request_id"], timeout=10)
+    rid = post_turn(client, cid, "dos").json()["request_id"]
+    worker.wait(rid, timeout=10)
+    worker.stop()
+    assert backend.requests[rid].messages == ({"role": "user", "content": "dos"},)
+
+
+def test_turn_without_json_content_type_is_refused(chat):
+    """Pins FastAPI's strict JSON content type (0.159): a cross-site page cannot queue a decode
+    with a CORS-simple body (text/plain, or a Blob with no content type)."""
+    client, backend, _, _ = chat
+    cid = new_conversation(client)
+    body = json.dumps({"content": "hola", "settings": SETTINGS})
+    url = f"/api/chat/conversations/{cid}/turns"
+    plain = client.post(url, content=body, headers={"Content-Type": "text/plain"})
+    assert plain.status_code == 422
+    # a cross-site fetch with a Blob body sends no content type at all
+    bare = client.post(url, content=body.encode())
+    assert "content-type" not in bare.request.headers
+    assert bare.status_code == 422
+    assert backend.calls == []
+
+
+def test_waiting_stream_sends_keepalives(tmp_path):
+    from dllm_planners.serving.service import ChatService
+
+    store = ServerStore(tmp_path)
+    worker = Worker(FakeBackend(), store, window_s=0.0)  # not started: the request waits
+    service = ChatService(worker, store, "fast-dllm-v2-1.5b", keepalive_s=0.01)
+    cid = service.new_conversation()
+    from dllm_planners.serving.types import DecodeSettings
+
+    rid = service.post_turn(
+        cid, "hola", DecodeSettings("threshold-prefix", tau=0.9, max_new_tokens=64), False
+    )
+    assert next(service.events(rid)) == ": keepalive\n\n"
+
+
+def test_stream_ends_with_an_error_when_the_worker_stops(tmp_path):
+    from dllm_planners.serving.service import ChatService
+    from dllm_planners.serving.types import DecodeSettings
+
+    store = ServerStore(tmp_path)
+    worker = Worker(FakeBackend(), store, window_s=0.0)  # never started
+    service = ChatService(worker, store, "fast-dllm-v2-1.5b", keepalive_s=0.01)
+    settings = DecodeSettings("threshold-prefix", tau=0.9, max_new_tokens=64)
+    rid = service.post_turn(service.new_conversation(), "hola", settings, False)
+    worker.stop()
+    frames_out = list(service.events(rid))
+    assert len(frames_out) == 1 and frames_out[0].startswith("event: error")

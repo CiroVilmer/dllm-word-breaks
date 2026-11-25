@@ -82,7 +82,7 @@ class HarnessBackend:
         return [
             Generation(
                 request_id=r.request_id,
-                manifest=self._manifest(r, adapter, tokenizer, prompt),
+                manifest=self._manifest(r, adapter, tokenizer, prompt, len(requests)),
                 steps=tuple(steps),
                 result=sample,
             )
@@ -141,10 +141,11 @@ class HarnessBackend:
             samples.append((result.steps, {**sample, "seed": r.settings.seed}))
         return samples
 
-    def _manifest(self, r: GenerationRequest, adapter, tokenizer, prompt) -> dict:
-        """One run per request; its config carries the request's own seed. The run id gets the
-        request id so two requests in the same second never collide."""
-        cfg = r.settings.to_run_config(self.model_key, batch_size=1)
+    def _manifest(self, r: GenerationRequest, adapter, tokenizer, prompt, batch_size) -> dict:
+        """One run per request; its config carries the request's own seed and the realized batch
+        size (`regime.engine.batch_size`: the batch can change a row's tokens). The run id gets
+        the request id so two requests in the same second never collide."""
+        cfg = r.settings.to_run_config(self.model_key, batch_size=batch_size)
         manifest = make_manifest(
             cfg,
             PROFILES[self.model_key],

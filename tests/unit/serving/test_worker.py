@@ -81,3 +81,30 @@ def test_pending_until_finished(tmp_path):
     worker.wait("r1", timeout=10)
     worker.stop()
     assert not worker.is_pending("r1")
+
+
+class WrongCountBackend(FakeBackend):
+    """Returns one generation too few on its first job: an error outside the backend's own run."""
+
+    def run(self, requests):
+        gens = super().run(requests)
+        return gens[:-1] if len(self.calls) == 1 else gens
+
+
+def test_worker_survives_an_error_outside_the_backend(tmp_path):
+    _, _, records = run_all(tmp_path, [req(1), req(2, tau=0.7)], WrongCountBackend())
+    assert records["r1"].status == "error"
+    assert records["r2"].status == "ok"
+
+
+def test_stop_wakes_waiters_of_unfinished_requests(tmp_path):
+    import threading
+
+    worker = Worker(FakeBackend(), ServerStore(tmp_path), window_s=0.0)
+    worker.submit(req(1))  # never started: r1 stays queued
+    import time
+
+    threading.Timer(0.05, worker.stop).start()
+    t0 = time.monotonic()
+    assert worker.wait("r1", timeout=5) is None
+    assert time.monotonic() - t0 < 1.0

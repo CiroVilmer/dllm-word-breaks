@@ -29,11 +29,22 @@ class InvalidSettings(ApiError):
         self.problems = problems
 
 
+def answered_turns(turns: list[dict]) -> list[dict]:
+    """The turns a new prompt is built from: each user turn with its assistant reply. A user turn
+    whose generation failed or was lost has no reply and is left out, so the prompt never holds
+    two user turns in a row that the model never answered."""
+    replied = {t["request_id"] for t in turns if t["role"] == "assistant"}
+    return [t for t in turns if t["role"] == "assistant" or t["request_id"] in replied]
+
+
 class ChatService:
-    def __init__(self, worker: Worker, store: ServerStore, model_key: str) -> None:
+    def __init__(
+        self, worker: Worker, store: ServerStore, model_key: str, *, keepalive_s: float = 15.0
+    ) -> None:
         self.worker = worker
         self.store = store
         self.model_key = model_key
+        self.keepalive_s = keepalive_s
         self._lock = threading.Lock()
         self._last: dict[str, str] = {}  # conversation id -> its latest request id
 
@@ -61,11 +72,12 @@ class ChatService:
             last = self._last.get(conversation_id)
             if last is not None and self.worker.is_pending(last):
                 raise TurnPending(f"turn {last} of {conversation_id!r} has not finished")
-            history = self.store.conversation(conversation_id)
-            self.store.append_turn(conversation_id, "user", content, None)
+            history = answered_turns(self.store.conversation(conversation_id))
+            rid = new_request_id()
+            self.store.append_turn(conversation_id, "user", content, rid)
             messages = tuple({"role": t["role"], "content": t["content"]} for t in history)
             request = GenerationRequest(
-                request_id=new_request_id(),
+                request_id=rid,
                 conversation_id=conversation_id,
                 turn=sum(t["role"] == "user" for t in history),
                 messages=(*messages, {"role": "user", "content": content}),
@@ -81,8 +93,14 @@ class ChatService:
         return self.worker.is_pending(request_id) or self.store.record(request_id) is not None
 
     def events(self, request_id: str) -> Iterator[str]:
-        """SSE frames: wait for the generation, then replay it (or one error frame)."""
-        record = self.worker.wait(request_id)
+        """SSE frames: keepalive comments while the request waits, then the replay or one error
+        frame. The keepalives let a closed client free this thread within `keepalive_s` and keep
+        proxies from closing an idle stream."""
+        while self.worker.is_pending(request_id) and not self.worker.stopped:
+            self.worker.wait(request_id, timeout=self.keepalive_s)
+            if self.worker.is_pending(request_id) and not self.worker.stopped:
+                yield ": keepalive\n\n"
+        record = self.store.record(request_id)
         if record is None:
             yield format_sse(error_event(f"request {request_id} has no record"))
             return

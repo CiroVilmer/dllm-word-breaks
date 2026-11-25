@@ -105,3 +105,8 @@ def test_the_model_loads_lazily_and_once():
 
 def test_v2_backend_is_batched():
     assert HarnessBackend(V2, loader=CountingLoader()).batched is True
+
+
+def test_manifest_records_the_realized_batch_size():
+    gens = HarnessBackend(V2, loader=CountingLoader()).run([req(1), req(2), req(3)])
+    assert [g.manifest["regime"]["engine"]["batch_size"] for g in gens] == [3, 3, 3]

@@ -51,6 +51,7 @@ class Worker:
         self._queue: list[GenerationRequest] = []
         self._unfinished: set[str] = set()  # queued or running
         self._running = False
+        self._stopped = False
         self._thread: threading.Thread | None = None
 
     def submit(self, req: GenerationRequest) -> None:
@@ -59,14 +60,22 @@ class Worker:
             self._unfinished.add(req.request_id)
             self._cond.notify_all()
 
+    @property
+    def stopped(self) -> bool:
+        with self._cond:
+            return self._stopped
+
     def is_pending(self, request_id: str) -> bool:
         with self._cond:
             return request_id in self._unfinished
 
     def wait(self, request_id: str, timeout: float | None = None) -> ServerRecord | None:
-        """Block until the request has finished; its record (None if it never had one)."""
+        """Block until the request has finished or the worker stopped; its record (None if it
+        never had one: unknown, or still queued when the worker stopped)."""
         with self._cond:
-            self._cond.wait_for(lambda: request_id not in self._unfinished, timeout=timeout)
+            self._cond.wait_for(
+                lambda: request_id not in self._unfinished or self._stopped, timeout=timeout
+            )
         return self.store.record(request_id)
 
     def start(self) -> None:
@@ -78,6 +87,7 @@ class Worker:
     def stop(self) -> None:
         with self._cond:
             self._running = False
+            self._stopped = True
             self._cond.notify_all()
         if self._thread is not None:
             self._thread.join()
@@ -104,6 +114,11 @@ class Worker:
         while (job := self._take_job()) is not None:
             try:
                 self._run_job(job)
+            except Exception as exc:  # the thread must outlive any job
+                logger.exception(
+                    "job of %s failed outside the backend", [r.request_id for r in job]
+                )
+                self._error_unrecorded(job, repr(exc))
             finally:
                 with self._cond:
                     self._unfinished -= {r.request_id for r in job}
@@ -130,6 +145,16 @@ class Worker:
             except Exception as exc:
                 logger.exception("writing request %s failed", req.request_id)
                 self._write_error(req, batch_id, ids, started, f"write failed: {exc!r}")
+
+    def _error_unrecorded(self, job: list[GenerationRequest], message: str) -> None:
+        """Best effort: an error record for every request of the job that has none."""
+        ids = [r.request_id for r in job]
+        for req in job:
+            try:
+                if self.store.record(req.request_id) is None:
+                    self._write_error(req, "unknown", ids, self.clock(), message)
+            except Exception:
+                logger.exception("could not record the failure of %s", req.request_id)
 
     def _record(self, req, batch_id, ids, started, status, run_id, error=None) -> ServerRecord:
         return ServerRecord(
