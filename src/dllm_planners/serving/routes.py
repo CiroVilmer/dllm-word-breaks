@@ -1,0 +1,78 @@
+"""Chat routes under /api/chat (ADR-0015, proposed). Included by `api.app.create_app` only when it
+is given a `ChatService`."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict
+
+from dllm_planners.api.errors import NotFound
+from dllm_planners.api.paths import check_run_id
+from dllm_planners.runs.config import CO_REVEAL, GROUPINGS, PLANNERS
+from dllm_planners.serving.service import ChatService
+from dllm_planners.serving.types import DecodeSettings, PlannerName
+
+
+class SettingsBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    planner: PlannerName
+    tau: float | None = None
+    k: int | None = None
+    grouping: str = CO_REVEAL
+    max_new_tokens: int = 128
+    seed: int = 0
+
+
+class TurnBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content: str
+    settings: SettingsBody
+    isolated: bool = False
+
+
+def build_chat_router(service: ChatService) -> APIRouter:
+    router = APIRouter(prefix="/api/chat")
+
+    @router.post("/conversations")
+    def new_conversation() -> dict:
+        return {"conversation_id": service.new_conversation()}
+
+    @router.get("/conversations/{conversation_id}")
+    def get_conversation(conversation_id: str) -> dict:
+        check_run_id(conversation_id)
+        return {"conversation_id": conversation_id, "turns": service.turns(conversation_id)}
+
+    @router.post("/conversations/{conversation_id}/turns", status_code=202)
+    def post_turn(conversation_id: str, body: TurnBody) -> dict:
+        check_run_id(conversation_id)
+        settings = DecodeSettings(**body.settings.model_dump())
+        rid = service.post_turn(conversation_id, body.content, settings, body.isolated)
+        return {"request_id": rid}
+
+    @router.get("/requests/{request_id}")
+    def get_request(request_id: str):
+        check_run_id(request_id)
+        if service.worker.is_pending(request_id):
+            return JSONResponse(status_code=202, content={"status": "pending"})
+        record = service.store.record(request_id)
+        if record is None:
+            raise NotFound(f"request {request_id!r} not found")
+        return dataclasses.asdict(record)
+
+    @router.get("/requests/{request_id}/events")
+    def request_events(request_id: str) -> StreamingResponse:
+        check_run_id(request_id)
+        if not service.known(request_id):
+            raise NotFound(f"request {request_id!r} not found")
+        return StreamingResponse(service.events(request_id), media_type="text/event-stream")
+
+    @router.get("/planners")
+    def planners() -> dict:
+        return {"planners": list(PLANNERS), "groupings": list(GROUPINGS)}
+
+    return router

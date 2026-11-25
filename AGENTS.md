@@ -57,6 +57,7 @@ uv run python scripts/fetch_languagetool.py   # LanguageTool 6.8 for grammar@1 i
 # score|aggregate also take --metric language_fidelity@1|grammar@1 (opt-in; fidelity reads IFEval docs from the HF cache)
 uv run python scripts/bench.py rows <spec.yaml> [--allow-shrink] [--datasets-dir DIR]   # per-item rows, results/<exp>/items.csv (gitignored); refuses missing/partial cells or a shrinking file; no GPU
 uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH] [--datasets-dir PATH] [--port 8000]   # read-only API on 127.0.0.1 (runs/, results/, configs/experiments/, datasets/); loads no model
+uv run python scripts/serve.py --chat-model <key> [--chat-dir runs/chat] [--chat-max-batch 8]   # also /api/chat (ADR-0015, proposed): loads the model on the first chat request, so on GPU ask the group first; generations under <chat-dir>/runs/
 uv run python scripts/export_openapi.py   # rewrites web/openapi.json after an API change (then pnpm --dir web gen:types)
 pnpm --dir web test   # web pure-module tests (Node >= 22.18)
 uv run python scripts/ar_gate.py compare --margin M --a RUN... --b RUN... [--rep-a RUN... --rep-b RUN...] [--allow-partial] [--dataset FILE... --score --metric PREFIX=KEY ...]   # AR gate decision from stored outputs; no GPU; refuses runs with different items unless --allow-partial (never ACCEPT)

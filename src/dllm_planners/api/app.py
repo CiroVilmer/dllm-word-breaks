@@ -2,7 +2,8 @@
 (ADR-0013) results/, configs/experiments/ and datasets/.
 
 `create_app` has no side effects: it reads nothing and loads no model or tokenizer, so the OpenAPI
-export and the tests can call it freely."""
+export and the tests can call it freely. The chat routes (ADR-0015, proposed) are included only
+when a ready `ChatService` is passed."""
 
 import logging
 from pathlib import Path
@@ -18,6 +19,8 @@ from dllm_planners.api.models import API_VERSION
 from dllm_planners.api.routes import build_router
 from dllm_planners.api.tokenizers import TokenizerCache, TokenizerLoader, load_registry_tokenizer
 from dllm_planners.models.registry import REGISTRY_PATH
+from dllm_planners.serving.routes import build_chat_router
+from dllm_planners.serving.service import ChatService
 from dllm_planners.trace.manifest import ROOT
 
 logger = logging.getLogger(__name__)
@@ -50,6 +53,7 @@ def create_app(
     configs_dir: Path = DEFAULT_CONFIGS_DIR,
     datasets_dir: Path = DEFAULT_DATASETS_DIR,
     registry_path: Path = REGISTRY_PATH,
+    chat: ChatService | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
@@ -60,7 +64,11 @@ def create_app(
         ),
     )
     app.add_middleware(
-        CORSMiddleware, allow_origins=[WEB_ORIGIN], allow_methods=["GET"], allow_headers=["*"]
+        CORSMiddleware,
+        allow_origins=[WEB_ORIGIN],
+        # POST only with the chat routes (ADR-0015, proposed); the read-only API stays GET
+        allow_methods=["GET", "POST"] if chat is not None else ["GET"],
+        allow_headers=["*"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
     app.add_exception_handler(ApiError, api_error_handler)
@@ -76,4 +84,6 @@ def create_app(
         registry=Path(registry_path),
     )
     app.include_router(build_router(Path(runs_dir), TokenizerCache(tokenizer_loader), roots))
+    if chat is not None:
+        app.include_router(build_chat_router(chat))
     return app

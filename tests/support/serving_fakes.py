@@ -60,10 +60,12 @@ class FakeBackend:
         self.batched = batched
         self.fail_on = fail_on
         self.calls: list[list[str]] = []
+        self.requests: dict = {}  # request_id -> the GenerationRequest the backend received
 
     def run(self, requests):
         index = len(self.calls)
         self.calls.append([r.request_id for r in requests])
+        self.requests.update({r.request_id: r for r in requests})
         if index in self.fail_on:
             raise RuntimeError(f"fake failure in job {index}")
         return [fake_generation(r.request_id, seed=r.settings.seed) for r in requests]

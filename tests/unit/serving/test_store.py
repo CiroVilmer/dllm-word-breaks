@@ -92,3 +92,10 @@ def test_the_viewer_reads_server_runs(tmp_path):
     )
     runs = TestClient(app).get("/api/runs").json()
     assert [r["run_id"] for r in runs] == ["chat-r1"]
+
+
+def test_created_conversation_exists_and_is_empty(tmp_path):
+    store = ServerStore(tmp_path)
+    assert not store.has_conversation("c1")
+    store.create_conversation("c1")
+    assert store.has_conversation("c1") and store.conversation("c1") == []

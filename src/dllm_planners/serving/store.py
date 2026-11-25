@@ -94,6 +94,14 @@ class ServerStore:
         sample_dir = self.runs_dir / record.run_id / "samples" / record.request_id
         return trace_io.read_steps(sample_dir), trace_io.read_result(sample_dir)
 
+    def create_conversation(self, conversation_id: str) -> None:
+        with self._lock:
+            self.conversations_dir.mkdir(parents=True, exist_ok=True)
+            (self.conversations_dir / f"{conversation_id}.jsonl").touch()
+
+    def has_conversation(self, conversation_id: str) -> bool:
+        return (self.conversations_dir / f"{conversation_id}.jsonl").is_file()
+
     def append_turn(
         self, conversation_id: str, role: str, content: str, request_id: str | None
     ) -> None:
