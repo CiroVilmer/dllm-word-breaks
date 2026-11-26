@@ -117,3 +117,54 @@ test("an experiment error keeps its status and ErrorBody detail", async () => {
     assert.equal(result.message, "/api/experiments/bad/prompts: HTTP 409 invalid spec");
   }
 });
+
+test("agent session id keeps its slash but encodes segments", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, {});
+  await createApiClient(BASE, fetchImpl).getAgentSession("20261126T1-eval/cp4 x");
+  assert.equal(calls[0].url, `${BASE}/api/agent-sessions/20261126T1-eval/cp4%20x`);
+});
+
+test("session, concept and chat store paths", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, []);
+  const client = createApiClient(BASE, fetchImpl);
+  await client.listAgentSessions();
+  await client.listPersonaSessions();
+  await client.getPersonaSession("2026 1");
+  await client.listConcepts();
+  await client.listChatConversations();
+  await client.getChatConversation("c1");
+  await client.getChatBundle("abc");
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [
+      `${BASE}/api/agent-sessions`,
+      `${BASE}/api/persona-sessions`,
+      `${BASE}/api/persona-sessions/2026%201`,
+      `${BASE}/api/concepts`,
+      `${BASE}/api/chat-store/conversations`,
+      `${BASE}/api/chat-store/conversations/c1`,
+      `${BASE}/api/chat-store/requests/abc/bundle`,
+    ],
+  );
+});
+
+test("postTurn posts JSON to the conversation", async () => {
+  const { calls, fetchImpl } = fakeFetch(202, { request_id: "r1" });
+  const settings = { planner: "topk", tau: null, k: 1, grouping: "co-reveal", max_new_tokens: 8, seed: 0 } as const;
+  const out = await createApiClient(BASE, fetchImpl).postTurn("c1", "hola", settings);
+  assert.equal(out.request_id, "r1");
+  assert.equal(calls[0].url, `${BASE}/api/chat/conversations/c1/turns`);
+  assert.equal(calls[0].init?.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { content: "hola", settings, isolated: false });
+});
+
+test("getRequest is pending on 202", async () => {
+  const { fetchImpl } = fakeFetch(202, { status: "pending" });
+  assert.equal(await createApiClient(BASE, fetchImpl).getRequest("r1"), "pending");
+});
+
+test("newConversation posts", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, { conversation_id: "c9" });
+  assert.equal((await createApiClient(BASE, fetchImpl).newConversation()).conversation_id, "c9");
+  assert.equal(calls[0].init?.method, "POST");
+});

@@ -54,6 +54,47 @@ export function IconBenchmarks() {
   );
 }
 
+/** Chat: a speech bubble. */
+export function IconChat() {
+  return (
+    <Icon>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h7A2.5 2.5 0 0 1 16 5.5v5a2.5 2.5 0 0 1-2.5 2.5H9l-3.5 3v-3A2.5 2.5 0 0 1 4 10.5z" />
+    </Icon>
+  );
+}
+
+/** Agents: a loop (an arrow coming back to its start). */
+export function IconAgents() {
+  return (
+    <Icon>
+      <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" />
+      <path d="M14.5 3v3.5H11" />
+    </Icon>
+  );
+}
+
+/** Personas: two heads. */
+export function IconPersonas() {
+  return (
+    <Icon>
+      <circle cx="7" cy="7" r="2.5" />
+      <circle cx="13.5" cy="8" r="2" />
+      <path d="M2.5 16c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4" />
+      <path d="M12 12.3c2.2-.4 4.1.8 5 3.7" />
+    </Icon>
+  );
+}
+
+/** Concepts: an open book. */
+export function IconConcepts() {
+  return (
+    <Icon>
+      <path d="M10 5.5C8.5 4.3 6.3 4 3.5 4.5v10c2.8-.5 5-.2 6.5 1 1.5-1.2 3.7-1.5 6.5-1v-10c-2.8-.5-5-.2-6.5 1z" />
+      <path d="M10 5.5v10" />
+    </Icon>
+  );
+}
+
 /** A new request: a plus inside a rounded square. */
 export function IconNewRequest() {
   return (

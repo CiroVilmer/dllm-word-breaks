@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  agentSessionHref,
+  chatConversationHref,
+  chatRequestHref,
+  personaSessionHref,
   benchmarkHref,
   benchmarkPromptHref,
   compareHref,
@@ -39,4 +43,11 @@ test("benchmark links encode the experiment, the rate and the sample id", () => 
   assert.equal(benchmarkHref("h001-smoke"), "/benchmarks/h001-smoke");
   assert.equal(benchmarkHref("a#b", "dup_rate"), "/benchmarks/a%23b?rate=dup_rate");
   assert.equal(benchmarkPromptHref("h001-smoke", "es-hw 1"), "/benchmarks/h001-smoke/prompts/es-hw%201");
+});
+
+test("session and chat hrefs", () => {
+  assert.equal(agentSessionHref("2026-eval/cp4 x"), "/agents/2026-eval/cp4%20x");
+  assert.equal(personaSessionHref("2026 1"), "/personas/2026%201");
+  assert.equal(chatRequestHref("a b"), "/chat/requests/a%20b");
+  assert.equal(chatConversationHref("c1"), "/chat/c1");
 });

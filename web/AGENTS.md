@@ -16,7 +16,7 @@ pnpm check:types  # fails when src/lib/api/schema.d.ts differs from openapi.json
 
 ## Status
 
-Built: the API client and types, the pure trace logic (`src/lib/trace/`, `src/lib/compare/`), the design tokens and the shell. The viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review. The Benchmarks pages (`/benchmarks`, experiment view, prompt view; `src/lib/bench/`, `src/components/bench/`) and the viewer's sample selector are built, pending human review.
+Built: the API client and types, the pure trace logic (`src/lib/trace/`, `src/lib/compare/`), the design tokens and the shell. The viewer pages (runs list, single run viewer, comparator) are built (stage 1), pending human review. The Benchmarks pages (`/benchmarks`, experiment view, prompt view; `src/lib/bench/`, `src/components/bench/`) and the viewer's sample selector are built, pending human review. Engineering project phase 2 (built, CPU smoke-tested, pending human review): Chat (`/chat`, `/chat/[cid]`, `/chat/requests/[rid]`; `src/components/chat/`, `src/lib/chat/`), Agentes, Personas and Conceptos (`/agents`, `/personas`, `/concepts`; `src/components/agents/`, `src/lib/agents/`). Concept tags and session parsing come from the API; the chat form re-checks only the first settings rules before posting.
 
 ## Dev
 
