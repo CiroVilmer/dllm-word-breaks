@@ -15,7 +15,13 @@ TASK = EvalTask(
     must_cite=["ptau0.9-b16"],
     max_generations=0,
 )
-READ = [{"kind": "tool_result", "tool": "read_results", "result": {"setting": "ptau0.9-b16"}}]
+READ = [
+    {
+        "kind": "tool_result",
+        "tool": "read_results",
+        "result": {"setting": "ptau0.9-b16", "es": 1.7621, "en": 2.2495},
+    }
+]
 
 
 def _result(answer, stop="answered", generations=0):
@@ -40,7 +46,8 @@ def test_grade_fails_missing_mention():
 
 
 def test_grade_fails_citation_not_from_a_tool():
-    g = grade(TASK, _result("Spanish 1.76 vs 2.25 (ptau0.9-b16)"), [])
+    no_setting = [{"kind": "tool_result", "result": {"es": 1.7621, "en": 2.2495}}]
+    g = grade(TASK, _result("Spanish 1.76 vs 2.25 (ptau0.9-b16)"), no_setting)
     assert g.conclusion and not g.traceable and not g.passed
 
 
@@ -61,3 +68,55 @@ def test_load_tasks_reads_the_three():
     tasks = load_tasks(TASKS)
     assert [t.id for t in tasks] == ["cp4-pard-language-gap", "cp3-k8-grouping-es", "new-run-tau"]
     assert tasks[0].numbers == [1.76, 2.25] and tasks[2].max_generations == 2
+    assert tasks[0].expected_answer == ["yes", "sí", "si"] and tasks[2].expected_answer == []
+
+
+# --- final-review fixes -------------------------------------------------------------------------
+
+YES = EvalTask("y", "q", [1.76, 2.25], 0.01, [], ["ptau0.9-b16"], 0, ["yes", "sí", "si"])
+READ_NUMBERS = [
+    {
+        "kind": "tool_result",
+        "tool": "read_results",
+        "result": {"rows": [{"setting": "ptau0.9-b16", "es": 1.7621, "en": 2.2495}]},
+    }
+]
+
+
+def test_wrong_conclusion_with_right_numbers_fails():
+    answer = "Spanish is not slower: 1.76 vs 2.25 (ptau0.9-b16).\nANSWER: no"
+    assert not grade(YES, _result(answer), READ_NUMBERS).conclusion
+    right = "Spanish is slower: 1.76 vs 2.25 (ptau0.9-b16).\nANSWER: Yes."
+    assert grade(YES, _result(right), READ_NUMBERS).passed
+
+
+def test_missing_answer_line_fails():
+    answer = "Spanish is slower: 1.76 vs 2.25 (ptau0.9-b16)."
+    g = grade(YES, _result(answer), READ_NUMBERS)
+    assert not g.conclusion and any("ANSWER:" in n for n in g.notes)
+
+
+def test_numbers_must_come_from_a_tool():
+    answer = "1.76 vs 2.25 (ptau0.9-b16)\nANSWER: yes"
+    only_setting = [{"kind": "tool_result", "tool": "x", "result": {"setting": "ptau0.9-b16"}}]
+    g = grade(YES, _result(answer), only_setting)
+    assert g.conclusion and not g.traceable
+
+
+def test_spanish_decimal_comma():
+    answer = "En español es más lento: 1,76 contra 2,25 (ptau0.9-b16).\nANSWER: sí"
+    assert grade(YES, _result(answer), READ_NUMBERS).passed
+
+
+def test_task_2_wrong_setting_fails():
+    task = next(t for t in load_tasks(TASKS) if t.id == "cp3-k8-grouping-es")
+    events = [
+        {
+            "kind": "tool_result",
+            "result": {"rows": [["k8-grp-b16", 4.8920], ["k8-gopw-b16", 5.7798]]},
+        }
+    ]
+    wrong = "k8-gopw-b16 is lower: 5.78 vs 4.89 for k8-grp-b16.\nANSWER: k8-gopw-b16"
+    right = "k8-grp-b16 is lower: 4.89 vs 5.78 for k8-gopw-b16.\nANSWER: k8-grp-b16"
+    assert not grade(task, _result(wrong), events).passed
+    assert grade(task, _result(right), events).passed

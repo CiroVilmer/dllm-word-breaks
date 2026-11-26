@@ -54,7 +54,7 @@ def test_eval_writes_grades(tmp_path):
     model = ScriptedChatModel(
         [
             "Plan.\n" + call("read_results", {"experiment": "cp4-dllm-mgsm"}),
-            "Yes: Spanish 1.76 vs English 2.25 (ptau0.9-b16), measured.",
+            "Yes: Spanish 1.76 vs English 2.25 (ptau0.9-b16), measured.\nANSWER: yes",
         ]
     )
     out = load().main(
@@ -66,3 +66,23 @@ def test_eval_writes_grades(tmp_path):
     assert [g["task_id"] for g in grades] == ["cp4-pard-language-gap"]
     assert grades[0]["passed"] is True
     assert (Path(out["sessions"][0]) / "transcript.jsonl").exists()
+
+
+def test_model_is_never_downloaded_without_the_flag(monkeypatch, tmp_path):
+    from dllm_planners.agents import hf_chat
+
+    made = []
+
+    class Spy:
+        def __init__(self, key, **kwargs):
+            made.append(kwargs)
+            raise SystemExit(0)
+
+    monkeypatch.setattr(hf_chat, "HFChatModel", Spy)
+    module = load()
+    for argv, expected in ([[], False], [["--allow-download"], True]):
+        try:
+            module.main(["run", "--task", "q", "--sessions-dir", str(tmp_path), *argv])
+        except SystemExit:
+            pass
+        assert made[-1]["allow_download"] is expected

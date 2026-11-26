@@ -28,7 +28,8 @@ experiment and setting, or the request id and run id.
 - Label each claim as measured (from a tool result) or hypothesis (your interpretation).
 - Numbers from these tools are exploratory, never paper results.
 - If a tool returns an error, read it and adjust; do not invent the missing value.
-- When you are done, answer in plain text without calling a tool."""
+- When you are done, answer in plain text without calling a tool. If the task asks a question, end \
+with one line `ANSWER: <short answer>` (for example `ANSWER: yes` or the setting name)."""
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,8 @@ class AgentLoop:
         answer: str | None = None
         while True:
             stop = self._stop_reason(turns, agent_tokens, prompt_tokens)
+            if stop is None and self._next_prompt_tokens(messages) > self.limits.max_prompt_tokens:
+                stop = "max_prompt_tokens"
             if stop is not None:
                 self._record("guard", stop_reason=stop)
                 break
@@ -127,15 +130,34 @@ class AgentLoop:
             if not reply.tool_calls and not reply.malformed:
                 answer, stop = reply.text, "answered"
                 break
+            # A limit reached by this reply: the model would never read the results, so nothing
+            # runs (a paid generate included).
+            stop = self._stop_reason(turns, agent_tokens, 0)
+            if stop is not None:
+                for tool_call in reply.tool_calls:
+                    self._record(
+                        "tool_result",
+                        tool=tool_call.name,
+                        result={"error": f"not run: {stop} reached"},
+                    )
+                self._record("guard", stop_reason=stop)
+                break
             messages.append(assistant_message(reply))
-            results = [{"error": f"malformed tool call: {problem}"} for problem in reply.malformed]
-            for problem in reply.malformed:
-                self._record("tool_result", tool=None, malformed=problem)
-            for tool_call in reply.tool_calls:
+            # Qwen2.5 pairs tool responses with calls by position only (no ids): the results of
+            # the calls come first, in call order, and the malformed-block errors after them.
+            results = []
+            cap = self.limits.max_calls_per_reply
+            for index, tool_call in enumerate(reply.tool_calls):
                 self._record("tool_call", tool=tool_call.name, arguments=tool_call.arguments)
-                out = self._execute(tool_call)
+                if index >= cap:
+                    out = {"error": f"not run: more than {cap} tool calls in one reply"}
+                else:
+                    out = self._execute(tool_call)
                 self._record("tool_result", tool=tool_call.name, result=out)
                 results.append(out)
+            for problem in reply.malformed:
+                self._record("tool_result", tool=None, malformed=problem)
+                results.append({"error": f"malformed tool call: {problem}"})
             for out in results:
                 content = json.dumps(out, ensure_ascii=False, default=str)
                 messages.append(
@@ -153,6 +175,10 @@ class AgentLoop:
             generations=self.generations,
         )
         return AgentResult(answer, stop, turns, agent_tokens, self.generations, plan)
+
+    def _next_prompt_tokens(self, messages: list[dict]) -> int:
+        count = getattr(self.model, "count_tokens", None)
+        return count(messages, self.tools) if callable(count) else 0
 
     def _execute(self, tool_call: ToolCall) -> dict:
         """The guardrails, in order: allowed list, then the generate quota and human gate, then

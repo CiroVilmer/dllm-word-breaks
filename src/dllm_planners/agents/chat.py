@@ -32,6 +32,10 @@ class ChatReply:
 
 
 class ChatModel(Protocol):
+    """`chat` is required. A backend may also define `count_tokens(messages, tools) -> int`, the
+    size of the prompt `chat` would send; the loop then checks the prompt limit before sending
+    (without it, only after the fact, from the previous reply's `prompt_tokens`)."""
+
     def chat(self, messages: list[dict], tools: list[dict]) -> ChatReply: ...
 
 

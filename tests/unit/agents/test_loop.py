@@ -160,3 +160,52 @@ def test_transcript_records_the_session(box, tmp_path):
     end = events[-1]
     assert end["stop_reason"] == "answered" and end["agent_tokens"] == 40
     assert end["generations"] == 0 and end["answer"] == "Answer."
+
+
+# --- final-review fixes -------------------------------------------------------------------------
+
+
+class CountingModel(ScriptedChatModel):
+    """A scripted model that can measure the next prompt before it is sent."""
+
+    def __init__(self, replies, size):
+        super().__init__(replies)
+        self.size = size
+
+    def count_tokens(self, messages, tools):
+        return self.size
+
+
+def test_prompt_measured_before_sending(box):
+    model = CountingModel(["Answer."], size=30000)
+    result = AgentLoop(model, box).run("q")
+    assert result.stop_reason == "max_prompt_tokens" and model.seen == []
+
+
+def test_calls_past_the_per_reply_cap_are_not_run(box):
+    model = ScriptedChatModel([call("budget_status") * 3, "Answer."])
+    AgentLoop(model, box, limits=Limits(max_calls_per_reply=2)).run("q")
+    outs = [json.loads(m["content"]) for m in _tool_messages(model.seen[1])]
+    assert "generations" in outs[0] and "generations" in outs[1]
+    assert outs[2]["error"].startswith("not run: more than 2 tool calls")
+
+
+def test_no_tool_runs_on_the_turn_that_hits_a_limit(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    model = ScriptedChatModel([call("generate", GEN)])
+    result = AgentLoop(model, box, limits=Limits(max_turns=1), transcript=transcript).run("q")
+    assert result.stop_reason == "max_turns" and result.generations == 0
+    assert box.budget.used_generations == 0
+    not_run = [e for e in transcript.events() if e["kind"] == "tool_result"]
+    assert not_run and not_run[0]["result"]["error"].startswith("not run: max_turns")
+
+
+def test_malformed_errors_follow_the_valid_results_and_quote_the_block(box):
+    model = ScriptedChatModel(
+        [call("list_planners") + '<tool_call>{"name": oops</tool_call>', "A."]
+    )
+    AgentLoop(model, box).run("q")
+    tool_msgs = _tool_messages(model.seen[1])
+    assert "planners" in json.loads(tool_msgs[0]["content"])
+    err = json.loads(tool_msgs[1]["content"])["error"]
+    assert err.startswith("malformed tool call") and '{"name": oops' in err

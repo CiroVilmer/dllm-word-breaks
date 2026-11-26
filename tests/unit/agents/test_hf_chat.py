@@ -110,3 +110,33 @@ def test_wrong_stop_token_is_refused(fake):
     chat = HFChatModel("qwen2.5-1.5b-instruct-ar", loader=loader, device="cpu", dtype="bf16")
     with pytest.raises(ValueError, match=re.escape("<|im_end|>")):
         chat.chat([{"role": "user", "content": "q"}], [])
+
+
+def test_count_tokens_renders_without_generating(fake):
+    _loads, _tok, model, loader = fake
+    chat = HFChatModel("qwen2.5-1.5b-instruct-ar", loader=loader, device="cpu", dtype="bf16")
+    assert chat.count_tokens([{"role": "user", "content": "q"}], []) == len(PROMPT_IDS)
+    assert model.calls == []
+
+
+def test_default_loader_never_downloads(monkeypatch):
+    import transformers
+
+    from dllm_planners.agents import hf_chat
+
+    seen = []
+
+    class Recorder:
+        @staticmethod
+        def from_pretrained(hf_id, **kwargs):
+            seen.append(kwargs)
+            raise OSError("stop here")
+
+    monkeypatch.setattr(transformers, "AutoTokenizer", Recorder)
+    entry = load_registry()["qwen2.5-1.5b-instruct-ar"]
+    with pytest.raises(OSError):
+        hf_chat.load_pretrained(entry, "bf16", "cpu")
+    assert seen[-1]["local_files_only"] is True
+    with pytest.raises(OSError):
+        hf_chat.load_pretrained(entry, "bf16", "cpu", allow_download=True)
+    assert seen[-1]["local_files_only"] is False

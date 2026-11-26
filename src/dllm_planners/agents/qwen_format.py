@@ -41,8 +41,8 @@ def parse_tool_calls(text: str) -> tuple[str, list[ToolCall], list[str]]:
         parsed = _parse_block(match.group(1))
         if isinstance(parsed, ToolCall):
             calls.append(parsed)
-        else:
-            malformed.append(parsed)
+        else:  # quote what the model wrote, so it can see its mistake
+            malformed.append(f"{parsed}; the block was {match.group(1)[:200]!r}")
     content = _BLOCK.sub("", text)
     if OPEN in content:
         head, _, tail = content.partition(OPEN)

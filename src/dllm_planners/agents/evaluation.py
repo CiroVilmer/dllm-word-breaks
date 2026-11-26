@@ -1,10 +1,11 @@
 """Evaluate agent sessions on tasks whose answers are in committed results (spec phase 4).
 
 Three checks, graded apart because each catches a different failure:
-- conclusion: the expected numbers and words are in the final answer;
-- traceable: every required citation is in the answer *and* in some tool result of the session,
-  so the agent read it from a tool instead of guessing it (a right number with no tool behind it
-  is a hallucination that happened to be right);
+- conclusion: the final `ANSWER:` line matches the expected answer, and the expected numbers and
+  words are in the answer (right numbers with the wrong yes/no is a wrong conclusion);
+- traceable: every required citation is in the answer, and every required citation and expected
+  number is in some tool result of the session, so the agent read them from a tool instead of
+  guessing (a right number with no tool behind it is a hallucination that happened to be right);
 - budget: the session ended with an answer (not a limit) and within the task's generations.
 
 Grades are exploratory evidence about the agent, never paper results."""
@@ -21,6 +22,16 @@ import yaml
 from dllm_planners.agents.loop import AgentResult
 
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+_DECIMAL_COMMA = re.compile(r"(\d),(\d)")  # Spanish "1,76"
+_ANSWER_LINE = re.compile(r"^\s*ANSWER:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _numbers(text: str) -> list[float]:
+    return [float(n) for n in _NUMBER.findall(_DECIMAL_COMMA.sub(r"\1.\2", text))]
+
+
+def _normalise(value: str) -> str:
+    return value.strip().strip(".!¡¿?").strip().lower()
 
 
 @dataclass(frozen=True)
@@ -32,6 +43,9 @@ class EvalTask:
     must_mention: list[str]  # each entry: alternatives separated by "|", case-insensitive
     must_cite: list[str]
     max_generations: int
+    # alternatives for the `ANSWER:` line, compared case-insensitively without trailing
+    # punctuation; empty: no answer line required
+    expected_answer: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -58,6 +72,7 @@ def load_tasks(path: Path) -> list[EvalTask]:
             must_mention=list(t.get("must_mention", [])),
             must_cite=list(t.get("must_cite", [])),
             max_generations=int(t.get("max_generations", 0)),
+            expected_answer=[str(a) for a in t.get("expected_answer", [])],
         )
         for t in data["tasks"]
     ]
@@ -76,7 +91,13 @@ def grade(task: EvalTask, result: AgentResult, events: list[dict]) -> Grade:
     answer = result.answer or ""
     if result.answer is None:
         notes.append(f"no answer (stopped by {result.stop_reason})")
-    found = [float(n) for n in _NUMBER.findall(answer)]
+    if task.expected_answer:
+        lines = _ANSWER_LINE.findall(answer)
+        if not lines:
+            notes.append("no 'ANSWER:' line in the answer")
+        elif _normalise(lines[-1]) not in {_normalise(a) for a in task.expected_answer}:
+            notes.append(f"ANSWER: {lines[-1]!r}, expected one of {task.expected_answer}")
+    found = _numbers(answer)
     for expected in task.numbers:
         if not any(abs(n - expected) <= task.tolerance for n in found):
             notes.append(f"expected number {expected} (±{task.tolerance}) not in the answer")
@@ -93,6 +114,10 @@ def grade(task: EvalTask, result: AgentResult, events: list[dict]) -> Grade:
             trace_notes.append(f"answer does not cite {cite!r}")
         elif cite not in tool_text:
             trace_notes.append(f"{cite!r} is cited but no tool result in the session has it")
+    tool_numbers = _numbers(tool_text)
+    for expected in task.numbers:
+        if not any(abs(n - expected) <= task.tolerance for n in tool_numbers):
+            trace_notes.append(f"no tool result in the session has {expected} (±{task.tolerance})")
     traceable = not trace_notes
 
     budget_notes = []

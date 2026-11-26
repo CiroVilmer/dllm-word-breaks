@@ -20,13 +20,17 @@ KEY = "qwen2.5-1.5b-instruct-ar"
 
 
 def snapshot_present(entry) -> bool:
+    """The pinned snapshot with its weight files, not just a directory (a lone tokenizer_config.json
+    download makes a partial snapshot that `snapshot_download(local_files_only=True)` accepts)."""
+    from pathlib import Path
+
     from huggingface_hub import snapshot_download
 
     try:
-        snapshot_download(entry["hf_id"], revision=entry["revision"], local_files_only=True)
+        path = snapshot_download(entry["hf_id"], revision=entry["revision"], local_files_only=True)
     except Exception:  # any failure means "not usable locally"
         return False
-    return True
+    return any(Path(path).glob("*.safetensors"))
 
 
 def test_one_turn_emits_a_parseable_tool_call():

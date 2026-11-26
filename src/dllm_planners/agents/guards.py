@@ -22,6 +22,7 @@ class Limits:
     max_prompt_tokens: int = 24000  # the next turn is not sent past this prompt size
     free_generations: int = 3  # generate requests that need no approval
     max_tool_result_chars: int = 8000
+    max_calls_per_reply: int = 4  # calls past this in one reply are sent back, not run
     allowed_tools: frozenset[str] | None = None  # None: every tool of tools.TOOLS
 
 

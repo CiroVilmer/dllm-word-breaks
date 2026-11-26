@@ -24,7 +24,7 @@ def test_scripted_agent_passes_task_1(tmp_path):
             "Plan: read the committed results by language.\n"
             + call("read_results", {"experiment": "cp4-dllm-mgsm"}),
             "Yes. In cp4-dllm-mgsm, setting ptau0.9-b16, Spanish gets 1.76 kept tokens per reveal "
-            "forward vs 2.25 in English (measured).",
+            "forward vs 2.25 in English (measured).\nANSWER: yes",
         ]
     )
     transcript = Transcript(tmp_path / "transcript.jsonl")

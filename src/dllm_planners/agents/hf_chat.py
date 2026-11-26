@@ -27,12 +27,20 @@ IM_END_ID = 151645
 Loader = Callable[[dict, str, str], tuple[Any, Any]]
 
 
-def load_pretrained(entry: dict, dtype: str, device: str) -> tuple[Any, Any]:
+def load_pretrained(
+    entry: dict, dtype: str, device: str, *, allow_download: bool = False
+) -> tuple[Any, Any]:
+    """Tokenizer and weights at the pinned revision, from the local HF cache only unless
+    `allow_download` (the weights are over the 2 GB that AGENTS.md says to ask about)."""
     import transformers
 
     from dllm_planners.runs.config import resolve_dtype
 
-    common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
+    common = {
+        "revision": entry["revision"],
+        "trust_remote_code": entry["trust_remote_code"],
+        "local_files_only": not allow_download,
+    }
     tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **common)
     loader = getattr(transformers, entry["loader"])
     model = loader.from_pretrained(entry["hf_id"], dtype=resolve_dtype(dtype), **common)
@@ -50,6 +58,7 @@ class HFChatModel:
         max_new_tokens: int = 1024,
         seed: int = 0,
         loader: Loader | None = None,
+        allow_download: bool = False,
     ):
         registry = registry if registry is not None else load_registry()
         if model_key not in registry:
@@ -65,7 +74,12 @@ class HFChatModel:
         self.dtype = dtype
         self.max_new_tokens = max_new_tokens
         self.seed = seed
-        self._loader = loader or load_pretrained
+        self.allow_download = allow_download
+        self._loader = loader or (
+            lambda entry, dtype_name, dev: load_pretrained(
+                entry, dtype_name, dev, allow_download=allow_download
+            )
+        )
         self._loaded: tuple[Any, Any] | None = None
 
     def describe(self) -> dict:
@@ -88,11 +102,18 @@ class HFChatModel:
             self._loaded = tokenizer, model
         return self._loaded
 
-    def chat(self, messages: list[dict], tools: list[dict]) -> ChatReply:
-        tokenizer, model = self._load()
-        prompt = tokenizer.apply_chat_template(
+    def _render(self, messages: list[dict], tools: list[dict]) -> list[int]:
+        tokenizer, _model = self._load()
+        return tokenizer.apply_chat_template(
             messages, tools=tools or None, add_generation_prompt=True, tokenize=True
         )
+
+    def count_tokens(self, messages: list[dict], tools: list[dict]) -> int:
+        return len(self._render(messages, tools))
+
+    def chat(self, messages: list[dict], tools: list[dict]) -> ChatReply:
+        tokenizer, model = self._load()
+        prompt = self._render(messages, tools)
         input_ids = torch.tensor(prompt, dtype=torch.long, device=model.device)
         torch.manual_seed(self.seed)
         out = generate_greedy(model, input_ids, (IM_END_ID,), IM_END_ID, self.max_new_tokens)

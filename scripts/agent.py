@@ -2,7 +2,8 @@
 (engineering project phase 4, no paid API).
 
 Loads the agent model on the GPU on its first turn: HUMAN-RUN, ask the group first (the 4090 is
-shared), and the weights (about 15 GB for the 7B, 3 GB for the 1.5B) need approval to download.
+shared). The weights (about 15 GB for the 7B, 3 GB for the 1.5B) load from the local HF cache only;
+`--allow-download` lets them download, which needs approval first (AGENTS.md).
 Tasks that generate also need the chat server:
     uv run python scripts/serve.py --chat-model fast-dllm-v2-1.5b
 
@@ -52,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--max-generations", type=int, default=20)
     common.add_argument("--max-gpu-s", type=float, default=600.0)
     common.add_argument("--yes", action="store_true", help="approve every generate (logged)")
+    common.add_argument(
+        "--allow-download",
+        action="store_true",
+        help="let transformers download missing weights (over 2 GB: ask first, AGENTS.md)",
+    )
     run = sub.add_parser("run", parents=[common], help="one session on a free-form task")
     run.add_argument("--task", required=True)
     ev = sub.add_parser("eval", parents=[common], help="graded sessions on known-answer tasks")
@@ -104,7 +110,11 @@ def main(argv: list[str] | None = None, *, model: ChatModel | None = None, http=
         from dllm_planners.agents.hf_chat import HFChatModel
 
         model = HFChatModel(
-            args.model, device=args.device, dtype=args.dtype, max_new_tokens=args.max_new_tokens
+            args.model,
+            device=args.device,
+            dtype=args.dtype,
+            max_new_tokens=args.max_new_tokens,
+            allow_download=args.allow_download,
         )
     client = ServerClient(http) if http is not None else ServerClient.connect(args.base_url)
     if args.command == "run":

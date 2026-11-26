@@ -32,9 +32,11 @@ def test_malformed_json_is_reported_not_raised():
 
 
 def test_missing_fields():
-    assert parse_tool_calls('<tool_call>{"arguments": {}}</tool_call>')[2] == ["missing name"]
-    bad = parse_tool_calls('<tool_call>{"name": "x", "arguments": "[]"}</tool_call>')
-    assert bad[2] == ["arguments must be an object"]
+    missing = parse_tool_calls('<tool_call>{"arguments": {}}</tool_call>')[2]
+    assert len(missing) == 1 and missing[0].startswith("missing name")
+    bad = parse_tool_calls('<tool_call>{"name": "x", "arguments": "[]"}</tool_call>')[2]
+    assert len(bad) == 1 and bad[0].startswith("arguments must be an object")
+    assert '"arguments": "[]"' in bad[0]
     assert parse_tool_calls('<tool_call>{"name": "x"}</tool_call>')[1] == [ToolCall("x", {})]
 
 
