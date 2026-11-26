@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import styles from "@/components/agents/Sessions.module.css";
 import { ChatView } from "@/components/chat/ChatView";
 import { LoadFailure } from "@/components/shell/LoadFailure";
+import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
 import { decodeSegment } from "@/lib/routes";
 import { ServerNotice } from "../ServerNotice";
@@ -28,6 +29,14 @@ export default async function ConversationPage(props: PageProps<"/chat/[cid]">) 
         </p>
       </header>
       {info.ok ? null : <ServerNotice />}
+      {conversation.data.corrupt_lines > 0 ? (
+        <Notice title="Hay líneas ilegibles en el chat store" tone="info">
+          <p>
+            {conversation.data.corrupt_lines} línea(s) de esta conversación o de los registros no se
+            pudieron leer (por ejemplo, un servidor cortado mientras escribía) y se saltearon.
+          </p>
+        </Notice>
+      ) : null}
       <ChatView
         conversationId={conversationId}
         initialTurns={conversation.data.turns}

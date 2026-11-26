@@ -126,3 +126,26 @@ def test_sessions_are_not_listed_as_runs(tmp_path):
     client, agents, _ = app_for(tmp_path)
     make_agent_session(agents, tmp_path)
     assert client.get("/api/runs").json() == []
+
+
+# ---- final review fixes ---------------------------------------------------------------------
+
+
+def test_truncated_multibyte_line_is_skipped(tmp_path):
+    client, agents, _ = app_for(tmp_path)
+    sid = make_agent_session(agents, tmp_path)
+    with (agents / sid / "transcript.jsonl").open("ab") as handle:
+        handle.write(b'{"kind": "plan", "text": "\xc3')
+    detail = client.get(f"/api/agent-sessions/{sid}")
+    assert detail.status_code == 200 and detail.json()["corrupt_lines"] == 1
+    assert client.get("/api/agent-sessions").status_code == 200
+    assert client.get("/api/concepts").status_code == 200
+
+
+def test_eval_sessions_are_evaluation_examples(tmp_path):
+    client, agents, _ = app_for(tmp_path)
+    sid = make_agent_session(agents, tmp_path, eval=True)
+    by_id = {c["id"]: c for c in client.get("/api/concepts").json()}
+    assert by_id["evaluation"]["examples"] == [
+        {"source": "agent", "session_id": sid, "n_events": 1}
+    ]

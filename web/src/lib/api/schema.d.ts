@@ -715,6 +715,8 @@ export interface components {
         ConversationDetail: {
             /** Conversation Id */
             conversation_id: string;
+            /** Corrupt Lines */
+            corrupt_lines: number;
             /** Turns */
             turns: components["schemas"]["ChatTurn"][];
         };

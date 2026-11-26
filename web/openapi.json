@@ -656,6 +656,10 @@
             "title": "Conversation Id",
             "type": "string"
           },
+          "corrupt_lines": {
+            "title": "Corrupt Lines",
+            "type": "integer"
+          },
           "turns": {
             "items": {
               "$ref": "#/components/schemas/ChatTurn"
@@ -666,7 +670,8 @@
         },
         "required": [
           "conversation_id",
-          "turns"
+          "turns",
+          "corrupt_lines"
         ],
         "title": "ConversationDetail",
         "type": "object"

@@ -17,11 +17,11 @@ import styles from "./Chat.module.css";
 const POLL_MS = 1000;
 const DEFAULT_FORM: SettingsForm = {
   planner: "threshold-prefix",
-  tau: 0.9,
-  k: null,
+  tau: "0.9",
+  k: "",
   grouping: "co-reveal",
-  maxNewTokens: 128,
-  seed: 0,
+  maxNewTokens: "128",
+  seed: "0",
 };
 
 type Props = {
@@ -33,12 +33,6 @@ type Props = {
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function numberOrNull(value: string): number | null {
-  if (value.trim() === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
 }
 
 /** One conversation: its turns, a form to post the next one with planner settings, a status
@@ -172,8 +166,8 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
               <input
                 className={styles.input}
                 inputMode="decimal"
-                value={form.tau ?? ""}
-                onChange={(e) => setForm({ ...form, tau: numberOrNull(e.target.value) })}
+                value={form.tau}
+                onChange={(e) => setForm({ ...form, tau: e.target.value })}
               />
             </label>
             <label className={styles.field}>
@@ -181,8 +175,8 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
               <input
                 className={styles.input}
                 inputMode="numeric"
-                value={form.k ?? ""}
-                onChange={(e) => setForm({ ...form, k: numberOrNull(e.target.value) })}
+                value={form.k}
+                onChange={(e) => setForm({ ...form, k: e.target.value })}
               />
             </label>
             <label className={styles.field}>
@@ -205,7 +199,7 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
                 className={styles.input}
                 inputMode="numeric"
                 value={form.maxNewTokens}
-                onChange={(e) => setForm({ ...form, maxNewTokens: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, maxNewTokens: e.target.value })}
               />
             </label>
             <label className={styles.field}>
@@ -214,7 +208,7 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
                 className={styles.input}
                 inputMode="numeric"
                 value={form.seed}
-                onChange={(e) => setForm({ ...form, seed: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, seed: e.target.value })}
               />
             </label>
           </div>
@@ -236,12 +230,14 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
               </span>
             ) : null}
           </div>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
         </form>
+      ) : null}
+
+      {/* Outside the form: a failed reply load must show even when no model is loaded. */}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
       ) : null}
 
       {bundle ? (

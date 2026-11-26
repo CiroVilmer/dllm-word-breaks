@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from dllm_planners.api.concepts import CONCEPTS, Source, concepts_for
 from dllm_planners.api.errors import InvalidRequest, NotFound
+from dllm_planners.api.jsonl import read_jsonl
 from dllm_planners.api.paths import check_run_id, is_inside
 
 AGENT_FILE = "transcript.jsonl"
@@ -124,21 +125,9 @@ def _session_dir(root: Path, session_id: str, max_segments: int, filename: str) 
 
 
 def _read_events(path: Path) -> tuple[list[dict], int]:
-    events: list[dict] = []
-    corrupt = 0
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            corrupt += 1
-            continue
-        if isinstance(event, dict) and isinstance(event.get("kind"), str):
-            events.append(event)
-        else:
-            corrupt += 1
-    return events, corrupt
+    rows, corrupt = read_jsonl(path)
+    events = [r for r in rows if isinstance(r.get("kind"), str)]
+    return events, corrupt + len(rows) - len(events)
 
 
 def _read_json(path: Path) -> Any:
@@ -344,8 +333,12 @@ def _counts(source: Source, events: list[dict]) -> dict[str, int]:
 def concept_map(agent_root: Path, persona_root: Path) -> list[ConceptOut]:
     sessions: list[tuple[str, Source, dict[str, int]]] = []
     for session_id in _agent_ids(agent_root):
-        events, _ = _read_events(Path(agent_root).joinpath(*session_id.split("/")) / AGENT_FILE)
-        sessions.append((session_id, "agent", _counts("agent", events)))
+        path = Path(agent_root).joinpath(*session_id.split("/"))
+        events, _ = _read_events(path / AGENT_FILE)
+        counts = _counts("agent", events)
+        if _grade(path, session_id) is not None:  # a graded eval task shows evaluation
+            counts["evaluation"] = counts.get("evaluation", 0) + 1
+        sessions.append((session_id, "agent", counts))
     for session_id in _persona_ids(persona_root):
         events, _ = _read_events(Path(persona_root) / session_id / PERSONA_FILE)
         sessions.append((session_id, "persona", _counts("persona", events)))

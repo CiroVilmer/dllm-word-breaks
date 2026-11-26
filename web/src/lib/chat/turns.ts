@@ -7,36 +7,52 @@ import type { components } from "@/lib/api/schema";
 export type SettingsBody = components["schemas"]["SettingsBody"];
 export type Planner = SettingsBody["planner"];
 
+/** The form keeps what the user typed (strings): parsing on every keystroke would eat a half-typed
+ * "0." in a controlled input. `settingsFromForm` parses at submit. */
 export type SettingsForm = {
   planner: Planner;
-  tau: number | null;
-  k: number | null;
+  tau: string;
+  k: string;
   grouping: string;
-  maxNewTokens: number;
-  seed: number;
+  maxNewTokens: string;
+  seed: string;
 };
+
+/** A number from a field, or null when empty; NaN when it is not a number (a decimal comma is
+ * accepted, as typed in Spanish). */
+function parseNumber(text: string): number | null {
+  const trimmed = text.trim().replace(",", ".");
+  if (trimmed === "") return null;
+  return Number(trimmed);
+}
 
 const THRESHOLD_PLANNERS: readonly Planner[] = ["threshold", "threshold-prefix"];
 
 export function settingsFromForm(form: SettingsForm): SettingsBody | { error: string } {
-  if (!Number.isInteger(form.maxNewTokens) || form.maxNewTokens < 1) {
+  const maxNewTokens = parseNumber(form.maxNewTokens);
+  if (maxNewTokens === null || !Number.isInteger(maxNewTokens) || maxNewTokens < 1) {
     return { error: "max_new_tokens tiene que ser un entero mayor que 0" };
   }
-  if (!Number.isInteger(form.seed)) return { error: "la semilla tiene que ser un entero" };
-  const threshold = THRESHOLD_PLANNERS.includes(form.planner);
-  if (threshold && (form.tau === null || !Number.isFinite(form.tau))) {
-    return { error: `el planner ${form.planner} necesita tau` };
+  const seed = parseNumber(form.seed);
+  if (seed === null || !Number.isInteger(seed)) {
+    return { error: "la semilla tiene que ser un entero" };
   }
-  if (form.planner === "topk" && (form.k === null || !Number.isInteger(form.k) || form.k < 1)) {
+  const threshold = THRESHOLD_PLANNERS.includes(form.planner);
+  const tau = parseNumber(form.tau);
+  if (threshold && (tau === null || !Number.isFinite(tau))) {
+    return { error: `el planner ${form.planner} necesita tau (un número)` };
+  }
+  const k = parseNumber(form.k);
+  if (form.planner === "topk" && (k === null || !Number.isInteger(k) || k < 1)) {
     return { error: "el planner topk necesita k (un entero mayor que 0)" };
   }
   return {
     planner: form.planner,
-    tau: threshold ? form.tau : null,
-    k: form.planner === "topk" ? form.k : null,
+    tau: threshold ? tau : null,
+    k: form.planner === "topk" ? k : null,
     grouping: form.grouping,
-    max_new_tokens: form.maxNewTokens,
-    seed: form.seed,
+    max_new_tokens: maxNewTokens,
+    seed,
   };
 }
 

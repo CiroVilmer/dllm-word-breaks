@@ -91,3 +91,17 @@ def test_openapi_has_chat_and_session_routes():
     assert "model_key" in schemas["ChatInfo"]["properties"]
     assert "request_id" in schemas["TurnAccepted"]["properties"]
     assert "batch_peers" in schemas["ServerRecordOut"]["properties"]
+
+
+def test_truncated_records_and_conversation_lines_are_tolerated(tmp_path):
+    cid, rid, _ = one_turn(tmp_path)
+    with (tmp_path / "chat" / "records.jsonl").open("ab") as handle:
+        handle.write(b'{"request_id": "x\xc3')
+    with (tmp_path / "chat" / "conversations" / f"{cid}.jsonl").open("ab") as handle:
+        handle.write(b'{"role": "us')
+    client = store_app(tmp_path)
+    listed = client.get("/api/chat-store/conversations")
+    assert listed.status_code == 200 and listed.json()[0]["n_turns"] == 2
+    detail = client.get(f"/api/chat-store/conversations/{cid}").json()
+    assert detail["corrupt_lines"] == 2 and [t["status"] for t in detail["turns"]] == ["ok", "ok"]
+    assert client.get(f"/api/chat-store/requests/{rid}/bundle").status_code == 200

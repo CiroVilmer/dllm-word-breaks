@@ -13,6 +13,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from dllm_planners.api.errors import Conflict, NotFound
+from dllm_planners.api.jsonl import read_jsonl
 from dllm_planners.api.models import SampleBundle
 from dllm_planners.api.paths import check_run_id
 from dllm_planners.api.routes import BAD_REQUEST, CONFLICT, NOT_FOUND, _errors
@@ -39,6 +40,28 @@ class ChatTurn(BaseModel):
 class ConversationDetail(BaseModel):
     conversation_id: str
     turns: list[ChatTurn]
+    corrupt_lines: int  # unreadable lines skipped in the conversation file and records.jsonl
+
+
+# The store's own readers parse every line unguarded; these skip a truncated line instead (a server
+# killed mid-write), and read without the worker's lock, so a line being written may be partial.
+
+
+def _turns(store: ServerStore, conversation_id: str) -> tuple[list[dict], int]:
+    rows, corrupt = read_jsonl(store.conversations_dir / f"{conversation_id}.jsonl")
+    turns = [
+        r for r in rows if isinstance(r.get("role"), str) and isinstance(r.get("content"), str)
+    ]
+    return turns, corrupt + len(rows) - len(turns)
+
+
+def _records(store: ServerStore) -> tuple[dict[str, dict], int]:
+    """request id -> its record (the last line of an id wins, as in `ServerStore.record`)."""
+    if not store.records_path.is_file():
+        return {}, 0
+    rows, corrupt = read_jsonl(store.records_path)
+    records = {r["request_id"]: r for r in rows if isinstance(r.get("request_id"), str)}
+    return records, corrupt
 
 
 def list_conversations(store: ServerStore) -> list[ConversationSummary]:
@@ -47,7 +70,7 @@ def list_conversations(store: ServerStore) -> list[ConversationSummary]:
         return []
     out = []
     for path in directory.glob("*.jsonl"):
-        turns = store.conversation(path.stem)
+        turns, _ = _turns(store, path.stem)
         out.append(
             ConversationSummary(
                 conversation_id=path.stem,
@@ -64,30 +87,36 @@ def conversation(store: ServerStore, conversation_id: str) -> ConversationDetail
     check_run_id(conversation_id)
     if not store.has_conversation(conversation_id):
         raise NotFound(f"conversation {conversation_id!r} not found")
+    rows, corrupt = _turns(store, conversation_id)
+    records, corrupt_records = _records(store)
     turns = []
-    for turn in store.conversation(conversation_id):
+    for turn in rows:
         rid = turn.get("request_id")
-        record = store.record(rid) if rid else None
+        record = records.get(rid) if isinstance(rid, str) else None
         turns.append(
             ChatTurn(
                 role=turn["role"],
                 content=turn["content"],
-                request_id=rid,
-                status=record.status if record else None,
-                error=record.error if record else None,
+                request_id=rid if isinstance(rid, str) else None,
+                status=record.get("status") if record else None,
+                error=record.get("error") if record else None,
             )
         )
-    return ConversationDetail(conversation_id=conversation_id, turns=turns)
+    return ConversationDetail(
+        conversation_id=conversation_id, turns=turns, corrupt_lines=corrupt + corrupt_records
+    )
 
 
 def bundle(store: ServerStore, request_id: str, tokenizers: TokenizerCache) -> SampleBundle:
     check_run_id(request_id)
-    record = store.record(request_id)
+    record = _records(store)[0].get(request_id)
     if record is None:
         raise NotFound(f"request {request_id!r} is not in the local chat store")
-    if record.status != "ok" or record.run_id is None:
-        raise Conflict(record.error or f"request {request_id!r} has no run")
-    run_dir = store.runs_dir / record.run_id
+    run_id = record.get("run_id")
+    if record.get("status") != "ok" or not isinstance(run_id, str):
+        raise Conflict(record.get("error") or f"request {request_id!r} has no run")
+    check_run_id(run_id)
+    run_dir = store.runs_dir / run_id
     return load_sample(run_dir, request_id, load_manifest(run_dir), tokenizers)
 
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ConceptOut, SessionEvent } from "@/lib/api/client";
-import { eventHeadline, isFailure } from "@/lib/agents/format";
+import { eventHeadline, isFailure, replayRequestId } from "@/lib/agents/format";
 import { chatRequestHref } from "@/lib/routes";
 import { ConceptChips } from "./ConceptChips";
 import styles from "./Sessions.module.css";
@@ -18,7 +18,7 @@ function EventBody({ event }: { event: SessionEvent }) {
   const data = event.data;
   const lead =
     str(data.text) ?? str(data.message) ?? str(data.malformed) ?? str((data.record as { error?: unknown } | undefined)?.error);
-  const requestId = event.kind === "reply" ? str(data.request_id) : null;
+  const requestId = replayRequestId(event.kind, data);
   return (
     <>
       {lead ? <p className={styles.text}>{lead}</p> : null}

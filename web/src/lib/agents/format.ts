@@ -59,6 +59,18 @@ export function eventHeadline(kind: string, data: Data): string {
   }
 }
 
+/** The chat request id of a generation the event points to, so its reveal can be replayed: a
+ * persona session's server reply, or an agent's `generate` tool result. */
+export function replayRequestId(kind: string, data: Data): string | null {
+  const candidate =
+    kind === "reply"
+      ? data.request_id
+      : kind === "tool_result" && data.result && typeof data.result === "object"
+        ? (data.result as { request_id?: unknown }).request_id
+        : undefined;
+  return typeof candidate === "string" && candidate.length > 0 ? candidate : null;
+}
+
 /** True for an event a reader must not miss: a denied approval, a limit, an error, a run that did
  * not end normally. */
 export function isFailure(kind: string, data: Data): boolean {

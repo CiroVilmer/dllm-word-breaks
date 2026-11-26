@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { conceptLabel, eventHeadline, isFailure } from "./format.ts";
+import { conceptLabel, eventHeadline, isFailure, replayRequestId } from "./format.ts";
 
 const CONCEPTS = [{ id: "planning", name_es: "Planificación" }];
 
@@ -40,4 +40,11 @@ test("failures are flagged", () => {
   assert.equal(isFailure("persona_end", { reason: "timeout" }), true);
   assert.equal(isFailure("persona_end", { reason: "max_turns" }), false);
   assert.equal(isFailure("warning", {}), true);
+});
+
+test("events that point to a replayable generation", () => {
+  assert.equal(replayRequestId("reply", { request_id: "r1" }), "r1");
+  assert.equal(replayRequestId("tool_result", { tool: "generate", result: { request_id: "r2" } }), "r2");
+  assert.equal(replayRequestId("tool_result", { tool: "generate", result: { error: "x" } }), null);
+  assert.equal(replayRequestId("tool_call", { arguments: { request_id: "r3" } }), null);
 });
