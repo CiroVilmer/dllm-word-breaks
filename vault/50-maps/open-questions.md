@@ -162,4 +162,5 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - ¿El modelo del agente (candidato: Qwen2.5-7B-Instruct) entra en la 4090 junto al servidor de dLLMs (Fast-dLLM v2 1.5B)? Sin medir. Decidido el 2026-11-25: sin API paga.
 - ¿Qué batch entra con Fast-dLLM v2 1.5B en la 4090 compartida? `[hipótesis: entra con más margen que el 7B]`, sin medir.
 - Fase 4 ([[2026-11-25-agent-loop-local-model]]): ¿elige bien las tools Qwen2.5-7B-Instruct, o el 1.5B? Se mide con `scripts/agent.py eval` en GPU (lo corre un humano; los pesos hay que bajarlos con aprobación). `[hipótesis: peor que un modelo de frontera]`
+- Fase 5 ([[2026-11-26-simulated-users]]): ¿el modelo de personas (Qwen2.5-1.5B-Instruct) entra en la 4090 junto a Fast-dLLM v2? ¿Cuántos turnos sostiene una persona antes de repetirse o salirse del rol? `[hipótesis: pocos]`, sin medir. Se mide con `scripts/personas.py run` en GPU (lo corre un humano).
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.

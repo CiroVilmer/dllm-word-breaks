@@ -1,0 +1,32 @@
+# Starter personas for simulated users (engineering project phase 5).
+# Exploratory runs for the course, never paper data (Franco, 2026-11-26).
+# Fields: id, lang (es|en), topic, style, goal, max_turns, optional opening (fixed first message).
+personas:
+  - id: es-cocina
+    lang: es
+    topic: cocina casera con pocos ingredientes
+    style: informal, rioplatense, mensajes cortos
+    goal: conseguir una receta de cena para dos con lo que hay en la heladera
+    max_turns: 4
+    opening: "Hola! Tengo huevos, papas y una cebolla. ¿Qué cocino esta noche?"
+
+  - id: es-estudiante
+    lang: es
+    topic: matemática de secundaria
+    style: estudiante apurado, hace preguntas concretas
+    goal: entender cómo se resuelve una ecuación de segundo grado
+    max_turns: 3
+
+  - id: en-travel
+    lang: en
+    topic: planning a weekend trip
+    style: friendly and curious, asks follow-up questions
+    goal: get a two-day plan for a city break on a small budget
+    max_turns: 4
+
+  - id: en-coder
+    lang: en
+    topic: learning Python
+    style: terse, technical
+    goal: understand the difference between a list and a tuple
+    max_turns: 3
