@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from dllm_planners.api.errors import Conflict, NotFound
+from dllm_planners.api.models import SampleBundle
 from dllm_planners.api.paths import check_run_id
 from dllm_planners.api.service import load_manifest, load_sample
 from dllm_planners.api.tokenizers import TokenizerCache
@@ -29,6 +30,47 @@ class SettingsBody(BaseModel):
     seed: int = 0
 
 
+# Response models: typing only, for the OpenAPI document and the web's generated types. The
+# routes return the same JSON as before.
+class ChatInfo(BaseModel):
+    model_key: str
+    max_batch: int
+
+
+class PlannersOut(BaseModel):
+    planners: list[str]
+    groupings: list[str]
+
+
+class NewConversation(BaseModel):
+    conversation_id: str
+
+
+class TurnAccepted(BaseModel):
+    request_id: str
+
+
+class ConversationTurns(BaseModel):
+    conversation_id: str
+    turns: list[dict]
+
+
+class ServerRecordOut(BaseModel):
+    """`serving.store.ServerRecord` as JSON (a 202 `{"status": "pending"}` while it runs)."""
+
+    request_id: str
+    conversation_id: str
+    turn: int
+    status: str
+    run_id: str | None
+    batch_id: str
+    batch_peers: list[str]
+    submitted_at: float
+    started_at: float
+    finished_at: float
+    error: str | None = None
+
+
 class TurnBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -40,23 +82,25 @@ class TurnBody(BaseModel):
 def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRouter:
     router = APIRouter(prefix="/api/chat")
 
-    @router.post("/conversations")
+    @router.post("/conversations", response_model=NewConversation)
     def new_conversation() -> dict:
         return {"conversation_id": service.new_conversation()}
 
-    @router.get("/conversations/{conversation_id}")
+    @router.get("/conversations/{conversation_id}", response_model=ConversationTurns)
     def get_conversation(conversation_id: str) -> dict:
         check_run_id(conversation_id)
         return {"conversation_id": conversation_id, "turns": service.turns(conversation_id)}
 
-    @router.post("/conversations/{conversation_id}/turns", status_code=202)
+    @router.post(
+        "/conversations/{conversation_id}/turns", status_code=202, response_model=TurnAccepted
+    )
     def post_turn(conversation_id: str, body: TurnBody) -> dict:
         check_run_id(conversation_id)
         settings = DecodeSettings(**body.settings.model_dump())
         rid = service.post_turn(conversation_id, body.content, settings, body.isolated)
         return {"request_id": rid}
 
-    @router.get("/requests/{request_id}")
+    @router.get("/requests/{request_id}", response_model=ServerRecordOut)
     def get_request(request_id: str):
         check_run_id(request_id)
         if service.worker.is_pending(request_id):
@@ -73,7 +117,7 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
             raise NotFound(f"request {request_id!r} not found")
         return StreamingResponse(service.events(request_id), media_type="text/event-stream")
 
-    @router.get("/requests/{request_id}/bundle")
+    @router.get("/requests/{request_id}/bundle", response_model=SampleBundle)
     def request_bundle(request_id: str):
         """The read-only API's sample bundle of a finished request (chat runs live under the
         chat store, not the API's runs dir, so bench hour estimates never pool them)."""
@@ -88,11 +132,11 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
         run_dir = service.store.runs_dir / record.run_id
         return load_sample(run_dir, request_id, load_manifest(run_dir), tokenizers)
 
-    @router.get("/info")
+    @router.get("/info", response_model=ChatInfo)
     def info() -> dict:
         return {"model_key": service.model_key, "max_batch": service.worker.max_batch}
 
-    @router.get("/planners")
+    @router.get("/planners", response_model=PlannersOut)
     def planners() -> dict:
         return {"planners": list(PLANNERS), "groupings": list(GROUPINGS)}
 

@@ -158,7 +158,7 @@ def test_planners_lists_the_count_and_grouping_rules(chat):
 def test_read_only_app_is_unchanged_without_chat(tmp_path):
     app = create_app(tmp_path, tokenizer_loader=lambda h, r, t: FakeTokenizer())
     paths = set(app.openapi()["paths"])
-    assert not any(p.startswith("/api/chat") for p in paths)
+    assert not any(p.startswith("/api/chat/") for p in paths)
     client = TestClient(app)
     pre = client.options(
         "/api/runs",

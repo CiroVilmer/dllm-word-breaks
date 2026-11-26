@@ -82,6 +82,7 @@ def main(argv: list[str] | None = None) -> None:
         configs_dir=args.configs_dir,
         datasets_dir=args.datasets_dir,
         chat=chat,
+        chat_dir=args.chat_dir,
         agent_sessions_dir=args.agent_sessions_dir,
         persona_sessions_dir=args.persona_sessions_dir,
     )

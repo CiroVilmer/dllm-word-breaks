@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from dllm_planners.api.bench import BenchRoots
+from dllm_planners.api.chat_store import build_chat_store_router
 from dllm_planners.api.errors import ApiError, CorruptRun
 from dllm_planners.api.models import API_VERSION
 from dllm_planners.api.routes import build_router
@@ -57,6 +58,7 @@ def create_app(
     chat: ChatService | None = None,
     agent_sessions_dir: Path | None = None,
     persona_sessions_dir: Path | None = None,
+    chat_dir: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
@@ -93,6 +95,10 @@ def create_app(
             Path(agent_sessions_dir or Path(runs_dir) / "agent-sessions"),
             Path(persona_sessions_dir or Path(runs_dir) / "persona-sessions"),
         )
+    )
+    # the chat store is read with no model: past chats and session replies stay readable
+    app.include_router(
+        build_chat_store_router(Path(chat_dir or Path(runs_dir) / "chat"), tokenizers)
     )
     if chat is not None:
         app.include_router(build_chat_router(chat, tokenizers))
