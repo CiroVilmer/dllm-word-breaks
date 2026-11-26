@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-26
 author: franco
 written_by: claude-code
 tags: [prompt, engineering-project, agents]
 stage: both
 log: "[[2026-11-25-franco-engineering-agent-server]]"
-consumed_by: ""
+consumed_by: "[[2026-11-26-franco-engineering-agent-loop]]"
 related: ["[[2026-11-25-dllm-agent-server]]", "[[ADR-0015-interactive-server-and-agent-tools]]"]
 ---
 
