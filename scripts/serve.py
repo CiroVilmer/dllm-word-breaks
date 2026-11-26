@@ -40,6 +40,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--chat-model", default=None, help="registry key; enables /api/chat")
     parser.add_argument("--chat-dir", type=Path, default=DEFAULT_RUNS_DIR / "chat")
     parser.add_argument("--chat-max-batch", type=int, default=8)
+    parser.add_argument(
+        "--agent-sessions-dir", type=Path, default=None, help="default <runs-dir>/agent-sessions"
+    )
+    parser.add_argument(
+        "--persona-sessions-dir",
+        type=Path,
+        default=None,
+        help="default <runs-dir>/persona-sessions",
+    )
     return parser
 
 
@@ -73,6 +82,8 @@ def main(argv: list[str] | None = None) -> None:
         configs_dir=args.configs_dir,
         datasets_dir=args.datasets_dir,
         chat=chat,
+        agent_sessions_dir=args.agent_sessions_dir,
+        persona_sessions_dir=args.persona_sessions_dir,
     )
     try:
         uvicorn.run(app, host=HOST, port=args.port, log_level="info")

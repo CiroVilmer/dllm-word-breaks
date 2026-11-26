@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/agent-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent Sessions */
+        get: operations["agent_sessions_api_agent_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agent-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Agent Session */
+        get: operations["get_agent_session_api_agent_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/compare": {
         parameters: {
             query?: never;
@@ -13,6 +47,23 @@ export interface paths {
         };
         /** Compare Runs */
         get: operations["compare_runs_api_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/concepts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Concepts */
+        get: operations["concepts_api_concepts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -130,6 +181,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/persona-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Persona Sessions */
+        get: operations["persona_sessions_api_persona_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persona-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Persona Session */
+        get: operations["get_persona_session_api_persona_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -185,6 +270,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentSessionDetail */
+        AgentSessionDetail: {
+            /** Answer Md */
+            answer_md: string | null;
+            /** Corrupt Lines */
+            corrupt_lines: number;
+            /** Events */
+            events: components["schemas"]["SessionEvent"][];
+            /** Grade */
+            grade: {
+                [key: string]: unknown;
+            } | null;
+            /** Last Prompt Tokens */
+            last_prompt_tokens: number | null;
+            /** Model Inputs */
+            model_inputs: number;
+            /** Plan */
+            plan: string | null;
+            /** Start */
+            start: {
+                [key: string]: unknown;
+            } | null;
+            summary: components["schemas"]["AgentSessionSummary"];
+        };
+        /** AgentSessionSummary */
+        AgentSessionSummary: {
+            /** Agent Tokens */
+            agent_tokens: number | null;
+            /** Generations */
+            generations: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "adhoc" | "eval";
+            /** Passed */
+            passed: boolean | null;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /** Task */
+            task: string | null;
+            /** Turns */
+            turns: number | null;
+        };
         /**
          * BatchStats
          * @description Forward counters of one row of a batched decode (`decoding/batch_loop.decode_batch`),
@@ -341,6 +472,33 @@ export interface components {
             sample_id: string;
             summary: components["schemas"]["Summary"];
             totals: components["schemas"]["Totals"];
+        };
+        /** ConceptExample */
+        ConceptExample: {
+            /** N Events */
+            n_events: number;
+            /** Session Id */
+            session_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "agent" | "persona";
+        };
+        /** ConceptOut */
+        ConceptOut: {
+            /** Code */
+            code: string[];
+            /** Definition Es */
+            definition_es: string;
+            /** Examples */
+            examples: components["schemas"]["ConceptExample"][];
+            /** Id */
+            id: string;
+            /** Name En */
+            name_en: string;
+            /** Name Es */
+            name_es: string;
         };
         /** CountRule */
         CountRule: {
@@ -802,6 +960,52 @@ export interface components {
             /** Sample Id */
             sample_id: string | null;
         };
+        /** PersonaSessionDetail */
+        PersonaSessionDetail: {
+            /** Corrupt Lines */
+            corrupt_lines: number;
+            /** Events */
+            events: components["schemas"]["SessionEvent"][];
+            /** Load */
+            load: {
+                [key: string]: unknown;
+            } | null;
+            /** Run */
+            run: {
+                [key: string]: unknown;
+            } | null;
+            summary: components["schemas"]["PersonaSessionSummary"];
+            /** Threads */
+            threads: components["schemas"]["PersonaThread"][];
+        };
+        /** PersonaSessionSummary */
+        PersonaSessionSummary: {
+            /** Answered */
+            answered: number | null;
+            /** Id */
+            id: string;
+            /** Missing */
+            missing: number | null;
+            /** N Personas */
+            n_personas: number;
+            /** Rounds */
+            rounds: number | null;
+            /** Stop Reason */
+            stop_reason: string | null;
+        };
+        /** PersonaThread */
+        PersonaThread: {
+            /** Ended */
+            ended: string | null;
+            /** Events */
+            events: components["schemas"]["SessionEvent"][];
+            /** Id */
+            id: string;
+            /** Lang */
+            lang: string | null;
+            /** Topic */
+            topic: string | null;
+        };
         /** PlannerInfo */
         PlannerInfo: {
             count: components["schemas"]["CountRule"];
@@ -1221,6 +1425,21 @@ export interface components {
             /** Top P */
             top_p: number | null;
         };
+        /** SessionEvent */
+        SessionEvent: {
+            /** Concepts */
+            concepts: string[];
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+            /** Index */
+            index: number;
+            /** Kind */
+            kind: string;
+            /** T */
+            t: number | null;
+        };
         /** SessionInfo */
         SessionInfo: {
             /** Dirty */
@@ -1523,6 +1742,75 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    agent_sessions_api_agent_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionSummary"][];
+                };
+            };
+        };
+    };
+    get_agent_session_api_agent_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSessionDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compare_runs_api_compare_get: {
         parameters: {
             query: {
@@ -1586,6 +1874,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    concepts_api_concepts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConceptOut"][];
                 };
             };
         };
@@ -1812,6 +2120,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    persona_sessions_api_persona_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaSessionSummary"][];
+                };
+            };
+        };
+    };
+    get_persona_session_api_persona_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaSessionDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
