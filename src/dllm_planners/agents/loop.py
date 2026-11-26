@@ -57,6 +57,7 @@ class AgentLoop:
         approve: ApprovalGate | None = None,
         transcript: Transcript | None = None,
         system_prompt: str = SYSTEM_PROMPT,
+        session_info: dict | None = None,
     ):
         self.model = model
         self.toolbox = toolbox
@@ -64,6 +65,7 @@ class AgentLoop:
         self.approve = approve if approve is not None else always(False)  # no human: deny
         self.transcript = transcript
         self.system_prompt = system_prompt
+        self.session_info = session_info or {}  # extra fields of the `start` event
         allowed = limits.allowed_tools
         self.allowed = [name for name in SPECS if allowed is None or name in allowed]
         self.tools = tool_definitions(SPECS[name] for name in self.allowed)
@@ -93,6 +95,7 @@ class AgentLoop:
             limits=asdict(self.limits),
             tools=self.allowed,
             model=describe() if callable(describe) else type(self.model).__name__,
+            **self.session_info,
         )
         turns = agent_tokens = prompt_tokens = 0
         self.generations = self.generate_requests = 0
