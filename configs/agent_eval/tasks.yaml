@@ -1,0 +1,39 @@
+# Agent evaluation tasks (engineering project phase 4, spec "Evaluation").
+# Answers measured on 2026-11-25 with the read_results tool over the committed results
+# (results/cp4-dllm-mgsm/report.json, results/cp3-dllm-mgsm/report.json); numbers to 2 decimals.
+# expected_answer: alternatives for the final 'ANSWER:' line the system prompt asks for.
+# A must_mention entry may list alternatives separated by "|" (the model may answer in Spanish).
+# Agent numbers are exploratory, never paper results.
+tasks:
+  - id: cp4-pard-language-gap
+    prompt: >-
+      On MGSM with Fast-dLLM v2 (experiment cp4-dllm-mgsm), is PARD tau 0.9 slower in Spanish
+      than in English in kept tokens per reveal forward?
+    numbers: [1.76, 2.25]  # 50522/28671 es, 49159/21853 en, setting ptau0.9-b16
+    tolerance: 0.01
+    must_mention: []
+    must_cite: ["ptau0.9-b16"]
+    max_generations: 0
+    expected_answer: ["yes", "sí", "si"]
+
+  - id: cp3-k8-grouping-es
+    prompt: >-
+      In experiment cp3-dllm-mgsm, which of the settings k8-gopw-b16 and k8-grp-b16 has the lower
+      kept tokens per reveal forward in Spanish?
+    numbers: [4.89, 5.78]  # 98768/20190 k8-grp-b16 es, 97239/16824 k8-gopw-b16 es
+    tolerance: 0.01
+    must_mention: ["k8-grp-b16"]
+    must_cite: ["k8-grp-b16", "k8-gopw-b16"]
+    max_generations: 0
+    expected_answer: ["k8-grp-b16"]
+
+  - id: new-run-tau
+    prompt: >-
+      Generate one Spanish answer to 'Explicá en una oración qué es un planner.' with
+      threshold-prefix tau 0.9 and one with tau 1.0, then compare their kept tokens per reveal
+      forward.
+    numbers: []
+    tolerance: 0.01
+    must_mention: []
+    must_cite: []
+    max_generations: 2

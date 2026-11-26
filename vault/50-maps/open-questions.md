@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-21
+updated: 2026-11-26
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -161,3 +161,5 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - ¿Qué pide la materia (entregables, fecha, criterios de evaluación)?
 - ¿El modelo del agente (candidato: Qwen2.5-7B-Instruct) entra en la 4090 junto al servidor de dLLMs (Fast-dLLM v2 1.5B)? Sin medir. Decidido el 2026-11-25: sin API paga.
 - ¿Qué batch entra con Fast-dLLM v2 1.5B en la 4090 compartida? `[hipótesis: entra con más margen que el 7B]`, sin medir.
+- Fase 4 ([[2026-11-25-agent-loop-local-model]]): ¿elige bien las tools Qwen2.5-7B-Instruct, o el 1.5B? Se mide con `scripts/agent.py eval` en GPU (lo corre un humano; los pesos hay que bajarlos con aprobación). `[hipótesis: peor que un modelo de frontera]`
+- Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.
