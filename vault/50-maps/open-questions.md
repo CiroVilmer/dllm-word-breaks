@@ -163,4 +163,7 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - ¿Qué batch entra con Fast-dLLM v2 1.5B en la 4090 compartida? `[hipótesis: entra con más margen que el 7B]`, sin medir.
 - Fase 4 ([[2026-11-25-agent-loop-local-model]]): ¿elige bien las tools Qwen2.5-7B-Instruct, o el 1.5B? Se mide con `scripts/agent.py eval` en GPU (lo corre un humano; los pesos hay que bajarlos con aprobación). `[hipótesis: peor que un modelo de frontera]`
 - Fase 5 ([[2026-11-26-simulated-users]]): ¿el modelo de personas (Qwen2.5-1.5B-Instruct) entra en la 4090 junto a Fast-dLLM v2? ¿Cuántos turnos sostiene una persona antes de repetirse o salirse del rol? `[hipótesis: pocos]`, sin medir. Se mide con `scripts/personas.py run` en GPU (lo corre un humano).
+- Fase 2 ([[2026-11-26-chat-and-agent-pages]]): ¿la lista de conceptos de `api/concepts.py` coincide con el programa de la materia? La escribimos a partir del spec, sin el programa. `[hipótesis: cubre lo central]`
+- Fase 2: la página de chat solo se probó en CPU, con un backend falso y sin ejecutar el JavaScript en un navegador. Falta probarla con un modelo real (en GPU, lo corre un humano).
+- Next.js 16.4.2: `pnpm build` avisó de una vulnerabilidad de seguridad conocida (2026-11-26). Actualizar es un cambio de dependencia: lo decide el equipo.
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.

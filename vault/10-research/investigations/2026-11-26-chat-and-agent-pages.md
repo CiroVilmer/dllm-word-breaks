@@ -56,3 +56,24 @@ No hizo falta ninguna más allá de la documentación de Next que viene en el re
 ## Preguntas abiertas
 
 - ¿Coincide la lista de conceptos con el programa de la materia? Franco la puede ajustar en una sola tabla.
+
+## Resultado (2026-11-26)
+
+Implementado en la rama `fs/feat-agent-pages`, según el plan `docs/plans/2026-11-26-engineering-phase2-chat-and-agent-pages.md`:
+- en la API (`api/`): `concepts.py`, `sessions.py`, `session_routes.py` y `chat_store.py`, más los modelos de respuesta de las rutas de chat;
+- en la web: las páginas `/chat`, `/chat/[cid]`, `/chat/requests/[rid]`, `/agents`, `/agents/[...id]`, `/personas`, `/personas/[id]` y `/concepts`.
+
+[medido, en CPU] Las sesiones de las pruebas de humo son reales: las escribió el código de las fases 4 y 5 con modelos con guion. Con `serve.py` sin modelo y `pnpm start`, las 8 páginas de solo lectura responden 200 con el contenido esperado:
+- la aprobación denegada, etiquetada como humano en el loop;
+- el eval que aprobó;
+- la carga del servidor;
+- el canvas de una respuesta;
+- el aviso de "no está en el chat store local".
+
+[medido, en CPU] Contra la app real con el backend falso, un turno posteado a través del rewrite de Next queda en 202 mientras corre, después termina en ok y su bundle se abre en el visor.
+
+Lo que no se probó:
+- el JavaScript del formulario de chat en un navegador;
+- un modelo real.
+
+Ninguna persona lo revisó.
