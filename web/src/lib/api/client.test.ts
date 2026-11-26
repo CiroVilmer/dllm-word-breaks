@@ -147,3 +147,24 @@ test("session, concept and chat store paths", async () => {
     ],
   );
 });
+
+test("postTurn posts JSON to the conversation", async () => {
+  const { calls, fetchImpl } = fakeFetch(202, { request_id: "r1" });
+  const settings = { planner: "topk", tau: null, k: 1, grouping: "co-reveal", max_new_tokens: 8, seed: 0 } as const;
+  const out = await createApiClient(BASE, fetchImpl).postTurn("c1", "hola", settings);
+  assert.equal(out.request_id, "r1");
+  assert.equal(calls[0].url, `${BASE}/api/chat/conversations/c1/turns`);
+  assert.equal(calls[0].init?.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { content: "hola", settings, isolated: false });
+});
+
+test("getRequest is pending on 202", async () => {
+  const { fetchImpl } = fakeFetch(202, { status: "pending" });
+  assert.equal(await createApiClient(BASE, fetchImpl).getRequest("r1"), "pending");
+});
+
+test("newConversation posts", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, { conversation_id: "c9" });
+  assert.equal((await createApiClient(BASE, fetchImpl).newConversation()).conversation_id, "c9");
+  assert.equal(calls[0].init?.method, "POST");
+});

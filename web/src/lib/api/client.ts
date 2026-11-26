@@ -36,6 +36,10 @@ export type ConceptOut = components["schemas"]["ConceptOut"];
 export type ConversationSummary = components["schemas"]["ConversationSummary"];
 export type ConversationDetail = components["schemas"]["ConversationDetail"];
 export type ChatTurn = components["schemas"]["ChatTurn"];
+export type ChatInfo = components["schemas"]["ChatInfo"];
+export type PlannersOut = components["schemas"]["PlannersOut"];
+export type ServerRecordOut = components["schemas"]["ServerRecordOut"];
+export type ChatSettings = components["schemas"]["SettingsBody"];
 
 // Same default as next.config.ts (API_ORIGIN). Used only by Server Components.
 export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8000";
@@ -80,6 +84,20 @@ export function createApiClient(
     return (await response.json()) as T;
   }
 
+  async function post<T>(path: string, body?: unknown): Promise<T> {
+    const response = await fetchImpl(`${baseUrl}${path}`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const detail = await errorDetail(response);
+      throw new ApiError(response.status, `${path}: HTTP ${response.status} ${detail}`);
+    }
+    return (await response.json()) as T;
+  }
+
   return {
     listRuns: () => get<RunSummary[]>("/api/runs"),
     listGroups: () => get<GroupSummary[]>("/api/groups"),
@@ -114,6 +132,25 @@ export function createApiClient(
       get<ConversationDetail>(
         `/api/chat-store/conversations/${encodeURIComponent(conversationId)}`,
       ),
+    chatInfo: () => get<ChatInfo>("/api/chat/info"),
+    chatPlanners: () => get<PlannersOut>("/api/chat/planners"),
+    newConversation: () => post<{ conversation_id: string }>("/api/chat/conversations"),
+    postTurn: (conversationId: string, content: string, settings: ChatSettings) =>
+      post<{ request_id: string }>(
+        `/api/chat/conversations/${encodeURIComponent(conversationId)}/turns`,
+        { content, settings, isolated: false },
+      ),
+    /** The request's record, or "pending" while the server answers 202 (queued or running). */
+    getRequest: async (requestId: string): Promise<ServerRecordOut | "pending"> => {
+      const path = `/api/chat/requests/${encodeURIComponent(requestId)}`;
+      const response = await fetchImpl(`${baseUrl}${path}`, { cache: "no-store" });
+      if (response.status === 202) return "pending";
+      if (!response.ok) {
+        const detail = await errorDetail(response);
+        throw new ApiError(response.status, `${path}: HTTP ${response.status} ${detail}`);
+      }
+      return (await response.json()) as ServerRecordOut;
+    },
     getChatBundle: (requestId: string) =>
       get<SampleBundle>(`/api/chat-store/requests/${encodeURIComponent(requestId)}/bundle`),
   };
