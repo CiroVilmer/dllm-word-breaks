@@ -81,6 +81,7 @@ def make_agent_session(
 
 def make_persona_session(root: Path, tmp_path: Path) -> tuple[str, Path]:
     """One simulated-users session under `root`; returns (session id, chat store dir)."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     personas = tmp_path / "personas.yaml"
     personas.write_text(
         "personas:\n"

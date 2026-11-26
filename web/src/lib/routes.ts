@@ -41,3 +41,24 @@ export function benchmarkHref(exp: string, rate?: string): string {
 export function benchmarkPromptHref(exp: string, sampleId: string): string {
   return `/benchmarks/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`;
 }
+
+/** One agent session (phase 4): its id is one segment, or `<stamp>-eval/<task>` for an eval task;
+ * each segment is encoded and the slash kept, so the catch-all page gets the segments back. */
+export function agentSessionHref(sessionId: string): string {
+  return `/agents/${sessionId.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** One simulated-users session (phase 5). */
+export function personaSessionHref(sessionId: string): string {
+  return `/personas/${encodeURIComponent(sessionId)}`;
+}
+
+/** One chat reply, replayed from the local chat store. */
+export function chatRequestHref(requestId: string): string {
+  return `/chat/requests/${encodeURIComponent(requestId)}`;
+}
+
+/** One chat conversation. */
+export function chatConversationHref(conversationId: string): string {
+  return `/chat/${encodeURIComponent(conversationId)}`;
+}

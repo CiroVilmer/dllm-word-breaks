@@ -26,6 +26,16 @@ export type PromptCompare = components["schemas"]["PromptCompare"];
 export type PromptCell = components["schemas"]["PromptCell"];
 export type PromptCellTotals = components["schemas"]["PromptCellTotals"];
 export type PromptWord = components["schemas"]["PromptWord"];
+export type SessionEvent = components["schemas"]["SessionEvent"];
+export type AgentSessionSummary = components["schemas"]["AgentSessionSummary"];
+export type AgentSessionDetail = components["schemas"]["AgentSessionDetail"];
+export type PersonaSessionSummary = components["schemas"]["PersonaSessionSummary"];
+export type PersonaSessionDetail = components["schemas"]["PersonaSessionDetail"];
+export type PersonaThread = components["schemas"]["PersonaThread"];
+export type ConceptOut = components["schemas"]["ConceptOut"];
+export type ConversationSummary = components["schemas"]["ConversationSummary"];
+export type ConversationDetail = components["schemas"]["ConversationDetail"];
+export type ChatTurn = components["schemas"]["ChatTurn"];
 
 // Same default as next.config.ts (API_ORIGIN). Used only by Server Components.
 export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8000";
@@ -90,6 +100,22 @@ export function createApiClient(
       get<PromptCompare>(
         `/api/experiments/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`,
       ),
+    listAgentSessions: () => get<AgentSessionSummary[]>("/api/agent-sessions"),
+    getAgentSession: (sessionId: string) =>
+      get<AgentSessionDetail>(
+        `/api/agent-sessions/${sessionId.split("/").map(encodeURIComponent).join("/")}`,
+      ),
+    listPersonaSessions: () => get<PersonaSessionSummary[]>("/api/persona-sessions"),
+    getPersonaSession: (sessionId: string) =>
+      get<PersonaSessionDetail>(`/api/persona-sessions/${encodeURIComponent(sessionId)}`),
+    listConcepts: () => get<ConceptOut[]>("/api/concepts"),
+    listChatConversations: () => get<ConversationSummary[]>("/api/chat-store/conversations"),
+    getChatConversation: (conversationId: string) =>
+      get<ConversationDetail>(
+        `/api/chat-store/conversations/${encodeURIComponent(conversationId)}`,
+      ),
+    getChatBundle: (requestId: string) =>
+      get<SampleBundle>(`/api/chat-store/requests/${encodeURIComponent(requestId)}/bundle`),
   };
 }
 

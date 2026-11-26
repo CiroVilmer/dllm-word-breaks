@@ -4,11 +4,14 @@ import Link from "next/link";
 import { Mascot } from "@/components/brand/Mascot";
 import type { Ref } from "react";
 import {
+  IconAgents,
   IconBenchmarks,
+  IconChat,
   IconClose,
   IconCompare,
+  IconConcepts,
   IconEye,
-  IconNewRequest,
+  IconPersonas,
   IconRuns,
   IconSidebar,
 } from "./icons";
@@ -83,12 +86,21 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
         </p>
         <ul aria-labelledby="side-section-lab">
           <li>
-            {/* Stage 2: launching a request is not built yet. Not a link, not focusable. */}
-            <span className="side-link" aria-disabled="true" data-tip="Nuevo pedido · pronto">
-              <IconNewRequest />
-              <span className="side-label">Nuevo pedido</span>
-              <span className="soon-tag">pronto</span>
-            </span>
+            <NavLink href="/chat" label="Chat" icon={<IconChat />} activePrefixes={["/chat/"]} />
+          </li>
+          <li>
+            <NavLink href="/agents" label="Agentes" icon={<IconAgents />} activePrefixes={["/agents/"]} />
+          </li>
+          <li>
+            <NavLink
+              href="/personas"
+              label="Personas"
+              icon={<IconPersonas />}
+              activePrefixes={["/personas/"]}
+            />
+          </li>
+          <li>
+            <NavLink href="/concepts" label="Conceptos" icon={<IconConcepts />} />
           </li>
         </ul>
       </nav>

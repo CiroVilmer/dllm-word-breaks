@@ -117,3 +117,33 @@ test("an experiment error keeps its status and ErrorBody detail", async () => {
     assert.equal(result.message, "/api/experiments/bad/prompts: HTTP 409 invalid spec");
   }
 });
+
+test("agent session id keeps its slash but encodes segments", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, {});
+  await createApiClient(BASE, fetchImpl).getAgentSession("20261126T1-eval/cp4 x");
+  assert.equal(calls[0].url, `${BASE}/api/agent-sessions/20261126T1-eval/cp4%20x`);
+});
+
+test("session, concept and chat store paths", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, []);
+  const client = createApiClient(BASE, fetchImpl);
+  await client.listAgentSessions();
+  await client.listPersonaSessions();
+  await client.getPersonaSession("2026 1");
+  await client.listConcepts();
+  await client.listChatConversations();
+  await client.getChatConversation("c1");
+  await client.getChatBundle("abc");
+  assert.deepEqual(
+    calls.map((c) => c.url),
+    [
+      `${BASE}/api/agent-sessions`,
+      `${BASE}/api/persona-sessions`,
+      `${BASE}/api/persona-sessions/2026%201`,
+      `${BASE}/api/concepts`,
+      `${BASE}/api/chat-store/conversations`,
+      `${BASE}/api/chat-store/conversations/c1`,
+      `${BASE}/api/chat-store/requests/abc/bundle`,
+    ],
+  );
+});
