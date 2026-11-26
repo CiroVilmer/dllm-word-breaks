@@ -51,3 +51,14 @@ No hizo falta ninguna. Los roles invertidos solo cambian qué mensajes van como 
 ## Preguntas abiertas
 
 - ¿Entran juntos en la 4090 el modelo de personas de 1.5B y Fast-dLLM v2? No está medido, y lo tiene que correr una persona.
+
+## Resultado (2026-11-26)
+
+Implementado en la rama `fs/feat-simulated-users` según el plan `docs/plans/2026-11-26-engineering-phase5-simulated-users.md`:
+- `agents/personas.py`, `agents/orchestrator.py` y `agents/load.py`;
+- `scripts/personas.py run|load`;
+- `configs/personas/starter.yaml`, con 4 personas (2 es, 2 en).
+
+[medido, en CPU] Esto corre con un modelo con guion sobre el servidor real y el backend falso. Dos turnos de una misma ronda comparten `batch_id` cuando el `window_s` del worker les deja tiempo (`tests/integration/agents/test_personas_scripted.py`).
+
+No se corrió en GPU ni con un modelo real. Ninguna persona lo revisó.
