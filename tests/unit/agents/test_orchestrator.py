@@ -1,6 +1,6 @@
 """The orchestrator against a fake client (no HTTP): seeds, errors, budget, Ctrl-C, warnings."""
 
-from dllm_planners.agents.client import ServerUnavailable
+from dllm_planners.agents.client import ServerError, ServerUnavailable
 from dllm_planners.agents.orchestrator import Orchestrator, RunBudget
 from dllm_planners.agents.personas import Persona
 from dllm_planners.agents.transcript import Transcript
@@ -181,8 +181,13 @@ def test_end_marker_with_text_posts_then_ends(tmp_path):
 
 
 def test_warns_on_unbatched_or_small_max_batch(tmp_path):
-    client = FakeClient(info={"model_key": "qwen2.5-1.5b-instruct-ar", "max_batch": 1})
-    result, events, _ = run(tmp_path, [persona(0, max_turns=1), persona(1, max_turns=1)], client)
+    client = FakeClient(info={"model_key": "llada-8b-instruct", "max_batch": 1})
+    transcript = Transcript(tmp_path / "personas.jsonl")
+    settings = {"planner": "threshold", "tau": 0.9, "max_new_tokens": 64}
+    personas = [persona(0, max_turns=1), persona(1, max_turns=1)]
+    model = ScriptedChatModel(["msg"])
+    Orchestrator(model, client, personas, settings, transcript=transcript).run()
+    events = transcript.events()
     assert len(kinds(events, "warning")) == 2
     assert kinds(events, "start")[0]["info"]["batched"] is False
 
@@ -194,3 +199,114 @@ def test_wall_clock_budget(tmp_path):
         tmp_path, [persona(0, max_turns=9)], FakeClient(), budget=budget, clock=lambda: next(ticks)
     )
     assert result.stop_reason == "max_wall_s"
+
+
+# ---- final review fixes ---------------------------------------------------------------------
+
+
+def test_interrupt_during_think_time_stops_posting_and_finishes(tmp_path):
+    calls = []
+
+    def sleep(s):
+        calls.append(s)
+        if len(calls) == 1:
+            raise KeyboardInterrupt
+
+    model = ScriptedChatModel(["msg"])
+    transcript = Transcript(tmp_path / "personas.jsonl")
+    personas = [persona(0, max_turns=5), persona(1, max_turns=5)]
+    result = Orchestrator(
+        model,
+        FakeClient(),
+        personas,
+        SETTINGS,
+        budget=RunBudget(think_time_s=5.0),
+        transcript=transcript,
+        sleep=sleep,
+    ).run()
+    events = transcript.events()
+    assert result.stop_reason == "interrupted"
+    assert result.missing == []  # whatever was posted got its reply
+    assert kinds(events, "end") and len(kinds(events, "reply")) == len(result.posted)
+
+
+class InterruptingClient(FakeClient):
+    def __init__(self, where, times=1, **kw):
+        super().__init__(**kw)
+        self.where, self.times = where, times
+
+    def _maybe(self, where):
+        if self.where == where and self.times > 0:
+            self.times -= 1
+            raise KeyboardInterrupt
+
+    def post_turn(self, cid, content, settings, isolated=False):
+        self._maybe("post")
+        return super().post_turn(cid, content, settings, isolated)
+
+    def bundle(self, rid):
+        self._maybe("bundle")
+        return super().bundle(rid)
+
+
+def test_interrupt_during_post_waits_for_what_was_posted(tmp_path):
+    client = InterruptingClient("post")
+    result, events, _ = run(tmp_path, [persona(0, max_turns=5), persona(1, max_turns=5)], client)
+    assert result.stop_reason == "interrupted"
+    assert result.missing == [] and kinds(events, "end")
+
+
+def test_interrupt_during_bundle_still_records_the_reply(tmp_path):
+    client = InterruptingClient("bundle")
+    result, events, _ = run(tmp_path, [persona(0, max_turns=5)], client)
+    assert result.stop_reason == "interrupted"
+    assert len(kinds(events, "reply")) == 1 and result.missing == []
+
+
+def test_second_interrupt_anywhere_still_finishes(tmp_path):
+    client = InterruptingClient("bundle", times=2, raise_on_wait={0: [KeyboardInterrupt()]})
+    result, events, _ = run(tmp_path, [persona(0, max_turns=5)], client)
+    assert result.stop_reason == "interrupted" and result.missing == ["r0"]
+    assert kinds(events, "end")
+
+
+class InfoErrorClient(FakeClient):
+    def info(self):
+        raise ServerError(404, "Not Found")
+
+
+def test_server_error_on_info_ends_run_with_a_hint(tmp_path):
+    result, events, _ = run(tmp_path, [persona(0)], InfoErrorClient())
+    assert result.stop_reason == "server_error"
+    assert any("--chat-model" in w["message"] for w in kinds(events, "warning"))
+    assert kinds(events, "end")
+
+
+def test_server_error_on_wait_ends_only_that_persona(tmp_path):
+    client = FakeClient(raise_on_wait={0: [ServerError(500, "boom")]})
+    result, _, _ = run(tmp_path, [persona(0), persona(1)], client)
+    assert result.personas == {"p0": "error", "p1": "max_turns"}
+    assert result.missing == ["r0"]
+
+
+def test_personas_out_of_turns_end_in_the_same_round(tmp_path):
+    budget = RunBudget(max_rounds=2)
+    result, _, model = run(tmp_path, [persona(0), persona(1)], FakeClient(), budget=budget)
+    assert result.stop_reason == "all_ended" and result.rounds == 2
+    assert result.personas == {"p0": "max_turns", "p1": "max_turns"}
+    assert len(model.seen) == 4
+
+
+def test_invalid_settings_end_the_run_before_posting(tmp_path):
+    model = ScriptedChatModel(["msg"])
+    transcript = Transcript(tmp_path / "personas.jsonl")
+    client = FakeClient()
+    result = Orchestrator(
+        model,
+        client,
+        [persona(0)],
+        {"planner": "topk", "max_new_tokens": 64},
+        transcript=transcript,
+    ).run()
+    assert result.stop_reason == "invalid_settings" and client.posts == []
+    assert any("needs k" in w["message"] for w in kinds(transcript.events(), "warning"))

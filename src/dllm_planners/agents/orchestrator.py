@@ -33,7 +33,7 @@ from dllm_planners.agents.personas import (
     record_sent,
 )
 from dllm_planners.agents.transcript import Transcript
-from dllm_planners.serving.types import is_batched_model
+from dllm_planners.serving.types import DecodeSettings, is_batched_model, validate_settings
 
 SEED_STRIDE = 1000  # seed of persona i at turn t: run seed + SEED_STRIDE * i + t
 
@@ -116,6 +116,8 @@ class Orchestrator:
                 rounds += 1
         except _HardStop as stop:
             reason = stop.reason
+        except KeyboardInterrupt:  # any window not handled below still ends with a record
+            reason = "interrupted"
         return self._finish(reason, rounds)
 
     def _start(self) -> None:
@@ -124,6 +126,13 @@ class Orchestrator:
         except ServerUnavailable as exc:
             self._write("warning", message=str(exc))
             raise _HardStop("server_unavailable") from exc
+        except ServerError as exc:
+            self._write(
+                "warning",
+                message=f"chat server error on /api/chat/info: {exc} (is serve.py running with "
+                "--chat-model?)",
+            )
+            raise _HardStop("server_error") from exc
         info["batched"] = is_batched_model(info.get("model_key", ""))
         self.info = info
         self.transcript.write(
@@ -146,12 +155,28 @@ class Orchestrator:
                 message=f"{len(self.personas)} personas > server max_batch "
                 f"{info.get('max_batch')}: a round needs several jobs",
             )
+        problems = self._settings_problems(info.get("model_key", ""))
+        if problems:
+            for problem in problems:
+                self._write("warning", message=f"invalid decode settings: {problem}")
+            raise _HardStop("invalid_settings")
         for i, p in enumerate(self.personas):
             try:
                 cid = self.client.new_conversation()
             except ServerUnavailable as exc:
                 raise _HardStop("server_unavailable") from exc
+            except ServerError as exc:
+                self._write("warning", message=f"cannot create a conversation: {exc}")
+                raise _HardStop("server_error") from exc
             self.slots.append(_Slot(i, PersonaState(p), cid))
+
+    def _settings_problems(self, model_key: str) -> list[str]:
+        """The server's own checks, run before anything is posted (same `validate_settings`)."""
+        try:
+            settings = DecodeSettings(**{**self.settings, "seed": self.seed})
+        except TypeError as exc:
+            return [str(exc)]
+        return validate_settings(model_key, settings)
 
     def _stop_reason(self, rounds: int) -> str | None:
         b = self.budget
@@ -204,6 +229,8 @@ class Orchestrator:
                     self.model, slot.state, max_prompt_tokens=self.budget.max_prompt_tokens
                 )
             except KeyboardInterrupt:
+                if self.interrupted:
+                    raise _HardStop("interrupted") from None
                 self._interrupt()
                 return []
             if isinstance(msg, str):
@@ -232,13 +259,20 @@ class Orchestrator:
         waited = 0.0
         for j in order:
             slot, msg = to_post[j]
-            if delays[j] > waited:
-                self.sleep(delays[j] - waited)
-                waited = delays[j]
             seed = self.seed + SEED_STRIDE * slot.index + slot.state.turns
             settings = {**self.settings, "seed": seed}
             try:
+                if delays[j] > waited:
+                    self.sleep(delays[j] - waited)
+                    waited = delays[j]
                 rid = self.client.post_turn(slot.conversation_id, msg.text, settings, False)
+            except KeyboardInterrupt:
+                # stop posting; what was posted is still waited for. A turn whose post was cut
+                # mid-request may exist on the server without a request id here.
+                if self.interrupted:
+                    raise _HardStop("interrupted") from None
+                self._interrupt()
+                break
             except ServerUnavailable as exc:
                 self._write("warning", message=str(exc))
                 raise _HardStop("server_unavailable") from exc
@@ -254,9 +288,9 @@ class Orchestrator:
 
     def _wait(self, posted) -> None:
         for slot, msg, rid in posted:
-            record = self._wait_one(rid)
+            record, failure = self._wait_one(rid)
             if record is None:
-                self._end(slot, "timeout")
+                self._end(slot, failure)
                 continue
             if record.get("status") != "ok":
                 self.answered.add(rid)
@@ -264,7 +298,7 @@ class Orchestrator:
                 self._end(slot, "error")
                 continue
             try:
-                bundle = self.client.bundle(rid)
+                bundle = self._bundle(rid)
             except ServerUnavailable as exc:
                 raise _HardStop("server_unavailable") from exc
             except ServerError as exc:
@@ -280,21 +314,36 @@ class Orchestrator:
             self._reply(slot, rid, record, n_generated, text)
             if msg.end:
                 self._end(slot, "ended")
+            elif slot.state.turns >= slot.state.persona.max_turns:
+                self._end(slot, "max_turns")
 
-    def _wait_one(self, rid: str) -> dict | None:
-        """The finished record, or None on a wait timeout."""
+    def _wait_one(self, rid: str) -> tuple[dict | None, str]:
+        """(the finished record, "") or (None, "timeout" | "error")."""
         while True:
             try:
-                return self.client.wait_record(rid, timeout_s=self.budget.wait_timeout_s)
+                return self.client.wait_record(rid, timeout_s=self.budget.wait_timeout_s), ""
             except KeyboardInterrupt:
                 if self.interrupted:
                     raise _HardStop("interrupted") from None
                 self._interrupt()
             except TimeoutError as exc:
                 self._write("warning", message=str(exc))
-                return None
+                return None, "timeout"
             except ServerUnavailable as exc:
                 raise _HardStop("server_unavailable") from exc
+            except ServerError as exc:
+                self._write("warning", message=f"waiting for {rid}: {exc}")
+                return None, "error"
+
+    def _bundle(self, rid: str) -> dict:
+        """The reply's bundle; a first Ctrl-C here is the soft stop, a second the hard one."""
+        while True:
+            try:
+                return self.client.bundle(rid)
+            except KeyboardInterrupt:
+                if self.interrupted:
+                    raise _HardStop("interrupted") from None
+                self._interrupt()
 
     # ---- events -------------------------------------------------------------------------------
 
