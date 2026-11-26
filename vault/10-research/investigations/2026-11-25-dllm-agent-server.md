@@ -65,3 +65,13 @@ Descartados: adoptar SGLang o dInfer (no sirven Fast-dLLM v2 con nuestros planne
 - ¿Qué pide la materia (entregables, fecha, criterios)?
 - ¿El modelo del agente (un 7B instruct) entra en la 4090 junto al servidor de dLLMs? Sin medir.
 - Memoria: ¿qué batch entra con Fast-dLLM v2 1.5B en la 4090 con otros usando la GPU? Solo hay medición del 7B en la L4 (checkpoint 0) [hipótesis: el 1.5B entra con más margen].
+
+## Fase 3: tools y servidor MCP (agregado el 2026-11-25)
+
+- Plan: `docs/plans/2026-11-25-engineering-phase3-agent-tools.md`, corregido después de la revisión de Franco (`read_results` por idioma, `compare` con el cociente agrupado de los reportes, desvíos del spec registrados en el plan).
+- Dependencia agregada con aprobación de Franco: `mcp==2.3.0`. Resolvió sin conflictos con el entorno [medido: `uv add`, 2026-11-25].
+- API del SDK, leída en el código instalado y no en la doc: `MCPServer.add_tool(fn, name=, description=, structured_output=)`. El esquema sale de la firma de `fn`. En la v2 los campos del resultado van en snake_case (`input_schema`, `is_error`, `structured_content`) [medido: tests de `tests/unit/agents/test_mcp_server.py`].
+- Los argumentos inválidos llegan por MCP con un error legible del SDK (por ejemplo, `Input should be 'threshold', 'topk' or 'threshold-prefix'`), pero el SDK los rechaza antes de llegar a `ToolBox`, así que no quedan en el log de llamadas [medido].
+- Límites de Claude Code para una tool MCP: unas 28 h de reloj por defecto, `MCP_TOOL_TIMEOUT`, y 30 min de inactividad para servidores stdio [fuente: code.claude.com/docs/en/mcp, "Time limits on MCP tool calls", leído a través de un resumen; hay que volver a confirmarlo].
+- Hallazgo: `bench/plan.py` `measured_wall_times` junta el `wall_s` de todas las corridas de `runs/` por clave de configuración. Por eso las corridas del chat no van en `runs/` y se leen por `/api/chat/requests/{rid}/bundle` [medido: lectura de `bench/plan.py:213`].
+- `read_results("cp4-dllm-mgsm")` reproduce desde los datos commiteados 50522/28671 (es) y 49159/21853 (en) en `ptau0.9-b16` [medido: `tests/integration/agents/test_read_results_cp4.py`].
