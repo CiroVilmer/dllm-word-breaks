@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-25
+updated: 2026-11-26
 author: ciro
 written_by: claude-code
 tags: [overview, entry-point]
@@ -93,4 +93,4 @@ Modelos (borradores sin revisión humana): [[models-comparison]], [[fast-dllm-v2
 
 Investigaciones: [[2026-10-17-model-handling]], [[2026-10-17-cloud-gpu-options]], [[2026-10-17-compute-accounting]], [[2026-10-22-gcp-education-credits-gpu]], [[2026-10-24-large-model-adapters]]. Runbooks (`55-runbooks/`): [[runbook-gpu-4090]], [[runbook-gcp-l4]], [[runbook-trace-viewer]].
 
-Proyecto de ingeniería (servidor de inferencia de dLLMs con agentes, borrador sin revisión del equipo): diseño en `specs/engineering_project/2026-11-25-dllm-agent-server-design.md`, investigación [[2026-11-25-dllm-agent-server]], decisión propuesta [[ADR-0015-interactive-server-and-agent-tools]].
+Proyecto de ingeniería (servidor de inferencia de dLLMs con agentes, borrador sin revisión del equipo): diseño en `specs/engineering_project/2026-11-25-dllm-agent-server-design.md`, investigación [[2026-11-25-dllm-agent-server]], decisión propuesta [[ADR-0015-interactive-server-and-agent-tools]]. Fase 4 (loop de agente propio con un modelo local): [[2026-11-25-agent-loop-local-model]].

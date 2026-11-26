@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-26
 author: franco
 written_by: claude-code
 tags: [research, engineering-project, agents, tool-calling, qwen]
@@ -82,3 +82,11 @@ Pesos: en la caché local hay solo el tokenizer del 7B (11 MB). Los pesos del 7B
 - ¿Elige bien las tools un 7B? ¿Y un 1.5B? [hipótesis: peor que un modelo de frontera; se mide con la evaluación]
 - ¿Entran los dos modelos en la 4090 compartida? Sin medir.
 - ¿Cuántas generaciones gratis antes de pedir aprobación? El spec dice "una cuota chica" sin número.
+
+## Resultado (agregado el 2026-11-26)
+
+- Plan: `docs/plans/2026-11-25-engineering-phase4-agent-loop.md` (aprobado por Franco, con sus desvíos del spec registrados). Rama `fs/feat-agent-loop`, apilada sobre `fs/feat-agent-tools`.
+- Construido en `src/dllm_planners/agents/`: `chat.py`, `qwen_format.py`, `hf_chat.py`, `guards.py`, `loop.py`, `transcript.py` y `evaluation.py`. Se lanza con `scripts/agent.py run|eval`; las tareas están en `configs/agent_eval/tasks.yaml`.
+- `hf_chat.py` genera con `models.ar.generate_greedy`, para que no se cuele el `generation_config.json` del repo del modelo (la fuga medida en `tests/oracle/test_ar_tiny_parity.py`).
+- Un agente guionado resuelve la tarea 1 sobre los resultados commiteados de `cp4-dllm-mgsm`, y el evaluador la aprueba en las tres dimensiones. [medido: `tests/integration/agents/test_eval_scripted.py`, CPU, modelo guionado, no un modelo real]
+- **Sin medir:** cómo se porta un modelo real. El test de GPU (`tests/gpu/test_agent_hf_gpu.py`) quedó escrito y nadie lo corrió.
