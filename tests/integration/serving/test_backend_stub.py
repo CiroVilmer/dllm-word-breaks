@@ -137,6 +137,7 @@ def test_emit_streams_each_requests_start_and_revealing_steps():
             assert event["positions"] == list(rec.chosen) and event["tokens"] == list(rec.tok)
             assert event["conf"] == list(rec.chosen_conf)
             assert event["display"] == [tok.decode([t]) for t in rec.tok]
+            assert event["special"] == [t == STOP for t in rec.tok]
 
 
 def test_emit_does_not_change_the_generations():

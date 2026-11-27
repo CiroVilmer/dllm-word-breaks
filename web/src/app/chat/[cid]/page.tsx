@@ -5,7 +5,7 @@ import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
 import { decodeSegment } from "@/lib/routes";
-import { ServerNotice } from "../ServerNotice";
+import { ServerNotice, StubNotice } from "../ServerNotice";
 
 export default async function ConversationPage(props: PageProps<"/chat/[cid]">) {
   const params = await props.params;
@@ -29,6 +29,7 @@ export default async function ConversationPage(props: PageProps<"/chat/[cid]">) 
         </p>
       </header>
       {info.ok ? null : <ServerNotice />}
+      {info.ok && info.data.stub ? <StubNotice /> : null}
       {conversation.data.corrupt_lines > 0 ? (
         <Notice title="Hay líneas ilegibles en el chat store" tone="info">
           <p>

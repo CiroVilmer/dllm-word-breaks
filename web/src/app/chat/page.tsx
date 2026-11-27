@@ -5,7 +5,7 @@ import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { apiForServer, load } from "@/lib/api/client";
 import { chatConversationHref } from "@/lib/routes";
-import { ServerNotice } from "./ServerNotice";
+import { ServerNotice, StubNotice } from "./ServerNotice";
 
 export default async function ChatPage() {
   const api = apiForServer();
@@ -23,6 +23,7 @@ export default async function ChatPage() {
           {info.ok ? ` Modelo cargado: ${info.data.model_key}.` : ""}
         </p>
       </header>
+      {info.ok && info.data.stub ? <StubNotice /> : null}
       {info.ok ? <NewConversationButton /> : <ServerNotice />}
       {!conversations.ok ? (
         <LoadFailure failure={conversations} />

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { requestState, settingsFromForm } from "./turns.ts";
+import { pendingRequestId, postErrorMessage, requestState, settingsFromForm } from "./turns.ts";
 
 const BASE_FORM = { planner: "threshold-prefix", tau: "0.9", k: "", grouping: "co-reveal", maxNewTokens: "128", seed: "0" } as const;
 
@@ -51,4 +51,26 @@ test("decimal strings parse, including a decimal comma and a half-typed value", 
   assert.ok("error" in settingsFromForm({ ...BASE_FORM, tau: "abc" }));
   assert.ok("error" in settingsFromForm({ ...BASE_FORM, seed: "x" }));
   assert.ok("error" in settingsFromForm({ ...BASE_FORM, maxNewTokens: "" }));
+});
+
+test("the pending request is the last user turn with no reply and no error", () => {
+  const user = (rid: string, status: string | null = null) => ({
+    role: "user",
+    content: "hola",
+    request_id: rid,
+    status,
+    error: null,
+  });
+  const reply = (rid: string) => ({ ...user(rid, "ok"), role: "assistant" });
+  assert.equal(pendingRequestId([]), null);
+  assert.equal(pendingRequestId([user("r1")]), "r1");
+  assert.equal(pendingRequestId([user("r1"), reply("r1")]), null);
+  assert.equal(pendingRequestId([user("r1", "error")]), null);
+  assert.equal(pendingRequestId([user("r1"), reply("r1"), user("r2")]), "r2");
+});
+
+test("a 409 on posting a turn reads as a turn still running", () => {
+  assert.match(postErrorMessage(409, "HTTP 409 ..."), /todavía/);
+  assert.equal(postErrorMessage(500, "HTTP 500 boom"), "HTTP 500 boom");
+  assert.equal(postErrorMessage(null, "network down"), "network down");
 });

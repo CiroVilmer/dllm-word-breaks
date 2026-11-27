@@ -1,20 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RunViewer } from "@/components/viewer/RunViewer";
+import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import {
+  ApiError,
   apiForBrowser,
   type ChatTurn,
   type PlannersOut,
   type SampleBundle,
 } from "@/lib/api/client";
-import { requestState, settingsFromForm, type Planner, type SettingsForm } from "@/lib/chat/turns";
+import {
+  initialLive,
+  liveReduce,
+  liveSegments,
+  type LiveEvent,
+  type LiveState,
+} from "@/lib/chat/live";
+import {
+  pendingRequestId,
+  postErrorMessage,
+  requestState,
+  settingsFromForm,
+  type Planner,
+  type SettingsForm,
+} from "@/lib/chat/turns";
 import { chatRequestHref } from "@/lib/routes";
 import { revealIndex } from "@/lib/trace/canvas";
 import styles from "./Chat.module.css";
 
 const POLL_MS = 1000;
+/** A reply that takes longer than this stops being watched (the server keeps working; reloading
+ * the page attaches again). */
+const WAIT_CAP_MS = 15 * 60 * 1000;
+const STREAM_EVENTS = ["start", "step", "done", "error"] as const;
 const DEFAULT_FORM: SettingsForm = {
   planner: "threshold-prefix",
   tau: "0.9",
@@ -31,12 +51,50 @@ type Props = {
   serverReady: boolean;
 };
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+class Stopped extends Error {}
+
+function sleep(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new Stopped());
+    });
+  });
 }
 
-/** One conversation: its turns, a form to post the next one with planner settings, a status
- * while the server works, then the reply replayed in the trace viewer (replay, not live). */
+/** Follows one request's SSE stream until `done` or `error`, feeding each event to `onEvent`.
+ * Resolves true when the stream ended with one of them, false when the connection failed first
+ * (the caller then polls). EventSource reconnects on its own and the server restarts the stream
+ * from the first event, so it is closed on the first failure instead. */
+function followStream(
+  requestId: string,
+  onEvent: (event: LiveEvent) => void,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const source = new EventSource(`/api/chat/requests/${encodeURIComponent(requestId)}/events`);
+    const finish = (value: boolean) => {
+      source.close();
+      resolve(value);
+    };
+    signal.addEventListener("abort", () => {
+      source.close();
+      reject(new Stopped());
+    });
+    for (const type of STREAM_EVENTS) {
+      source.addEventListener(type, (message) => {
+        const event = JSON.parse((message as MessageEvent<string>).data) as LiveEvent;
+        onEvent(event);
+        if (event.type === "done" || event.type === "error") finish(true);
+      });
+    }
+    source.onerror = () => finish(false);
+  });
+}
+
+/** One conversation: its turns, a form to post the next one with planner settings, the reply
+ * revealed live as the server decodes it, then the stored reply in the trace viewer. */
 export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
   const [turns, setTurns] = useState(initialTurns);
   const [form, setForm] = useState(DEFAULT_FORM);
@@ -46,6 +104,11 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [bundle, setBundle] = useState<SampleBundle | null>(null);
+  const [live, setLive] = useState<LiveState>(initialLive);
+  const watch = useRef<AbortController | null>(null);
+
+  // Leaving the page stops watching (the stream and any polling); the server keeps working.
+  useEffect(() => () => watch.current?.abort(), []);
 
   useEffect(() => {
     if (!serverReady) return;
@@ -65,6 +128,82 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
     }
   }, []);
 
+  /** Watch a request until it finishes: the live stream first, polling if the stream fails,
+   * and never longer than WAIT_CAP_MS. Then reload the turns and show the stored reply. */
+  const watchRequest = useCallback(
+    async (requestId: string) => {
+      watch.current?.abort();
+      const controller = new AbortController();
+      watch.current = controller;
+      const { signal } = controller;
+      let timedOut = false;
+      const cap = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, WAIT_CAP_MS);
+      const api = apiForBrowser();
+      setPending(true);
+      setBundle(null);
+      setLive(initialLive());
+      setStatus("en cola o generando…");
+      try {
+        const streamed = await followStream(
+          requestId,
+          (event) => {
+            setLive((state) => liveReduce(state, event));
+            if (event.type === "step") setStatus("generando…");
+          },
+          signal,
+        );
+        let record = await api.getRequest(requestId);
+        if (!streamed) {
+          while (requestState(record) === "queued-or-running") {
+            await sleep(POLL_MS, signal);
+            record = await api.getRequest(requestId);
+          }
+        }
+        const detail = await api.getChatConversation(conversationId);
+        setTurns(detail.turns);
+        setStatus(null);
+        if (requestState(record) === "ok") {
+          await showReply(requestId);
+        } else if (requestState(record) === "error") {
+          const message = record !== "pending" ? record.error : null;
+          setError(`la generación falló: ${message ?? "sin detalle"}`);
+        }
+      } catch (e) {
+        setStatus(null);
+        if (e instanceof Stopped) {
+          if (!timedOut) return; // left the page, or a newer request replaced this watch
+          setError(
+            "la respuesta tarda más de lo que esta página espera; el servidor sigue: recargá para volver a mirarla",
+          );
+          return;
+        }
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        clearTimeout(cap);
+        if (watch.current === controller) setPending(false);
+      }
+    },
+    [conversationId, showReply],
+  );
+
+  // A reloaded page attaches again to a turn that is still being answered.
+  useEffect(() => {
+    if (!serverReady) return;
+    const rid = pendingRequestId(initialTurns);
+    if (rid === null) return;
+    apiForBrowser()
+      .getRequest(rid)
+      .then((record) => {
+        if (record === "pending") void watchRequest(rid);
+      })
+      .catch(() => undefined);
+    // Only on mount: later turns are watched by submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const settings = settingsFromForm(form);
@@ -76,35 +215,25 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
       setError("escribí un mensaje");
       return;
     }
-    const api = apiForBrowser();
     setError(null);
-    setPending(true);
-    setBundle(null);
+    let requestId: string;
     try {
-      const { request_id } = await api.postTurn(conversationId, content, settings);
-      setContent("");
-      setStatus("en cola o generando…");
-      let record = await api.getRequest(request_id);
-      while (requestState(record) === "queued-or-running") {
-        await sleep(POLL_MS);
-        record = await api.getRequest(request_id);
-      }
-      const detail = await api.getChatConversation(conversationId);
-      setTurns(detail.turns);
-      if (requestState(record) === "ok") {
-        setStatus(null);
-        await showReply(request_id);
-      } else {
-        setStatus(null);
-        const message = record !== "pending" ? record.error : null;
-        setError(`la generación falló: ${message ?? "sin detalle"}`);
-      }
+      ({ request_id: requestId } = await apiForBrowser().postTurn(
+        conversationId,
+        content,
+        settings,
+      ));
     } catch (e) {
-      setStatus(null);
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setPending(false);
+      const status = e instanceof ApiError ? e.status : null;
+      setError(postErrorMessage(status, e instanceof Error ? e.message : String(e)));
+      return;
     }
+    setContent("");
+    setTurns((current) => [
+      ...current,
+      { role: "user", content, request_id: requestId, status: null, error: null },
+    ]);
+    await watchRequest(requestId);
   }
 
   return (
@@ -238,6 +367,16 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
         <p className={styles.error} role="alert">
           {error}
         </p>
+      ) : null}
+
+      {live.phase === "live" || (live.phase === "error" && live.steps > 0) ? (
+        <section className={styles.replay} aria-label="Revelado en vivo">
+          <p className={styles.status}>
+            En vivo · paso {live.steps}
+            {live.phase === "error" ? " · cortado" : ""}
+          </p>
+          <TokenCanvas segments={liveSegments(live)} animate label="Respuesta revelándose en vivo" />
+        </section>
       ) : null}
 
       {bundle ? (

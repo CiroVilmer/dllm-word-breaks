@@ -82,7 +82,8 @@ class HarnessBackend:
         ids = [encode_conversation(tokenizer, r.messages, device, kwargs) for r in requests]
         streamers = [None] * len(requests)
         if emit is not None:
-            streamers = [StepStreamer(r.request_id, tokenizer, emit) for r in requests]
+            stops = frozenset(adapter.spec.stop_ids)
+            streamers = [StepStreamer(r.request_id, tokenizer, emit, stops) for r in requests]
             for r, prompt in zip(requests, ids, strict=True):
                 emit(r.request_id, live_start_event(len(prompt), cfg.max_new_tokens))
         if self.batched:

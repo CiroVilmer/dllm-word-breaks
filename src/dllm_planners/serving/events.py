@@ -7,8 +7,9 @@ recorded steps are sent in order. Positions are absolute (prompt included): the 
 Live streaming (engineering project, after phase 2): while a request decodes, the backend sends
 `live_start_event` (the output length is unknown yet, so it gives `max_new_tokens`) and one
 `live_step_event` per step that reveals tokens, built by `StepStreamer` from the loops' passive
-step observer. A live step carries what a replayed step does plus `role` and `display` (each
-token's text as the tokenizer decodes it on its own, so the web never decodes ids)."""
+step observer. A live step carries what a replayed step does plus `role`, `special` (the token
+is one of the model's stop ids) and `display` (each token's text as the tokenizer decodes it on
+its own, so the web never decodes ids)."""
 
 from __future__ import annotations
 
@@ -73,7 +74,9 @@ def live_start_event(prompt_len: int, max_new_tokens: int) -> dict:
     }
 
 
-def live_step_event(step: int, rec: StepRecord, display: Sequence[str]) -> dict:
+def live_step_event(
+    step: int, rec: StepRecord, display: Sequence[str], special: Sequence[bool]
+) -> dict:
     return {
         "type": "step",
         "step": step,
@@ -82,6 +85,7 @@ def live_step_event(step: int, rec: StepRecord, display: Sequence[str]) -> dict:
         "positions": list(rec.chosen),
         "tokens": list(rec.tok),
         "display": list(display),
+        "special": list(special),
         "conf": list(rec.chosen_conf),
     }
 
@@ -90,15 +94,19 @@ class StepStreamer:
     """The step observer of one request: numbers the steps that reveal tokens and emits them.
     It decodes only the few tokens of each step, so it stays cheap inside the decode loop."""
 
-    def __init__(self, request_id: str, tokenizer: Any, emit: Emit) -> None:
+    def __init__(
+        self, request_id: str, tokenizer: Any, emit: Emit, special_ids: frozenset[int] = frozenset()
+    ) -> None:
         self.request_id = request_id
         self.tokenizer = tokenizer
         self.emit = emit
+        self.special_ids = special_ids  # the model's stop ids: drawn as pills, not text
         self.n = 0
 
     def __call__(self, rec: StepRecord) -> None:
         if not rec.chosen:  # forwards that reveal nothing, as in the replay
             return
         display = [self.tokenizer.decode([t], clean_up_tokenization_spaces=False) for t in rec.tok]
-        self.emit(self.request_id, live_step_event(self.n, rec, display))
+        special = [t in self.special_ids for t in rec.tok]
+        self.emit(self.request_id, live_step_event(self.n, rec, display, special))
         self.n += 1
