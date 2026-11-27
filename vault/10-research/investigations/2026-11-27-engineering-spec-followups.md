@@ -59,3 +59,15 @@ Qué falta del spec `specs/engineering_project/2026-11-25-dllm-agent-server-desi
 - ¿El rewrite de Next 16.4.2 deja pasar el SSE sin juntar chunks? Se prueba con `--chat-stub`.
 - El observador cambia un contrato compartido del núcleo: necesita revisión humana antes de mergear (spec, fase 1).
 - ¿Hace falta mostrar en la página la aprobación también para las personas? Hoy las personas no tienen compuerta.
+
+## Resultado
+
+Construido en la rama `fs/feat-engineering-spec-followups` (2026-11-27), solo en CPU. Nada se corrió en GPU ni con un modelo real; ningún humano lo revisó.
+
+- Observador de pasos: `on_step` en `decode()`, `decode_one()` y `decode_batch()`. Tests: el observador ve exactamente `result.steps` en orden, la salida, los pasos (sin los tiempos medidos) y los contadores son iguales con y sin observador, y uno que falla se apaga sin cambiar nada `[medido: tests/integration/test_step_observer.py, 6 tests, fake adapter y stub batched]`.
+- Streaming en vivo: `serving/live.py`, `StepStreamer` en `serving/events.py`, `ChatService.events()`. A través del rewrite de Next 16.4.2 los eventos llegan de a uno `[medido: curl -N, n = 1 pedido de 128 tokens con serve.py --chat-stub, un `step` cada ~65 ms con 60 ms de demora por forward]`, así que no hizo falta el plan B del route handler.
+- Web: lienzo en vivo (`web/src/lib/chat/live.ts`, con tests de node), después el bundle en `RunViewer`. Arregla los menores del PR #35 sobre el polling (abort al desmontar, tope de 15 min, retoma después de recargar, mensaje para el 409). El JavaScript no corrió en un navegador real (en esta máquina no hay ninguno headless).
+- Aprobación desde la página: `serving/approvals.py` + `/api/chat/approvals*` + `agents/guards.py` `web_approval` + `scripts/agent.py --approve-via web` + `ApprovalsPanel` en `/agents`. Falla cerrada (rechazo, vencimiento, servidor caído o error = no). Test de punta a punta con una "persona" que aprueba por HTTP `[medido: tests/unit/test_agent_script.py::test_approve_via_web_waits_for_the_page]`.
+- `compare`: CIs del 95% por bootstrap percentil, con cada generación como unidad y los lados remuestreados de forma independiente.
+- `serve.py --chat-stub`: el stub batched se movió a `src/dllm_planners/models/stub_v2_batch.py` (los tests lo reexportan desde `tests/support/`).
+- Menores de sesiones del PR #35: los symlinks que salen de la raíz ya no aparecen en la lista; un valor mal tipado se lee como desconocido en vez de dar 500.
