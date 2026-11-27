@@ -88,7 +88,7 @@ vectorized path (`test_no_progress_guard`).
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Literal
 
@@ -284,7 +284,7 @@ def _record_commit(
             conf = _forced_conf(last_logits, i, tokens[i])
             forced = (Forced(pos, tokens[i], conf, REASON_COMMIT_ARGMAX),)
         n_pre, n_dec, n_com = (c[orig] for c in role_now)
-        runs[orig].steps.append(
+        runs[orig].add(
             _forced_step(
                 runs[orig],
                 fwd=fwd,
@@ -301,6 +301,15 @@ def _record_commit(
 
 
 @torch.no_grad()
+def _row_observer(
+    on_step: Callable[[int, StepRecord], None] | None, row: int
+) -> Callable[[StepRecord], None] | None:
+    """`decode_batch`'s observer gets (row in input order, record); `_Run` takes one argument."""
+    if on_step is None:
+        return None
+    return lambda step: on_step(row, step)
+
+
 def decode_batch(
     adapter: FastDLLMv2BatchAdapter,
     prompts: Sequence[torch.Tensor],
@@ -312,6 +321,7 @@ def decode_batch(
     finished_rows: Literal["keep", "drop"] = "keep",
     record_steps: bool = True,
     seeds: Sequence[int] | None = None,
+    on_step: Callable[[int, StepRecord], None] | None = None,
 ) -> BatchDecodeResult:
     """Decode `prompts` together with the official Fast-dLLM v2 batched schedule.
 
@@ -327,7 +337,10 @@ def decode_batch(
     row's prompt counts, and is recorded, as `prefill`), with the forced reveal it made in that
     row (`forced:prefill_argmax`, `forced:commit_argmax`) if any. A row then has one step per
     forward of its `nfe_by_role`. Rows of the result come in input order. `seeds` (one per
-    prompt, input order) only sets each row's `DecodeState.seed` for the planner."""
+    prompt, input order) only sets each row's `DecodeState.seed` for the planner. `on_step` is
+    the passive observer of `loop.decode` (`StepObserver`) with the row's input index first: it
+    sees each record a row stores, in order; it sees nothing on the threshold path, which records
+    no steps."""
     if selection == "planner":
         if planner is None:
             raise ValueError("selection='planner' needs a planner")
@@ -378,7 +391,7 @@ def decode_batch(
     role_prefill, role_commit = zeros.clone(), zeros.clone()
     tok_proc = zeros.clone()  # tokens processed by the row's counted forwards
     batch_fwd = 0
-    runs = [_Run() for _ in range(batch_size)]
+    runs = [_Run(_row_observer(on_step, r)) for r in range(batch_size)]
 
     clock = (lambda: _now(device)) if record else time.perf_counter  # DIFF 8
     start_wall = clock()
@@ -403,7 +416,7 @@ def decode_batch(
                     tok = int(next_token[r])
                     conf = _forced_conf(adapter.last_logits, r, tok)
                     forced = (Forced(min_len, tok, conf, REASON_PREFILL_ARGMAX),)
-                runs[r].steps.append(
+                runs[r].add(
                     _forced_step(
                         runs[r],
                         fwd=batch_fwd - 1,
@@ -655,7 +668,7 @@ def decode_batch(
                                     runs[orig].next_group(sel.positions),
                                     mask_id,
                                 )
-                                runs[orig].steps.append(replace(rec, fwd=batch_fwd - 1))
+                                runs[orig].add(replace(rec, fwd=batch_fwd - 1))
                     finished_flag = finished_flag | finished_row_flags
                     settled = _settled(x_t, seq_len, mask_id, stop_token)
                     if not official:

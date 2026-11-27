@@ -7,6 +7,7 @@ It is the only caller of the adapter's forward methods and the only owner of the
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -30,6 +31,12 @@ from dllm_planners.decoding.types import (
     Window,
 )
 
+log = logging.getLogger(__name__)
+
+StepObserver = Callable[[StepRecord], None]
+"""Called with each step record right after the loop stores it (engineering project, live
+streaming). Passive: it gets the frozen record, never the state; its return value is ignored."""
+
 
 def _sync(device: torch.device) -> None:
     if device.type == "cuda":
@@ -48,11 +55,25 @@ def _timed(device: torch.device, fn: Callable[..., Any], *args: Any) -> tuple[An
 
 
 class _Run:
-    """Mutable accumulator local to one decode() call."""
+    """Mutable accumulator local to one decode() call (or one row of decode_batch()).
 
-    def __init__(self) -> None:
+    `add` stores a step and then tells the observer, if any. An observer that raises is logged
+    once and switched off, so it can never stop or change the decode."""
+
+    def __init__(self, observer: StepObserver | None = None) -> None:
         self.steps: list[StepRecord] = []
         self._n_groups = 0
+        self._observer = observer
+
+    def add(self, step: StepRecord) -> None:
+        self.steps.append(step)
+        if self._observer is None:
+            return
+        try:
+            self._observer(step)
+        except Exception:
+            log.exception("step observer failed; it gets no more steps in this run")
+            self._observer = None
 
     def next_group(self, chosen: Sequence[int]) -> int | None:
         if not chosen:
@@ -90,7 +111,7 @@ def _apply_forced(
     """Record a prefill or commit forward and apply the reveals the adapter forced."""
     positions = tuple(f.pos for f in forced)
     new_state = state.reveal(positions, [f.token for f in forced], mask_id) if forced else state
-    run.steps.append(
+    run.add(
         StepRecord(
             fwd=state.counters.nfe_total - 1,
             role=role,
@@ -227,7 +248,7 @@ def _run_window(
             raise ValueError(f"selection {sel.positions} is outside the candidates {cand}")
         tok_by_pos = dict(zip(cand, view.tok.tolist(), strict=True))
         revealed = state.reveal(sel.positions, [tok_by_pos[p] for p in sel.positions], mask_id)
-        run.steps.append(
+        run.add(
             _decode_record(
                 state,
                 counters,
@@ -252,10 +273,13 @@ def decode(
     *,
     rng: torch.Generator | None = None,
     seed: int | None = None,
+    on_step: StepObserver | None = None,
 ) -> DecodeResult:
     """Decode one prompt (batch size 1). `prompt_ids` is a 1-D tensor. `rng` goes to
     `DecodeState.rng` (None: the device's global generator). `seed` goes to `DecodeState.seed`
-    (planners that draw random numbers need it; nothing else reads it).
+    (planners that draw random numbers need it; nothing else reads it). `on_step` sees every
+    step record as it is stored (see `StepObserver`); its time counts in `wall_s`, so keep it
+    cheap.
 
     A decode step may reveal nothing when the count rule allows empty steps (the rule then bounds
     the run itself, e.g. Dream's schedule ends at its last step); its forward is still counted,
@@ -264,7 +288,7 @@ def decode(
         raise ValueError("prompt_ids must be 1-D (batch size is always 1)")
     mask_id = adapter.spec.mask_id
     device = prompt_ids.device
-    run = _Run()
+    run = _Run(on_step)
     start = _now(device)
     state = DecodeState(
         tokens=prompt_ids.clone(),
