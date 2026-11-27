@@ -6,6 +6,7 @@ import threading
 from collections.abc import Iterator
 
 from dllm_planners.api.errors import ApiError, Conflict, NotFound
+from dllm_planners.serving.approvals import ApprovalQueue
 from dllm_planners.serving.events import done_event, error_event, format_sse, reveal_events
 from dllm_planners.serving.store import ServerStore
 from dllm_planners.serving.types import (
@@ -48,6 +49,7 @@ class ChatService:
         stub: bool = False,
     ) -> None:
         self.stub = stub  # `serve.py --chat-stub`: no model, noise text (`serving/stub.py`)
+        self.approvals = ApprovalQueue(store.root / "approvals.jsonl")
         self.worker = worker
         self.store = store
         self.model_key = model_key

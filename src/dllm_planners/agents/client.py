@@ -79,6 +79,13 @@ class ServerClient:
             raise ServerError(resp.status_code, f"request {rid} is still pending")
         return resp.json()
 
+    def create_approval(self, **body: Any) -> dict:
+        """Ask a person on the web page (`serving/approvals.py`)."""
+        return self._json("POST", "/api/chat/approvals", json=body)
+
+    def approval(self, approval_id: str) -> dict:
+        return self._json("GET", f"/api/chat/approvals/{approval_id}")
+
     def experiment(self, name: str) -> dict:
         return self._json("GET", f"/api/experiments/{name}")
 

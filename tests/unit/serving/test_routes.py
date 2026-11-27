@@ -337,3 +337,48 @@ def test_a_request_whose_feed_is_gone_is_replayed(tmp_path):
     worker.stop()
     assert events[0]["type"] == "start" and "live" not in events[0]
     assert events[-1]["type"] == "done"
+
+
+APPROVAL = {
+    "session": "20261127-adhoc",
+    "tool": "generate",
+    "arguments": {"prompt": "hola"},
+    "number": 4,
+    "timeout_s": 60,
+}
+
+
+def test_approval_round_trip(chat):
+    client, _, _, store = chat
+    created = client.post("/api/chat/approvals", json=APPROVAL)
+    assert created.status_code == 201
+    aid = created.json()["id"]
+    pending = client.get("/api/chat/approvals", params={"status": "pending"}).json()
+    assert [a["id"] for a in pending] == [aid]
+    decided = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": True})
+    assert decided.status_code == 200 and decided.json()["status"] == "approved"
+    assert client.get(f"/api/chat/approvals/{aid}").json()["status"] == "approved"
+    assert (store.root / "approvals.jsonl").exists()
+
+
+def test_a_second_decision_is_409(chat):
+    client, _, _, _ = chat
+    aid = client.post("/api/chat/approvals", json=APPROVAL).json()["id"]
+    client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": False})
+    again = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": True})
+    assert again.status_code == 409
+
+
+def test_unknown_approval_is_404_and_bad_ids_400(chat):
+    client, _, _, _ = chat
+    assert client.get("/api/chat/approvals/nope123").status_code == 404
+    assert client.get("/api/chat/approvals/..%2Fx").status_code in (400, 404)
+
+
+def test_invalid_approval_bodies_are_422(chat):
+    client, _, _, _ = chat
+    assert client.post("/api/chat/approvals", json={**APPROVAL, "timeout_s": 0}).status_code == 422
+    assert client.post("/api/chat/approvals", json={**APPROVAL, "extra": 1}).status_code == 422
+    aid = client.post("/api/chat/approvals", json=APPROVAL).json()["id"]
+    bad = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": "yes"})
+    assert bad.status_code == 422

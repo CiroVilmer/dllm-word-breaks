@@ -7,7 +7,7 @@ import dataclasses
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from dllm_planners.api.errors import Conflict, NotFound
 from dllm_planners.api.models import SampleBundle
@@ -15,6 +15,7 @@ from dllm_planners.api.paths import check_run_id
 from dllm_planners.api.service import load_manifest, load_sample
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.runs.config import CO_REVEAL, GROUPINGS, PLANNERS
+from dllm_planners.serving.approvals import MAX_TIMEOUT_S
 from dllm_planners.serving.service import ChatService
 from dllm_planners.serving.types import DecodeSettings, PlannerName
 
@@ -80,6 +81,36 @@ class TurnBody(BaseModel):
     isolated: bool = False
 
 
+class ApprovalBody(BaseModel):
+    """An agent asks a person to approve one costly call (`agents/guards.py` `web_approval`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session: str = Field(max_length=200)
+    tool: str = Field(max_length=100)
+    arguments: dict
+    number: int = Field(ge=1)
+    timeout_s: float = Field(gt=0, le=MAX_TIMEOUT_S)
+
+
+class DecisionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    approved: bool
+
+
+class ApprovalOut(BaseModel):
+    id: str
+    session: str
+    tool: str
+    arguments: dict
+    number: int
+    status: str  # pending | approved | rejected | expired
+    created_at: float
+    expires_at: float
+    decided_at: float | None
+
+
 def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRouter:
     router = APIRouter(prefix="/api/chat")
 
@@ -132,6 +163,24 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
             raise Conflict(record.error or f"request {request_id!r} has no run")
         run_dir = service.store.runs_dir / record.run_id
         return load_sample(run_dir, request_id, load_manifest(run_dir), tokenizers)
+
+    @router.post("/approvals", status_code=201, response_model=ApprovalOut)
+    def create_approval(body: ApprovalBody) -> dict:
+        return service.approvals.create(**body.model_dump())
+
+    @router.get("/approvals", response_model=list[ApprovalOut])
+    def list_approvals(status: str | None = None) -> list[dict]:
+        return service.approvals.list(status=status)
+
+    @router.get("/approvals/{approval_id}", response_model=ApprovalOut)
+    def get_approval(approval_id: str) -> dict:
+        check_run_id(approval_id)
+        return service.approvals.get(approval_id)
+
+    @router.post("/approvals/{approval_id}/decision", response_model=ApprovalOut)
+    def decide_approval(approval_id: str, body: DecisionBody) -> dict:
+        check_run_id(approval_id)
+        return service.approvals.decide(approval_id, approved=body.approved)
 
     @router.get("/info", response_model=ChatInfo)
     def info() -> dict:
