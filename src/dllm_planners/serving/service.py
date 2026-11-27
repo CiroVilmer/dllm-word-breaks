@@ -39,8 +39,15 @@ def answered_turns(turns: list[dict]) -> list[dict]:
 
 class ChatService:
     def __init__(
-        self, worker: Worker, store: ServerStore, model_key: str, *, keepalive_s: float = 15.0
+        self,
+        worker: Worker,
+        store: ServerStore,
+        model_key: str,
+        *,
+        keepalive_s: float = 15.0,
+        stub: bool = False,
     ) -> None:
+        self.stub = stub  # `serve.py --chat-stub`: no model, noise text (`serving/stub.py`)
         self.worker = worker
         self.store = store
         self.model_key = model_key

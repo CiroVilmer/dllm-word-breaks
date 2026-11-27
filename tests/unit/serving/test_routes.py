@@ -252,7 +252,11 @@ def test_chat_runs_stay_out_of_the_api_runs_dir(chat, tmp_path):
 
 def test_info_reports_the_model(chat):
     client, _, _, _ = chat
-    assert client.get("/api/chat/info").json() == {"model_key": "fast-dllm-v2-1.5b", "max_batch": 8}
+    assert client.get("/api/chat/info").json() == {
+        "model_key": "fast-dllm-v2-1.5b",
+        "max_batch": 8,
+        "stub": False,
+    }
 
 
 class GatedBackend(FakeBackend):

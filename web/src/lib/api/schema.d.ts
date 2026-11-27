@@ -639,6 +639,11 @@ export interface components {
             max_batch: number;
             /** Model Key */
             model_key: string;
+            /**
+             * Stub
+             * @default false
+             */
+            stub: boolean;
         };
         /** ChatTurn */
         ChatTurn: {

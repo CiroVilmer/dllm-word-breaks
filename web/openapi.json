@@ -441,6 +441,11 @@
           "model_key": {
             "title": "Model Key",
             "type": "string"
+          },
+          "stub": {
+            "default": false,
+            "title": "Stub",
+            "type": "boolean"
           }
         },
         "required": [

@@ -35,6 +35,7 @@ class SettingsBody(BaseModel):
 class ChatInfo(BaseModel):
     model_key: str
     max_batch: int
+    stub: bool = False  # True under `serve.py --chat-stub`: noise text, never data
 
 
 class PlannersOut(BaseModel):
@@ -134,7 +135,11 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
 
     @router.get("/info", response_model=ChatInfo)
     def info() -> dict:
-        return {"model_key": service.model_key, "max_batch": service.worker.max_batch}
+        return {
+            "model_key": service.model_key,
+            "max_batch": service.worker.max_batch,
+            "stub": service.stub,
+        }
 
     @router.get("/planners", response_model=PlannersOut)
     def planners() -> dict:
