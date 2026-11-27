@@ -110,37 +110,3 @@ def test_v2_backend_is_batched():
 def test_manifest_records_the_realized_batch_size():
     gens = HarnessBackend(V2, loader=CountingLoader()).run([req(1), req(2), req(3)])
     assert [g.manifest["regime"]["engine"]["batch_size"] for g in gens] == [3, 3, 3]
-
-
-def test_emit_streams_each_requests_start_and_revealing_steps():
-    """Live streaming: the loops' step observer feeds `emit`; every step that reveals tokens is
-    one `step` event, in trace order, with each token's text as the tokenizer decodes it."""
-    events: dict[str, list[dict]] = {}
-    gens = HarnessBackend(V2, loader=CountingLoader()).run(
-        [req(1), req(2, "buenas tardes")],
-        emit=lambda rid, event: events.setdefault(rid, []).append(event),
-    )
-    tok = ChatTokenizer(vocab_size=VOCAB)
-    for gen in gens:
-        got = events[gen.request_id]
-        assert got[0] == {
-            "type": "start",
-            "live": True,
-            "prompt_len": len(gen.result["prompt_ids"]),
-            "max_new_tokens": 64,
-        }
-        revealing = [s for s in gen.steps if s.chosen]
-        steps = got[1:]
-        assert [e["type"] for e in steps] == ["step"] * len(revealing)
-        for i, (event, rec) in enumerate(zip(steps, revealing, strict=True)):
-            assert event["step"] == i and event["fwd"] == rec.fwd and event["role"] == rec.role
-            assert event["positions"] == list(rec.chosen) and event["tokens"] == list(rec.tok)
-            assert event["conf"] == list(rec.chosen_conf)
-            assert event["display"] == [tok.decode([t]) for t in rec.tok]
-            assert event["special"] == [t == STOP for t in rec.tok]
-
-
-def test_emit_does_not_change_the_generations():
-    plain = HarnessBackend(V2, loader=CountingLoader()).run([req(1), req(2)])
-    live = HarnessBackend(V2, loader=CountingLoader()).run([req(1), req(2)], emit=lambda *_: None)
-    assert [g.result["output_ids"] for g in live] == [g.result["output_ids"] for g in plain]

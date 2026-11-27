@@ -10,25 +10,17 @@ from dllm_planners.decoding.stop import StopPolicy
 from dllm_planners.decoding.windows import SingleWindow
 from dllm_planners.models.fake import FakeAdapter, FakeTokenizer
 from dllm_planners.runner import decode_one
-from dllm_planners.serving.events import StepStreamer, live_start_event
 from dllm_planners.serving.store import Generation
 from dllm_planners.trace.manifest import build_manifest
 from tests.support.traces import DTYPE, FAKE_ENTRY
 
 
-def fake_generation(
-    request_id: str, *, seed: int = 0, prompt_len: int = 6, mnt: int = 12, emit=None
-):
-    """A schema-valid Generation decoded by the fake adapter (top-k k=3, one window). With
-    `emit`, its live events go there as the real backend sends them."""
+def fake_generation(request_id: str, *, seed: int = 0, prompt_len: int = 6, mnt: int = 12):
+    """A schema-valid Generation decoded by the fake adapter (top-k k=3, one window)."""
     fake = FakeAdapter(seed=seed)
     tok = FakeTokenizer()
     planner = build_planner("top-k", k=3)
     prompt = torch.arange(prompt_len) % 20
-    streamer = None
-    if emit is not None:
-        emit(request_id, live_start_event(prompt_len, mnt))
-        streamer = StepStreamer(request_id, tok, emit)
     result, sample = decode_one(
         adapter=fake,
         tokenizer=tok,
@@ -40,7 +32,6 @@ def fake_generation(
         max_new_tokens=mnt,
         sample_id=request_id,
         seed=seed,
-        on_step=streamer,
     )
     manifest = build_manifest(
         run_id=f"chat-{request_id}",
@@ -70,19 +61,11 @@ class FakeBackend:
         self.fail_on = fail_on
         self.calls: list[list[str]] = []
         self.requests: dict = {}  # request_id -> the GenerationRequest the backend received
-        self.live_seen: dict[str, list[dict]] = {}  # request_id -> the live events it emitted
 
-    def run(self, requests, emit=None):
+    def run(self, requests):
         index = len(self.calls)
         self.calls.append([r.request_id for r in requests])
         self.requests.update({r.request_id: r for r in requests})
         if index in self.fail_on:
             raise RuntimeError(f"fake failure in job {index}")
-        seen = self.live_seen
-
-        def record(rid, event):
-            seen.setdefault(rid, []).append(event)
-            if emit is not None:
-                emit(rid, event)
-
-        return [fake_generation(r.request_id, seed=r.settings.seed, emit=record) for r in requests]
+        return [fake_generation(r.request_id, seed=r.settings.seed) for r in requests]

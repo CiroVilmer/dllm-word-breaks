@@ -16,7 +16,7 @@ from typing import Any
 import pydantic
 import torch
 
-from dllm_planners.decoding.loop import StepObserver, decode
+from dllm_planners.decoding.loop import decode
 from dllm_planners.decoding.protocols import ModelAdapter, Planner, WindowPolicy
 from dllm_planners.decoding.records import DecodeResult, StepRecord
 from dllm_planners.decoding.stop import StopPolicy
@@ -41,18 +41,14 @@ def decode_one(
     max_new_tokens: int,
     sample_id: str,
     seed: int | None = None,
-    on_step: StepObserver | None = None,
 ) -> tuple[DecodeResult, dict[str, Any]]:
     """Decode one prompt and build its result.json dict. Writes nothing. `seed` goes to
-    `decode()` (`DecodeState.seed`: the planners that draw random numbers need it); `on_step` is
-    `decode()`'s passive step observer."""
+    `decode()` (`DecodeState.seed`: the planners that draw random numbers need it)."""
     # The loop takes its device from the prompt, and adapters refuse tokens on another device.
     model_device = getattr(getattr(adapter, "model", None), "device", None)
     if model_device is not None:
         prompt_ids = prompt_ids.to(model_device)
-    result = decode(
-        adapter, planner, windows, stop, prompt_ids, max_new_tokens, seed=seed, on_step=on_step
-    )
+    result = decode(adapter, planner, windows, stop, prompt_ids, max_new_tokens, seed=seed)
     sample = build_result(
         result,
         tokenizer=tokenizer,

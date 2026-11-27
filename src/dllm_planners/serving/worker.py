@@ -6,11 +6,7 @@ ends with a record on disk: `ok` with its run, or `error` with the exception tex
 keeps serving the next job either way.
 
 One clock (`clock`, wall time by default) stamps `submitted_at`, `started_at` and `finished_at`,
-so queue wait and run time can be read from a record.
-
-Live events: the worker opens each request's feed in `live` when its job starts, hands the
-backend the feed's `push` as `emit`, and closes the feed once the request has its record (ok or
-error), so a stream that sees a closed feed can read the record."""
+so queue wait and run time can be read from a record."""
 
 from __future__ import annotations
 
@@ -20,8 +16,6 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from dllm_planners.serving.events import Emit
-from dllm_planners.serving.live import LiveFeed
 from dllm_planners.serving.scheduler import next_batch
 from dllm_planners.serving.store import Generation, ServerRecord, ServerStore
 from dllm_planners.serving.types import GenerationRequest, new_request_id
@@ -33,10 +27,8 @@ class Backend(Protocol):
     model_key: str
     batched: bool
 
-    def run(
-        self, requests: Sequence[GenerationRequest], emit: Emit | None = None
-    ) -> list[Generation]:
-        """One generation per request, in the same order; live events go to `emit`."""
+    def run(self, requests: Sequence[GenerationRequest]) -> list[Generation]:
+        """One generation per request, in the same order."""
         ...
 
 
@@ -61,7 +53,6 @@ class Worker:
         self._running = False
         self._stopped = False
         self._thread: threading.Thread | None = None
-        self.live = LiveFeed()
 
     def submit(self, req: GenerationRequest) -> None:
         with self._cond:
@@ -129,8 +120,6 @@ class Worker:
                 )
                 self._error_unrecorded(job, repr(exc))
             finally:
-                for r in job:
-                    self.live.close(r.request_id)
                 with self._cond:
                     self._unfinished -= {r.request_id for r in job}
                     self._cond.notify_all()
@@ -139,10 +128,8 @@ class Worker:
         batch_id = new_request_id()
         ids = [r.request_id for r in job]
         started = self.clock()
-        for r in job:
-            self.live.open(r.request_id)
         try:
-            generations = self.backend.run(job, emit=self.live.push)
+            generations = self.backend.run(job)
         except Exception as exc:  # any failure of a job must reach every request's record
             logger.exception("job %s failed", batch_id)
             for req in job:

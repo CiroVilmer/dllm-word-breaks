@@ -60,14 +60,16 @@ Qué falta del spec `specs/engineering_project/2026-11-25-dllm-agent-server-desi
 - El observador cambia un contrato compartido del núcleo: necesita revisión humana antes de mergear (spec, fase 1).
 - ¿Hace falta mostrar en la página la aprobación también para las personas? Hoy las personas no tienen compuerta.
 
+## Corrección (Franco, 2026-11-27)
+
+"No había que modificar nada del research project." La primera versión agregaba un observador de pasos (`on_step`) a `decoding/loop.py`, `decoding/batch_loop.py` y `runner.py`, movía el stub de `tests/support/` a `src/`, y `ruff format` había reformateado de paso `data/benchmarks.py` y `tests/unit/test_table37.py`. Todo eso se revirtió a `main` (nunca llegó a `main`: estaba solo en la rama del PR #36). Decisión de Franco: sin el observador no hay revelado en vivo; la página anima la respuesta terminada paso a paso a partir de su traza guardada (replay). Los puntos 1 y 2 del enfoque quedan descartados, y el 3 cambia: polling y animación del replay en vez de SSE en vivo. Regla para lo que sigue: el proyecto de ingeniería solo toca `serving/`, `agents/`, `api/` de sesiones y chat, sus scripts, sus tests y las páginas nuevas de `web/`; ni los loops, ni el visor, ni `tests/support/` de investigación.
+
 ## Resultado
 
-Construido en la rama `fs/feat-engineering-spec-followups` (2026-11-27), solo en CPU. Nada se corrió en GPU ni con un modelo real; ningún humano lo revisó.
+Construido en la rama `fs/feat-engineering-spec-followups` (2026-11-27), solo en CPU. Nada corrió en GPU ni con un modelo real; ningún humano lo revisó.
 
-- Observador de pasos: `on_step` en `decode()`, `decode_one()` y `decode_batch()`. Tests: el observador ve exactamente `result.steps` en orden, la salida, los pasos (sin los tiempos medidos) y los contadores son iguales con y sin observador, y uno que falla se apaga sin cambiar nada `[medido: tests/integration/test_step_observer.py, 6 tests, fake adapter y stub batched]`.
-- Streaming en vivo: `serving/live.py`, `StepStreamer` en `serving/events.py`, `ChatService.events()`. A través del rewrite de Next 16.4.2 los eventos llegan de a uno `[medido: curl -N, n = 1 pedido de 128 tokens con serve.py --chat-stub, un `step` cada ~65 ms con 60 ms de demora por forward]`, así que no hizo falta el plan B del route handler.
-- Web: lienzo en vivo (`web/src/lib/chat/live.ts`, con tests de node), después el bundle en `RunViewer`. Arregla los menores del PR #35 sobre el polling (abort al desmontar, tope de 15 min, retoma después de recargar, mensaje para el 409). El JavaScript no corrió en un navegador real (en esta máquina no hay ninguno headless).
+- Web: el chat hace polling con los arreglos de los menores del PR #35 (abort al desmontar, tope de 15 min, retoma después de recargar, mensaje para el 409). Al terminar, anima la respuesta paso a paso desde el bundle (`web/src/lib/chat/live.ts`, `replayEvents`, con tests de node, sobre `TokenCanvas` sin modificarlo) y debajo muestra `RunViewer`. El JavaScript no corrió en un navegador real (en esta máquina no hay ninguno headless).
 - Aprobación desde la página: `serving/approvals.py` + `/api/chat/approvals*` + `agents/guards.py` `web_approval` + `scripts/agent.py --approve-via web` + `ApprovalsPanel` en `/agents`. Falla cerrada (rechazo, vencimiento, servidor caído o error = no). Test de punta a punta con una "persona" que aprueba por HTTP `[medido: tests/unit/test_agent_script.py::test_approve_via_web_waits_for_the_page]`.
 - `compare`: CIs del 95% por bootstrap percentil, con cada generación como unidad y los lados remuestreados de forma independiente.
-- `serve.py --chat-stub`: el stub batched se movió a `src/dllm_planners/models/stub_v2_batch.py` (los tests lo reexportan desde `tests/support/`).
+- `serve.py --chat-stub`: una copia del stub batched en `serving/stub_model.py` (el original de `tests/support/` queda igual).
 - Menores de sesiones del PR #35: los symlinks que salen de la raíz ya no aparecen en la lista; un valor mal tipado se lee como desconocido en vez de dar 500.

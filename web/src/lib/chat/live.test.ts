@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { initialLive, liveReduce, liveSegments, type LiveEvent } from "./live.ts";
+import { initialLive, liveReduce, liveSegments, replayEvents, type LiveEvent } from "./live.ts";
 
 const START: LiveEvent = { type: "start", live: true, prompt_len: 10, max_new_tokens: 4 };
 
@@ -83,4 +83,29 @@ test("a replayed stream (start without live) is not drawn live", () => {
 test("positions outside the canvas are ignored", () => {
   const state = run([START, step(0, [3, 99], ["x", "y"])]);
   assert.deepEqual(state.slots, [null, null, null, null]);
+});
+
+test("a stored reply replays as start, its revealing steps in order, then done", () => {
+  const bundle = {
+    manifest: { model: { stop_ids: [9] } },
+    result: {
+      prompt_ids: [1, 2],
+      output_ids: [5, 6, 9],
+      output_text: "ab",
+      id_display: { "5": "a", "6": "b", "9": "<|im_end|>" },
+    },
+    steps: [
+      { fwd: 0, chosen: [], tok: [] },
+      { fwd: 1, chosen: [3], tok: [6] },
+      { fwd: 2, chosen: [2, 4], tok: [5, 9] },
+    ],
+  } as unknown as Parameters<typeof replayEvents>[0];
+  const events = replayEvents(bundle);
+  assert.deepEqual(events.map((e) => e.type), ["start", "step", "step", "done"]);
+  const state = events.reduce(liveReduce, initialLive());
+  assert.deepEqual(liveSegments(state), [
+    { kind: "text", pos: 2, text: "a", fresh: true },
+    { kind: "text", pos: 3, text: "b", fresh: false },
+    { kind: "special", pos: 4, text: "<|im_end|>", fresh: true },
+  ]);
 });

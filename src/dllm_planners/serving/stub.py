@@ -1,9 +1,10 @@
 """A CPU stand-in for Fast-dLLM v2 behind the real chat server (`scripts/serve.py --chat-stub`).
 
 For trying the chat page in a browser with no weights and no GPU: the real tokenizer (from the
-local HF cache), the real batched loop and planners, and `StubV2BatchModel` logits restricted to
-the tokens of a short list of Spanish and English words, so replies look like (meaningless) words
-and multi-token words show up. NOT a model: its text is noise and nothing it produces is data.
+local HF cache), the real batched loop and planners, and `StubV2BatchModel` logits (a copy,
+`serving/stub_model.py`) restricted to the tokens of a short list of Spanish and English words,
+so replies look like (meaningless) words and multi-token words show up. NOT a model: its text
+is noise and nothing it produces is data.
 Its chats go to their own store (`runs/chat-stub` by default) and `/api/chat/info` says `stub`.
 """
 
@@ -17,7 +18,7 @@ from typing import Any
 import torch
 
 from dllm_planners.models.fast_dllm_v2_batch import FastDLLMv2BatchAdapter
-from dllm_planners.models.stub_v2_batch import StubV2BatchModel
+from dllm_planners.serving.stub_model import StubV2BatchModel
 from dllm_planners.tokenization.piece_table import PieceTable
 
 _sleep = time.sleep  # its own name, so a test can replace it alone

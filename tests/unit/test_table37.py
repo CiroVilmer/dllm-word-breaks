@@ -749,7 +749,9 @@ def test_quality_scores_flores_is_corpus_chrf_with_a_bootstrap_interval():
     hyps = ["the cat sat on the mat", "a dog barked", "hello world", "rain falls on the hill"]
     refs = ["the cat sat on a mat", "the dog barked loudly", "hello there world", "rain on hills"]
     stats = C.chrf_sentence_stats(hyps, refs)
-    rows = [item_row("flores", i, "es", 1, 0, 10, chrf_stats=list(s)) for i, s in enumerate(stats)]
+    rows = [
+        item_row("flores", i, "es", 1, 0, 10, chrf_stats=list(s)) for i, s in enumerate(stats)
+    ]
     (got,) = T.quality_scores(rows, n_resamples=500, seed=0)
     expected = CHRF(word_order=2).corpus_score(hyps, [refs]).score
     assert got["metric"] == T.SCORE_CHRF and got["n_items"] == 4

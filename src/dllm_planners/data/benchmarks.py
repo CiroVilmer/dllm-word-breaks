@@ -328,7 +328,9 @@ def split_files(bench: Benchmark) -> dict[str, tuple[DatasetItem, ...]]:
     return files
 
 
-def random_pairs(items: Sequence[DatasetItem], n_pairs: int, seed: int) -> tuple[DatasetItem, ...]:
+def random_pairs(
+    items: Sequence[DatasetItem], n_pairs: int, seed: int
+) -> tuple[DatasetItem, ...]:
     """`n_pairs` pairs drawn uniformly at random, without replacement, from the items' sorted pair
     keys with `random.Random(seed).sample`, and both languages of each drawn pair, in id order.
     Used for a seeded random share of an existing split (the checkpoint 1 LLaDA control: 25% of

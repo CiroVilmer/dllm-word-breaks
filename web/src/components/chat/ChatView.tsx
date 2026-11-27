@@ -11,13 +11,7 @@ import {
   type PlannersOut,
   type SampleBundle,
 } from "@/lib/api/client";
-import {
-  initialLive,
-  liveReduce,
-  liveSegments,
-  type LiveEvent,
-  type LiveState,
-} from "@/lib/chat/live";
+import { initialLive, liveReduce, liveSegments, replayEvents, type LiveState } from "@/lib/chat/live";
 import {
   pendingRequestId,
   postErrorMessage,
@@ -34,7 +28,8 @@ const POLL_MS = 1000;
 /** A reply that takes longer than this stops being watched (the server keeps working; reloading
  * the page attaches again). */
 const WAIT_CAP_MS = 15 * 60 * 1000;
-const STREAM_EVENTS = ["start", "step", "done", "error"] as const;
+/** Pace of the animated reveal: one revealing step per frame of this length. */
+const STEP_MS = 60;
 const DEFAULT_FORM: SettingsForm = {
   planner: "threshold-prefix",
   tau: "0.9",
@@ -63,38 +58,9 @@ function sleep(ms: number, signal: AbortSignal) {
   });
 }
 
-/** Follows one request's SSE stream until `done` or `error`, feeding each event to `onEvent`.
- * Resolves true when the stream ended with one of them, false when the connection failed first
- * (the caller then polls). EventSource reconnects on its own and the server restarts the stream
- * from the first event, so it is closed on the first failure instead. */
-function followStream(
-  requestId: string,
-  onEvent: (event: LiveEvent) => void,
-  signal: AbortSignal,
-): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const source = new EventSource(`/api/chat/requests/${encodeURIComponent(requestId)}/events`);
-    const finish = (value: boolean) => {
-      source.close();
-      resolve(value);
-    };
-    signal.addEventListener("abort", () => {
-      source.close();
-      reject(new Stopped());
-    });
-    for (const type of STREAM_EVENTS) {
-      source.addEventListener(type, (message) => {
-        const event = JSON.parse((message as MessageEvent<string>).data) as LiveEvent;
-        onEvent(event);
-        if (event.type === "done" || event.type === "error") finish(true);
-      });
-    }
-    source.onerror = () => finish(false);
-  });
-}
-
-/** One conversation: its turns, a form to post the next one with planner settings, the reply
- * revealed live as the server decodes it, then the stored reply in the trace viewer. */
+/** One conversation: its turns, a form to post the next one with planner settings, a status
+ * while the server works, then the finished reply revealed step by step (an animation of its
+ * stored trace, not live decoding) above the trace viewer. */
 export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
   const [turns, setTurns] = useState(initialTurns);
   const [form, setForm] = useState(DEFAULT_FORM);
@@ -105,10 +71,26 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
   const [pending, setPending] = useState(false);
   const [bundle, setBundle] = useState<SampleBundle | null>(null);
   const [live, setLive] = useState<LiveState>(initialLive);
+  const [animation, setAnimation] = useState<ReturnType<typeof replayEvents> | null>(null);
   const watch = useRef<AbortController | null>(null);
 
-  // Leaving the page stops watching (the stream and any polling); the server keeps working.
+  // Leaving the page stops watching (the polling); the server keeps working.
   useEffect(() => () => watch.current?.abort(), []);
+
+  // The finished reply's reveal, one revealing step per STEP_MS.
+  useEffect(() => {
+    if (animation === null) return;
+    let index = 0;
+    const timer = setInterval(() => {
+      const event = animation[index++];
+      if (event === undefined) {
+        clearInterval(timer);
+        return;
+      }
+      setLive((state) => liveReduce(state, event));
+    }, STEP_MS);
+    return () => clearInterval(timer);
+  }, [animation]);
 
   useEffect(() => {
     if (!serverReady) return;
@@ -123,13 +105,15 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
       const next = await apiForBrowser().getChatBundle(requestId);
       revealIndex(next.steps);
       setBundle(next);
+      setLive(initialLive());
+      setAnimation(replayEvents(next));
     } catch (e) {
       setError(`no se pudo abrir la respuesta: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, []);
 
-  /** Watch a request until it finishes: the live stream first, polling if the stream fails,
-   * and never longer than WAIT_CAP_MS. Then reload the turns and show the stored reply. */
+  /** Poll a request until it finishes, never longer than WAIT_CAP_MS. Then reload the turns and
+   * show the stored reply. */
   const watchRequest = useCallback(
     async (requestId: string) => {
       watch.current?.abort();
@@ -144,23 +128,14 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
       const api = apiForBrowser();
       setPending(true);
       setBundle(null);
+      setAnimation(null);
       setLive(initialLive());
       setStatus("en cola o generando…");
       try {
-        const streamed = await followStream(
-          requestId,
-          (event) => {
-            setLive((state) => liveReduce(state, event));
-            if (event.type === "step") setStatus("generando…");
-          },
-          signal,
-        );
         let record = await api.getRequest(requestId);
-        if (!streamed) {
-          while (requestState(record) === "queued-or-running") {
-            await sleep(POLL_MS, signal);
-            record = await api.getRequest(requestId);
-          }
+        while (requestState(record) === "queued-or-running") {
+          await sleep(POLL_MS, signal);
+          record = await api.getRequest(requestId);
         }
         const detail = await api.getChatConversation(conversationId);
         setTurns(detail.turns);
@@ -369,13 +344,17 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
         </p>
       ) : null}
 
-      {live.phase === "live" || (live.phase === "error" && live.steps > 0) ? (
-        <section className={styles.replay} aria-label="Revelado en vivo">
+      {live.phase === "live" || live.phase === "done" ? (
+        <section className={styles.replay} aria-label="Revelado de la respuesta paso a paso">
           <p className={styles.status}>
-            En vivo · paso {live.steps}
-            {live.phase === "error" ? " · cortado" : ""}
+            Revelado paso a paso (repetición de la traza guardada) · paso {live.steps}
+            {live.phase === "done" ? " · listo" : ""}
           </p>
-          <TokenCanvas segments={liveSegments(live)} animate label="Respuesta revelándose en vivo" />
+          <TokenCanvas
+            segments={liveSegments(live)}
+            animate
+            label="Respuesta revelándose paso a paso"
+          />
         </section>
       ) : null}
 

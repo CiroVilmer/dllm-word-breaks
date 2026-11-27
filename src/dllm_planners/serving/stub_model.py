@@ -1,5 +1,9 @@
-"""A deterministic CPU stand-in for the batched Fast_dLLM_QwenForCausalLM.forward (not real; used by
-the tests and by `scripts/serve.py --chat-stub`).
+"""Copy of `tests/support/stub_v2_batch.py` (the batched Fast-dLLM v2 stub of the research tests)
+for `scripts/serve.py --chat-stub`. A copy, not a move, so the research test support stays
+untouched; `serving/stub.py` builds on it. Not a model.
+
+Original docstring:
+A deterministic CPU stand-in for the batched Fast_dLLM_QwenForCausalLM.forward (not real).
 
 Models the cache semantics that the sub-block decoder depends on:
 - prefix cache (`StubBatchCache`): per-row token lists, grown only on `update_past_key_values`;

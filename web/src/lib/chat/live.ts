@@ -1,8 +1,11 @@
-/** The live reveal of a chat reply (engineering project, live streaming): the server's SSE events
- * (`serving/events.py`) folded into a canvas of output slots. Pure: the page only feeds events and
- * draws `liveSegments`. Every token's text and whether it is special come from the server; this
- * module only places them. Positions are absolute (prompt included). */
+/** The animated reveal of a chat reply: the stored reply's steps (from its bundle, after the
+ * server finished it) folded into a canvas of output slots, one step at a time. Pure: the page
+ * only feeds events and draws `liveSegments`. Each token's text comes from the bundle's
+ * `id_display` (decoded in Python) and its stop-token flag from `manifest.model.stop_ids`; this
+ * module only places them. Positions are absolute (prompt included). It replays a finished
+ * generation: nothing here watches the decode while it runs. */
 
+import type { SampleBundle } from "../api/client.ts";
 import type { Segment } from "../trace/segments.ts";
 
 export type LiveEvent =
@@ -82,4 +85,30 @@ export function liveSegments(state: LiveState): Segment[] {
       ? { kind: "special", pos, text: slot.text, fresh }
       : { kind: "text", pos, text: slot.text, fresh };
   });
+}
+
+/** The reveal of a stored reply as events: a canvas of `output_ids` slots, then one step per
+ * forward that revealed tokens, in trace order, then done. */
+export function replayEvents(bundle: Pick<SampleBundle, "manifest" | "result" | "steps">): LiveEvent[] {
+  const { result, steps, manifest } = bundle;
+  const display = result.id_display ?? {};
+  const stops = new Set(manifest.model.stop_ids);
+  const nTokens = result.output_ids.length;
+  const events: LiveEvent[] = [
+    { type: "start", live: true, prompt_len: result.prompt_ids.length, max_new_tokens: nTokens },
+  ];
+  let n = 0;
+  for (const row of steps) {
+    if (row.chosen.length === 0) continue; // forwards that reveal nothing (prefill, empty steps)
+    events.push({
+      type: "step",
+      step: n++,
+      positions: [...row.chosen],
+      tokens: [...row.tok],
+      display: row.tok.map((t) => display[String(t)] ?? ""),
+      special: row.tok.map((t) => stops.has(t)),
+    });
+  }
+  events.push({ type: "done", text: result.output_text, n_tokens: nTokens });
+  return events;
 }

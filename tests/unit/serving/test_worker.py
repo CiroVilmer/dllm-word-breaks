@@ -86,8 +86,8 @@ def test_pending_until_finished(tmp_path):
 class WrongCountBackend(FakeBackend):
     """Returns one generation too few on its first job: an error outside the backend's own run."""
 
-    def run(self, requests, emit=None):
-        gens = super().run(requests, emit)
+    def run(self, requests):
+        gens = super().run(requests)
         return gens[:-1] if len(self.calls) == 1 else gens
 
 
@@ -108,37 +108,3 @@ def test_stop_wakes_waiters_of_unfinished_requests(tmp_path):
     t0 = time.monotonic()
     assert worker.wait("r1", timeout=5) is None
     assert time.monotonic() - t0 < 1.0
-
-
-def test_the_backend_streams_live_events_into_the_feed(tmp_path):
-    """The worker gives the backend the feed's push; every request's feed has the backend's
-    start event and its steps, and is closed once the request has its record."""
-    backend, store, records = run_all(tmp_path, [req(1), req(2)])
-    worker_feed = backend.live_seen
-    for rid in ("r1", "r2"):
-        assert records[rid].status == "ok"
-        assert worker_feed[rid][0]["type"] == "start"
-        assert any(e["type"] == "step" for e in worker_feed[rid])
-
-
-def test_feeds_are_closed_after_the_record(tmp_path):
-    store = ServerStore(tmp_path)
-    worker = Worker(FakeBackend(), store, max_batch=8, window_s=0.0, clock=lambda: 1.0)
-    worker.submit(req(1))
-    worker.start()
-    worker.wait("r1", timeout=10)
-    events, finished = worker.live.read("r1", 0, timeout=5)
-    worker.stop()
-    assert finished is True and events[0]["type"] == "start"
-    assert store.record("r1").status == "ok"
-
-
-def test_a_failed_job_closes_its_feeds(tmp_path):
-    store = ServerStore(tmp_path)
-    worker = Worker(FakeBackend(fail_on=frozenset({0})), store, window_s=0.0, clock=lambda: 1.0)
-    worker.submit(req(1))
-    worker.start()
-    worker.wait("r1", timeout=10)
-    _, finished = worker.live.read("r1", 0, timeout=5)
-    worker.stop()
-    assert finished is True and store.record("r1").status == "error"

@@ -2,9 +2,7 @@
 other models. It reuses the bench's calls (`bench/execute.py`: `_run_batched_cell`, `_run_cell`)
 and writes nothing: the worker persists what it returns.
 
-The model loads on the first job, never at construction (ADR-0012). With `emit`, the loops'
-passive step observer streams each request's live events while it decodes (`serving/events.py`
-`live_start_event` and `live_step_event`); the generations are the same with or without it."""
+The model loads on the first job, never at construction (ADR-0012)."""
 
 from __future__ import annotations
 
@@ -19,7 +17,6 @@ from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import decode_one
 from dllm_planners.runs.config import build_planner_for, build_windows_for, make_manifest
 from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS, PROFILES, chat_kwargs_for
-from dllm_planners.serving.events import Emit, StepStreamer, live_start_event
 from dllm_planners.serving.store import Generation
 from dllm_planners.serving.types import GenerationRequest, is_batched_model
 from dllm_planners.trace.sample import build_result
@@ -66,9 +63,7 @@ class HarnessBackend:
                 self._loaded = default_loader(self.model_key, self.entry, cfg)
         return self._loaded
 
-    def run(
-        self, requests: Sequence[GenerationRequest], emit: Emit | None = None
-    ) -> list[Generation]:
+    def run(self, requests: Sequence[GenerationRequest]) -> list[Generation]:
         if not requests:
             return []
         settings = requests[0].settings
@@ -80,16 +75,10 @@ class HarnessBackend:
         texts = [render_conversation(tokenizer, r.messages, kwargs) for r in requests]
         device = _device(adapter)
         ids = [encode_conversation(tokenizer, r.messages, device, kwargs) for r in requests]
-        streamers = [None] * len(requests)
-        if emit is not None:
-            stops = frozenset(adapter.spec.stop_ids)
-            streamers = [StepStreamer(r.request_id, tokenizer, emit, stops) for r in requests]
-            for r, prompt in zip(requests, ids, strict=True):
-                emit(r.request_id, live_start_event(len(prompt), cfg.max_new_tokens))
         if self.batched:
-            samples = self._run_batched(cfg, adapter, tokenizer, requests, ids, texts, streamers)
+            samples = self._run_batched(cfg, adapter, tokenizer, requests, ids, texts)
         else:
-            samples = self._run_loop(cfg, adapter, tokenizer, requests, ids, texts, streamers)
+            samples = self._run_loop(cfg, adapter, tokenizer, requests, ids, texts)
         return [
             Generation(
                 request_id=r.request_id,
@@ -100,7 +89,7 @@ class HarnessBackend:
             for r, prompt, (steps, sample) in zip(requests, ids, samples, strict=True)
         ]
 
-    def _run_batched(self, cfg, adapter, tokenizer, requests, ids, texts, streamers):
+    def _run_batched(self, cfg, adapter, tokenizer, requests, ids, texts):
         seed_everything(requests[0].settings.seed)
         out = decode_batch(
             adapter,
@@ -111,7 +100,6 @@ class HarnessBackend:
             finished_rows=BATCHED_FINISHED_ROWS,
             record_steps=True,
             seeds=[r.settings.seed for r in requests],
-            on_step=None if streamers[0] is None else (lambda row, rec: streamers[row](rec)),
         )
         special_ids = frozenset(adapter.spec.stop_ids)
         samples = []
@@ -133,10 +121,10 @@ class HarnessBackend:
             samples.append((row.steps, {**sample, "seed": r.settings.seed}))
         return samples
 
-    def _run_loop(self, cfg, adapter, tokenizer, requests, ids, texts, streamers):
+    def _run_loop(self, cfg, adapter, tokenizer, requests, ids, texts):
         profile = PROFILES[self.model_key]
         samples = []
-        for r, prompt, text, streamer in zip(requests, ids, texts, streamers, strict=True):
+        for r, prompt, text in zip(requests, ids, texts, strict=True):
             seed_everything(r.settings.seed)
             result, sample = decode_one(
                 adapter=adapter,
@@ -149,7 +137,6 @@ class HarnessBackend:
                 max_new_tokens=cfg.max_new_tokens,
                 sample_id=r.request_id,
                 seed=r.settings.seed,
-                on_step=streamer,
             )
             samples.append((result.steps, {**sample, "seed": r.settings.seed}))
         return samples
