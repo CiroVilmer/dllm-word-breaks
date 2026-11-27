@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ApprovalsPanel } from "@/components/agents/ApprovalsPanel";
 import styles from "@/components/agents/Sessions.module.css";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
@@ -17,6 +18,7 @@ export default async function AgentsPage() {
           guardrails y la respuesta. Los números de los agentes son exploratorios.
         </p>
       </header>
+      <ApprovalsPanel />
       {!sessions.ok ? (
         <LoadFailure failure={sessions} />
       ) : sessions.data.length === 0 ? (

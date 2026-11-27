@@ -35,6 +35,7 @@ export type PersonaThread = components["schemas"]["PersonaThread"];
 export type ConceptOut = components["schemas"]["ConceptOut"];
 export type ConversationSummary = components["schemas"]["ConversationSummary"];
 export type ConversationDetail = components["schemas"]["ConversationDetail"];
+export type ApprovalOut = components["schemas"]["ApprovalOut"];
 export type ChatTurn = components["schemas"]["ChatTurn"];
 export type ChatInfo = components["schemas"]["ChatInfo"];
 export type PlannersOut = components["schemas"]["PlannersOut"];
@@ -151,6 +152,15 @@ export function createApiClient(
       }
       return (await response.json()) as ServerRecordOut;
     },
+    /** The chat server's approval queue (agents/guards.py `web_approval`). */
+    listApprovals: (status?: string) =>
+      get<ApprovalOut[]>(
+        `/api/chat/approvals${status ? `?${new URLSearchParams({ status }).toString()}` : ""}`,
+      ),
+    decideApproval: (approvalId: string, approved: boolean) =>
+      post<ApprovalOut>(`/api/chat/approvals/${encodeURIComponent(approvalId)}/decision`, {
+        approved,
+      }),
     getChatBundle: (requestId: string) =>
       get<SampleBundle>(`/api/chat-store/requests/${encodeURIComponent(requestId)}/bundle`),
   };
