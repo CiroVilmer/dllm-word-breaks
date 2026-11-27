@@ -57,7 +57,12 @@ def test_step_event_fields_come_from_the_row():
 
 def test_done_event_has_text_and_totals():
     done = list(reveal_events(step_rows(), RESULT))[-1]
-    assert done == {"type": "done", "text": "hola mundo", "totals": {"nfe_total": 3}}
+    assert done == {
+        "type": "done",
+        "text": "hola mundo",
+        "n_tokens": 9,
+        "totals": {"nfe_total": 3},
+    }
 
 
 def test_error_event():

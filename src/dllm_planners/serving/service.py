@@ -6,7 +6,7 @@ import threading
 from collections.abc import Iterator
 
 from dllm_planners.api.errors import ApiError, Conflict, NotFound
-from dllm_planners.serving.events import error_event, format_sse, reveal_events
+from dllm_planners.serving.events import done_event, error_event, format_sse, reveal_events
 from dllm_planners.serving.store import ServerStore
 from dllm_planners.serving.types import (
     DecodeSettings,
@@ -93,13 +93,29 @@ class ChatService:
         return self.worker.is_pending(request_id) or self.store.record(request_id) is not None
 
     def events(self, request_id: str) -> Iterator[str]:
-        """SSE frames: keepalive comments while the request waits, then the replay or one error
-        frame. The keepalives let a closed client free this thread within `keepalive_s` and keep
-        proxies from closing an idle stream."""
+        """SSE frames of one request. Keepalive comments while it waits in the queue (they let a
+        closed client free this thread within `keepalive_s` and keep proxies from closing an idle
+        stream). While it runs: its live events, from the first one, as the backend sends them.
+        Then one `done` frame, or one error frame. A request that finished before the stream
+        opened, or whose live feed was already dropped, is replayed from its stored trace."""
+        live = self.worker.live
+        streamed = False
         while self.worker.is_pending(request_id) and not self.worker.stopped:
-            self.worker.wait(request_id, timeout=self.keepalive_s)
-            if self.worker.is_pending(request_id) and not self.worker.stopped:
-                yield ": keepalive\n\n"
+            if live.wait_open(request_id, timeout=self.keepalive_s):
+                break
+            yield ": keepalive\n\n"
+        if live.has(request_id):
+            index = 0
+            while True:
+                events, closed = live.read(request_id, index, timeout=self.keepalive_s)
+                for event in events:
+                    yield format_sse(event)
+                index += len(events)
+                streamed = streamed or bool(events)
+                if closed or self.worker.stopped:
+                    break
+                if not events:
+                    yield ": keepalive\n\n"
         record = self.store.record(request_id)
         if record is None:
             yield format_sse(error_event(f"request {request_id} has no record"))
@@ -108,5 +124,8 @@ class ChatService:
             yield format_sse(error_event(record.error or "generation failed"))
             return
         steps, result = self.store.steps_and_result(record)
+        if streamed:
+            yield format_sse(done_event(result))
+            return
         for event in reveal_events(steps, result):
             yield format_sse(event)
