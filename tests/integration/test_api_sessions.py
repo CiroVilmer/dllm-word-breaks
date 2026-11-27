@@ -149,3 +149,45 @@ def test_eval_sessions_are_evaluation_examples(tmp_path):
     assert by_id["evaluation"]["examples"] == [
         {"source": "agent", "session_id": sid, "n_events": 1}
     ]
+
+
+def test_a_session_symlinked_from_outside_the_root_is_not_listed(tmp_path):
+    """The detail refuses a session whose real path is outside the sessions root (404), so the
+    list must not offer it either (deferred minor of PR #35)."""
+    client, agents, personas = app_for(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    sid = make_agent_session(elsewhere, tmp_path)
+    agents.mkdir(parents=True)
+    (agents / "20990101T000000Z-adhoc").symlink_to(elsewhere / sid, target_is_directory=True)
+    psid, _ = make_persona_session(tmp_path / "elsewhere-p", tmp_path)
+    personas.mkdir(parents=True)
+    (personas / "20990101T000000Z").symlink_to(tmp_path / "elsewhere-p" / psid)
+    assert client.get("/api/agent-sessions").json() == []
+    assert client.get("/api/persona-sessions").json() == []
+
+
+def test_a_malformed_grade_row_does_not_break_the_list(tmp_path):
+    """One bad row in grades.json (here `passed` is not a bool) used to give 500 for the whole
+    agent list (deferred minor of PR #35): it now reads as ungraded."""
+    import json
+
+    client, agents, _ = app_for(tmp_path)
+    sid = make_agent_session(agents, tmp_path, eval=True)
+    grades_path = agents / sid.split("/")[0] / "grades.json"
+    grades = json.loads(grades_path.read_text())
+    grades[0]["passed"] = "yes"
+    grades_path.write_text(json.dumps(grades))
+    resp = client.get("/api/agent-sessions")
+    assert resp.status_code == 200 and resp.json()[0]["passed"] is None
+    assert client.get(f"/api/agent-sessions/{sid}").status_code == 200
+
+
+def test_malformed_end_counters_do_not_break_the_list(tmp_path):
+    client, agents, _ = app_for(tmp_path)
+    sid = make_agent_session(agents, tmp_path)
+    path = agents / sid / "transcript.jsonl"
+    with path.open("a") as f:
+        f.write('{"kind": "end", "stop_reason": 3, "turns": "many", "generations": null}\n')
+    resp = client.get("/api/agent-sessions")
+    assert resp.status_code == 200
+    assert resp.json()[0]["turns"] is None and resp.json()[0]["stop_reason"] is None

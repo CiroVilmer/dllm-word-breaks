@@ -150,6 +150,20 @@ def _event(source: Source, index: int, event: dict) -> SessionEvent:
     )
 
 
+def _int(value: Any) -> int | None:
+    """A counter read from a session file, or None when the file holds something else: one bad
+    value must not turn a whole list into a 500 (it reads as unknown instead)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _str(value: Any) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
 def _last(events: list[dict], kind: str) -> dict | None:
     return next((e for e in reversed(events) if e["kind"] == kind), None)
 
@@ -167,13 +181,14 @@ def _agent_ids(root: Path) -> list[str]:
         return []
     ids: list[str] = []
     for path in sorted(root.iterdir(), key=lambda p: p.name, reverse=True):
-        if not path.is_dir():
+        # the detail refuses a real path outside the root (a symlink out), so the list skips it
+        if not path.is_dir() or not is_inside(root, path):
             continue
         if path.name.endswith("-eval"):
             ids += [
                 f"{path.name}/{sub.name}"
                 for sub in sorted(path.iterdir(), key=lambda p: p.name)
-                if sub.is_dir() and (sub / AGENT_FILE).is_file()
+                if sub.is_dir() and is_inside(root, sub) and (sub / AGENT_FILE).is_file()
             ]
         elif (path / AGENT_FILE).is_file():
             ids.append(path.name)
@@ -197,12 +212,12 @@ def _agent_summary(session_id: str, events: list[dict], grade: dict | None) -> A
     return AgentSessionSummary(
         id=session_id,
         kind="eval" if "/" in session_id else "adhoc",
-        task=start.get("task"),
-        stop_reason=end.get("stop_reason"),
-        turns=end.get("turns"),
-        agent_tokens=end.get("agent_tokens"),
-        generations=end.get("generations"),
-        passed=grade.get("passed") if grade else None,
+        task=_str(start.get("task")),
+        stop_reason=_str(end.get("stop_reason")),
+        turns=_int(end.get("turns")),
+        agent_tokens=_int(end.get("agent_tokens")),
+        generations=_int(end.get("generations")),
+        passed=_bool(grade.get("passed")) if grade else None,
     )
 
 
@@ -246,7 +261,7 @@ def _persona_ids(root: Path) -> list[str]:
     return [
         p.name
         for p in sorted(root.iterdir(), key=lambda p: p.name, reverse=True)
-        if p.is_dir() and (p / PERSONA_FILE).is_file()
+        if p.is_dir() and is_inside(root, p) and (p / PERSONA_FILE).is_file()
     ]
 
 
@@ -256,15 +271,15 @@ def _persona_summary(
     end = _last(events, "end") or {}
     start = _last(events, "start") or {}
     run = run if isinstance(run, dict) else {}
-    requests = (load or {}).get("requests") or {}
+    requests = (load if isinstance(load, dict) else {}).get("requests") or {}
     personas = run.get("personas") or start.get("personas") or []
     return PersonaSessionSummary(
         id=session_id,
-        stop_reason=run.get("stop_reason", end.get("stop_reason")),
-        rounds=run.get("rounds", end.get("rounds")),
-        n_personas=len(personas),
-        answered=requests.get("answered"),
-        missing=requests.get("missing"),
+        stop_reason=_str(run.get("stop_reason", end.get("stop_reason"))),
+        rounds=_int(run.get("rounds", end.get("rounds"))),
+        n_personas=len(personas) if isinstance(personas, list) else 0,
+        answered=_int(requests.get("answered")) if isinstance(requests, dict) else None,
+        missing=_int(requests.get("missing")) if isinstance(requests, dict) else None,
     )
 
 
