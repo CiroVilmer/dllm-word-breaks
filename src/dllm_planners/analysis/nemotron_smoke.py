@@ -494,7 +494,13 @@ class Smoke:
         self.dec = Decoder(loaded, cfg.max_new_tokens)
         self.scorer = scorer
         self.pools, self.shas = load_pools(cfg)
-        self.items = {i.id: i for pool in self.pools.values() for i in pool}
+        self.items: dict[str, DatasetItem] = {}
+        for item in (i for pool in self.pools.values() for i in pool):
+            # mgsm11 repeats the es/en items of mgsm main under the same ids; prompts are cached
+            # by id, so a repeated id must carry the same prompt
+            seen = self.items.setdefault(item.id, item)
+            if (seen.text, seen.chat) != (item.text, item.chat):
+                raise ValueError(f"item id {item.id!r} has two different prompts across datasets")
         self._prompts: dict[str, list[int]] = {}
         self.runs: dict[str, Run] = {}  # run key -> rows (this process)
         self._raw: dict[str, Any] = {}
