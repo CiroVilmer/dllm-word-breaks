@@ -1,0 +1,194 @@
+"""Nemotron report tables and figures on a small synthetic items.csv (no GPU, no real runs)."""
+
+from __future__ import annotations
+
+import csv
+import random
+from pathlib import Path
+
+import pytest
+
+from dllm_planners.analysis import nemotron as N
+from dllm_planners.analysis.items import _COLUMNS  # noqa: PLC2701 (column list of the contract)
+
+PAIRS = [f"mgsm-{i:04d}" for i in range(12)]
+# (model key, rate_kind, k, tau, paradigm)
+DECODERS = [
+    ("nemotron-labs-diffusion-3b", "autoregressive", None, None, "autoregressive"),
+    ("nemotron-labs-diffusion-3b", "threshold-prefix", None, 0.9, "diffusion"),
+    ("fast-dllm-v2-7b", "threshold-prefix", None, 0.9, "diffusion"),
+    ("qwen2.5-7b-instruct-ar", "autoregressive", None, None, "autoregressive"),
+]
+LANGS = ("es", "en")
+
+
+def _row(model, kind, k, tau, paradigm, lang, bench, pair, rng):
+    base = {name: None for name, _ in _COLUMNS}
+    quality = 1.0 if rng.random() < (0.8 if lang == "en" else 0.6) else 0.0
+    chrf = []
+    for _ in range(8):
+        hyp = rng.randint(50, 100)
+        chrf += [hyp, 100, rng.randint(20, hyp)]
+    base.update(
+        schema_version="items/0",
+        experiment="synthetic",
+        spec_sha="x",
+        cell_id=f"{model}-{kind}-{tau}",
+        run_id=f"{model}-{kind}-{tau}-{lang}",
+        model=model,
+        paradigm=paradigm,
+        rate_kind=kind,
+        k=k,
+        tau=tau,
+        seed=0,
+        benchmark=bench,
+        item_id=f"{pair}-{lang}",
+        pair=pair,
+        lang=lang,
+        stopped_by="stop",
+        truncated=rng.random() < 0.1,
+        quality_primary=quality if bench == "mgsm" else None,
+        chrf_stats=chrf if bench == "flores" else None,
+        bw_non_word=rng.randint(0, 2),
+        bw_splice=rng.randint(0, 1),
+        bw_words=rng.randint(30, 60),
+        n_content=40,
+        nfe_to_last_content=rng.randint(10, 40),
+        tpf_content=rng.uniform(1.0, 4.0),
+        nfe_gen_per_word=rng.uniform(0.3, 1.0),
+        nfe_total=rng.randint(10, 60),
+    )
+    return base
+
+
+@pytest.fixture(scope="module")
+def rows() -> list[dict]:
+    rng = random.Random(0)
+    raw = [
+        _row(*dec, lang, bench, pair, rng)
+        for dec in DECODERS
+        for lang in LANGS
+        for bench in ("mgsm", "flores")
+        for pair in PAIRS
+    ]
+    return raw
+
+
+def test_t1_one_row_per_cell_with_ci(rows):
+    t1 = N.t1_scores(rows, n_resamples=200)
+    keys = {(r["benchmark"], r["model"], r["decoder"], r["lang"]) for r in t1}
+    assert len(t1) == len(keys) == 2 * 4 * 2  # benchmarks x cells x langs
+    for r in t1:
+        assert r["ci_lo"] <= r["value"] <= r["ci_hi"]
+        assert r["n"] == len(PAIRS)
+    cell = next(
+        r
+        for r in t1
+        if r["benchmark"] == "mgsm"
+        and r["model"] == N.NEMOTRON
+        and r["decoder"] == N.AR
+        and r["lang"] == "es"
+    )
+    expected = (
+        100
+        * sum(
+            r["quality_primary"]
+            for r in rows
+            if r["benchmark"] == "mgsm"
+            and r["lang"] == "es"
+            and r["model"].startswith("nemotron")
+            and r["rate_kind"] == "autoregressive"
+        )
+        / len(PAIRS)
+    )
+    assert cell["value"] == pytest.approx(expected)
+
+
+def test_t3_t4_labels(rows):
+    t3 = N.t3_word_breaks(rows, n_resamples=100)
+    assert {r["lang"] for r in t3} == {"es", "en"}
+    assert all(r["lexicon"] == "full" for r in t3)
+    t4 = N.t4_length_cuts(rows, n_resamples=100)
+    assert all(0 <= r["value"] <= 100 for r in t4)
+
+
+def test_t6_paired_differences_named_apart(rows):
+    t6 = N.t6_differences(rows, n_resamples=200)
+    names = {r["comparison"] for r in t6}
+    assert names == {N.AR_TO_DIFFUSION, N.QWEN_TO_FAST}
+    t1 = {
+        (r["benchmark"], r["model"], r["decoder"], r["lang"]): r["value"]
+        for r in N.t1_scores(rows, n_resamples=50)
+    }
+    d = next(
+        r
+        for r in t6
+        if r["comparison"] == N.AR_TO_DIFFUSION and r["benchmark"] == "mgsm" and r["lang"] == "es"
+    )
+    want = t1[("mgsm", N.NEMOTRON, "PARD t=0.9", "es")] - t1[("mgsm", N.NEMOTRON, N.AR, "es")]
+    assert d["value"] == pytest.approx(want)
+    assert d["ci_lo"] <= d["value"] <= d["ci_hi"]
+    q = next(
+        r
+        for r in t6
+        if r["comparison"] == N.QWEN_TO_FAST and r["benchmark"] == "mgsm" and r["lang"] == "en"
+    )
+    assert q["anchor"] == "Qwen AR"
+
+
+def test_report_writes_tables_and_figures(rows, tmp_path: Path):
+    pytest.importorskip("matplotlib")
+    cost = [
+        {
+            "tokenizer_id": "nvidia/nemotron-x",
+            "models": "nemotron",
+            "lang": lang,
+            "mean_ratio": ratio,
+            "ci_lo": ratio - 0.1,
+            "ci_hi": ratio + 0.1,
+            "median_ratio": ratio,
+        }
+        for lang, ratio in (("en", 1.0), ("es", 1.3))
+    ]
+    out = tmp_path / "report"
+    written = N.build_report(rows, cost, out, n_resamples=50)
+    names = {p.name for p in written}
+    for t in (
+        "T1_scores",
+        "T2_speed",
+        "T3_word_breaks",
+        "T4_length_cuts",
+        "T5_token_cost",
+        "T6_paired_differences",
+    ):
+        assert f"{t}.csv" in names
+    for fig in (
+        "A1_scores_es_en",
+        "A2_score_vs_forwards",
+        "A3_word_breaks",
+        "B1_mgsm_by_tier",
+        "B2_pard_word_breaks",
+        "B3_tpf_vs_token_cost",
+    ):
+        assert (out / f"{fig}.png").stat().st_size > 0
+        assert (out / f"{fig}.csv").exists()
+    with (out / "T1_scores.csv").open(newline="") as fh:
+        assert len(list(csv.DictReader(fh))) == 16
+
+
+def test_tiers_fixed():
+    assert {lang for lang, t in N.TIERS.items() if t == 2} == {"de", "es", "fr", "ja", "zh"}
+    assert {lang for lang, t in N.TIERS.items() if t == 1} == {"ru", "th"}
+    assert {lang for lang, t in N.TIERS.items() if t == 0} == {"bn", "sw", "te"}
+    assert N.LANG_ORDER[0] == "en"
+
+
+def test_duplicate_reference_cell_names_both_sources(rows):
+    a = [dict(r, _source="results/cp4-dllm-mgsm/items.csv") for r in rows]
+    dup = [
+        dict(r, _source="results/cp3-dllm-mgsm/items.csv")
+        for r in rows
+        if r["model"].startswith("fast") and r["benchmark"] == "mgsm"
+    ]
+    with pytest.raises(ValueError, match="cp4-dllm-mgsm.*cp3-dllm-mgsm"):
+        N.t1_scores(a + dup, n_resamples=10)
