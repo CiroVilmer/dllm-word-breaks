@@ -35,6 +35,7 @@ Comparar planners en velocidad, calidad (proficiencia) y robustez a cómputo rea
 Notas de modelo (borradores sin revisión humana; selección propuesta en [[ADR-0008-model-set]]). Tabla y trampas transversales: [[models-comparison]]. Método base del régimen (bloques, umbral, cache): [[fast-dllm-v1]].
 
 - Comparaciones de planners en la 4090, bf16 (o fp16 consistente) sin cuantizar: [[fast-dllm-v2]] 7B, [[llada-8b]] y [[dream-7b]]. Lo transferible es el ranking de planners, no los speedups absolutos.
+- Mismos pesos en AR y en difusión: [[nemotron-labs-diffusion-3b]] (candidato a comparar planners contra modo AR; sin decidir todavía).
 - Dev proxies: [[fast-dllm-v2]] 1.5B (a su 7B) y [[qwen3-0.6b-mdlm]] (a Dream y LLaDA, solo mecánica). Las GPU locales Turing (fp16) son para desarrollo, no para números de comparación.
 - Opcionales para chequear robustez del ranking: [[sdar]] (otra receta de block diffusion; flash-attn, Ampere o superior) y [[llada-moe-7b-a1b]] (otro tokenizer y MoE; solo 4090).
 - Cada modelo trae un planner incorporado distinto (threshold, `top-k` fijo o aleatorio) y su propio punto de enganche; la tabla los lista. El plan es un loop propio con contador de NFE, no el `generate` de cada modelo.
