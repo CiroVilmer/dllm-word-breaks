@@ -112,6 +112,7 @@ class _Rows:
     """Per original row: the run accumulator, counters, canvas end and forward presence."""
 
     lens: list[int]
+    width: int  # canvas index P where every prompt ends (longest prompt + left_pad)
     pad: list[int]
     runs: list[_Run]
     counters: list[Counters]
@@ -123,6 +124,7 @@ class _Rows:
         b = len(lens)
         return cls(
             lens=lens,
+            width=width,
             pad=[width - n for n in lens],
             runs=[_Run() for _ in range(b)],
             counters=[Counters() for _ in range(b)],
@@ -181,13 +183,16 @@ def decode_batch_nemotron(
     seeds: Sequence[int] | None = None,
     softmax_dtype: torch.dtype | None = None,
     top_k: int = TOP_K,
+    left_pad: int = 0,
 ) -> BatchDecodeResult:
     """Decode `prompts` (token id lists or 1-D tensors) together, left-padded with `PAD_ID`; see
     the module doc. `mode="diffusion"` needs a `planner` (the count x grouping rule of the run) and
     `max_new_tokens` a positive multiple of 32; `mode="ar"` uses top-k with k = 1 when `planner`
     is None. `stop_ids`: the stop set (the AR pair's set in AR mode). `seeds` (one per prompt)
     only sets each row's `DecodeState.seed` for the planner. `softmax_dtype`: as
-    `NemotronAdapter` (diffusion confidences). Rows of the result come in input order."""
+    `NemotronAdapter` (diffusion confidences). `left_pad`: extra pad columns on the left of
+    every row (0 everywhere except the smoke's artificial-padding test, which decodes one prompt
+    with N pads at B = 1). Rows of the result come in input order."""
     if mode not in ("diffusion", "ar"):
         raise ValueError(f"unknown mode {mode!r}")
     if finished_rows not in ("keep", "drop"):
@@ -198,6 +203,8 @@ def decode_batch_nemotron(
         raise ValueError(f"seeds has {len(seeds)} entries for {len(prompts)} prompts")
     if not stop_ids:
         raise ValueError("stop_ids is empty")
+    if left_pad < 0:
+        raise ValueError(f"left_pad must be >= 0, got {left_pad}")
     ids = [p.tolist() if isinstance(p, torch.Tensor) else list(p) for p in prompts]
     if any(not p for p in ids):
         raise ValueError("every prompt needs at least one token")
@@ -211,7 +218,7 @@ def decode_batch_nemotron(
     elif max_new_tokens < 1:
         raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
     lens = [len(p) for p in ids]
-    width = max(lens)
+    width = max(lens) + left_pad
     canvas_len = width + max_new_tokens
     limit = _llama4_limit(model)
     if limit is not None and canvas_len > limit:
@@ -344,7 +351,7 @@ def _diffusion(
     clock: Any,
     finished_rows: str,
 ) -> tuple[dict[int, torch.Tensor], int]:
-    width = max(rows.lens)
+    width = rows.width
     finals: dict[int, torch.Tensor] = {}
     fwd = 0
 
@@ -564,7 +571,7 @@ def _ar(
     clock: Any,
     finished_rows: str,
 ) -> tuple[dict[int, torch.Tensor], int]:
-    width = max(rows.lens)
+    width = rows.width
     finals: dict[int, torch.Tensor] = {}
     fwd = 0
     t0 = clock()

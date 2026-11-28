@@ -335,3 +335,18 @@ def test_ar_rows_that_stop_early(tiny, finished_rows):
 def test_diffusion_needs_a_planner(tiny):
     with pytest.raises(ValueError, match="planner"):
         decode_batch_nemotron(tiny, [rand_prompt(5)], MAX_NEW, mode="diffusion")
+
+
+@pytest.mark.parametrize("mode", ["diffusion", "ar"])
+def test_left_pad_at_batch_of_one_matches_no_padding(tiny, mode):
+    """`left_pad` (the smoke's artificial padding): one prompt after N pad columns decodes the
+    same row (tokens, counters, step trace) as without them."""
+    prompt = rand_prompt(21, seed=7)
+    ref = decode_batch_nemotron(tiny, [prompt], MAX_NEW, mode=mode, planner=planner_for(mode))
+    for n_pad in (1, 13, 64):
+        padded = decode_batch_nemotron(
+            tiny, [prompt], MAX_NEW, mode=mode, planner=planner_for(mode), left_pad=n_pad
+        )
+        assert_same_row(padded.rows[0], ref.rows[0], padded.stats[0], ref.stats[0])
+    with pytest.raises(ValueError, match="left_pad"):
+        decode_batch_nemotron(tiny, [prompt], MAX_NEW, mode=mode, planner=pard(), left_pad=-1)
