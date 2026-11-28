@@ -110,7 +110,7 @@ def test_decision_padded_only_when_padding_passes_and_identity_holds_in_both_mod
     assert ok == {"batching": "padded", "batch": 32, "reasons": [], "status": "proposal"}
     bad_pad = S.decide({"pass": False}, agree())
     assert bad_pad["batching"] == "length-bucketed"
-    assert bad_pad["reasons"] == ["artificial padding failed"]
+    assert bad_pad["reasons"] == ["artificial padding failed (fp32 logit check)"]
     worse = S.decide({"pass": True}, agree(ar=(0.4, 0.5)))
     assert worse["batching"] == "length-bucketed" and worse["reasons"][0].startswith("ar:")
     missing = S.decide(None, None)
@@ -162,3 +162,49 @@ def test_bench_scorer_flores_path_gives_corpus_chrf():
     assert out["metric"] == "chrf++,corpus"
     assert out["per_item"]["flores-es-0000"] == pytest.approx(100.0)
     assert 0 < out["corpus"] < 100
+
+
+def bare_smoke(tmp_path, settings="fp-same"):
+    smoke = S.Smoke.__new__(S.Smoke)  # only the state `found` reads
+    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], settings
+    return smoke
+
+
+@pytest.mark.parametrize("damage", ["truncated", "not-gzip", "cut-json-line"])
+def test_damaged_raw_file_gives_no_reuse_and_is_logged(tmp_path, damage):
+    raw = S.raw_path(tmp_path, "parity")
+    raw.parent.mkdir(parents=True)
+    lines = [
+        json.dumps({"run": "pard/b1", "item_id": i, "gen_ids": [1], "settings": "fp-same"})
+        for i in ("a", "b")
+    ]
+    if damage == "cut-json-line":
+        payload = gzip.compress(("\n".join(lines) + "\n" + lines[0][:20]).encode())
+    else:
+        payload = gzip.compress(("\n".join(lines) + "\n").encode())
+        payload = payload[: len(payload) // 2] if damage == "truncated" else b"plain" + payload
+    raw.write_bytes(payload)
+    smoke = bare_smoke(tmp_path)
+    assert smoke.found("pard/b1", ["a", "b"], ("parity",)) == {}
+    (entry,) = smoke.reuse_log
+    assert entry["n"] == 0 and entry["source"] == "raw/parity.jsonl.gz" and entry["unreadable"]
+
+
+def test_full_precision_casts_and_restores_dtypes_and_tf32_flags():
+    torch = pytest.importorskip("torch")
+    model = torch.nn.Linear(4, 4).to(torch.bfloat16)
+    model.register_buffer("scale", torch.ones(2, dtype=torch.float32))
+    model.register_buffer("steps", torch.zeros(2, dtype=torch.long))
+    weight = model.weight.detach().clone()
+    flags = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32)
+    with pytest.raises(RuntimeError, match="boom"), S.full_precision(model) as rec:
+        assert model.weight.dtype == torch.float32 and model.steps.dtype == torch.long
+        assert rec["during"]["matmul_allow_tf32"] is False
+        assert rec["during"]["cudnn_allow_tf32"] is False
+        assert rec["tensors_cast_to_fp32"] == 2  # weight and bias; fp32 and int buffers kept
+        raise RuntimeError("boom")
+    assert model.weight.dtype == torch.bfloat16 and model.bias.dtype == torch.bfloat16
+    assert model.scale.dtype == torch.float32 and model.steps.dtype == torch.long
+    assert torch.equal(model.weight, weight)  # bf16 -> fp32 -> bf16 is exact
+    assert (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32) == flags

@@ -30,6 +30,7 @@ import json
 import random
 import statistics
 import time
+import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -77,15 +78,15 @@ LANGS = ("es", "en")
 N_RESAMPLES = 10_000
 STUB_VOCAB = 512
 
-# Max |delta logit| allowed between a prompt alone and the same prompt with left padding, at the
-# real positions. OUR CHOICE, not a sourced number: bf16 keeps 8 significant bits, so logits of
-# magnitude 8-32 are spaced 0.0625-0.125 apart, and a different kernel path (masked attention
-# with per-row positions vs the stock causal path) can move the low bits through 26 layers by a
-# few such steps [hypothesis: how many steps on real weights is what the padding section
-# measures]. A pad key leaking into attention, or shifted RoPE positions, moves logits by order 1
-# or more [hypothesis: from the size of attention outputs, not measured]. 0.5 (4-8 bf16 steps)
-# sits between the two. The full-decode token identity is the second, independent criterion.
-PAD_LOGIT_TOL = 0.5
+# Max |delta logit| allowed, IN FP32 ON THE REAL WEIGHTS, between the prompt after left padding
+# and the same prompt alone through the same masked SDPA call (N = 0), at the real positions.
+# OUR CHOICE, not a sourced number. A pad key leaking into attention, or shifted RoPE positions,
+# moves logits by order 1 [hypothesis: from the size of attention outputs]. fp32 kernel noise is
+# orders of magnitude smaller [hypothesis; the tiny-model CPU oracle holds to 1e-4]. In bf16 the
+# max over positions x vocab cannot separate the two: on the real weights (L4, 2026-11-28) the
+# bf16 kernel-only deltas, masked N = 0 vs stock with no padding at all, were already 0.25-1.64
+# [measured: GPU test run, merged head 954c54f], so bf16 deltas are reported, never judged.
+PAD_LOGIT_TOL_FP32 = 1e-2
 
 DATASETS = {
     "mgsm": "mgsm-cot-0shot-v1-main.jsonl",
@@ -490,7 +491,21 @@ def raw_path(out_dir: Path, section: str) -> Path:
     return out_dir / "raw" / f"{section}.jsonl.gz"
 
 
+# what a truncated or corrupt .jsonl.gz raises while being read (EOFError: cut stream;
+# BadGzipFile / zlib.error: bad header or data; JSONDecodeError: a cut last line; OSError and
+# UnicodeDecodeError: other damage)
+RAW_READ_ERRORS = (
+    EOFError,
+    gzip.BadGzipFile,
+    zlib.error,
+    json.JSONDecodeError,
+    UnicodeDecodeError,
+    OSError,
+)
+
+
 def read_raw(path: Path) -> list[dict[str, Any]]:
+    """Every record of a raw file; raises one of `RAW_READ_ERRORS` if the file is damaged."""
     with gzip.open(path, "rt", encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
 
@@ -583,7 +598,19 @@ class Smoke:
             if section in self._raw or not path.exists():
                 continue
             n_before, skipped = len(found), 0
-            for rec in read_raw(path):
+            try:
+                records = read_raw(path)
+            except RAW_READ_ERRORS as err:  # truncated or corrupt: no reuse from this file
+                self.reuse_log.append(
+                    {
+                        "run": run,
+                        "source": f"raw/{path.name}",
+                        "n": 0,
+                        "unreadable": f"{type(err).__name__}: {err}",
+                    }
+                )
+                continue
+            for rec in records:
                 if rec.get("run") != run or "gen_ids" not in rec or rec["item_id"] not in wanted:
                     continue
                 if rec.get("settings") != self.settings:
@@ -803,12 +830,56 @@ def section_parity(s: Smoke) -> dict[str, Any]:
         "pass": all(c["pass"] for c in checks.values()),
         "note": "nfe_diff of (a) is our decode + commit forwards minus the official nfe (which "
         "has no prefill); NemotronAdapter documents up to 2 forwards fewer at a stop token, "
-        "tokens identical",
+        "tokens identical, and 1 more seen once on the real weights in bf16 (numeric schedule "
+        "shift, hypothesis); the pass is token identity only",
     }
 
 
 def _max_delta(a: torch.Tensor, b: torch.Tensor) -> float:
     return float((a.float() - b.float()).abs().max())
+
+
+@contextmanager
+def full_precision(model: Any) -> Iterator[dict[str, Any]]:
+    """Every floating parameter and buffer of `model` in float32, TF32 off (matmul and cuDNN), for
+    the body; each tensor's own dtype and both TF32 flags are restored on exit, also when the body
+    raises. The pinned checkpoint is stored in bf16 (config `torch_dtype`), so casting the loaded
+    bf16 weights up gives exactly the weights an fp32 load would (bf16 -> fp32 is exact), and the
+    cast back restores them bit for bit; casting one tensor at a time needs about 15.3 GB on the
+    GPU, not a second 15.3 GB model next to the 7.7 GB one. Yields the flag record for the
+    section file (on CPU, or a model already in fp32, nothing is cast)."""
+    before = {
+        "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+        "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
+        "float32_matmul_precision": torch.get_float32_matmul_precision(),
+    }
+    saved = []
+    tensors = {id(t): t for t in [*model.parameters(), *model.buffers()]}
+    try:
+        for t in tensors.values():
+            if t.is_floating_point() and t.dtype != torch.float32:
+                saved.append((t, t.dtype))
+                t.data = t.data.float()
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        yield {
+            "before": before,
+            "during": {
+                "matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+                "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
+                "float32_matmul_precision": torch.get_float32_matmul_precision(),
+            },
+            "tensors_cast_to_fp32": len(saved),
+            "how": "the loaded weights cast to fp32 in place (exact from bf16), cast back after"
+            if saved
+            else "the model is already fp32: nothing cast",
+        }
+    finally:
+        for t, dtype in saved:
+            t.data = t.data.to(dtype)
+        torch.backends.cuda.matmul.allow_tf32 = before["matmul_allow_tf32"]
+        torch.backends.cudnn.allow_tf32 = before["cudnn_allow_tf32"]
+        release()
 
 
 @contextmanager
@@ -910,19 +981,36 @@ def padding_logits(model: Any, ids: Sequence[int], n_pad: int, device: torch.dev
     return out
 
 
+def _worst(rows: Sequence[Mapping[str, Any]], key: str) -> dict[str, float]:
+    """Worst pass deltas and kernel / vs-stock deltas over the rows, for one precision."""
+    out = {k: max(r[key][k] for r in rows) for k in DELTA_KEYS}
+    for prefix in ("kernel_", "vs_stock_"):
+        out.update({f"{prefix}{k}": max(r[key][f"{prefix}{k}"] for r in rows) for k in DELTA_KEYS})
+    return out
+
+
 def section_padding(s: Smoke) -> dict[str, Any]:
+    """The pass is the fp32 logit check on the real weights (padded vs masked N = 0, every
+    forward <= PAD_LOGIT_TOL_FP32). The bf16 logit deltas and the bf16 B = 1 full-decode identity
+    (padded vs unpadded) are informational: in bf16 the masked SDPA kernel alone moves logits and
+    can flip a token without any leak."""
     cfg = s.cfg
     items = pick_langs(s.pools["mgsm"], cfg.n_padding)
+    prompts = [(item, s.prompt(item)) for item in items]
+    fp32: dict[tuple[str, int], dict[str, float]] = {}
+    with full_precision(s.l.model) as precision:
+        for item, ids in prompts:
+            for n_pad in cfg.pad_lengths:
+                fp32[(item.id, n_pad)] = padding_logits(s.l.model, ids, n_pad, s.l.device)
     rows = []
-    for item in items:
-        ids = s.prompt(item)
+    for item, ids in prompts:
         base = {
             d: _row(item, s.dec.batch(d, [ids]).rows[0], s.dec.stop_ids(d)) for d in ("pard", "ar")
         }
         s.write_rows("padding", "pard/b1-batched", [base["pard"]])
         s.write_rows("padding", "ar/b1-batched", [base["ar"]])
         for n_pad in cfg.pad_lengths:
-            deltas = padding_logits(s.l.model, ids, n_pad, s.l.device)
+            model_dtype = padding_logits(s.l.model, ids, n_pad, s.l.device)
             decodes = {}
             for d in ("pard", "ar"):
                 res = s.dec.batch(d, [ids], left_pad=n_pad)
@@ -935,34 +1023,32 @@ def section_padding(s: Smoke) -> dict[str, Any]:
                     "lang": item.lang,
                     "prompt_len": len(ids),
                     "n_pad": n_pad,
-                    "max_abs_delta": deltas,
+                    "fp32": fp32[(item.id, n_pad)],
+                    "model_dtype": model_dtype,
                     "decode": decodes,
                 }
             )
-    worst = {k: max(r["max_abs_delta"][k] for r in rows) for k in DELTA_KEYS}
-    kernel = {
-        f"{p}{k}": max(r["max_abs_delta"][f"{p}{k}"] for r in rows)
-        for p in ("kernel_", "vs_stock_")
-        for k in DELTA_KEYS
-    }
+    worst32 = _worst(rows, "fp32")
+    worst_md = _worst(rows, "model_dtype")
     ident = {d: sum(r["decode"][d]["identical"] for r in rows) for d in ("pard", "ar")}
-    logits_pass = all(v <= PAD_LOGIT_TOL for v in worst.values())
-    decode_pass = all(v == len(rows) for v in ident.values())
+    logits_pass = all(worst32[k] <= PAD_LOGIT_TOL_FP32 for k in DELTA_KEYS)
     return {
         "n_prompts": len(items),
         "pad_lengths": list(cfg.pad_lengths),
-        "tolerance": PAD_LOGIT_TOL,
-        "dtype": str(s.l.dtype).replace("torch.", ""),
-        "worst_max_abs_delta": worst,
-        "worst_kernel_delta": kernel,
-        "delta_basis": "padded vs the same prompt alone through the same masked SDPA call (N = 0); "
-        "kernel_* = masked vs stock path without padding, vs_stock_* = padded vs stock path "
-        "(informational, not part of the pass)",
+        "tolerance_fp32": PAD_LOGIT_TOL_FP32,
+        "model_dtype": str(s.l.dtype).replace("torch.", ""),
+        "fp32_precision": precision,
+        "worst_fp32": worst32,
+        "worst_model_dtype": worst_md,
+        "delta_basis": "pass: fp32, padded vs the same prompt alone through the same masked SDPA "
+        "call (N = 0). kernel_* = masked N = 0 vs the stock path (no padding: the kernel-noise "
+        "floor); vs_stock_* = padded vs stock. Model-dtype (bf16 on GPU) deltas and the "
+        "full-decode identity are informational",
         "n_rows": len(rows),
         "n_identical_decodes": ident,
+        "decode_identity_informational": True,
         "logits_pass": logits_pass,
-        "decode_pass": decode_pass,
-        "pass": logits_pass and decode_pass,
+        "pass": logits_pass,
         "rows": rows,
     }
 
@@ -1271,7 +1357,7 @@ def decide(padding: Mapping[str, Any] | None, agree: Mapping[str, Any] | None) -
     if padding is None or "pass" not in padding:
         reasons.append("no padding section result")
     elif not padding["pass"]:
-        reasons.append("artificial padding failed")
+        reasons.append("artificial padding failed (fp32 logit check)")
     if agree is None or "modes" not in agree:
         reasons.append("no agreement section result")
     else:
@@ -1620,35 +1706,37 @@ def _md_parity(sec: Mapping[str, Any]) -> list[str]:
 
 
 def _md_padding(sec: Mapping[str, Any]) -> list[str]:
-    kern = sec.get("worst_kernel_delta", {})
+    w32, wmd = sec["worst_fp32"], sec["worst_model_dtype"]
     rows = [
-        (
-            k,
-            f"{v:.3g}",
-            sec["tolerance"],
-            _g(kern.get(f"kernel_{k}")),
-            _g(kern.get(f"vs_stock_{k}")),
-        )
-        for k, v in sec["worst_max_abs_delta"].items()
-    ]
+        (k, _g(w32[k]), sec["tolerance_fp32"], _g(w32[f"kernel_{k}"]), _g(wmd[k]),
+         _g(wmd[f"kernel_{k}"]))
+        for k in DELTA_KEYS
+    ]  # fmt: skip
     ident = sec["n_identical_decodes"]
+    md = sec["model_dtype"]
     return [
         f"n = {sec['n_prompts']} prompts x pads {sec['pad_lengths']} ({sec['n_rows']} rows), "
-        f"{sec['dtype']}, B = 1. Tolerance {sec['tolerance']} is our choice (see PAD_LOGIT_TOL).",
+        f"B = 1. Pass = the fp32 logit check on these weights: padded vs the same prompt "
+        f"through the same masked SDPA call (N = 0) <= {sec['tolerance_fp32']} "
+        f"(our choice, PAD_LOGIT_TOL_FP32), TF32 off. The {md} columns are informational; "
+        "the kernel column is the noise floor without any padding (masked N = 0 vs the stock "
+        "path).",
         "",
         *_table(
             (
                 "forward",
-                "padded vs masked N=0 (pass)",
-                "tolerance",
-                "kernel: masked vs stock",
-                "padded vs stock",
+                "fp32 padded vs masked (pass)",
+                "fp32 tolerance",
+                "fp32 kernel floor",
+                f"{md} padded vs masked",
+                f"{md} kernel floor",
             ),
             rows,
         ),  # fmt: skip
-        f"Full-decode token identity vs no padding: PARD {ident['pard']}/{sec['n_rows']}, "
-        f"AR {ident['ar']}/{sec['n_rows']}. Logits pass: {_f(sec['logits_pass'])}; decode pass: "
-        f"{_f(sec['decode_pass'])}.",
+        f"{md} full-decode token identity vs no padding (informational): PARD "
+        f"{ident['pard']}/{sec['n_rows']}, AR {ident['ar']}/{sec['n_rows']}. A {md} mismatch can "
+        "come from the masked SDPA kernel (see its noise floor), not from a leak. "
+        f"Logits pass (fp32): {_f(sec['logits_pass'])}.",
         "",
     ]
 
@@ -1825,8 +1913,8 @@ def render_md(report: Mapping[str, Any]) -> str:
         "## Proposal (awaiting Ciro's approval)",
         "",
         f"Batching mode: **{p['batching']}**, B = {_f(p['batch'])}, by the design's decision "
-        "rule (padded only if artificial padding passes AND padded identity >= the unpadded "
-        "control's in both modes; otherwise length-bucketed).",
+        "rule (padded only if the fp32 artificial-padding logit check passes AND padded identity "
+        ">= the unpadded control's in both modes; otherwise length-bucketed).",
         "",
     ]
     lines += [f"- {r}" for r in p["reasons"]] or ["- every condition for padding holds"]
@@ -1835,7 +1923,7 @@ def render_md(report: Mapping[str, Any]) -> str:
 
 
 __all__ = [
-    "PAD_LOGIT_TOL",
+    "PAD_LOGIT_TOL_FP32",
     "SECTIONS",
     "SmokeConfig",
     "bench_scorer",

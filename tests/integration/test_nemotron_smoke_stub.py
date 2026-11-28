@@ -111,7 +111,11 @@ def test_stub_runs_every_section_and_rebuilds_on_partial_rerun(stub_ready, tmp_p
     assert set(rebuilt["planned_decodes_last_run"]) == {"padding"}
 
     # padding: the pass delta is against the same masked kernel; the kernel effect is reported
-    assert set(padding_file["worst_kernel_delta"]) >= {"kernel_ar_encoder", "vs_stock_ar_encoder"}
+    for key in ("worst_fp32", "worst_model_dtype"):
+        assert set(padding_file[key]) >= {"ar_encoder", "kernel_ar_encoder", "vs_stock_ar_encoder"}
+    assert all(padding_file["worst_fp32"][k] <= 1e-2 for k in ("ar_encoder", "diffusion_block"))
+    assert padding_file["fp32_precision"]["during"]["matmul_allow_tf32"] is False
+    assert padding_file["decode_identity_informational"] is True
     # in-process reuse: the quality section's B = 1 outputs come partly from parity
     quality_reuse = report["sections"]["quality"]["reused_from"]
     assert any(r["source"] == "this process" and r["n"] > 0 for r in quality_reuse)
