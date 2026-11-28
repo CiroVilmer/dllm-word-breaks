@@ -335,6 +335,14 @@ def _finish(batch: _Batch, rows: _Rows, finals: dict[int, torch.Tensor]) -> None
         finals[orig] = _row_canvas(batch, i, rows).clone()
 
 
+def _check_seed(tok: int, pos: int) -> None:
+    """The single-sample loop's refusal (`DecodeState.reveal`): a prefill or commit seed that is
+    the mask id would be recorded as revealed and then offered to the planner again, because the
+    slot still holds the mask; so it raises, with the loop's message, before the seed is written."""
+    if tok == MASK_ID:
+        raise ValueError(f"refusing to reveal the mask id ({MASK_ID}) at position {pos}")
+
+
 def _settled(block: torch.Tensor, stop_ids: tuple[int, ...]) -> bool:
     """`StopPolicy.settled` on the block (region = the block start)."""
     is_stop = torch.isin(block, torch.tensor(stop_ids, device=block.device))
@@ -387,6 +395,7 @@ def _diffusion(
         rows.counters[orig] = rows.counters[orig].record(ROLE_PREFILL, cost, wall)
         before = _row_canvas(batch, i, rows)
         tok = first_tok[i]
+        _check_seed(tok, n)
         batch.x[i, width] = tok
         rows.end[orig] = width + 1
         if record:
@@ -526,6 +535,7 @@ def _diffusion(
             forced: tuple[Forced, ...] = ()
             if not final:
                 tok = next_tok[i]
+                _check_seed(tok, be - rows.pad[orig])
                 batch.x[i, be] = tok
                 rows.end[orig] = be + 1
                 forced = (
