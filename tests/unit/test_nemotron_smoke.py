@@ -117,6 +117,83 @@ def test_decision_padded_only_when_padding_passes_and_identity_holds_in_both_mod
     assert missing["batching"] == "length-bucketed" and len(missing["reasons"]) == 2
 
 
+def test_decision_names_an_errored_padding_section_as_errored_not_failed():
+    # run_smoke stores pass: False with the error text when the section raised (ledger Task 10 #7)
+    errored = S.decide({"pass": False, "error": "OutOfMemoryError: CUDA out of memory"}, agree())
+    assert errored["batching"] == "length-bucketed"
+    (reason,) = errored["reasons"]
+    assert "errored" in reason and "OutOfMemoryError" in reason and "failed" not in reason
+
+
+def test_fingerprint_changes_with_uncommitted_code(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    loaded = SimpleNamespace(revision="r", stub=True, dtype="bf16")
+    clean = {"git_sha": "abc", "git_dirty": False, "git_diff_sha": None}
+    patched = {"git_sha": "abc", "git_dirty": True, "git_diff_sha": "1234567890ab"}
+    patched_again = {"git_sha": "abc", "git_dirty": True, "git_diff_sha": "ba0987654321"}
+
+    def fingerprint(state):
+        monkeypatch.setattr(S, "code_state", lambda: state)
+        return S.settings_fingerprint(cfg, loaded)
+
+    # the same SHA with a dirty tree is not the clean SHA, and two different patches differ
+    assert fingerprint(clean) == fingerprint(clean)
+    assert len({fingerprint(clean), fingerprint(patched), fingerprint(patched_again)}) == 3
+
+
+def test_code_state_reads_sha_dirty_flag_and_diff_hash():
+    state = S.code_state()
+    assert set(state) == {"git_sha", "git_dirty", "git_diff_sha"}
+    # a clean tree has no diff to hash; a dirty one has
+    assert (state["git_diff_sha"] is None) == (not state["git_dirty"])
+
+
+def test_saturation_runs_flores_at_the_flores_budget_and_mgsm_at_the_smoke_budget(
+    tmp_path, monkeypatch
+):
+    """The FLORES specs use 128 new tokens, MGSM 512: the saturation cells follow their spec, the
+    section records it per cell, and a FLORES run name carries the budget so a 512 run is never
+    reused for it (final review A, Minor 5)."""
+    from types import SimpleNamespace
+
+    item = lambda name: DatasetItem(  # noqa: E731
+        id=name, lang="es", text="t", chat=True, source="s", license="l", author="a"
+    )
+    smoke = S.Smoke.__new__(S.Smoke)
+    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)  # 512 and 128 by default
+    smoke.pools = {"mgsm": [item("mgsm-es-0")], "flores": [item("flores-es-0")]}
+    calls = []
+
+    class FakeRun:
+        rows = {"x": SimpleNamespace(n_generated=7, stopped_by="length")}
+        n_calls = 1
+
+        def gens(self):
+            return {"x": [1]}
+
+    def fake_batched(decoder, items, batches, *, run, section, max_new_tokens=None, **_):
+        calls.append((run, max_new_tokens))
+        return FakeRun()
+
+    smoke.batched = fake_batched
+    smoke.scorer = lambda by_id, texts: {"metric": "fake", "corpus": 0.0}
+    monkeypatch.setattr(S, "read_section", lambda cfg, name: None)
+    monkeypatch.setattr(S, "decide", lambda padding, agree: {"batching": "padded", "batch": 4})
+    monkeypatch.setattr(S, "pick", lambda pool, lang, n: list(pool))
+    monkeypatch.setattr(S, "canonical", lambda s, items, b: [[i.id for i in items]])
+    monkeypatch.setattr(S, "_texts", lambda s, gens, d: {})
+    out = S.section_saturation(smoke)
+    budgets = {c["dataset"]: c["max_new_tokens"] for c in out["cells"] if "skipped" not in c}
+    assert budgets == {"mgsm": 512, "flores": 128}
+    assert out["flores_max_new_tokens"] == 128 and out["max_new_tokens"] == 512
+    flores_runs = [(r, m) for r, m in calls if "sat-flores" in r]
+    assert flores_runs and all(r.endswith("-t128") and m == 128 for r, m in flores_runs)
+    assert all(m == 512 and "-t" not in r.rsplit("/", 1)[1] for r, m in calls if "sat-mgsm" in r)
+    assert "128 on FLORES+" in "\n".join(S._md_saturation(out))
+
+
 def test_until_stop_keeps_the_first_stop_and_nothing_after():
     assert S.until_stop([5, 6, 11, 7, 11], (11,)) == [5, 6, 11]
     assert S.until_stop([5, 6], (11,)) == [5, 6]
