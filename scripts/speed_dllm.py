@@ -71,13 +71,29 @@ ATTN_IMPLEMENTATION = "sdpa"  # recorded in every output file, see main()
 
 
 def batched_keys() -> list[str]:
-    # Fast-dLLM v2 only: this script times `decode_batch`; the Nemotron profiles also have a
-    # batch loader (models/nemotron_batch.py), wired into speed by plan Task 5
+    # Fast-dLLM v2 only: this script times `decode_batch` (its vectorized threshold path, the
+    # sub-block cache knobs). The Nemotron profiles also have a batch loader
+    # (models/nemotron_batch.py); their timing path is scripts/nemotron_smoke.py
     return sorted(
         k
         for k, p in PROFILES.items()
         if p.batch_loader is not None and k.startswith("fast-dllm-v2")
     )
+
+
+def other_batched_model(argv: list[str]) -> str | None:
+    """The `--model` of `argv` when it is a model with a batched decoder this script does not
+    time (the Nemotron keys), else None (argparse's `choices` reports any other bad key)."""
+    model = None
+    for i, arg in enumerate(argv):
+        if arg == "--model" and i + 1 < len(argv):
+            model = argv[i + 1]
+        elif arg.startswith("--model="):
+            model = arg.split("=", 1)[1]
+    profile = PROFILES.get(model) if model is not None else None
+    if getattr(profile, "batch_loader", None) is None or model in batched_keys():
+        return None
+    return model
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -140,6 +156,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
+    other = other_batched_model(sys.argv[1:] if argv is None else list(argv))
+    if other is not None:
+        parser.error(
+            f"{other!r} has its own batched decoder (models/nemotron_batch.py), which this "
+            "Fast-dLLM v2 timing script does not run: its timing path is scripts/nemotron_smoke.py"
+        )
     args = parser.parse_args(argv)
     if args.batch is not None:
         batch = args.batch

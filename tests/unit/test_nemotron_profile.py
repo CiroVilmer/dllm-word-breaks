@@ -22,17 +22,20 @@ def test_new_tokens_must_be_whole_blocks():
     assert check(0) is not None
 
 
-def test_batch_loader_is_set_but_the_batched_engine_is_refused_until_the_bench_dispatches_it():
+def test_batch_loader_is_set_and_the_batched_engine_is_accepted():
+    """The bench dispatches batched cells to the profile's `batch_decode` (plan Task 5)."""
     from dllm_planners.models.nemotron_batch import load_nemotron_batch
     from dllm_planners.runs.config import RunConfig, validate_config
 
     assert NEMOTRON_PROFILE.batch_loader is load_nemotron_batch
+    assert NEMOTRON_PROFILE.batch_decode is not None
+    assert NEMOTRON_PROFILE.batch_loader_kwargs(None) == {}
     key = "nemotron-labs-diffusion-3b"
     assert validate_config(RunConfig(model=key, max_new_tokens=64)) == []
     pard = RunConfig(model=key, max_new_tokens=64, planner="threshold-prefix", tau=0.9)
     assert validate_config(pard) == []
     batched = RunConfig(model=key, max_new_tokens=64, engine="batched", batch_size=4)
-    assert "not wired" in validate_config(batched)[0]
+    assert validate_config(batched) == []
     words = RunConfig(model=key, max_new_tokens=64, planner="topk", k=2, grouping="one-per-word")
     assert "piece table" in validate_config(words)[0]
 

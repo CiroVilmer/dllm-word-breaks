@@ -1,5 +1,6 @@
 """Static batches for HF `generate`, shared by the quality path (`bench`, engine `hf-generate`) and
-the AR timing path (`speed/ar.py`): left padding and the canonical batching rule.
+the AR timing path (`speed/ar.py`): left padding and the canonical batching rule. Engine `batched`
+cells use the same rule, or the length-bucketed one (Nemotron, `batching: length-bucketed`).
 
 Research note: vault/10-research/investigations/2026-11-02-ar-generate-quality-path.md.
 """
@@ -39,6 +40,37 @@ def canonical_batches(prompt_lens: Mapping[str, int], batch_size: int) -> list[l
         raise ValueError(f"batch_size must be an integer >= 1, got {batch_size!r}")
     order = sorted(prompt_lens, key=lambda item_id: (-int(prompt_lens[item_id]), item_id))
     return [order[i : i + batch_size] for i in range(0, len(order), batch_size)]
+
+
+LENGTH_BUCKET_RULE = (
+    "items grouped by exact prompt length (token ids), longest length first; within a length by "
+    "item id; each group cut into chunks of batch_size, its last one short"
+)
+
+
+def length_bucketed_batches(prompt_lens: Mapping[str, int], batch_size: int) -> list[list[str]]:
+    """Batches with no padding at all (engine `batched`, `batching: length-bucketed`): the order
+    of `canonical_batches` (length descending, then item id), but a chunk never spans two prompt
+    lengths, so each length's last chunk can be short. Also a function of the item set, the prompt
+    ids and the batch size only."""
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError(f"batch_size must be an integer >= 1, got {batch_size!r}")
+    groups: dict[int, list[str]] = {}
+    for item_id in sorted(prompt_lens, key=lambda i: (-int(prompt_lens[i]), i)):
+        groups.setdefault(int(prompt_lens[item_id]), []).append(item_id)
+    return [g[s : s + batch_size] for g in groups.values() for s in range(0, len(g), batch_size)]
+
+
+def batches_for(
+    prompt_lens: Mapping[str, int], batch_size: int, batching: str = "padded"
+) -> list[list[str]]:
+    """A batched or hf-generate cell's batches under its `batching` mode (`RunConfig.batching`):
+    `padded` -> `canonical_batches`, `length-bucketed` -> `length_bucketed_batches`."""
+    if batching == "padded":
+        return canonical_batches(prompt_lens, batch_size)
+    if batching == "length-bucketed":
+        return length_bucketed_batches(prompt_lens, batch_size)
+    raise ValueError(f"unknown batching {batching!r} (padded or length-bucketed)")
 
 
 def select_speed_items(
