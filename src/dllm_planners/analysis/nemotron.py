@@ -129,19 +129,29 @@ def score_metric(bench: str) -> C.Metric:
     return C.chrf_metric() if bench == "flores" else C.mean_metric("mean", 100.0, "score_pp")
 
 
+def _source(row: Mapping[str, Any]) -> str:
+    return str(row.get("_source") or row.get("experiment") or "unknown source")
+
+
 def _stat_rows(rows: Iterable[Mapping[str, Any]], stats: Stats) -> list[dict[str, Any]]:
+    """Contrast rows; a repeated (cell, pair, seed) raises, naming both sources (`_source` =
+    the items.csv path set by the CLI, else the `experiment` column)."""
     out = []
+    seen: dict[tuple, str] = {}
     for r in rows:
         s = stats(r)
-        if s is not None:
-            out.append(
-                {
-                    "item": r["pair"],
-                    "cell": (model_name(r), decoder_label(r), r["lang"]),
-                    "stats": s,
-                    "seed": r.get("seed"),
-                }
+        if s is None:
+            continue
+        cell = (model_name(r), decoder_label(r), r["lang"])
+        key = (cell, r["pair"], r.get("seed"))
+        if key in seen:
+            raise ValueError(
+                f"duplicate row for cell {cell}, pair {r['pair']!r}, seed {r.get('seed')!r}: "
+                f"in {seen[key]} and in {_source(r)}; pass each reference cell from one "
+                "items.csv only"
             )
+        seen[key] = _source(r)
+        out.append({"item": r["pair"], "cell": cell, "stats": s, "seed": r.get("seed")})
     return out
 
 

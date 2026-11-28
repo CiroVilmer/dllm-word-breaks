@@ -1,11 +1,18 @@
 """Tables T1-T6 and figures A1-A3, B1-B3 of the Nemotron experiment (design §7).
 
-Usage:
-    uv run python scripts/nemotron_report.py --out-dir results/nemotron/report \
+Usage (matplotlib is not a project dependency yet, hence `--with`; `--no-figures` writes the
+tables without it):
+    uv run --with matplotlib python scripts/nemotron_report.py --out-dir results/nemotron/report \
         --items results/nemotron-a/items.csv results/nemotron-b/items.csv \
-        --ref-items results/cp1-main-*/items.csv results/cp3-*/items.csv results/cp4-*/items.csv \
+        --ref-items results/cp4-dllm-mgsm/items.csv results/cp4-dllm-flores/items.csv \
+                    results/cp1-main-mgsm/items.csv results/cp1-main-flores/items.csv \
+                    results/cp3-ar-mgsm/items.csv results/cp3-ar-flores/items.csv \
         --token-cost results/nemotron/token_cost/token_cost.csv [--tokenizer nemotron] \
         [--n-resamples 10000] [--seed 0] [--no-figures]
+
+Reference cells (exactly these files; `cp3-dllm-*` is NOT an input, its PARD cell duplicates
+cp4's): Fast-dLLM v2 L2R and PARD from cp4-dllm, Fast-dLLM v2 top-k k=2 and k=4 from cp1-main,
+Qwen2.5-7B AR from cp3-ar. A repeated (cell, pair, seed) raises an error naming both files.
 
 Reads `items.csv` files (`bench.py rows`) and the `scripts/token_cost.py` CSV; no GPU, no model.
 Every value is raw per cell with a CI95 (bootstrap over pairs); differences only in T6.
@@ -34,7 +41,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, default=N.BOOT_SEED)
     p.add_argument("--no-figures", action="store_true")
     a = p.parse_args(argv)
-    rows = [r for path in (*a.items, *a.ref_items) for r in read_items_csv(path)]
+    rows = []
+    for path in (*a.items, *a.ref_items):
+        for r in read_items_csv(path):
+            r["_source"] = str(path)
+            rows.append(r)
     with a.token_cost.open(newline="", encoding="utf-8") as fh:
         cost = list(csv.DictReader(fh))
     for path in N.build_report(

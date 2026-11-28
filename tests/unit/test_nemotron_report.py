@@ -181,3 +181,14 @@ def test_tiers_fixed():
     assert {lang for lang, t in N.TIERS.items() if t == 1} == {"ru", "th"}
     assert {lang for lang, t in N.TIERS.items() if t == 0} == {"bn", "sw", "te"}
     assert N.LANG_ORDER[0] == "en"
+
+
+def test_duplicate_reference_cell_names_both_sources(rows):
+    a = [dict(r, _source="results/cp4-dllm-mgsm/items.csv") for r in rows]
+    dup = [
+        dict(r, _source="results/cp3-dllm-mgsm/items.csv")
+        for r in rows
+        if r["model"].startswith("fast") and r["benchmark"] == "mgsm"
+    ]
+    with pytest.raises(ValueError, match="cp4-dllm-mgsm.*cp3-dllm-mgsm"):
+        N.t1_scores(a + dup, n_resamples=10)
