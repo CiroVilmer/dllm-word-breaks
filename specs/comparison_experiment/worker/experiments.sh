@@ -55,7 +55,10 @@ worker_experiment() {
       EXP_FIRST_GATE=results/nemotron/smoke/HUMAN_APPROVED
       # The humans' decision on the conditional L2R cells of experiment B (design section 5), with its numbers.
       EXP_PREV_FILES="L2R_DECISION.md"
+      # The four specs carry a HUMAN-FILL line until the smoke's batch and batching are copied in.
       EXP_FILLED="$EXP_PROMPT specs/nemotron_experiment/preregistration.md"
+      EXP_FILLED="$EXP_FILLED configs/experiments/nemo-a-mgsm.yaml configs/experiments/nemo-a-flores.yaml"
+      EXP_FILLED="$EXP_FILLED configs/experiments/nemo-b-mgsm11.yaml configs/experiments/nemo-b-mgsm11-l2r.yaml"
       ;;
     *)
       echo "unknown WORKER_EXPERIMENT '${WORKER_EXPERIMENT}' (known: comparison, nemotron)" >&2

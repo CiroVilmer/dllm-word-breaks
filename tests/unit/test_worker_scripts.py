@@ -27,6 +27,8 @@ RUN = f"{W}/run.sh"
 NEMO_SRC = REPO / "specs" / "nemotron_experiment" / "worker"
 NEMO_PREREG = REPO / "specs" / "nemotron_experiment" / "preregistration.md"
 NW = "specs/nemotron_experiment/worker"
+# the experiment 2 specs: a human fills their HUMAN-FILL line before the first launch (EXP_FILLED)
+NEMO_SPECS = ("nemo-a-mgsm", "nemo-a-flores", "nemo-b-mgsm11", "nemo-b-mgsm11-l2r")
 NEMO = {"WORKER_EXPERIMENT": "nemotron"}
 
 # `uv run python scripts/<x>.py <exit-code> <sleep-s>` and `uv run pytest -m gpu`: sleep, then exit.
@@ -62,6 +64,10 @@ def repo(tmp_path: Path) -> Path:
     # experiment 2 (Nemotron): its worker folder and preregistration; the scripts stay in W
     shutil.copytree(NEMO_SRC, r / NW)
     shutil.copy(NEMO_PREREG, r / "specs" / "nemotron_experiment" / "preregistration.md")
+    (r / "configs" / "experiments").mkdir(parents=True)
+    for name in NEMO_SPECS:
+        spec = f"configs/experiments/{name}.yaml"
+        shutil.copy(REPO / spec, r / spec)
     bin_dir = tmp_path / "bin"
     _write_exec(bin_dir / "uv", UV_STUB)
     _write_exec(bin_dir / "nvidia-smi", NVIDIA_STUB)
@@ -1027,6 +1033,8 @@ def _ready_nemo(repo: Path) -> None:
     _ready(repo)
     _fill(repo / NW / "prompt.md")
     _fill(repo / "specs" / "nemotron_experiment" / "preregistration.md")
+    for name in NEMO_SPECS:
+        _fill(repo / "configs" / "experiments" / f"{name}.yaml")
     smoke = repo / "results" / "nemotron" / "smoke"
     smoke.mkdir(parents=True)
     (smoke / "HUMAN_APPROVED").write_text("")
@@ -1245,6 +1253,37 @@ def test_nemotron_launcher_refuses_unfilled_placeholders(repo: Path) -> None:
     assert _launch(repo, **NEMO).returncode == 0
     # experiment 1 never checks these markers
     assert _launch(repo).returncode == 0
+
+
+def test_nemotron_launcher_refuses_a_spec_with_human_fill(repo: Path) -> None:
+    _ready_nemo(repo)
+    for name in NEMO_SPECS:
+        spec = repo / "configs" / "experiments" / f"{name}.yaml"
+        original = spec.read_text(encoding="utf-8")
+        spec.write_text("# HUMAN-FILL: batch\n" + original, encoding="utf-8")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and "HUMAN-FILL" in r.stdout and f"{name}.yaml" in r.stdout, (
+            r.stdout
+        )
+        assert not (repo.parent / "argv.txt").exists()
+        assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+        spec.write_text(original, encoding="utf-8")
+    # a missing spec is refused too
+    missing = repo / "configs" / "experiments" / "nemo-b-mgsm11-l2r.yaml"
+    original = missing.read_text(encoding="utf-8")
+    missing.unlink()
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "nemo-b-mgsm11-l2r.yaml is missing" in r.stdout, r.stdout
+    missing.write_text(original, encoding="utf-8")
+    assert _launch(repo, **NEMO).returncode == 0
+
+
+def test_shipped_nemotron_specs_still_carry_human_fill() -> None:
+    """The batch and batching are provisional until the smoke is approved: the shipped specs keep
+    the placeholder, so the launch gate refuses them."""
+    for name in NEMO_SPECS:
+        text = (REPO / "configs" / "experiments" / f"{name}.yaml").read_text(encoding="utf-8")
+        assert "# HUMAN-FILL: batch and batching from the approved smoke" in text, name
 
 
 def test_nemotron_launcher_needs_the_smoke_approval(repo: Path) -> None:
