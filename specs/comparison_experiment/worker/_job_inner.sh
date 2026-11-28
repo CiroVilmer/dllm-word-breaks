@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Detached body of one job. Called by job.sh only: _job_inner.sh <job-dir> <name> <runlog>.
 # Writes pid, runs the stored command, then writes `exit` atomically (exit.tmp then mv), `end` and the END line.
-# A TERM/INT trap records exit=143, so a stop or a preemption notice still leaves a final line when it can.
+# On TERM/INT the whole job is stopped first (TERM, KILL after 10 s) and exit=143 is recorded only after it is gone: the process
+# group on the setsid path, the descendant tree (parent-pid walk) on the nohup fallback, where a process that was reparented
+# away from the tree escapes the sweep. A TERM/INT trap records exit=143, so a stop or a preemption notice still leaves a final line when it can.
 # A GPU job (marker file `gpu`) first takes the VM-wide GPU reservation (_gpu_lock.sh) and writes its pid only after that, so the
 # launcher's wait for the pid file confirms the reservation. It holds it until it exits: with flock the command inherits the
 # lock fd, so the kernel frees it when the last process of the job is gone; with the mkdir fallback the EXIT trap removes it.
@@ -42,21 +44,71 @@ descendants_hold_lock() {
   exec 9>&-
   res_busy
 }
+# Fills MEMBERS with the live processes of the job other than this wrapper: every process of our process group (setsid path), or
+# every descendant found by walking parent pids (nohup path: a process reparented away from the tree is not found). PS_OK=0 when
+# `ps` cannot list processes (Git Bash): then only the command's own pid is known.
+MEMBERS=(); PS_OK=0; GRP=0
+job_members() {
+  local tmp="$D/.ps.$$" pid ppid pg st comm p n
+  local -A par pgd stt cmm
+  MEMBERS=(); PS_OK=0
+  ps -e -o pid=,ppid=,pgid=,stat=,comm= > "$tmp" 2> /dev/null || { rm -f "$tmp"; return 0; }
+  while read -r pid ppid pg st comm; do par[$pid]="$ppid"; pgd[$pid]="$pg"; stt[$pid]="$st"; cmm[$pid]="$comm"; done < "$tmp"
+  rm -f "$tmp"
+  [ "${#par[@]}" -gt 0 ] || return 0
+  PS_OK=1
+  for pid in "${!par[@]}"; do
+    [ "$pid" = "$$" ] && continue
+    [ "${cmm[$pid]}" = ps ] && continue           # our own listing
+    case "${stt[$pid]}" in Z*) continue ;; esac   # zombies are gone
+    if [ "$GRP" = 1 ]; then
+      [ "${pgd[$pid]}" = "$$" ] && MEMBERS+=("$pid")
+    else
+      p="${par[$pid]}"; n=0
+      while [ -n "$p" ] && [ "$p" != 0 ] && [ "$p" != 1 ] && [ "$n" -lt 64 ]; do
+        if [ "$p" = "$$" ]; then MEMBERS+=("$pid"); break; fi
+        p="${par[$p]:-}"; n=$((n + 1))
+      done
+    fi
+  done
+  return 0
+}
+# True when the command and everything it started are gone and no descendant holds the reservation.
+job_gone() {
+  job_members
+  if [ "$PS_OK" = 1 ]; then
+    [ "${#MEMBERS[@]}" -eq 0 ] || return 1
+  elif [ -n "$CHILD" ] && kill -0 "$CHILD" 2> /dev/null; then
+    return 1
+  fi
+  ! descendants_hold_lock
+}
+# signal_job <SIG>: TERM goes to the whole group on the setsid path (a group KILL would take this wrapper down before it records
+# the exit); everything else goes to the command plus every member found.
+signal_job() {
+  local sig="$1" p
+  if [ "$sig" = TERM ] && [ "$GRP" = 1 ]; then
+    if kill -TERM -- "-$$" 2> /dev/null; then return 0; fi
+    GRP=0
+  fi
+  job_members
+  for p in "${MEMBERS[@]}" "$CHILD"; do
+    if [ -n "$p" ]; then kill -"$sig" "$p" 2> /dev/null || true; fi
+  done
+  return 0
+}
 # TERM/INT: stop the whole job (command and every descendant), and only then record exit=143 and let the reservation go, so a
-# job that reads as ended no longer occupies the GPU. TERM first, KILL after 10 s of grace.
+# job that reads as ended no longer occupies the GPU. TERM first; whatever is still alive after 10 s gets KILL (a command that
+# ignores TERM included), so the exit is recorded after ~15 s at most.
 on_signal() {
   trap '' TERM INT
-  local grp=0 i
-  if group_mode; then grp=1; kill -TERM -- "-$$" 2> /dev/null || grp=0; fi
-  if [ "$grp" = 0 ] && [ -n "$CHILD" ]; then kill "$CHILD" 2> /dev/null; fi
-  [ -z "$CHILD" ] || wait "$CHILD" 2> /dev/null
-  for i in $(seq 1 100); do descendants_hold_lock || break; sleep 0.1; done
-  if descendants_hold_lock; then
-    if [ "$grp" = 1 ]; then
-      local p   # every other member of the group: a group KILL would take this wrapper down before it records the exit
-      for p in $(pgrep -g "$$" 2> /dev/null); do [ "$p" = "$$" ] || kill -KILL "$p" 2> /dev/null; done
-    fi
-    for i in $(seq 1 50); do descendants_hold_lock || break; sleep 0.1; done
+  local i
+  if group_mode; then GRP=1; fi
+  signal_job TERM
+  for i in $(seq 1 100); do job_gone && break; sleep 0.1; done
+  if ! job_gone; then
+    signal_job KILL
+    for i in $(seq 1 50); do job_gone && break; sleep 0.1; done
   fi
   finish 143
   exit 143

@@ -1307,13 +1307,17 @@ def test_gpu_reservation_is_held_until_the_job_exits(repo: Path) -> None:
     assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
 
 
-def test_gpu_reservation_is_released_when_the_job_is_terminated(repo: Path) -> None:
+@pytest.mark.parametrize("no_setsid", [False, True])
+def test_gpu_reservation_is_released_when_the_job_is_terminated(
+    repo: Path, no_setsid: bool
+) -> None:
     # TERM stops the whole job (the command and its grandchild, the stub's `sleep 20`) before the
     # job reads as ended, so another checkout starts at once: a 3 s wait is far shorter than the
-    # 20 s an orphan would hold the lock
+    # 20 s an orphan would hold the lock. Also on the nohup path (descendants found by parent pid).
     ck = _set_checkpoint(repo)
     repo2 = _second_checkout(repo)
-    assert _gpu_start(repo, "victim", 20).returncode == 0
+    extra = {"WORKER_NO_SETSID": "1"} if no_setsid else {}
+    assert _gpu_start(repo, "victim", 20, **extra).returncode == 0
     pid = (ck / "jobs" / "victim" / "pid").read_text().strip()
     subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
     assert _bash(repo, JOB, "wait", "victim", "--max", "20").returncode == 1
@@ -1323,6 +1327,29 @@ def test_gpu_reservation_is_released_when_the_job_is_terminated(repo: Path) -> N
     assert r.returncode == 0, r.stderr
     assert time.time() - t0 < 15
     assert _bash(repo2, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_job_that_ignores_term_is_killed_after_the_grace_period(repo: Path) -> None:
+    # a command that ignores TERM must not block the wrapper: after 10 s it gets KILL, the exit is
+    # recorded and the reservation is free
+    ck = _set_checkpoint(repo)
+    _write_exec(
+        repo.parent / "bin" / "uv",
+        "#!/usr/bin/env bash\ntrap '' TERM\nwhile :; do sleep 1; done\n",
+    )
+    assert _gpu_start(repo, "stubborn", 0).returncode == 0
+    pid = (ck / "jobs" / "stubborn" / "pid").read_text().strip()
+    t0 = time.time()
+    subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
+    while not (ck / "jobs" / "stubborn" / "exit").exists() and time.time() - t0 < 25:
+        time.sleep(0.2)
+    took = time.time() - t0
+    assert (ck / "jobs" / "stubborn" / "exit").read_text().strip() == "143"
+    assert took < 18, took
+    _write_exec(repo.parent / "bin" / "uv", UV_STUB)
+    r = _gpu_start(repo, "after", 0, WORKER_GPU_LOCK_WAIT="2")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "after", "--max", "30").returncode == 0
 
 
 def test_gpu_reservation_is_released_when_the_job_is_killed(repo: Path) -> None:
