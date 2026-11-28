@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-25
 updated: 2026-11-25
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, nemotron, issue-30, next-steps, finetuning-branch, stage-2]
 stage: 2
 log: "[[2026-11-21-ciro-checkpoint4-run]]"
-consumed_by: ""
+consumed_by: "[[2026-11-25-ciro-nemotron-next-steps]]"
 related: ["[[2026-11-02-comparison-models]]", "[[2026-11-21-checkpoint4-analysis]]", "[[fast-dllm-v2-paper]]", "[[2026-11-17-professor-audio-planner-vs-model]]"]
 ---
 
