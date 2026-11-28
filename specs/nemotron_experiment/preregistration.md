@@ -11,7 +11,7 @@ Experiment 1 (checkpoints 0 to 4, Fast-dLLM v2 7B, Spanish and English) left thr
 2. **At the same k, the grouping moves word breaks, not the score** [measured: checkpoint 2].
 3. **The Spanish deficit is the model's, not the planner's:** L2R ≈ PARD [measured: checkpoint 4].
 
-Fast-dLLM v2 was adapted with 1.31 B tokens, in English and with the diffusion loss only. Nemotron-Labs-Diffusion starts from a stronger base (Ministral 3) with another recipe [sourced: 2607.05722 §2, §5, as cited in the design]: about 345 B tokens with the diffusion loss while keeping the AR loss, sources that include Spanish, and an AR mode over the same weights.
+Fast-dLLM v2 (7B) was adapted with about 1.31 B tokens [sourced: Fast-dLLM v2 paper, Appendix A.1: 2,500 steps x 524,288 tokens; the abstract says "about 1B", an inconsistency of the paper; note `vault/10-research/models/fast-dllm-v2.md`], on data that are almost all English [measured: our sample of 1,600 records of the post-training dataset, `vault/10-research/papers/fast-dllm-v2-paper.md`; the paper does not state the data language] and with the diffusion loss only [reported by the design, not re-checked here]. Nemotron-Labs-Diffusion starts from a stronger base (Ministral 3) with another recipe [sourced: 2607.05722 §2, §5, as cited in the design]: about 345 B tokens with the diffusion loss while keeping the AR loss, sources that include Spanish, and an AR mode over the same weights.
 
 **Questions** (decided: Ciro):
 - how a newer diffusion model trained on more data behaves in Spanish;
@@ -61,18 +61,19 @@ All diffusion decoders are `co-reveal`, greedy, seed 0, `max_new_tokens` 512 on 
 
 Per cell and language, raw, each with a 95% interval:
 - **Score:** MGSM exact match with the extractor of section 7; FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
-- **Word breaks per 100 words:** `broken_words@2`, non_word + splice, Zipf τ 1.5 primary and 2.0 as sensitivity; duplicates reported apart as repetition. Languages: es and en (as in experiment 1) and, in B, de, fr, ru, bn, sw and te (8 of 11). ja, zh and th have no spaces between words, so the word definition (`\p{L}+`) does not apply. Every extension is unvalidated, like Spanish, which waits for table 36's labels. Known weaknesses: sw and te use Hunspell only, bn wordfreq only (`metrics/broken_words_v2.py` docstring).
+- **Word breaks per 100 words:** `broken_words@2`, non_word + splice, Zipf τ 1.5 primary and 2.0 as sensitivity; duplicates reported apart as repetition. Languages: es and en (as in experiment 1) and, in B, de, fr, ru, bn, sw and te (8 of 11). ja, zh and th have no spaces between words, so there is no word-break value for them: the scorer skips their items (null word-break columns, the skipped count is reported), and the other languages of the same spec are scored. Every extension is unvalidated, like Spanish, which waits for table 36's labels. Known weaknesses: sw and te use Hunspell only, bn wordfreq only (`metrics/broken_words_v2.py` docstring).
 - **Speed:** tokens per forward, forwards per word, NFE (prefill + decode + commit, counted in the loop).
+  - Forwards per word counts (decode + commit) forwards over the output words, and only where that word count is valid: `\p{L}+` words in es, en, de, fr, ru and sw; in bn and te the `broken_words@2` word (a letter run with its combining marks, because `\p{L}+` splits those words at every vowel sign: 3 te words read as 12 [measured, toy string]); absent (empty, with the reason in the table's `note`) in ja, th and zh, which have no whitespace word boundaries. The es and en values are those of experiment 1's definition.
 - **Length cuts:** outputs that hit the token cap.
 - **B only:** the token cost of each language's MGSM question relative to English, per tokenizer (`scripts/token_cost.py`). Tokens per word is not used because it is undefined in ja, zh and th.
 
 **Intervals.** Per-cell scores: percentile bootstrap over the cell's items. Paired contrasts (table T6): paired bootstrap over items, 10,000 resamples, seed 0; the Spanish and English versions of an item are resampled together.
 
-**Outputs** (design §7): tables T1 (scores), T2 (speed), T3 (word breaks), T4 (length cuts), T5 (token cost), T6 (the only table with differences: paired per-item differences with CI95, named "AR → diffusion, same weights" and "Qwen → Fast-dLLM v2"); figures A1-A3 and B1-B3, rendered by the humans with `scripts/nemotron_report.py`.
+**Outputs** (design §7): tables T1 (scores), T2 (speed), T3 (word breaks), T4 (length cuts), T5 (token cost), T6 (the only table with differences: paired per-item differences with CI95, decoder minus anchor, in three families named apart: "AR → diffusion, same weights (Nemotron)", "L2R → diffusion decoder, same weights (Nemotron)" and "Qwen → Fast-dLLM v2 (different weights)"). All six tables come from `scripts/nemotron_report.py`: the worker runs it with `--no-figures` after each checkpoint (Nemotron items only, so the Qwen family is empty there); the humans render figures A1-A3 and B1-B3 and the full T6 with the experiment 1 reference items. The T1 intervals of record are the tool's (percentile bootstrap over pairs, seed 0); `scripts/table37.py scores` intervals are a cross-check with another RNG stream, so their bounds differ slightly.
 
 ## 5. The L2R condition for experiment B (decision rule, fixed now)
 
-L2R runs in experiment B **only if** experiment A shows, in Nemotron, that PARD departs from L2R in Spanish **or** in English on MGSM: the paired 95% interval of the score difference PARD − L2R (MGSM, 200 items, per language, paired bootstrap of section 4) excludes 0. If neither interval excludes 0, PARD ≈ L2R, as in Fast-dLLM v2, and PARD stands for the quality of diffusion in this model.
+L2R runs in experiment B **only if** experiment A shows, in Nemotron, that PARD departs from L2R in Spanish **or** in English on MGSM: the paired 95% interval of the score difference PARD − L2R (MGSM, 200 items, per language, paired bootstrap of section 4) excludes 0. The statistic is the row of table T6 in the family "L2R → diffusion decoder, same weights (Nemotron)" with decoder `PARD t=0.9`, benchmark `mgsm`, per language (value, `ci_lo`, `ci_hi`; decoder minus anchor, so PARD − L2R), written by `scripts/nemotron_report.py` to `T6_paired_differences.csv`. If neither interval excludes 0, PARD ≈ L2R, as in Fast-dLLM v2, and PARD stands for the quality of diffusion in this model.
 
 **Who applies it.** The humans, after checkpoint 1 and before approving checkpoint 2. They write `results/nemotron/checkpoint-1/L2R_DECISION.md` with the two differences, their intervals and exactly one line `l2r: run` or `l2r: skip`. The worker cannot write that file (settings deny rule), and `run.sh` refuses checkpoint 2 while it is missing or older than checkpoint 1's last launch or job.
 
@@ -85,6 +86,8 @@ All are [hypothesis], on raw scores; the contrasts are read in T6. They are froz
 - **P3.** In Nemotron, Spanish word breaks at k = 4 are below those of Fast-dLLM v2 at k = 4: its tokenizer splits Spanish less (20 % of words in several tokens against 33 % [measured: fertility smoke 2026-11-25]).
 - **P4.** On the curve, Nemotron's PARD is further from its AR mode in tier 0 (bn, sw, te) than in tier 2 (de, es, fr, ja, zh).
 - **P5.** Nemotron's PARD tokens per forward fall as the language's token cost rises.
+
+T6 reports decoder minus anchor, so P1's AR − L2R is minus the `L2R` row of the AR family, and P2's L2R − k = 4 is minus the `k=4` row of the L2R family. The paired (es loss − en loss) interval of P2 is not computed by `scripts/nemotron_report.py` (open question, section 11).
 
 How each prediction is scored against T6 (point estimate or interval, and for P4 and P5 the pooling across languages) is not fixed by the design. A proposal, not reviewed by a human (section 12): P1 holds if both paired AR − L2R intervals lie inside (−3, +3) pp; P2 holds if both L2R − k = 4 intervals lie above 0 and the paired interval of (es loss − en loss) does not lie entirely above 0; P3 compares the two models' Spanish k = 4 rates with their intervals (unpaired: different models); P4 compares the mean |PARD − AR| of tier 0 with that of tier 2; P5 is read from figure B3 as a Spearman correlation over the 11 languages, descriptive.
 
@@ -131,7 +134,8 @@ The design estimates 2.7–6.8 L4-hours in total [hypothesis: design §11, from 
 ## 11. Open questions
 
 - The scoring rule of each prediction (section 6) has no human decision yet.
-- The design (§5 table) lists Hunspell for bn; the code excludes `bn_BD` (it does not load in spylls 0.1.7) and scores bn with wordfreq only (`metrics/hunspell.py` docstring). Section 4 follows the code.
+- bn has no Hunspell dictionary: `bn_BD` does not load in spylls 0.1.7, so bn is scored with wordfreq only (`metrics/hunspell.py` docstring; the design's §5 table says the same). Section 4 follows the code.
+- The paired difference-in-differences of P2 (es loss − en loss, items paired by `pair`) has no tool yet; the humans compute it from `items.csv` or a tool is added before checkpoint 1 is read.
 
 ## 12. Not reviewed by a human
 

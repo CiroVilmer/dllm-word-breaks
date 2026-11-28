@@ -1376,6 +1376,17 @@ def test_nemotron_settings_json_policy() -> None:
         "uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml",
     ):
         assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    # the report tables (T1-T6) on CPU, without figures: the figures are the humans'
+    report = "uv run python scripts/nemotron_report.py"
+    assert any(
+        _bash_rule_matches(a, f"{report} --no-figures --out-dir results/nemotron/checkpoint-1/t")
+        for a in bash_allow
+    )
+    for cmd in (
+        f"{report} --out-dir x --items y",
+        "uv run --with matplotlib python scripts/nemotron_report.py --out-dir x",
+    ):
+        assert not any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
     assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
     # every deny rule of experiment 1 that is not a path rule is kept as is
     exp1 = json.loads((WORKER_SRC / "settings.json").read_text())["permissions"]["deny"]
