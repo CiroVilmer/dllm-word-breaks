@@ -24,6 +24,9 @@ reference items for the figures and the full T6.
 The T1 intervals of record are this script's (percentile bootstrap over pairs, seed 0, 10,000
 resamples); `scripts/table37.py scores` intervals are a cross-check with another RNG stream, so
 their bounds differ slightly.
+MGSM scores: the primary score is the final-answer extractor (`mgsm_final_correct`, unvalidated
+against human labels), the lm-eval flexible-extract mean is the `secondary_*` columns of T1; an
+items.csv without `mgsm_final_correct` is refused (rerun `bench.py rows`).
 Definitions: `dllm_planners.analysis.nemotron`.
 """
 
@@ -35,7 +38,7 @@ import sys
 from pathlib import Path
 
 from dllm_planners.analysis import nemotron as N
-from dllm_planners.analysis.items import read_items_csv
+from dllm_planners.analysis.items import items_csv_has_columns, read_items_csv
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,7 +61,14 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     rows = []
     for path in (*a.items, *a.ref_items):
-        for r in read_items_csv(path):
+        part = read_items_csv(path)
+        has_mgsm = any(N.bench_of(r) == "mgsm" for r in part)
+        if has_mgsm and not items_csv_has_columns(path, [N.MGSM_PRIMARY]):
+            p.error(
+                f"{path} has no {N.MGSM_PRIMARY} column (built before the final-answer MGSM score "
+                f"existed): rerun `uv run python scripts/bench.py rows <spec>` to rebuild it"
+            )
+        for r in part:
             r["_source"] = str(path)
             rows.append(r)
     with a.token_cost.open(newline="", encoding="utf-8") as fh:

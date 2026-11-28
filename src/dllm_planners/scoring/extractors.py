@@ -9,6 +9,8 @@ model's style (observed 2026-11-25). Two candidates:
 
 Both cut the text at the first stop-token string first. Hypothesis: `final_answer` misreads less
 than the last number; unverified until compared with human labels (`scripts/extractor_eval.py`).
+`final_answer` is the primary MGSM score of the Nemotron analysis (decision 2026-11-28) while it is
+still unvalidated against human labels: its numbers are "extractor-dependent", never ground truth.
 """
 
 from __future__ import annotations
@@ -21,7 +23,13 @@ STOP_STRINGS = ("<|im_end|>", "<|endoftext|>", "<|eot_id|>", "<|end_of_text|>", 
 _NUM_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
 _BOXED_RE = re.compile(r"\\boxed\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?¡¿])\s+|\n+")
+# Sentence ends are `. ! ?` followed by white space, or a line break. `¡` and `¿` OPEN Spanish
+# sentences, so they are not split points. Numbered-list markers ("1." alone, or "2." closing a
+# piece) are not sentences either: `_split_sentences` DROPS them, so a step number is never taken
+# for "the last sentence with a number".
+_SENTENCE_SPLIT = re.compile(r"((?<=[.!?])\s+|\n+)")
+_BARE_MARKER_RE = re.compile(r"\d{1,2}\.")
+_TRAILING_MARKER_RE = re.compile(r"(?:^|\s)(\d{1,2})\.$")
 
 
 def strip_stop(text: str) -> str:
@@ -32,6 +40,47 @@ def strip_stop(text: str) -> str:
         if k != -1:
             cut = min(cut, k)
     return text[:cut]
+
+
+def _split_sentences(text: str) -> list[str]:
+    """Sentences of `text` (see `_SENTENCE_SPLIT`) with numbered-list markers removed.
+
+    A marker is a bare 1-2 digit number plus a period, followed by more text, that starts a list
+    (1) or continues it (previous marker + 1): a whole piece ("1." at the start of the answer or
+    of a line), or the end of a piece cut at a space ("First step 2. Second"). At a line break the
+    trailing number is kept ("... = 3.\n" ends a sentence). A last piece is a marker only when it
+    continues a list ("... 3." after 1 and 2): "The answer is:\n18." keeps 18. Markers are
+    dropped, so "3. Total: 18" reads "Total: 18".
+    Heuristic, not validated against human labels (E1)."""
+    parts = _SENTENCE_SPLIT.split(text)
+    pieces = [
+        (parts[i], parts[i + 1] if i + 1 < len(parts) else "") for i in range(0, len(parts), 2)
+    ]
+    pieces = [(p, sep) for p, sep in pieces if p]
+    out: list[str] = []
+    last_marker: int | None = None
+    for i, (piece, sep) in enumerate(pieces):
+        has_next = i + 1 < len(pieces)
+        if _BARE_MARKER_RE.fullmatch(piece):
+            n = int(piece[:-1])
+            continues = last_marker is not None and n == last_marker + 1
+            # a list start ("1.") needs an item after it; a dangling last marker only continues
+            if continues or (has_next and n == 1):
+                last_marker = n
+                continue
+        m = _TRAILING_MARKER_RE.search(piece)
+        if (
+            has_next
+            and "\n" not in sep
+            and m
+            and last_marker is not None
+            and int(m.group(1)) == last_marker + 1
+        ):
+            last_marker = int(m.group(1))
+            piece = piece[: m.start(1)].strip()
+        if piece:
+            out.append(piece)
+    return out
 
 
 def _to_float(token: str) -> float | None:
@@ -76,7 +125,7 @@ def final_answer(text: str) -> float | None:
     boxed = _boxed(text)
     if boxed is not None:
         return boxed
-    sentences = [s for s in _SENTENCE_SPLIT.split(text) if _numbers(s)]
+    sentences = [s for s in _split_sentences(text) if _numbers(s)]
     if not sentences:
         return None
     last = sentences[-1]

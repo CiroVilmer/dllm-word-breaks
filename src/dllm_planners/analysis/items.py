@@ -176,6 +176,10 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("gold_answer", STR),
     ("extracted_answer", STR),
     ("extraction_failed", BOOL),
+    # MGSM final-answer extractor (scoring/extractors.final_answer), the primary MGSM score of the
+    # Nemotron analysis; null for non-MGSM items (`mgsm_final_correct` also without a gold number)
+    ("mgsm_final_answer", FLOAT),
+    ("mgsm_final_correct", FLOAT),
     ("lm_eval_until_hit", STR),
     ("ifeval_inst_n", INT),
     ("ifeval_inst_strict_followed", INT),
@@ -243,6 +247,10 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
 )
 RESULTS_COLUMNS_V0: tuple[str, ...] = tuple(name for name, _ in _COLUMNS)
 COLUMN_TYPES: dict[str, str] = dict(_COLUMNS)
+# Columns added after the first files were written: `read_items_csv` still reads a file without
+# them (experiment 1's items.csv, built before the Nemotron analysis) and gives them as None.
+# Consumers that need them (`scripts/nemotron_report.py`) check `items_csv_has_columns` and refuse.
+LATE_COLUMNS: tuple[str, ...] = ("mgsm_final_answer", "mgsm_final_correct")
 
 # --- dataset names ------------------------------------------------------------------------------
 
@@ -689,6 +697,33 @@ def _cost_columns(steps, result, manifest, dims, stop_ids) -> dict[str, Any]:
     }
 
 
+def _gold_number(answer: Any) -> float | None:
+    try:
+        value = float(str(answer).replace(",", "").strip())
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def mgsm_final_columns(bench: str, output_text: str, answer: Any) -> dict[str, Any]:
+    """`mgsm_final_answer` / `mgsm_final_correct` of one item: `extractors.final_answer` over the
+    output cut at the first stop string (the text the bench scores), compared with the gold number
+    by `same_number`. Null for non-MGSM items; `mgsm_final_correct` null without a gold number
+    and 0.0 when nothing is extracted. The extractor is not validated against human labels yet
+    [hypothesis: reads the final answer better than flexible-extract on Nemotron's LaTeX endings;
+    measured on the smoke: vault/30-experiments/2026-11-28-nemotron-smoke.md section 4]."""
+    if bench != "mgsm":
+        return {}
+    from dllm_planners.scoring.extractors import final_answer, same_number
+
+    got = final_answer(output_text)
+    gold = _gold_number(answer)
+    return {
+        "mgsm_final_answer": got,
+        "mgsm_final_correct": None if gold is None else float(same_number(got, gold)),
+    }
+
+
 def _quality_columns(q) -> dict[str, Any]:
     if q is None:
         return {}
@@ -939,6 +974,7 @@ def build_item_rows(
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
                 **shortfall_columns(steps),
                 **_quality_columns(quality.get(item.id)),
+                **mgsm_final_columns(bench, result["output_text"], item.answer),
                 **(sample_bw or {}),
                 **_cost_columns(steps, result, manifest, dims, stop_ids),
             )
@@ -1045,18 +1081,27 @@ def write_items_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> Path:
     return path
 
 
+def items_csv_has_columns(path: Path, columns: Sequence[str]) -> bool:
+    """Whether the header of the items.csv at `path` holds every one of `columns`."""
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        header = next(csv.reader(handle), [])
+    return all(c in header for c in columns)
+
+
 def read_items_csv(path: Path) -> list[dict[str, Any]]:
     with Path(path).open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         header = tuple(next(reader))
-        if header != RESULTS_COLUMNS_V0:
+        legacy = tuple(c for c in RESULTS_COLUMNS_V0 if c not in LATE_COLUMNS)
+        if header not in (RESULTS_COLUMNS_V0, legacy):
             raise ValueError(
                 f"{path}: header does not match the current {RESULTS_SCHEMA_VERSION} column "
                 "list (a file from an older build of the same version?); regenerate it"
             )
         rows = []
         for record in reader:
-            row = {name: _decode(name, text) for name, text in zip(header, record, strict=True)}
+            row = dict.fromkeys(RESULTS_COLUMNS_V0)
+            row.update({n: _decode(n, t) for n, t in zip(header, record, strict=True)})
             if row["schema_version"] != RESULTS_SCHEMA_VERSION:
                 raise ValueError(f"{path}: row with schema_version {row['schema_version']!r}")
             rows.append(row)
@@ -1183,6 +1228,9 @@ __all__ = [
     "ITEMS_NAME",
     "ItemsError",
     "ItemsReport",
+    "LATE_COLUMNS",
+    "items_csv_has_columns",
+    "mgsm_final_columns",
     "RESULTS_COLUMNS_V0",
     "RESULTS_SCHEMA_VERSION",
     "SCOPE_KEYS",

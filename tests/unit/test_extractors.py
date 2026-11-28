@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 from dllm_planners.scoring.extractors import (
+    _boxed,
     final_answer,
     lenient_answer,
+    strip_stop,
     wilson_ci,
 )
 
@@ -224,3 +226,52 @@ def test_score_dollar_official_and_none_sentinel(tmp_path):
     assert by["official"]["errors"] == "1"
     assert by["final"]["errors"] == "1"
     assert by["lenient"]["errors"] == "1"
+
+
+def test_spanish_inverted_marks_do_not_split_sentences():
+    # `¡`/`¿` open a sentence: the old split cut after them, orphaning the number
+    assert final_answer("Gasta 3 + 4 = 7 dólares. ¿Cuántos quedan? ¡Quedan 12!") == 12
+    assert final_answer("Tiene 5 manzanas. ¡Qué bien!") == 5
+    assert final_answer("Primero 2 + 3 = 5.\n¿Y el total? Es ¡20 en total!") == 20
+
+
+def test_list_markers_do_not_make_a_step_number_the_last_sentence():
+    text = "1. Buy 4 pens 2. Buy 5 notebooks 3. Total: 18"
+    assert final_answer(text) == 18
+    assert final_answer("1. First step\n2. Second step\n3. Total: 18") == 18
+    # marker alone on its line, then the item
+    assert final_answer("Steps:\n1.\nAdd 3 and 4\n2.\nThe total is 7") == 7
+
+
+def test_trailing_list_marker_is_not_the_answer():
+    text = "1. Add 3 and 4 to get 7. 2. Then double it to get 14. 3."
+    # a dangling final marker has no item: it must not hide the last real sentence
+    assert final_answer(text) == 14
+
+
+def test_smoke_style_boxed_ending():
+    text = "Step 1. Cost 3 x 4 = 12.\nStep 2. Add 6.\n\n$$ \\boxed{18} $$"
+    assert _boxed(text) == 18  # the boxed rule fires, not the sentence fallback
+    assert final_answer(text) == 18
+    text = "**Respuesta:** hay 7 en total.\n\n$$ \\boxed{18} $$<|im_end|>"
+    assert _boxed(strip_stop(text)) == 18
+    assert final_answer(text) == 18
+
+
+def test_sentence_number_followed_by_period_is_kept():
+    # not a list: no previous marker, the number ends the sentence
+    assert final_answer("He pays 3. Then he pays 5. Then rests") == 5
+    assert final_answer("The total is 18.") == 18
+
+
+def test_a_real_sentence_ending_in_the_next_list_number_keeps_its_answer():
+    assert final_answer("1. 3 + 4 = 7.\n2. 7 - 4 = 3.") == 3
+    assert final_answer("1. Add 3 and 4.\n2. Subtract 4.\nSo the answer is 3.") == 3
+    # the inline list cases still drop their markers
+    assert final_answer("1. Buy 4 pens 2. Buy 5 notebooks 3. Total: 18") == 18
+
+
+def test_a_lone_number_line_is_an_answer_when_no_list_precedes_it():
+    assert final_answer("The answer is:\n18.") == 18
+    assert final_answer("En total tiene:\n12.") == 12
+    assert final_answer("Total:\n2.") == 2

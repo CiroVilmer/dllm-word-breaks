@@ -259,6 +259,8 @@ NEW_IN_V0: tuple[str, ...] = (
     "task",
     "doc_id",
     "quality_note",
+    "mgsm_final_answer",
+    "mgsm_final_correct",
     "quality_metric",
     "quality_metric_secondary",
     "lm_eval_until_hit",

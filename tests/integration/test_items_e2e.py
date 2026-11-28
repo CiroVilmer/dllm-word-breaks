@@ -24,6 +24,7 @@ from dllm_planners.analysis.contrasts import (  # noqa: E402
     q_language_gap,
 )
 from dllm_planners.analysis.items import (  # noqa: E402
+    LATE_COLUMNS,
     RESULTS_COLUMNS_V0,
     ItemsError,
     build_item_rows,
@@ -739,3 +740,49 @@ def test_registered_task_path_on_the_real_mgsm_pilot(tmp_path, monkeypatch):
         assert r["quality_primary"] == expected[r["item_id"]], r["item_id"]
         assert r["quality_secondary"] == expected[r["item_id"]]  # the strict cue is there too
         assert r["eos_suppress"] is None  # no LLaDA suppression on these models
+
+
+def test_mgsm_rows_get_the_final_answer_columns_and_nothing_else_changes(chain):
+    from dllm_planners.scoring.extractors import final_answer, same_number
+    from dllm_planners.trace import io as trace_io
+
+    mgsm = chain["mgsm_report"].rows
+    assert mgsm and all(r["mgsm_final_correct"] in (0.0, 1.0) for r in mgsm)
+    for r in mgsm:
+        result = trace_io.read_result(chain["runs"] / r["run_id"] / "samples" / r["item_id"])
+        got = final_answer(result["output_text"])
+        assert r["mgsm_final_answer"] == got
+        assert r["mgsm_final_correct"] == float(same_number(got, float(r["gold_answer"])))
+    # FLORES+ rows: the columns exist and are null
+    assert all(
+        r["mgsm_final_answer"] is None and r["mgsm_final_correct"] is None
+        for r in chain["flores_report"].rows
+    )
+    # every other column keeps its place: the old column list is the new one minus the two
+    assert tuple(c for c in RESULTS_COLUMNS_V0 if c not in LATE_COLUMNS) == tuple(
+        c for c in tuple(mgsm[0]) if c not in LATE_COLUMNS
+    )
+
+
+def test_a_file_without_the_new_columns_still_reads_with_them_null(chain, tmp_path):
+    import csv
+
+    from dllm_planners.analysis.items import items_csv_has_columns
+
+    rows = chain["mgsm_report"].rows
+    path = write_items_csv(tmp_path / "new.csv", rows)
+    assert items_csv_has_columns(path, LATE_COLUMNS)
+    with path.open(encoding="utf-8", newline="") as fh:
+        table = list(csv.reader(fh))
+    keep = [i for i, c in enumerate(table[0]) if c not in LATE_COLUMNS]
+    old = tmp_path / "old.csv"
+    with old.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows([[row[i] for i in keep] for row in table])
+    assert not items_csv_has_columns(old, LATE_COLUMNS)
+    back = read_items_csv(old)
+    assert len(back) == len(rows)
+    for got, want in zip(back, rows, strict=True):
+        assert {k: v for k, v in got.items() if k not in LATE_COLUMNS} == {
+            k: v for k, v in want.items() if k not in LATE_COLUMNS
+        }
+        assert got["mgsm_final_correct"] is None and got["mgsm_final_answer"] is None
