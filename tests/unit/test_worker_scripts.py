@@ -1804,6 +1804,13 @@ def test_nemotron_settings_json_policy() -> None:
         "uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml",
     ):
         assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    # the L2R check of the first samples (CPU, reads the run directory)
+    assert any(
+        _bash_rule_matches(
+            a, "uv run python scripts/check_l2r_trace.py --run-dir runs/x --langs es"
+        )
+        for a in bash_allow
+    )
     # the report tables (T1-T6) on CPU, without figures: the figures are the humans'
     report = "uv run python scripts/nemotron_report.py"
     assert any(
@@ -1860,3 +1867,61 @@ def test_nemotron_prompt_names_its_checkpoints_and_roots() -> None:
     # Fast-dLLM v2-only rules are left out
     for absent in ("sub-block 8", "results/comparison-final/checkpoint-<N>/", "speed_dllm.py"):
         assert absent not in text, absent
+
+
+def _prompt_commands() -> list[str]:
+    """Every `uv run python scripts/<x>.py ...` command the prompt names (inside backticks), also
+    the `bench.py <sub> ...` shorthand and the command after `--` of a `job.sh start` line."""
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    out = []
+    for c in re.findall(r"`([^`]+)`", text):
+        c = c.split(" -- ")[-1]
+        if c.startswith("bench.py "):
+            c = "uv run python scripts/" + c
+        if c.startswith("uv run python scripts/"):
+            out.append(c)
+    return out
+
+
+def test_nemotron_prompt_commands_are_allowed_and_use_real_flags() -> None:
+    """Every script command the prompt names is allowed (settings.json for a direct run or the
+    nemotron root's job.sh list), and every `--flag` in it exists in that script's source."""
+    commands = _prompt_commands()
+    scripts = {re.match(r"uv run python scripts/(\w+)\.py", c).group(1) for c in commands}
+    assert {"bench", "nemotron_report", "table37", "token_cost", "check_l2r_trace"} <= scripts
+    allow = json.loads((NEMO_SRC / "settings.json").read_text())["permissions"]["allow"]
+    exp = (WORKER_SRC / "experiments.sh").read_text(encoding="utf-8")
+    job_scripts = set(
+        re.search(r"EXP_SCRIPTS='([^']+)'", exp.split("nemotron)")[1]).group(1).split("|")
+    )
+    for name in scripts:
+        assert any(f"scripts/{name}.py" in a for a in allow) or name in job_scripts, name
+    for cmd in commands:
+        name = re.match(r"uv run python scripts/(\w+)\.py", cmd).group(1)
+        source = (REPO / "scripts" / f"{name}.py").read_text(encoding="utf-8")
+        for flag in re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", cmd):
+            assert f'"{flag}"' in source, (cmd, flag)
+
+
+def test_nemotron_prompt_states_the_launch_prep_3_rules() -> None:
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    for needle in (
+        "--only-cell <cell_id>",
+        "rows <spec> --complete-only",
+        "job.sh stop <name>",
+        "check_l2r_trace.py",
+        '`chosen == [min(cand)]` and `why == ["forced_leftmost"]`',
+        "L2R -> diffusion decoder, same weights (Nemotron)",
+        "--n-resamples 10000 --seed 0",
+        "union",
+        "unmatched",
+        "git diff --name-only <recorded sha> HEAD",
+        "all four must PASS",
+        "point estimates with no interval",
+        "Multiply the `score`, `ci95_low` and `ci95_high`",
+        "nfe_to_last_content",
+        "`l2r: run` or `l2r: skip`",
+    ):
+        assert needle in text, needle
+    # the copied rule that suppressed unvalidated measurements is gone
+    assert "not validated, or cut by the cap is listed as absent" not in text
