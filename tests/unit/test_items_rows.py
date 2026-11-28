@@ -613,8 +613,9 @@ def test_out_words_by_language_final_review_b():
     bn = _letters_result(["আমি", " বাংলায়", " কথা", " বলি"], [1, 2, 3, 4])
     assert out_words(te, lang="te", **kw) == 3
     assert out_words(bn, lang="bn", **kw) == 4
-    assert out_words(te, **kw) > 3  # `\p{L}+` alone splits Telugu words at every vowel sign
-    assert out_words(bn, **kw) > 4
+    # `\p{L}+` alone splits Telugu and Bengali words at the vowel signs [measured: 2026-11-28]
+    assert out_words(te, **kw) == 11
+    assert out_words(bn, **kw) == 6
     ja = _letters_result(["これは", "テスト", "です"], [1, 2, 3])
     for lang in ("ja", "th", "zh"):
         assert out_words(ja, lang=lang, **kw) is None

@@ -435,7 +435,8 @@ def out_words(
     `lang` picks the word definition where `\\p{L}+` is wrong (final review B, Important 2):
     - bn and te (`MARK_JOINED_LANGS`): the `broken_words@2` word, a letter run that takes its
       combining marks and zero-width joiners (`\\p{L}+` splits those words at every vowel sign:
-      3 te words read as 12 [measured, toy string]);
+      a 3-word te phrase reads as 11 and a 4-word bn phrase as 6 [measured: 2026-11-28, the toy
+      strings of `test_out_words_by_language_final_review_b`]);
     - ja, zh and th (`UNSUPPORTED_LANGS`): no whitespace word boundaries, so there is no word
       count: null (the cost per word is undefined there, not 0);
     - any other language or None (es, en and the rest): `\\p{L}+`, unchanged."""
