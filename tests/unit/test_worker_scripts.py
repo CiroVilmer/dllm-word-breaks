@@ -1157,7 +1157,7 @@ def test_nemotron_job_command_allowlist(repo: Path) -> None:
     ck = _set_nemo_checkpoint(repo, 1)
     gpu_ok = [
         "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
-        f"{BENCH} run configs/experiments/nemo-a-mgsm.yaml --only-cell abc123def456",
+        f"{BENCH} run configs/experiments/nemo-a-mgsm.yaml --only-cell abc123def456 --no-report",
         "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
         "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
         "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py -rA",
@@ -1419,7 +1419,7 @@ def test_gpu_job_that_ignores_term_is_killed_after_the_grace_period(repo: Path) 
         time.sleep(0.2)
     took = time.time() - t0
     assert (ck / "jobs" / "stubborn" / "exit").read_text().strip() == "143"
-    assert took < 18, took
+    assert 10 <= took < 25, took  # TERM, 10 s grace, KILL: ~15-17 s unloaded, more under load
     _write_exec(repo.parent / "bin" / "uv", UV_STUB)
     r = _gpu_start(repo, "after", 0, WORKER_GPU_LOCK_WAIT="2")
     assert r.returncode == 0, r.stderr
@@ -1906,7 +1906,11 @@ def test_nemotron_prompt_commands_are_allowed_and_use_real_flags() -> None:
 def test_nemotron_prompt_states_the_launch_prep_3_rules() -> None:
     text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
     for needle in (
-        "--only-cell <cell_id>",
+        "--only-cell <cell_id> --no-report",
+        "`bench.py report <spec>`",
+        "report-<UTC timestamp",
+        "no-decode-steps",
+        "never build it from the slug",
         "rows <spec> --complete-only",
         "job.sh stop <name>",
         "check_l2r_trace.py",
