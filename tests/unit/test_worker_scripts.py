@@ -1278,12 +1278,24 @@ def test_nemotron_launcher_refuses_a_spec_with_human_fill(repo: Path) -> None:
     assert _launch(repo, **NEMO).returncode == 0
 
 
-def test_shipped_nemotron_specs_still_carry_human_fill() -> None:
-    """The batch and batching are provisional until the smoke is approved: the shipped specs keep
-    the placeholder, so the launch gate refuses them."""
+def test_nemotron_filled_list_names_every_spec(repo: Path) -> None:
+    """The gate's wiring, whatever the state of the committed files: the nemotron root's
+    EXP_FILLED lists the four specs, and experiment 1's root lists nothing."""
+
+    def filled(experiment: str) -> list[str]:
+        r = _bash(
+            repo,
+            "-c",
+            f". {W}/experiments.sh; WORKER_EXPERIMENT={experiment} worker_experiment; "
+            'printf "%s\\n" $EXP_FILLED',
+        )
+        assert r.returncode == 0, r.stderr
+        return r.stdout.split()
+
+    nemo = filled("nemotron")
     for name in NEMO_SPECS:
-        text = (REPO / "configs" / "experiments" / f"{name}.yaml").read_text(encoding="utf-8")
-        assert "# HUMAN-FILL: batch and batching from the approved smoke" in text, name
+        assert f"configs/experiments/{name}.yaml" in nemo, nemo
+    assert filled("comparison") == []
 
 
 def test_nemotron_launcher_needs_the_smoke_approval(repo: Path) -> None:
