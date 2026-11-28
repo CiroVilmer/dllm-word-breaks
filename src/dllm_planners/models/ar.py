@@ -171,6 +171,33 @@ class ARAdapter:
     def _argmax(self, logits: torch.Tensor, probs: torch.Tensor) -> torch.Tensor:
         return (probs if self.argmax_over == "probs" else logits).argmax()
 
+    @staticmethod
+    def step_view(
+        logits: torch.Tensor,
+        slot: int,
+        cache_len: int,
+        *,
+        top_k: int,
+        argmax_over: Literal["probs", "logits"],
+    ) -> StepView:
+        """The `StepView` of one AR step from the last logits `[vocab]` (the logit at `slot - 1`
+        predicts `slot`, over a cache of `cache_len` tokens). Shared with the batched Nemotron AR
+        decoder (`models/nemotron_batch.py`), so both build reveals the same way."""
+        probs = torch.softmax(logits.float(), dim=-1)
+        top_p, top_ids = torch.topk(probs, min(top_k, probs.shape[-1]))
+        # greedy as prefill (ties: first index)
+        tok = (probs if argmax_over == "probs" else logits).argmax().reshape(1)
+        entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
+        return StepView(
+            pos=torch.tensor([slot], device=logits.device),
+            tok=tok,
+            conf=probs[tok],
+            entropy=entropy.reshape(1),
+            top_ids=top_ids.unsqueeze(0),
+            top_p=top_p.unsqueeze(0),
+            cost=ForwardCost(1, cache_len + 1, 1),
+        )
+
     @torch.no_grad()
     def prefill(self, prompt_ids: torch.Tensor) -> Prefill:
         self._check_device(prompt_ids)
@@ -194,18 +221,8 @@ class ARAdapter:
         if cache_len != slot - 1:
             raise ValueError(f"cache holds {cache_len} tokens but slot {slot} needs {slot - 1}")
         logits, _ = self._last_logits(fed.unsqueeze(0), slot - 1, state.cache)  # cache in place
-        probs = torch.softmax(logits.float(), dim=-1)  # logit at slot-1 predicts slot
-        top_p, top_ids = torch.topk(probs, min(self.top_k, probs.shape[-1]))
-        tok = self._argmax(logits, probs).reshape(1)  # greedy as prefill (ties: first index)
-        entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
-        return StepView(
-            pos=torch.tensor([slot], device=state.tokens.device),
-            tok=tok,
-            conf=probs[tok],
-            entropy=entropy.reshape(1),
-            top_ids=top_ids.unsqueeze(0),
-            top_p=top_p.unsqueeze(0),
-            cost=ForwardCost(1, cache_len + 1, 1),
+        return self.step_view(
+            logits, slot, cache_len, top_k=self.top_k, argmax_over=self.argmax_over
         )
 
     def after_window(self, state: DecodeState, window: Window) -> None:
