@@ -20,15 +20,15 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-from dllm_planners.models.registry import get_entry
 from dllm_planners.tokenization.fertility import TokenizerSpec
+from dllm_planners.tokenization.loading import QWEN25, load_tokenizer_specs
 from dllm_planners.tokenization.token_cost import token_cost_table
 
 MGSM_REPO = "juletxara/mgsm"
 MGSM_REVISION = "b2f13d426afe3be8d69a7e739b36724db8b66bbc"
 MGSM_LANGS = ("bn", "de", "en", "es", "fr", "ja", "ru", "sw", "te", "th", "zh")
 TOKENIZER_MODELS = {
-    "qwen2.5": ("fast-dllm-v2-7b", "Fast-dLLM v2 7B, Dream-v0-Instruct-7B, Qwen2.5-7B-Instruct"),
+    "qwen2.5": QWEN25,
     "nemotron": ("nemotron-labs-diffusion-3b", "Nemotron-Labs Diffusion 3B"),
 }
 COLUMNS = (
@@ -56,23 +56,7 @@ def load_questions() -> dict[str, dict[str, str]]:
 
 
 def load_tokenizers() -> dict[str, TokenizerSpec]:
-    from transformers import AutoTokenizer
-
-    specs = {}
-    for key, (model_key, models) in TOKENIZER_MODELS.items():
-        entry = get_entry(model_key)
-        tok = AutoTokenizer.from_pretrained(
-            entry["hf_id"], revision=entry["revision"], trust_remote_code=True
-        )
-        if not tok.is_fast:
-            raise RuntimeError(f"{entry['hf_id']} tokenizer is not fast: no offset mapping")
-
-        def offsets(text, tok=tok):
-            enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
-            return [tuple(o) for o in enc["offset_mapping"]]
-
-        specs[key] = TokenizerSpec(key, entry["revision"], models, offsets)
-    return specs
+    return load_tokenizer_specs(TOKENIZER_MODELS)
 
 
 def _fmt(v) -> str:
