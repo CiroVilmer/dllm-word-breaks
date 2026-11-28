@@ -178,6 +178,26 @@ def test_profile_routes_through_the_nemotron_loader():
     assert tuple(policy.stop_ids) == (STOP_ID,) and policy.early_exit is True
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"engine": "hf-generate", "batch_size": 16},
+        {"engine": "hf-generate", "batch_size": 1},
+        {"engine": "batched", "batch_size": 16},
+    ],
+)
+def test_profile_refuses_engines_other_than_loop(fields):
+    cfg = replace(resolve_defaults(RunConfig(model=KEY)), **fields)
+    problems = validate_config(cfg)
+    assert len(problems) == 1 and "--engine" in problems[0], problems
+
+
+def test_profile_still_runs_the_ar_pair_checks():
+    cfg = RunConfig(model=KEY, pairs_with="qwen3-0.6b-mdlm")
+    [problem] = validate_config(cfg)
+    assert "--pairs-with" in problem
+
+
 def test_loader_uses_load_nemotron_and_the_pair_stop_set(monkeypatch):
     from dllm_planners.models import nemotron_ar
     from dllm_planners.models.registry import get_entry

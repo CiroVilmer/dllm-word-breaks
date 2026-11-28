@@ -378,10 +378,27 @@ def ar_profile() -> ModelProfile:
 
 AR_PROFILE = ar_profile()
 
+
 # Nemotron-Labs-Diffusion-3B in AR mode: the same regime, pairing and stop rule as the HF AR
 # baselines, but the remote model is loaded with `load_nemotron` and every forward runs the
 # encoder + diffusion head with diffusion off (models/nemotron_ar.py). Loop engine only (B = 1).
-NEMOTRON_AR_PROFILE = replace(AR_PROFILE, loader=load_nemotron_ar)
+def validate_nemotron_ar(cfg) -> list[str]:
+    """`validate_ar`, plus: the loop engine only. `hf-generate` (and `--derive-from`, which
+    implies it) would call the remote `generate`, the block-diffusion one, which takes no
+    `generation_config`; the batched AR path arrives with the Nemotron batch decoder."""
+    problems = validate_ar(cfg)
+    if problems:
+        return problems
+    engine = getattr(cfg, "engine", "loop")
+    if engine != "loop" or getattr(cfg, "derive_from", None) is not None:
+        return [
+            f"--engine {engine} is not supported for {cfg.model}: loop engine only "
+            "(no --batch-size or --derive-from)"
+        ]
+    return []
+
+
+NEMOTRON_AR_PROFILE = replace(AR_PROFILE, loader=load_nemotron_ar, validate=validate_nemotron_ar)
 
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
