@@ -784,9 +784,17 @@ def fig_b3(
     return _save(fig, out_dir, "B3_tpf_vs_token_cost", data)
 
 
+def write_absent(path: Path, what: str, reason: str) -> Path:
+    """A one-line text file that says which output is absent and why (a table or figure whose
+    input does not exist is reported, never silently left out)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{what} absent: {reason}\n", encoding="utf-8")
+    return path
+
+
 def build_report(
     rows: Sequence[Mapping[str, Any]],
-    cost_rows: Sequence[Mapping[str, Any]],
+    cost_rows: Sequence[Mapping[str, Any]] | None,
     out_dir: Path,
     *,
     tokenizer: str = "nemotron",
@@ -794,30 +802,42 @@ def build_report(
     n_resamples: int = N_RESAMPLES,
     seed: int = BOOT_SEED,
     figures: bool = True,
+    token_cost_absent: str = "no token-cost rows were given",
 ) -> list[Path]:
     """Write T1-T6 (CSV) and, unless `figures` is False, A1-A3 and B1-B3 (PNG + CSV). `tokenizer`
     and `fast_tokenizer`: substrings of the token-cost tokenizer id for the Nemotron and the
-    Fast-dLLM v2 points of B3 (each model uses its own tokenizer's cost)."""
+    Fast-dLLM v2 points of B3 (each model uses its own tokenizer's cost).
+
+    `cost_rows` is optional: T1-T4 and T6 use only the item rows. With `cost_rows` None, T5 and
+    figure B3 (the two outputs that need the token cost) are absent, each with a one-line
+    `<name>.absent.txt` holding `token_cost_absent`, and every other output is written."""
     kw = {"n_resamples": n_resamples, "seed": seed}
     t1, t2, t3 = t1_scores(rows, **kw), t2_speed(rows, **kw), t3_word_breaks(rows, **kw)
     t4, t6 = t4_length_cuts(rows, **kw), t6_differences(rows, **kw)
-    t5 = t5_token_cost(cost_rows)
-    tables = (
+    tables = [
         ("T1_scores.csv", t1),
         ("T2_speed.csv", t2),
         ("T3_word_breaks.csv", t3),
         ("T4_length_cuts.csv", t4),
-        ("T5_token_cost.csv", t5),
         ("T6_paired_differences.csv", t6),
-    )
+    ]
+    if cost_rows is not None:
+        tables.insert(4, ("T5_token_cost.csv", t5_token_cost(cost_rows)))
     written = [write_csv(out_dir / name, table) for name, table in tables]
+    if cost_rows is None:
+        written.append(write_absent(out_dir / "T5_token_cost.absent.txt", "T5", token_cost_absent))
     if figures:
         written += fig_a1(t1, out_dir) + fig_a2(t1, t2, out_dir) + fig_a3(t3, out_dir)
         written += fig_b1(t1, out_dir) + fig_b2(t3, out_dir)
-        cost_by_model = {NEMOTRON: select_tokenizer(cost_rows, tokenizer)}
-        try:  # Fast-dLLM v2 reference points need the Qwen2.5 tokenizer rows; none: no points
-            cost_by_model[FAST] = select_tokenizer(cost_rows, fast_tokenizer)
-        except ValueError:
-            pass
-        written += fig_b3(t2, cost_by_model, out_dir)
+        if cost_rows is None:
+            written.append(
+                write_absent(out_dir / "B3_tpf_vs_token_cost.absent.txt", "B3", token_cost_absent)
+            )
+        else:
+            cost_by_model = {NEMOTRON: select_tokenizer(cost_rows, tokenizer)}
+            try:  # Fast-dLLM v2 reference points need the Qwen2.5 tokenizer rows; none: no points
+                cost_by_model[FAST] = select_tokenizer(cost_rows, fast_tokenizer)
+            except ValueError:
+                pass
+            written += fig_b3(t2, cost_by_model, out_dir)
     return written

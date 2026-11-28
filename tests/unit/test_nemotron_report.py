@@ -305,6 +305,51 @@ def test_report_writes_tables_and_figures(rows, tmp_path: Path):
         assert len(list(csv.DictReader(fh))) == 16
 
 
+def test_report_without_token_cost_writes_every_other_table(rows, tmp_path: Path):
+    out = tmp_path / "report"
+    written = N.build_report(rows, None, out, n_resamples=50, figures=False)
+    names = {p.name for p in written}
+    for t in ("T1_scores", "T2_speed", "T3_word_breaks", "T4_length_cuts", "T6_paired_differences"):
+        assert f"{t}.csv" in names and (out / f"{t}.csv").stat().st_size > 0
+    assert "T5_token_cost.csv" not in names and not (out / "T5_token_cost.csv").exists()
+    note = (out / "T5_token_cost.absent.txt").read_text(encoding="utf-8")
+    assert note.startswith("T5 absent: ") and "token-cost" in note
+    # the other tables are the ones a report with token-cost rows writes
+    cost = [
+        {
+            "tokenizer_id": "nvidia/nemotron-x",
+            "models": "nemotron",
+            "lang": "en",
+            "mean_ratio": 1.0,
+            "ci_lo": 0.9,
+            "ci_hi": 1.1,
+            "median_ratio": 1.0,
+        }
+    ]
+    full = tmp_path / "full"
+    N.build_report(rows, cost, full, n_resamples=50, figures=False)
+    for t in ("T1_scores", "T2_speed", "T3_word_breaks", "T4_length_cuts", "T6_paired_differences"):
+        assert (out / f"{t}.csv").read_text() == (full / f"{t}.csv").read_text(), t
+    assert (full / "T5_token_cost.csv").is_file() and not (
+        full / "T5_token_cost.absent.txt"
+    ).exists()
+    # a custom reason is written as given
+    N.build_report(
+        rows, None, tmp_path / "r2", n_resamples=50, figures=False, token_cost_absent="why"
+    )
+    assert (tmp_path / "r2" / "T5_token_cost.absent.txt").read_text() == "T5 absent: why\n"
+
+
+def test_report_figures_without_token_cost_skip_only_b3(rows, tmp_path: Path):
+    pytest.importorskip("matplotlib")
+    out = tmp_path / "report"
+    N.build_report(rows, None, out, n_resamples=50)
+    for fig in ("A1_scores_es_en", "A2_score_vs_forwards", "A3_word_breaks", "B1_mgsm_by_tier"):
+        assert (out / f"{fig}.png").stat().st_size > 0
+    assert not (out / "B3_tpf_vs_token_cost.png").exists()
+    assert (out / "B3_tpf_vs_token_cost.absent.txt").read_text().startswith("B3 absent: ")
+
+
 def _capture_save(monkeypatch):
     """Replace `_save` so a figure function hands back (figure, data) instead of writing files."""
     got: dict = {}

@@ -245,6 +245,25 @@ def test_nemotron_report_without_figures_writes_t1_and_t3(chain, tmp_path, capsy
     assert ja_fpw and all(r["value"] == "" and "no whitespace" in r["note"] for r in ja_fpw)
 
 
+def test_nemotron_report_token_cost_is_optional(chain, tmp_path, capsys):
+    """No --token-cost, or a file that does not exist (token_cost.py failed): T5 is absent with a
+    reason and T1-T4 and T6 are written."""
+    for tag, extra in (("none", []), ("missing", ["--token-cost", str(tmp_path / "nope.csv")])):
+        out = tmp_path / f"report-{tag}"
+        code = _report_cli().main(
+            ["--out-dir", str(out), "--items", str(chain["csv"]), "--n-resamples", "20",
+             "--no-figures", *extra]
+        )  # fmt: skip
+        assert code == 0
+        err = capsys.readouterr().err
+        assert "T5 and B3 absent" in err and (tag == "none" or "nope.csv" in err)
+        for t in ("T1_scores", "T2_speed", "T3_word_breaks", "T4_length_cuts"):
+            assert (out / f"{t}.csv").is_file(), (tag, t)
+        assert (out / "T6_paired_differences.csv").is_file()
+        assert not (out / "T5_token_cost.csv").exists()
+        assert (out / "T5_token_cost.absent.txt").read_text().startswith("T5 absent: ")
+
+
 def test_nemotron_report_refuses_an_items_csv_without_the_final_answer_column(chain, tmp_path):
     old = tmp_path / "old_items.csv"
     with chain["csv"].open(encoding="utf-8", newline="") as fh:
