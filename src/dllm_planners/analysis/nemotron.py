@@ -5,9 +5,11 @@ Inputs are `items.csv` rows (`analysis.items.read_items_csv`) of the Nemotron ru
 experiment 1 reference runs (Fast-dLLM v2, Qwen), plus the `scripts/token_cost.py` rows. Every
 value is raw per cell with a CI95 from the repo's paired-bootstrap engine
 (`analysis.contrasts.bootstrap_contrast`, unit = `pair`, 10,000 resamples, seed 0, corpus chrF++
-recomputed on each resample). Differences appear only in T6 (paired by item), under two names:
-"AR -> diffusion, same weights" (Nemotron AR vs a Nemotron decoder) and "Qwen -> Fast-dLLM v2"
-(different weights, objective and tuning data). [hypothesis: not reviewed by a human]
+recomputed on each resample). Differences appear only in T6 (paired by item), under three names:
+"AR -> diffusion, same weights" (Nemotron AR vs a Nemotron decoder), "L2R -> diffusion decoder,
+same weights" (Nemotron L2R vs a Nemotron decoder: the statistic of the L2R gate, preregistration
+section 5) and "Qwen -> Fast-dLLM v2" (different weights, objective and tuning data).
+[hypothesis: not reviewed by a human]
 
 Cell = (model, decoder, lang) within one benchmark. Decoder label from the row: AR, `k=N`
 (top-k co-reveal; other groupings are suffixed), `L2R` (threshold-prefix tau = 1), `PARD t=T`.
@@ -332,27 +334,33 @@ def t5_token_cost(cost_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]
 # --- T6: paired differences ------------------------------------------------------------------
 
 AR_TO_DIFFUSION = "AR -> diffusion, same weights (Nemotron)"
+L2R_TO_DIFFUSION = "L2R -> diffusion decoder, same weights (Nemotron)"
 QWEN_TO_FAST = "Qwen -> Fast-dLLM v2 (different weights)"
+L2R = "L2R"  # `decoder_label` of threshold-prefix with tau >= 1
 
 
 def t6_differences(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
     """Paired-by-pair score differences (decoder minus anchor), per benchmark and language.
-    `AR_TO_DIFFUSION`: Nemotron AR -> each Nemotron diffusion decoder. `QWEN_TO_FAST`: Qwen AR
-    -> each Fast-dLLM v2 decoder. Pairs whose anchor cell is missing are skipped."""
+    `AR_TO_DIFFUSION`: Nemotron AR -> each Nemotron diffusion decoder (L2R included).
+    `L2R_TO_DIFFUSION`: Nemotron L2R -> each other Nemotron diffusion decoder (PARD, top-k): the
+    interval that decides the L2R gate, same weights, one pair of items per language.
+    `QWEN_TO_FAST`: Qwen AR -> each Fast-dLLM v2 decoder. Cells whose anchor is missing are
+    skipped."""
     out: list[dict[str, Any]] = []
     for bench in SCORE_BENCHES:
         srows = _stat_rows([r for r in rows if bench_of(r) == bench], score_stats(bench))
         cells = {r["cell"] for r in srows}
         metric = score_metric(bench)
-        for name, diff_model, anchor_model in (
-            (AR_TO_DIFFUSION, NEMOTRON, NEMOTRON),
-            (QWEN_TO_FAST, FAST, QWEN),
+        for name, diff_model, anchor_model, anchor_dec in (
+            (AR_TO_DIFFUSION, NEMOTRON, NEMOTRON, AR),
+            (L2R_TO_DIFFUSION, NEMOTRON, NEMOTRON, L2R),
+            (QWEN_TO_FAST, FAST, QWEN, AR),
         ):
             for cell in sorted(cells, key=lambda c: (c[1], _lang_key(c[2]))):
                 model, dec, lang = cell
-                if model != diff_model or dec == AR:
+                if model != diff_model or dec in (AR, anchor_dec):
                     continue
-                anchor = (anchor_model, AR, lang)
+                anchor = (anchor_model, anchor_dec, lang)
                 if anchor not in cells:
                     continue
                 res = C.bootstrap_contrast(
@@ -368,7 +376,7 @@ def t6_differences(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
                         "benchmark": bench,
                         "decoder": dec,
                         "lang": lang,
-                        "anchor": f"{anchor_model} {AR}",
+                        "anchor": f"{anchor_model} {anchor_dec}",
                         "value": res.estimate,
                         "ci_lo": res.ci_low,
                         "ci_hi": res.ci_high,
