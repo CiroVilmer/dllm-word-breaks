@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Launcher of the autonomous comparison worker (run it on the L4 VM, in tmux, from a plain terminal):
-#   bash specs/comparison_experiment/worker/run.sh
-# It picks the first checkpoint 0..4 without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
-# environment, records launch-env.txt and starts `claude -p` with prompt-final.md. Runbook: vault/55-runbooks/runbook-gcp-l4.md.
+#   bash specs/comparison_experiment/worker/run.sh                              experiment 1 (Fast-dLLM v2, checkpoints 0..4)
+#   WORKER_EXPERIMENT=nemotron bash specs/comparison_experiment/worker/run.sh   experiment 2 (Nemotron, checkpoints 1..2)
+# The experiment roots (results root, prompt, checkpoint list, allowlist, gates) are in experiments.sh.
+# It picks the first checkpoint of the root without DONE, enforces the HUMAN_APPROVED gate of the previous one, checks the
+# environment, records launch-env.txt and starts `claude -p` with the root's prompt. Runbook: vault/55-runbooks/runbook-gcp-l4.md.
 # Pinned (ADR / launch-readiness decision 9, 2026-11-08): model claude-opus-5-5, effort xhigh, no fallback model.
 # Auth is ANTHROPIC_API_KEY (required). Test hooks: WORKER_CLAUDE_BIN (stub claude), WORKER_MIN_DISK_GB (default 40).
 set -euo pipefail
@@ -10,6 +12,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
 W=specs/comparison_experiment/worker
+# shellcheck source=experiments.sh
+. "$HERE/experiments.sh"
+worker_experiment || exit 1
+# claude, the agent's Bash calls, job.sh and the ticker inherit the root.
+WORKER_EXPERIMENT="$EXP_NAME"
+export WORKER_EXPERIMENT
 MODEL=claude-opus-5-5
 EFFORT=xhigh
 CLAUDE_BIN="${WORKER_CLAUDE_BIN:-claude}"
@@ -41,14 +49,34 @@ for f in "$KEY_FILE" .env; do
 done
 [ -n "${ANTHROPIC_API_KEY:-}" ] || { echo "ANTHROPIC_API_KEY is not set: the worker authenticates with it (export it or put it in .env)."; exit 1; }
 
-# Checkpoint: the first of 0..4 without DONE.
+# Checkpoint: the first of the root's list without DONE; PREV_N is the one before it in the list.
 N=""
-for i in 0 1 2 3 4; do
-  if [ ! -f "results/comparison-final/checkpoint-$i/DONE" ]; then N="$i"; break; fi
+PREV_N=""
+for i in $EXP_CHECKPOINTS; do
+  if [ ! -f "$EXP_RESULTS/checkpoint-$i/DONE" ]; then N="$i"; break; fi
+  PREV_N="$i"
 done
-if [ -z "$N" ]; then echo "All checkpoints (0..4) are DONE: nothing to launch."; exit 0; fi
-if [ "$N" -gt 0 ]; then
-  PREV="results/comparison-final/checkpoint-$((N - 1))"
+if [ -z "$N" ]; then
+  if [ "$EXP_NAME" = comparison ]; then echo "All checkpoints (0..4) are DONE: nothing to launch."
+  else echo "All checkpoints ($EXP_CHECKPOINTS) of experiment $EXP_NAME are DONE: nothing to launch."; fi
+  exit 0
+fi
+# Files a human fills before any launch of this root (placeholders of the prompt, the preregistration's open fields).
+for f in $EXP_FILLED; do
+  [ -f "$f" ] || { echo "Launch refused: $f is missing."; exit 1; }
+  for marker in HUMAN-FILL TO-CONFIRM; do
+    if grep -q "$marker" "$f"; then
+      echo "Launch refused: $f still contains $marker placeholders; a human fills them before the first launch."
+      exit 1
+    fi
+  done
+done
+if [ -z "$PREV_N" ] && [ -n "$EXP_FIRST_GATE" ] && [ ! -f "$EXP_FIRST_GATE" ]; then
+  echo "Checkpoint $N refused: $EXP_FIRST_GATE does not exist (a human creates it after reviewing the smoke)."
+  exit 1
+fi
+if [ -n "$PREV_N" ]; then
+  PREV="$EXP_RESULTS/checkpoint-$PREV_N"
   if [ ! -f "$PREV/HUMAN_APPROVED" ]; then
     echo "Checkpoint $N is waiting: $PREV/HUMAN_APPROVED does not exist (a human creates it after review)."
     exit 0
@@ -73,13 +101,24 @@ if [ "$N" -gt 0 ]; then
     echo "Checkpoint $N refused: $PREV/HUMAN_APPROVED is not newer than the end of that checkpoint's last launch or job ($(date -u -d "@$LATEST" +%Y-%m-%dT%H:%M:%SZ)); a human must create it after reading the results."
     exit 1
   fi
-  PREV_RUNNING="$(WORKER_STATUS_CHECKPOINT=$((N - 1)) bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
+  # Other human files of the previous checkpoint (experiment 2: L2R_DECISION.md), dated the same way.
+  for f in $EXP_PREV_FILES; do
+    if [ ! -f "$PREV/$f" ]; then
+      echo "Checkpoint $N refused: $PREV/$f does not exist (a human writes it after reading the results)."
+      exit 1
+    fi
+    if [ "$(mtime_of "$PREV/$f")" -le "$LATEST" ]; then
+      echo "Checkpoint $N refused: $PREV/$f is not newer than the end of that checkpoint's last launch or job ($(date -u -d "@$LATEST" +%Y-%m-%dT%H:%M:%SZ)); a human must write it after reading the results."
+      exit 1
+    fi
+  done
+  PREV_RUNNING="$(WORKER_STATUS_CHECKPOINT=$PREV_N bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
   if [ -n "$PREV_RUNNING" ]; then
-    echo "Checkpoint $N refused: jobs of checkpoint $((N - 1)) are still running: $PREV_RUNNING"
+    echo "Checkpoint $N refused: jobs of checkpoint $PREV_N are still running: $PREV_RUNNING"
     exit 1
   fi
 fi
-CK="results/comparison-final/checkpoint-$N"
+CK="$EXP_RESULTS/checkpoint-$N"
 
 # Environment.
 command -v "$CLAUDE_BIN" > /dev/null 2>&1 || { echo "claude binary not found ($CLAUDE_BIN)."; exit 1; }
@@ -96,14 +135,14 @@ ls datasets/gated/flores-plus-devtest-v1*.jsonl > /dev/null 2>&1 || {
   exit 1
 }
 
-# Lock: one worker per checkout.
-mkdir -p .worker_state
-if [ -f .worker_state/lock ] && kill -0 "$(cat .worker_state/lock)" 2> /dev/null; then
-  echo "Another worker is running (pid $(cat .worker_state/lock))."
+# Lock: one worker per checkout and experiment root (experiment 1: .worker_state/lock).
+mkdir -p "$EXP_STATE"
+if [ -f "$EXP_STATE/lock" ] && kill -0 "$(cat "$EXP_STATE/lock")" 2> /dev/null; then
+  echo "Another worker is running (pid $(cat "$EXP_STATE/lock"))."
   exit 1
 fi
-echo $$ > .worker_state/lock
-echo "$N" > .worker_state/checkpoint
+echo $$ > "$EXP_STATE/lock"
+echo "$N" > "$EXP_STATE/checkpoint"
 mkdir -p "$CK"
 
 new_uuid() {
@@ -117,13 +156,16 @@ new_uuid() {
 sha_of() { if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-OUT="runs/worker/$TS-ckpt-$N"
+RUN_TAG=""
+[ "$EXP_NAME" = comparison ] || RUN_TAG="$EXP_NAME-"
+OUT="runs/worker/$TS-${RUN_TAG}ckpt-$N"
 mkdir -p "$OUT"
 SID="$(new_uuid)"
 DIRTY=false
 [ -z "$(git status --porcelain 2> /dev/null)" ] || DIRTY=true
 {
   echo "date_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  [ "$EXP_NAME" = comparison ] || echo "experiment: $EXP_NAME"
   echo "checkpoint: $N"
   echo "commit: $(git rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty: $DIRTY"
@@ -132,7 +174,7 @@ DIRTY=false
   echo "model: $MODEL"
   echo "effort: $EFFORT"
   echo "max_budget_usd: ${WORKER_MAX_BUDGET_USD:-none}"
-  echo "settings_sha256: $(sha_of "$W/settings.json")"
+  echo "settings_sha256: $(sha_of "$EXP_DIR/settings.json")"
   echo "session_id: $SID"
   echo "gpu: $(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader 2> /dev/null | head -n 1)"
 } | tee -a "$CK/launch-env.txt"
@@ -149,7 +191,7 @@ cleanup() {
   local running
   running="$(bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
   [ -z "$running" ] || { echo "Jobs still running (not killed):"; echo "$running"; }
-  rm -f .worker_state/lock
+  rm -f "$EXP_STATE/lock"
 }
 on_signal() { [ -z "$CPID" ] || kill "$CPID" 2> /dev/null || true; cleanup 143; exit 143; }
 trap on_signal TERM INT HUP
@@ -158,15 +200,15 @@ bash "$W/ticker.sh" > /dev/null 2>&1 &
 TPID=$!
 
 APPEND="$(tr -d '\r' < "$W/append-system-prompt.md")
-This launch runs checkpoint $N; output folder results/comparison-final/checkpoint-$N/"
-PROMPT="$(tr -d '\r' < "$W/prompt-final.md")"
+This launch runs checkpoint $N; output folder $CK/"
+PROMPT="$(tr -d '\r' < "$EXP_PROMPT")"
 
 set +e
 # BASH_DEFAULT_TIMEOUT_MS matters: without it a Bash call is cut at 120 s, before `job.sh wait` (840 s) returns.
 BASH_DEFAULT_TIMEOUT_MS=1200000 BASH_MAX_TIMEOUT_MS=1200000 "$CLAUDE_BIN" -p \
-  --settings "$W/settings.json" \
+  --settings "$EXP_DIR/settings.json" \
   --setting-sources project --strict-mcp-config \
-  --agents "$W/agent.json" --agent experiment-worker \
+  --agents "$EXP_DIR/agent.json" --agent experiment-worker \
   --model "$MODEL" --effort "$EFFORT" \
   --permission-mode dontAsk   "${BUDGET_ARGS[@]}" \
   --session-id "$SID" \

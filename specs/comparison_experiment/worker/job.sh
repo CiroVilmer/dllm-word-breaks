@@ -8,37 +8,47 @@
 #   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
 #   job.sh note "<text>"                                the "next:" text of the ticker
 #   job.sh list                                         status lines plus the command, for resuming after a relaunch
-# State: results/comparison-final/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
-# N is read from .worker_state/checkpoint, which only run.sh writes; the agent cannot choose it.
+# State: <results root>/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
+# The experiment root comes from WORKER_EXPERIMENT (experiments.sh; unset = experiment 1: results/comparison-final,
+# .worker_state/checkpoint), which run.sh exports. N is read from <state dir>/checkpoint, which only run.sh writes; the
+# agent cannot choose it.
 # Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup
 # path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
-# `status` and `list` read another checkpoint's jobs; start, wait and note always use .worker_state/checkpoint.
+# `status` and `list` read another checkpoint's jobs; start, wait and note always use <state dir>/checkpoint.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
 POLL="${JOB_POLL_SECONDS:-20}"
 NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
-# The only env prefix allowed: the v2-7B GPU parity test (tests/gpu/test_parity_gpu.py reads DLLM_PARITY_MODEL).
-PARITY_CMD='env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py'
-PARITY_RE="${PARITY_CMD//./\.}"
-# GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
-# existing --basetemp directory, so a free argument list could wipe runs/ or results/.
-GPU_TESTS_RE='uv run pytest -m gpu tests/gpu/(test_parity_llada_gpu|test_batch_v2_gpu|test_ar_generate_gpu)\.py( -rA)?$'
-CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|'"$GPU_TESTS_RE"'|'"$PARITY_RE"'( -rA)?$)'
-GPU_SCRIPTS=" speed_dllm speed_ar check_env download_models "
 
 die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# shellcheck source=experiments.sh
+. "$HERE/experiments.sh"
+worker_experiment 2> /dev/null || die "unknown WORKER_EXPERIMENT '${WORKER_EXPERIMENT:-}'"
+# The only env prefix allowed, if any: the experiment's GPU parity command (experiment 1: the v2-7B test, which reads
+# DLLM_PARITY_MODEL).
+PARITY_CMD="$EXP_PARITY_CMD"
+PARITY_RE="${PARITY_CMD//./\.}"
+# GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
+# existing --basetemp directory, so a free argument list could wipe runs/ or results/.
+GPU_TESTS_RE='uv run pytest -m gpu tests/gpu/('"$EXP_GPU_TESTS"')\.py( -rA)?$'
+CMD_ALLOW_RE='^(uv run python scripts/('"$EXP_SCRIPTS"')\.py( |$)|'"$GPU_TESTS_RE"
+if [ -n "$PARITY_CMD" ]; then CMD_ALLOW_RE="$CMD_ALLOW_RE"'|'"$PARITY_RE"'( -rA)?$'; fi
+CMD_ALLOW_RE="$CMD_ALLOW_RE)"
+GPU_SCRIPTS="$EXP_GPU_SCRIPTS"
+
 if [ -n "${WORKER_STATUS_CHECKPOINT:-}" ] && { [ "${1:-}" = status ] || [ "${1:-}" = list ]; }; then
   N="$WORKER_STATUS_CHECKPOINT"
 else
-  [ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
-  N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+  [ -f "$EXP_STATE/checkpoint" ] || die "no $EXP_STATE/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
+  N="$(tr -d '[:space:]' < "$EXP_STATE/checkpoint")"
 fi
-case "$N" in 0|1|2|3|4) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
-CK="results/comparison-final/checkpoint-$N"
+[[ "$N" =~ ^[0-9]+$ ]] || die "bad checkpoint number '$N' in $EXP_STATE/checkpoint"
+case " $EXP_CHECKPOINTS " in *" $N "*) ;; *) die "bad checkpoint number '$N' in $EXP_STATE/checkpoint" ;; esac
+CK="$EXP_RESULTS/checkpoint-$N"
 JOBS="$CK/jobs"
 RUNLOG="$CK/RUNLOG.md"
 
@@ -98,16 +108,19 @@ needs_gpu() {
   return 1
 }
 
-# Prints the name of a RUNNING job with the gpu marker in any checkpoint (a LOST one does not count), if there is one.
+# Prints the name of a RUNNING job with the gpu marker in any checkpoint of any experiment root (WORKER_GPU_ROOTS: one GPU
+# per VM, whichever worker started the job; a LOST one does not count), if there is one.
 running_gpu_job() {
-  local d s
-  for d in results/comparison-final/checkpoint-*/jobs/*/; do
+  local d s r
+  for r in $WORKER_GPU_ROOTS; do
+  for d in "$r"/checkpoint-*/jobs/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"
     case "${d##*/}" in _*) continue ;; esac
     [ -f "$d/gpu" ] || continue
     s="$(job_state "$d" | cut -d' ' -f1)"
     if [ "$s" = RUNNING ]; then echo "${d##*/}"; return 0; fi
+  done
   done
   return 1
 }
