@@ -17,7 +17,7 @@ The harness was built and tested on CPU before your first launch. Use it; do not
 
 - `ARCHITECTURE.md`: codemap and invariants. One loop per execution mode owns the forward pass and the forward-pass counter. Every AR call goes through that loop too: the AR key is decoded by our own loop over the same weights, not by HF `generate`.
 - `configs/models.yaml`: two keys over the same pinned weights (`nvidia/Nemotron-Labs-Diffusion-3B` @ `0d51902d…`): `nemotron-labs-diffusion-3b` (block diffusion) and `nemotron-labs-diffusion-3b-ar` (the same weights decoded causally, `same_weights_as`, stop id 11 `<|im_end|>`).
-- The Nemotron adapters: `src/dllm_planners/models/nemotron.py` (diffusion, batch 1), `models/nemotron_ar.py` (AR mode, batch 1) and the batched path with left padding or length buckets (`models/nemotron_batch.py`, `bucket_by_length`).
+- The Nemotron adapters: `src/dllm_planners/models/nemotron.py` (diffusion, batch 1), `models/nemotron_ar.py` (AR mode, batch 1) and the batched path for both keys (`models/nemotron_batch.py`, `decode_batch_nemotron` in diffusion or AR mode), whose batches are left-padded canonical batches (`batching: padded`) or length buckets with no padding (`batching: length-bucketed`, `speed/batching.py` `length_bucketed_batches`; `bucket_by_length` is the same rule inside `models/nemotron_batch.py`).
   - Blocks of 32 start right after the prompt. The first position of each block is the argmax of the causal pass over the prompt (block 0) or over the previous committed block; that pass is the commit forward. The planner sees the whole block of 32 (no sub-blocks); the trace records position 0 as forced.
   - Forward passes are counted in the loop: prefill + decode + commit.
   - Count rules in `decoding/planners/count.py`: `top-k` (exactly k tokens per step inside the active block) and `threshold-prefix` (the leftmost contiguous accepted prefix, PARD, 2607.24306 §4; at τ = 1.0 it reveals exactly one token per step, the leftmost masked position: L2R).
@@ -25,7 +25,8 @@ The harness was built and tested on CPU before your first launch. Use it; do not
 - Datasets and scoring:
   - MGSM: `datasets/mgsm-cot-0shot-v1-main.jsonl` (es, en; 200 main pairs) and `datasets/mgsm11-cot-0shot-v1-main.jsonl` (11 languages, the same 200 pair ids, native CoT prompt `mgsm_native_cot_<lang>`).
   - FLORES+: `datasets/gated/flores-plus-devtest-v1-main.jsonl` (962 main pairs; en→es is the Spanish condition, es→en the English one).
-  - Scorers: MGSM flexible-extract exact match (lm-eval 0.4.13, the experiment 1 scorer), FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
+  - Scorers: MGSM exact match by the bench scorer (`quality_primary`: lm-eval 0.4.13 flexible-extract, the experiment 1 scorer; this is the score you report), FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
+  - MGSM extractor of the preregistered analysis: <<HUMAN-FILL: the extractor the humans chose after labelling the extractor-evaluation sheet (design §6, E1; preregistration §7); proposal and compatibility default: flexible-extract, the bench's `quality_primary`>>.
   - `broken_words@2` in es, en, de, fr, ru, bn, sw and te (Task 7 of `docs/plans/2026-11-27-nemotron-experiment.md`; bn uses wordfreq only, sw and te Hunspell only: see `metrics/broken_words_v2.py`). It refuses ja, zh and th (no spaces between words): those languages have no word-break value, by design.
   - `scripts/token_cost.py`: the token cost of each language's MGSM question relative to English, per tokenizer (CPU, tokenizers only).
   - The per-item results rows (`bench.py rows`) and `scripts/table37.py scores` (task score per cell with a percentile 95% interval).
@@ -72,7 +73,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - **Finished rows.** `keep` (finished rows stay in the batch, inert) for every cell.
 
 **Batching** (from the smoke, Task 10; the humans fill it before the first launch):
-- Batching mode: <<HUMAN-FILL: "left-padded" or "length-bucketed" (`bucket_by_length`), as decided by the smoke's padding tests (design §6, E2, decision rule)>>.
+- Batching mode: <<HUMAN-FILL: `padded` or `length-bucketed` (the spec key `batching`), as decided by the smoke's padding tests (design §6, E2, decision rule)>>.
 - Batch size B: <<HUMAN-FILL: B for the diffusion cells and B for the AR cells, from the smoke's memory check and seconds per sample>>.
 - Every spec must carry exactly this mode and B. Before the first GPU job, check it in each spec you will run; if a spec differs, that is a spec failure: write RESULT.md and COST.md and stop without `DONE`.
 - Record the batch of every cell. Do not sweep batch sizes: the smoke already did.
@@ -82,8 +83,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 | Benchmark | Set | Cap | Main items per language | Checkpoint |
 |---|---|---|---|---|
 | MGSM | native CoT, 0-shot, 250 items, es and en | the spec's `max_new_tokens` (512) | 200 | 1 |
-| FLORES+ | devtest, 1012 sentences, stripped of leading whitespace and then cut at the first newline (OD-74). en→es is the Spanish condition; es→en is the English condition | the spec's `max_new_tokens` | 962 | 1 |
-| MGSM, 9 more languages | `mgsm11-cot-0shot`: bn, de, fr, ja, ru, sw, te, th, zh (es and en come from checkpoint 1) | the spec's `max_new_tokens` (512) | 200 | 2 |
+| FLORES+ | devtest, 1012 sentences, stripped of leading whitespace and then cut at the first newline (OD-74). en→es is the Spanish condition; es→en is the English condition | the spec's `max_new_tokens` (128, the experiment 1 FLORES+ value) | 962 | 1 |
+| MGSM, 9 more languages | `mgsm11-cot-0shot`: bn, de, fr, ja, ru, sw, te, th, zh, selected by the spec key `langs` (es and en come from checkpoint 1) | the spec's `max_new_tokens` (512) | 200 | 2 |
 
 - These are the same items as experiment 1 in es and en, and the same 200 problems in every language.
 - The 50 pilot items per benchmark and language stay out of the main analysis.
@@ -103,7 +104,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - If the labels exist and either value is below its bar, the status is "failed validation" and the value is exploratory.
 - Every language other than Spanish and English is "unvalidated" in this experiment: no labels are planned for them.
 
-**Quality** is descriptive: report scores with intervals only. The score is the bench scorer's `quality_primary` (MGSM flexible-extract exact match, the experiment 1 scorer) and corpus chrF++ for FLORES+. A different MGSM extractor, if the preregistration picks one, is applied by the humans afterwards; you do not rescore.
+**Quality** is descriptive: report scores with intervals only. The score you report is the bench scorer's `quality_primary` (MGSM flexible-extract exact match, the experiment 1 scorer) and corpus chrF++ for FLORES+. The MGSM extractor of the analysis is the one fixed under "Datasets and scoring" (a human fills it); if it differs from flexible-extract, the humans rescore afterwards; you do not rescore.
 
 **Intervals.** Paired bootstrap over items, 10,000 resamples, seed 0. Resample the Spanish and English versions of an item together, and resample within each benchmark. Per-cell score intervals come from `scripts/table37.py scores` (percentile bootstrap over the cell's items).
 

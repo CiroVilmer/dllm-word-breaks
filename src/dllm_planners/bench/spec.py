@@ -81,6 +81,14 @@ to `RunConfig` later (`OMIT_WHEN_DEFAULT`) are left out while at their default, 
 hold. `limit` is left out on purpose: raising it resumes the same cell. The run id is
 `<exp>-<model>-<slug>-s<seed>`; it does not hash the cell, so `plan` refuses an existing run
 directory that belongs to another cell.
+
+Optional top-level `langs: [<code>, ...]`: restrict the spec to the dataset items whose `lang` is
+in the list (a non-empty list of distinct codes, each present in the dataset). `load_spec` filters
+the items once, before any item selection, so pairs, canonical batches, length buckets, plan
+counts and estimates, `status`, `score`, `aggregate`, `rows` and `--check-prompts` all see only
+those languages. `dataset_sha` stays the file's sha256 (the dataset meta checks hash the file); the
+sorted list enters the cell id when present, so a run started without `langs` (or with other
+languages) is refused on resume as another cell, and an absent key leaves every id unchanged.
 """
 
 from __future__ import annotations
@@ -112,7 +120,7 @@ from dllm_planners.runs.config import (
 )
 from dllm_planners.runs.profiles import BATCHING_PADDED, BATCHINGS, PROFILES
 
-TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
+TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells", "langs"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
 CELL_KEYS = {
     "model",
@@ -186,6 +194,7 @@ class ExperimentSpec:
     dtype: str
     groups: tuple[CellGroup, ...]
     description: str | None = None
+    langs: tuple[str, ...] | None = None  # the `langs` key; None: every language of the dataset
 
 
 @dataclass(frozen=True)
@@ -490,6 +499,9 @@ def load_spec(path: str | Path) -> ExperimentSpec:
     seeds = _int_list(raw["seeds"], f"{where}: seeds")
     dataset_path = resolve_path(raw["dataset"])
     items, dataset_sha = read_dataset(dataset_path)
+    langs = _langs(raw.get("langs", None), "langs" in raw, items, f"{where}: langs")
+    if langs is not None:
+        items = [item for item in items if item.lang in langs]
     return ExperimentSpec(
         name=name,
         path=path,
@@ -503,7 +515,33 @@ def load_spec(path: str | Path) -> ExperimentSpec:
         dtype=str(raw.get("dtype", "auto")),
         groups=tuple(_parse_group(c, i, max_new, seeds) for i, c in enumerate(cells)),
         description=None if raw.get("description") is None else str(raw["description"]),
+        langs=langs,
     )
+
+
+def _langs(
+    value: Any, present: bool, items: Sequence[DatasetItem], where: str
+) -> tuple[str, ...] | None:
+    """The `langs` key: None when absent; else a non-empty list of distinct strings, each the
+    `lang` of at least one dataset item."""
+    if not present:
+        return None
+    ok = (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(v, str) and bool(v) for v in value)
+    )
+    _require(ok, where, f"expected a non-empty list of language codes, got {value!r}")
+    dupes = sorted({v for v in value if value.count(v) > 1})
+    _require(not dupes, where, f"duplicate language codes {dupes}")
+    known = {item.lang for item in items}
+    unknown = [v for v in value if v not in known]
+    _require(
+        not unknown,
+        where,
+        f"language codes {unknown} are not in the dataset (its languages: {sorted(known)})",
+    )
+    return tuple(value)
 
 
 def select_items(items: Sequence[DatasetItem], limit: int | None) -> tuple[DatasetItem, ...]:
@@ -626,9 +664,13 @@ def make_cell_id(
     cfg: RunConfig,
     *,
     limit: int | None = None,
+    langs: Sequence[str] | None = None,
 ) -> str:
     """`limit` (the cell-level one) enters the hash only when `batch_size > 1`: the batches, and
-    so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell."""
+    so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell.
+    `langs` (the spec key) enters it, sorted, whenever it is present: it changes the item set, the
+    manifest's recorded prompt ids and the batches, so a run started with another language set is
+    another cell; absent, the payload and every earlier id are unchanged."""
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
     defaults = {f.name: f.default for f in fields(RunConfig)}
@@ -647,6 +689,8 @@ def make_cell_id(
         payload["pair"] = pair
     if resolved.get("batch_size", 1) > 1:
         payload["limit"] = limit
+    if langs is not None:
+        payload["langs"] = sorted(langs)
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 
@@ -680,6 +724,7 @@ def expand(spec: ExperimentSpec) -> list[Cell]:
                             revision,
                             replace(cfg, seed=seed),
                             limit=group.limit,
+                            langs=spec.langs,
                         ),
                         run_id=f"{spec.name}-{group.model}-{slug}-s{seed}",
                         slug=slug,
