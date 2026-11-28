@@ -25,8 +25,8 @@ The harness was built and tested on CPU before your first launch. Use it; do not
 - Datasets and scoring:
   - MGSM: `datasets/mgsm-cot-0shot-v1-main.jsonl` (es, en; 200 main pairs) and `datasets/mgsm11-cot-0shot-v1-main.jsonl` (11 languages, the same 200 pair ids, native CoT prompt `mgsm_native_cot_<lang>`).
   - FLORES+: `datasets/gated/flores-plus-devtest-v1-main.jsonl` (962 main pairs; en→es is the Spanish condition, es→en the English one).
-  - Scorers: MGSM exact match by the bench scorer (`quality_primary`: lm-eval 0.4.13 flexible-extract, the experiment 1 scorer; this is the score you report), FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
-  - MGSM extractor of the preregistered analysis: <<HUMAN-FILL: the extractor the humans chose after labelling the extractor-evaluation sheet (design §6, E1; preregistration §7); proposal and compatibility default: flexible-extract, the bench's `quality_primary`>>.
+  - Scorers: MGSM exact match by the final-answer extractor (`mgsm_final_correct` in `items.csv`, the MGSM score of T1 in `scripts/nemotron_report.py`; this is the primary score you report), with the bench scorer's `quality_primary` (lm-eval 0.4.13 flexible-extract, the experiment 1 scorer) as a secondary column; FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
+  - MGSM extractor of the preregistered analysis: `final_answer` of `src/dllm_planners/scoring/extractors.py` (decided: Ciro, 2026-11-28, after the smoke showed that flexible-extract reads the closing LaTeX `$$` of Nemotron's answers as the answer; `vault/30-experiments/2026-11-28-nemotron-smoke.md` §4). It is not yet validated against human labels; the humans validate it before the results feed the paper. The reference cells of Fast-dLLM v2 and Qwen are re-scored with the same extractor by the humans.
   - `broken_words@2` in es, en, de, fr, ru, bn, sw and te (Task 7 of `docs/plans/2026-11-27-nemotron-experiment.md`; bn uses wordfreq only, sw and te Hunspell only: see `metrics/broken_words_v2.py`). On a spec that holds ja, zh or th items it skips those items and prints how many (no spaces between words): those languages have no word-break value, by design, and the other languages of the spec are scored.
   - `scripts/token_cost.py`: the token cost of each language's MGSM question relative to English, per tokenizer (CPU, tokenizers only).
   - The per-item results rows (`bench.py rows`), `scripts/nemotron_report.py` (the tables T1-T6 of the design §7 per cell and language, from the items.csv files) and `scripts/table37.py scores` (task score per cell with a percentile 95% interval, a cross-check of T1). Forwards per word is defined only in es, en, de, fr, ru, sw (`\p{L}+` words) and bn, te (the `broken_words@2` word); in ja, th and zh the report leaves it empty with the reason in its `note` column.
@@ -44,8 +44,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 | Checkpoint | Content (L4-hours estimated in the design §11, a hypothesis) | Cap |
 |---|---|---|
-| 1 | Experiment A: 5 decoders × MGSM (400 samples) and FLORES+ (1,924) (0.8–2.7) | <<HUMAN-FILL: cap in L4-hours (proposed 6)>> |
-| 2 | Experiment B: AR and PARD × 9 languages × 200 MGSM problems (0.9–3.1); L2R in the same 9 languages only if `L2R_DECISION.md` says so (+0.7–2.4) | <<HUMAN-FILL: cap in L4-hours (proposed 8)>> |
+| 1 | Experiment A: 5 decoders × MGSM (400 samples) and FLORES+ (1,924) (0.8–2.7) | 5.5 (decided: Ciro, 2026-11-28: about 2.4 times the smoke-based estimate of ~2.2 L4-hours) |
+| 2 | Experiment B: AR and PARD × 9 languages × 200 MGSM problems (0.9–3.1); L2R in the same 9 languages only if `L2R_DECISION.md` says so (+0.7–2.4) | 8.5 (decided: Ciro, 2026-11-28: about 2.4 times the smoke-based estimate of ~2.3 L4-hours, +1.3 if L2R runs) |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
@@ -73,8 +73,8 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - **Finished rows.** `keep` (finished rows stay in the batch, inert) for every cell.
 
 **Batching** (from the smoke, Task 10; the humans fill it before the first launch):
-- Batching mode: <<HUMAN-FILL: `padded` or `length-bucketed` (the spec key `batching`), as decided by the smoke's padding tests (design §6, E2, decision rule)>>.
-- Batch size B: <<HUMAN-FILL: B for the diffusion cells and B for the AR cells, from the smoke's memory check and seconds per sample>>.
+- Batching mode: `padded` (the default of the spec key `batching`; decided: Ciro, 2026-11-28, from the smoke: `results/nemotron/smoke/report.md`).
+- Batch size B: 32 for every cell, diffusion and AR (decided: Ciro, 2026-11-28, from the smoke's memory check, seconds per sample, quality and agreement at B = 32).
 - Every spec must carry exactly this mode and B. Before the first GPU job, check it in each spec you will run; if a spec differs, that is a spec failure: write RESULT.md and COST.md and stop without `DONE`.
 - Record the batch of every cell. Do not sweep batch sizes: the smoke already did.
 
@@ -104,7 +104,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 - If the labels exist and either value is below its bar, the status is "failed validation" and the value is exploratory.
 - Every language other than Spanish and English is "unvalidated" in this experiment: no labels are planned for them.
 
-**Quality** is descriptive: report scores with intervals only. The score you report is the bench scorer's `quality_primary` (MGSM flexible-extract exact match, the experiment 1 scorer) and corpus chrF++ for FLORES+. The MGSM extractor of the analysis is the one fixed under "Datasets and scoring" (a human fills it); if it differs from flexible-extract, the humans rescore afterwards; you do not rescore.
+**Quality** is descriptive: report scores with intervals only. The scores you report are T1's: MGSM final-answer exact match (primary; `mgsm_final_correct`), with flexible-extract (`quality_primary`, the experiment 1 scorer) as a secondary column, and corpus chrF++ for FLORES+. You do not rescore anything by hand: both MGSM columns come from `bench.py rows` and `scripts/nemotron_report.py`.
 
 **Intervals.** Percentile bootstrap over the cell's items (pairs), 10,000 resamples, seed 0, within each benchmark. The T1 intervals of record are those of `scripts/nemotron_report.py`; `scripts/table37.py scores` is a cross-check with another RNG stream, so its bounds differ slightly: report the tool's and list the cross-check apart. The paired contrasts (T6) are the tool's output; you compute none by hand.
 
@@ -126,7 +126,7 @@ Cells: {AR, L2R, PARD τ = 0.9, top-k k = 2, top-k k = 4} × {es, en} × {MGSM (
 - At the end (both specs finished, or as many as ran):
   1. `uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-1/tables/token_cost` (CPU, tokenizers only; the report needs its CSV);
   2. `uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-1/tables/report --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv` (T1-T6 as CSV; add no `--ref-items`: the experiment 1 items.csv files are not on this VM, so the Qwen to Fast-dLLM v2 family of T6 is empty here);
-  3. `uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables` (the cross-check of T1).
+  3. `uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables` (the cross-check of T1's flexible-extract column and of FLORES+).
   If a step fails, report its tables absent with the error and continue with the others.
 
 **Outcome**, per cell and language, descriptive, from the report's CSV files:
@@ -153,7 +153,7 @@ Cells:
 - At the end:
   1. `uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-2/tables/token_cost` (T5);
   2. `uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-2/tables/report --items <every Nemotron items.csv that exists: results/nemo-a-mgsm, results/nemo-a-flores, results/nemo-b-mgsm11 and, if it ran, results/nemo-b-mgsm11-l2r, each as <folder>/items.csv> --token-cost results/nemotron/checkpoint-2/tables/token_cost/token_cost.csv` (T1-T6 as CSV, es and en from checkpoint 1 included);
-  3. `uv run python scripts/table37.py scores --items <the checkpoint 2 items.csv files> --out-dir results/nemotron/checkpoint-2/tables` (the cross-check of T1).
+  3. `uv run python scripts/table37.py scores --items <the checkpoint 2 items.csv files> --out-dir results/nemotron/checkpoint-2/tables` (the cross-check of T1's flexible-extract column and of FLORES+).
 
 **Outcome**, per cell and language, descriptive, as in checkpoint 1 (T1–T4 and T6 for the nine languages), plus the token cost per language and tokenizer (T5). Forwards per word is empty for ja, th and zh, with the reason in the table's `note` column.
 

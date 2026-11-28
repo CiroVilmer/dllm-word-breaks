@@ -173,6 +173,7 @@ Fast-dLLM v2 se adaptó con 1,31 B tokens, en inglés y solo con pérdida de dif
 - Memoria: B = 16, 32 y 64 entran a 512 tokens. El batch no acelera PARD (2,35 / 2,43 / 3,13 s por muestra); AR sí hasta B = 32 (1,83 / 1,67 / 1,67).
 - Calidad padded B = 32 vs B = 1: diferencias pareadas con IC95 que incluye 0. Acuerdo al mismo B: padded 15/32 contra control 13/32 (PARD) y 17 contra 17 (AR).
 - **Propuesta (decide Ciro):** padded, B = 32 en todas las celdas.
+- **Decisiones de Ciro (2026-11-28, después del smoke):** padded con B = 32; extractor de MGSM = `final_answer` (`scoring/extractors.py`) como puntaje principal de T1 y T6, con flexible-extract como columna secundaria, y las celdas de referencia de Fast-dLLM v2 y Qwen re-puntuadas igual; FLORES+ queda en 128 tokens (si los cortes en→es importan, se vuelve a correr a 256); topes de 5,5 L4-horas (A) y 8,5 (B), unas 2,4 veces lo estimado; el worker corre en `fs-l4` desde un solo checkout.
 - **Hallazgo:** el scorer de MGSM de los checkpoints (flexible-extract) subestima a Nemotron porque toma `$$` del LaTeX final como respuesta (en 0,05-0,13 contra 0,89-0,92 con los extractores de E1). La elección del extractor (E1) pasa a ser obligatoria antes de A.
 - Saturación: techo en inglés (AR 0,96 en MGSM con el extractor leniente, n = 50); en swahili el 66 % de las filas AR llega a 512 tokens.
 

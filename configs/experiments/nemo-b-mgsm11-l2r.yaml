@@ -17,7 +17,7 @@ dataset: datasets/mgsm11-cot-0shot-v1-main.jsonl
 langs: [bn, de, fr, ja, ru, sw, te, th, zh]
 max_new_tokens: 512
 seeds: [0]
-# HUMAN-FILL: batch and batching from the approved smoke (results/nemotron/smoke/report.md); provisional: batch 32, padded
+# Batching approved by Ciro on 2026-11-28 from the smoke (results/nemotron/smoke/report.md): padded (the default of `batching`), batch 32.
 cells:
   - model: nemotron-labs-diffusion-3b
     rate: {kind: threshold-prefix, tau: [1.0], engine: batched, batch: [32]}

@@ -189,6 +189,13 @@ El scorer del bench subestima MGSM (ver la sección 4). Por eso la tabla muestra
 2. Si 128 tokens alcanzan para FLORES+ en→es.
 3. Aprobar o cambiar el batching y B, y escribir `HUMAN_APPROVED`.
 
+**Decisiones de Ciro (2026-11-28, después de leer este smoke):**
+- Batching padded con B = 32 en todas las celdas.
+- Extractor de MGSM: `final_answer` como puntaje principal (flexible-extract como columna secundaria); falta validarlo con el etiquetado humano.
+- FLORES+ queda en 128 tokens; si los cortes en→es importan, se vuelve a correr a 256.
+- Topes: 5,5 L4-horas para A y 8,5 para B.
+- `HUMAN_APPROVED` lo escribe Ciro.
+
 ## Interpretación
 
 - **Medido:**
