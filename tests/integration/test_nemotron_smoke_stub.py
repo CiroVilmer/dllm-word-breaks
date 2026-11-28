@@ -142,3 +142,27 @@ def test_stub_runs_every_section_and_rebuilds_on_partial_rerun(stub_ready, tmp_p
     assert "max_new_tokens" in stale_report["stale_sections"]["parity"]["mismatch"]
     assert any("stale" in r for r in stale_report["proposal"]["reasons"])
     assert "Stale sections" in (out / "report.md").read_text(encoding="utf-8")
+
+
+def test_a_memory_rerun_at_a_smaller_batch_stales_the_saved_proposal(stub_ready, tmp_path):
+    cli = _cli()
+    out = tmp_path / "smoke"
+    argv = ["--stub", "--out-dir", str(out), "--datasets-dir", str(ROOT / "datasets")]
+    sections = "padding,memory,quality,agreement"
+    assert cli.main([*argv, "--sections", sections], scorer=fake_scorer) == 0
+    first = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert first["sections"]["agreement"]["batch"] == 4 and first["proposal"]["batch"] == 4
+    assert first["stale_sections"] == {}
+    # the capacity measured now is smaller: only B = 2 is tried (Codex recheck, finding 2)
+    assert cli.main([*argv, "--sections", "memory", "--batch-sizes", "2"], scorer=fake_scorer) == 0
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["sections"]["memory"]["largest_passed_batch"] == 2
+    assert set(report["stale_sections"]) == {"quality", "agreement"}
+    assert report["stale_sections"]["agreement"]["mismatch"]["batch"]["saved"] == 4
+    assert report["proposal"]["batch"] is None  # not the stale 4
+    assert any("agreement section is stale" in r for r in report["proposal"]["reasons"])
+    # rerunning the dependents follows the new capacity and the report is whole again
+    assert cli.main([*argv, "--sections", "quality,agreement"], scorer=fake_scorer) == 0
+    report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert report["stale_sections"] == {}
+    assert report["sections"]["agreement"]["batch"] == 2 and report["proposal"]["batch"] == 2
