@@ -76,6 +76,8 @@ FROZEN_V0_TYPES = {
     "gold_answer": "str",
     "extracted_answer": "str",
     "extraction_failed": "bool",
+    "mgsm_final_answer": "float",
+    "mgsm_final_correct": "float",
     "lm_eval_until_hit": "str",
     "ifeval_inst_n": "int",
     "ifeval_inst_strict_followed": "int",
