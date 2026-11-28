@@ -6,10 +6,15 @@
 set -u
 PARENT="$PPID"
 trap 'exit 0' TERM INT HUP
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
-N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
-CK="results/comparison-final/checkpoint-$N"
+# The experiment root (WORKER_EXPERIMENT, exported by run.sh; unset = experiment 1).
+# shellcheck source=experiments.sh
+. "$HERE/experiments.sh"
+worker_experiment || exit 1
+N="$(tr -d '[:space:]' < "$EXP_STATE/checkpoint")"
+CK="$EXP_RESULTS/checkpoint-$N"
 JOBS="$CK/jobs"
 TICK="${TICK_SECONDS:-900}"
 mkdir -p "$CK"

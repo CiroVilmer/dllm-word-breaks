@@ -24,6 +24,10 @@ WORKER_SRC = REPO / "specs" / "comparison_experiment" / "worker"
 W = "specs/comparison_experiment/worker"
 JOB = f"{W}/job.sh"
 RUN = f"{W}/run.sh"
+NEMO_SRC = REPO / "specs" / "nemotron_experiment" / "worker"
+NEMO_PREREG = REPO / "specs" / "nemotron_experiment" / "preregistration.md"
+NW = "specs/nemotron_experiment/worker"
+NEMO = {"WORKER_EXPERIMENT": "nemotron"}
 
 # `uv run python scripts/<x>.py <exit-code> <sleep-s>` and `uv run pytest -m gpu`: sleep, then exit.
 UV_STUB = """#!/usr/bin/env bash
@@ -55,6 +59,9 @@ def repo(tmp_path: Path) -> Path:
     shutil.copytree(WORKER_SRC, r / W)
     for sh in (r / W).glob("*.sh"):
         sh.write_bytes(sh.read_bytes().replace(b"\r\n", b"\n"))
+    # experiment 2 (Nemotron): its worker folder and preregistration; the scripts stay in W
+    shutil.copytree(NEMO_SRC, r / NW)
+    shutil.copy(NEMO_PREREG, r / "specs" / "nemotron_experiment" / "preregistration.md")
     bin_dir = tmp_path / "bin"
     _write_exec(bin_dir / "uv", UV_STUB)
     _write_exec(bin_dir / "nvidia-smi", NVIDIA_STUB)
@@ -66,6 +73,7 @@ def _env(repo: Path, **extra: str) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("CLAUDECODE", None)
     env.pop("ANTHROPIC_API_KEY", None)
+    env.pop("WORKER_EXPERIMENT", None)
     env["PATH"] = str(repo.parent / "bin") + os.pathsep + env["PATH"]
     env["JOB_POLL_SECONDS"] = "1"
     env["HOME"] = str(repo.parent / "home")
@@ -994,3 +1002,358 @@ def test_launcher_finds_uv_in_local_bin_and_records_it(repo: Path) -> None:
         repo / "results" / "comparison-final" / "checkpoint-0" / "launch-env.txt"
     ).read_text()
     assert re.search(r"^uv: .*\.local/bin/uv$", env_txt, re.M), env_txt
+
+
+# --- experiment roots (experiments.sh): experiment 2, Nemotron ----------
+
+
+def _set_nemo_checkpoint(repo: Path, n: int = 1) -> Path:
+    (repo / ".worker_state" / "nemotron").mkdir(parents=True, exist_ok=True)
+    (repo / ".worker_state" / "nemotron" / "checkpoint").write_text(f"{n}\n")
+    ck = repo / "results" / "nemotron" / f"checkpoint-{n}"
+    ck.mkdir(parents=True, exist_ok=True)
+    return ck
+
+
+def _fill(path: Path) -> None:
+    """What a human does before the first launch: replace every placeholder."""
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("HUMAN-FILL", "filled").replace("TO-CONFIRM", "confirmed"), encoding="utf-8"
+    )
+
+
+def _ready_nemo(repo: Path) -> None:
+    _ready(repo)
+    _fill(repo / NW / "prompt.md")
+    _fill(repo / "specs" / "nemotron_experiment" / "preregistration.md")
+    smoke = repo / "results" / "nemotron" / "smoke"
+    smoke.mkdir(parents=True)
+    (smoke / "HUMAN_APPROVED").write_text("")
+
+
+def _live_pid() -> str:
+    """A pid bash can signal (MSYS and Windows pids differ)."""
+    return subprocess.run(
+        [BASH, "-c", "sleep 30 > /dev/null 2>&1 < /dev/null & echo $!"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout.strip()
+
+
+def test_unknown_experiment_is_refused(repo: Path) -> None:
+    _set_checkpoint(repo)
+    r = _start(repo, "x", WORKER_EXPERIMENT="other")
+    assert r.returncode != 0 and "WORKER_EXPERIMENT" in r.stderr, r.stderr
+    assert _runlog(repo / "results" / "comparison-final" / "checkpoint-0") == []
+    _ready(repo)
+    r = _launch(repo, WORKER_EXPERIMENT="../x")
+    assert r.returncode != 0 and not (repo.parent / "argv.txt").exists()
+
+
+def test_nemotron_job_writes_under_its_own_root(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    r = _start(repo, "a", 0, 0, **NEMO)
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "a", "--max", "20", **NEMO).returncode == 0
+    assert (ck / "jobs" / "a" / "cmd").exists()
+    log = _runlog(ck)
+    assert any(" START a :: " in x for x in log) and any(" END a " in x for x in log), log
+    assert not (repo / "results" / "comparison-final").exists()
+    assert _bash(repo, JOB, "note", "next: B", **NEMO).returncode == 0
+    assert (ck / "note").read_text().strip() == "next: B"
+    # experiment 1 (no WORKER_EXPERIMENT) has no checkpoint file and does not see these jobs
+    r1 = _start(repo, "b")
+    assert r1.returncode != 0 and "checkpoint" in r1.stderr
+    assert _bash(repo, JOB, "status", **NEMO).stdout.startswith("a DONE")
+
+
+def test_nemotron_job_checkpoint_list_is_1_and_2(repo: Path) -> None:
+    for n in (0, 3, 4):
+        _set_nemo_checkpoint(repo, n)
+        r = _start(repo, f"x{n}", **NEMO)
+        assert r.returncode != 0 and "checkpoint" in r.stderr, (n, r.stderr)
+    for n in (1, 2):
+        ck = _set_nemo_checkpoint(repo, n)
+        assert _start(repo, f"ok{n}", **NEMO).returncode == 0
+        _bash(repo, JOB, "wait", f"ok{n}", "--max", "20", **NEMO)
+        assert (ck / "jobs" / f"ok{n}").is_dir()
+    # experiment 1's checkpoint file is untouched by all this
+    assert not (repo / ".worker_state" / "checkpoint").exists()
+
+
+def test_nemotron_job_command_allowlist(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    gpu_ok = [
+        "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
+        "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
+        "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py -rA",
+    ]
+    for i, cmd in enumerate(gpu_ok):
+        assert _bash(repo, JOB, "start", f"cpu{i}", "--", cmd, **NEMO).returncode != 0, cmd
+        r = _bash(repo, JOB, "start", f"g{i}", "--gpu", "--", cmd, **NEMO)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert (ck / "jobs" / f"g{i}" / "gpu").exists()
+        # the stub uv reads its exit code from these arguments, so only the end matters here
+        assert _bash(repo, JOB, "wait", f"g{i}", "--max", "20", **NEMO).returncode in (0, 1)
+    for i, cmd in enumerate(
+        (
+            "uv run python scripts/bench.py plan configs/experiments/nemo-a-mgsm.yaml",
+            "uv run python scripts/batch_agreement.py --reference a --other b",
+        )
+    ):
+        assert _bash(repo, JOB, "start", f"c{i}", "--", cmd, **NEMO).returncode == 0, cmd
+        _bash(repo, JOB, "wait", f"c{i}", "--max", "20", **NEMO)
+    n_lines = len(_runlog(ck))
+    refused = [
+        # experiment 1's Fast-dLLM v2 tools, GPU tests and its env-prefixed parity test
+        "uv run python scripts/speed_dllm.py --model m",
+        "uv run python scripts/speed_ar.py --model m",
+        "uv run python scripts/word_rule_agreement.py",
+        "uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA",
+        "env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py",
+        "env FOO=1 uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py --basetemp=runs",
+        "uv run python scripts/bench.py run x.yaml; rm x",
+        "uv run python -c 1",
+    ]
+    for i, cmd in enumerate(refused):
+        r = _bash(repo, JOB, "start", f"bad{i}", "--gpu", "--", cmd, **NEMO)
+        assert r.returncode != 0, cmd
+    assert len(_runlog(ck)) == n_lines
+    # and experiment 1 does not accept the Nemotron GPU test
+    _set_checkpoint(repo)
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "n",
+        "--gpu",
+        "--",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py",
+    )
+    assert r.returncode != 0 and "not allowed" in r.stderr
+
+
+def _running_gpu_job(ck: Path, name: str) -> str:
+    """A RUNNING GPU job record whose pid is a live bash sleep; returns that pid."""
+    d = ck / "jobs" / name
+    d.mkdir(parents=True)
+    (d / "cmd").write_text("uv run python scripts/bench.py run x.yaml\n")
+    (d / "gpu").write_text("")
+    (d / "start_epoch").write_text(f"{int(time.time())}\n")
+    pid = _live_pid()
+    (d / "pid").write_text(pid + "\n")
+    return pid
+
+
+def test_gpu_scan_is_per_experiment_root(repo: Path) -> None:
+    ck1 = _set_checkpoint(repo, 0)
+    ckn = _set_nemo_checkpoint(repo, 1)
+    gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
+    pids = [_running_gpu_job(ck1, "exp1-gpu")]
+    try:
+        # experiment 1's running GPU job blocks experiment 1 only
+        r = _bash(repo, JOB, "start", "other", *gpu)
+        assert r.returncode != 0 and "exp1-gpu" in r.stderr, r.stderr
+        r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
+        assert r.returncode == 0, r.stderr
+        _bash(repo, JOB, "wait", "nemo-gpu", "--max", "20", **NEMO)
+        # a running Nemotron GPU job, in any of its checkpoints, blocks the Nemotron root
+        pids.append(_running_gpu_job(repo / "results" / "nemotron" / "checkpoint-2", "n2-gpu"))
+        r = _bash(repo, JOB, "start", "nemo-2", *gpu, **NEMO)
+        assert r.returncode != 0 and "n2-gpu" in r.stderr, r.stderr
+        assert not (ckn / "jobs" / "nemo-2").exists()
+    finally:
+        for pid in pids:
+            subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def test_ticker_writes_under_the_nemotron_root(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 2)
+    proc = subprocess.Popen(
+        [BASH, "-c", f"bash {W}/ticker.sh & wait"],
+        cwd=repo,
+        env=_env(repo, TICK_SECONDS="1", **NEMO),
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        assert _start(repo, "fin", 0, 0, **NEMO).returncode == 0
+        _bash(repo, JOB, "note", "scoring", **NEMO)
+        time.sleep(3.6)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    lines = (ck / "PROGRESS.md").read_text().splitlines()
+    assert lines and all(x.endswith("next: scoring") for x in lines), lines
+    assert not (repo / "results" / "comparison-final").exists()
+
+
+def test_nemotron_launcher_runs_checkpoint_1_with_its_own_files(repo: Path) -> None:
+    _ready_nemo(repo)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "1"
+    assert not (repo / ".worker_state" / "checkpoint").exists()
+    argv = _argv(repo)
+    assert argv[argv.index("--settings") + 1] == f"{NW}/settings.json"
+    assert argv[argv.index("--agents") + 1] == f"{NW}/agent.json"
+    assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
+    assert argv[argv.index("--effort") + 1] == "xhigh"
+    joined = "\n".join(argv)
+    assert "This launch runs checkpoint 1; output folder results/nemotron/checkpoint-1/" in joined
+    prompt = (repo / NW / "prompt.md").read_text(encoding="utf-8").replace("\r", "")
+    assert prompt.strip()[:40] in joined
+    ck = repo / "results" / "nemotron" / "checkpoint-1"
+    env_txt = (ck / "launch-env.txt").read_text()
+    assert "experiment: nemotron" in env_txt and "checkpoint: 1" in env_txt
+    assert re.search(r" LAUNCH END exit=0$", (ck / "RUNLOG.md").read_text().splitlines()[-1])
+    assert len(list((repo / "runs" / "worker").glob("*-nemotron-ckpt-1/session.jsonl"))) == 1
+    assert not (repo / ".worker_state" / "nemotron" / "lock").exists()
+    assert not (repo / "results" / "comparison-final").exists()
+
+
+def test_nemotron_launcher_refuses_unfilled_placeholders(repo: Path) -> None:
+    _ready_nemo(repo)
+    prompt = repo / NW / "prompt.md"
+    prereg = repo / "specs" / "nemotron_experiment" / "preregistration.md"
+    # any placeholder left in either file blocks the launch (the shipped drafts have some; the
+    # humans remove them before the first launch, so the test adds its own)
+    for f, marker in ((prompt, "HUMAN-FILL"), (prereg, "TO-CONFIRM")):
+        original = f.read_text(encoding="utf-8")
+        f.write_text(original + f"\n<<{marker}: batch size>>\n", encoding="utf-8")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and marker in r.stdout and f.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+        f.write_text(original, encoding="utf-8")
+    assert _launch(repo, **NEMO).returncode == 0
+    # experiment 1 never checks these markers
+    assert _launch(repo).returncode == 0
+
+
+def test_nemotron_launcher_needs_the_smoke_approval(repo: Path) -> None:
+    _ready_nemo(repo)
+    (repo / "results" / "nemotron" / "smoke" / "HUMAN_APPROVED").unlink()
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "results/nemotron/smoke/HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+
+
+def test_nemotron_checkpoint_2_gate_needs_approval_and_l2r_decision(repo: Path) -> None:
+    _ready_nemo(repo)
+    ck1 = repo / "results" / "nemotron" / "checkpoint-1"
+    ck1.mkdir(parents=True)
+    (ck1 / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck1 / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0 and "HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    _approve(ck1)
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "L2R_DECISION.md" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    # a decision file older than the launch end could come from the worker: refused
+    dec = ck1 / "L2R_DECISION.md"
+    dec.write_text("l2r: skip\n")
+    t = time.time() - 7200
+    os.utime(dec, (t, t))
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "not newer" in r.stdout and "L2R_DECISION.md" in r.stdout
+    t = time.time() + 60
+    os.utime(dec, (t, t))
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+    assert "checkpoint 2; output folder results/nemotron/checkpoint-2/" in "\n".join(_argv(repo))
+    (repo / "results" / "nemotron" / "checkpoint-2" / "DONE").write_text("")
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0 and "DONE" in r.stdout and "(1 2)" in r.stdout, r.stdout
+
+
+def test_locks_are_per_experiment_root(repo: Path) -> None:
+    _ready_nemo(repo)
+    (repo / ".worker_state" / "nemotron").mkdir(parents=True)
+    pid = _live_pid()
+    try:
+        (repo / ".worker_state" / "lock").write_text(pid + "\n")
+        r = _launch(repo, **NEMO)  # experiment 1's lock does not block experiment 2
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert _launch(repo).returncode != 0  # but still blocks experiment 1
+        (repo / ".worker_state" / "lock").unlink()
+        (repo / ".worker_state" / "nemotron" / "lock").write_text(pid + "\n")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and "Another worker" in r.stdout, r.stdout
+        assert _launch(repo).returncode == 0
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def test_nemotron_settings_json_policy() -> None:
+    cfg = json.loads((NEMO_SRC / "settings.json").read_text())
+    allow, deny = cfg["permissions"]["allow"], cfg["permissions"]["deny"]
+    # the shared job wrapper, nothing GPU-capable directly
+    assert "Bash(bash specs/comparison_experiment/worker/job.sh *)" in allow
+    assert "Bash" not in allow and "Bash(*)" not in allow
+    bash_allow = [a for a in allow if a.startswith("Bash(")]
+    for cmd in (
+        "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
+        "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
+        "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
+        "uv run python -c 1",
+        "git push origin main",
+    ):
+        assert not any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    for cmd in (
+        "uv run python scripts/bench.py report configs/experiments/nemo-a-mgsm.yaml",
+        "uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml",
+    ):
+        assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
+    # every deny rule of experiment 1 that is not a path rule is kept as is
+    exp1 = json.loads((WORKER_SRC / "settings.json").read_text())["permissions"]["deny"]
+    for rule in exp1:
+        if not rule.startswith(("Edit(", "Write(")):
+            assert rule in deny, rule
+    for tool in ("Edit", "Write"):
+        for tail in (
+            "results/nemotron/*/HUMAN_APPROVED",
+            "results/nemotron/*/L2R_DECISION.md",
+            "results/nemotron/*/RUNLOG.md",
+            "results/nemotron/*/PROGRESS.md",
+            "results/nemotron/*/jobs/**",
+            "results/nemotron/smoke/**",
+            "results/comparison-final/**",
+            ".worker_state/**",
+            "specs/nemotron_experiment/**",
+            "specs/comparison_experiment/**",
+            "configs/experiments/nemo-*.yaml",
+        ):
+            assert f"{tool}(./{tail})" in deny, (tool, tail)
+    agent = json.loads((NEMO_SRC / "agent.json").read_text())
+    assert set(agent) == {"experiment-worker"}
+    assert "results/nemotron/" in agent["experiment-worker"]["prompt"]
+    assert "job.sh" in agent["experiment-worker"]["prompt"]
+
+
+def test_nemotron_prompt_names_its_checkpoints_and_roots() -> None:
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    for needle in (
+        "results/nemotron/checkpoint-",
+        "configs/experiments/nemo-a-mgsm.yaml",
+        "configs/experiments/nemo-a-flores.yaml",
+        "configs/experiments/nemo-b-mgsm11.yaml",
+        "configs/experiments/nemo-b-mgsm11-l2r.yaml",
+        "HUMAN_APPROVED",
+        "L2R_DECISION.md",
+        "WORKER_EXPERIMENT=nemotron",
+        "COST.md",
+        "# Output contract",
+    ):
+        assert needle in text, needle
+    # Fast-dLLM v2-only rules are left out
+    for absent in ("sub-block 8", "results/comparison-final/checkpoint-<N>/", "speed_dllm.py"):
+        assert absent not in text, absent
