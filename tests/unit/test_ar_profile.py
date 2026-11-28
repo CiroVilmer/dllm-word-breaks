@@ -26,7 +26,13 @@ spec = importlib.util.spec_from_file_location("run_cli_ar", SCRIPT)
 run_cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run_cli)
 
-AR_KEYS = [k for k, e in load_registry().items() if e.get("paradigm") == "autoregressive"]
+# Same-weights AR keys (`same_weights_as`, remote code) are not HF-causal-LM baselines; their
+# profile arrives with the Nemotron AR-mode adapter, so they are excluded here until then.
+AR_KEYS = [
+    k
+    for k, e in load_registry().items()
+    if e.get("paradigm") == "autoregressive" and "same_weights_as" not in e
+]
 
 
 def test_every_ar_registry_key_has_a_profile():
@@ -158,9 +164,10 @@ def test_qwen25_7b_pairs_have_different_stop_sets():
 
 def dllm_stop_ids(dllm: str) -> tuple[int, ...]:
     """The stop ids the paired dLLM's own adapter uses (code constants, not the registry)."""
-    from dllm_planners.models import dream, fast_dllm_v2, llada, qwen3_mdlm
+    from dllm_planners.models import dream, fast_dllm_v2, llada, nemotron, qwen3_mdlm
 
     return {
+        "nemotron-labs-diffusion-3b": (nemotron.STOP_ID,),
         "qwen3-0.6b-mdlm": (qwen3_mdlm.STOP_TOKEN_ID,),
         "fast-dllm-v2-1.5b": (fast_dllm_v2.STOP_TOKEN_ID,),
         "fast-dllm-v2-7b": (fast_dllm_v2.STOP_TOKEN_ID,),

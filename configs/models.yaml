@@ -104,3 +104,27 @@ models:
     note: vault/10-research/investigations/2026-10-27-ar-baselines-harness.md
     pairs:
       llada-8b-instruct: {stop_ids: [128009, 128001], prompt: own-template}
+
+  # Nemotron-Labs-Diffusion-3B: one set of weights, run as block diffusion (diffusion_lm on) or
+  # as an autoregressive model through the same remote code (diffusion_lm off). The -ar key is
+  # the same-weights control; it is the only AR entry that needs trust_remote_code.
+  nemotron-labs-diffusion-3b:
+    hf_id: nvidia/Nemotron-Labs-Diffusion-3B
+    revision: 0d51902da1f8869f83413ce642fab402fa5641e0
+    mask_token_id: 100
+    paradigm: block-diffusion
+    loader: AutoModel
+    trust_remote_code: true
+    default_dtype: bfloat16
+
+  nemotron-labs-diffusion-3b-ar:
+    hf_id: nvidia/Nemotron-Labs-Diffusion-3B
+    revision: 0d51902da1f8869f83413ce642fab402fa5641e0
+    mask_token_id: null
+    paradigm: autoregressive
+    loader: AutoModel
+    trust_remote_code: true
+    default_dtype: bfloat16
+    same_weights_as: nemotron-labs-diffusion-3b
+    pairs:
+      nemotron-labs-diffusion-3b: {stop_ids: [11], prompt: dllm-ids}
