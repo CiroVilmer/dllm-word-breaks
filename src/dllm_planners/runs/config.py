@@ -15,6 +15,11 @@ from dllm_planners.decoding.windows import GenerationBlocks
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runs.profiles import (
+    BATCHING_LENGTH_BUCKETED,
+    BATCHING_PADDED,
+    BATCHINGS,
+    CO_REVEAL,
+    GROUPINGS,
     PROFILES,
     ModelProfile,
     chat_kwargs_for,
@@ -26,17 +31,18 @@ from dllm_planners.trace.manifest import build_manifest, make_run_id
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16}
 BF16_MIN_COMPUTE_MAJOR = 8  # Ampere or newer; Turing has no native bf16
 PLANNERS = ("threshold", "topk", "threshold-prefix")
-CO_REVEAL = "co-reveal"
-# E3b grouping arms (ADR-0014): `--planner topk` only (the only count rule that honours unit
-# conflicts), Fast-dLLM v2 only (the word arms read `StepView.word`, which needs the piece table
-# only the v2 loaders build). `no-adjacent-pair` needs no words; it shares the restriction so the
-# four arms always run on the same models.
-GROUPINGS = (CO_REVEAL, "one-per-word", "random-paced", "no-adjacent-pair", "shifted-boundary")
+# CO_REVEAL and GROUPINGS come from runs/profiles.py (re-exported here). E3b grouping arms
+# (ADR-0014): `--planner topk` only (the only count rule that honours unit conflicts), and only on
+# a profile that lists them in `allowed_groupings` (Fast-dLLM v2: the word arms read
+# `StepView.word`, which needs the piece table only the v2 loaders build). `no-adjacent-pair`
+# needs no words; it shares the restriction so the four arms always run on the same models.
 ENGINE_LOOP = "loop"
 ENGINE_HF_GENERATE = "hf-generate"
 ENGINES = (ENGINE_LOOP, ENGINE_HF_GENERATE)  # the engines of an autoregressive model
-# Fast-dLLM v2 only: `decode_batch` over static batches of `batch_size` (sub-block cache on,
-# finished rows kept inert; decoding/batch_loop.py). Not an AR engine.
+# Static batches of `batch_size` through the profile's batch decoder: Fast-dLLM v2's
+# `decode_batch` (sub-block cache on, finished rows kept inert; decoding/batch_loop.py) and both
+# Nemotron keys' `decode_batch_nemotron` (left padding; models/nemotron_batch.py). An AR engine
+# only for a profile with a batched AR decoder (the Nemotron AR key).
 ENGINE_BATCHED = "batched"
 BATCH_ENGINES = (ENGINE_HF_GENERATE, ENGINE_BATCHED)  # engines that run canonical batches
 
@@ -64,7 +70,8 @@ class RunConfig:
     # AR only. `loop`: our decode loop (one forward per token, batch 1). `hf-generate`: the
     # quality outputs come from HF `generate` (static batches of `batch_size`, left padded) and
     # the loop replays them into the trace (models/ar_generate.py).
-    # Fast-dLLM v2 also takes `batched` (ENGINE_BATCHED): its batched loop, `batch_size` rows.
+    # A profile with a batch loader also takes `batched` (ENGINE_BATCHED): its batched decoder,
+    # `batch_size` rows.
     engine: str = ENGINE_LOOP
     batch_size: int = 1
     # AR + hf-generate only: build this cell from the run of the same model paired with
@@ -73,6 +80,9 @@ class RunConfig:
     # the grouping rule of the planner (ADR-0001 and ADR-0014 names); not co-reveal only with
     # `topk` and `k`
     grouping: str = CO_REVEAL
+    # engine `batched` only: `padded` (canonical batches) or `length-bucketed` (batches of one
+    # prompt length; profiles with `allows_length_bucketing`)
+    batching: str = BATCHING_PADDED
 
 
 def _grouping_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -81,10 +91,10 @@ def _grouping_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | Non
         return None
     if grouping not in GROUPINGS:
         return f"--grouping must be one of {', '.join(GROUPINGS)}, got {grouping!r}"
-    if profile is None or profile.batch_loader is None:
+    if profile is None or grouping not in profile.allowed_groupings:
         return (
             f"--grouping {grouping} does not apply to {cfg.model} (the E3b arms run on Fast-dLLM "
-            "v2 only: the word arms need the piece table its loaders build)"
+            "v2 only: the word arms need the piece table only its loaders build)"
         )
     if cfg.planner != "topk" or cfg.k is None or cfg.steps is not None:
         return f"--grouping {grouping} needs --planner topk --k K (count rule top-k)"
@@ -121,14 +131,22 @@ def _block_size_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | N
 def _batched_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
     if profile is None or profile.batch_loader is None:
         return (
-            f"--engine {ENGINE_BATCHED} does not apply to {cfg.model} (it is for Fast-dLLM v2 "
-            "only: the batched loop transcribes its official batch_sample)"
+            f"--engine {ENGINE_BATCHED} does not apply to {cfg.model} (it has no batched "
+            "decoder: Fast-dLLM v2 and the Nemotron-Labs-Diffusion keys only)"
         )
     batch = cfg.batch_size
     if isinstance(batch, bool) or not isinstance(batch, int) or batch < 1:
         return f"--batch-size must be an integer >= 1, got {batch!r}"
     if cfg.derive_from is not None:
         return f"--derive-from only applies to --engine {ENGINE_HF_GENERATE}"
+    batching = getattr(cfg, "batching", BATCHING_PADDED)
+    if batching not in BATCHINGS:
+        return f"batching must be one of {', '.join(BATCHINGS)}, got {batching!r}"
+    if batching == BATCHING_LENGTH_BUCKETED and not profile.allows_length_bucketing:
+        return (
+            f"batching {batching} does not apply to {cfg.model} (Nemotron-Labs-Diffusion "
+            "batched cells only)"
+        )
     return None
 
 
@@ -136,6 +154,8 @@ def _engine_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
     engine = getattr(cfg, "engine", ENGINE_LOOP)
     batch = getattr(cfg, "batch_size", 1)
     derive = getattr(cfg, "derive_from", None)
+    if engine != ENGINE_BATCHED and getattr(cfg, "batching", BATCHING_PADDED) != BATCHING_PADDED:
+        return f"batching only applies to --engine {ENGINE_BATCHED}"
     if (engine, batch, derive) == (ENGINE_LOOP, 1, None):
         return None
     if engine == ENGINE_BATCHED:
@@ -198,9 +218,15 @@ def _generic_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None
     )
     if problem:
         return problem
-    if cfg.planner == "threshold-prefix" and (profile is None or profile.batch_loader is None):
-        # PARD scans the active sub-block (Fast-dLLM v2's window); no other model has one
-        return f"--planner threshold-prefix does not apply to {cfg.model} (Fast-dLLM v2 only)"
+    if cfg.planner == "threshold-prefix" and (
+        profile is None or not profile.allows_threshold_prefix
+    ):
+        # PARD scans a window of masks that the model decodes in place (Fast-dLLM v2's sub-block,
+        # Nemotron's block of 32)
+        return (
+            f"--planner threshold-prefix does not apply to {cfg.model} (Fast-dLLM v2 and the "
+            "Nemotron-Labs-Diffusion diffusion key only)"
+        )
     if cfg.no_eos_suppress and (profile is None or not profile.supports_eos_suppress):
         return f"--no-eos-suppress does not apply to {cfg.model}"
     if profile is None or not profile.supports_sampling:

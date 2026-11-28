@@ -21,8 +21,9 @@ PlannerName = Literal["threshold", "topk", "threshold-prefix"]
 def is_batched_model(model: str) -> bool:
     """Fast-dLLM v2 keys have a batched loader; every other model runs one request at a time."""
     profile = PROFILES.get(model)
-    # the Nemotron profiles have a batch loader too, but serving calls Fast-dLLM v2's
-    # `decode_batch`; they keep the loop until the batched path is dispatched for them
+    # the Nemotron profiles have a batch loader too (the bench runs it), but serving calls only
+    # Fast-dLLM v2's `decode_batch`: a Nemotron chat request runs the loop engine, one request at
+    # a time (lead ruling for the Nemotron experiment; serving is out of its scope)
     return (
         profile is not None
         and profile.batch_loader is not None

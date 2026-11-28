@@ -32,6 +32,10 @@ prefill and commit forwards, `loop._decode_record` for decode forwards); `fwd` i
 index, as in `decode_batch`. Positions in a row's result (tokens, steps) are row-local, without
 the padding.
 
+Timing: with `record_steps=True` every forward is timed with a CUDA sync (`_now`); with
+`record_steps=False` no forward is timed (`t_forward_s` and every per-forward wall are 0.0) and
+`wall_s` is a host clock with no sync, as `decoding.batch_loop.decode_batch` does on that path.
+
 `finished_rows="keep"` leaves a done row in the batch (fed, never counted) until the batch ends;
 `"drop"` removes it (its cache rows too) after the block (diffusion) or step (AR) in which it
 finished. Rows are independent, so both give the same rows; only `row_present_fwd` and the
@@ -231,8 +235,11 @@ def decode_batch_nemotron(
     # every canvas slot after the prompts is real for its row (blocks are fed for every row)
     rows = _Rows.new(lens, width)
     record = record_steps
-    clock = (lambda: _now(device)) if record else time.perf_counter
-    start_wall = clock()
+    # per-forward clock: synced with step records; without them no forward is timed (0.0, as
+    # decode_batch records), and only the whole call is, on the host clock below
+    clock = (lambda: _now(device)) if record else (lambda: 0.0)
+    wall_clock = (lambda: _now(device)) if record else time.perf_counter
+    start_wall = wall_clock()
     args = (rows, stop_ids, seeds, record, clock, finished_rows)
     with padded_attention(model) as set_keep:
         batch = _Batch(x, keep, set_keep)
@@ -245,7 +252,7 @@ def decode_batch_nemotron(
             spec_mask = int(model.config.vocab_size)  # the AR sentinel, never fed
             planner = planner if planner is not None else build_planner("top-k", k=1)
             finals, batch_fwd = _ar(model, batch, planner, max_new_tokens, spec_mask, top_k, *args)
-    wall_s = clock() - start_wall
+    wall_s = wall_clock() - start_wall
 
     stop = StopPolicy(stop_ids=tuple(stop_ids), mask_id=spec_mask)
     out_rows: list[DecodeResult] = []
@@ -662,7 +669,9 @@ def _ar(
 
 class NemotronBatchAdapter:
     """What a batch loader returns: the model, the mode and the stop set, plus `spec` (the bench
-    reads `spec.stop_ids`) and `decode`, which calls `decode_batch_nemotron`."""
+    reads `spec.stop_ids`) and `decode`, which calls `decode_batch_nemotron`. `name` is the
+    spec name; by default the B = 1 adapter's of the same mode (`NemotronAdapter`:
+    "nemotron-labs-diffusion"; the AR loaders pass the registry `hf_id` to both AR adapters)."""
 
     def __init__(
         self,
@@ -671,6 +680,7 @@ class NemotronBatchAdapter:
         mode: Literal["diffusion", "ar"],
         stop_ids: tuple[int, ...] = (STOP_ID,),
         softmax_dtype: torch.dtype | None = None,
+        name: str | None = None,
     ) -> None:
         if mode not in ("diffusion", "ar"):
             raise ValueError(f"unknown mode {mode!r}")
@@ -678,8 +688,14 @@ class NemotronBatchAdapter:
         self.mode = mode
         self.stop_ids = tuple(stop_ids)
         self.softmax_dtype = softmax_dtype
+        if name is None:
+            name = (
+                "nemotron-labs-diffusion"
+                if mode == "diffusion"
+                else "nemotron-labs-diffusion-3b-ar"
+            )
         self.spec = ModelSpec(
-            name="nemotron-labs-diffusion" + ("" if mode == "diffusion" else "-ar"),
+            name=name,
             mask_id=MASK_ID if mode == "diffusion" else int(model.config.vocab_size),
             stop_ids=self.stop_ids,
             native_block=BLOCK if mode == "diffusion" else None,
@@ -695,6 +711,29 @@ class NemotronBatchAdapter:
         from dllm_planners.models.nemotron_attention import PADDED_ATTENTION
 
         return PADDED_ATTENTION
+
+    def decoding_record(self, max_new_tokens: int) -> dict[str, Any]:
+        """AR mode: the effective decoding parameters, for `manifest.regime.decoding` (the B = 1
+        `NemotronARAdapter.decoding_record`'s keys, with this decoder's attention and padding)."""
+        if self.mode != "ar":
+            raise ValueError("decoding_record is for AR mode (the diffusion manifest has none)")
+        return {
+            "do_sample": False,
+            "num_beams": 1,
+            "temperature": None,
+            "top_p": None,
+            "top_k": None,
+            "repetition_penalty": 1.0,
+            "eos_token_id": list(self.spec.stop_ids),
+            "pad_token_id": self.pad_id,
+            "max_new_tokens": max_new_tokens,
+            "attn_implementation": self.attn_implementation,
+            "cache": "DynamicCache",
+            "diffusion_lm": False,
+            "call_path": "model.encoder + model.diffusion_head, per-row position_ids over a "
+            "left-padded batch (pad keys masked by the padded attention function); argmax of the "
+            "logits",
+        }
 
     def decode(
         self,
@@ -732,4 +771,6 @@ def load_nemotron_ar_batch(
 
     stop_ids = ar_pair(entry, pair).stop_ids
     model, tokenizer = load_nemotron(entry, dtype, device=device)
-    return NemotronBatchAdapter(model, mode="ar", stop_ids=stop_ids), tokenizer
+    # the same spec name as the B = 1 loader (`load_nemotron_ar`): the registry hf_id
+    adapter = NemotronBatchAdapter(model, mode="ar", stop_ids=stop_ids, name=entry["hf_id"])
+    return adapter, tokenizer

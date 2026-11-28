@@ -186,13 +186,19 @@ def test_profile_routes_through_the_nemotron_loader():
     [
         {"engine": "hf-generate", "batch_size": 16},
         {"engine": "hf-generate", "batch_size": 1},
-        {"engine": "batched", "batch_size": 16},
     ],
 )
-def test_profile_refuses_engines_other_than_loop(fields):
+def test_profile_refuses_hf_generate(fields):
+    """The remote `generate` is the block-diffusion one: no hf-generate engine."""
     cfg = replace(resolve_defaults(RunConfig(model=KEY)), **fields)
     problems = validate_config(cfg)
     assert len(problems) == 1 and "--engine" in problems[0], problems
+
+
+def test_profile_accepts_the_batched_engine():
+    """Plan Task 5: the bench dispatches batched AR cells to the Nemotron batch decoder."""
+    cfg = replace(resolve_defaults(RunConfig(model=KEY)), engine="batched", batch_size=16)
+    assert validate_config(cfg) == []
 
 
 def test_profile_still_runs_the_ar_pair_checks():

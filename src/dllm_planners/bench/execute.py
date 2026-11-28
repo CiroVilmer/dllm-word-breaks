@@ -47,7 +47,7 @@ stratified pilot; `max_hours` is checked between batches. A CUDA out-of-memory e
 that cell only: it is recorded in `oom.json` in the run directory (a result, like the speed
 ladder's OOM batch), the run goes on with the other cells, and later sessions skip the cell until
 that file is removed.
-Engine `batched` (Fast-dLLM v2 cells, `_run_batched_cell`): the same batch rules (canonical
+Engine `batched` (`_run_batched_cell`; Fast-dLLM v2 cells first): the same batch rules (canonical
 batches, whole-batch resume, `regen_mismatch.jsonl`, session `limit` by batches, `max_hours`
 between batches, `oom.json`), with `decoding.batch_loop.decode_batch(selection="planner",
 finished_rows="keep", record_steps=True)` on the batch adapter (`load_fast_dllm_v2_batch`, sub-block
@@ -56,6 +56,13 @@ or top-k) per batch. Every row's result.json is built before any is written, so 
 batch leaves none of its rows on disk. A short last batch runs at its real size (never padded with
 duplicated items); each sample's `totals.batch` records that size and its `wall_s` is the batch
 wall clock over it.
+Engine `batched` on the Nemotron keys (both): the same rules, with the profile's `batch_decode`
+(`NemotronBatchAdapter.decode`, i.e. `decode_batch_nemotron` in the adapter's mode: diffusion or
+AR) in place of `decode_batch`, called with the same planner, `finished_rows="keep"`,
+`record_steps=True` and per-row seeds; it returns the same per-row result type. The batch loader
+gets the profile's `batch_loader_kwargs` (Fast-dLLM v2: the sub-block cache; Nemotron AR: the
+pair). A cell with `batching: length-bucketed` cuts its items with
+`speed.batching.length_bucketed_batches` instead of `canonical_batches` (recorded the same way).
 Derived cells (`derive_from`) load no model: see `bench/derive.py`.
 """
 
@@ -113,8 +120,8 @@ from dllm_planners.runs import (
     resolve_dtype,
 )
 from dllm_planners.runs.config import BATCH_ENGINES, ENGINE_BATCHED, ENGINE_HF_GENERATE
-from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS, BATCHED_LOADER_KWARGS
-from dllm_planners.speed.batching import canonical_batches
+from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS
+from dllm_planners.speed.batching import batches_for
 from dllm_planners.trace.sample import build_result
 
 Loader = Callable[[str, dict[str, Any], RunConfig], tuple[Any, Any]]
@@ -160,7 +167,8 @@ class RunReport:
 def default_loader(model_key: str, entry: dict[str, Any], cfg: RunConfig) -> tuple[Any, Any]:
     profile = PROFILES[model_key]
     if cfg.engine == ENGINE_BATCHED:  # `plan` allows it only on a profile with a batch loader
-        return profile.batch_loader(entry, resolve_dtype(cfg.dtype), **BATCHED_LOADER_KWARGS)
+        kwargs = profile.batch_loader_kwargs(cfg)
+        return profile.batch_loader(entry, resolve_dtype(cfg.dtype), **kwargs)
     return profile.loader(entry, resolve_dtype(cfg.dtype), **profile.loader_kwargs(cfg))
 
 
@@ -652,10 +660,11 @@ def _run_derived_cell(spec, cell, planned, tokenizer_loader, limit, allow_proven
 
 
 def cell_batches(cell: PlannedCell, ids: dict) -> list[list[str]]:
-    """The canonical batches of an hf-generate or batched cell (its whole item set, not a
-    session's)."""
+    """The batches of an hf-generate or batched cell (its whole item set, not a session's):
+    the canonical batches, or the length-bucketed ones (`batching: length-bucketed`)."""
     lens = {item.id: int(ids[item.id].numel()) for item in cell.items}
-    return canonical_batches(lens, cell.cell.config.batch_size)
+    config = cell.cell.config
+    return batches_for(lens, config.batch_size, config.batching)
 
 
 def session_batches(cell: PlannedCell, batches: list[list[str]], limit: int | None) -> list:
@@ -805,6 +814,7 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
     chosen = session_batches(cell, batches, limit)
     items = {item.id: item for item in cell.items}
     special_ids = frozenset(adapter.spec.stop_ids)
+    batch_decode = PROFILES[cell.model].batch_decode
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()  # so oom.json reports this cell's peaks
     n = 0
@@ -815,24 +825,36 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
         if not missing:
             continue
         seed_everything(sample_seed(cell.cell.seed, batch[0]))
-        out = _decode_or_oom(
-            cell,
-            index,
-            batch,
-            lambda batch=batch: decode_batch(
-                adapter,
-                [ids[i] for i in batch],
-                cfg.max_new_tokens,
-                selection="planner",
-                planner=build_planner_for(cfg),  # fresh per batch: no state carries over
-                finished_rows=BATCHED_FINISHED_ROWS,
-                record_steps=True,
-                # per row: the generator seed does not depend on the batch or the session (the view
-                # itself can under the sub-block cache, check d)
-                seeds=[sample_seed(cell.cell.seed, i) for i in batch],
-            ),
-            log,
-        )
+        if batch_decode is None:  # Fast-dLLM v2
+
+            def decode(batch=batch):
+                return decode_batch(
+                    adapter,
+                    [ids[i] for i in batch],
+                    cfg.max_new_tokens,
+                    selection="planner",
+                    planner=build_planner_for(cfg),  # fresh per batch: no state carries over
+                    finished_rows=BATCHED_FINISHED_ROWS,
+                    record_steps=True,
+                    # per row: the generator seed does not depend on the batch or the session (the
+                    # view itself can under the sub-block cache, check d)
+                    seeds=[sample_seed(cell.cell.seed, i) for i in batch],
+                )
+
+        else:  # the profile's own batch decoder (Nemotron: NemotronBatchAdapter.decode)
+
+            def decode(batch=batch):
+                return batch_decode(
+                    adapter,
+                    [ids[i] for i in batch],
+                    cfg.max_new_tokens,
+                    planner=build_planner_for(cfg),  # fresh per batch
+                    finished_rows=BATCHED_FINISHED_ROWS,
+                    record_steps=True,
+                    seeds=[sample_seed(cell.cell.seed, i) for i in batch],
+                )
+
+        out = _decode_or_oom(cell, index, batch, decode, log)
         if out is None:
             return n, False, True
         # every row's sample first, then the writes: a failure here leaves none of them on disk
