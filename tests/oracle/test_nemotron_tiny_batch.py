@@ -335,3 +335,49 @@ def test_ar_rows_that_stop_early(tiny, finished_rows):
 def test_diffusion_needs_a_planner(tiny):
     with pytest.raises(ValueError, match="planner"):
         decode_batch_nemotron(tiny, [rand_prompt(5)], MAX_NEW, mode="diffusion")
+
+
+def test_smoke_padding_reference_uses_the_masked_kernel(tiny, monkeypatch):
+    """The smoke's artificial-padding reference (`forced_keep`, N = 0) goes through the explicit
+    boolean-mask SDPA call (`_allowed` builds the mask) even with an all-True mask, where
+    `padded_attention`'s own setter would fall back to the stock call; and `padding_logits`
+    reports the pad deltas against it (tiny in fp32) plus the kernel columns."""
+    from dllm_planners.analysis import nemotron_smoke as S
+    from dllm_planners.models import nemotron_attention as A
+
+    calls = []
+    real = A._allowed
+    monkeypatch.setattr(A, "_allowed", lambda *a, **k: calls.append(1) or real(*a, **k))
+    prompt = rand_prompt(15, seed=8)
+    ids = torch.tensor([prompt])
+    block = torch.tensor([[prompt[-1]] + [MASK_ID] * (BLOCK - 1)])
+    with torch.no_grad():
+        with padded_attention(tiny) as set_keep, diffusion_mode(tiny, on=False):
+            set_keep(torch.ones(1, 15, dtype=torch.bool))
+            tiny(ids, use_cache=True, use_causal_mask=True, position_ids=torch.arange(15)[None])
+        assert calls == []  # all-True mask through the setter: the stock call
+        S._diffusion_forwards(tiny, ids, block, None)  # stock reference: no mask built either
+        assert calls == []
+        keep0 = torch.ones(1, 15 + BLOCK, dtype=torch.bool)
+        with S.forced_keep(tiny, keep0):
+            S._diffusion_forwards(tiny, ids, block, row_positions(keep0))
+        assert len(calls) > 0
+    out = S.padding_logits(tiny, prompt, 13, torch.device("cpu"))
+    for key in S.DELTA_KEYS:
+        assert out[key] < 1e-4
+        assert f"kernel_{key}" in out and f"vs_stock_{key}" in out
+
+
+@pytest.mark.parametrize("mode", ["diffusion", "ar"])
+def test_left_pad_at_batch_of_one_matches_no_padding(tiny, mode):
+    """`left_pad` (the smoke's artificial padding): one prompt after N pad columns decodes the
+    same row (tokens, counters, step trace) as without them."""
+    prompt = rand_prompt(21, seed=7)
+    ref = decode_batch_nemotron(tiny, [prompt], MAX_NEW, mode=mode, planner=planner_for(mode))
+    for n_pad in (1, 13, 64):
+        padded = decode_batch_nemotron(
+            tiny, [prompt], MAX_NEW, mode=mode, planner=planner_for(mode), left_pad=n_pad
+        )
+        assert_same_row(padded.rows[0], ref.rows[0], padded.stats[0], ref.stats[0])
+    with pytest.raises(ValueError, match="left_pad"):
+        decode_batch_nemotron(tiny, [prompt], MAX_NEW, mode=mode, planner=pard(), left_pad=-1)

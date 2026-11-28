@@ -1,0 +1,164 @@
+"""Pure pieces of the Nemotron smoke (`analysis/nemotron_smoke.py`): the decision rule, the cut at
+the first stop, the stub's id folding, stub sizes, the paired CI, the FLORES+ scorer path, and
+the guards of fix round 1 (quality pass, memory pass, quality batch source, exit-code sections,
+settings-matched reuse of gzip raw files)."""
+
+import gzip
+import json
+from pathlib import Path
+
+import pytest
+
+from dllm_planners.analysis import nemotron_smoke as S
+from dllm_planners.data.schema import DatasetItem
+
+
+def cell(includes_zero=True, n=3, n_items=3, n_unscored=0):
+    return {
+        "paired": {"includes_zero": includes_zero, "n": n},
+        "n_items": n_items,
+        "n_unscored": n_unscored,
+    }
+
+
+def test_quality_pass_needs_every_item_scored_and_a_ci_with_zero():
+    assert S.quality_pass([cell(), cell()])
+    assert not S.quality_pass([cell(), cell(includes_zero=None, n=0, n_unscored=3)])
+    assert not S.quality_pass([cell(n=2, n_unscored=1)])
+    assert not S.quality_pass([cell(includes_zero=False)])
+    assert not S.quality_pass([])
+
+
+def worst(b, decoder, oom=False, cap=True):
+    return {"batch_requested": b, "decoder": decoder, "oom": oom, "reached_cap": cap}
+
+
+def test_memory_pass_needs_no_oom_and_every_row_at_the_cap_in_both_modes():
+    rows = [
+        worst(16, "pard"),
+        worst(16, "ar"),
+        worst(32, "pard"),
+        worst(32, "ar", cap=False),
+        worst(64, "pard", oom=True),
+        worst(64, "ar"),
+    ]
+    assert S.passed_batches(rows, (16, 32, 64)) == [16]
+    assert S.passed_batches([], (16,)) == []
+
+
+def write_section(out, name, data):
+    path = out / "sections" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_quality_batch_source_and_refusal(tmp_path):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path, batch_sizes=(16, 32))
+    assert S.quality_batch(cfg) == (32, "max(--batch-sizes): the memory section has not run")
+    write_section(tmp_path, "memory", {"largest_passed_batch": 16})
+    assert S.quality_batch(cfg) == (16, "memory: largest batch that passed")
+    write_section(tmp_path, "memory", {"largest_passed_batch": None})
+    with pytest.raises(S.NoBatchError, match="no batch size passed"):
+        S.quality_batch(cfg)
+    write_section(tmp_path, "memory", {"error": "RuntimeError: boom"})
+    with pytest.raises(S.NoBatchError, match="memory section failed"):
+        S.quality_batch(cfg)
+    explicit = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path, quality_batch=8)
+    assert S.quality_batch(explicit) == (8, "--quality-batch")
+
+
+def test_failed_sections_counts_only_this_invocation():
+    report = {
+        "sections": {
+            "parity": {"pass": False},
+            "padding": {"pass": True},
+            "memory": {"error": "x", "pass": False},
+            "agreement": {"pass": None},
+        }
+    }
+    assert S.failed_sections(report, ["padding", "agreement"]) == []
+    assert S.failed_sections(report, ["parity", "memory", "padding"]) == ["parity", "memory"]
+    assert S.failed_sections(report, ["quality"]) == ["quality"]  # ran but wrote nothing
+
+
+def test_reuse_only_from_raw_records_with_the_same_settings(tmp_path):
+    raw = S.raw_path(tmp_path, "parity")
+    raw.parent.mkdir(parents=True)
+    with gzip.open(raw, "wt", encoding="utf-8") as fh:
+        for item, settings in (("a", "fp-same"), ("b", "fp-other")):
+            rec = {"run": "pard/b1", "item_id": item, "gen_ids": [1, 11], "settings": settings}
+            fh.write(json.dumps(rec) + "\n")
+    smoke = S.Smoke.__new__(S.Smoke)  # only the state `found` reads
+    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], "fp-same"
+    assert smoke.found("pard/b1", ["a", "b"], ("parity",)) == {"a": [1, 11]}
+    assert smoke.reuse_log == [
+        {"run": "pard/b1", "source": "raw/parity.jsonl.gz", "n": 1, "skipped_other_settings": 1}
+    ]
+    assert smoke.stored("pard/b1", ["a", "b"], ("parity",)) is None
+
+
+def agree(pard=(0.5, 0.5), ar=(0.5, 0.5)):
+    def mode(p, c):
+        return {"padded": {"share_identical": p}, "control": {"share_identical": c}}
+
+    return {"batch": 32, "modes": {"pard": mode(*pard), "ar": mode(*ar)}}
+
+
+def test_decision_padded_only_when_padding_passes_and_identity_holds_in_both_modes():
+    ok = S.decide({"pass": True}, agree(pard=(0.6, 0.5), ar=(0.5, 0.5)))
+    assert ok == {"batching": "padded", "batch": 32, "reasons": [], "status": "proposal"}
+    bad_pad = S.decide({"pass": False}, agree())
+    assert bad_pad["batching"] == "length-bucketed"
+    assert bad_pad["reasons"] == ["artificial padding failed"]
+    worse = S.decide({"pass": True}, agree(ar=(0.4, 0.5)))
+    assert worse["batching"] == "length-bucketed" and worse["reasons"][0].startswith("ar:")
+    missing = S.decide(None, None)
+    assert missing["batching"] == "length-bucketed" and len(missing["reasons"]) == 2
+
+
+def test_until_stop_keeps_the_first_stop_and_nothing_after():
+    assert S.until_stop([5, 6, 11, 7, 11], (11,)) == [5, 6, 11]
+    assert S.until_stop([5, 6], (11,)) == [5, 6]
+
+
+def test_fold_maps_into_the_tiny_vocabulary():
+    folded = S._fold([0, 11, 100, 511, 512, 131071])
+    assert folded[:4] == [0, 11, 100, 511]
+    assert all(200 <= x < S.STUB_VOCAB for x in folded[4:])
+
+
+def test_stub_sizes_yield_to_explicit_flags():
+    cfg = S.SmokeConfig(out_dir=Path("x"), datasets_dir=Path("d"))
+    stub = S.stub_config(cfg, n_quality=7)
+    assert stub.stub and stub.batch_sizes == (2, 4) and stub.max_new_tokens == 64
+    assert stub.n_quality == cfg.n_quality  # explicit: left for the caller to set
+
+
+def test_paired_ci_includes_zero_for_no_difference_and_excludes_it_for_a_shift():
+    zero = S.paired_ci({f"i{k}": 0.0 for k in range(20)}, seed=0)
+    assert zero["mean"] == 0 and zero["ci95"] == [0.0, 0.0] and zero["includes_zero"]
+    shift = S.paired_ci({f"i{k}": 1.0 for k in range(20)}, seed=0)
+    assert shift["includes_zero"] is False
+    assert S.paired_ci({}, seed=0)["includes_zero"] is None
+
+
+def test_bench_scorer_flores_path_gives_corpus_chrf():
+    pytest.importorskip("sacrebleu")
+    items = {
+        f"flores-es-{k:04d}": DatasetItem(
+            id=f"flores-es-{k:04d}",
+            lang="es",
+            text="Translate",
+            source="test",
+            license="test",
+            author="test",
+            reference=ref,
+        )
+        for k, ref in enumerate(["El gato duerme.", "La casa es grande."])
+    }
+    texts = dict(zip(items, ["El gato duerme.", "Una casa\nextra"], strict=True))
+    out = S.bench_scorer(items, texts)
+    assert out["metric"] == "chrf++,corpus"
+    assert out["per_item"]["flores-es-0000"] == pytest.approx(100.0)
+    assert 0 < out["corpus"] < 100
