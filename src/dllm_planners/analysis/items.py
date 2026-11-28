@@ -252,6 +252,7 @@ COLUMN_TYPES: dict[str, str] = dict(_COLUMNS)
 CONDITIONS: dict[str, tuple[str, int]] = {
     "mgsm-cot-0shot": ("mgsm", 0),
     "mgsm-cot-8shot": ("mgsm", 8),
+    "mgsm11-cot-0shot": ("mgsm", 0),
     "ifeval": ("ifeval", 0),
     "mmluprox-lite-cot-0shot": ("mmluprox", 0),
     "flores-plus-devtest": ("flores", 0),

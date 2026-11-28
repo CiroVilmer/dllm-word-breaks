@@ -30,6 +30,7 @@ CONTEXT_LIMITS = {
 CAPS = {
     "mgsm-cot-0shot": 512,
     "mgsm-cot-8shot": 512,
+    "mgsm11-cot-0shot": 512,
     "mmluprox-lite-cot-0shot": 512,
     "ifeval": 1280,
     "flores-plus-devtest": 128,

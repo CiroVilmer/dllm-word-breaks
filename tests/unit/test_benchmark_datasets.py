@@ -231,3 +231,39 @@ def test_ifeval_metadata_records_the_ifeval_es_scoring_differences():
     assert not any("UNSUPPORTED_TASKS" in d for d in bm.DEVIATIONS["ifeval"])
     assert any("spaCy" in d and "es:" in d for d in bm.DEVIATIONS["ifeval"])
     assert any("1122" in d and "1129" in d for d in bm.DEVIATIONS["ifeval"])
+
+
+def _mgsm11_docs(n):
+    return {
+        lang: [
+            bm.Doc(f"mgsm_native_cot_{lang}", i, {"answer_number": i}, f"{lang}{i}")
+            for i in range(n)
+        ]
+        for lang in bm.MGSM11_LANGS
+    }
+
+
+def test_mgsm11_langs_and_items_for_every_language():
+    assert bm.MGSM11_LANGS == ("bn", "de", "en", "es", "fr", "ja", "ru", "sw", "te", "th", "zh")
+    assert bm.LANGS == ("en", "es")  # IFEval and FLORES keep the pair
+    items = bm.mgsm_items(_mgsm11_docs(3), bm.MGSM11_LANGS)
+    assert len(items) == 33
+    assert bm.check_paired(items, bm.MGSM11_LANGS) == ["mgsm-0000", "mgsm-0001", "mgsm-0002"]
+    with pytest.raises(ValueError, match="exactly one item per language"):
+        bm.check_paired(items)  # the default en/es pair rejects 11 languages
+    assert {i.id for i in items if i.lang == "bn"} == {f"mgsm-bn-{n:04d}" for n in range(3)}
+
+
+def test_mgsm11_split_and_counts_use_the_language_tuple(tmp_path):
+    bench = bm.Benchmark(
+        name="mgsm11-cot-0shot",
+        items=tuple(bm.mgsm_items(_mgsm11_docs(6), bm.MGSM11_LANGS)),
+        sources=("juletxara/mgsm",),
+        pilot_pairs=2,
+        langs=bm.MGSM11_LANGS,
+    )
+    files = bm.split_files(bench)
+    assert len(files["-pilot"]) == 22 and len(files["-main"]) == 44
+    meta = bm.write_benchmark(bench, tmp_path)
+    assert meta["files"]["mgsm11-cot-0shot-v1.jsonl"]["n_pairs"] == 6
+    assert "mgsm11-cot-0shot" in bm.BUILDERS

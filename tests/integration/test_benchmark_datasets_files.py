@@ -16,6 +16,7 @@ DATASETS = ROOT / "datasets"
 SUBSAMPLES = {
     "mgsm-cot-0shot": {"-sub100"},
     "mgsm-cot-8shot": {"-sub100"},
+    "mgsm11-cot-0shot": set(),
     "mmluprox-lite-cot-0shot": {"-sub300"},
     "ifeval": set(),
     "flores-plus-devtest": set(),
@@ -23,6 +24,7 @@ SUBSAMPLES = {
 SIZES = {
     "mgsm-cot-0shot": 250,
     "mgsm-cot-8shot": 250,
+    "mgsm11-cot-0shot": 250,
     "ifeval": 541,
     "mmluprox-lite-cot-0shot": 588,
     "flores-plus-devtest": 1012,
@@ -52,7 +54,9 @@ def test_files_match_metadata_and_are_paired(name):
         items, sha = load(name, suffix)
         info = m["files"][bm.file_name(name, suffix)]
         assert sha == info["sha256"] and len(items) == info["n_items"]
-        pairs[suffix] = set(bm.check_paired(items))
+        pairs[suffix] = set(
+            bm.check_paired(items, bm.MGSM11_LANGS if name == "mgsm11-cot-0shot" else bm.LANGS)
+        )
     assert len(pairs[""]) == SIZES[name]
     assert len(pairs["-pilot"]) == bm.PILOT_PAIRS
     assert pairs["-pilot"].isdisjoint(pairs["-main"])
@@ -207,3 +211,37 @@ def test_a_spec_on_a_new_dataset_expands(tmp_path):
         == meta("mgsm-cot-8shot")["files"]["mgsm-cot-8shot-v1-sub100.jsonl"]["sha256"]
     )
     assert len(expand(spec)) == 1
+
+
+# ---------------------------------------------------------------- mgsm11 (experiment B)
+
+
+def test_mgsm11_has_every_language_for_every_pair():
+    items, _ = load("mgsm11-cot-0shot")
+    assert len(items) == 250 * 11
+    assert len(bm.check_paired(items, bm.MGSM11_LANGS)) == 250
+    assert {i.lang for i in items} == set(bm.MGSM11_LANGS)
+    assert all(i.task == f"mgsm_native_cot_{i.lang}" and i.tags == (i.lang,) for i in items)
+
+
+def test_mgsm11_main_pairs_equal_mgsm_main_pairs():
+    items, _ = load("mgsm11-cot-0shot", "-main")
+    old, _ = load("mgsm-cot-0shot", "-main")
+    assert {i.pair for i in items} == {i.pair for i in old}
+    assert len({i.pair for i in items}) == 200
+    assert len(bm.check_paired(items, bm.MGSM11_LANGS)) == 200
+
+
+def test_mgsm11_es_en_text_identical_to_mgsm():
+    new, _ = load("mgsm11-cot-0shot")
+    old, _ = load("mgsm-cot-0shot")
+    by_id = {i.id: i for i in new}
+    for i in old:
+        assert by_id[i.id] == i, i.id
+
+
+def test_existing_dataset_hashes_unchanged():
+    """Every committed old file still hashes to the sha256 its metadata recorded."""
+    for name in ("mgsm-cot-0shot", "mgsm-cot-8shot", "ifeval", "mmluprox-lite-cot-0shot"):
+        for fname, info in meta(name)["files"].items():
+            assert bm.sha256_bytes((DATASETS / fname).read_bytes()) == info["sha256"], fname
