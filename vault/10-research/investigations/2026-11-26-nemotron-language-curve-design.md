@@ -168,6 +168,13 @@ Fast-dLLM v2 se adaptó con 1,31 B tokens, en inglés y solo con pérdida de dif
 
 **E3. Experimento A** (worker). **E4. Experimento B** (worker). **E5. Análisis** (sin GPU).
 
+**Worker** (decidido: Ciro, 2026-11-27): un experimento nuevo con las mismas reglas que el experimento 1, no un checkpoint 5.
+- `run.sh` y `job.sh` se parametrizan, no se copian.
+- Prompt propio en `specs/nemotron_experiment/worker/`.
+- Checkpoint 1 = experimento A y checkpoint 2 = experimento B, con aprobación humana entre los dos.
+- Resultados en `results/nemotron/`.
+- El smoke (E2) corre fuera del worker, a cargo de un agente en la VM.
+
 ## 7. Salidas
 
 **Tablas** (valores crudos por celda, con IC95):

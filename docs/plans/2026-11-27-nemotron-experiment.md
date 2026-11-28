@@ -438,16 +438,12 @@ def test_existing_dataset_hashes_unchanged(): ...             # build --check on
   - `configs/experiments/nemo-b-mgsm11.yaml`: AR key + `threshold-prefix` tau [0.9]. Only the 9 new languages; es/en come from A.
   - `configs/experiments/nemo-b-mgsm11-l2r.yaml`: `threshold-prefix` tau [1.0], conditional.
   - A preregistration, `specs/<experiment dir>/preregistration.md`. It copies the design's predictions P1-P5, the decision rule for the L2R condition, the metrics, the extractor chosen in Task 9, and the batching mode chosen in Task 10.
-- Worker material: **blocked on Ciro's decision W** (checkpoint 5 of experiment 1, or a new experiment with the same rules). Both variants:
-  - **W = new experiment:**
-    - Parametrize `specs/comparison_experiment/worker/run.sh` and `job.sh` with an experiment root (results root, prompt file, checkpoint list, parity command, allowlist) instead of copying them.
-    - Add `specs/nemotron_experiment/worker/prompt.md`, with checkpoint 1 = A and checkpoint 2 = B, and the rules sections copied verbatim from `prompt-final.md` (statistics, output contract, HUMAN_APPROVED, cost accounting).
-    - Results go under `results/nemotron/checkpoint-N/`.
-    - Update `tests/unit/test_worker_scripts.py`.
-  - **W = checkpoint 5:**
-    - Extend the checkpoint loop (`run.sh` L44-47) and the case (`job.sh` L40) to 5, and add a cap row and a checkpoint 5 section to `prompt-final.md`.
-    - Note: experiment 1's FDv2-specific sections (models, data, global batch) would need explicit exceptions for checkpoint 5.
-    - Update the pinned tests.
+- Worker material (**decided: Ciro, 2026-11-27: a new experiment with the same rules, not a checkpoint 5**):
+  - Parametrize `specs/comparison_experiment/worker/run.sh` and `job.sh` with an experiment root (results root, prompt file, checkpoint list, parity command, allowlist) instead of copying them. Experiment 1 keeps working unchanged with its current defaults.
+  - Add `specs/nemotron_experiment/worker/prompt.md`, with checkpoint 1 = experiment A and checkpoint 2 = experiment B (L2R in B only under the design's condition), and the rules sections copied verbatim from `prompt-final.md` (statistics, output contract, HUMAN_APPROVED, cost accounting).
+  - The smoke (Task 10) runs outside the worker, by an agent on the VM.
+  - Results go under `results/nemotron/checkpoint-N/`.
+  - Update `tests/unit/test_worker_scripts.py`. The experiment-1 cases stay and new cases are added for the Nemotron root.
 - Checks: `uv run python scripts/bench.py plan configs/experiments/nemo-*.yaml --check-prompts` passes for every spec, and the hour estimate is recorded in the preregistration.
 - Commit: `docs(spec): Nemotron experiment specs and preregistration; worker material`
 
