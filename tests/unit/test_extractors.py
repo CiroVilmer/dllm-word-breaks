@@ -165,6 +165,13 @@ def test_parse_float_currency_and_invalid():
     assert mod._parse_float("$18") == 18
     assert mod._parse_float("$1,250.00") == 1250
     assert mod._parse_float("-$3") == -3
+    assert mod._parse_float("$18.") == 18
+    assert mod._parse_float("600.") == 600
+    assert mod._parse_float("$57,500.") == 57500
+    assert mod._parse_float("$29.00.") == 29
+    assert mod._parse_float("38.33$.") == 38.33
+    assert mod._parse_float("5..") == 5
+    assert mod._parse_float(".") is None
     assert mod._parse_float("[invalid]") is None
     assert mod._parse_float("") is None
     assert mod._parse_float("none") is None

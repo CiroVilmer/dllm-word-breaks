@@ -63,7 +63,7 @@ INSTRUCTIONS = (
 def _parse_float(value: str | None) -> float | None:
     """A number from `value`, ignoring commas, spaces and currency symbols; else None
     (blank, `[invalid]`, text)."""
-    text = re.sub(r"[$€£¥\s]", "", str(value or ""))
+    text = re.sub(r"[$€£¥\s]", "", str(value or "")).rstrip(".")
     if not re.fullmatch(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+", text):
         return None
     return float(text.replace(",", ""))
