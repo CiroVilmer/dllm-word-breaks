@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-28
 updated: 2026-11-28
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, nemotron, launch, extractor, smoke-approval, pr]
 stage: 2
 log: "[[2026-11-28-ciro-nemotron-smoke-run]]"
-consumed_by: ""
+consumed_by: "[[2026-11-28-ciro-nemotron-smoke-run]]"
 related: ["[[2026-11-28-nemotron-smoke]]", "[[2026-11-26-nemotron-language-curve-design]]", "[[nemotron-labs-diffusion-3b]]", "[[open-questions]]"]
 ---
 

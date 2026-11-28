@@ -8,8 +8,8 @@ written_by: claude-code
 tags: [log, nemotron, implementation, review, codex, smoke, gpu, l4, stage-2]
 stage: 2
 branch: "cv/feat-nemotron-experiment"
-prompt: "[[2026-11-28-ciro-nemotron-launch-prep]]"
-related: ["[[2026-11-28-ciro-nemotron-smoke]]", "[[2026-11-28-ciro-nemotron-experiment-build]]", "[[2026-11-28-nemotron-smoke]]", "[[2026-11-26-nemotron-language-curve-design]]", "[[nemotron-labs-diffusion-3b]]"]
+prompt: "[[2026-11-28-ciro-nemotron-worker-launch]]"
+related: ["[[2026-11-28-ciro-nemotron-launch-prep]]", "[[2026-11-28-ciro-nemotron-smoke]]", "[[2026-11-28-ciro-nemotron-experiment-build]]", "[[2026-11-28-nemotron-smoke]]", "[[2026-11-26-nemotron-language-curve-design]]", "[[nemotron-labs-diffusion-3b]]"]
 ---
 
 # 2026-11-28 Nemotron: cierre de la implementación, revisiones y smoke en la L4
@@ -120,9 +120,63 @@ Todas de Claude Code salvo indicación; cada una con lo que cuesta si está mal.
 - La paridad de GPU del refactor de `ARAdapter` (baselines AR del experimento 1) sigue sin correr: necesita bajar Qwen 1.5B (~3 GB), y eso no estaba autorizado.
 - **Sin revisión humana:** todo el código de la rama, la nota del smoke, la propuesta de batching, la nota de modelo y los cambios al preregistro.
 
+## Segunda parte (2026-11-28, con Ciro presente): decisiones y preparación del lanzamiento
+
+**Decisiones de Ciro.** Se tomaron con las preguntas del handoff [[2026-11-28-ciro-nemotron-launch-prep]], que esta misma sesión consumió:
+- extractor de MGSM `final_answer` como puntaje principal, con flexible-extract como secundario;
+- FLORES+ queda en 128 tokens; si los cortes importan, se vuelve a correr a 256;
+- padded con B = 32;
+- topes de 5,5 y 8,5 L4-horas;
+- el worker corre en `fs-l4`, con el acuerdo de Franco, desde un solo checkout;
+- Claude abre el PR;
+- no se corre la paridad de GPU de `ARAdapter`;
+- no se abre un issue para el lock de GPU: se arregla (preferencia guardada en la memoria de Claude Code).
+
+**Hecho:**
+- Comparación justa de MGSM con el mismo extractor [medido; extractor sin validar]: Nemotron 3B PARD da es 0,80 / en 0,92, contra Fast-dLLM v2 L2R 0,67 / 0,86 y Qwen2.5-7B AR 0,81 / 0,90. FLORES+ en→es de Nemotron queda bajo (35 contra 44 de Fast-dLLM v2) con muchos cortes a 128 tokens; la causa no está verificada [hipótesis: preámbulo o formato].
+- Campos de lanzamiento completados y preregistro marcado frozen (ab8a6fe).
+- `final_answer` como puntaje principal en `items.csv` (`mgsm_final_answer`, `mgsm_final_correct`) y en el reporte; arreglo del corte de oraciones del extractor; chequeo de 9 idiomas en CPU (cf4dec2). Hubo revisión y una ronda de arreglos.
+- PR #37 abierto: https://github.com/CiroVilmer/dllm-planners/pull/37
+- Lock de GPU de `job.sh` (c49ada4): la reserva vale para toda la VM, la tiene el job mientras corre y un TERM frena todo el grupo de procesos. Lo verificó un reviewer con `flock` real en WSL, en tres rondas.
+- Revisión de Codex del prompt del worker: 15 hallazgos, todos arreglados (cbdd1a1):
+  - `bench.py run --only-cell` y `bench.py rows --complete-only`;
+  - `job.sh stop`;
+  - gates por checkpoint en `run.sh`;
+  - costo en tokens opcional en el reporte;
+  - `scripts/check_l2r_trace.py`;
+  - prompt reescrito.
+- La re-verificación de Codex dio 13 hallazgos más finos. Por pedido de Ciro («no quiero entrar en un loop infinito de arreglos») se arreglaron solo los críticos:
+  - el sufijo `-s0` de los run-ids;
+  - `--no-report` en cada celda;
+  - la reserva de horas contra la finalización;
+  - un directorio nuevo por reporte, para que un T6 viejo no pase el gate;
+  - un stop en el prefill ya no cuenta como falla de L2R;
+  - la cota de tiempo de un test flaky.
+
+## Pendientes (no bloquean el lanzamiento; vigilarlos durante el monitoreo)
+
+- **Codex, re-verificación del prompt:**
+  - al reanudar, no se vuelve a chequear la traza de L2R de una celda ya terminada;
+  - el criterio para `--allow-provenance-change` es demasiado amplio;
+  - la regla de reintentos no tiene casos terminales (por ejemplo, un OOM con `oom.json`);
+  - `run.sh` no verifica que `L2R_DECISION.md` traiga las estimaciones de es y en;
+  - el costo de reanudar un batch parcial es el de todo el batch;
+  - la etiqueta de "forwards del batch ausentes de la traza de la fila" es imprecisa;
+  - las horas pagas de VM se cuentan como cota conservadora, no medida;
+  - el cross-check compara con igualdad exacta en vez de con tolerancia.
+- **Revisión de código:**
+  - un T5 viejo puede quedar si se reusa el directorio (mitigado por el directorio nuevo);
+  - el chequeo de la directiva de `L2R_DECISION.md` distingue mayúsculas y minúsculas;
+  - falta un test de punta a punta del chequeo de L2R sobre una corrida stub;
+  - el patrón de grep de `batch_fwd` no se probó con un `result.json` real.
+- **Otros:**
+  - el extractor `final_answer` no está validado contra etiquetado humano;
+  - falta revisar FLORES+ en→es;
+  - la paridad de GPU de `ARAdapter` sigue sin correr.
+
 ## Próximos pasos
 
-Ver [[2026-11-28-ciro-nemotron-launch-prep]]. Para Ciro, antes de lanzar A:
+Las decisiones ya se tomaron (ver «Segunda parte»). Siguiente sesión: [[2026-11-28-ciro-nemotron-worker-launch]] (preparar la VM, lanzar el worker de A y seguirlo). Lo que quedaba antes de la segunda parte:
 1. elegir el extractor de MGSM;
 2. revisar FLORES+ a 128 tokens;
 3. aprobar o cambiar el batching (propuesto: padded, B = 32) y escribir `HUMAN_APPROVED`;
