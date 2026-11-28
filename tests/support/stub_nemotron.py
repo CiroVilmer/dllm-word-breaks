@@ -6,6 +6,15 @@ encoder call, returning an object with `.logits` and `.past_key_values`. The log
 position depend on the whole input sequence (so a wrong canvas changes the output) and on the
 mode flag of layer 0. `calls` counts forwards by kind: "prefill" (use_cache and no cache given),
 "cached" (a cache given), "full" (no cache).
+
+The AR path of the remote code (`ar_generate`) calls `model.encoder(...)` and
+`model.diffusion_head(...)` instead of `forward`; the stub mimics that surface too. `encoder` is a
+causal stand-in over an HF `DynamicCache` (it stores each fed position's embedding as the cache's
+keys, so a wrong cache, wrong `position_ids` or a fed sentinel changes the output), it refuses a
+`cache_position` or `position_ids` that are not the next positions after the cache, and its mode
+effect is strong (a large shift of the hidden state when layer 0's flag is on, so a call in the
+wrong mode changes the argmax). Each encoder call is recorded in `encoder_calls` (mode, fed
+length, cache length before the call).
 """
 
 from __future__ import annotations
@@ -25,6 +34,43 @@ class _Layer:
         self.self_attn = _Attn(diffusion_lm)
 
 
+class _Encoder:
+    """`model.encoder`: the layers (mode flags) plus a callable causal forward."""
+
+    def __init__(self, owner: StubNemotronModel, n_layers: int, diffusion_lm: bool) -> None:
+        self.layers = [_Layer(diffusion_lm) for _ in range(n_layers)]
+        self._owner = owner
+
+    def __call__(
+        self,
+        input_ids,
+        position_ids=None,
+        past_key_values=None,
+        use_cache=False,
+        cache_position=None,
+        attention_mask=None,
+    ):
+        owner = self._owner
+        mode = bool(self.layers[0].self_attn.diffusion_lm)
+        n = input_ids.shape[1]
+        past = 0 if past_key_values is None else int(past_key_values.get_seq_length())
+        owner.encoder_calls.append({"mode": mode, "q_len": n, "past_len": past})
+        expected = torch.arange(past, past + n)
+        if cache_position is None or not torch.equal(cache_position.cpu(), expected):
+            raise ValueError(f"cache_position {cache_position} is not {expected.tolist()}")
+        if position_ids is None or not torch.equal(position_ids[0].cpu(), expected):
+            raise ValueError(f"position_ids {position_ids} is not {expected.tolist()}")
+        emb = owner._emb[input_ids] + 0.5 * owner._pos[position_ids]  # [B, n, 16]
+        if past_key_values is not None and use_cache:
+            keys, _ = past_key_values.update(emb.unsqueeze(1), emb.unsqueeze(1), 0)
+            full = keys[:, 0]
+        else:
+            full = emb
+        ctx = full.cumsum(dim=1)[:, -n:]
+        hidden = emb + 0.1 * ctx + float(mode) * owner._mode_shift
+        return SimpleNamespace(last_hidden_state=hidden, past_key_values=past_key_values)
+
+
 class StubNemotronModel:
     def __init__(
         self,
@@ -34,13 +80,21 @@ class StubNemotronModel:
         vocab: int = 128,
         seed: int = 0,
     ) -> None:
-        self.encoder = SimpleNamespace(layers=[_Layer(diffusion_lm) for _ in range(n_layers)])
+        self.encoder = _Encoder(self, n_layers, diffusion_lm)
         self.vocab = vocab
+        self.config = SimpleNamespace(vocab_size=vocab, _attn_implementation="stub")
         self.device = torch.device("cpu")
         gen = torch.Generator().manual_seed(seed)
         self._emb = torch.randn(vocab, 16, generator=gen)
         self._out = torch.randn(16, vocab, generator=gen)
         self.calls: dict[str, int] = {"prefill": 0, "cached": 0, "full": 0}
+        # drawn after `_emb` and `_out`, so `forward` outputs are as before these were added
+        self._pos = torch.randn(256, 16, generator=gen)
+        self._mode_shift = 5.0 * torch.randn(16, generator=gen)
+        self.encoder_calls: list[dict] = []
+
+    def diffusion_head(self, hidden):
+        return hidden @ self._out
 
     @property
     def n_calls(self) -> int:

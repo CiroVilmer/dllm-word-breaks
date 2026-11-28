@@ -26,18 +26,26 @@ spec = importlib.util.spec_from_file_location("run_cli_ar", SCRIPT)
 run_cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run_cli)
 
-# Same-weights AR keys (`same_weights_as`, remote code) are not HF-causal-LM baselines; their
-# profile arrives with the Nemotron AR-mode adapter, so they are excluded here until then.
+# Same-weights AR keys (`same_weights_as`, remote code) are not HF-causal-LM baselines: they have
+# their own profile (Nemotron: NEMOTRON_AR_PROFILE, tests/unit/test_nemotron_ar_adapter.py).
 AR_KEYS = [
     k
     for k, e in load_registry().items()
     if e.get("paradigm") == "autoregressive" and "same_weights_as" not in e
+]
+SAME_WEIGHTS_AR_KEYS = [
+    k
+    for k, e in load_registry().items()
+    if e.get("paradigm") == "autoregressive" and "same_weights_as" in e
 ]
 
 
 def test_every_ar_registry_key_has_a_profile():
     assert len(AR_KEYS) == 4
     assert set(AR_KEYS) <= set(PROFILES)
+    assert SAME_WEIGHTS_AR_KEYS == ["nemotron-labs-diffusion-3b-ar"]
+    assert set(SAME_WEIGHTS_AR_KEYS) <= set(PROFILES)
+    assert all(PROFILES[k].autoregressive for k in SAME_WEIGHTS_AR_KEYS)
 
 
 def test_pairs_with_required_when_ambiguous():

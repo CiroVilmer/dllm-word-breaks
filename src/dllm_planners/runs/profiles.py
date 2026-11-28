@@ -18,6 +18,7 @@ from dllm_planners.models import dream, llada, qwen3_mdlm
 from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
 from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
+from dllm_planners.models.nemotron_ar import load_nemotron_ar
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
@@ -377,6 +378,11 @@ def ar_profile() -> ModelProfile:
 
 AR_PROFILE = ar_profile()
 
+# Nemotron-Labs-Diffusion-3B in AR mode: the same regime, pairing and stop rule as the HF AR
+# baselines, but the remote model is loaded with `load_nemotron` and every forward runs the
+# encoder + diffusion head with diffusion off (models/nemotron_ar.py). Loop engine only (B = 1).
+NEMOTRON_AR_PROFILE = replace(AR_PROFILE, loader=load_nemotron_ar)
+
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
     "fast-dllm-v2-7b": V2_PROFILE,
@@ -426,6 +432,7 @@ PROFILES = {
     "qwen2.5-1.5b-instruct-ar": AR_PROFILE,
     "qwen2.5-7b-instruct-ar": AR_PROFILE,
     "llama-3-8b-instruct-ar": AR_PROFILE,
+    "nemotron-labs-diffusion-3b-ar": NEMOTRON_AR_PROFILE,
 }
 
 
