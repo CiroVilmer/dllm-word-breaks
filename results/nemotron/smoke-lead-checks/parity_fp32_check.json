@@ -1,0 +1,84 @@
+{
+  "items": [
+    "mgsm-en-0004",
+    "mgsm-en-0009",
+    "mgsm-en-0000",
+    "mgsm-es-0000"
+  ],
+  "max_new_tokens": 512,
+  "tau": 0.9,
+  "bf16": {
+    "mgsm-en-0004": {
+      "identical": false,
+      "first_divergence": 299,
+      "len_ref": 435,
+      "len_other": 389,
+      "nfe_official": 207
+    },
+    "mgsm-en-0009": {
+      "identical": false,
+      "first_divergence": 44,
+      "len_ref": 266,
+      "len_other": 288,
+      "nfe_official": 105
+    },
+    "mgsm-en-0000": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 128,
+      "len_other": 128,
+      "nfe_official": 65
+    },
+    "mgsm-es-0000": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 140,
+      "len_other": 140,
+      "nfe_official": 79
+    }
+  },
+  "fp32": {
+    "mgsm-en-0004": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 304,
+      "len_other": 304,
+      "nfe_official": 134
+    },
+    "mgsm-en-0009": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 263,
+      "len_other": 263,
+      "nfe_official": 110
+    },
+    "mgsm-en-0000": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 128,
+      "len_other": 128,
+      "nfe_official": 66
+    },
+    "mgsm-es-0000": {
+      "identical": true,
+      "first_divergence": null,
+      "len_ref": 140,
+      "len_other": 140,
+      "nfe_official": 79
+    }
+  },
+  "fp32_flags": {
+    "before": {
+      "matmul_allow_tf32": false,
+      "cudnn_allow_tf32": true,
+      "float32_matmul_precision": "highest"
+    },
+    "during": {
+      "matmul_allow_tf32": false,
+      "cudnn_allow_tf32": false,
+      "float32_matmul_precision": "highest"
+    },
+    "tensors_cast_to_fp32": 237,
+    "how": "the loaded weights cast to fp32 in place (exact from bf16), cast back after"
+  }
+}

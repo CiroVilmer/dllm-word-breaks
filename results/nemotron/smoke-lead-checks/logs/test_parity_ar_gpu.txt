@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.1.1, pluggy-1.7.0 -- /home/franco/dllm-nemotron/.venv/bin/python
+rootdir: /home/franco/dllm-nemotron
+configfile: pyproject.toml
+plugins: platformdirs-4.13.3, anyio-4.15.1
+collecting ... collected 3 items
+
+tests/gpu/test_parity_ar_gpu.py::test_parity_ar_gpu[qwen3-0.6b-ar-qwen3-0.6b-mdlm] SKIPPED [ 33%]
+tests/gpu/test_parity_ar_gpu.py::test_parity_ar_gpu[qwen2.5-1.5b-instruct-ar-fast-dllm-v2-1.5b] SKIPPED [ 66%]
+tests/gpu/test_parity_ar_gpu.py::test_qwen3_ar_no_think_block SKIPPED    [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/gpu/test_parity_ar_gpu.py:53: qwen3-0.6b-ar snapshot not in the local HF cache
+SKIPPED [1] tests/gpu/test_parity_ar_gpu.py:53: qwen2.5-1.5b-instruct-ar snapshot not in the local HF cache
+SKIPPED [1] tests/gpu/test_parity_ar_gpu.py:100: qwen3-0.6b-ar snapshot not in the local HF cache
+============================== 3 skipped in 2.67s ==============================

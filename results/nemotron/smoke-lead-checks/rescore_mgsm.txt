@@ -1,0 +1,23 @@
+## quality
+run | lang | n | lenient | final_answer | ends with $$
+ar/b1 | en | 100 | 0.89 | 0.89 | 0.98
+ar/b1 | es | 100 | 0.81 | 0.81 | 0.66
+ar/padded/b32/quality | en | 100 | 0.92 | 0.92 | 0.95
+ar/padded/b32/quality | es | 100 | 0.83 | 0.83 | 0.70
+pard/b1 | en | 100 | 0.92 | 0.92 | 1.00
+pard/b1 | es | 100 | 0.80 | 0.79 | 0.76
+pard/padded/b32/quality | en | 100 | 0.92 | 0.92 | 0.98
+pard/padded/b32/quality | es | 100 | 0.83 | 0.82 | 0.78
+## saturation
+run | lang | n | lenient | final_answer | ends with $$
+ar/padded/b32/sat-mgsm-en | en | 50 | 0.96 | 0.96 | 1.00
+ar/padded/b32/sat-mgsm-es | es | 50 | 0.88 | 0.88 | 0.66
+ar/padded/b32/sat-mgsm11-sw | sw | 50 | 0.12 | 0.10 | 0.02
+topk2/padded/b32/sat-mgsm-en | en | 50 | 0.82 | 0.82 | 0.88
+topk2/padded/b32/sat-mgsm-es | es | 50 | 0.74 | 0.76 | 0.48
+topk2/padded/b32/sat-mgsm11-sw | sw | 50 | 0.18 | 0.18 | 0.16
+## bench scorer (flexible-extract), from sections/quality.json
+pard | es | B=1 0.27 | batched 0.23
+pard | en | B=1 0.05 | batched 0.06
+ar | es | B=1 0.37 | batched 0.35
+ar | en | B=1 0.13 | batched 0.14
