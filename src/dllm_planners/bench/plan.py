@@ -12,14 +12,20 @@ Time estimates pool the finished samples of every run under `runs_dir` (any spec
 with the same setting: model key, planner description, max_new_tokens, block size and Dream alg.
 An autoregressive cell has no fallback constant (none was measured, and none is invented): with
 no finished run of its setting its source is `unmeasured`, `s_per_sample` is None and it adds
-nothing to the estimated hours, which therefore cover the other cells only. Engine
+nothing to the estimated hours, which therefore cover the other cells only. The exception is an AR
+key listed in `FALLBACK_S_PER_SAMPLE` (the Nemotron AR key, a placeholder the design note
+states, until the smoke measures it). Engine
 `hf-generate` cells pool only with runs of the same engine and batch size (their `wall_s` is the
 batch wall clock over its rows); a derived cell (`derive_from`) does no GPU work: 0 s per sample,
 source `derived`. A cell whose run directory holds `oom.json` is marked `OOM` in the plan lines.
 Engine `batched` cells (Fast-dLLM v2) pool the same way, by engine and batch size; with no
-finished run they use the batch-1 fallback constant [hypothesis: it ignores any batching gain, so
-it should overestimate]. Their plan rows print `batch=<B>`. Their resume rules (canonical
-batches) are hf-generate's: `batch_problems` covers both engines (`BATCH_ENGINES`).
+finished run they use the batch-1 fallback constant [hypothesis, Fast-dLLM v2 only: it ignores
+any batching gain, so it should overestimate; it does not hold for the Nemotron constants, which
+were derived at B = 16, so no direction is claimed for them]. Their plan rows print `batch=<B>`.
+Their resume rules (canonical batches) are hf-generate's: `batch_problems` covers both engines
+(`BATCH_ENGINES`), with each cell's own batching rule (`batching: length-bucketed` cells:
+`length_bucketed_batches`). Batched cells of the two batching modes do not pool (`setting_key`
+reads `regime.engine.batching`).
 """
 
 from __future__ import annotations
@@ -54,7 +60,7 @@ from dllm_planners.models import dream
 from dllm_planners.models.registry import ROOT, load_registry
 from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder, validate_config
 from dllm_planners.runs.config import BATCH_ENGINES, DTYPES, ENGINE_BATCHED
-from dllm_planners.speed.batching import canonical_batches
+from dllm_planners.speed.batching import batches_for
 
 TokenizerLoader = Callable[[str, dict[str, Any]], Any]
 """(model key, registry entry) -> tokenizer (no weights)."""
@@ -71,6 +77,17 @@ FALLBACK_S_PER_SAMPLE = {
     "fast-dllm-v2-7b": 45.0,
     "fast-dllm-v2-1.5b": 20.0,
     "qwen3-0.6b-mdlm": 15.0,
+    # Nemotron: placeholders of the design note (2026-11-26-nemotron-language-curve-design.md
+    # §11), not measured on Nemotron [hypothesis]. Their base: Fast-dLLM v2 7B at B = 16 on MGSM,
+    # 512 new tokens, 3.7 s (L2R) and 2.8 s (PARD) per sample [measured: the median wall_s that
+    # `bench.py plan` reads from the cp4-dllm-mgsm runs, read 2026-11-28; the cells and the job
+    # times are committed in results/cp4-dllm-mgsm/ and results/comparison-final/checkpoint-4/,
+    # the per-sample wall_s are only in the gitignored runs/ of that VM], times f = 0.6 for the
+    # 3B; AR mode about 2 s per MGSM sample (the design note's guess). Stated per 256 tokens like
+    # the rest: 0.6 * 3.7 * 256 / 512 = 1.11 (L2R; PARD would be 0.84) and 2 * 256 / 512 = 1.0.
+    # The GPU smoke (scripts/nemotron_smoke.py) replaces them.
+    "nemotron-labs-diffusion-3b": 1.11,
+    "nemotron-labs-diffusion-3b-ar": 1.0,
 }
 FALLBACK_REFERENCE_TOKENS = 256
 DEFAULT_RUNS_DIR = ROOT / "runs"
@@ -191,6 +208,7 @@ def setting_key(model_key: str, planner: Any, regime: dict[str, Any]) -> str:
             engine.get("name"),
             engine.get("batch_size"),
             regime.get("derived_from") is not None,
+            engine.get("batching"),  # None for every engine but Nemotron's batched cells
         ],
         sort_keys=True,
     )
@@ -366,7 +384,7 @@ def batch_problems(
                 continue  # not comparable without a tokenizer
             by_id = dict(zip((i.id for i in spec.items), ids, strict=True))
             lens = {i.id: len(by_id[i.id]) for i in items}
-        new = canonical_batches(lens, cell.config.batch_size)
+        new = batches_for(lens, cell.config.batch_size, cell.config.batching)
         problem = batches_problem(cell.run_id, recorded, new, cell.config.batch_size)
         if problem:
             problems.append(problem)
@@ -548,7 +566,7 @@ def plan(
             s_per_sample, source = 0.0, "derived"
         elif times:
             s_per_sample, source = statistics.median(times), "measured"
-        elif cell.rate_kind == AR_KIND:
+        elif cell.rate_kind == AR_KIND and cell.model not in FALLBACK_S_PER_SAMPLE:
             s_per_sample, source = None, "unmeasured"
         else:
             s_per_sample, source = fallback_s_per_sample(cell), "fallback"
@@ -577,7 +595,8 @@ def plan_lines(p: Plan) -> list[str]:
     lines = [
         f"experiment {spec.name}  spec sha256 {spec.spec_sha[:12]}",
         f"dataset {spec.dataset_path.name}: {len(spec.items)} items, "
-        f"sha256 {spec.dataset_sha[:12]}",
+        f"sha256 {spec.dataset_sha[:12]}"
+        + ("" if spec.langs is None else f", langs {','.join(spec.langs)}"),
         f"{'cell_id':<12}  {'done':>9}  {'s/sample':>8}  {'source':<10}  run_id",
     ]
     for c in p.cells:

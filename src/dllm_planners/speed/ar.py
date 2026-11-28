@@ -109,16 +109,36 @@ def batch_ladder(max_batch: int) -> list[int]:
 
 
 def ar_keys() -> list[str]:
-    return sorted(k for k, e in load_registry().items() if e.get("paradigm") == "autoregressive")
+    """The AR keys this timing path takes: HF causal LMs only. A same-weights AR key
+    (`same_weights_as`, the Nemotron AR mode) is left out: its HF `generate` is the remote
+    block-diffusion `generate`, not an AR decode."""
+    return sorted(
+        k
+        for k, e in load_registry().items()
+        if e.get("paradigm") == "autoregressive" and "same_weights_as" not in e
+    )
+
+
+SAME_WEIGHTS_TIMING = (
+    "its AR timing path is scripts/nemotron_smoke.py or the batched bench "
+    "(engine batched, models/nemotron_batch.py)"
+)
 
 
 def require_ar_key(model_key: str) -> dict[str, Any]:
-    """The registry entry of an AR model; any other key is refused, naming the AR keys."""
+    """The registry entry of an AR model this path can time; any other key is refused, naming
+    the AR keys. A same-weights AR key is refused too (see `ar_keys`)."""
     entry = get_entry(model_key)
     if entry.get("paradigm") != "autoregressive":
         raise ValueError(
             f"{model_key!r} is not an autoregressive model; this script is AR-only "
             f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
+        )
+    if "same_weights_as" in entry:
+        raise ValueError(
+            f"{model_key!r} runs a diffusion model's weights in AR mode through remote code: HF "
+            f"generate on it is the remote block-diffusion generate, not an AR decode; "
+            f"{SAME_WEIGHTS_TIMING}. AR keys here: {', '.join(ar_keys())}"
         )
     return entry
 

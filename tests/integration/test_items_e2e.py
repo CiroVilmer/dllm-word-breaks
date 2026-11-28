@@ -24,6 +24,7 @@ from dllm_planners.analysis.contrasts import (  # noqa: E402
     q_language_gap,
 )
 from dllm_planners.analysis.items import (  # noqa: E402
+    LATE_COLUMNS,
     RESULTS_COLUMNS_V0,
     ItemsError,
     build_item_rows,
@@ -545,6 +546,87 @@ def test_rows_cli_refuses_to_shrink_and_never_writes_a_partial_cell(chain, monke
     assert cli.main(args) == 1 and "no run directory" in capsys.readouterr().err
 
 
+def test_rows_cli_complete_only_exports_complete_cells_and_lists_the_rest(
+    chain, monkeypatch, capsys
+):
+    import importlib.util
+    import shutil
+
+    spec_mod = importlib.util.spec_from_file_location("bench_cli3", ROOT / "scripts" / "bench.py")
+    cli = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(cli)
+    monkeypatch.setattr("dllm_planners.analysis.items.default_dims", dims_for)
+    work = chain["tmp"] / "complete-only"
+    runs, results = work / "runs", work / "results"
+    shutil.copytree(chain["runs"], runs)
+    shutil.copytree(chain["results"], results, dirs_exist_ok=True)
+    spec = chain["flores"]
+    out = results / spec.name / "items.csv"
+    out.unlink(missing_ok=True)  # no earlier export: nothing to lose
+    args = ["rows", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    args += ["--datasets-dir", str(chain["tmp"])]
+    ar = next(c for c in expand(spec) if c.model == AR)
+    shutil.rmtree(runs / ar.run_id / "samples" / "flores-es-0000")  # the AR cell is partial
+    capsys.readouterr()
+    assert cli.main(args) == 1  # without the flag: refused, nothing written
+    assert "partial cell" in capsys.readouterr().err and not out.exists()
+    assert cli.main([*args, "--complete-only"]) == 0
+    printed = capsys.readouterr().out
+    assert "excluded 1 cell(s)" in printed and ar.run_id in printed and "partial cell" in printed
+    rows = read_items_csv(out)
+    assert {r["model"] for r in rows} == {DLLM} and len(rows) == 4  # a partial cell gets no rows
+    before = out.read_bytes()
+    # an existing export that holds more than the new rows would is never shrunk silently
+    shutil.rmtree(runs / next(c for c in expand(spec) if c.model == DLLM).run_id / "samples")
+    capsys.readouterr()
+    assert cli.main([*args, "--complete-only"]) == 1
+    assert out.read_bytes() == before
+
+
+def test_unsupported_word_break_languages_give_null_columns_not_an_error(tmp_path):
+    """A spec with a ja item beside es: `broken_words@2` writes no row for ja (no whitespace word
+    boundaries), the items rows carry null word-break columns for it, one warning names the
+    reason, and the es rows are the ones the es-only rows would have (final review B, 1)."""
+    ref = {"flores-es-0000": FLORES_REFS["flores-es-0000"], "flores-ja-0000": "ja reference"}
+    items = []
+    for item_id, text in ref.items():
+        lang = item_id.split("-")[1]
+        items.append(
+            item_obj(
+                item_id,
+                lang,
+                text=f"[en->{lang}] traducir {item_id}",
+                reference=text,
+                tags=[f"en-{lang}"],
+                doc_id=0,
+            )
+        )
+    scripts = {
+        "flores-es-0000": FLORES_SCRIPTS["flores-es-0000"],
+        "flores-ja-0000": {DLLM: ["ĠThe", "Ġbig", "Ġhouse."], AR: ["ĠThe", "Ġbig", "Ġhouse."]},
+    }
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    spec = make_spec(tmp_path, "e2e-flores-ja", "flores-plus-devtest-v1", items)
+    loader = loader_for(items, scripts)
+    assert run(spec, runs_dir=runs, loader=loader, results_root=None).decoded == 4
+    bw = score_v2(spec, runs_dir=runs, results_root=results, lexicon=fake_lexicon())
+    assert bw.n_samples == 2 and bw.skipped == {"ja": 2}  # es x 2 cells; ja x 2 cells
+    report = build_item_rows(
+        spec, runs_dir=runs, results_root=results, dims_for=dims_for, datasets_dir=tmp_path
+    )
+    rows = by_key(report.rows)
+    for model in (DLLM, AR):
+        ja, es = rows[(model, "flores-ja-0000")], rows[(model, "flores-es-0000")]
+        assert all(ja[c] is None for c in ("bw_scorer", "bw_tau", "bw_words", "bw_broken"))
+        assert es["bw_scorer"] == "broken_words@2" and es["bw_words"] > 0
+        # no word count in ja: the cost per word is null (not 0); the other columns are filled
+        assert ja["out_words"] is None and ja["nfe_gen_per_word"] is None
+        assert ja["nfe_gen"] > 0 and es["out_words"] > 0 and es["nfe_gen_per_word"] > 0
+    notes = report.warnings
+    assert any("no rows in ja" in w and "no whitespace word boundaries" in w for w in notes)
+    assert any("out_words and nfe_gen_per_word are null in ja" in w for w in notes)
+
+
 def test_contrasts_run_on_the_rows(chain):
     mgsm = chain["mgsm_report"].rows
     quality, dropped = contrast_rows(mgsm, "quality_primary")
@@ -695,3 +777,49 @@ def test_registered_task_path_on_the_real_mgsm_pilot(tmp_path, monkeypatch):
         assert r["quality_primary"] == expected[r["item_id"]], r["item_id"]
         assert r["quality_secondary"] == expected[r["item_id"]]  # the strict cue is there too
         assert r["eos_suppress"] is None  # no LLaDA suppression on these models
+
+
+def test_mgsm_rows_get_the_final_answer_columns_and_nothing_else_changes(chain):
+    from dllm_planners.scoring.extractors import final_answer, same_number
+    from dllm_planners.trace import io as trace_io
+
+    mgsm = chain["mgsm_report"].rows
+    assert mgsm and all(r["mgsm_final_correct"] in (0.0, 1.0) for r in mgsm)
+    for r in mgsm:
+        result = trace_io.read_result(chain["runs"] / r["run_id"] / "samples" / r["item_id"])
+        got = final_answer(result["output_text"])
+        assert r["mgsm_final_answer"] == got
+        assert r["mgsm_final_correct"] == float(same_number(got, float(r["gold_answer"])))
+    # FLORES+ rows: the columns exist and are null
+    assert all(
+        r["mgsm_final_answer"] is None and r["mgsm_final_correct"] is None
+        for r in chain["flores_report"].rows
+    )
+    # every other column keeps its place: the old column list is the new one minus the two
+    assert tuple(c for c in RESULTS_COLUMNS_V0 if c not in LATE_COLUMNS) == tuple(
+        c for c in tuple(mgsm[0]) if c not in LATE_COLUMNS
+    )
+
+
+def test_a_file_without_the_new_columns_still_reads_with_them_null(chain, tmp_path):
+    import csv
+
+    from dllm_planners.analysis.items import items_csv_has_columns
+
+    rows = chain["mgsm_report"].rows
+    path = write_items_csv(tmp_path / "new.csv", rows)
+    assert items_csv_has_columns(path, LATE_COLUMNS)
+    with path.open(encoding="utf-8", newline="") as fh:
+        table = list(csv.reader(fh))
+    keep = [i for i, c in enumerate(table[0]) if c not in LATE_COLUMNS]
+    old = tmp_path / "old.csv"
+    with old.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows([[row[i] for i in keep] for row in table])
+    assert not items_csv_has_columns(old, LATE_COLUMNS)
+    back = read_items_csv(old)
+    assert len(back) == len(rows)
+    for got, want in zip(back, rows, strict=True):
+        assert {k: v for k, v in got.items() if k not in LATE_COLUMNS} == {
+            k: v for k, v in want.items() if k not in LATE_COLUMNS
+        }
+        assert got["mgsm_final_correct"] is None and got["mgsm_final_answer"] is None

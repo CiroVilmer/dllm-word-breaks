@@ -36,8 +36,9 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   Group key `derive_from: <dLLM key>` (hf-generate only, `tag` required): the cell is built
   from the run of the same model paired with that dLLM, cut at this cell's stop set, with no
   model load (`bench/derive.py`); `plan` checks that it is exact.
-- `engine: batched, batch: [B, ...]` on rate kind `threshold` or `topk` (Fast-dLLM v2 only; `plan`
-  rejects it on any other model): the cell decodes static batches of B rows with
+- `engine: batched, batch: [B, ...]` on rate kind `threshold` or `topk` (Fast-dLLM v2, and
+  Nemotron-Labs-Diffusion as described below; `plan` rejects it on any other model): the
+  Fast-dLLM v2 cell decodes static batches of B rows with
   `decoding.batch_loop.decode_batch` (official batch_sample schedule, sub-block cache on, the
   planner per row, finished rows kept inert), one cell per rate value and batch size, slug
   `<rate slug>-b<B>` (`tau0.9-b16`, `k2-b16`). The scorer reads `b<B>` as the start of the tag
@@ -45,6 +46,21 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   size: its reference is a batched `tau1.0` cell at that B, never a loop cell. A `tag` matching
   `b<digits>` is therefore rejected on threshold and topk groups. `finished_rows` is not a spec
   key: bench trace cells always keep finished rows (`drop` exists only in the timed speed path).
+  The Nemotron-Labs-Diffusion diffusion key takes `engine: batched` on `threshold-prefix` and
+  `topk` too: its cells decode with the left-padded `decode_batch_nemotron`
+  (`models/nemotron_batch.py`), dispatched through the profile (`plan` checks the model).
+- `{kind: autoregressive, engine: batched, batch: [B, ...]}`: only for a model whose profile has a
+  batched AR decoder (the Nemotron AR key; checked at parse time), one cell per batch size, slug
+  `ar-b<B>`; the batch decoder in AR mode, the same trace as the loop engine. On such a
+  model an AR cell's `tag` must not start with `b<digits>` either (on any other AR model, e.g.
+  Qwen, it may, as before).
+- Rate key `batching: padded | length-bucketed` (engine `batched` only; the key is refused on any
+  other engine): `padded` (the default) cuts the canonical batches (left padding, prompts of
+  different lengths together); `length-bucketed` cuts batches of one prompt length only
+  (`speed.batching.length_bucketed_batches`), allowed only on a profile with
+  `allows_length_bucketing` (Nemotron; `plan` checks it). It adds `-lb` after the batch marker
+  (`k2-b32-lb`); `padded`, explicit or absent, is the same cell (same slug and id). The tag
+  `lb` / `lb-...` is reserved only on a profile with `allows_length_bucketing`.
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -68,6 +84,14 @@ to `RunConfig` later (`OMIT_WHEN_DEFAULT`) are left out while at their default, 
 hold. `limit` is left out on purpose: raising it resumes the same cell. The run id is
 `<exp>-<model>-<slug>-s<seed>`; it does not hash the cell, so `plan` refuses an existing run
 directory that belongs to another cell.
+
+Optional top-level `langs: [<code>, ...]`: restrict the spec to the dataset items whose `lang` is
+in the list (a non-empty list of distinct codes, each present in the dataset). `load_spec` filters
+the items once, before any item selection, so pairs, canonical batches, length buckets, plan
+counts and estimates, `status`, `score`, `aggregate`, `rows` and `--check-prompts` all see only
+those languages. `dataset_sha` stays the file's sha256 (the dataset meta checks hash the file); the
+sorted list enters the cell id when present, so a run started without `langs` (or with other
+languages) is refused on resume as another cell, and an absent key leaves every id unchanged.
 """
 
 from __future__ import annotations
@@ -97,8 +121,9 @@ from dllm_planners.runs.config import (
     ENGINES,
     GROUPINGS,
 )
+from dllm_planners.runs.profiles import BATCHING_PADDED, BATCHINGS, PROFILES
 
-TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells"}
+TOP_KEYS = {"name", "description", "dataset", "max_new_tokens", "seeds", "dtype", "cells", "langs"}
 REQUIRED_TOP_KEYS = {"name", "dataset", "max_new_tokens", "seeds", "cells"}
 CELL_KEYS = {
     "model",
@@ -115,11 +140,11 @@ CELL_KEYS = {
 }
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
-    "threshold": {"kind", "tau", "engine", "batch"},
+    "threshold": {"kind", "tau", "engine", "batch", "batching"},
     "steps_fraction": {"kind", "values"},
-    "topk": {"kind", "k", "engine", "batch"},
-    "threshold-prefix": {"kind", "tau", "engine", "batch"},
-    "autoregressive": {"kind", "engine", "batch"},
+    "topk": {"kind", "k", "engine", "batch", "batching"},
+    "threshold-prefix": {"kind", "tau", "engine", "batch", "batching"},
+    "autoregressive": {"kind", "engine", "batch", "batching"},
 }
 AR_KIND = "autoregressive"
 AR_SLUG = "ar"
@@ -129,6 +154,7 @@ PREFIX_KIND = "threshold-prefix"  # count rule threshold-prefix (PARD), slug `pt
 TAU_KINDS = ("threshold", PREFIX_KIND)
 BATCHED_KINDS = (*TAU_KINDS, TOPK_KIND)  # rate kinds that take engine batched
 NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
+LENGTH_BUCKETED_SLUG = "lb"  # slug marker of `batching: length-bucketed`, after `-b<B>`
 CELL_ID_LEN = 12
 
 
@@ -152,8 +178,9 @@ class CellGroup:
     eos_suppress: bool | None = None  # None: the key is absent (the model default)
     engine: str = ENGINE_LOOP  # autoregressive: rate_values are then the batch sizes
     derive_from: str | None = None
-    batches: tuple[int, ...] = ()  # engine batched (threshold/topk): one cell per batch size
+    batches: tuple[int, ...] = ()  # engine batched: one cell per batch size
     grouping: str = CO_REVEAL  # rate kind topk only
+    batching: str = BATCHING_PADDED  # engine batched only
 
 
 @dataclass(frozen=True)
@@ -170,6 +197,7 @@ class ExperimentSpec:
     dtype: str
     groups: tuple[CellGroup, ...]
     description: str | None = None
+    langs: tuple[str, ...] | None = None  # the `langs` key; None: every language of the dataset
 
 
 @dataclass(frozen=True)
@@ -241,6 +269,30 @@ def _batched_sizes(rate: dict, where: str) -> tuple[int, ...]:
     return _batch_sizes(rate, where, engine)
 
 
+def _batching(rate: dict, where: str, engine: str) -> str:
+    """The `batching` rate key: engine batched only, one of `BATCHINGS` (padded when absent)."""
+    if "batching" not in rate:
+        return BATCHING_PADDED
+    _require(
+        engine == ENGINE_BATCHED,
+        where,
+        f"batching only applies to engine {ENGINE_BATCHED} (Nemotron batched cells)",
+    )
+    value = rate["batching"]
+    _require(value in BATCHINGS, where, f"batching must be one of {list(BATCHINGS)}: {value!r}")
+    return value
+
+
+def _allows_length_bucketing(model: str) -> bool:
+    profile = PROFILES.get(model)
+    return profile is not None and profile.allows_length_bucketing
+
+
+def _has_batched_ar_decoder(model: str) -> bool:
+    profile = PROFILES.get(model)
+    return profile is not None and profile.autoregressive and profile.batch_loader is not None
+
+
 def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, ...]) -> CellGroup:
     where = f"cells[{index}]"
     _check_keys(raw, CELL_KEYS, where)
@@ -257,10 +309,21 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
     engine = rate.get("engine", ENGINE_LOOP)
     if kind == AR_KIND:
         _require(
-            engine in ENGINES, f"{where}.rate", f"engine must be one of {list(ENGINES)}: {engine!r}"
+            engine in (*ENGINES, ENGINE_BATCHED),
+            f"{where}.rate",
+            f"engine must be one of {[*ENGINES, ENGINE_BATCHED]}: {engine!r}",
         )
         if engine == ENGINE_HF_GENERATE:
             values = _batch_sizes(rate, f"{where}.rate", engine)
+        elif engine == ENGINE_BATCHED:
+            _require(
+                _has_batched_ar_decoder(str(raw["model"])),
+                f"{where}.rate",
+                f"engine {ENGINE_BATCHED} on rate kind {AR_KIND} needs a model with a batched AR "
+                f"decoder (the Nemotron AR key); {raw['model']!r} has none",
+            )
+            batches = _batch_sizes(rate, f"{where}.rate", engine)
+            values = (1.0,)  # one cell per batch size and seed; the rate has no values
         else:
             _require("batch" not in rate, f"{where}.rate", "batch needs engine hf-generate")
             values = (1.0,)  # one cell per seed; the rate has no values
@@ -284,6 +347,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
                 f"{where}.rate",
                 f"steps_fraction {v} must be >= 1 and divide max_new_tokens {max_new}",
             )
+    batching = _batching(rate, f"{where}.rate", engine)
     sampling = raw.get("sampling") or {}
     _check_keys(sampling, SAMPLING_KEYS, f"{where}.sampling")
     limit = raw.get("limit")
@@ -306,18 +370,37 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         f"tag must not be {NO_EOS_SLUG!r} or start with '{NO_EOS_SLUG}-' (reserved: the slug "
         f"marker of eos_suppress: false), got {tag!r}",
     )
-    # `<rate>-b<B>` is the slug of engine batched: a threshold/topk cell's tag must not fake it
+    # `<rate>-b<B>` is the slug of engine batched: a threshold/topk/AR cell's tag must not fake
+    # it (AR: `ar-b<B>`)
+    # (an AR cell reserves it only for a model with a batched AR decoder: on any other model, e.g.
+    # Qwen, `b16` was a valid tag and stays one)
+    reserves_b = kind in BATCHED_KINDS or (
+        kind == AR_KIND and _has_batched_ar_decoder(str(raw["model"]))
+    )
     _require(
-        tag is None or kind not in BATCHED_KINDS or re.match(r"b\d+($|-)", tag) is None,
+        tag is None or not reserves_b or re.match(r"b\d+($|-)", tag) is None,
         where,
-        "tag must not start with 'b<digits>' on a threshold or topk cell (reserved: the batch "
-        f"marker of engine batched), got {tag!r}",
+        "tag must not start with 'b<digits>' on a threshold, topk or (Nemotron) autoregressive "
+        f"cell (reserved: the batch marker of engine batched), got {tag!r}",
     )
     # `ar-gen-b<B>` is the slug of engine hf-generate: a loop cell's tag must not fake it
     _require(
         tag is None or kind != AR_KIND or re.match(r"gen-b\d+($|-)", tag) is None,
         where,
         f"tag must not start with 'gen-b<digits>' on an AR cell (reserved), got {tag!r}",
+    )
+    # `<rate>-b<B>-lb` is the slug of `batching: length-bucketed`: a padded batched cell's tag
+    # must not fake it (the scorer would read the same tag, `b<B>-lb`, and pair the two). Only on
+    # a profile that allows length bucketing (Nemotron): a Fast-dLLM v2 `lb` tag stays valid.
+    _require(
+        tag is None
+        or engine != ENGINE_BATCHED
+        or not _allows_length_bucketing(str(raw["model"]))
+        or (tag != LENGTH_BUCKETED_SLUG and not tag.startswith(f"{LENGTH_BUCKETED_SLUG}-")),
+        where,
+        f"tag must not be {LENGTH_BUCKETED_SLUG!r} or start with '{LENGTH_BUCKETED_SLUG}-' on an "
+        f"engine {ENGINE_BATCHED} cell (reserved: the slug marker of batching: length-bucketed), "
+        f"got {tag!r}",
     )
     grouping = raw.get("grouping", CO_REVEAL)
     _require(
@@ -395,6 +478,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         derive_from=None if derive_from is None else str(derive_from),
         batches=batches,
         grouping=grouping,
+        batching=batching,
     )
 
 
@@ -430,6 +514,9 @@ def load_spec(path: str | Path) -> ExperimentSpec:
     seeds = _int_list(raw["seeds"], f"{where}: seeds")
     dataset_path = resolve_path(raw["dataset"])
     items, dataset_sha = read_dataset(dataset_path)
+    langs = _langs(raw.get("langs", None), "langs" in raw, items, f"{where}: langs")
+    if langs is not None:
+        items = [item for item in items if item.lang in langs]
     return ExperimentSpec(
         name=name,
         path=path,
@@ -443,7 +530,33 @@ def load_spec(path: str | Path) -> ExperimentSpec:
         dtype=str(raw.get("dtype", "auto")),
         groups=tuple(_parse_group(c, i, max_new, seeds) for i, c in enumerate(cells)),
         description=None if raw.get("description") is None else str(raw["description"]),
+        langs=langs,
     )
+
+
+def _langs(
+    value: Any, present: bool, items: Sequence[DatasetItem], where: str
+) -> tuple[str, ...] | None:
+    """The `langs` key: None when absent; else a non-empty list of distinct strings, each the
+    `lang` of at least one dataset item."""
+    if not present:
+        return None
+    ok = (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(v, str) and bool(v) for v in value)
+    )
+    _require(ok, where, f"expected a non-empty list of language codes, got {value!r}")
+    dupes = sorted({v for v in value if value.count(v) > 1})
+    _require(not dupes, where, f"duplicate language codes {dupes}")
+    known = {item.lang for item in items}
+    unknown = [v for v in value if v not in known]
+    _require(
+        not unknown,
+        where,
+        f"language codes {unknown} are not in the dataset (its languages: {sorted(known)})",
+    )
+    return tuple(value)
 
 
 def select_items(items: Sequence[DatasetItem], limit: int | None) -> tuple[DatasetItem, ...]:
@@ -491,6 +604,8 @@ def _slug(group: CellGroup, value: float, max_new: int, batch: int | None = None
         slug = f"steps{max_new // int(value)}"
     if batch is not None:  # engine batched
         slug = f"{slug}-b{batch}"
+        if group.batching != BATCHING_PADDED:
+            slug = f"{slug}-{LENGTH_BUCKETED_SLUG}"
     if group.eos_suppress is False:
         slug = f"{slug}-{NO_EOS_SLUG}"
     return f"{slug}-{group.tag}" if group.tag else slug
@@ -512,7 +627,7 @@ def _config(
     else:
         rate = {"planner": "topk", "steps": spec.max_new_tokens // int(value)}
     if batch is not None:
-        rate.update(engine=ENGINE_BATCHED, batch_size=batch)
+        rate.update(engine=ENGINE_BATCHED, batch_size=batch, batching=group.batching)
     return RunConfig(
         model=group.model,
         **rate,
@@ -531,7 +646,14 @@ def _config(
 # RunConfig fields added after `cell_id` was first computed. They are left out of the hash while
 # they hold their default, so the ids of earlier cells (results/h001-smoke) do not change. Every
 # earlier field stays in the hash even at its default, as it was.
-OMIT_WHEN_DEFAULT = ("pairs_with", "engine", "batch_size", "derive_from", "grouping")
+OMIT_WHEN_DEFAULT = (
+    "pairs_with",
+    "engine",
+    "batch_size",
+    "derive_from",
+    "grouping",
+    "batching",
+)
 
 
 def _ar_pair_payload(model: str, pairs_with: str | None) -> dict[str, Any] | None:
@@ -557,9 +679,13 @@ def make_cell_id(
     cfg: RunConfig,
     *,
     limit: int | None = None,
+    langs: Sequence[str] | None = None,
 ) -> str:
     """`limit` (the cell-level one) enters the hash only when `batch_size > 1`: the batches, and
-    so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell."""
+    so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell.
+    `langs` (the spec key) enters it, sorted, whenever it is present: it changes the item set, the
+    manifest's recorded prompt ids and the batches, so a run started with another language set is
+    another cell; absent, the payload and every earlier id are unchanged."""
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
     defaults = {f.name: f.default for f in fields(RunConfig)}
@@ -578,6 +704,8 @@ def make_cell_id(
         payload["pair"] = pair
     if resolved.get("batch_size", 1) > 1:
         payload["limit"] = limit
+    if langs is not None:
+        payload["langs"] = sorted(langs)
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 
@@ -611,6 +739,7 @@ def expand(spec: ExperimentSpec) -> list[Cell]:
                             revision,
                             replace(cfg, seed=seed),
                             limit=group.limit,
+                            langs=spec.langs,
                         ),
                         run_id=f"{spec.name}-{group.model}-{slug}-s{seed}",
                         slug=slug,

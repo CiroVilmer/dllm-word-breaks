@@ -2,13 +2,13 @@
 type: log
 status: active
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-11-25
 author: ciro
 written_by: claude-code
 tags: [log, comparison-experiment, checkpoint-4, issue-27, l4, gcp, launch, monitoring]
 stage: 2
 branch: "cv/docs-checkpoint4-run-log, cv/exp-checkpoint4-analysis"
-prompt: "[[2026-11-21-ciro-checkpoint4-raw-data]]"
+prompt: "[[2026-11-25-ciro-nemotron-next-steps]]"
 related: ["[[2026-11-20-ciro-checkpoint4-launch]]", "[[2026-11-21-checkpoint4-analysis]]", "[[2026-11-20-ciro-checkpoint4-audit]]", "[[2026-11-20-audit-checkpoint4]]", "[[runbook-gcp-l4]]", "[[2026-11-13-franco-vm-setup]]", "[[2026-11-14-franco-checkpoint2-results]]", "[[open-questions]]"]
 ---
 
@@ -84,6 +84,9 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - Revisión de Ciro sobre ese documento: no usar G (la diferencia de diferencias) sino los puntajes reales de cada modelo e idioma; sacar de la propuesta el paso de corregir la medición; agregar el plan de entrenamiento del issue #27 (control en 1.5B, como autoregresivo y como difusión, y conversión con datos en español). Hecho. El análisis completo conserva G porque es parte del análisis preregistrado.
   - Segunda revisión de Ciro: el documento corto queda solo con los puntajes oficiales; los puntajes corregidos de FLORES+ (línea de la traducción: no descarta ítems, cambia el texto puntuado en 153 de 962 salidas en español de L2R y PARD, los mismos ítems en los dos planners) y de IFEval quedan solo en el completo, porque confunden y el efecto ya es chico.
   - **2026-11-22: Ciro revisó el documento corto** (`reports/checkpoint_4/checkpoint-4-lectura-critica.pdf`, 8 páginas) y lo dio por revisado. El análisis completo (`completo/`) y los scripts no tuvieron una revisión humana tabla por tabla. Pidió mergear a `main` para que el equipo siga desde ahí.
+  - **2026-11-23: issue #29 publicado para Juan** (https://github.com/CiroVilmer/dllm-planners/issues/29), con el visto bueno de Ciro: resultados del checkpoint 4, la rama del modelo según la regla del #27 y dónde está cada archivo. Se borraron las ramas locales ya mergeadas (`cv/docs-checkpoint4-run-log`, `cv/exp-checkpoint4-analysis`, `cv/exp-comparison-cp4`).
+  - **Trabajo en paralelo:** Franco tiene `fs/exp-cp4-mechanism` (2026-11-22), con su propio análisis de primera divergencia en `results/comparison-final/checkpoint-4/mechanism/`. No choca con `checkpoint-4/analysis/mechanism/`, pero es el mismo análisis hecho dos veces: hay que compararlos.
+  - **2026-11-25:** Juan abrió el #30 (Nemotron-Labs-Diffusion-3B y un modelo de latencia de la brecha de velocidad del español). Prompt de relevo para la próxima sesión: [[2026-11-25-ciro-nemotron-next-steps]].
 
 ## Decisiones
 
@@ -128,7 +131,7 @@ Correr el checkpoint 4 (issue #27) con el worker autónomo en la VM `fs-l4` de F
   - La brecha extra en IFEval baja de +5,1 a +2,4 pp sin `no_comma` ni `end_checker`, las dos instrucciones que chocan con las despedidas nuevas.
   - MGSM (+15 pp) es la única brecha extra robusta.
   - Los datos de adaptación no tienen español en la muestra.
-  - Ver [[fast-dllm-v2]].
+  - Ver [[fast-dllm-v2-paper]].
 
 ## Archivos y ramas tocados
 

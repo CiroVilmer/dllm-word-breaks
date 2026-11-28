@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-11-02
-updated: 2026-11-02
+updated: 2026-11-25
 author: ciro
 written_by: claude-code
 tags: [research, models, experiment-spec, issue-14, nemotron, sdar, llada, dream, fast-dllm-v2, ar-baseline]
@@ -71,6 +71,17 @@ related: ["[[2026-10-31-experiment-spec-research]]", "[[2026-10-31-dllm-candidat
 - **Español:** sin afirmaciones. Parte de Ministral3-8B; la mezcla de idiomas no se reporta.
 - **Reportado por NVIDIA (Tabla 5):** modo AR 63,61 contra difusión 63,18 a 2,57 tokens por forward.
 - **Margen para planners:** el threshold de confianza llega a ~3 tokens por forward contra un techo de 7,60 (11,26 en la categoría "multilingual"). El paper mismo dice que hay margen para samplers mejores (§4, Tabla 4).
+
+**Actualización 2026-11-25** (Claude Code; detalle y fuentes en [[2026-11-25-nemotron-next-steps]] §3; sin revisión humana):
+- **Revisiones y tamaños:** el 8B sigue en `16c67f05…` y el 3B está en `0d51902d…`. Sumando los `.safetensors` (con el LoRA) dan 17,12 GB y 7,76 GB `[fuente: API de HF, vía subagente]`. Existen además `-3B-Base`, `-8B-Base`, `-14B`, `-14B-Base` y `-VLM-8B`. Ninguno es gated.
+- **transformers:** la card y `config.json` piden `>=5.0.0`. Los imports de primer nivel del código remoto resuelven en 4.57.6 `[medido: chequeo de imports, 2026-11-25]`. La carga con pesos reales no se probó. El «corre con 4.57.6» de arriba vale para el modelo diminuto con pesos aleatorios.
+- **Decodificación** `[fuente: modeling L380-529, L835-861, leído con números de línea]`:
+  - sin sub-bloques: el planner ve las 31 máscaras del bloque;
+  - umbral `conf ≥ τ` con top-1 forzado;
+  - la posición 0 la fija el pase causal que cierra el bloque anterior;
+  - un forward de commit por bloque, contado en `nfe`.
+- **Español:** el paper no dice nada. Sus fuentes de datos (Nemotron Nano 2 y Nemotron 3 Super) sí incluyen español; el subconjunto que se usó no está dicho `[fuente: 2508.14444 §2; 2604.12374 §3.1.1]`.
+- **Receta:** 1 T tokens solo AR, después 300 B con pérdida conjunta AR más difusión (α = 0,3) y un SFT de 45 B `[fuente: 2607.05722 §5.1-5.2]`. Nota del paper: [[nemotron-labs-diffusion-paper]].
 
 ## 4. SDAR
 

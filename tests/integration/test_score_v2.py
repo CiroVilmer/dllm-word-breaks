@@ -244,8 +244,9 @@ def test_primary_tau_outside_taus_end_to_end_through_the_cli(experiment, capsys,
     assert "not scored at tau 1.7" in capsys.readouterr().err
 
 
-def test_an_unsupported_language_writes_nothing(tmp_path, capsys):
-    spec = make_spec(tmp_path, {"es-a": "es", "fr-a": "fr"})
+def _three_language_run(tmp_path, items):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    spec = make_spec(tmp_path, items)
     (cell,) = expand(spec)
     manifest = make_manifest(
         cell.run_id,
@@ -254,11 +255,59 @@ def test_an_unsupported_language_writes_nothing(tmp_path, capsys):
         regime={"block_size": 32, "max_new_tokens": 64, "steps": 64},
     )
     runs, results = tmp_path / "runs", tmp_path / "results"
-    write_run(runs / cell.run_id, manifest, [make_result(toks("el", "agua"), sample_id="es-a")])
+    samples = {**SAMPLES, "ja-a": toks("el", "agua")}
+    write_run(
+        runs / cell.run_id,
+        manifest,
+        [make_result(samples[sid], sample_id=sid) for sid in items],
+    )
+    return spec, cell, runs, results
+
+
+def _rows(results, cell):
+    path = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+def test_unsupported_language_items_are_skipped_and_the_others_scored(tmp_path):
+    """Nemotron experiment B holds nine languages in one spec, three of them (ja, zh, th) without
+    word boundaries: those items get no row and are counted; the other languages score as they
+    would without them (final review B, Important 1)."""
+    items = {"es-a": "es", "es-b": "es", "en-a": "en", "ja-a": "ja"}
+    spec, cell, runs, results = _three_language_run(tmp_path / "with", items)
+    report = v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
+    assert report.scored == [cell.run_id] and report.n_samples == 3
+    assert report.skipped == {"ja": 1}
+    rows = _rows(results, cell)
+    assert {r["sample_id"]: r["lang"] for r in rows} == ITEMS  # no row of ja-a
+    # the scored rows are the ones a spec without the ja item gives
+    other, ocell, oruns, oresults = _three_language_run(tmp_path / "without", ITEMS)
+    v2.score_experiment(other, runs_dir=oruns, results_root=oresults, lexicon=LEX)
+    volatile = {"run_id", "cell_id", "setting", "experiment"}
+
+    def strip(rs):
+        return [{k: v for k, v in r.items() if k not in volatile} for r in rs]
+
+    assert strip(rows) == strip(_rows(oresults, ocell))
+
+
+def test_a_single_unsupported_item_still_raises(tmp_path):
+    """Called on one run without `skipped`, ja stays an error: no zero-word rows are written for
+    a language the metric cannot read."""
+    spec, cell, runs, results = _three_language_run(tmp_path, {"es-a": "es", "ja-a": "ja"})
+    langs = {"es-a": "es", "ja-a": "ja"}
+    with pytest.raises(ValueError, match="no whitespace word boundaries"):
+        v2.score_run(runs / cell.run_id, langs=langs, meta={}, lexicon=LEX)
+
+
+def test_an_unknown_language_still_writes_nothing(tmp_path):
+    spec = make_spec(tmp_path, {"es-a": "es", "xx-a": "xx"})
+    (cell,) = expand(spec)
+    runs, results = tmp_path / "runs", tmp_path / "results"
     old = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
     old.parent.mkdir(parents=True)
     old.write_text("previous\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="fr-a.*nothing was written"):
+    with pytest.raises(ValueError, match="xx-a.*nothing was written"):
         v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
     assert old.read_text(encoding="utf-8") == "previous\n"
 

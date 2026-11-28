@@ -1,0 +1,23 @@
+# Experiment 2, checkpoint 2 (experiment B), CONDITIONAL: runs only if
+# results/nemotron/checkpoint-1/L2R_DECISION.md says `l2r: run` (preregistration §5: the paired 95%
+# interval of the MGSM score difference PARD - L2R excludes 0 in Spanish or in English in
+# experiment A). Nemotron-Labs-Diffusion-3B, one decoder:
+#   1. L2R: threshold-prefix x co-reveal at tau = 1.0 (slug ptau1.0-b32): exactly one token per step,
+#      the leftmost masked position of the active block of 32.
+# The same dataset, languages (`langs`: the 9 new ones; es and en come from experiment A),
+# max_new_tokens and batch as nemo-b-mgsm11.yaml.
+# Settings (plan docs/plans/2026-11-27-nemotron-experiment.md, Global Constraints; worker prompt
+# specs/nemotron_experiment/worker/prompt.md, "Models and execution"): greedy, seed 0, co-reveal,
+# finished rows keep (the bench trace default: `finished_rows` is not a spec key), engine batched
+# (models/nemotron_batch.py).
+# Plan: uv run python scripts/bench.py plan configs/experiments/nemo-b-mgsm11-l2r.yaml --check-prompts
+name: nemo-b-mgsm11-l2r
+description: Experiment 2 B (conditional), mgsm11, 200 main problems in each of bn, de, fr, ja, ru, sw, te, th, zh, Nemotron-Labs-Diffusion-3B, L2R (threshold-prefix tau=1.0), batched.
+dataset: datasets/mgsm11-cot-0shot-v1-main.jsonl
+langs: [bn, de, fr, ja, ru, sw, te, th, zh]
+max_new_tokens: 512
+seeds: [0]
+# Batching approved by Ciro on 2026-11-28 from the smoke (results/nemotron/smoke/report.md): padded (the default of `batching`), batch 32.
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [1.0], engine: batched, batch: [32]}

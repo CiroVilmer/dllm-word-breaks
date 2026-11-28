@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-26
+updated: 2026-11-28
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -167,3 +167,15 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - Fase 2: la página de chat solo se probó en CPU, con un backend falso y sin ejecutar el JavaScript en un navegador. Falta probarla con un modelo real (en GPU, lo corre un humano).
 - Next.js 16.4.2: `pnpm build` avisó de una vulnerabilidad de seguridad conocida (2026-11-26). Actualizar es un cambio de dependencia: lo decide el equipo.
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.
+
+## Experimento Nemotron (smoke del 2026-11-28)
+
+De [[2026-11-28-nemotron-smoke]]. Ninguna tiene respuesta; nada tiene revisión humana.
+
+- **Extractor de MGSM para Nemotron.** El scorer de los checkpoints (lm-eval `flexible-extract`) toma `$$` del LaTeX final como respuesta y da 0,05-0,37 donde los extractores de la tarea 9 dan 0,79-0,92 `[medido]`. ¿Qué extractor se usa en A y B? ¿Hay que etiquetar también salidas de Nemotron en la planilla ciega (hoy solo Qwen y Fast-dLLM v2)? Bloquea el lanzamiento de A.
+- **FLORES+ en→es a 128 tokens.** El 48-68 % de las filas del smoke llega al tope (es→en: 14 %) `[medido, n = 50]`. ¿Alcanza 128 para el español con Nemotron, o es preámbulo o repetición? `[hipótesis: sin mirar las salidas]`
+- **Swahili a 512 tokens.** El 66 % de las filas AR llega al tope `[medido, n = 50]`. ¿Repetición o razonamiento largo? Afecta los cortes por largo (T4) del experimento B.
+- **Techo en inglés.** AR 0,96 en MGSM en (n = 50, extractor leniente) `[medido]`. ¿Afecta la comparación es/en del experimento A?
+- **Paridad de GPU del refactor de `ARAdapter`** (afecta a los baselines AR del experimento 1): `tests/gpu/test_parity_ar_gpu.py` usa Qwen 0.6B y 1.5B, que no están en la VM; bajar el 1.5B (~3 GB) necesita OK. Hasta ahora, solo verificado en CPU.
+- **Lock de GPU de `job.sh`** (Codex): la reserva termina antes que el job y no ve los resultados de otro checkout en la misma VM. Solo importa con jobs lanzados desde dos checkouts a la vez. ¿Se arregla antes de lanzar el worker de Nemotron?
+- **Criterio de padding en bf16** (Codex no está de acuerdo con el criterio en fp32 que se eligió): ¿alcanza la prueba en fp32 más el acuerdo contra el control al mismo B, o se quiere un criterio explícito en bf16?

@@ -3,7 +3,8 @@
 With `--chat-model KEY` it also serves the chat routes under /api/chat (ADR-0015, proposed): one
 worker thread decodes the requests with that model, loaded on the first request (on GPU: tell the
 group first, the 4090 is shared). Generations are written under `--chat-dir`; open them in the
-viewer with `--runs-dir <chat-dir>/runs`.
+viewer with `--runs-dir <chat-dir>/runs`. Both Nemotron keys are refused: the chat server caches
+one adapter and the Nemotron one keeps the first request's `max_new_tokens`.
 
 Usage:
     uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH]
@@ -56,13 +57,16 @@ def build_chat_service(model_key: str, chat_dir: Path, max_batch: int):
     """The chat service with its worker started. Loads no model: the backend loads on the first
     request."""
     from dllm_planners.runs.profiles import PROFILES
-    from dllm_planners.serving.backend import HarnessBackend
+    from dllm_planners.serving.backend import HarnessBackend, nemotron_refusal
     from dllm_planners.serving.service import ChatService
     from dllm_planners.serving.store import ServerStore
     from dllm_planners.serving.worker import Worker
 
     if model_key not in PROFILES:
         raise SystemExit(f"--chat-model must be one of {', '.join(PROFILES)}, got {model_key!r}")
+    refusal = nemotron_refusal(model_key)
+    if refusal is not None:
+        raise SystemExit(f"--chat-model: {refusal}")
     store = ServerStore(chat_dir)
     worker = Worker(HarnessBackend(model_key), store, max_batch=max_batch)
     worker.start()

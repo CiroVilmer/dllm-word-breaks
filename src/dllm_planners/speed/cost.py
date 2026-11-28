@@ -181,6 +181,9 @@ KV_AR_DYNAMIC_CACHE = "ar-dynamic-cache"  # models/ar.py: HF DynamicCache, prefi
 KV_FAST_DLLM_V2 = "fast-dllm-v2-prefix-cache"  # models/fast_dllm_v2.py: prefix cache, block feeds
 KV_NO_CACHE = "no-cache"  # models/mdlm.py (LLaDA, Qwen3 MDLM): whole canvas every forward
 KV_DREAM = "dream-throwaway-cache"  # models/dream.py: whole canvas, K/V written to a new cache
+# models/nemotron.py, models/nemotron_batch.py: the K/V of the prompt and of committed blocks is
+# kept; the 32-position block is recomputed at every denoise forward against it
+KV_NEMOTRON = "nemotron-prefix-cache"
 
 
 @dataclass(frozen=True)
@@ -202,6 +205,14 @@ def kv_traffic(policy: str, role: str, *, q_tokens: int, n_ctx: int) -> KVTraffi
       but the remote code concatenates the cache into a temporary (L146-152, L172; modeling.py
       L229-231); commit feeds the block again, reads c, writes q, copies c (L181-194; modeling.py
       L226-228).
+    - Nemotron-Labs-Diffusion (diffusion key): the same shape as Fast-dLLM v2. Prefill (causal,
+      `use_cache=True`) writes the prompt; a denoise forward feeds the block of 32 with
+      `use_cache=False`, so the remote attention concatenates the cache into temporaries
+      (`torch.cat([old_k, key_states])`, read c, copy c) and writes nothing; the commit feeds the
+      block with `use_cache=True` (DynamicCache `update`: read c, write q, copy c) [sourced:
+      modeling_ministral.py of nvidia/Nemotron-Labs-Diffusion-3B @ 0d51902d L154-162, read
+      2026-11-28; the adapters' calls: models/nemotron.py `forward_window` / `after_window`,
+      models/nemotron_batch.py `_diffusion`]. The AR key uses `ar-dynamic-cache`.
     - No cache (LLaDA, Qwen3 MDLM; mdlm.py L97-99, L120): nothing.
     - Dream: nothing read, the whole canvas written to a throwaway DynamicCache (dream.py L204;
       modeling_dream.py L650, L667-668, L401-403) [measured: tests/unit/test_speed_kv_dream.py].
@@ -213,6 +224,9 @@ def kv_traffic(policy: str, role: str, *, q_tokens: int, n_ctx: int) -> KVTraffi
         (KV_FAST_DLLM_V2, ROLE_PREFILL): KVTraffic(0, q_tokens, 0),
         (KV_FAST_DLLM_V2, ROLE_DECODE): KVTraffic(c, 0, c),
         (KV_FAST_DLLM_V2, ROLE_COMMIT): KVTraffic(c, q_tokens, c),
+        (KV_NEMOTRON, ROLE_PREFILL): KVTraffic(0, q_tokens, 0),
+        (KV_NEMOTRON, ROLE_DECODE): KVTraffic(c, 0, c),
+        (KV_NEMOTRON, ROLE_COMMIT): KVTraffic(c, q_tokens, c),
         (KV_NO_CACHE, ROLE_DECODE): KVTraffic(0, 0, 0),
         (KV_DREAM, ROLE_DECODE): KVTraffic(0, q_tokens, 0),
     }
@@ -233,6 +247,7 @@ DLLM_KV_POLICIES = {
     "qwen3-0.6b-mdlm": KV_NO_CACHE,
     "llada-8b-instruct": KV_NO_CACHE,
     "dream-7b-instruct": KV_DREAM,
+    "nemotron-labs-diffusion-3b": KV_NEMOTRON,
 }
 
 

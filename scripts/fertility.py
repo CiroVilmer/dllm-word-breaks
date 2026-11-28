@@ -22,14 +22,14 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from dllm_planners.data.benchmarks import file_name, read_jsonl
-from dllm_planners.models.registry import get_entry
 from dllm_planners.tokenization.fertility import LANGS, TokenizerSpec, fertility_table
+from dllm_planners.tokenization.loading import QWEN25, load_tokenizer_specs
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = "flores-plus-devtest"
 FLORES_DEVTEST_SENTENCES = 1012  # per language [sourced: datasets/flores-plus-devtest-v1.meta.json]
 TOKENIZER_MODELS = {
-    "qwen2.5": ("fast-dllm-v2-7b", "Fast-dLLM v2 7B, Dream-v0-Instruct-7B, Qwen2.5-7B-Instruct"),
+    "qwen2.5": QWEN25,
     "llada": ("llada-8b-instruct", "LLaDA-8B-Instruct"),
 }
 COLUMNS = (
@@ -83,23 +83,7 @@ def load_references(datasets_dir: Path) -> dict[str, list[str]]:
 
 
 def load_tokenizers() -> dict[str, TokenizerSpec]:
-    from transformers import AutoTokenizer
-
-    specs = {}
-    for key, (model_key, models) in TOKENIZER_MODELS.items():
-        entry = get_entry(model_key)
-        tok = AutoTokenizer.from_pretrained(
-            entry["hf_id"], revision=entry["revision"], trust_remote_code=True
-        )
-        if not tok.is_fast:
-            raise RuntimeError(f"{entry['hf_id']} tokenizer is not fast: no offset mapping")
-
-        def offsets(text, tok=tok):
-            enc = tok(text, add_special_tokens=False, return_offsets_mapping=True)
-            return [tuple(o) for o in enc["offset_mapping"]]
-
-        specs[key] = TokenizerSpec(key, entry["revision"], models, offsets)
-    return specs
+    return load_tokenizer_specs(TOKENIZER_MODELS)
 
 
 def _fmt(v) -> str:

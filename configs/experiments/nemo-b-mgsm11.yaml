@@ -1,0 +1,29 @@
+# Experiment 2, checkpoint 2 (experiment B, MGSM in nine more languages), mgsm11 main items,
+# Nemotron-Labs-Diffusion-3B (specs/nemotron_experiment/preregistration.md §3), two decoders:
+#   1. AR mode: nemotron-labs-diffusion-3b-ar, the same weights decoded causally (slug ar-b32);
+#   2. PARD: threshold-prefix x co-reveal at tau = 0.9 (2607.24306 §5.2; slug ptau0.9-b32).
+# Cell order (worker prompt, checkpoint 2): AR, then PARD; a cap drops whole cells from the end.
+# Dataset: mgsm11-cot-0shot main (the same 200 pair ids as mgsm-cot-0shot main, native CoT prompt
+# mgsm_native_cot_<lang>), restricted by `langs` to the 9 new languages: es and en come from
+# experiment A (nemo-a-mgsm.yaml), so 200 problems x 9 languages. max_new_tokens 512, as in
+# nemo-a-mgsm.yaml. L2R is in nemo-b-mgsm11-l2r.yaml (conditional, preregistration §5).
+# Settings (plan docs/plans/2026-11-27-nemotron-experiment.md, Global Constraints; worker prompt
+# specs/nemotron_experiment/worker/prompt.md, "Models and execution"): greedy, seed 0, every diffusion
+# cell co-reveal, finished rows keep (the bench trace default: `finished_rows` is not a spec key).
+# Engine batched for every cell, the AR key included: it decodes through our batched AR loop over the
+# same weights (models/nemotron_batch.py), never HF generate. The AR key has a sole registry pair
+# (nemotron-labs-diffusion-3b, stop id 11, prompt dllm-ids; configs/models.yaml), which the bench
+# resolves without `pairs_with`.
+# Plan: uv run python scripts/bench.py plan configs/experiments/nemo-b-mgsm11.yaml --check-prompts
+name: nemo-b-mgsm11
+description: Experiment 2 B, mgsm11, 200 main problems in each of bn, de, fr, ja, ru, sw, te, th, zh, Nemotron-Labs-Diffusion-3B, AR mode and PARD (threshold-prefix tau=0.9), batched.
+dataset: datasets/mgsm11-cot-0shot-v1-main.jsonl
+langs: [bn, de, fr, ja, ru, sw, te, th, zh]
+max_new_tokens: 512
+seeds: [0]
+# Batching approved by Ciro on 2026-11-28 from the smoke (results/nemotron/smoke/report.md): padded (the default of `batching`), batch 32.
+cells:
+  - model: nemotron-labs-diffusion-3b-ar
+    rate: {kind: autoregressive, engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [32]}

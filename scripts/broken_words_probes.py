@@ -30,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 from dllm_planners.metrics import broken_words_v2 as v2  # noqa: E402
 from dllm_planners.metrics.words import EXCLUDED, Word  # noqa: E402
 
+PROBE_LANGS = ("es", "en")  # the probes read MGSM es/en texts only
+
 ENCLITIC_TEXTS = (
     "Explícalo con un ejemplo sencillo.",
     "Dámelo ahora, por favor. Pónganselo en la mesa.",
@@ -50,7 +52,7 @@ def truncations(lexicon, seed: int) -> None:
     import wordfreq
 
     rng = random.Random(seed)
-    for lang in v2.LANGS:
+    for lang in PROBE_LANGS:
         top = [
             w for w in wordfreq.top_n_list(lang, 20000)[2000:20000] if w.isalpha() and len(w) >= 7
         ]
@@ -116,11 +118,11 @@ def _fake_multi(rows) -> tuple[int, int, list[str]]:
 
 
 def empty_pieces(floor, lexicon, models, spec_path: Path | None, runs_dir: Path | None) -> None:
-    texts = {lang: floor.mgsm_questions(lang) for lang in v2.LANGS}
+    texts = {lang: floor.mgsm_questions(lang) for lang in PROBE_LANGS}
     for model_key in models:
         entry, tokenizer = floor.load_tokenizer(model_key)
         manifest = floor.manifest_for(model_key, entry)
-        for lang in v2.LANGS:
+        for lang in PROBE_LANGS:
             rows = []
             for k, text in enumerate(texts[lang]):
                 trace = floor.as_trace(tokenizer, text, f"m{k}")

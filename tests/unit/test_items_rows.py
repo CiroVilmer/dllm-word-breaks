@@ -76,6 +76,8 @@ FROZEN_V0_TYPES = {
     "gold_answer": "str",
     "extracted_answer": "str",
     "extraction_failed": "bool",
+    "mgsm_final_answer": "float",
+    "mgsm_final_correct": "float",
     "lm_eval_until_hit": "str",
     "ifeval_inst_n": "int",
     "ifeval_inst_strict_followed": "int",
@@ -388,6 +390,17 @@ def test_shrink_problems(tmp_path):
     assert gaps == ["r2: no run directory", "r3: partial cell (no rows)"]
     path.write_text("old,header\n", encoding="utf-8")
     assert "cannot be compared" in shrink_problems(ItemsReport(rows=[a, b]), path)[0]
+    # --complete-only: missing and partial cells are listed apart, not problems; lost rows still are
+    from dllm_planners.analysis.items import excluded_cells
+
+    gaps = ItemsReport(rows=[a, b], missing=["r2"], partial=["r3"])
+    assert shrink_problems(gaps, tmp_path / "none.csv", complete_only=True) == []
+    assert excluded_cells(gaps) == [
+        "r2: no run directory",
+        "r3: partial cell, not all its items are decoded",
+    ]
+    write_items_csv(path, [a, b])
+    assert len(shrink_problems(ItemsReport(rows=[a]), path, complete_only=True)) == 1
 
 
 def test_broken_words_tau_of_a_sample_without_words():
@@ -595,3 +608,29 @@ def test_out_words_applies_the_flores_cut_only_when_asked():
     assert out_words(_letters_result(["\n\nHola", " mundo"], [1, 2]), newline=True, **kw) == 2
     no_spans = _letters_result(["hola"], [1], spans=False)
     assert out_words(no_spans, newline=True, **kw) is None
+
+
+def test_out_words_by_language_final_review_b():
+    """Words per language: es and en keep `\\p{L}+` (values pinned, experiment 1 must not move),
+    bn and te take the `broken_words@2` word (the vowel signs are not `\\p{L}`), ja, th and zh
+    have no word count (null, never 0)."""
+    from dllm_planners.analysis.items import generation_cost_columns, out_words
+
+    kw = {"stop_ids": {99}, "special_ids": {99}}
+    es = _letters_result(["¿Cómo", " están", "?", " Hay", " 3", "cm"], [1, 2, 3, 4, 5, 6])
+    en = _letters_result(["The", " team", " won", " 3", " games", "."], [1, 2, 3, 4, 5, 6])
+    for lang in (None, "es", "en", "de", "fr", "ru", "sw"):
+        assert out_words(es, lang=lang, **kw) == 4
+        assert out_words(en, lang=lang, **kw) == 4
+    te = _letters_result(["నేను", " ఇంటికి", " వెళ్తున్నాను"], [1, 2, 3])
+    bn = _letters_result(["আমি", " বাংলায়", " কথা", " বলি"], [1, 2, 3, 4])
+    assert out_words(te, lang="te", **kw) == 3
+    assert out_words(bn, lang="bn", **kw) == 4
+    # `\p{L}+` alone splits Telugu and Bengali words at the vowel signs [measured: 2026-11-28]
+    assert out_words(te, **kw) == 11
+    assert out_words(bn, **kw) == 6
+    ja = _letters_result(["これは", "テスト", "です"], [1, 2, 3])
+    for lang in ("ja", "th", "zh"):
+        assert out_words(ja, lang=lang, **kw) is None
+    # the cost per word of such a row is null, not 0
+    assert generation_cost_columns({"decode": 20}, None)["nfe_gen_per_word"] is None

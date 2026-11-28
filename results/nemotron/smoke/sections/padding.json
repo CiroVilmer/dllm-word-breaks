@@ -1,0 +1,1319 @@
+{
+ "section": "padding",
+ "n_prompts": 8,
+ "pad_lengths": [
+  1,
+  13,
+  64
+ ],
+ "tolerance_fp32": 0.01,
+ "model_dtype": "bfloat16",
+ "fp32_precision": {
+  "before": {
+   "matmul_allow_tf32": false,
+   "cudnn_allow_tf32": true,
+   "float32_matmul_precision": "highest"
+  },
+  "during": {
+   "matmul_allow_tf32": false,
+   "cudnn_allow_tf32": false,
+   "float32_matmul_precision": "highest"
+  },
+  "tensors_cast_to_fp32": 237,
+  "how": "the loaded weights cast to fp32 in place (exact from bf16), cast back after"
+ },
+ "worst_fp32": {
+  "diffusion_prefill": 0.0002899169921875,
+  "diffusion_block": 0.00016188621520996094,
+  "diffusion_commit": 9.72747802734375e-05,
+  "ar_encoder": 0.0002899169921875,
+  "kernel_diffusion_prefill": 0.0004591941833496094,
+  "kernel_diffusion_block": 0.00012993812561035156,
+  "kernel_diffusion_commit": 6.198883056640625e-05,
+  "kernel_ar_encoder": 0.0004591941833496094,
+  "vs_stock_diffusion_prefill": 0.0007491111755371094,
+  "vs_stock_diffusion_block": 0.00014638900756835938,
+  "vs_stock_diffusion_commit": 9.447336196899414e-05,
+  "vs_stock_ar_encoder": 0.0007491111755371094
+ },
+ "worst_model_dtype": {
+  "diffusion_prefill": 3.21875,
+  "diffusion_block": 0.984375,
+  "diffusion_commit": 0.59375,
+  "ar_encoder": 3.21875,
+  "kernel_diffusion_prefill": 1.640625,
+  "kernel_diffusion_block": 0.9296875,
+  "kernel_diffusion_commit": 0.53125,
+  "kernel_ar_encoder": 1.640625,
+  "vs_stock_diffusion_prefill": 2.5625,
+  "vs_stock_diffusion_block": 1.140625,
+  "vs_stock_diffusion_commit": 0.78125,
+  "vs_stock_ar_encoder": 2.5625
+ },
+ "delta_basis": "pass: fp32, padded vs the same prompt alone through the same masked SDPA call (N = 0). kernel_* = masked N = 0 vs the stock path (no padding: the kernel-noise floor); vs_stock_* = padded vs stock. Model-dtype (bf16 on GPU) deltas and the full-decode identity are informational",
+ "n_rows": 24,
+ "n_identical_decodes": {
+  "pard": 9,
+  "ar": 10
+ },
+ "decode_identity_informational": true,
+ "logits_pass": true,
+ "pass": true,
+ "rows": [
+  {
+   "item_id": "mgsm-es-0000",
+   "lang": "es",
+   "prompt_len": 110,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 0.00012493133544921875,
+    "kernel_diffusion_prefill": 0.0002155303955078125,
+    "vs_stock_diffusion_prefill": 0.000179290771484375,
+    "diffusion_block": 0.00016188621520996094,
+    "kernel_diffusion_block": 0.00012993812561035156,
+    "vs_stock_diffusion_block": 0.00010728836059570312,
+    "diffusion_commit": 6.660819053649902e-05,
+    "kernel_diffusion_commit": 4.9591064453125e-05,
+    "vs_stock_diffusion_commit": 4.863739013671875e-05,
+    "diffusion_max_abs_logit": 22.268224716186523,
+    "ar_encoder": 0.00012493133544921875,
+    "kernel_ar_encoder": 0.0002155303955078125,
+    "vs_stock_ar_encoder": 0.000179290771484375,
+    "ar_max_abs_logit": 34.71603012084961
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.8125,
+    "kernel_diffusion_prefill": 1.5546875,
+    "vs_stock_diffusion_prefill": 1.1455078125,
+    "diffusion_block": 0.359375,
+    "kernel_diffusion_block": 0.9296875,
+    "vs_stock_diffusion_block": 0.65625,
+    "diffusion_commit": 0.4375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.46875,
+    "diffusion_max_abs_logit": 22.375,
+    "ar_encoder": 1.8125,
+    "kernel_ar_encoder": 1.5546875,
+    "vs_stock_ar_encoder": 1.1455078125,
+    "ar_max_abs_logit": 34.75
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 55,
+     "len_ref": 109,
+     "len_other": 112
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 145,
+     "len_other": 145
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0000",
+   "lang": "es",
+   "prompt_len": 110,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0001316070556640625,
+    "kernel_diffusion_prefill": 0.0002155303955078125,
+    "vs_stock_diffusion_prefill": 0.00014442205429077148,
+    "diffusion_block": 0.00011372566223144531,
+    "kernel_diffusion_block": 0.00012993812561035156,
+    "vs_stock_diffusion_block": 0.00014638900756835938,
+    "diffusion_commit": 6.866455078125e-05,
+    "kernel_diffusion_commit": 4.9591064453125e-05,
+    "vs_stock_diffusion_commit": 4.9591064453125e-05,
+    "diffusion_max_abs_logit": 22.268224716186523,
+    "ar_encoder": 0.0001316070556640625,
+    "kernel_ar_encoder": 0.0002155303955078125,
+    "vs_stock_ar_encoder": 0.00014442205429077148,
+    "ar_max_abs_logit": 34.71603012084961
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.125,
+    "kernel_diffusion_prefill": 1.5546875,
+    "vs_stock_diffusion_prefill": 1.125,
+    "diffusion_block": 0.609375,
+    "kernel_diffusion_block": 0.9296875,
+    "vs_stock_diffusion_block": 0.53125,
+    "diffusion_commit": 0.375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.34375,
+    "diffusion_max_abs_logit": 22.375,
+    "ar_encoder": 1.125,
+    "kernel_ar_encoder": 1.5546875,
+    "vs_stock_ar_encoder": 1.125,
+    "ar_max_abs_logit": 34.75
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 90,
+     "len_ref": 109,
+     "len_other": 109
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 145,
+     "len_other": 145
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0000",
+   "lang": "es",
+   "prompt_len": 110,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00014638900756835938,
+    "kernel_diffusion_prefill": 0.0002155303955078125,
+    "vs_stock_diffusion_prefill": 0.00017786026000976562,
+    "diffusion_block": 5.4717063903808594e-05,
+    "kernel_diffusion_block": 0.00012993812561035156,
+    "vs_stock_diffusion_block": 0.00010919570922851562,
+    "diffusion_commit": 5.8144330978393555e-05,
+    "kernel_diffusion_commit": 4.9591064453125e-05,
+    "vs_stock_diffusion_commit": 6.008148193359375e-05,
+    "diffusion_max_abs_logit": 22.268224716186523,
+    "ar_encoder": 0.00014638900756835938,
+    "kernel_ar_encoder": 0.0002155303955078125,
+    "vs_stock_ar_encoder": 0.00017786026000976562,
+    "ar_max_abs_logit": 34.71603012084961
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.5078125,
+    "kernel_diffusion_prefill": 1.5546875,
+    "vs_stock_diffusion_prefill": 1.453125,
+    "diffusion_block": 0.8125,
+    "kernel_diffusion_block": 0.9296875,
+    "vs_stock_diffusion_block": 0.53125,
+    "diffusion_commit": 0.59375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.5625,
+    "diffusion_max_abs_logit": 22.375,
+    "ar_encoder": 1.5078125,
+    "kernel_ar_encoder": 1.5546875,
+    "vs_stock_ar_encoder": 1.453125,
+    "ar_max_abs_logit": 34.75
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 109,
+     "len_other": 109
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 145,
+     "len_other": 145
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0002",
+   "lang": "es",
+   "prompt_len": 87,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 9.5367431640625e-05,
+    "kernel_diffusion_prefill": 0.0004591941833496094,
+    "vs_stock_diffusion_prefill": 0.0003790855407714844,
+    "diffusion_block": 4.57763671875e-05,
+    "kernel_diffusion_block": 7.2479248046875e-05,
+    "vs_stock_diffusion_block": 8.106231689453125e-05,
+    "diffusion_commit": 4.2438507080078125e-05,
+    "kernel_diffusion_commit": 5.745887756347656e-05,
+    "vs_stock_diffusion_commit": 4.595518112182617e-05,
+    "diffusion_max_abs_logit": 22.09515380859375,
+    "ar_encoder": 9.5367431640625e-05,
+    "kernel_ar_encoder": 0.0004591941833496094,
+    "vs_stock_ar_encoder": 0.0003790855407714844,
+    "ar_max_abs_logit": 32.21162796020508
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.90625,
+    "kernel_diffusion_prefill": 0.96875,
+    "vs_stock_diffusion_prefill": 0.6875,
+    "diffusion_block": 0.3125,
+    "kernel_diffusion_block": 0.265625,
+    "vs_stock_diffusion_block": 0.34765625,
+    "diffusion_commit": 0.25,
+    "kernel_diffusion_commit": 0.234375,
+    "vs_stock_diffusion_commit": 0.2578125,
+    "diffusion_max_abs_logit": 22.125,
+    "ar_encoder": 0.90625,
+    "kernel_ar_encoder": 0.96875,
+    "vs_stock_ar_encoder": 0.6875,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 190,
+     "len_ref": 332,
+     "len_other": 330
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 175,
+     "len_ref": 300,
+     "len_other": 308
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0002",
+   "lang": "es",
+   "prompt_len": 87,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0002899169921875,
+    "kernel_diffusion_prefill": 0.0004591941833496094,
+    "vs_stock_diffusion_prefill": 0.0007491111755371094,
+    "diffusion_block": 6.132014095783234e-05,
+    "kernel_diffusion_block": 7.2479248046875e-05,
+    "vs_stock_diffusion_block": 0.0001329313963651657,
+    "diffusion_commit": 4.673004150390625e-05,
+    "kernel_diffusion_commit": 5.745887756347656e-05,
+    "vs_stock_diffusion_commit": 9.447336196899414e-05,
+    "diffusion_max_abs_logit": 22.09515380859375,
+    "ar_encoder": 0.0002899169921875,
+    "kernel_ar_encoder": 0.0004591941833496094,
+    "vs_stock_ar_encoder": 0.0007491111755371094,
+    "ar_max_abs_logit": 32.21162796020508
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.25,
+    "kernel_diffusion_prefill": 0.96875,
+    "vs_stock_diffusion_prefill": 0.875,
+    "diffusion_block": 0.28125,
+    "kernel_diffusion_block": 0.265625,
+    "vs_stock_diffusion_block": 0.3125,
+    "diffusion_commit": 0.359375,
+    "kernel_diffusion_commit": 0.234375,
+    "vs_stock_diffusion_commit": 0.265625,
+    "diffusion_max_abs_logit": 22.125,
+    "ar_encoder": 1.25,
+    "kernel_ar_encoder": 0.96875,
+    "vs_stock_ar_encoder": 0.875,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 154,
+     "len_ref": 332,
+     "len_other": 334
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 175,
+     "len_ref": 300,
+     "len_other": 308
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0002",
+   "lang": "es",
+   "prompt_len": 87,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00012874603271484375,
+    "kernel_diffusion_prefill": 0.0004591941833496094,
+    "vs_stock_diffusion_prefill": 0.0004811286926269531,
+    "diffusion_block": 3.9577484130859375e-05,
+    "kernel_diffusion_block": 7.2479248046875e-05,
+    "vs_stock_diffusion_block": 8.344650268554688e-05,
+    "diffusion_commit": 5.793571472167969e-05,
+    "kernel_diffusion_commit": 5.745887756347656e-05,
+    "vs_stock_diffusion_commit": 5.9545040130615234e-05,
+    "diffusion_max_abs_logit": 22.09515380859375,
+    "ar_encoder": 0.00012874603271484375,
+    "kernel_ar_encoder": 0.0004591941833496094,
+    "vs_stock_ar_encoder": 0.0004811286926269531,
+    "ar_max_abs_logit": 32.21162796020508
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.09375,
+    "kernel_diffusion_prefill": 0.96875,
+    "vs_stock_diffusion_prefill": 1.1875,
+    "diffusion_block": 0.234375,
+    "kernel_diffusion_block": 0.265625,
+    "vs_stock_diffusion_block": 0.359375,
+    "diffusion_commit": 0.265625,
+    "kernel_diffusion_commit": 0.234375,
+    "vs_stock_diffusion_commit": 0.3125,
+    "diffusion_max_abs_logit": 22.125,
+    "ar_encoder": 1.09375,
+    "kernel_ar_encoder": 0.96875,
+    "vs_stock_ar_encoder": 1.1875,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 332,
+     "len_other": 332
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 221,
+     "len_ref": 300,
+     "len_other": 320
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0003",
+   "lang": "es",
+   "prompt_len": 62,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 7.152557373046875e-05,
+    "kernel_diffusion_prefill": 0.0001461505889892578,
+    "vs_stock_diffusion_prefill": 0.0001068115234375,
+    "diffusion_block": 4.00543212890625e-05,
+    "kernel_diffusion_block": 5.2809715270996094e-05,
+    "vs_stock_diffusion_block": 4.4345855712890625e-05,
+    "diffusion_commit": 9.72747802734375e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 5.435943603515625e-05,
+    "diffusion_max_abs_logit": 24.490800857543945,
+    "ar_encoder": 7.152557373046875e-05,
+    "kernel_ar_encoder": 0.0001461505889892578,
+    "vs_stock_ar_encoder": 0.0001068115234375,
+    "ar_max_abs_logit": 32.28096008300781
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.625,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 0.90625,
+    "diffusion_block": 0.3125,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.28125,
+    "diffusion_commit": 0.1875,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.1875,
+    "diffusion_max_abs_logit": 24.5,
+    "ar_encoder": 0.625,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 0.90625,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 86,
+     "len_ref": 106,
+     "len_other": 104
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 138,
+     "len_other": 138
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0003",
+   "lang": "es",
+   "prompt_len": 62,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0001614093780517578,
+    "kernel_diffusion_prefill": 0.0001461505889892578,
+    "vs_stock_diffusion_prefill": 0.0001462697982788086,
+    "diffusion_block": 6.103515625e-05,
+    "kernel_diffusion_block": 5.2809715270996094e-05,
+    "vs_stock_diffusion_block": 5.054473876953125e-05,
+    "diffusion_commit": 6.961822509765625e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 3.719329833984375e-05,
+    "diffusion_max_abs_logit": 24.490800857543945,
+    "ar_encoder": 0.0001614093780517578,
+    "kernel_ar_encoder": 0.0001461505889892578,
+    "vs_stock_ar_encoder": 0.0001462697982788086,
+    "ar_max_abs_logit": 32.28096008300781
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.140625,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 0.62109375,
+    "diffusion_block": 0.2734375,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.296875,
+    "diffusion_commit": 0.2265625,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.21875,
+    "diffusion_max_abs_logit": 24.5,
+    "ar_encoder": 1.140625,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 0.62109375,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 85,
+     "len_ref": 106,
+     "len_other": 100
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 138,
+     "len_other": 138
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0003",
+   "lang": "es",
+   "prompt_len": 62,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00016427040100097656,
+    "kernel_diffusion_prefill": 0.0001461505889892578,
+    "vs_stock_diffusion_prefill": 0.00013399124145507812,
+    "diffusion_block": 5.054473876953125e-05,
+    "kernel_diffusion_block": 5.2809715270996094e-05,
+    "vs_stock_diffusion_block": 4.291534423828125e-05,
+    "diffusion_commit": 6.866455078125e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 3.612041473388672e-05,
+    "diffusion_max_abs_logit": 24.490800857543945,
+    "ar_encoder": 0.00016427040100097656,
+    "kernel_ar_encoder": 0.0001461505889892578,
+    "vs_stock_ar_encoder": 0.00013399124145507812,
+    "ar_max_abs_logit": 32.28096008300781
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.6875,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 0.75,
+    "diffusion_block": 0.25,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.3125,
+    "diffusion_commit": 0.203125,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.25,
+    "diffusion_max_abs_logit": 24.5,
+    "ar_encoder": 0.6875,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 0.75,
+    "ar_max_abs_logit": 32.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 86,
+     "len_ref": 106,
+     "len_other": 104
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 138,
+     "len_other": 138
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0004",
+   "lang": "es",
+   "prompt_len": 163,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 0.00018310546875,
+    "kernel_diffusion_prefill": 0.00031256675720214844,
+    "vs_stock_diffusion_prefill": 0.00022220611572265625,
+    "diffusion_block": 6.0558319091796875e-05,
+    "kernel_diffusion_block": 6.961822509765625e-05,
+    "vs_stock_diffusion_block": 4.57763671875e-05,
+    "diffusion_commit": 3.7670135498046875e-05,
+    "kernel_diffusion_commit": 4.2438507080078125e-05,
+    "vs_stock_diffusion_commit": 4.100799560546875e-05,
+    "diffusion_max_abs_logit": 23.143198013305664,
+    "ar_encoder": 0.00018310546875,
+    "kernel_ar_encoder": 0.00031256675720214844,
+    "vs_stock_ar_encoder": 0.00022220611572265625,
+    "ar_max_abs_logit": 36.07175064086914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.9375,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 1.0,
+    "diffusion_block": 0.234375,
+    "kernel_diffusion_block": 0.21875,
+    "vs_stock_diffusion_block": 0.25,
+    "diffusion_commit": 0.375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.390625,
+    "diffusion_max_abs_logit": 23.125,
+    "ar_encoder": 0.9375,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 1.0,
+    "ar_max_abs_logit": 36.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 73,
+     "len_ref": 259,
+     "len_other": 228
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 149,
+     "len_ref": 414,
+     "len_other": 402
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0004",
+   "lang": "es",
+   "prompt_len": 163,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.00010466575622558594,
+    "kernel_diffusion_prefill": 0.00031256675720214844,
+    "vs_stock_diffusion_prefill": 0.0002353191375732422,
+    "diffusion_block": 5.125999450683594e-05,
+    "kernel_diffusion_block": 6.961822509765625e-05,
+    "vs_stock_diffusion_block": 4.8160552978515625e-05,
+    "diffusion_commit": 5.435943603515625e-05,
+    "kernel_diffusion_commit": 4.2438507080078125e-05,
+    "vs_stock_diffusion_commit": 8.702278137207031e-05,
+    "diffusion_max_abs_logit": 23.143198013305664,
+    "ar_encoder": 0.00010466575622558594,
+    "kernel_ar_encoder": 0.00031256675720214844,
+    "vs_stock_ar_encoder": 0.0002353191375732422,
+    "ar_max_abs_logit": 36.07175064086914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.625,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 1.296875,
+    "diffusion_block": 0.2578125,
+    "kernel_diffusion_block": 0.21875,
+    "vs_stock_diffusion_block": 0.2578125,
+    "diffusion_commit": 0.375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.4375,
+    "diffusion_max_abs_logit": 23.125,
+    "ar_encoder": 1.625,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 1.296875,
+    "ar_max_abs_logit": 36.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 73,
+     "len_ref": 259,
+     "len_other": 228
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 151,
+     "len_ref": 414,
+     "len_other": 404
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-es-0004",
+   "lang": "es",
+   "prompt_len": 163,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.0002827644348144531,
+    "kernel_diffusion_prefill": 0.00031256675720214844,
+    "vs_stock_diffusion_prefill": 0.00035190582275390625,
+    "diffusion_block": 6.67572021484375e-05,
+    "kernel_diffusion_block": 6.961822509765625e-05,
+    "vs_stock_diffusion_block": 6.29425048828125e-05,
+    "diffusion_commit": 4.565715789794922e-05,
+    "kernel_diffusion_commit": 4.2438507080078125e-05,
+    "vs_stock_diffusion_commit": 5.316734313964844e-05,
+    "diffusion_max_abs_logit": 23.143198013305664,
+    "ar_encoder": 0.0002827644348144531,
+    "kernel_ar_encoder": 0.00031256675720214844,
+    "vs_stock_ar_encoder": 0.00035190582275390625,
+    "ar_max_abs_logit": 36.07175064086914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.828125,
+    "kernel_diffusion_prefill": 1.1875,
+    "vs_stock_diffusion_prefill": 1.234375,
+    "diffusion_block": 0.34375,
+    "kernel_diffusion_block": 0.21875,
+    "vs_stock_diffusion_block": 0.345703125,
+    "diffusion_commit": 0.3984375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.350830078125,
+    "diffusion_max_abs_logit": 23.125,
+    "ar_encoder": 0.828125,
+    "kernel_ar_encoder": 1.1875,
+    "vs_stock_ar_encoder": 1.234375,
+    "ar_max_abs_logit": 36.25
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 73,
+     "len_ref": 259,
+     "len_other": 228
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 149,
+     "len_ref": 414,
+     "len_other": 402
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0000",
+   "lang": "en",
+   "prompt_len": 90,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 9.298324584960938e-05,
+    "kernel_diffusion_prefill": 0.000408172607421875,
+    "vs_stock_diffusion_prefill": 0.0004038810729980469,
+    "diffusion_block": 5.435943603515625e-05,
+    "kernel_diffusion_block": 0.0001010894775390625,
+    "vs_stock_diffusion_block": 7.724761962890625e-05,
+    "diffusion_commit": 3.3855438232421875e-05,
+    "kernel_diffusion_commit": 5.936622619628906e-05,
+    "vs_stock_diffusion_commit": 5.53131103515625e-05,
+    "diffusion_max_abs_logit": 24.714357376098633,
+    "ar_encoder": 9.298324584960938e-05,
+    "kernel_ar_encoder": 0.000408172607421875,
+    "vs_stock_ar_encoder": 0.0004038810729980469,
+    "ar_max_abs_logit": 33.815921783447266
+   },
+   "model_dtype": {
+    "diffusion_prefill": 3.21875,
+    "kernel_diffusion_prefill": 1.640625,
+    "vs_stock_diffusion_prefill": 2.09375,
+    "diffusion_block": 0.984375,
+    "kernel_diffusion_block": 0.359375,
+    "vs_stock_diffusion_block": 1.140625,
+    "diffusion_commit": 0.5,
+    "kernel_diffusion_commit": 0.53125,
+    "vs_stock_diffusion_commit": 0.78125,
+    "diffusion_max_abs_logit": 24.75,
+    "ar_encoder": 3.21875,
+    "kernel_ar_encoder": 1.640625,
+    "vs_stock_ar_encoder": 2.09375,
+    "ar_max_abs_logit": 34.0
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 127,
+     "len_other": 127
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0000",
+   "lang": "en",
+   "prompt_len": 90,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0002079010009765625,
+    "kernel_diffusion_prefill": 0.000408172607421875,
+    "vs_stock_diffusion_prefill": 0.0002155303955078125,
+    "diffusion_block": 7.82012939453125e-05,
+    "kernel_diffusion_block": 0.0001010894775390625,
+    "vs_stock_diffusion_block": 6.008148193359375e-05,
+    "diffusion_commit": 4.2438507080078125e-05,
+    "kernel_diffusion_commit": 5.936622619628906e-05,
+    "vs_stock_diffusion_commit": 4.482269287109375e-05,
+    "diffusion_max_abs_logit": 24.714357376098633,
+    "ar_encoder": 0.0002079010009765625,
+    "kernel_ar_encoder": 0.000408172607421875,
+    "vs_stock_ar_encoder": 0.0002155303955078125,
+    "ar_max_abs_logit": 33.815921783447266
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.0625,
+    "kernel_diffusion_prefill": 1.640625,
+    "vs_stock_diffusion_prefill": 2.1875,
+    "diffusion_block": 0.46875,
+    "kernel_diffusion_block": 0.359375,
+    "vs_stock_diffusion_block": 0.21875,
+    "diffusion_commit": 0.375,
+    "kernel_diffusion_commit": 0.53125,
+    "vs_stock_diffusion_commit": 0.40625,
+    "diffusion_max_abs_logit": 24.75,
+    "ar_encoder": 1.0625,
+    "kernel_ar_encoder": 1.640625,
+    "vs_stock_ar_encoder": 2.1875,
+    "ar_max_abs_logit": 34.0
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 127,
+     "len_other": 127
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0000",
+   "lang": "en",
+   "prompt_len": 90,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00017452239990234375,
+    "kernel_diffusion_prefill": 0.000408172607421875,
+    "vs_stock_diffusion_prefill": 0.00042438507080078125,
+    "diffusion_block": 7.2479248046875e-05,
+    "kernel_diffusion_block": 0.0001010894775390625,
+    "vs_stock_diffusion_block": 0.00011920928955078125,
+    "diffusion_commit": 4.00543212890625e-05,
+    "kernel_diffusion_commit": 5.936622619628906e-05,
+    "vs_stock_diffusion_commit": 7.200241088867188e-05,
+    "diffusion_max_abs_logit": 24.714357376098633,
+    "ar_encoder": 0.00017452239990234375,
+    "kernel_ar_encoder": 0.000408172607421875,
+    "vs_stock_ar_encoder": 0.00042438507080078125,
+    "ar_max_abs_logit": 33.815921783447266
+   },
+   "model_dtype": {
+    "diffusion_prefill": 2.21875,
+    "kernel_diffusion_prefill": 1.640625,
+    "vs_stock_diffusion_prefill": 1.4375,
+    "diffusion_block": 0.234375,
+    "kernel_diffusion_block": 0.359375,
+    "vs_stock_diffusion_block": 0.40625,
+    "diffusion_commit": 0.28125,
+    "kernel_diffusion_commit": 0.53125,
+    "vs_stock_diffusion_commit": 0.609375,
+    "diffusion_max_abs_logit": 24.75,
+    "ar_encoder": 2.21875,
+    "kernel_ar_encoder": 1.640625,
+    "vs_stock_ar_encoder": 1.4375,
+    "ar_max_abs_logit": 34.0
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 127,
+     "len_other": 127
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0002",
+   "lang": "en",
+   "prompt_len": 83,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 0.000125885009765625,
+    "kernel_diffusion_prefill": 0.00011539459228515625,
+    "vs_stock_diffusion_prefill": 0.00024127960205078125,
+    "diffusion_block": 5.7220458984375e-05,
+    "kernel_diffusion_block": 6.29425048828125e-05,
+    "vs_stock_diffusion_block": 6.961822509765625e-05,
+    "diffusion_commit": 3.719329833984375e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 7.43865966796875e-05,
+    "diffusion_max_abs_logit": 25.9934139251709,
+    "ar_encoder": 0.000125885009765625,
+    "kernel_ar_encoder": 0.00011539459228515625,
+    "vs_stock_ar_encoder": 0.00024127960205078125,
+    "ar_max_abs_logit": 33.51907730102539
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.6875,
+    "kernel_diffusion_prefill": 0.625,
+    "vs_stock_diffusion_prefill": 0.9375,
+    "diffusion_block": 0.42578125,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.283203125,
+    "diffusion_commit": 0.4375,
+    "kernel_diffusion_commit": 0.31591796875,
+    "vs_stock_diffusion_commit": 0.3125,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 0.6875,
+    "kernel_ar_encoder": 0.625,
+    "vs_stock_ar_encoder": 0.9375,
+    "ar_max_abs_logit": 33.5
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 71,
+     "len_ref": 389,
+     "len_other": 425
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 168,
+     "len_ref": 419,
+     "len_other": 410
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0002",
+   "lang": "en",
+   "prompt_len": 83,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.00014972686767578125,
+    "kernel_diffusion_prefill": 0.00011539459228515625,
+    "vs_stock_diffusion_prefill": 0.0002651214599609375,
+    "diffusion_block": 5.2928924560546875e-05,
+    "kernel_diffusion_block": 6.29425048828125e-05,
+    "vs_stock_diffusion_block": 5.2928924560546875e-05,
+    "diffusion_commit": 4.00543212890625e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 5.817413330078125e-05,
+    "diffusion_max_abs_logit": 25.9934139251709,
+    "ar_encoder": 0.00014972686767578125,
+    "kernel_ar_encoder": 0.00011539459228515625,
+    "vs_stock_ar_encoder": 0.0002651214599609375,
+    "ar_max_abs_logit": 33.51907730102539
+   },
+   "model_dtype": {
+    "diffusion_prefill": 0.5,
+    "kernel_diffusion_prefill": 0.625,
+    "vs_stock_diffusion_prefill": 0.4375,
+    "diffusion_block": 0.25,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.40625,
+    "diffusion_commit": 0.4765625,
+    "kernel_diffusion_commit": 0.31591796875,
+    "vs_stock_diffusion_commit": 0.34375,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 0.5,
+    "kernel_ar_encoder": 0.625,
+    "vs_stock_ar_encoder": 0.4375,
+    "ar_max_abs_logit": 33.5
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 389,
+     "len_other": 389
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 152,
+     "len_ref": 419,
+     "len_other": 418
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0002",
+   "lang": "en",
+   "prompt_len": 83,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00012874603271484375,
+    "kernel_diffusion_prefill": 0.00011539459228515625,
+    "vs_stock_diffusion_prefill": 0.0001659393310546875,
+    "diffusion_block": 5.7220458984375e-05,
+    "kernel_diffusion_block": 6.29425048828125e-05,
+    "vs_stock_diffusion_block": 6.520748138427734e-05,
+    "diffusion_commit": 4.76837158203125e-05,
+    "kernel_diffusion_commit": 5.054473876953125e-05,
+    "vs_stock_diffusion_commit": 4.4345855712890625e-05,
+    "diffusion_max_abs_logit": 25.9934139251709,
+    "ar_encoder": 0.00012874603271484375,
+    "kernel_ar_encoder": 0.00011539459228515625,
+    "vs_stock_ar_encoder": 0.0001659393310546875,
+    "ar_max_abs_logit": 33.51907730102539
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.0625,
+    "kernel_diffusion_prefill": 0.625,
+    "vs_stock_diffusion_prefill": 1.3125,
+    "diffusion_block": 0.515625,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.40625,
+    "diffusion_commit": 0.40625,
+    "kernel_diffusion_commit": 0.31591796875,
+    "vs_stock_diffusion_commit": 0.46875,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 1.0625,
+    "kernel_ar_encoder": 0.625,
+    "vs_stock_ar_encoder": 1.3125,
+    "ar_max_abs_logit": 33.5
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 71,
+     "len_ref": 389,
+     "len_other": 399
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 71,
+     "len_ref": 419,
+     "len_other": 417
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0003",
+   "lang": "en",
+   "prompt_len": 59,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 0.00011730194091796875,
+    "kernel_diffusion_prefill": 0.00012868642807006836,
+    "vs_stock_diffusion_prefill": 0.00013518333435058594,
+    "diffusion_block": 6.008148193359375e-05,
+    "kernel_diffusion_block": 4.673004150390625e-05,
+    "vs_stock_diffusion_block": 5.0067901611328125e-05,
+    "diffusion_commit": 4.57763671875e-05,
+    "kernel_diffusion_commit": 4.100799560546875e-05,
+    "vs_stock_diffusion_commit": 5.14984130859375e-05,
+    "diffusion_max_abs_logit": 26.956893920898438,
+    "ar_encoder": 0.00011730194091796875,
+    "kernel_ar_encoder": 0.00012868642807006836,
+    "vs_stock_ar_encoder": 0.00013518333435058594,
+    "ar_max_abs_logit": 33.56589126586914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.59375,
+    "kernel_diffusion_prefill": 1.0,
+    "vs_stock_diffusion_prefill": 1.375,
+    "diffusion_block": 0.2314453125,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.25,
+    "diffusion_commit": 0.2890625,
+    "kernel_diffusion_commit": 0.28125,
+    "vs_stock_diffusion_commit": 0.25,
+    "diffusion_max_abs_logit": 27.0,
+    "ar_encoder": 1.59375,
+    "kernel_ar_encoder": 1.0,
+    "vs_stock_ar_encoder": 1.375,
+    "ar_max_abs_logit": 33.75
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 200,
+     "len_other": 200
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0003",
+   "lang": "en",
+   "prompt_len": 59,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0001010894775390625,
+    "kernel_diffusion_prefill": 0.00012868642807006836,
+    "vs_stock_diffusion_prefill": 0.00013494491577148438,
+    "diffusion_block": 5.698204040527344e-05,
+    "kernel_diffusion_block": 4.673004150390625e-05,
+    "vs_stock_diffusion_block": 6.103515625e-05,
+    "diffusion_commit": 4.673004150390625e-05,
+    "kernel_diffusion_commit": 4.100799560546875e-05,
+    "vs_stock_diffusion_commit": 6.771087646484375e-05,
+    "diffusion_max_abs_logit": 26.956893920898438,
+    "ar_encoder": 0.0001010894775390625,
+    "kernel_ar_encoder": 0.00012868642807006836,
+    "vs_stock_ar_encoder": 0.00013494491577148438,
+    "ar_max_abs_logit": 33.56589126586914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.625,
+    "kernel_diffusion_prefill": 1.0,
+    "vs_stock_diffusion_prefill": 2.28125,
+    "diffusion_block": 0.28125,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.375,
+    "diffusion_commit": 0.34375,
+    "kernel_diffusion_commit": 0.28125,
+    "vs_stock_diffusion_commit": 0.375,
+    "diffusion_max_abs_logit": 27.0,
+    "ar_encoder": 1.625,
+    "kernel_ar_encoder": 1.0,
+    "vs_stock_ar_encoder": 2.28125,
+    "ar_max_abs_logit": 33.75
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 148,
+     "len_ref": 200,
+     "len_other": 325
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0003",
+   "lang": "en",
+   "prompt_len": 59,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00012493133544921875,
+    "kernel_diffusion_prefill": 0.00012868642807006836,
+    "vs_stock_diffusion_prefill": 0.0001544952392578125,
+    "diffusion_block": 4.57763671875e-05,
+    "kernel_diffusion_block": 4.673004150390625e-05,
+    "vs_stock_diffusion_block": 5.054473876953125e-05,
+    "diffusion_commit": 4.00543212890625e-05,
+    "kernel_diffusion_commit": 4.100799560546875e-05,
+    "vs_stock_diffusion_commit": 5.626678466796875e-05,
+    "diffusion_max_abs_logit": 26.956893920898438,
+    "ar_encoder": 0.00012493133544921875,
+    "kernel_ar_encoder": 0.00012868642807006836,
+    "vs_stock_ar_encoder": 0.0001544952392578125,
+    "ar_max_abs_logit": 33.56589126586914
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.0,
+    "kernel_diffusion_prefill": 1.0,
+    "vs_stock_diffusion_prefill": 1.875,
+    "diffusion_block": 0.26171875,
+    "kernel_diffusion_block": 0.25,
+    "vs_stock_diffusion_block": 0.3125,
+    "diffusion_commit": 0.3125,
+    "kernel_diffusion_commit": 0.28125,
+    "vs_stock_diffusion_commit": 0.265625,
+    "diffusion_max_abs_logit": 27.0,
+    "ar_encoder": 1.0,
+    "kernel_ar_encoder": 1.0,
+    "vs_stock_ar_encoder": 1.875,
+    "ar_max_abs_logit": 33.75
+   },
+   "decode": {
+    "pard": {
+     "identical": true,
+     "first_divergence": null,
+     "len_ref": 134,
+     "len_other": 134
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 148,
+     "len_ref": 200,
+     "len_other": 325
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0004",
+   "lang": "en",
+   "prompt_len": 135,
+   "n_pad": 1,
+   "fp32": {
+    "diffusion_prefill": 0.00017261505126953125,
+    "kernel_diffusion_prefill": 0.00019121170043945312,
+    "vs_stock_diffusion_prefill": 0.00011682510375976562,
+    "diffusion_block": 5.3763389587402344e-05,
+    "kernel_diffusion_block": 8.440017700195312e-05,
+    "vs_stock_diffusion_block": 6.972253322601318e-05,
+    "diffusion_commit": 5.91278076171875e-05,
+    "kernel_diffusion_commit": 6.198883056640625e-05,
+    "vs_stock_diffusion_commit": 4.482269287109375e-05,
+    "diffusion_max_abs_logit": 26.05137825012207,
+    "ar_encoder": 0.00017261505126953125,
+    "kernel_ar_encoder": 0.00019121170043945312,
+    "vs_stock_ar_encoder": 0.00011682510375976562,
+    "ar_max_abs_logit": 34.52655792236328
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.375,
+    "kernel_diffusion_prefill": 1.578125,
+    "vs_stock_diffusion_prefill": 1.1640625,
+    "diffusion_block": 0.25,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.4453125,
+    "diffusion_commit": 0.25,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.28125,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 1.375,
+    "kernel_ar_encoder": 1.578125,
+    "vs_stock_ar_encoder": 1.1640625,
+    "ar_max_abs_logit": 34.5
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 249,
+     "len_ref": 295,
+     "len_other": 386
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 99,
+     "len_ref": 322,
+     "len_other": 323
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0004",
+   "lang": "en",
+   "prompt_len": 135,
+   "n_pad": 13,
+   "fp32": {
+    "diffusion_prefill": 0.0001392364501953125,
+    "kernel_diffusion_prefill": 0.00019121170043945312,
+    "vs_stock_diffusion_prefill": 0.0001811981201171875,
+    "diffusion_block": 6.175041198730469e-05,
+    "kernel_diffusion_block": 8.440017700195312e-05,
+    "vs_stock_diffusion_block": 7.62939453125e-05,
+    "diffusion_commit": 3.814697265625e-05,
+    "kernel_diffusion_commit": 6.198883056640625e-05,
+    "vs_stock_diffusion_commit": 4.57763671875e-05,
+    "diffusion_max_abs_logit": 26.05137825012207,
+    "ar_encoder": 0.0001392364501953125,
+    "kernel_ar_encoder": 0.00019121170043945312,
+    "vs_stock_ar_encoder": 0.0001811981201171875,
+    "ar_max_abs_logit": 34.52655792236328
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.0859375,
+    "kernel_diffusion_prefill": 1.578125,
+    "vs_stock_diffusion_prefill": 1.0234375,
+    "diffusion_block": 0.255859375,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.34375,
+    "diffusion_commit": 0.25,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.28125,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 1.0859375,
+    "kernel_ar_encoder": 1.578125,
+    "vs_stock_ar_encoder": 1.0234375,
+    "ar_max_abs_logit": 34.5
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 249,
+     "len_ref": 295,
+     "len_other": 401
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 99,
+     "len_ref": 322,
+     "len_other": 286
+    }
+   }
+  },
+  {
+   "item_id": "mgsm-en-0004",
+   "lang": "en",
+   "prompt_len": 135,
+   "n_pad": 64,
+   "fp32": {
+    "diffusion_prefill": 0.00022482872009277344,
+    "kernel_diffusion_prefill": 0.00019121170043945312,
+    "vs_stock_diffusion_prefill": 0.00022292137145996094,
+    "diffusion_block": 4.1961669921875e-05,
+    "kernel_diffusion_block": 8.440017700195312e-05,
+    "vs_stock_diffusion_block": 9.822845458984375e-05,
+    "diffusion_commit": 3.910064697265625e-05,
+    "kernel_diffusion_commit": 6.198883056640625e-05,
+    "vs_stock_diffusion_commit": 5.817413330078125e-05,
+    "diffusion_max_abs_logit": 26.05137825012207,
+    "ar_encoder": 0.00022482872009277344,
+    "kernel_ar_encoder": 0.00019121170043945312,
+    "vs_stock_ar_encoder": 0.00022292137145996094,
+    "ar_max_abs_logit": 34.52655792236328
+   },
+   "model_dtype": {
+    "diffusion_prefill": 1.9375,
+    "kernel_diffusion_prefill": 1.578125,
+    "vs_stock_diffusion_prefill": 2.5625,
+    "diffusion_block": 0.40625,
+    "kernel_diffusion_block": 0.34375,
+    "vs_stock_diffusion_block": 0.328125,
+    "diffusion_commit": 0.34375,
+    "kernel_diffusion_commit": 0.25,
+    "vs_stock_diffusion_commit": 0.3359375,
+    "diffusion_max_abs_logit": 26.0,
+    "ar_encoder": 1.9375,
+    "kernel_ar_encoder": 1.578125,
+    "vs_stock_ar_encoder": 2.5625,
+    "ar_max_abs_logit": 34.5
+   },
+   "decode": {
+    "pard": {
+     "identical": false,
+     "first_divergence": 249,
+     "len_ref": 295,
+     "len_other": 451
+    },
+    "ar": {
+     "identical": false,
+     "first_divergence": 56,
+     "len_ref": 322,
+     "len_other": 322
+    }
+   }
+  }
+ ],
+ "wall_s": 580.6919623680005,
+ "seed": 0,
+ "git_sha": "e51be6cb5bbc5193f40edfd04e206177fb60c8b3",
+ "git_dirty": false,
+ "stub": false,
+ "settings": "296ba9f3a116e4f8",
+ "reused_from": []
+}

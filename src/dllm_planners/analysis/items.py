@@ -176,6 +176,10 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("gold_answer", STR),
     ("extracted_answer", STR),
     ("extraction_failed", BOOL),
+    # MGSM final-answer extractor (scoring/extractors.final_answer), the primary MGSM score of the
+    # Nemotron analysis; null for non-MGSM items (`mgsm_final_correct` also without a gold number)
+    ("mgsm_final_answer", FLOAT),
+    ("mgsm_final_correct", FLOAT),
     ("lm_eval_until_hit", STR),
     ("ifeval_inst_n", INT),
     ("ifeval_inst_strict_followed", INT),
@@ -243,6 +247,10 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
 )
 RESULTS_COLUMNS_V0: tuple[str, ...] = tuple(name for name, _ in _COLUMNS)
 COLUMN_TYPES: dict[str, str] = dict(_COLUMNS)
+# Columns added after the first files were written: `read_items_csv` still reads a file without
+# them (experiment 1's items.csv, built before the Nemotron analysis) and gives them as None.
+# Consumers that need them (`scripts/nemotron_report.py`) check `items_csv_has_columns` and refuse.
+LATE_COLUMNS: tuple[str, ...] = ("mgsm_final_answer", "mgsm_final_correct")
 
 # --- dataset names ------------------------------------------------------------------------------
 
@@ -252,6 +260,7 @@ COLUMN_TYPES: dict[str, str] = dict(_COLUMNS)
 CONDITIONS: dict[str, tuple[str, int]] = {
     "mgsm-cot-0shot": ("mgsm", 0),
     "mgsm-cot-8shot": ("mgsm", 8),
+    "mgsm11-cot-0shot": ("mgsm", 0),
     "ifeval": ("ifeval", 0),
     "mmluprox-lite-cot-0shot": ("mmluprox", 0),
     "flores-plus-devtest": ("flores", 0),
@@ -404,7 +413,8 @@ def generation_cost_columns(
 ) -> dict[str, Any]:
     """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
     from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / out_words` (`\\p{L}+`
-    words), null when there are no words. The roles are read from `nfe_by_role` whatever the
+    words; the `broken_words@2` word in bn and te; null in ja, zh and th, see `out_words`), null
+    when there are no words. The roles are read from `nfe_by_role` whatever the
     engine: AR rows have prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have
     prefill 0 (their prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode
     and commit."""
@@ -418,6 +428,7 @@ def out_words(
     stop_ids: Iterable[int],
     special_ids: Iterable[int],
     newline: bool = False,
+    lang: str | None = None,
 ) -> int | None:
     """`\\p{L}+` words (`tokenization/words.py`, scheme `letters`; spec-final §2.6) of the output
     before the first stop token, special tokens (`special_ids`) left out: the text of the kept
@@ -427,9 +438,25 @@ def out_words(
     a token has no `char_span`: not computed, never 0 (`build_item_rows` refills the spans
     of older traces first, with `metrics.broken_words.ensure_char_spans`). With `newline` (FLORES
     items, spec-final §2.6, OD-74) only the first line after the stripped start counts: tokens
-    starting at or after the FLORES cut end are left out, the same cut `broken_words@2` makes."""
+    starting at or after the FLORES cut end are left out, the same cut `broken_words@2` makes.
+
+    `lang` picks the word definition where `\\p{L}+` is wrong (final review B, Important 2):
+    - bn and te (`MARK_JOINED_LANGS`): the `broken_words@2` word, a letter run that takes its
+      combining marks and zero-width joiners (`\\p{L}+` splits those words at every vowel sign:
+      a 3-word te phrase reads as 11 and a 4-word bn phrase as 6 [measured: 2026-11-28, the toy
+      strings of `test_out_words_by_language_final_review_b`]);
+    - ja, zh and th (`UNSUPPORTED_LANGS`): no whitespace word boundaries, so there is no word
+      count: null (the cost per word is undefined there, not 0);
+    - any other language or None (es, en and the rest): `\\p{L}+`, unchanged."""
+    from dllm_planners.metrics.broken_words_v2 import (
+        MARK_JOINED_LANGS,
+        UNSUPPORTED_LANGS,
+        word_spans,
+    )
     from dllm_planners.tokenization.words import count_letter_words
 
+    if lang in UNSUPPORTED_LANGS:
+        return None
     stops, special = set(stop_ids), set(special_ids)
     text = result["output_text"]
     end = len(text)
@@ -456,7 +483,10 @@ def out_words(
             continue
         if tok["id"] not in special:
             parts.append(text[span[0] : min(span[1], end)])
-    return count_letter_words("".join(parts))
+    joined = "".join(parts)
+    if lang in MARK_JOINED_LANGS:
+        return len(word_spans(joined, lang))
+    return count_letter_words(joined)
 
 
 SHORTFALL_COLUMNS = ("requested_total", "shortfall_steps", "shortfall_positions")
@@ -667,6 +697,33 @@ def _cost_columns(steps, result, manifest, dims, stop_ids) -> dict[str, Any]:
     }
 
 
+def _gold_number(answer: Any) -> float | None:
+    try:
+        value = float(str(answer).replace(",", "").strip())
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def mgsm_final_columns(bench: str, output_text: str, answer: Any) -> dict[str, Any]:
+    """`mgsm_final_answer` / `mgsm_final_correct` of one item: `extractors.final_answer` over the
+    output cut at the first stop string (the text the bench scores), compared with the gold number
+    by `same_number`. Null for non-MGSM items; `mgsm_final_correct` null without a gold number
+    and 0.0 when nothing is extracted. The extractor is not validated against human labels yet
+    [hypothesis: reads the final answer better than flexible-extract on Nemotron's LaTeX endings;
+    measured on the smoke: vault/30-experiments/2026-11-28-nemotron-smoke.md section 4]."""
+    if bench != "mgsm":
+        return {}
+    from dllm_planners.scoring.extractors import final_answer, same_number
+
+    got = final_answer(output_text)
+    gold = _gold_number(answer)
+    return {
+        "mgsm_final_answer": got,
+        "mgsm_final_correct": None if gold is None else float(same_number(got, gold)),
+    }
+
+
 def _quality_columns(q) -> dict[str, Any]:
     if q is None:
         return {}
@@ -719,7 +776,12 @@ def build_item_rows(
         ensure_char_spans,
         sample_dirs,
     )
-    from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
+    from dllm_planners.metrics.broken_words_v2 import (
+        SCORER as BW_SCORER,
+    )
+    from dllm_planners.metrics.broken_words_v2 import (
+        UNSUPPORTED_LANGS as UNSUPPORTED_BW_LANGS,
+    )
     from dllm_planners.metrics.broken_words_v2 import read_scored_rows, rows_dir
     from dllm_planners.metrics.words import is_flores_item
     from dllm_planners.scoring.quality import score_cell, source_revision
@@ -822,10 +884,27 @@ def build_item_rows(
                 stop_ids=stop_ids,
                 special_ids=special_ids,
                 newline=is_flores_item(item.id),
+                lang=item.lang,
             )
+            if n_out_words is None and item.lang in UNSUPPORTED_BW_LANGS:
+                note = (
+                    f"{cell.run_id}: out_words and nfe_gen_per_word are null in {item.lang} "
+                    "(no whitespace word boundaries: no word count)"
+                )
+                if note not in report.warnings:
+                    report.warnings.append(note)
             sample_bw = (bw or {}).get(item.id)
             if bw is not None and sample_bw is None:
-                raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
+                if item.lang not in UNSUPPORTED_BW_LANGS:
+                    raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
+                # no whitespace word boundaries there: the metric writes no row, the columns
+                # stay null (one warning per cell and language)
+                note = (
+                    f"{cell.run_id}: {BW_SCORER} has no rows in {item.lang} (no whitespace word "
+                    "boundaries): broken-word columns are null for those items"
+                )
+                if note not in report.warnings:
+                    report.warnings.append(note)
             if sample_bw is not None and sample_bw.pop("lang") != item.lang:
                 raise ItemsError(
                     f"{cell.run_id}/{item.id}: broken words scored in another language"
@@ -895,6 +974,7 @@ def build_item_rows(
                 tpf_raw=_ratio(counts["n_revealed"], totals["nfe_total"]),
                 **shortfall_columns(steps),
                 **_quality_columns(quality.get(item.id)),
+                **mgsm_final_columns(bench, result["output_text"], item.answer),
                 **(sample_bw or {}),
                 **_cost_columns(steps, result, manifest, dims, stop_ids),
             )
@@ -908,13 +988,20 @@ def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
-def shrink_problems(report: ItemsReport, existing: Path) -> list[str]:
+def shrink_problems(
+    report: ItemsReport, existing: Path, *, complete_only: bool = False
+) -> list[str]:
     """Why writing `report.rows` over `existing` would lose information (the `bench.py report`
     shrink rule applied to item rows): cells without a run directory, partial cells (they give
     no rows), and (run_id, item_id) rows of the existing file the new rows lack (an unreadable
-    or older-version file counts as all lost). Empty when the write is safe."""
-    problems = [f"{run_id}: no run directory" for run_id in report.missing]
-    problems += [f"{run_id}: partial cell (no rows)" for run_id in report.partial]
+    or older-version file counts as all lost). Empty when the write is safe. With
+    `complete_only` (`bench.py rows --complete-only`) the missing and partial cells are not
+    problems (they are listed apart by `excluded_cells`): only rows that the existing file has
+    and the new rows lack are."""
+    problems = []
+    if not complete_only:
+        problems = [f"{run_id}: no run directory" for run_id in report.missing]
+        problems += [f"{run_id}: partial cell (no rows)" for run_id in report.partial]
     if Path(existing).is_file():
         try:
             old = {(r["run_id"], r["item_id"]) for r in read_items_csv(existing)}
@@ -927,6 +1014,15 @@ def shrink_problems(report: ItemsReport, existing: Path) -> list[str]:
                 f"{existing}: {len(lost)} existing row(s) would be lost, e.g. {lost[0]}"
             )
     return problems
+
+
+def excluded_cells(report: ItemsReport) -> list[str]:
+    """The cells of the spec that give no rows, one line each (`bench.py rows --complete-only`):
+    a cell without a run directory, or a partial one (some of its items not decoded yet). A
+    partial cell never gets rows."""
+    lines = [f"{run_id}: no run directory" for run_id in report.missing]
+    lines += [f"{run_id}: partial cell, not all its items are decoded" for run_id in report.partial]
+    return lines
 
 
 # --- CSV -------------------------------------------------------------------------------------
@@ -1001,18 +1097,27 @@ def write_items_csv(path: Path, rows: Sequence[Mapping[str, Any]]) -> Path:
     return path
 
 
+def items_csv_has_columns(path: Path, columns: Sequence[str]) -> bool:
+    """Whether the header of the items.csv at `path` holds every one of `columns`."""
+    with Path(path).open(encoding="utf-8", newline="") as handle:
+        header = next(csv.reader(handle), [])
+    return all(c in header for c in columns)
+
+
 def read_items_csv(path: Path) -> list[dict[str, Any]]:
     with Path(path).open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
         header = tuple(next(reader))
-        if header != RESULTS_COLUMNS_V0:
+        legacy = tuple(c for c in RESULTS_COLUMNS_V0 if c not in LATE_COLUMNS)
+        if header not in (RESULTS_COLUMNS_V0, legacy):
             raise ValueError(
                 f"{path}: header does not match the current {RESULTS_SCHEMA_VERSION} column "
                 "list (a file from an older build of the same version?); regenerate it"
             )
         rows = []
         for record in reader:
-            row = {name: _decode(name, text) for name, text in zip(header, record, strict=True)}
+            row = dict.fromkeys(RESULTS_COLUMNS_V0)
+            row.update({n: _decode(n, t) for n, t in zip(header, record, strict=True)})
             if row["schema_version"] != RESULTS_SCHEMA_VERSION:
                 raise ValueError(f"{path}: row with schema_version {row['schema_version']!r}")
             rows.append(row)
@@ -1139,6 +1244,9 @@ __all__ = [
     "ITEMS_NAME",
     "ItemsError",
     "ItemsReport",
+    "LATE_COLUMNS",
+    "items_csv_has_columns",
+    "mgsm_final_columns",
     "RESULTS_COLUMNS_V0",
     "RESULTS_SCHEMA_VERSION",
     "SCOPE_KEYS",

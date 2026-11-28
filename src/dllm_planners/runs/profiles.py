@@ -13,11 +13,22 @@ from typing import Any
 
 from dllm_planners.decoding.protocols import WindowPolicy
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, OneSlotWindow, SingleWindow
+from dllm_planners.decoding.windows import (
+    AbsoluteAlignedBlocks,
+    OneSlotWindow,
+    PromptAlignedBlocks,
+    SingleWindow,
+)
 from dllm_planners.models import dream, llada, qwen3_mdlm
 from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
 from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
+from dllm_planners.models.nemotron import BLOCK as NEMOTRON_BLOCK
+from dllm_planners.models.nemotron import PAD_ID as NEMOTRON_PAD_ID
+from dllm_planners.models.nemotron import load_nemotron_adapter
+from dllm_planners.models.nemotron_ar import load_nemotron_ar
+from dllm_planners.models.nemotron_attention import PADDED_ATTENTION
+from dllm_planners.models.nemotron_batch import load_nemotron_ar_batch, load_nemotron_batch
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
@@ -26,6 +37,17 @@ WINDOW_SIZE = 8  # Fast-dLLM v2 only
 # [sourced: NVlabs/Fast-dLLM v2/generation_functions.py @ a9b81e4, batch_sample defaults].
 BATCHED_LOADER_KWARGS = {"block_cache": True, "small_block": WINDOW_SIZE}
 BATCHED_FINISHED_ROWS = "keep"  # bench trace cells never drop rows (drop: speed script only)
+# Grouping rules (ADR-0001 and ADR-0014 names). Defined here so the profiles can name the ones
+# they allow; `runs/config.py` re-exports both.
+CO_REVEAL = "co-reveal"
+GROUPINGS = (CO_REVEAL, "one-per-word", "random-paced", "no-adjacent-pair", "shifted-boundary")
+# Engine `batched`: how a cell's items are cut into batches. `padded`: the canonical batches
+# (`speed.batching.canonical_batches`), prompts of different lengths in one batch. `length-
+# bucketed`: batches of equal prompt length only (`speed.batching.length_bucketed_batches`), the
+# fallback the Nemotron design names if left padding fails the GPU smoke.
+BATCHING_PADDED = "padded"
+BATCHING_LENGTH_BUCKETED = "length-bucketed"
+BATCHINGS = (BATCHING_PADDED, BATCHING_LENGTH_BUCKETED)
 QWEN3_DEFAULT_BLOCK_SIZE = 32  # the dLLM authors' chat.py recipe (steps=128, new=128, block=32)
 DEFAULT_BLOCK_SIZE = QWEN3_DEFAULT_BLOCK_SIZE  # full-diffusion models; also LLaDA's chat.py
 
@@ -337,9 +359,21 @@ class ModelProfile:
     sampling: Callable[[Any], dict[str, Any]] | None = None  # manifest.sampling
     check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
     autoregressive: bool = False  # `--pairs-with`; fixed planner top-k k=1, no planner flags
-    # engine `batched`: (entry, dtype, **BATCHED_LOADER_KWARGS) -> (batch adapter, tokenizer);
-    # None: the model has no batched loop (Fast-dLLM v2 only)
+    # engine `batched`: (entry, dtype, **batch_loader_kwargs(cfg)) -> (batch adapter, tokenizer);
+    # None: the model has no batched decoder (`--engine batched` is refused)
     batch_loader: Callable[..., tuple[Any, Any]] | None = None
+    batch_loader_kwargs: Callable[[Any], dict[str, Any]] = lambda _cfg: {}
+    # engine `batched`: (adapter, prompts, max_new_tokens, *, planner, finished_rows,
+    # record_steps, seeds) -> BatchDecodeResult. None: Fast-dLLM v2's
+    # `decoding.batch_loop.decode_batch(selection="planner", ...)`, called by the bench itself
+    batch_decode: Callable[..., Any] | None = None
+    # `--planner threshold-prefix` (PARD): it scans the active window of masks
+    allows_threshold_prefix: bool = False
+    # `--grouping`: the rules this model runs (the E3b word arms need the piece table only the
+    # Fast-dLLM v2 loaders build)
+    allowed_groupings: tuple[str, ...] = (CO_REVEAL,)
+    # engine `batched` with `batching: length-bucketed`
+    allows_length_bucketing: bool = False
 
 
 # The 1.5B and the 7B share the remote code, tokenizer and generate() byte for byte
@@ -354,6 +388,9 @@ V2_PROFILE = ModelProfile(
     regime=v2_regime,
     supports_steps=False,
     batch_loader=load_fast_dllm_v2_batch,
+    batch_loader_kwargs=lambda _cfg: dict(BATCHED_LOADER_KWARGS),
+    allows_threshold_prefix=True,  # PARD scans the active sub-block
+    allowed_groupings=GROUPINGS,
 )
 
 
@@ -376,6 +413,150 @@ def ar_profile() -> ModelProfile:
 
 
 AR_PROFILE = ar_profile()
+
+
+def check_nemotron_new_tokens(max_new_tokens: int) -> str | None:
+    """Whole blocks only: the official generate asserts it (L408) and `PromptAlignedBlocks`
+    would silently drop a remainder."""
+    if max_new_tokens < NEMOTRON_BLOCK or max_new_tokens % NEMOTRON_BLOCK != 0:
+        return (
+            f"--max-new-tokens must be a multiple of {NEMOTRON_BLOCK} and >= {NEMOTRON_BLOCK} "
+            f"(the Nemotron loop decodes whole blocks), got {max_new_tokens}"
+        )
+    return None
+
+
+def nemotron_regime(cfg) -> dict[str, Any]:
+    regime = {
+        "block_size": NEMOTRON_BLOCK,
+        "window_size": NEMOTRON_BLOCK,
+        "block_alignment": "prompt end (block j covers [n + 32j, n + 32(j+1)))",
+        "cache_mode": "prefix cache from causal passes (prefill, then one commit per block)",
+        "first_position": "argmax of the causal prefill (block 0) or of the previous block's "
+        "commit forward",
+        "steps": None,
+        "max_new_tokens": cfg.max_new_tokens,
+        "stop_policy": "stop token once nothing before it in the block is masked; no commit "
+        "forward after a settled block (the official generate runs one)",
+    }
+    if getattr(cfg, "engine", "loop") != "batched":
+        return regime  # loop manifests are as before
+    return {**regime, **nemotron_batched_engine(cfg, mode="diffusion")}
+
+
+def nemotron_batched_engine(cfg, *, mode: str) -> dict[str, Any]:
+    """`regime.engine` of a Nemotron batched cell, either key (the bench adds `batches` when it
+    opens the run). No `block_cache`/`small_block`: those are Fast-dLLM v2 knobs."""
+    from dllm_planners.speed.batching import BUCKET_RULE, LENGTH_BUCKET_RULE
+
+    batching = getattr(cfg, "batching", BATCHING_PADDED)
+    bucketed = batching == BATCHING_LENGTH_BUCKETED
+    return {
+        "engine": {
+            "name": "batched",
+            "batch_size": cfg.batch_size,
+            "finished_rows": BATCHED_FINISHED_ROWS,
+            "batching": batching,
+            "bucket_rule": LENGTH_BUCKET_RULE if bucketed else BUCKET_RULE,
+            "padding_side": "none (every batch holds prompts of one length)"
+            if bucketed
+            else "left (pad id, every row ends at the longest prompt)",
+            "pad_id": NEMOTRON_PAD_ID,
+            "positions": "per row: cumsum(real tokens) - 1, as the row alone",
+            "attn_implementation": PADDED_ATTENTION,
+            "decode": f"models.nemotron_batch.decode_batch_nemotron(mode='{mode}', "
+            "finished_rows='keep', record_steps=True)",
+            "cost_rows": "per row: nfe_by_role counts only the forwards in which the row was "
+            "active (totals.batch has batch_fwd and row_present_fwd)",
+            "wall_s": "wall clock of the batch's decode call divided by its real rows; "
+            "bookkeeping for plan estimates, not a speed measure",
+            "seeding": "one seed per batch: sample_seed(cell seed, first item id of the batch); "
+            "greedy draws nothing",
+        }
+    }
+
+
+def validate_nemotron(cfg) -> list[str]:
+    """Co-reveal grouping only (the generic check refuses the arms through
+    `allowed_groupings`; kept here as the model's own rule): the word groupings need a piece
+    table, which no Nemotron loader builds. Engines `loop` and `batched`."""
+    return _nemotron_grouping_problems(cfg)
+
+
+def _nemotron_grouping_problems(cfg) -> list[str]:
+    """Co-reveal only, for both Nemotron keys: the word groupings need a piece table that no
+    Nemotron loader builds, and an AR run is one token per forward (no grouping arm)."""
+    grouping = getattr(cfg, "grouping", CO_REVEAL)
+    if grouping != CO_REVEAL:
+        return [f"--grouping {grouping} does not apply to {cfg.model} (no piece table)"]
+    return []
+
+
+def _nemotron_batch_decode(adapter, prompts, max_new_tokens, **kwargs):
+    """Engine `batched` of both Nemotron keys: the batch adapter's `decode`
+    (`decode_batch_nemotron` in the adapter's mode, with its stop set)."""
+    return adapter.decode(prompts, max_new_tokens, **kwargs)
+
+
+# The loop (B = 1) and the left-padded batch decoder (`models/nemotron_batch.py`, diffusion mode).
+NEMOTRON_PROFILE = ModelProfile(
+    loader=load_nemotron_adapter,
+    check_new_tokens=check_nemotron_new_tokens,
+    make_windows=lambda: PromptAlignedBlocks(NEMOTRON_BLOCK),
+    make_stop=lambda adapter: StopPolicy(
+        stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
+    ),
+    regime=nemotron_regime,
+    supports_steps=False,
+    # the adapter forces no seed after the final block (it must know where that block ends)
+    loader_kwargs=lambda cfg: {"max_new_tokens": cfg.max_new_tokens},
+    validate=validate_nemotron,
+    batch_loader=load_nemotron_batch,
+    batch_decode=_nemotron_batch_decode,
+    allows_threshold_prefix=True,  # PARD scans the block of 32
+    allows_length_bucketing=True,
+)
+
+
+# Nemotron-Labs-Diffusion-3B in AR mode: the same regime, pairing and stop rule as the HF AR
+# baselines, but the remote model is loaded with `load_nemotron` and every forward runs the
+# encoder + diffusion head with diffusion off (models/nemotron_ar.py). Engines `loop` (B = 1)
+# and `batched` (the left-padded batch decoder in AR mode).
+def validate_nemotron_ar(cfg) -> list[str]:
+    """`validate_ar`, plus: engines `loop` and `batched` only. `hf-generate` (and
+    `--derive-from`, which implies it) would call the remote `generate`, the block-diffusion one,
+    which takes no `generation_config`."""
+    problems = validate_ar(cfg)
+    if problems:
+        return problems
+    engine = getattr(cfg, "engine", "loop")
+    if engine not in ("loop", "batched") or getattr(cfg, "derive_from", None) is not None:
+        return [
+            f"--engine {engine} is not supported for {cfg.model}: engines loop and batched only, "
+            "no --derive-from (its remote generate is the block-diffusion one)"
+        ]
+    return _nemotron_grouping_problems(cfg)
+
+
+def nemotron_ar_regime(cfg) -> dict[str, Any]:
+    """`ar_regime`, with the Nemotron batch decoder's `regime.engine` for engine `batched` (the
+    HF AR baselines' `ar_engine_regime` describes HF generate)."""
+    if getattr(cfg, "engine", "loop") != "batched":
+        return ar_regime(cfg)
+    # the whole `engine` entry is replaced (nothing of the HF-generate description is kept)
+    return {**ar_regime(cfg), **nemotron_batched_engine(cfg, mode="ar")}
+
+
+NEMOTRON_AR_PROFILE = replace(
+    AR_PROFILE,
+    loader=load_nemotron_ar,
+    regime=nemotron_ar_regime,
+    validate=validate_nemotron_ar,
+    batch_loader=load_nemotron_ar_batch,
+    batch_loader_kwargs=ar_loader_kwargs,  # the pair's stop set
+    batch_decode=_nemotron_batch_decode,
+    allows_length_bucketing=True,
+)
 
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
@@ -422,11 +603,20 @@ PROFILES = {
         sampling=dream_sampling,
         check_context=check_dream_context,
     ),
+    "nemotron-labs-diffusion-3b": NEMOTRON_PROFILE,
     "qwen3-0.6b-ar": AR_PROFILE,
     "qwen2.5-1.5b-instruct-ar": AR_PROFILE,
     "qwen2.5-7b-instruct-ar": AR_PROFILE,
     "llama-3-8b-instruct-ar": AR_PROFILE,
+    "nemotron-labs-diffusion-3b-ar": NEMOTRON_AR_PROFILE,
 }
+
+# The chat server (serving/) is Fast-dLLM v2 and Qwen only: it caches one adapter per model, and
+# the Nemotron adapter keeps the first request's `max_new_tokens` (it decides where the final
+# block ends), so a later request with another length would decode the wrong schedule.
+NEMOTRON_KEYS = frozenset(
+    key for key, profile in PROFILES.items() if profile in (NEMOTRON_PROFILE, NEMOTRON_AR_PROFILE)
+)
 
 
 def resolve_defaults(cfg):

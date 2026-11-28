@@ -21,7 +21,13 @@ PlannerName = Literal["threshold", "topk", "threshold-prefix"]
 def is_batched_model(model: str) -> bool:
     """Fast-dLLM v2 keys have a batched loader; every other model runs one request at a time."""
     profile = PROFILES.get(model)
-    return profile is not None and profile.batch_loader is not None
+    # the Nemotron profiles have a batch loader too (the bench runs it), but serving calls only
+    # Fast-dLLM v2's `decode_batch`; the backend refuses both Nemotron keys (`nemotron_refusal`)
+    return (
+        profile is not None
+        and profile.batch_loader is not None
+        and model.startswith("fast-dllm-v2")
+    )
 
 
 @dataclass(frozen=True)

@@ -371,6 +371,7 @@ def test_last_short_batch_runs_real_size(tmp_path, spy):
     run_dir = runs / cell.run_id
     manifest = read_manifest(run_dir)
     Manifest.model_validate(manifest)
+    assert manifest["dtype"]["attn_impl"] == "sdpa"  # the model config's: Fast-dLLM v2 unchanged
     engine = manifest["regime"]["engine"]
     assert {k: engine[k] for k in ("name", "batch_size", "finished_rows")} == {
         "name": "batched",

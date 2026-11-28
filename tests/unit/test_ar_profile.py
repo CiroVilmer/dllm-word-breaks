@@ -26,12 +26,26 @@ spec = importlib.util.spec_from_file_location("run_cli_ar", SCRIPT)
 run_cli = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(run_cli)
 
-AR_KEYS = [k for k, e in load_registry().items() if e.get("paradigm") == "autoregressive"]
+# Same-weights AR keys (`same_weights_as`, remote code) are not HF-causal-LM baselines: they have
+# their own profile (Nemotron: NEMOTRON_AR_PROFILE, tests/unit/test_nemotron_ar_adapter.py).
+AR_KEYS = [
+    k
+    for k, e in load_registry().items()
+    if e.get("paradigm") == "autoregressive" and "same_weights_as" not in e
+]
+SAME_WEIGHTS_AR_KEYS = [
+    k
+    for k, e in load_registry().items()
+    if e.get("paradigm") == "autoregressive" and "same_weights_as" in e
+]
 
 
 def test_every_ar_registry_key_has_a_profile():
     assert len(AR_KEYS) == 4
     assert set(AR_KEYS) <= set(PROFILES)
+    assert SAME_WEIGHTS_AR_KEYS == ["nemotron-labs-diffusion-3b-ar"]
+    assert set(SAME_WEIGHTS_AR_KEYS) <= set(PROFILES)
+    assert all(PROFILES[k].autoregressive for k in SAME_WEIGHTS_AR_KEYS)
 
 
 def test_pairs_with_required_when_ambiguous():
@@ -158,9 +172,10 @@ def test_qwen25_7b_pairs_have_different_stop_sets():
 
 def dllm_stop_ids(dllm: str) -> tuple[int, ...]:
     """The stop ids the paired dLLM's own adapter uses (code constants, not the registry)."""
-    from dllm_planners.models import dream, fast_dllm_v2, llada, qwen3_mdlm
+    from dllm_planners.models import dream, fast_dllm_v2, llada, nemotron, qwen3_mdlm
 
     return {
+        "nemotron-labs-diffusion-3b": (nemotron.STOP_ID,),
         "qwen3-0.6b-mdlm": (qwen3_mdlm.STOP_TOKEN_ID,),
         "fast-dllm-v2-1.5b": (fast_dllm_v2.STOP_TOKEN_ID,),
         "fast-dllm-v2-7b": (fast_dllm_v2.STOP_TOKEN_ID,),

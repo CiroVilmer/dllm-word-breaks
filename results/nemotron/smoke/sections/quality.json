@@ -1,0 +1,106 @@
+{
+ "section": "quality",
+ "batch": 32,
+ "batch_source": "--quality-batch",
+ "n_per_language": 100,
+ "cells": [
+  {
+   "decoder": "pard",
+   "lang": "es",
+   "metric": "exact_match,flexible-extract",
+   "score_b1": 0.27,
+   "score_batched": 0.23,
+   "paired": {
+    "n": 100,
+    "mean": -0.04,
+    "ci95": [
+     -0.11,
+     0.03
+    ],
+    "includes_zero": true
+   },
+   "n_unscored": 0,
+   "n_identical_tokens": 45,
+   "n_items": 100
+  },
+  {
+   "decoder": "pard",
+   "lang": "en",
+   "metric": "exact_match,flexible-extract",
+   "score_b1": 0.05,
+   "score_batched": 0.06,
+   "paired": {
+    "n": 100,
+    "mean": 0.01,
+    "ci95": [
+     -0.02,
+     0.05
+    ],
+    "includes_zero": true
+   },
+   "n_unscored": 0,
+   "n_identical_tokens": 44,
+   "n_items": 100
+  },
+  {
+   "decoder": "ar",
+   "lang": "es",
+   "metric": "exact_match,flexible-extract",
+   "score_b1": 0.37,
+   "score_batched": 0.35,
+   "paired": {
+    "n": 100,
+    "mean": -0.02,
+    "ci95": [
+     -0.08,
+     0.04
+    ],
+    "includes_zero": true
+   },
+   "n_unscored": 0,
+   "n_identical_tokens": 52,
+   "n_items": 100
+  },
+  {
+   "decoder": "ar",
+   "lang": "en",
+   "metric": "exact_match,flexible-extract",
+   "score_b1": 0.13,
+   "score_batched": 0.14,
+   "paired": {
+    "n": 100,
+    "mean": 0.01,
+    "ci95": [
+     -0.04,
+     0.06
+    ],
+    "includes_zero": true
+   },
+   "n_unscored": 0,
+   "n_identical_tokens": 39,
+   "n_items": 100
+  }
+ ],
+ "pass_rule": "every cell: every item scored on both sides and the paired CI95 includes 0",
+ "pass": true,
+ "wall_s": 3855.8362669300004,
+ "seed": 0,
+ "git_sha": "e51be6cb5bbc5193f40edfd04e206177fb60c8b3",
+ "git_dirty": false,
+ "stub": false,
+ "settings": "296ba9f3a116e4f8",
+ "reused_from": [
+  {
+   "run": "pard/b1",
+   "source": "raw/parity.jsonl.gz",
+   "n": 0,
+   "skipped_other_settings": 32
+  },
+  {
+   "run": "ar/b1",
+   "source": "raw/parity.jsonl.gz",
+   "n": 0,
+   "skipped_other_settings": 32
+  }
+ ]
+}

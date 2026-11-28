@@ -105,7 +105,7 @@ Thin command-line entry points (run with `uv run python scripts/<name>.py`). Log
 11. Broken words v2 and contrasts (no GPU, no weights):
 
     ```
-    uv run python scripts/fetch_dictionaries.py [--lang es|en]   # Hunspell dictionaries into .cache/ (sha256-checked)
+    uv run python scripts/fetch_dictionaries.py [--lang LANG ...]   # Hunspell dictionaries into .cache/ (sha256-checked); no --lang = every language of broken_words@2 (es, en, de, fr, ru, sw, te; bn has none)
     uv run python scripts/broken_words_floor.py [--model KEY]   # clean-text false-positive floor of v1/v2 on MGSM; tokenizer only
     uv run python scripts/broken_words_probes.py [--spec <spec.yaml> --runs-dir DIR]   # v2 smoke probes: synthetic truncations, enclitics, empty-text pieces
     uv run python scripts/time_contrasts.py   # CPU wall clock of analysis.contrasts.bootstrap_contrast on synthetic data; writes nothing

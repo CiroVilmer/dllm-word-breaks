@@ -5,7 +5,8 @@ Usage:
     uv run python scripts/build_benchmarks.py lengths [NAME ...] [--json PATH]
     uv run python scripts/build_benchmarks.py subsample SOURCE --pairs N --seed S --out OUT.jsonl
 
-NAME is one of mgsm-cot-0shot, mgsm-cot-8shot, ifeval, mmluprox-lite-cot-0shot,
+NAME is one of mgsm-cot-0shot, mgsm-cot-8shot, mgsm11-cot-0shot (MGSM in its 11 languages, same
+pairs and split as mgsm-cot-0shot), ifeval, mmluprox-lite-cot-0shot,
 flores-plus-devtest (default: all). `build` downloads the pinned dataset revisions (or reads them
 from the HF cache; `--offline` forbids the network) and writes, per NAME, `<NAME>-v1.jsonl`, its
 `-pilot` / `-main` splits and subsamples, and `<NAME>-v1.meta.json` (revisions, licenses, prompt

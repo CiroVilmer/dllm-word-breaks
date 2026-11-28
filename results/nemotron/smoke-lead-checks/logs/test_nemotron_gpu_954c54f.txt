@@ -1,0 +1,85 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.1.1, pluggy-1.7.0 -- /home/franco/dllm-nemotron/.venv/bin/python
+rootdir: /home/franco/dllm-nemotron
+configfile: pyproject.toml
+plugins: platformdirs-4.13.3, anyio-4.15.1
+collecting ... collected 4 items
+
+tests/gpu/test_nemotron_gpu.py::test_diffusion_loop_matches_remote_generate Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+mgsm-es-0000: nfe ours (no prefill) 74, official 74
+mgsm-es-0002: nfe ours (no prefill) 69, official 69
+mgsm-en-0000: nfe ours (no prefill) 64, official 65
+mgsm-en-0002: nfe ours (no prefill) 59, official 58
+FAILED
+tests/gpu/test_nemotron_gpu.py::test_ar_loop_matches_remote_ar_generate PASSED
+tests/gpu/test_nemotron_gpu.py::test_artificial_padding_within_tolerance mgsm-es-0000 pad 1: {'diffusion_prefill': 1.8125, 'kernel_diffusion_prefill': 1.5546875, 'vs_stock_diffusion_prefill': 1.1455078125, 'diffusion_block': 0.359375, 'kernel_diffusion_block': 0.9296875, 'vs_stock_diffusion_block': 0.65625, 'diffusion_commit': 0.4375, 'kernel_diffusion_commit': 0.25, 'vs_stock_diffusion_commit': 0.46875, 'diffusion_max_abs_logit': 22.375, 'ar_encoder': 1.8125, 'kernel_ar_encoder': 1.5546875, 'vs_stock_ar_encoder': 1.1455078125, 'ar_max_abs_logit': 34.75}
+mgsm-es-0000 pad 13: {'diffusion_prefill': 1.125, 'kernel_diffusion_prefill': 1.5546875, 'vs_stock_diffusion_prefill': 1.125, 'diffusion_block': 0.609375, 'kernel_diffusion_block': 0.9296875, 'vs_stock_diffusion_block': 0.53125, 'diffusion_commit': 0.375, 'kernel_diffusion_commit': 0.25, 'vs_stock_diffusion_commit': 0.34375, 'diffusion_max_abs_logit': 22.375, 'ar_encoder': 1.125, 'kernel_ar_encoder': 1.5546875, 'vs_stock_ar_encoder': 1.125, 'ar_max_abs_logit': 34.75}
+mgsm-es-0000 pad 64: {'diffusion_prefill': 1.5078125, 'kernel_diffusion_prefill': 1.5546875, 'vs_stock_diffusion_prefill': 1.453125, 'diffusion_block': 0.8125, 'kernel_diffusion_block': 0.9296875, 'vs_stock_diffusion_block': 0.53125, 'diffusion_commit': 0.59375, 'kernel_diffusion_commit': 0.25, 'vs_stock_diffusion_commit': 0.5625, 'diffusion_max_abs_logit': 22.375, 'ar_encoder': 1.5078125, 'kernel_ar_encoder': 1.5546875, 'vs_stock_ar_encoder': 1.453125, 'ar_max_abs_logit': 34.75}
+mgsm-en-0000 pad 1: {'diffusion_prefill': 3.21875, 'kernel_diffusion_prefill': 1.640625, 'vs_stock_diffusion_prefill': 2.09375, 'diffusion_block': 0.984375, 'kernel_diffusion_block': 0.359375, 'vs_stock_diffusion_block': 1.140625, 'diffusion_commit': 0.5, 'kernel_diffusion_commit': 0.53125, 'vs_stock_diffusion_commit': 0.78125, 'diffusion_max_abs_logit': 24.75, 'ar_encoder': 3.21875, 'kernel_ar_encoder': 1.640625, 'vs_stock_ar_encoder': 2.09375, 'ar_max_abs_logit': 34.0}
+mgsm-en-0000 pad 13: {'diffusion_prefill': 1.0625, 'kernel_diffusion_prefill': 1.640625, 'vs_stock_diffusion_prefill': 2.1875, 'diffusion_block': 0.46875, 'kernel_diffusion_block': 0.359375, 'vs_stock_diffusion_block': 0.21875, 'diffusion_commit': 0.375, 'kernel_diffusion_commit': 0.53125, 'vs_stock_diffusion_commit': 0.40625, 'diffusion_max_abs_logit': 24.75, 'ar_encoder': 1.0625, 'kernel_ar_encoder': 1.640625, 'vs_stock_ar_encoder': 2.1875, 'ar_max_abs_logit': 34.0}
+mgsm-en-0000 pad 64: {'diffusion_prefill': 2.21875, 'kernel_diffusion_prefill': 1.640625, 'vs_stock_diffusion_prefill': 1.4375, 'diffusion_block': 0.234375, 'kernel_diffusion_block': 0.359375, 'vs_stock_diffusion_block': 0.40625, 'diffusion_commit': 0.28125, 'kernel_diffusion_commit': 0.53125, 'vs_stock_diffusion_commit': 0.609375, 'diffusion_max_abs_logit': 24.75, 'ar_encoder': 2.21875, 'kernel_ar_encoder': 1.640625, 'vs_stock_ar_encoder': 1.4375, 'ar_max_abs_logit': 34.0}
+FAILED
+tests/gpu/test_nemotron_gpu.py::test_mode_flags_restored_after_ar_diffusion_and_a_raising_call PASSED
+peak_allocated=7.45 GiB
+
+
+=================================== FAILURES ===================================
+_________________ test_diffusion_loop_matches_remote_generate __________________
+
+loaded = Loaded(model=NemotronLabsDiffusionModel(
+  (encoder): Ministral3Model(
+    (embed_tokens): Embedding(131072, 3072)
+   ...type='cuda'), dtype=torch.bfloat16, revision='0d51902da1f8869f83413ce642fab402fa5641e0', ar_stop_ids=(11,), stub=False)
+prompts = [('mgsm-es-0000', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-es-0002', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-en-0000', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-en-0002', [10, 25708, 1010, 11, 1010, 10, ...])]
+
+    def test_diffusion_loop_matches_remote_generate(loaded, prompts):
+        model = loaded.model
+        for item_id, ids in prompts:
+            prompt = torch.tensor([ids], device=loaded.device)
+            adapter = NemotronAdapter(model, max_new_tokens=MAX_NEW)
+            stop = StopPolicy(stop_ids=(STOP_ID,), mask_id=MASK_ID)
+            ours = decode(adapter, NativeThreshold(S.TAU), PromptAlignedBlocks(BLOCK), stop,
+                          prompt[0], MAX_NEW)  # fmt: skip
+            with torch.no_grad(), diffusion_mode(model, on=True):
+                out, nfe = model.generate(prompt, MAX_NEW, BLOCK, threshold=S.TAU, eos_token_id=STOP_ID)
+            official = S.until_stop(out[0].tolist()[len(ids) :], (STOP_ID,))
+            mine = S.until_stop(ours.output_ids[len(ids) :], (STOP_ID,))
+            assert mine == official, (item_id, first_divergence(official, mine))
+            no_prefill = ours.counters.nfe_total - ours.counters.nfe_by_role.get("prefill", 0)
+            print(f"{item_id}: nfe ours (no prefill) {no_prefill}, official {nfe}")
+>           assert 0 <= nfe - no_prefill <= 2  # NemotronAdapter docstring: <= 2 fewer at a stop
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           assert 0 <= (58 - 59)
+
+tests/gpu/test_nemotron_gpu.py:87: AssertionError
+------------------------------ Captured log setup ------------------------------
+WARNING  transformers.modeling_rope_utils:modeling_rope_utils.py:557 Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+___________________ test_artificial_padding_within_tolerance ___________________
+
+loaded = Loaded(model=NemotronLabsDiffusionModel(
+  (encoder): Ministral3Model(
+    (embed_tokens): Embedding(131072, 3072)
+   ...type='cuda'), dtype=torch.bfloat16, revision='0d51902da1f8869f83413ce642fab402fa5641e0', ar_stop_ids=(11,), stub=False)
+prompts = [('mgsm-es-0000', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-es-0002', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-en-0000', [10, 25708, 1010, 11, 1010, 10, ...]), ('mgsm-en-0002', [10, 25708, 1010, 11, 1010, 10, ...])]
+
+    def test_artificial_padding_within_tolerance(loaded, prompts):
+        worst = {}
+        for item_id, ids in prompts[::2]:  # one es, one en
+            for n_pad in S.PAD_LENGTHS:
+                deltas = S.padding_logits(loaded.model, ids, n_pad, loaded.device)
+                print(f"{item_id} pad {n_pad}: {deltas}")
+                for key in ("diffusion_prefill", "diffusion_block", "diffusion_commit", "ar_encoder"):
+                    worst[key] = max(worst.get(key, 0.0), deltas[key])
+>       assert all(v <= S.PAD_LOGIT_TOL for v in worst.values()), worst
+E       AssertionError: {'diffusion_prefill': 3.21875, 'diffusion_block': 0.984375, 'diffusion_commit': 0.59375, 'ar_encoder': 3.21875}
+E       assert False
+E        +  where False = all(<generator object test_artificial_padding_within_tolerance.<locals>.<genexpr> at 0x792d9823b1d0>)
+
+tests/gpu/test_nemotron_gpu.py:117: AssertionError
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/gpu/test_nemotron_gpu.py::test_ar_loop_matches_remote_ar_generate
+PASSED tests/gpu/test_nemotron_gpu.py::test_mode_flags_restored_after_ar_diffusion_and_a_raising_call
+FAILED tests/gpu/test_nemotron_gpu.py::test_diffusion_loop_matches_remote_generate
+FAILED tests/gpu/test_nemotron_gpu.py::test_artificial_padding_within_tolerance
+==================== 2 failed, 2 passed in 75.79s (0:01:15) ====================

@@ -62,3 +62,22 @@ def test_llama_entry_gated():
     for key, entry in registry.items():
         if not key.endswith("-ar"):
             assert "gated" not in entry
+
+
+def test_same_weights_ar_key_may_use_remote_code():
+    e = get_entry("nemotron-labs-diffusion-3b-ar")
+    assert e["paradigm"] == "autoregressive" and e["trust_remote_code"] is True
+    assert e["same_weights_as"] == "nemotron-labs-diffusion-3b"
+    d = get_entry("nemotron-labs-diffusion-3b")
+    assert (d["hf_id"], d["revision"]) == (e["hf_id"], e["revision"])
+    assert e["pairs"] == {"nemotron-labs-diffusion-3b": {"stop_ids": [11], "prompt": "dllm-ids"}}
+
+
+def test_nemotron_dllm_entry():
+    e = get_entry("nemotron-labs-diffusion-3b")
+    assert e["hf_id"] == "nvidia/Nemotron-Labs-Diffusion-3B"
+    assert e["revision"] == "0d51902da1f8869f83413ce642fab402fa5641e0"
+    assert e["mask_token_id"] == 100
+    assert e["paradigm"] == "block-diffusion"
+    assert e["loader"] == "AutoModel" and e["trust_remote_code"] is True
+    assert e["default_dtype"] == "bfloat16"

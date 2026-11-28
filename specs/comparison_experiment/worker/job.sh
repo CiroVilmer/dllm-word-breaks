@@ -3,42 +3,70 @@
 # RUNLOG.md is written by the wrapper, not by the model.
 #   job.sh start <name> [--gpu] [--rerun] -- <cmd...>   launch detached, exit 0. GPU commands (speed_dllm, speed_ar, check_env,
 #                                                       download_models, `bench.py run`, `pytest -m gpu`) need --gpu, and only one
-#                                                       --gpu job runs at a time (a LOST one does not count)
+#                                                       --gpu job runs at a time on the VM, whichever experiment root starts it (a
+#                                                       LOST one does not count); the scan for a running GPU job and the launch
+#                                                       happen under one lock (see GPU_LOCK)
 #   job.sh wait <name>|--any [--max SECS]               exit 0 ended OK, 1 ended with failure/LOST, 10 still running
 #   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
+#   job.sh stop <name>                                  stop a RUNNING job: TERM to the job wrapper, which stops the whole job
+#                                                       (process group, KILL after 10 s), records exit=143 and the END line and
+#                                                       releases the GPU reservation, like any other TERM; the stop itself is
+#                                                       logged as a STOP line in RUNLOG.md; exit 0 once the job has ended (also
+#                                                       when it was not running), 1 if it did not end within 60 s
 #   job.sh note "<text>"                                the "next:" text of the ticker
 #   job.sh list                                         status lines plus the command, for resuming after a relaunch
-# State: results/comparison-final/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
-# N is read from .worker_state/checkpoint, which only run.sh writes; the agent cannot choose it.
+# State: <results root>/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
+# The experiment root comes from WORKER_EXPERIMENT (experiments.sh; unset = experiment 1: results/comparison-final,
+# .worker_state/checkpoint), which run.sh exports. N is read from <state dir>/checkpoint, which only run.sh writes; the
+# agent cannot choose it.
+# GPU reservation: one per VM and user, across every checkout and worktree ($HOME/.dllm_worker_gpu.lock; flock, or where flock
+# is missing, e.g. Git Bash, an atomic mkdir of <lock>.d with the owner's pid; see _gpu_lock.sh). The detached --gpu job itself
+# takes it before it writes its pid file and holds it until it exits for any reason, so a second --gpu start is refused
+# while it runs, whichever checkout started it (the message names the holder when it is a job). `start --gpu` also holds a short
+# start mutex (<lock>.start) from the scan for a running GPU job until the job confirmed the reservation (its pid file exists),
+# so two starts cannot both pass. Non-GPU jobs take neither.
 # Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup
-# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
-# `status` and `list` read another checkpoint's jobs; start, wait and note always use .worker_state/checkpoint.
+# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id), WORKER_GPU_LOCK (the reservation file) and
+# WORKER_GPU_LOCK_WAIT (whole seconds to wait for the start mutex and for a reservation not held by a job, default 60). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
+# `status` and `list` read another checkpoint's jobs; start, wait and note always use <state dir>/checkpoint.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
 POLL="${JOB_POLL_SECONDS:-20}"
 NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
-# The only env prefix allowed: the v2-7B GPU parity test (tests/gpu/test_parity_gpu.py reads DLLM_PARITY_MODEL).
-PARITY_CMD='env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py'
-PARITY_RE="${PARITY_CMD//./\.}"
-# GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
-# existing --basetemp directory, so a free argument list could wipe runs/ or results/.
-GPU_TESTS_RE='uv run pytest -m gpu tests/gpu/(test_parity_llada_gpu|test_batch_v2_gpu|test_ar_generate_gpu)\.py( -rA)?$'
-CMD_ALLOW_RE='^(uv run python scripts/(bench|speed_ar|speed_dllm|check_env|download_models|batch_agreement|word_rule_agreement)\.py( |$)|'"$GPU_TESTS_RE"'|'"$PARITY_RE"'( -rA)?$)'
-GPU_SCRIPTS=" speed_dllm speed_ar check_env download_models "
+GPU_LOCK="${WORKER_GPU_LOCK:-${HOME:-/tmp}/.dllm_worker_gpu.lock}"
+GPU_LOCK_WAIT="${WORKER_GPU_LOCK_WAIT:-60}"
+# shellcheck source=_gpu_lock.sh
+. "$HERE/_gpu_lock.sh"
 
 die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
+# shellcheck source=experiments.sh
+. "$HERE/experiments.sh"
+worker_experiment 2> /dev/null || die "unknown WORKER_EXPERIMENT '${WORKER_EXPERIMENT:-}'"
+# The only env prefix allowed, if any: the experiment's GPU parity command (experiment 1: the v2-7B test, which reads
+# DLLM_PARITY_MODEL).
+PARITY_CMD="$EXP_PARITY_CMD"
+PARITY_RE="${PARITY_CMD//./\.}"
+# GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
+# existing --basetemp directory, so a free argument list could wipe runs/ or results/.
+GPU_TESTS_RE='uv run pytest -m gpu tests/gpu/('"$EXP_GPU_TESTS"')\.py( -rA)?$'
+CMD_ALLOW_RE='^(uv run python scripts/('"$EXP_SCRIPTS"')\.py( |$)|'"$GPU_TESTS_RE"
+if [ -n "$PARITY_CMD" ]; then CMD_ALLOW_RE="$CMD_ALLOW_RE"'|'"$PARITY_RE"'( -rA)?$'; fi
+CMD_ALLOW_RE="$CMD_ALLOW_RE)"
+GPU_SCRIPTS="$EXP_GPU_SCRIPTS"
+
 if [ -n "${WORKER_STATUS_CHECKPOINT:-}" ] && { [ "${1:-}" = status ] || [ "${1:-}" = list ]; }; then
   N="$WORKER_STATUS_CHECKPOINT"
 else
-  [ -f .worker_state/checkpoint ] || die "no .worker_state/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
-  N="$(tr -d '[:space:]' < .worker_state/checkpoint)"
+  [ -f "$EXP_STATE/checkpoint" ] || die "no $EXP_STATE/checkpoint: start the worker with specs/comparison_experiment/worker/run.sh"
+  N="$(tr -d '[:space:]' < "$EXP_STATE/checkpoint")"
 fi
-case "$N" in 0|1|2|3|4) ;; *) die "bad checkpoint number '$N' in .worker_state/checkpoint" ;; esac
-CK="results/comparison-final/checkpoint-$N"
+[[ "$N" =~ ^[0-9]+$ ]] || die "bad checkpoint number '$N' in $EXP_STATE/checkpoint"
+case " $EXP_CHECKPOINTS " in *" $N "*) ;; *) die "bad checkpoint number '$N' in $EXP_STATE/checkpoint" ;; esac
+CK="$EXP_RESULTS/checkpoint-$N"
 JOBS="$CK/jobs"
 RUNLOG="$CK/RUNLOG.md"
 
@@ -98,16 +126,45 @@ needs_gpu() {
   return 1
 }
 
-# Prints the name of a RUNNING job with the gpu marker in any checkpoint (a LOST one does not count), if there is one.
+# Takes the start mutex (see the header) and releases it on `gpu_unlock` or when this script exits. Waits GPU_LOCK_WAIT seconds.
+gpu_lock() {
+  [[ "$GPU_LOCK_WAIT" =~ ^[0-9]+$ ]] || die "WORKER_GPU_LOCK_WAIT needs whole seconds"
+  trap gpu_unlock EXIT
+  start_lock "$GPU_LOCK_WAIT" || die "could not take the GPU lock $GPU_LOCK.start within ${GPU_LOCK_WAIT}s: another worker is starting a GPU job; retry"
+}
+gpu_unlock() {
+  trap - EXIT
+  start_unlock
+}
+
+# Waits until the VM-wide reservation is free. A live GPU job holding it (from any checkout) is refused at once; a holder that
+# is not a job (a start in progress elsewhere) is waited for, up to GPU_LOCK_WAIT seconds.
+wait_gpu_reservation() {
+  local i=0 h
+  while res_busy; do
+    if h="$(res_holder)"; then
+      die "GPU job '${h#* }' is still holding the GPU reservation (pid ${h%% *}): one GPU job at a time on the VM (job.sh wait, then start this one)"
+    fi
+    i=$((i + 1))
+    [ "$i" -le $((GPU_LOCK_WAIT * 10)) ] || die "could not take the GPU lock $GPU_LOCK within ${GPU_LOCK_WAIT}s: it is held by another process (holder unknown)"
+    sleep 0.1
+  done
+}
+
+# Prints the full job path (<results root>/checkpoint-N/jobs/<name>) of a RUNNING job with the gpu marker in any checkpoint of
+# any experiment root (WORKER_GPU_ROOTS: one GPU per VM, whichever worker started the job; a LOST one does not count), if
+# there is one. The path, not the name: the same name in another root is another job.
 running_gpu_job() {
-  local d s
-  for d in results/comparison-final/checkpoint-*/jobs/*/; do
+  local d s r
+  for r in $WORKER_GPU_ROOTS; do
+  for d in "$r"/checkpoint-*/jobs/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"
     case "${d##*/}" in _*) continue ;; esac
     [ -f "$d/gpu" ] || continue
     s="$(job_state "$d" | cut -d' ' -f1)"
-    if [ "$s" = RUNNING ]; then echo "${d##*/}"; return 0; fi
+    if [ "$s" = RUNNING ]; then echo "$d"; return 0; fi
+  done
   done
   return 1
 }
@@ -140,9 +197,15 @@ cmd_start() {
   if needs_gpu "$cmd" && [ "$gpu" != 1 ]; then die "this command uses the GPU: start it with --gpu ($cmd)"; fi
   if [ "$gpu" = 1 ]; then
     local other
-    if other="$(running_gpu_job)" && [ "$other" != "$name" ]; then
-      die "GPU job '$other' is still running: one GPU job at a time (job.sh wait $other, then start this one)"
+    gpu_lock
+    # the same job (same path) running again is refused below as "already running"
+    if other="$(running_gpu_job)" && [ "$other" != "$JOBS/$name" ]; then
+      die "GPU job '${other##*/}' ($other) is still running: one GPU job at a time (job.sh wait ${other##*/}, then start this one)"
     fi
+    # restarting a job that still runs is "already running", not a reservation conflict with itself
+    local rd="$JOBS/$name"
+    if [ -d "$rd" ] && [ ! -f "$rd/exit" ] && alive "$rd" && ! other_boot "$rd"; then die "job '$name' is already running"; fi
+    wait_gpu_reservation
   fi
   local d="$JOBS/$name"
   if [ -d "$d" ]; then
@@ -157,18 +220,34 @@ cmd_start() {
   now_iso > "$d/start"
   date +%s > "$d/start_epoch"
   printf -- '- %s START %s :: %s\n' "$(cat "$d/start")" "$name" "$cmd" >> "$RUNLOG"
+  local jpid
   if [ "${WORKER_NO_SETSID:-0}" != 1 ] && command -v setsid > /dev/null 2>&1; then
     echo setsid > "$d/launcher"
-    setsid nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+    setsid nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null 8>&- 9>&- &
   else
     echo nohup > "$d/launcher"
-    nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+    nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null 8>&- 9>&- &
   fi
+  jpid=$!
   local i
-  for i in $(seq 1 50); do
-    [ -f "$d/pid" ] && break
-    sleep 0.1
-  done
+  if [ "$gpu" = 1 ]; then
+    # the job writes its pid file only after it took the reservation (or lockfail when it could not): wait for either
+    for i in $(seq 1 600); do
+      [ -f "$d/pid" ] && break
+      if [ -f "$d/lockfail" ]; then die "job '$name' could not take the GPU reservation: another GPU job holds it (see $d/lockfail; use --rerun or a new name after it ends)"; fi
+      sleep 0.1
+    done
+    if [ ! -f "$d/pid" ]; then
+      kill "$jpid" 2> /dev/null || true
+      die "job '$name' did not confirm the GPU reservation within 60s; it was stopped (see $d)"
+    fi
+    gpu_unlock
+  else
+    for i in $(seq 1 50); do
+      [ -f "$d/pid" ] && break
+      sleep 0.1
+    done
+  fi
   echo "started $name (log: $d/log)"
 }
 
@@ -236,6 +315,31 @@ cmd_list() {
   for n in $(job_names); do echo "$(status_line "$n") :: $(cat "$JOBS/$n/cmd")"; done
 }
 
+# Stops a running job through its wrapper (_job_inner.sh traps TERM: it stops the process group, writes exit=143 and the END line,
+# and releases the GPU reservation). The pid in the job dir is the wrapper's. Only a job of this root and checkpoint, by name.
+cmd_stop() {
+  local name="${1:-}" d state i
+  [ -n "$name" ] || die "usage: job.sh stop <name>"
+  check_name "$name"
+  d="$JOBS/$name"
+  [ -d "$d" ] || die "no such job '$name'"
+  state="$(job_state "$d" | cut -d' ' -f1)"
+  if [ "$state" != RUNNING ]; then
+    echo "job '$name' is not running (state: $state): nothing to stop"
+    exit 0
+  fi
+  [ -f "$d/pid" ] || die "job '$name' has no pid file yet: retry in a moment"
+  printf -- '- %s STOP %s :: requested by job.sh stop\n' "$(now_iso)" "$name" >> "$RUNLOG"
+  kill -TERM "$(cat "$d/pid")" 2> /dev/null || true
+  # the wrapper records the exit after the whole job is gone (TERM, then KILL after 10 s)
+  for i in $(seq 1 600); do
+    [ -f "$d/exit" ] && break
+    sleep 0.1
+  done
+  [ -f "$d/exit" ] || die "job '$name' did not record its exit within 60s after TERM (see $d)" 1
+  echo "stopped $name: $(status_line "$name")"
+}
+
 cmd_note() {
   [ $# -gt 0 ] || die "usage: job.sh note \"<text>\""
   local text="$*"
@@ -252,7 +356,8 @@ case "$sub" in
   start) cmd_start "$@" ;;
   wait) cmd_wait "$@" ;;
   status) cmd_status "$@" ;;
+  stop) cmd_stop "$@" ;;
   note) cmd_note "$@" ;;
   list) cmd_list ;;
-  *) die "usage: job.sh start|wait|status|note|list" ;;
+  *) die "usage: job.sh start|wait|status|stop|note|list" ;;
 esac

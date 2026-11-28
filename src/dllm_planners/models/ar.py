@@ -151,17 +151,62 @@ class ARAdapter:
                 "place the prompt on the model's device before decode()"
             )
 
+    # What the greedy token is the argmax of: "probs" (the float32 softmax, as here and in HF
+    # `generate`) or "logits" (the raw logits in the model dtype, as a remote `ar_generate` does).
+    # Both pick the first index on ties.
+    argmax_over: Literal["probs", "logits"] = "probs"
+
+    def _last_logits(self, input_ids: torch.Tensor, start: int, cache: Any) -> tuple[Any, Any]:
+        """One forward feeding `input_ids` [1, n] at positions `start .. start + n - 1` over
+        `cache` (None for the prefill); returns the logits of the last position [vocab] and the
+        cache (the HF `DynamicCache` is mutated in place). Subclasses override this hook only."""
+        if cache is None:
+            # `logits_to_keep=1` computes the last position only, as `generate` does; it is what
+            # `n_logit_pos=1` in `prefill` records (the default 0 would compute one row per token)
+            out = self.model(input_ids=input_ids, use_cache=True, logits_to_keep=1)
+        else:
+            out = self.model(input_ids=input_ids, past_key_values=cache, use_cache=True)
+        return out.logits[0, -1], out.past_key_values
+
+    def _argmax(self, logits: torch.Tensor, probs: torch.Tensor) -> torch.Tensor:
+        return (probs if self.argmax_over == "probs" else logits).argmax()
+
+    @staticmethod
+    def step_view(
+        logits: torch.Tensor,
+        slot: int,
+        cache_len: int,
+        *,
+        top_k: int,
+        argmax_over: Literal["probs", "logits"],
+    ) -> StepView:
+        """The `StepView` of one AR step from the last logits `[vocab]` (the logit at `slot - 1`
+        predicts `slot`, over a cache of `cache_len` tokens). Shared with the batched Nemotron AR
+        decoder (`models/nemotron_batch.py`), so both build reveals the same way."""
+        probs = torch.softmax(logits.float(), dim=-1)
+        top_p, top_ids = torch.topk(probs, min(top_k, probs.shape[-1]))
+        # greedy as prefill (ties: first index)
+        tok = (probs if argmax_over == "probs" else logits).argmax().reshape(1)
+        entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
+        return StepView(
+            pos=torch.tensor([slot], device=logits.device),
+            tok=tok,
+            conf=probs[tok],
+            entropy=entropy.reshape(1),
+            top_ids=top_ids.unsqueeze(0),
+            top_p=top_p.unsqueeze(0),
+            cost=ForwardCost(1, cache_len + 1, 1),
+        )
+
     @torch.no_grad()
     def prefill(self, prompt_ids: torch.Tensor) -> Prefill:
         self._check_device(prompt_ids)
         n = int(prompt_ids.numel())
-        # `logits_to_keep=1` computes the last position only, as `generate` does; it is what
-        # `n_logit_pos=1` below records (the default 0 would compute one row per prompt token)
-        out = self.model(input_ids=prompt_ids.unsqueeze(0), use_cache=True, logits_to_keep=1)
-        probs = torch.softmax(out.logits[0, -1].float(), dim=-1)
-        tok = int(torch.argmax(probs))
+        logits, cache = self._last_logits(prompt_ids.unsqueeze(0), 0, None)
+        probs = torch.softmax(logits.float(), dim=-1)
+        tok = int(self._argmax(logits, probs))
         forced = Forced(pos=n, token=tok, conf=float(probs[tok]), reason=REASON_PREFILL_ARGMAX)
-        return Prefill(cache=out.past_key_values, cost=ForwardCost(n, n, 1), forced=(forced,))
+        return Prefill(cache=cache, cost=ForwardCost(n, n, 1), forced=(forced,))
 
     @torch.no_grad()
     def forward_window(self, state: DecodeState, window: Window) -> StepView:
@@ -175,19 +220,9 @@ class ARAdapter:
         cache_len = int(state.cache.get_seq_length())
         if cache_len != slot - 1:
             raise ValueError(f"cache holds {cache_len} tokens but slot {slot} needs {slot - 1}")
-        out = self.model(input_ids=fed.unsqueeze(0), past_key_values=state.cache, use_cache=True)
-        probs = torch.softmax(out.logits[0, -1].float(), dim=-1)  # logit at slot-1 predicts slot
-        top_p, top_ids = torch.topk(probs, min(self.top_k, probs.shape[-1]))
-        tok = probs.argmax().reshape(1)  # as prefill and generate pick greedy (ties: first index)
-        entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
-        return StepView(
-            pos=torch.tensor([slot], device=state.tokens.device),
-            tok=tok,
-            conf=probs[tok],
-            entropy=entropy.reshape(1),
-            top_ids=top_ids.unsqueeze(0),
-            top_p=top_p.unsqueeze(0),
-            cost=ForwardCost(1, cache_len + 1, 1),
+        logits, _ = self._last_logits(fed.unsqueeze(0), slot - 1, state.cache)  # cache in place
+        return self.step_view(
+            logits, slot, cache_len, top_k=self.top_k, argmax_over=self.argmax_over
         )
 
     def after_window(self, state: DecodeState, window: Window) -> None:

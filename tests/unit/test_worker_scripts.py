@@ -24,6 +24,14 @@ WORKER_SRC = REPO / "specs" / "comparison_experiment" / "worker"
 W = "specs/comparison_experiment/worker"
 JOB = f"{W}/job.sh"
 RUN = f"{W}/run.sh"
+NEMO_SRC = REPO / "specs" / "nemotron_experiment" / "worker"
+NEMO_PREREG = REPO / "specs" / "nemotron_experiment" / "preregistration.md"
+NW = "specs/nemotron_experiment/worker"
+# the experiment 2 specs: a human fills their HUMAN-FILL line before the first launch (EXP_FILLED)
+NEMO_SPECS = ("nemo-a-mgsm", "nemo-a-flores", "nemo-b-mgsm11", "nemo-b-mgsm11-l2r")
+NEMO = {"WORKER_EXPERIMENT": "nemotron"}
+BENCH = "uv run python scripts/bench.py"
+NEMO_DATASETS = ("mgsm-cot-0shot-v1-main.jsonl", "mgsm11-cot-0shot-v1-main.jsonl")
 
 # `uv run python scripts/<x>.py <exit-code> <sleep-s>` and `uv run pytest -m gpu`: sleep, then exit.
 UV_STUB = """#!/usr/bin/env bash
@@ -55,6 +63,13 @@ def repo(tmp_path: Path) -> Path:
     shutil.copytree(WORKER_SRC, r / W)
     for sh in (r / W).glob("*.sh"):
         sh.write_bytes(sh.read_bytes().replace(b"\r\n", b"\n"))
+    # experiment 2 (Nemotron): its worker folder and preregistration; the scripts stay in W
+    shutil.copytree(NEMO_SRC, r / NW)
+    shutil.copy(NEMO_PREREG, r / "specs" / "nemotron_experiment" / "preregistration.md")
+    (r / "configs" / "experiments").mkdir(parents=True)
+    for name in NEMO_SPECS:
+        spec = f"configs/experiments/{name}.yaml"
+        shutil.copy(REPO / spec, r / spec)
     bin_dir = tmp_path / "bin"
     _write_exec(bin_dir / "uv", UV_STUB)
     _write_exec(bin_dir / "nvidia-smi", NVIDIA_STUB)
@@ -66,6 +81,7 @@ def _env(repo: Path, **extra: str) -> dict[str, str]:
     env = dict(os.environ)
     env.pop("CLAUDECODE", None)
     env.pop("ANTHROPIC_API_KEY", None)
+    env.pop("WORKER_EXPERIMENT", None)
     env["PATH"] = str(repo.parent / "bin") + os.pathsep + env["PATH"]
     env["JOB_POLL_SECONDS"] = "1"
     env["HOME"] = str(repo.parent / "home")
@@ -393,6 +409,59 @@ def test_job_term_trap_writes_exit_143(repo: Path) -> None:
     assert r.returncode == 1, r.stdout
     assert (ck / "jobs" / "victim" / "exit").read_text().strip() == "143"
     assert any(re.search(r" END victim exit=143 elapsed=\d+s$", x) for x in _runlog(ck))
+
+
+@pytest.mark.parametrize("no_setsid", [False, True])
+def test_job_stop_ends_a_running_gpu_job_and_releases_the_reservation(
+    repo: Path, no_setsid: bool
+) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    extra = {"WORKER_NO_SETSID": "1"} if no_setsid else {}
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "victim",
+        "--gpu",
+        "--",
+        "uv run python scripts/bench.py 0 40",
+        **NEMO,
+        **extra,
+    )
+    assert r.returncode == 0, r.stderr
+    t0 = time.time()
+    r = _bash(repo, JOB, "stop", "victim", **NEMO, **extra)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "stopped victim: victim FAILED" in r.stdout and " 143" in r.stdout, r.stdout
+    assert time.time() - t0 < 30
+    job = ck / "jobs" / "victim"
+    assert (job / "exit").read_text().strip() == "143" and (job / "end").exists()
+    log = _runlog(ck)
+    stop_at = next(i for i, x in enumerate(log) if " STOP victim :: requested by job.sh stop" in x)
+    assert re.search(r" END victim exit=143 elapsed=\d+s$", log[-1]) and stop_at < len(log) - 1
+    assert _bash(repo, JOB, "status", "victim", **NEMO).stdout.startswith("victim FAILED")
+    # the process group is gone and the reservation is free: another GPU job starts at once
+    t0 = time.time()
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "after",
+        "--gpu",
+        "--",
+        "uv run python scripts/bench.py 0 0",
+        WORKER_GPU_LOCK_WAIT="2",
+        **NEMO,
+    )
+    assert r.returncode == 0, r.stderr
+    assert time.time() - t0 < 15
+    assert _bash(repo, JOB, "wait", "after", "--max", "30", **NEMO).returncode == 0
+    # stopping a job that is not running (or does not exist) is harmless
+    r = _bash(repo, JOB, "stop", "after", **NEMO)
+    assert r.returncode == 0 and "not running" in r.stdout, r.stdout
+    assert _bash(repo, JOB, "stop", "nope", **NEMO).returncode != 0
+    assert _bash(repo, JOB, "stop", **NEMO).returncode != 0
+    assert _bash(repo, JOB, "stop", "BAD NAME", **NEMO).returncode != 0
 
 
 def test_job_needs_launcher_checkpoint_file(repo: Path) -> None:
@@ -994,3 +1063,869 @@ def test_launcher_finds_uv_in_local_bin_and_records_it(repo: Path) -> None:
         repo / "results" / "comparison-final" / "checkpoint-0" / "launch-env.txt"
     ).read_text()
     assert re.search(r"^uv: .*\.local/bin/uv$", env_txt, re.M), env_txt
+
+
+# --- experiment roots (experiments.sh): experiment 2, Nemotron ----------
+
+
+def _set_nemo_checkpoint(repo: Path, n: int = 1) -> Path:
+    (repo / ".worker_state" / "nemotron").mkdir(parents=True, exist_ok=True)
+    (repo / ".worker_state" / "nemotron" / "checkpoint").write_text(f"{n}\n")
+    ck = repo / "results" / "nemotron" / f"checkpoint-{n}"
+    ck.mkdir(parents=True, exist_ok=True)
+    return ck
+
+
+def _fill(path: Path) -> None:
+    """What a human does before the first launch: replace every placeholder."""
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("HUMAN-FILL", "filled").replace("TO-CONFIRM", "confirmed"), encoding="utf-8"
+    )
+
+
+def _ready_nemo(repo: Path) -> None:
+    _ready(repo)
+    _fill(repo / NW / "prompt.md")
+    _fill(repo / "specs" / "nemotron_experiment" / "preregistration.md")
+    for name in NEMO_SPECS:
+        _fill(repo / "configs" / "experiments" / f"{name}.yaml")
+    smoke = repo / "results" / "nemotron" / "smoke"
+    smoke.mkdir(parents=True)
+    (smoke / "HUMAN_APPROVED").write_text("")
+    # what the checkpoints need on disk (experiments.sh exp_required_files): checkpoint 1 the exact
+    # MGSM and FLORES+ main files, checkpoint 2 the MGSM11 main file and checkpoint 1's MGSM rows
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl").write_text("{}\n")
+    for name in NEMO_DATASETS:
+        (repo / "datasets" / name).write_text("{}\n")
+    (repo / "results" / "nemo-a-mgsm").mkdir(parents=True)
+    (repo / "results" / "nemo-a-mgsm" / "items.csv").write_text("run_id,item_id\n")
+
+
+def _live_pid() -> str:
+    """A pid bash can signal (MSYS and Windows pids differ)."""
+    return subprocess.run(
+        [BASH, "-c", "sleep 30 > /dev/null 2>&1 < /dev/null & echo $!"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout.strip()
+
+
+def test_unknown_experiment_is_refused(repo: Path) -> None:
+    _set_checkpoint(repo)
+    r = _start(repo, "x", WORKER_EXPERIMENT="other")
+    assert r.returncode != 0 and "WORKER_EXPERIMENT" in r.stderr, r.stderr
+    assert _runlog(repo / "results" / "comparison-final" / "checkpoint-0") == []
+    _ready(repo)
+    r = _launch(repo, WORKER_EXPERIMENT="../x")
+    assert r.returncode != 0 and not (repo.parent / "argv.txt").exists()
+
+
+def test_nemotron_job_writes_under_its_own_root(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    r = _start(repo, "a", 0, 0, **NEMO)
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "a", "--max", "20", **NEMO).returncode == 0
+    assert (ck / "jobs" / "a" / "cmd").exists()
+    log = _runlog(ck)
+    assert any(" START a :: " in x for x in log) and any(" END a " in x for x in log), log
+    assert not (repo / "results" / "comparison-final").exists()
+    assert _bash(repo, JOB, "note", "next: B", **NEMO).returncode == 0
+    assert (ck / "note").read_text().strip() == "next: B"
+    # experiment 1 (no WORKER_EXPERIMENT) has no checkpoint file and does not see these jobs
+    r1 = _start(repo, "b")
+    assert r1.returncode != 0 and "checkpoint" in r1.stderr
+    assert _bash(repo, JOB, "status", **NEMO).stdout.startswith("a DONE")
+
+
+def test_nemotron_job_checkpoint_list_is_1_and_2(repo: Path) -> None:
+    for n in (0, 3, 4):
+        _set_nemo_checkpoint(repo, n)
+        r = _start(repo, f"x{n}", **NEMO)
+        assert r.returncode != 0 and "checkpoint" in r.stderr, (n, r.stderr)
+    for n in (1, 2):
+        ck = _set_nemo_checkpoint(repo, n)
+        assert _start(repo, f"ok{n}", **NEMO).returncode == 0
+        _bash(repo, JOB, "wait", f"ok{n}", "--max", "20", **NEMO)
+        assert (ck / "jobs" / f"ok{n}").is_dir()
+    # experiment 1's checkpoint file is untouched by all this
+    assert not (repo / ".worker_state" / "checkpoint").exists()
+
+
+def test_nemotron_job_command_allowlist(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    gpu_ok = [
+        "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
+        f"{BENCH} run configs/experiments/nemo-a-mgsm.yaml --only-cell abc123def456 --no-report",
+        "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
+        "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py -rA",
+    ]
+    for i, cmd in enumerate(gpu_ok):
+        assert _bash(repo, JOB, "start", f"cpu{i}", "--", cmd, **NEMO).returncode != 0, cmd
+        r = _bash(repo, JOB, "start", f"g{i}", "--gpu", "--", cmd, **NEMO)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert (ck / "jobs" / f"g{i}" / "gpu").exists()
+        # the stub uv reads its exit code from these arguments, so only the end matters here
+        assert _bash(repo, JOB, "wait", f"g{i}", "--max", "20", **NEMO).returncode in (0, 1)
+    for i, cmd in enumerate(
+        (
+            "uv run python scripts/bench.py plan configs/experiments/nemo-a-mgsm.yaml",
+            "uv run python scripts/batch_agreement.py --reference a --other b",
+            # the CPU reporting commands of the prompt (long ones go through job.sh, without --gpu)
+            f"{BENCH} score configs/experiments/nemo-a-mgsm.yaml --metric broken_words@2",
+            f"{BENCH} rows configs/experiments/nemo-a-mgsm.yaml --complete-only",
+            "uv run python scripts/nemotron_report.py --no-figures --out-dir o --items i.csv",
+            "uv run python scripts/table37.py scores --items i.csv --out-dir o",
+            "uv run python scripts/token_cost.py --out-dir o --n-resamples 10000 --seed 0",
+        )
+    ):
+        r = _bash(repo, JOB, "start", f"c{i}", "--", cmd, **NEMO)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert not (ck / "jobs" / f"c{i}" / "gpu").exists(), cmd  # no GPU reservation for these
+        _bash(repo, JOB, "wait", f"c{i}", "--max", "20", **NEMO)
+    n_lines = len(_runlog(ck))
+    refused = [
+        # experiment 1's Fast-dLLM v2 tools, GPU tests and its env-prefixed parity test
+        "uv run python scripts/speed_dllm.py --model m",
+        "uv run python scripts/speed_ar.py --model m",
+        "uv run python scripts/word_rule_agreement.py",
+        "uv run pytest -m gpu tests/gpu/test_batch_v2_gpu.py -rA",
+        "env DLLM_PARITY_MODEL=fast-dllm-v2-7b uv run pytest -m gpu tests/gpu/test_parity_gpu.py",
+        "env FOO=1 uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py --basetemp=runs",
+        "uv run python scripts/bench.py run x.yaml; rm x",
+        "uv run python -c 1",
+    ]
+    for i, cmd in enumerate(refused):
+        r = _bash(repo, JOB, "start", f"bad{i}", "--gpu", "--", cmd, **NEMO)
+        assert r.returncode != 0, cmd
+    assert len(_runlog(ck)) == n_lines
+    # and experiment 1 does not accept the Nemotron GPU test or the Nemotron reporting scripts
+    _set_checkpoint(repo)
+    for script in ("nemotron_report", "table37", "token_cost"):
+        r = _bash(repo, JOB, "start", f"x-{script}", "--", f"uv run python scripts/{script}.py")
+        assert r.returncode != 0 and "not allowed" in r.stderr, script
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "n",
+        "--gpu",
+        "--",
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py",
+    )
+    assert r.returncode != 0 and "not allowed" in r.stderr
+
+
+def _running_gpu_job(ck: Path, name: str) -> str:
+    """A RUNNING GPU job record whose pid is a live bash sleep; returns that pid."""
+    d = ck / "jobs" / name
+    d.mkdir(parents=True)
+    (d / "cmd").write_text("uv run python scripts/bench.py run x.yaml\n")
+    (d / "gpu").write_text("")
+    (d / "start_epoch").write_text(f"{int(time.time())}\n")
+    pid = _live_pid()
+    (d / "pid").write_text(pid + "\n")
+    return pid
+
+
+def test_gpu_check_is_global_across_experiment_roots(repo: Path) -> None:
+    # One GPU per VM: a running GPU job of any root blocks a GPU start in every root.
+    ck1 = _set_checkpoint(repo, 0)
+    ckn = _set_nemo_checkpoint(repo, 1)
+    gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
+    pid = _running_gpu_job(ck1, "exp1-gpu")
+    try:
+        # experiment 1's running GPU job blocks experiment 1 and the Nemotron root
+        r = _bash(repo, JOB, "start", "other", *gpu)
+        assert r.returncode != 0 and "exp1-gpu" in r.stderr, r.stderr
+        r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "exp1-gpu" in r.stderr and not (ckn / "jobs" / "nemo-gpu").exists()
+        # a CPU job is not blocked
+        assert _start(repo, "nemo-cpu", 0, 0, **NEMO).returncode == 0
+        _bash(repo, JOB, "wait", "nemo-cpu", "--max", "20", **NEMO)
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+    # once it ended (LOST: dead pid, no exit file) the Nemotron GPU job starts
+    r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
+    assert r.returncode == 0, r.stderr
+    _bash(repo, JOB, "wait", "nemo-gpu", "--max", "20", **NEMO)
+    # a running Nemotron GPU job, in any of its checkpoints, blocks both roots
+    pid = _running_gpu_job(repo / "results" / "nemotron" / "checkpoint-2", "n2-gpu")
+    try:
+        r = _bash(repo, JOB, "start", "nemo-2", *gpu, **NEMO)
+        assert r.returncode != 0 and "n2-gpu" in r.stderr, r.stderr
+        assert not (ckn / "jobs" / "nemo-2").exists()
+        r = _bash(repo, JOB, "start", "exp1-next", *gpu)  # experiment 1, no env var
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "n2-gpu" in r.stderr and not (ck1 / "jobs" / "exp1-next").exists()
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def test_gpu_check_identifies_jobs_by_path_not_by_name(repo: Path) -> None:
+    # Codex finding 3: a running GPU job `parity` of experiment 1 blocks a `parity` of the
+    # Nemotron root (the old check exempted any job with the requested name)
+    ck1 = _set_checkpoint(repo, 0)
+    ckn = _set_nemo_checkpoint(repo, 1)
+    gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
+    pid = _running_gpu_job(ck1, "parity")
+    try:
+        r = _bash(repo, JOB, "start", "parity", *gpu, **NEMO)
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "results/nemotron/" not in r.stderr.split("still running")[0]
+        assert "results/comparison-final/checkpoint-0/jobs/parity" in r.stderr
+        assert not (ckn / "jobs" / "parity").exists()
+        # the same job in its own root is still refused as already running (as before)
+        r = _bash(repo, JOB, "start", "parity", *gpu)
+        assert r.returncode != 0 and "already running" in r.stderr, r.stderr
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def _hold_gpu_lock(repo: Path, seconds: int) -> subprocess.Popen[str]:
+    """Hold the VM-wide GPU lock the way job.sh takes it (flock, or the mkdir fallback where
+    flock is missing) for `seconds`, then release it; returns once it is held."""
+    lock = repo.parent / "home" / ".dllm_worker_gpu.lock"
+    lock.parent.mkdir(exist_ok=True)
+    if shutil.which("flock"):
+        script = f'exec 9>"{lock.as_posix()}"; flock 9; echo held; sleep {seconds}'
+    else:
+        d = f"{lock.as_posix()}.d"
+        script = f'mkdir "{d}"; echo $$ > "{d}/pid"; echo held; sleep {seconds}; rm -rf "{d}"'
+    proc = subprocess.Popen([BASH, "-c", script], stdout=subprocess.PIPE, text=True, env=_env(repo))
+    assert proc.stdout is not None and proc.stdout.readline().strip() == "held"
+    return proc
+
+
+def test_gpu_start_scans_and_launches_under_one_lock(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+    gpu = ["--gpu", "--", "uv", "run", "python", "scripts/speed_dllm.py", "0", "0"]
+    holder = _hold_gpu_lock(repo, 4)
+    try:
+        # another starter holds the lock: this one waits, then refuses, and launches nothing
+        r = _bash(repo, JOB, "start", "blocked", *gpu, WORKER_GPU_LOCK_WAIT="1")
+        assert r.returncode != 0 and "GPU lock" in r.stderr, r.stderr
+        assert not (ck / "jobs" / "blocked").exists()
+        # CPU jobs never take the lock
+        assert _start(repo, "cpu", 0, 0).returncode == 0
+        # a start that waits long enough gets the lock when the holder releases it
+        r = _bash(repo, JOB, "start", "after", *gpu, WORKER_GPU_LOCK_WAIT="20")
+        assert r.returncode == 0, r.stderr
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
+    assert _bash(repo, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+@pytest.mark.skipif(shutil.which("flock") is not None, reason="the mkdir fallback is not used")
+def test_gpu_lock_fallback_clears_a_dead_holder(repo: Path) -> None:
+    _set_checkpoint(repo)
+    d = repo.parent / "home" / ".dllm_worker_gpu.lock.d"
+    d.mkdir(parents=True)
+    (d / "pid").write_text("999999\n")  # no such process
+    r = _bash(repo, JOB, "start", "g", "--gpu", "--", "uv run python scripts/speed_dllm.py 0 0")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "g", "--max", "30").returncode == 0
+    time.sleep(0.5)
+    assert not d.exists()  # the job held it for its lifetime and released it at exit
+
+
+def _second_checkout(repo: Path) -> Path:
+    """Another checkout on the same VM: same HOME (so the same GPU reservation), bin and user."""
+    r2 = repo.parent / "repo2"
+    shutil.copytree(WORKER_SRC, r2 / W)
+    for sh in (r2 / W).glob("*.sh"):
+        sh.write_bytes(sh.read_bytes().replace(b"\r\n", b"\n"))
+    _set_checkpoint(r2)
+    return r2
+
+
+def _gpu_start(
+    repo: Path, name: str, sleep: float, **extra: str
+) -> subprocess.CompletedProcess[str]:
+    return _bash(
+        repo, JOB, "start", name, "--gpu", "--",
+        "uv", "run", "python", "scripts/speed_dllm.py", "0", str(sleep),
+        **extra,
+    )  # fmt: skip
+
+
+def test_gpu_reservation_is_vm_wide_across_checkouts(repo: Path) -> None:
+    _set_checkpoint(repo)
+    repo2 = _second_checkout(repo)
+    ck2 = repo2 / "results" / "comparison-final" / "checkpoint-0"
+    assert _gpu_start(repo, "a", 4).returncode == 0
+    # the other checkout scans only its own results, yet is refused: the job holds the reservation
+    r = _gpu_start(repo2, "b", 0, WORKER_GPU_LOCK_WAIT="2")
+    assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+    assert "jobs/a" in r.stderr and not (ck2 / "jobs" / "b").exists(), r.stderr
+    # a non-GPU job of the second checkout is unaffected
+    assert _start(repo2, "cpu", 0, 0).returncode == 0
+    assert _bash(repo, JOB, "wait", "a", "--max", "30").returncode == 0
+    # after the first job exited the second checkout can start
+    r = _gpu_start(repo2, "b", 0, WORKER_GPU_LOCK_WAIT="10")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo2, JOB, "wait", "b", "--max", "30").returncode == 0
+
+
+def test_gpu_reservation_is_held_until_the_job_exits(repo: Path) -> None:
+    # not just during the launch: still refused once the launcher returned, while the job runs
+    _set_checkpoint(repo)
+    assert _gpu_start(repo, "long", 5).returncode == 0
+    time.sleep(1)
+    r = _gpu_start(repo, "next", 0, WORKER_GPU_LOCK_WAIT="1")
+    assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+
+
+@pytest.mark.parametrize("no_setsid", [False, True])
+def test_gpu_reservation_is_released_when_the_job_is_terminated(
+    repo: Path, no_setsid: bool
+) -> None:
+    # TERM stops the whole job (the command and its grandchild, the stub's `sleep 20`) before the
+    # job reads as ended, so another checkout starts at once: a 3 s wait is far shorter than the
+    # 20 s an orphan would hold the lock. Also on the nohup path (descendants found by parent pid).
+    ck = _set_checkpoint(repo)
+    repo2 = _second_checkout(repo)
+    extra = {"WORKER_NO_SETSID": "1"} if no_setsid else {}
+    assert _gpu_start(repo, "victim", 20, **extra).returncode == 0
+    pid = (ck / "jobs" / "victim" / "pid").read_text().strip()
+    subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
+    assert _bash(repo, JOB, "wait", "victim", "--max", "20").returncode == 1
+    assert (ck / "jobs" / "victim" / "exit").read_text().strip() == "143"
+    t0 = time.time()
+    r = _gpu_start(repo2, "after", 0, WORKER_GPU_LOCK_WAIT="3")
+    assert r.returncode == 0, r.stderr
+    assert time.time() - t0 < 15
+    assert _bash(repo2, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_job_that_ignores_term_is_killed_after_the_grace_period(repo: Path) -> None:
+    # a command that ignores TERM must not block the wrapper: after 10 s it gets KILL, the exit is
+    # recorded and the reservation is free
+    ck = _set_checkpoint(repo)
+    _write_exec(
+        repo.parent / "bin" / "uv",
+        "#!/usr/bin/env bash\ntrap '' TERM\nwhile :; do sleep 1; done\n",
+    )
+    assert _gpu_start(repo, "stubborn", 0).returncode == 0
+    pid = (ck / "jobs" / "stubborn" / "pid").read_text().strip()
+    t0 = time.time()
+    subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
+    while not (ck / "jobs" / "stubborn" / "exit").exists() and time.time() - t0 < 25:
+        time.sleep(0.2)
+    took = time.time() - t0
+    assert (ck / "jobs" / "stubborn" / "exit").read_text().strip() == "143"
+    assert 10 <= took < 25, took  # TERM, 10 s grace, KILL: ~15-17 s unloaded, more under load
+    _write_exec(repo.parent / "bin" / "uv", UV_STUB)
+    r = _gpu_start(repo, "after", 0, WORKER_GPU_LOCK_WAIT="2")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_reservation_is_released_when_the_job_is_killed(repo: Path) -> None:
+    # KILL cannot be trapped: with flock the orphaned command keeps the lock until it ends by itself
+    # (the GPU is still in use), with the mkdir fallback the dead owner pid frees it at once
+    ck = _set_checkpoint(repo)
+    repo2 = _second_checkout(repo)
+    assert _gpu_start(repo, "victim", 3).returncode == 0
+    pid = (ck / "jobs" / "victim" / "pid").read_text().strip()
+    subprocess.run([BASH, "-c", f"kill -KILL {pid}"], check=True, timeout=10)
+    r = _gpu_start(repo2, "after", 0, WORKER_GPU_LOCK_WAIT="30")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo2, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_restart_of_a_running_job_says_already_running(repo: Path) -> None:
+    _set_checkpoint(repo)
+    assert _gpu_start(repo, "same", 4).returncode == 0
+    r = _gpu_start(repo, "same", 0, WORKER_GPU_LOCK_WAIT="1")
+    assert r.returncode != 0 and "already running" in r.stderr, r.stderr
+
+
+def test_dir_lock_two_waiters_clearing_a_dead_holder_take_it_once(repo: Path) -> None:
+    # the mkdir fallback's takeover: six waiters see one dead holder; exactly one gets the lock
+    d = repo.parent / "lockdir"
+    d.mkdir()
+    (d / "pid").write_text("999999\n")
+    out = repo.parent / "took.txt"
+    script = (
+        f'. "{(repo / W).as_posix()}/_gpu_lock.sh"; '
+        f'for i in 1 2 3 4 5 6; do ( dir_take "{d.as_posix()}" "$BASHPID" '
+        f'&& {{ echo took >> "{out.as_posix()}"; sleep 3; }} ) & done; wait'
+    )
+    subprocess.run([BASH, "-c", script], env=_env(repo), check=True, timeout=60)
+    assert out.read_text().split() == ["took"]
+
+
+def test_gpu_reservation_is_released_when_the_job_fails(repo: Path) -> None:
+    _set_checkpoint(repo)
+    cmd = ["uv", "run", "python", "scripts/speed_dllm.py", "3", "0"]  # exits 3
+    assert _bash(repo, JOB, "start", "bad", "--gpu", "--", *cmd).returncode == 0
+    assert _bash(repo, JOB, "wait", "bad", "--max", "30").returncode == 1
+    time.sleep(0.5)
+    r = _gpu_start(repo, "good", 0, WORKER_GPU_LOCK_WAIT="5")
+    assert r.returncode == 0, r.stderr
+    assert _bash(repo, JOB, "wait", "good", "--max", "30").returncode == 0
+
+
+def test_non_gpu_jobs_do_not_take_the_reservation(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+    home = repo.parent / "home"
+    assert _start(repo, "cpu", 0, 2).returncode == 0
+    assert not (ck / "jobs" / "cpu" / "gpu").exists()
+    assert not list(home.glob(".dllm_worker_gpu.lock*"))
+    assert _bash(repo, JOB, "wait", "cpu", "--max", "30").returncode == 0
+
+
+def test_two_concurrent_gpu_starts_launch_only_one(repo: Path) -> None:
+    _set_checkpoint(repo, 0)
+    _set_nemo_checkpoint(repo, 1)
+    cmd = ["uv", "run", "python", "scripts/check_env.py", "0", "2"]  # the stub sleeps 2 s
+    for attempt in range(4):
+        procs = [
+            subprocess.Popen(
+                [BASH, JOB, "start", f"j{attempt}{tag}", "--gpu", "--", *cmd],
+                cwd=repo,
+                env=_env(repo, **extra),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for tag, extra in (("a", {}), ("b", NEMO))
+        ]
+        codes = sorted(p.wait(timeout=60) for p in procs)
+        for p in procs:
+            p.communicate()
+        assert codes[0] == 0 and codes[1] != 0, (attempt, codes)
+        for tag, extra in (("a", {}), ("b", NEMO)):
+            _bash(repo, JOB, "wait", f"j{attempt}{tag}", "--max", "20", **extra)
+
+
+def test_ticker_writes_under_the_nemotron_root(repo: Path) -> None:
+    ck = _set_nemo_checkpoint(repo, 2)
+    proc = subprocess.Popen(
+        [BASH, "-c", f"bash {W}/ticker.sh & wait"],
+        cwd=repo,
+        env=_env(repo, TICK_SECONDS="1", **NEMO),
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        assert _start(repo, "fin", 0, 0, **NEMO).returncode == 0
+        _bash(repo, JOB, "note", "scoring", **NEMO)
+        time.sleep(3.6)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    lines = (ck / "PROGRESS.md").read_text().splitlines()
+    assert lines and all(x.endswith("next: scoring") for x in lines), lines
+    assert not (repo / "results" / "comparison-final").exists()
+
+
+def test_nemotron_launcher_runs_checkpoint_1_with_its_own_files(repo: Path) -> None:
+    _ready_nemo(repo)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "1"
+    assert not (repo / ".worker_state" / "checkpoint").exists()
+    argv = _argv(repo)
+    assert argv[argv.index("--settings") + 1] == f"{NW}/settings.json"
+    assert argv[argv.index("--agents") + 1] == f"{NW}/agent.json"
+    assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
+    assert argv[argv.index("--effort") + 1] == "xhigh"
+    joined = "\n".join(argv)
+    assert "This launch runs checkpoint 1; output folder results/nemotron/checkpoint-1/" in joined
+    prompt = (repo / NW / "prompt.md").read_text(encoding="utf-8").replace("\r", "")
+    assert prompt.strip()[:40] in joined
+    ck = repo / "results" / "nemotron" / "checkpoint-1"
+    env_txt = (ck / "launch-env.txt").read_text()
+    assert "experiment: nemotron" in env_txt and "checkpoint: 1" in env_txt
+    assert re.search(r" LAUNCH END exit=0$", (ck / "RUNLOG.md").read_text().splitlines()[-1])
+    assert len(list((repo / "runs" / "worker").glob("*-nemotron-ckpt-1/session.jsonl"))) == 1
+    assert not (repo / ".worker_state" / "nemotron" / "lock").exists()
+    assert not (repo / "results" / "comparison-final").exists()
+
+
+def test_nemotron_launcher_refuses_unfilled_placeholders(repo: Path) -> None:
+    _ready_nemo(repo)
+    prompt = repo / NW / "prompt.md"
+    prereg = repo / "specs" / "nemotron_experiment" / "preregistration.md"
+    # any placeholder left in either file blocks the launch (the shipped drafts have some; the
+    # humans remove them before the first launch, so the test adds its own)
+    for f, marker in ((prompt, "HUMAN-FILL"), (prereg, "TO-CONFIRM")):
+        original = f.read_text(encoding="utf-8")
+        f.write_text(original + f"\n<<{marker}: batch size>>\n", encoding="utf-8")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and marker in r.stdout and f.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+        f.write_text(original, encoding="utf-8")
+    assert _launch(repo, **NEMO).returncode == 0
+    # experiment 1 never checks these markers
+    assert _launch(repo).returncode == 0
+
+
+def test_nemotron_launcher_refuses_a_spec_with_human_fill(repo: Path) -> None:
+    _ready_nemo(repo)
+    for name in NEMO_SPECS:
+        spec = repo / "configs" / "experiments" / f"{name}.yaml"
+        original = spec.read_text(encoding="utf-8")
+        spec.write_text("# HUMAN-FILL: batch\n" + original, encoding="utf-8")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and "HUMAN-FILL" in r.stdout and f"{name}.yaml" in r.stdout, (
+            r.stdout
+        )
+        assert not (repo.parent / "argv.txt").exists()
+        assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+        spec.write_text(original, encoding="utf-8")
+    # a missing spec is refused too
+    missing = repo / "configs" / "experiments" / "nemo-b-mgsm11-l2r.yaml"
+    original = missing.read_text(encoding="utf-8")
+    missing.unlink()
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "nemo-b-mgsm11-l2r.yaml is missing" in r.stdout, r.stdout
+    missing.write_text(original, encoding="utf-8")
+    assert _launch(repo, **NEMO).returncode == 0
+
+
+def test_nemotron_filled_list_names_every_spec(repo: Path) -> None:
+    """The gate's wiring, whatever the state of the committed files: the nemotron root's
+    EXP_FILLED lists the four specs, and experiment 1's root lists nothing."""
+
+    def filled(experiment: str) -> list[str]:
+        r = _bash(
+            repo,
+            "-c",
+            f". {W}/experiments.sh; WORKER_EXPERIMENT={experiment} worker_experiment; "
+            'printf "%s\\n" $EXP_FILLED',
+        )
+        assert r.returncode == 0, r.stderr
+        return r.stdout.split()
+
+    nemo = filled("nemotron")
+    for name in NEMO_SPECS:
+        assert f"configs/experiments/{name}.yaml" in nemo, nemo
+    assert filled("comparison") == []
+
+
+def test_nemotron_launcher_needs_the_smoke_approval(repo: Path) -> None:
+    _ready_nemo(repo)
+    (repo / "results" / "nemotron" / "smoke" / "HUMAN_APPROVED").unlink()
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "results/nemotron/smoke/HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+
+
+def test_nemotron_checkpoint_2_gate_needs_approval_and_l2r_decision(repo: Path) -> None:
+    _ready_nemo(repo)
+    ck1 = repo / "results" / "nemotron" / "checkpoint-1"
+    ck1.mkdir(parents=True)
+    (ck1 / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck1 / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0 and "HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    _approve(ck1)
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "L2R_DECISION.md" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    # a decision file older than the launch end could come from the worker: refused
+    dec = ck1 / "L2R_DECISION.md"
+    dec.write_text("l2r: skip\n")
+    t = time.time() - 7200
+    os.utime(dec, (t, t))
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "not newer" in r.stdout and "L2R_DECISION.md" in r.stdout
+    t = time.time() + 60
+    os.utime(dec, (t, t))
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+    assert "checkpoint 2; output folder results/nemotron/checkpoint-2/" in "\n".join(_argv(repo))
+    (repo / "results" / "nemotron" / "checkpoint-2" / "DONE").write_text("")
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0 and "DONE" in r.stdout and "(1 2)" in r.stdout, r.stdout
+
+
+def _checkpoint_1_finished(repo: Path, decision: str | None) -> Path:
+    """Checkpoint 1 with DONE, HUMAN_APPROVED and (if given) an L2R_DECISION.md, both newer than
+    the end of its launch."""
+    ck1 = repo / "results" / "nemotron" / "checkpoint-1"
+    ck1.mkdir(parents=True)
+    (ck1 / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck1 / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+    _approve(ck1)
+    if decision is not None:
+        dec = ck1 / "L2R_DECISION.md"
+        dec.write_bytes(decision.encode())
+        t = time.time() + 60
+        os.utime(dec, (t, t))
+    return ck1
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "l2r: run\n",
+        "l2r: skip\n",
+        "l2r: skip\r\n",  # a file saved with Windows line endings
+        "Differences es +0.5 [-3, 4], en -1.0 [-5, 3]\n\nl2r: run\n\nPARD stands for diffusion.\n",
+    ],
+)
+def test_nemotron_checkpoint_2_accepts_exactly_one_l2r_directive(repo: Path, decision: str) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, decision)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "",  # neither
+        "The interval excludes 0 in Spanish; running L2R.\n",  # prose, no directive line
+        "l2r: run\nl2r: skip\n",  # both
+        "l2r: run\nl2r: run\n",  # the same one twice is not one line
+        "l2r: maybe\n",
+        "L2R: run\n",  # not the exact spelling
+        "l2r: run now\n",
+        "l2r:run\n",
+        "- l2r: run\n",  # a list item is no directive line
+    ],
+)
+def test_nemotron_checkpoint_2_refuses_a_decision_without_exactly_one_directive(
+    repo: Path, decision: str
+) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, decision)
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "exactly one directive line" in r.stdout, r.stdout
+    assert "L2R_DECISION.md" in r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+
+
+def test_nemotron_required_files_are_per_checkpoint(repo: Path) -> None:
+    _ready_nemo(repo)
+    flores = repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl"
+    # checkpoint 1: the exact main files, not any matching name
+    for path in (repo / "datasets" / "mgsm-cot-0shot-v1-main.jsonl", flores):
+        original = path.read_text()
+        path.unlink()
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and path.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        path.write_text(original)
+    # a pilot file of FLORES+ alone does not admit checkpoint 1
+    flores.unlink()
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-pilot.jsonl").write_text("{}\n")
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "flores-plus-devtest-v1-main.jsonl" in r.stdout, r.stdout
+    flores.write_text("{}\n")
+    assert _launch(repo, **NEMO).returncode == 0
+    # experiment 1's root keeps its glob check: any flores-plus-devtest-v1*.jsonl admits it
+    flores.unlink()
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-pilot.jsonl").unlink()
+    assert _launch(repo).returncode == 0  # flores-plus-devtest-v1.jsonl from _ready
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1.jsonl").unlink()
+    r = _launch(repo)
+    assert r.returncode != 0 and "flores" in r.stdout.lower()
+
+
+def test_nemotron_checkpoint_2_needs_the_mgsm11_file_and_checkpoint_1_mgsm_rows(
+    repo: Path,
+) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, "l2r: skip\n")
+    # the gated FLORES+ file and checkpoint 1's FLORES+ rows are not inputs of checkpoint 2
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl").unlink()
+    (repo / "datasets" / "mgsm-cot-0shot-v1-main.jsonl").unlink()
+    for path in (
+        repo / "datasets" / "mgsm11-cot-0shot-v1-main.jsonl",
+        repo / "results" / "nemo-a-mgsm" / "items.csv",
+    ):
+        original = path.read_text()
+        path.unlink()
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and path.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        path.write_text(original)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+
+
+def test_locks_are_per_experiment_root(repo: Path) -> None:
+    _ready_nemo(repo)
+    (repo / ".worker_state" / "nemotron").mkdir(parents=True)
+    pid = _live_pid()
+    try:
+        (repo / ".worker_state" / "lock").write_text(pid + "\n")
+        r = _launch(repo, **NEMO)  # experiment 1's lock does not block experiment 2
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert _launch(repo).returncode != 0  # but still blocks experiment 1
+        (repo / ".worker_state" / "lock").unlink()
+        (repo / ".worker_state" / "nemotron" / "lock").write_text(pid + "\n")
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and "Another worker" in r.stdout, r.stdout
+        assert _launch(repo).returncode == 0
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def test_nemotron_settings_json_policy() -> None:
+    cfg = json.loads((NEMO_SRC / "settings.json").read_text())
+    allow, deny = cfg["permissions"]["allow"], cfg["permissions"]["deny"]
+    # the shared job wrapper, nothing GPU-capable directly
+    assert "Bash(bash specs/comparison_experiment/worker/job.sh *)" in allow
+    assert "Bash" not in allow and "Bash(*)" not in allow
+    bash_allow = [a for a in allow if a.startswith("Bash(")]
+    # job.sh stop <name> (the L2R check stops its own job) rides on the job.sh rule
+    assert any(
+        _bash_rule_matches(a, "bash specs/comparison_experiment/worker/job.sh stop nemo-a-l2r")
+        for a in bash_allow
+    )
+    for cmd in (
+        "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
+        "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
+        "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
+        "uv run python -c 1",
+        "git push origin main",
+    ):
+        assert not any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    for cmd in (
+        "uv run python scripts/bench.py report configs/experiments/nemo-a-mgsm.yaml",
+        "uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml",
+    ):
+        assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    # the L2R check of the first samples (CPU, reads the run directory)
+    assert any(
+        _bash_rule_matches(
+            a, "uv run python scripts/check_l2r_trace.py --run-dir runs/x --langs es"
+        )
+        for a in bash_allow
+    )
+    # the report tables (T1-T6) on CPU, without figures: the figures are the humans'
+    report = "uv run python scripts/nemotron_report.py"
+    assert any(
+        _bash_rule_matches(a, f"{report} --no-figures --out-dir results/nemotron/checkpoint-1/t")
+        for a in bash_allow
+    )
+    for cmd in (
+        f"{report} --out-dir x --items y",
+        "uv run --with matplotlib python scripts/nemotron_report.py --out-dir x",
+    ):
+        assert not any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
+    # every deny rule of experiment 1 that is not a path rule is kept as is
+    exp1 = json.loads((WORKER_SRC / "settings.json").read_text())["permissions"]["deny"]
+    for rule in exp1:
+        if not rule.startswith(("Edit(", "Write(")):
+            assert rule in deny, rule
+    for tool in ("Edit", "Write"):
+        for tail in (
+            "results/nemotron/*/HUMAN_APPROVED",
+            "results/nemotron/*/L2R_DECISION.md",
+            "results/nemotron/*/RUNLOG.md",
+            "results/nemotron/*/PROGRESS.md",
+            "results/nemotron/*/jobs/**",
+            "results/nemotron/smoke/**",
+            "results/comparison-final/**",
+            ".worker_state/**",
+            "specs/nemotron_experiment/**",
+            "specs/comparison_experiment/**",
+            "configs/experiments/nemo-*.yaml",
+        ):
+            assert f"{tool}(./{tail})" in deny, (tool, tail)
+    agent = json.loads((NEMO_SRC / "agent.json").read_text())
+    assert set(agent) == {"experiment-worker"}
+    assert "results/nemotron/" in agent["experiment-worker"]["prompt"]
+    assert "job.sh" in agent["experiment-worker"]["prompt"]
+
+
+def test_nemotron_prompt_names_its_checkpoints_and_roots() -> None:
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    for needle in (
+        "results/nemotron/checkpoint-",
+        "configs/experiments/nemo-a-mgsm.yaml",
+        "configs/experiments/nemo-a-flores.yaml",
+        "configs/experiments/nemo-b-mgsm11.yaml",
+        "configs/experiments/nemo-b-mgsm11-l2r.yaml",
+        "HUMAN_APPROVED",
+        "L2R_DECISION.md",
+        "WORKER_EXPERIMENT=nemotron",
+        "COST.md",
+        "# Output contract",
+    ):
+        assert needle in text, needle
+    # Fast-dLLM v2-only rules are left out
+    for absent in ("sub-block 8", "results/comparison-final/checkpoint-<N>/", "speed_dllm.py"):
+        assert absent not in text, absent
+
+
+def _prompt_commands() -> list[str]:
+    """Every `uv run python scripts/<x>.py ...` command the prompt names (inside backticks), also
+    the `bench.py <sub> ...` shorthand and the command after `--` of a `job.sh start` line."""
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    out = []
+    for c in re.findall(r"`([^`]+)`", text):
+        c = c.split(" -- ")[-1]
+        if c.startswith("bench.py "):
+            c = "uv run python scripts/" + c
+        if c.startswith("uv run python scripts/"):
+            out.append(c)
+    return out
+
+
+def test_nemotron_prompt_commands_are_allowed_and_use_real_flags() -> None:
+    """Every script command the prompt names is allowed (settings.json for a direct run or the
+    nemotron root's job.sh list), and every `--flag` in it exists in that script's source."""
+    commands = _prompt_commands()
+    scripts = {re.match(r"uv run python scripts/(\w+)\.py", c).group(1) for c in commands}
+    assert {"bench", "nemotron_report", "table37", "token_cost", "check_l2r_trace"} <= scripts
+    allow = json.loads((NEMO_SRC / "settings.json").read_text())["permissions"]["allow"]
+    exp = (WORKER_SRC / "experiments.sh").read_text(encoding="utf-8")
+    job_scripts = set(
+        re.search(r"EXP_SCRIPTS='([^']+)'", exp.split("nemotron)")[1]).group(1).split("|")
+    )
+    for name in scripts:
+        assert any(f"scripts/{name}.py" in a for a in allow) or name in job_scripts, name
+    for cmd in commands:
+        name = re.match(r"uv run python scripts/(\w+)\.py", cmd).group(1)
+        source = (REPO / "scripts" / f"{name}.py").read_text(encoding="utf-8")
+        for flag in re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", cmd):
+            assert f'"{flag}"' in source, (cmd, flag)
+
+
+def test_nemotron_prompt_states_the_launch_prep_3_rules() -> None:
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    for needle in (
+        "--only-cell <cell_id> --no-report",
+        "`bench.py report <spec>`",
+        "report-<UTC timestamp",
+        "no-decode-steps",
+        "never build it from the slug",
+        "rows <spec> --complete-only",
+        "job.sh stop <name>",
+        "check_l2r_trace.py",
+        '`chosen == [min(cand)]` and `why == ["forced_leftmost"]`',
+        "L2R -> diffusion decoder, same weights (Nemotron)",
+        "--n-resamples 10000 --seed 0",
+        "union",
+        "unmatched",
+        "git diff --name-only <recorded sha> HEAD",
+        "all four must PASS",
+        "point estimates with no interval",
+        "Multiply the `score`, `ci95_low` and `ci95_high`",
+        "nfe_to_last_content",
+        "`l2r: run` or `l2r: skip`",
+    ):
+        assert needle in text, needle
+    # the copied rule that suppressed unvalidated measurements is gone
+    assert "not validated, or cut by the cap is listed as absent" not in text

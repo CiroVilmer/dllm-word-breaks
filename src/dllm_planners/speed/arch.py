@@ -2,11 +2,12 @@
 (config only, no weights). Research note:
 vault/10-research/investigations/2026-11-02-analytic-forward-cost.md.
 
-One parser per config family, chosen by `model_type`; adding a family (e.g. Nemotron-Labs-Diffusion)
-is one more parser in `PARSERS`. A parser raises on any config feature it does not model instead of
-guessing. Parameter counts match the safetensors headers of every registry model exactly
-[measured: tests/unit/test_speed_arch.py], except that the Qwen3-0.6B checkpoints store
-`lm_head.weight` although their embeddings are tied (`params` counts unique parameters).
+One parser per config family, chosen by `model_type`; adding a family is one more parser in
+`PARSERS` (Nemotron-Labs-Diffusion: `_nemotron_labs_diffusion`). A parser raises on any config
+feature it does not model instead of guessing. Parameter counts match the safetensors headers of
+every registry model exactly [measured: tests/unit/test_speed_arch.py], except that the
+Qwen3-0.6B checkpoints store `lm_head.weight` although their embeddings are tied (`params` counts
+unique parameters).
 """
 
 from __future__ import annotations
@@ -211,6 +212,25 @@ def _llada(config: Mapping[str, Any]) -> ArchDims:
     )
 
 
+def _nemotron_labs_diffusion(config: Mapping[str, Any]) -> ArchDims:
+    """Nemotron-Labs-Diffusion (`model_type: nemotron_labs_diffusion`): a Ministral3 encoder plus
+    one LM head, `diffusion_head`, used in both modes [sourced: modeling_nemotron_labs_diffusion.py
+    and modeling_ministral.py of nvidia/Nemotron-Labs-Diffusion-3B @ 0d51902d, read 2026-11-28:
+    `NemotronLabsDiffusionModel.__init__` builds `Ministral3Model` and `diffusion_head =
+    nn.Linear(hidden, vocab, bias=False)` (L181-182); `Ministral3Attention` has q/k/v/o without
+    bias and no q/k norm (L122-125); `Ministral3MLP` gate/up/down without bias (L205-207); two
+    RMSNorms per layer and a final one]. So Llama-like dims with no biases and no q/k norm. Only
+    `dlm_paradigm` 'bidirectional' (the pinned config) is modelled: 'block_diff' swaps in another
+    attention class (L172-173). The parameter count equals the safetensors headers' (3831659520)
+    [measured: tests/unit/test_speed_arch.py, tests/unit/data/safetensors_params.json]."""
+    paradigm = config.get("dlm_paradigm", "bidirectional")
+    if paradigm != "bidirectional":
+        raise ValueError(f"dlm_paradigm={paradigm!r}: only 'bidirectional' is modelled")
+    if config.get("sliding_window"):
+        raise ValueError("sliding_window set: sliding-window attention is not modelled")
+    return _llama_like(config, family="nemotron_labs_diffusion", qk_norm=False)
+
+
 PARSERS: dict[str, Callable[[Mapping[str, Any]], ArchDims]] = {
     "qwen2": _qwen2,
     "Fast_dLLM_Qwen": _qwen2,
@@ -219,6 +239,7 @@ PARSERS: dict[str, Callable[[Mapping[str, Any]], ArchDims]] = {
     "a2d-qwen3": lambda c: _llama_like(c, family="qwen3", qk_norm=True),
     "llama": lambda c: _llama_like(c, family="llama", qk_norm=False),
     "llada": _llada,
+    "nemotron_labs_diffusion": _nemotron_labs_diffusion,
 }
 
 

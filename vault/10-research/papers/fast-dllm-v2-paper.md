@@ -2,7 +2,7 @@
 type: paper
 status: draft
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-11-25
 author: ciro
 written_by: claude-code
 tags: [paper, fast-dllm-v2, block-diffusion, qwen2.5, multilingual-gap]
@@ -26,8 +26,8 @@ Wu et al. (NVIDIA, HKU, MIT), arXiv 2509.26328 v1, 30 de septiembre de 2025. Có
 - **Datos:** «the LLaMA-Nemotron post-training dataset» (§4.1) [verificado]; el apéndice A.1 dice «a subset», sin decir cuál [no verificado]. El paper no habla de idiomas.
   - La card del dataset no declara idiomas; tiene unos 22 M de muestras de math, 10 M de code, 0,7 M de science, 56 mil de instruction following, 40 mil de chat y 31 mil de safety [fuente: card de HF, leída por el subagente].
   - En una muestra propia de 1.600 registros de los 8 archivos, ninguno en español; todo inglés salvo un 5–10 % del chat [medido: `checkpoint-4/analysis/nemotron/language.csv`].
-- **Entrenamiento:** 2.500 pasos para el 7B, contexto 2048, batch 256 y lr 1e-5; unos 1,3 B de tokens según el apéndice A.1 (el abstract dice «~1B») [no verificado contra el PDF].
-- **Objetivo:** block diffusion con token shift (cada posición enmascarada se predice desde el estado de la anterior, «to preserve the pretrained AR model's representation quality»), complementary masking, atención causal entre bloques y bidireccional dentro del bloque [no verificado contra el PDF].
+- **Entrenamiento:** 2.500 pasos para el 7B, contexto 2048, batch 256 y lr 1e-5: «2,500 × 524,288 ≈1.31 billion tokens» (A.1); el abstract dice «∼1B». 64 A100, 12 h para el 7B (§4.1) [verificado 2026-11-25].
+- **Objetivo:** block diffusion con token shift: «prediction of a token at masked position 𝑖 uses the logit from its preceding position», «to preserve the pretrained AR model's representation quality». Usa complementary masking (dos vistas, 𝑚 y 1 − 𝑚). La pérdida es solo cross-entropy sobre los tokens enmascarados, sin un término AR aparte (§3) [verificado 2026-11-25]. La atención causal entre bloques y bidireccional dentro del bloque no se re-cotejó.
 - **Tabla 1, filas 7B, en inglés y zero-shot** [verificado]:
 
   | Modelo | HumanEval | MBPP | GSM8K | Math | IFEval | MMLU | GPQA | Promedio |

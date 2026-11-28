@@ -66,11 +66,11 @@ from dllm_planners.runs.config import validate_config  # noqa: E402
 from dllm_planners.runs.profiles import PROFILES, resolve_defaults  # noqa: E402
 from dllm_planners.speed.ar import (  # noqa: E402
     SCOPE,
-    ar_keys,
     batch_ladder,
     bench_alignment,
     memory_check_alignment,
     memory_check_ar,
+    require_ar_key,
     run_speed,
 )
 from dllm_planners.speed.batching import select_speed_items, speed_dataset  # noqa: E402
@@ -146,11 +146,10 @@ def main(argv: list[str] | None = None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
-    if get_entry(args.model).get("paradigm") != "autoregressive":
-        parser.error(
-            f"{args.model!r} is not an autoregressive model; this script is AR-only "
-            f"(scope {SCOPE}). AR keys: {', '.join(ar_keys())}"
-        )
+    try:  # AR-only, and HF causal LMs only (not a same-weights AR key such as Nemotron's)
+        require_ar_key(args.model)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.batch is not None:
         max_batch = args.batch
     elif args.max_batch is not None:
