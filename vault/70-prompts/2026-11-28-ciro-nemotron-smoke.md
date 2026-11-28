@@ -1,6 +1,6 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-28
 updated: 2026-11-28
 author: ciro
@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, nemotron, implementation, smoke, vm, overnight]
 stage: 2
 log: "[[2026-11-28-ciro-nemotron-experiment-build]]"
-consumed_by: ""
+consumed_by: "[[2026-11-28-ciro-nemotron-smoke-run]]"
 related: ["[[2026-11-26-nemotron-language-curve-design]]", "[[2026-11-25-nemotron-next-steps]]"]
 ---
 
