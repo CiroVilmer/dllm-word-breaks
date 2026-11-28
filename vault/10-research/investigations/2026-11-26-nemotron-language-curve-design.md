@@ -123,7 +123,8 @@ Fast-dLLM v2 se adaptó con 1,31 B tokens, en inglés y solo con pérdida de dif
 | Idioma | Hunspell | wordfreq | Espacios entre palabras | Factible |
 |---|---|---|---|---|
 | es, en | sí | sí | sí | ya existe |
-| de, fr, ru, bn | sí | sí | sí | sí, extendiendo la métrica |
+| de, fr, ru | sí | sí | sí | sí, extendiendo la métrica |
+| bn | no: `bn_BD.aff` no carga en spylls 0.1.7 (implementación, 2026-11-27) | sí | sí | con un léxico más débil (solo wordfreq) |
 | sw, te | sí | no | sí | con un léxico más débil (solo Hunspell) |
 | th | sí | no | **no** | no: la definición de palabra (`\p{L}+`) no aplica |
 | ja, zh | no | sí | **no** | no |
