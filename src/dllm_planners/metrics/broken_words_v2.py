@@ -1,6 +1,7 @@
-"""Broken-word scorer `broken_words@2`, in Spanish and English, next to `broken_words@1` (which is
-left unchanged). Decision: specs/comparison_experiment/decisions/02-metrics.md §1.2 (Ciro,
-2026-11-02); research and sources: vault/10-research/investigations/2026-11-02-broken-words-v2.md.
+"""Broken-word scorer `broken_words@2`, in Spanish and English (six more languages: MORE LANGUAGES
+below), next to `broken_words@1` (which is left unchanged). Decision:
+specs/comparison_experiment/decisions/02-metrics.md §1.2 (Ciro, 2026-11-02); research and
+sources: vault/10-research/investigations/2026-11-02-broken-words-v2.md.
 
 CHANGED IN PLACE on 2026-11-08 (plan docs/plans/2026-11-08-e3b-arms-and-pard.md, Task 8): the
 words of `@2` became `\\p{L}+` letter runs (spec-final §2.6) instead of v1's `\\S+` runs. The
@@ -28,6 +29,31 @@ and so by every reader: rescore (`bench.py score --metric broken_words@2`), neve
 - words inside an HTML/XML tag or comment, a fenced code block or an inline code span have the skip
   `markup` (they stay in the word count, unchecked, like `digits`; `markup_spans`). A "x<y and z>w"
   reads as a tag [hypothesis: rare].
+
+MORE LANGUAGES (2026-11-27, plan .superpowers/sdd/2026-11-27-nemotron-experiment, Task 7;
+NOT VALIDATED in any of them, no human labels, no floor measured): `SUPPORTED_LANGS` adds German,
+French, Russian, Bengali, Swahili and Telugu; Japanese, Chinese and Thai (`UNSUPPORTED_LANGS`)
+are refused, because their words are not separated by whitespace. es and en read exactly as
+before (same words, skips, partner and lexicons; the stamp stays `det2`). Per language:
+- the script of `other_script` is `SCRIPT[L]` (Latin for es, en, de, fr, sw; Cyrillic for ru;
+  Bengali for bn; Telugu for te). So an English word inside Russian, Bengali or Telugu text is
+  `other_script` (excluded), never `foreign`;
+- in bn and te a word is a run of letters plus the combining marks and zero-width (non-)joiners
+  after it (`word_spans`): their vowel signs and virama are not \\p{L};
+- no `proper_noun` skip in German (every noun is capitalised), so capitalised words there are
+  checked; the acronym skip stays;
+- the foreign partner (`OTHER_LANG`) is English for every language but English (Spanish);
+- the lexicon is Hunspell (`metrics/hunspell.py`) plus wordfreq where wordfreq has the language
+  (`ZIPF_LANGS`: bn, de, fr, ru besides es, en). KNOWN WEAKNESSES: sw and te are Hunspell only
+  (wordfreq would answer them with English frequencies) and have no `prefix_words`, so a
+  truncation is labelled only against words of the same output; bn is wordfreq only (its
+  Hunspell file does not load); the te list misses many inflected forms (e.g. "వెళ్తున్నాను")
+  and so over-reports non-words [measured: 2026-11-27, a few lookups]; sw_TZ dates from 2005;
+  at tau 1.5 wordfreq accepts many short truncations ("Garte" 1.76 in de, "maiso" 1.53 in fr;
+  "горо" 3.09 in ru) [measured: 2026-11-27]; French elisions split at the apostrophe, so
+  "aujourd'hui" gives "aujourd" + "hui" (Zipf in fr 3.54 for "aujourd"; "hui" is checked like any
+  word); `DUP_ALLOWLIST` is empty for the new languages; `SENTENCE_END` has no danda (।), so in bn
+  a sentence start after "।" is not seen.
 
 PROVISIONAL definitions [hypothesis: not validated against human annotation; the gate is
 02-metrics.md §5]:
@@ -131,7 +157,7 @@ from dllm_planners.metrics.words import (
     skip_reason,
     strip_punct,
 )
-from dllm_planners.tokenization.words import NO_WORD, letter_spans
+from dllm_planners.tokenization.words import NO_WORD, is_word_letter, letter_spans
 from dllm_planners.trace import io as trace_io
 
 SCORER = "broken_words@2"
@@ -144,8 +170,32 @@ DETECTOR = "det2"
 WORDS_STAMP = f"letters+nlcut+{DETECTOR}"
 
 
-LANGS = ("es", "en")
-OTHER_LANG = {"es": "en", "en": "es"}
+SUPPORTED_LANGS = ("es", "en", "de", "fr", "ru", "bn", "sw", "te")
+# refused: words are not separated by whitespace, so `\\p{L}+` runs are not words
+UNSUPPORTED_LANGS = ("ja", "zh", "th")
+LANGS = SUPPORTED_LANGS
+# the language whose lexicon makes an out-of-lexicon word `foreign`: English, and Spanish for
+# English
+OTHER_LANG = {lang: ("es" if lang == "en" else "en") for lang in SUPPORTED_LANGS}
+# the script of each language's letters (a word name check, `is_other_script`)
+SCRIPT = {
+    "es": "LATIN",
+    "en": "LATIN",
+    "de": "LATIN",
+    "fr": "LATIN",
+    "sw": "LATIN",
+    "ru": "CYRILLIC",
+    "bn": "BENGALI",
+    "te": "TELUGU",
+}
+# languages whose words are letters plus combining marks (vowel signs, virama): a `\\p{L}+` run
+# would cut a Bengali or Telugu word at every vowel sign
+MARK_JOINED_LANGS = frozenset({"bn", "te"})
+# languages that capitalise every noun: no `proper_noun` skip
+NO_PROPER_NOUN_SKIP = frozenset({"de"})
+# languages wordfreq has [measured: 2026-11-27, wordfreq.available_languages(); for "sw" and "te"
+# it silently answers with English, its "nearest match", so it is never asked about them]
+ZIPF_LANGS = frozenset({"es", "en", "de", "fr", "ru", "bn"})
 TAU = 1.5
 TAUS = (1.5, 2.0)
 PREFIX_ZIPF = 3.0
@@ -208,15 +258,42 @@ def markup_spans(text: str) -> list[tuple[int, int]]:
     return [m.span() for m in _MARKUP_RE.finditer(text)]
 
 
-def is_other_script(raw: str) -> bool:
-    """True when the word has a letter outside the Latin script (module doc). U+FFFD, ª and º do
-    not count; a Latin letter is one whose Unicode name contains LATIN."""
+_ZERO_WIDTH_JOINERS = "\u200c\u200d"  # ZWNJ, ZWJ: written inside Bengali and Telugu words
+
+
+def is_other_script(raw: str, script: str = "LATIN") -> bool:
+    """True when the word has a character outside `script` (module doc). U+FFFD, ª, º and the
+    zero-width (non-)joiners do not count; a character is in the script when its Unicode name
+    contains the script's name (LATIN, CYRILLIC, BENGALI, TELUGU)."""
     for ch in raw:
-        if ch in "�ªº":
+        if ch in "�ªº" or ch in _ZERO_WIDTH_JOINERS:
             continue
-        if "LATIN" not in unicodedata.name(ch, ""):
+        if script not in unicodedata.name(ch, ""):
             return True
     return False
+
+
+def word_spans(text: str, lang: str | None = None) -> list[tuple[int, int]]:
+    """[start, end) of each word: `letter_spans` (`\\p{L}+`), except in `MARK_JOINED_LANGS`, where a
+    run of letters also takes the combining marks (category M*) and zero-width (non-)joiners that
+    follow a letter of it."""
+    if lang not in MARK_JOINED_LANGS:
+        return letter_spans(text)
+    spans: list[tuple[int, int]] = []
+    start = None
+    for i, ch in enumerate(text):
+        if is_word_letter(ch) or (
+            start is not None
+            and (unicodedata.category(ch).startswith("M") or ch in _ZERO_WIDTH_JOINERS)
+        ):
+            if start is None:
+                start = i
+        elif start is not None:
+            spans.append((start, i))
+            start = None
+    if start is not None:
+        spans.append((start, len(text)))
+    return spans
 
 
 def is_adjacent(gap: str) -> bool:
@@ -240,17 +317,22 @@ def letter_words(
     stop_ids: Collection[int],
     special_ids: Collection[int] = frozenset(),
     newline: bool = False,
+    lang: str | None = None,
 ) -> list[Word]:
     """The `\\p{L}+` words of the text before the first stop token (with `newline`, also cut by
     `cut_result`: only the first line after the stripped start), each with every token that
     overlaps it (module doc). Needs `char_span` on every token (fill old traces first, see
     broken_words.ensure_char_spans). When the sample stopped by length, the last word is marked
     `cut_by_length`, as v1 does [hypothesis: it can also be a complete word]; not when the newline
-    cut found a newline, because the text then ended at the newline, not at the token budget."""
+    cut found a newline, because the text then ended at the newline, not at the token budget.
+    `lang` picks the per-language rules (`word_spans`, `SCRIPT`, `NO_PROPER_NOUN_SKIP`); None
+    reads like Spanish and English (Latin script, `\\p{L}+` runs, proper-noun skip on)."""
     tokens, text = cut_result(result, stop_ids, newline=newline)
     _, full = cut_at_stop(result, stop_ids)
     newline_cut = newline and "\n" in full.lstrip()
-    runs = letter_spans(text)
+    script = SCRIPT.get(lang, "LATIN")
+    proper_noun = lang not in NO_PROPER_NOUN_SKIP
+    runs = word_spans(text, lang)
     run_of_char = [NO_WORD] * len(text)
     for r, (start, end) in enumerate(runs):
         run_of_char[start:end] = [r] * (end - start)
@@ -283,13 +365,13 @@ def letter_words(
             skip = SKIP_SPECIAL
         elif not any(ch.isalpha() for ch in norm):
             skip = SKIP_NO_LETTERS  # a run of U+FFFD only
-        elif is_other_script(raw):
+        elif is_other_script(raw, script):
             skip = SKIP_OTHER_SCRIPT
         elif _in_spans(markup, markup_starts, start):
             skip = SKIP_MARKUP
         else:
             skip = chunk_skip(text[c_start:c_end]) or skip_reason(
-                raw, sentence_start=sentence_start
+                raw, sentence_start=sentence_start, proper_noun=proper_noun
             )
         texts = [text[t["char_span"][0] : t["char_span"][1]] for t in toks]
         words.append(
@@ -375,11 +457,16 @@ class HunspellLexicon:
         return self._cache[key]
 
     def zipf(self, norm: str, lang: str) -> float:
+        """wordfreq Zipf, 0.0 for a language wordfreq lacks (`ZIPF_LANGS`)."""
+        if lang not in ZIPF_LANGS:
+            return 0.0
         import wordfreq
 
         return float(wordfreq.zipf_frequency(norm, lang))
 
     def prefix_words(self, lang: str) -> tuple[str, ...]:
+        if lang not in ZIPF_LANGS:
+            return ()
         if lang not in self._prefix:
             import wordfreq
 
@@ -573,6 +660,10 @@ def classify(
 
 
 def _check_lang(lang: Any) -> str:
+    if lang in UNSUPPORTED_LANGS:
+        raise ValueError(
+            f"broken_words@2 cannot score the language {lang!r}: no whitespace word boundaries"
+        )
     if lang not in LANGS:
         raise ValueError(f"broken_words@2 needs the sample language, one of {LANGS}; got {lang!r}")
     return lang
@@ -603,7 +694,7 @@ def score_sample(
     stop_ids = set(manifest["model"]["stop_ids"])
     special = stop_ids | {manifest["model"]["mask_id"]}
     flores = is_flores_item(result["sample_id"])
-    words = letter_words(result, stop_ids=stop_ids, special_ids=special, newline=flores)
+    words = letter_words(result, stop_ids=stop_ids, special_ids=special, newline=flores, lang=lang)
     _, text = cut_result(result, stop_ids, newline=flores)
     evs = [evidence(lexicon, w, lang) if w.skip is None else None for w in words]
     vocab = lexicon.prefix_words(lang)
@@ -621,7 +712,7 @@ def score_sample(
             dup_raw = dup = pair_co = dup_start = None
         else:
             dup_raw = w.norm == prev.norm and is_adjacent(text[prev.end : w.start])
-            dup_decided = dup_raw and w.norm not in DUP_ALLOWLIST[lang]
+            dup_decided = dup_raw and w.norm not in DUP_ALLOWLIST.get(lang, frozenset())
             dup_start = dup_decided and w.sentence_start
             dup = dup_decided and not (dup_skip_sentence_start and w.sentence_start)
             pair_co = bool(set(reveal_fwds(text_pieces(prev))) & set(fwds))
@@ -738,9 +829,11 @@ def score_experiment(
     bad = sorted(item_id for item_id, lang in langs.items() if lang not in LANGS)
     if bad:
         more = " ..." if len(bad) > 5 else ""
+        refused = sorted({langs[i] for i in bad} & set(UNSUPPORTED_LANGS))
+        why = f"; {refused} have no whitespace word boundaries" if refused else ""
         raise ValueError(
             f"broken_words@2 supports the languages {LANGS}; dataset items with another one: "
-            f"{', '.join(bad[:5])}{more} (nothing was written)"
+            f"{', '.join(bad[:5])}{more}{why} (nothing was written)"
         )
     report = ScoreReport()
     pending: list[tuple[Path, list[dict[str, Any]]]] = []

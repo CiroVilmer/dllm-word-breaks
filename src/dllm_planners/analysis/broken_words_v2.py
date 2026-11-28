@@ -55,7 +55,16 @@ from dllm_planners.metrics.broken_words_v2 import OTHER_LANG, TAU, read_scored_r
 from dllm_planners.metrics.words import EXCLUDED
 
 SUMMARY_NAME = "summary_broken_words_v2.csv"
-LANG_NAMES = {"es": "Spanish", "en": "English"}
+LANG_NAMES = {
+    "es": "Spanish",
+    "en": "English",
+    "de": "German",
+    "fr": "French",
+    "ru": "Russian",
+    "bn": "Bengali",
+    "sw": "Swahili",
+    "te": "Telugu",
+}
 SUBTYPES = ("non_word", "splice", "duplicate")
 COUNTERS = (
     "words",

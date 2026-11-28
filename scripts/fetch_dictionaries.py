@@ -1,11 +1,13 @@
-"""Download the Hunspell dictionaries that `broken_words@2` needs (no GPU, about 22 MB).
+"""Download the Hunspell dictionaries that `broken_words@2` needs (no GPU, about 36 MB for all).
 
 The files come from LibreOffice/dictionaries at a pinned commit and every sha256 is checked
 (`dllm_planners.metrics.hunspell`). They go to .cache/hunspell/<commit>/ (gitignored). Existing
-files are only re-checked, so re-running is cheap.
+files are only re-checked, so re-running is cheap. Without --lang every language is fetched (es,
+en, de, fr, ru, sw, te; bn has no dictionary, see the hunspell module doc). Scoring a language
+other than English also needs English, its foreign partner.
 
 Usage:
-    uv run python scripts/fetch_dictionaries.py [--lang es --lang en] [--dest DIR]
+    uv run python scripts/fetch_dictionaries.py [--lang es --lang en ...] [--dest DIR]
 """
 
 from __future__ import annotations

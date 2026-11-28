@@ -11,9 +11,18 @@ from dllm_planners.metrics import hunspell
 
 def test_every_dictionary_has_a_pinned_hash_and_a_url():
     names = hunspell.files_of(("es", "en"))
-    assert len(names) == 48 and "es_UY.aff" not in names and set(names) == set(hunspell.SHA256)
+    assert len(names) == 48 and "es_UY.aff" not in names
+    others = hunspell.files_of(("de", "fr", "ru", "bn", "sw", "te"))
+    # bn_BD does not load in spylls 0.1.7 (module doc): Bengali has no Hunspell dictionary
+    assert len(others) == 10 and not any(n.startswith("bn_") for n in others)
+    assert set(names) | set(others) == set(hunspell.SHA256)
+    assert set(hunspell.LANG_DICTS) == {"es", "en", "de", "fr", "ru", "bn", "sw", "te"}
     assert hunspell.file_url("es_AR.aff").endswith(f"{hunspell.DICT_COMMIT}/es/es_AR.aff")
     assert hunspell.file_url("en_GB.dic").endswith("/en/en_GB.dic")
+    assert hunspell.file_url("de_DE_frami.dic").endswith("/de/de_DE_frami.dic")
+    assert hunspell.file_url("fr.aff").endswith("/fr_FR/dictionaries/fr.aff")
+    for name in ("ru_RU", "sw_TZ", "te_IN"):
+        assert hunspell.file_url(f"{name}.dic").endswith(f"/{name}/{name}.dic")
 
 
 def test_fetch_checks_the_hash_and_keeps_nothing_on_a_mismatch(tmp_path, monkeypatch):
