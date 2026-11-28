@@ -49,6 +49,33 @@ class AbsoluteAlignedBlocks:
 
 
 @dataclass(frozen=True)
+class PromptAlignedBlocks:
+    """Blocks of `block` positions aligned to the END OF THE PROMPT (Nemotron-Labs-Diffusion):
+    block j covers `[n + block*j, n + block*(j+1))` for prompt length `n`, with one window per
+    block. The model is fed the whole block for it. `max_new_tokens` must be at least one block;
+    a remainder smaller than a block is not generated."""
+
+    block: int = 32
+
+    def __post_init__(self) -> None:
+        if self.block < 1:
+            raise ValueError(f"block must be >= 1, got {self.block}")
+
+    def n_blocks(self, max_new_tokens: int) -> int:
+        if max_new_tokens < self.block:
+            raise ValueError(f"max_new_tokens must be >= {self.block}, got {max_new_tokens}")
+        return max_new_tokens // self.block
+
+    def open_block(
+        self, state: DecodeState, block_idx: int, mask_id: int, max_new_tokens: int
+    ) -> tuple[DecodeState, tuple[Window, ...]]:
+        start = int(state.tokens.numel())
+        end = start + self.block
+        opened = state.extend(self.block, mask_id)
+        return opened, (Window(start, end, start, end, start),)
+
+
+@dataclass(frozen=True)
 class SingleWindow:
     """One window over every generated slot, preallocated up front (full-diffusion style).
     The model is fed the whole sequence for every step."""
