@@ -75,13 +75,13 @@ FALLBACK_S_PER_SAMPLE = {
     "fast-dllm-v2-7b": 45.0,
     "fast-dllm-v2-1.5b": 20.0,
     "qwen3-0.6b-mdlm": 15.0,
-    # [hypothesis: placeholders from the design note (2026-11-26-nemotron-language-curve-design.md
-    # §11), not measured on Nemotron: Fast-dLLM v2 7B at B = 16 on MGSM took 3.7 s (L2R) and 2.8 s
-    # (PARD) per sample at 512 new tokens (reported by the design note from checkpoint 4; not
-    # re-read from results/ here), times f = 0.6 for the 3B; AR
-    # mode about 2 s per MGSM sample (a guess of the design note). Stated per 256 tokens like the
-    # rest: 0.6 * 3.7 * 256 / 512 = 1.11 (L2R; PARD would be 0.84) and 2 * 256 / 512 = 1.0. The
-    # GPU smoke (scripts/nemotron_smoke.py) replaces them.]
+    # Nemotron: placeholders of the design note (2026-11-26-nemotron-language-curve-design.md
+    # §11), not measured on Nemotron [hypothesis]. Their base: Fast-dLLM v2 7B at B = 16 on MGSM,
+    # 512 new tokens, 3.7 s (L2R) and 2.8 s (PARD) per sample [measured: the median wall_s that
+    # `bench.py plan` reads from the cp4-dllm-mgsm runs, read 2026-11-28], times f = 0.6 for the
+    # 3B; AR mode about 2 s per MGSM sample (the design note's guess). Stated per 256 tokens like
+    # the rest: 0.6 * 3.7 * 256 / 512 = 1.11 (L2R; PARD would be 0.84) and 2 * 256 / 512 = 1.0.
+    # The GPU smoke (scripts/nemotron_smoke.py) replaces them.
     "nemotron-labs-diffusion-3b": 1.11,
     "nemotron-labs-diffusion-3b-ar": 1.0,
 }
