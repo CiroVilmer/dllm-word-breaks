@@ -198,6 +198,19 @@ def test_batching_refused_outside_nemotron_batched_cells(tmp_path):
     assert any("length-bucketed" in problem for problem in p.problems), p.problems
 
 
+@pytest.mark.parametrize("tag", ["lb", "lb-x"])
+@pytest.mark.parametrize("cell", [TOPK, AR_B], ids=["topk", "ar"])
+def test_tag_cannot_fake_the_length_bucketed_marker(tmp_path, tag, cell):
+    with pytest.raises(SpecError, match="length-bucketed"):
+        make(tmp_path, [{**cell, "tag": tag}])
+
+
+def test_lb_tag_is_fine_on_a_loop_cell(tmp_path):
+    loop = {"model": DLLM, "rate": {"kind": "topk", "k": [2]}, "tag": "lb"}
+    (cell,) = expand(make(tmp_path, [loop]))
+    assert cell.slug == "k2-lb"
+
+
 def test_length_bucketed_batches_rule():
     from dllm_planners.speed.batching import batches_for, canonical_batches
 

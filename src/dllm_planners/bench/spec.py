@@ -367,6 +367,17 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         f"tag must not start with 'gen-b<digits>' on an AR cell (reserved), got {tag!r}",
     )
+    # `<rate>-b<B>-lb` is the slug of `batching: length-bucketed`: a padded batched cell's tag
+    # must not fake it (the scorer would read the same tag, `b<B>-lb`, and pair the two)
+    _require(
+        tag is None
+        or engine != ENGINE_BATCHED
+        or (tag != LENGTH_BUCKETED_SLUG and not tag.startswith(f"{LENGTH_BUCKETED_SLUG}-")),
+        where,
+        f"tag must not be {LENGTH_BUCKETED_SLUG!r} or start with '{LENGTH_BUCKETED_SLUG}-' on an "
+        f"engine {ENGINE_BATCHED} cell (reserved: the slug marker of batching: length-bucketed), "
+        f"got {tag!r}",
+    )
     grouping = raw.get("grouping", CO_REVEAL)
     _require(
         grouping in GROUPINGS,
