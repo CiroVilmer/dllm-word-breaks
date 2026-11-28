@@ -988,13 +988,20 @@ def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
-def shrink_problems(report: ItemsReport, existing: Path) -> list[str]:
+def shrink_problems(
+    report: ItemsReport, existing: Path, *, complete_only: bool = False
+) -> list[str]:
     """Why writing `report.rows` over `existing` would lose information (the `bench.py report`
     shrink rule applied to item rows): cells without a run directory, partial cells (they give
     no rows), and (run_id, item_id) rows of the existing file the new rows lack (an unreadable
-    or older-version file counts as all lost). Empty when the write is safe."""
-    problems = [f"{run_id}: no run directory" for run_id in report.missing]
-    problems += [f"{run_id}: partial cell (no rows)" for run_id in report.partial]
+    or older-version file counts as all lost). Empty when the write is safe. With
+    `complete_only` (`bench.py rows --complete-only`) the missing and partial cells are not
+    problems (they are listed apart by `excluded_cells`): only rows that the existing file has
+    and the new rows lack are."""
+    problems = []
+    if not complete_only:
+        problems = [f"{run_id}: no run directory" for run_id in report.missing]
+        problems += [f"{run_id}: partial cell (no rows)" for run_id in report.partial]
     if Path(existing).is_file():
         try:
             old = {(r["run_id"], r["item_id"]) for r in read_items_csv(existing)}
@@ -1007,6 +1014,15 @@ def shrink_problems(report: ItemsReport, existing: Path) -> list[str]:
                 f"{existing}: {len(lost)} existing row(s) would be lost, e.g. {lost[0]}"
             )
     return problems
+
+
+def excluded_cells(report: ItemsReport) -> list[str]:
+    """The cells of the spec that give no rows, one line each (`bench.py rows --complete-only`):
+    a cell without a run directory, or a partial one (some of its items not decoded yet). A
+    partial cell never gets rows."""
+    lines = [f"{run_id}: no run directory" for run_id in report.missing]
+    lines += [f"{run_id}: partial cell, not all its items are decoded" for run_id in report.partial]
+    return lines
 
 
 # --- CSV -------------------------------------------------------------------------------------

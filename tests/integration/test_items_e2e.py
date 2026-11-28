@@ -546,6 +546,43 @@ def test_rows_cli_refuses_to_shrink_and_never_writes_a_partial_cell(chain, monke
     assert cli.main(args) == 1 and "no run directory" in capsys.readouterr().err
 
 
+def test_rows_cli_complete_only_exports_complete_cells_and_lists_the_rest(
+    chain, monkeypatch, capsys
+):
+    import importlib.util
+    import shutil
+
+    spec_mod = importlib.util.spec_from_file_location("bench_cli3", ROOT / "scripts" / "bench.py")
+    cli = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(cli)
+    monkeypatch.setattr("dllm_planners.analysis.items.default_dims", dims_for)
+    work = chain["tmp"] / "complete-only"
+    runs, results = work / "runs", work / "results"
+    shutil.copytree(chain["runs"], runs)
+    shutil.copytree(chain["results"], results, dirs_exist_ok=True)
+    spec = chain["flores"]
+    out = results / spec.name / "items.csv"
+    out.unlink(missing_ok=True)  # no earlier export: nothing to lose
+    args = ["rows", str(spec.path), "--runs-dir", str(runs), "--results-dir", str(results)]
+    args += ["--datasets-dir", str(chain["tmp"])]
+    ar = next(c for c in expand(spec) if c.model == AR)
+    shutil.rmtree(runs / ar.run_id / "samples" / "flores-es-0000")  # the AR cell is partial
+    capsys.readouterr()
+    assert cli.main(args) == 1  # without the flag: refused, nothing written
+    assert "partial cell" in capsys.readouterr().err and not out.exists()
+    assert cli.main([*args, "--complete-only"]) == 0
+    printed = capsys.readouterr().out
+    assert "excluded 1 cell(s)" in printed and ar.run_id in printed and "partial cell" in printed
+    rows = read_items_csv(out)
+    assert {r["model"] for r in rows} == {DLLM} and len(rows) == 4  # a partial cell gets no rows
+    before = out.read_bytes()
+    # an existing export that holds more than the new rows would is never shrunk silently
+    shutil.rmtree(runs / next(c for c in expand(spec) if c.model == DLLM).run_id / "samples")
+    capsys.readouterr()
+    assert cli.main([*args, "--complete-only"]) == 1
+    assert out.read_bytes() == before
+
+
 def test_unsupported_word_break_languages_give_null_columns_not_an_error(tmp_path):
     """A spec with a ja item beside es: `broken_words@2` writes no row for ja (no whitespace word
     boundaries), the items rows carry null word-break columns for it, one warning names the

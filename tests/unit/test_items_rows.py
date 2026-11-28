@@ -390,6 +390,17 @@ def test_shrink_problems(tmp_path):
     assert gaps == ["r2: no run directory", "r3: partial cell (no rows)"]
     path.write_text("old,header\n", encoding="utf-8")
     assert "cannot be compared" in shrink_problems(ItemsReport(rows=[a, b]), path)[0]
+    # --complete-only: missing and partial cells are listed apart, not problems; lost rows still are
+    from dllm_planners.analysis.items import excluded_cells
+
+    gaps = ItemsReport(rows=[a, b], missing=["r2"], partial=["r3"])
+    assert shrink_problems(gaps, tmp_path / "none.csv", complete_only=True) == []
+    assert excluded_cells(gaps) == [
+        "r2: no run directory",
+        "r3: partial cell, not all its items are decoded",
+    ]
+    write_items_csv(path, [a, b])
+    assert len(shrink_problems(ItemsReport(rows=[a]), path, complete_only=True)) == 1
 
 
 def test_broken_words_tau_of_a_sample_without_words():
