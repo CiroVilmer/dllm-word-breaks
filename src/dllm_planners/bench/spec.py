@@ -36,8 +36,9 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   Group key `derive_from: <dLLM key>` (hf-generate only, `tag` required): the cell is built
   from the run of the same model paired with that dLLM, cut at this cell's stop set, with no
   model load (`bench/derive.py`); `plan` checks that it is exact.
-- `engine: batched, batch: [B, ...]` on rate kind `threshold` or `topk` (Fast-dLLM v2 only; `plan`
-  rejects it on any other model): the cell decodes static batches of B rows with
+- `engine: batched, batch: [B, ...]` on rate kind `threshold` or `topk` (Fast-dLLM v2, and
+  Nemotron-Labs-Diffusion as described below; `plan` rejects it on any other model): the
+  Fast-dLLM v2 cell decodes static batches of B rows with
   `decoding.batch_loop.decode_batch` (official batch_sample schedule, sub-block cache on, the
   planner per row, finished rows kept inert), one cell per rate value and batch size, slug
   `<rate slug>-b<B>` (`tau0.9-b16`, `k2-b16`). The scorer reads `b<B>` as the start of the tag

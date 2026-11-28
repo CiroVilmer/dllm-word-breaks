@@ -6,7 +6,7 @@ You run on a Google Cloud VM with one NVIDIA L4 24 GB, in a clone of the repo `d
 - **Branch.** Put any new code on a new local branch named as AGENTS.md says, with type `exp`, and keep your commits on it. You may commit locally; pushing is denied.
 - **Conventions.** Follow AGENTS.md "Claims and evidence" and "Research-code conventions": seed everything, count forward passes inside the loop, and write a manifest for every run.
 - **Approval.** Your launch is the humans' approval for this checkpoint's GPU jobs and for downloading Nemotron-Labs-Diffusion-3B (7.76 GB, one snapshot serves both registry keys).
-- **Worker and launch.** `WORKER_EXPERIMENT=nemotron bash specs/comparison_experiment/worker/run.sh` starts you (model `claude-opus-5-5`, effort `xhigh`, no fallback model). Start a GPU job only with `bash specs/comparison_experiment/worker/job.sh start <name> --gpu -- <command>`, and poll it with `job.sh wait`. The launcher exported the experiment to every command you run, so `job.sh` writes under `results/nemotron/checkpoint-<N>/` and accepts only this experiment's commands: `scripts/bench.py`, `scripts/check_env.py`, `scripts/download_models.py`, `scripts/batch_agreement.py` and `uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py [-rA]`. CPU commands run directly only from the scripts your `settings.json` allows: `scripts/bench.py` plan, status, score, aggregate, report and rows; `scripts/table37.py scores`; `scripts/token_cost.py`, `scripts/batch_agreement.py`, `scripts/build_benchmarks.py`, `scripts/fetch_dictionaries.py`, `scripts/fetch_literature.py`; and the pytest and ruff commands listed there. No arbitrary `python -c`. You cannot create `HUMAN_APPROVED` or `L2R_DECISION.md`: only a human does.
+- **Worker and launch.** `WORKER_EXPERIMENT=nemotron bash specs/comparison_experiment/worker/run.sh` starts you (model `claude-opus-5-5`, effort `xhigh`, no fallback model). Start a GPU job only with `bash specs/comparison_experiment/worker/job.sh start <name> --gpu -- <command>`, and poll it with `job.sh wait`. The launcher exported the experiment to every command you run, so `job.sh` writes under `results/nemotron/checkpoint-<N>/` and accepts only this experiment's commands: `scripts/bench.py`, `scripts/check_env.py`, `scripts/download_models.py`, `scripts/batch_agreement.py` and `uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py [-rA]`. CPU commands run directly only from the scripts your `settings.json` allows: `scripts/bench.py` plan, status, score, aggregate, report and rows; `scripts/table37.py scores`; `scripts/nemotron_report.py --no-figures` (the tables T1-T6); `scripts/token_cost.py`, `scripts/batch_agreement.py`, `scripts/build_benchmarks.py`, `scripts/fetch_dictionaries.py`, `scripts/fetch_literature.py`; and the pytest and ruff commands listed there. No arbitrary `python -c`. You cannot create `HUMAN_APPROVED` or `L2R_DECISION.md`: only a human does.
 - **Precedence.** Where this prompt and the design (`vault/10-research/investigations/2026-11-26-nemotron-language-curve-design.md`, Spanish) or the preregistration (`specs/nemotron_experiment/preregistration.md`) disagree, this prompt wins. Use them only for the definitions this prompt points to. Read the preregistration before the first job: it fixes the predictions, the metrics and the L2R condition, and you change none of them.
 
 # Reusable machinery (read it before writing your own)
@@ -27,9 +27,9 @@ The harness was built and tested on CPU before your first launch. Use it; do not
   - FLORES+: `datasets/gated/flores-plus-devtest-v1-main.jsonl` (962 main pairs; en→es is the Spanish condition, es→en the English one).
   - Scorers: MGSM exact match by the bench scorer (`quality_primary`: lm-eval 0.4.13 flexible-extract, the experiment 1 scorer; this is the score you report), FLORES+ corpus chrF++ (outputs stripped of leading whitespace, then cut at the first newline: OD-74).
   - MGSM extractor of the preregistered analysis: <<HUMAN-FILL: the extractor the humans chose after labelling the extractor-evaluation sheet (design §6, E1; preregistration §7); proposal and compatibility default: flexible-extract, the bench's `quality_primary`>>.
-  - `broken_words@2` in es, en, de, fr, ru, bn, sw and te (Task 7 of `docs/plans/2026-11-27-nemotron-experiment.md`; bn uses wordfreq only, sw and te Hunspell only: see `metrics/broken_words_v2.py`). It refuses ja, zh and th (no spaces between words): those languages have no word-break value, by design.
+  - `broken_words@2` in es, en, de, fr, ru, bn, sw and te (Task 7 of `docs/plans/2026-11-27-nemotron-experiment.md`; bn uses wordfreq only, sw and te Hunspell only: see `metrics/broken_words_v2.py`). On a spec that holds ja, zh or th items it skips those items and prints how many (no spaces between words): those languages have no word-break value, by design, and the other languages of the spec are scored.
   - `scripts/token_cost.py`: the token cost of each language's MGSM question relative to English, per tokenizer (CPU, tokenizers only).
-  - The per-item results rows (`bench.py rows`) and `scripts/table37.py scores` (task score per cell with a percentile 95% interval).
+  - The per-item results rows (`bench.py rows`), `scripts/nemotron_report.py` (the tables T1-T6 of the design §7 per cell and language, from the items.csv files) and `scripts/table37.py scores` (task score per cell with a percentile 95% interval, a cross-check of T1). Forwards per word is defined only in es, en, de, fr, ru, sw (`\p{L}+` words) and bn, te (the `broken_words@2` word); in ja, th and zh the report leaves it empty with the reason in its `note` column.
 - `scripts/bench.py plan|run|status|score|aggregate|report|rows` runs on `configs/experiments/*.yaml`. The specs of this experiment are pre-built and frozen (you cannot edit them): `configs/experiments/nemo-a-mgsm.yaml`, `nemo-a-flores.yaml`, `nemo-b-mgsm11.yaml` and `nemo-b-mgsm11-l2r.yaml`.
 - The smoke (`results/nemotron/smoke/report.md` and `report.json`, from `scripts/nemotron_smoke.py`) ran outside the worker before your first launch and a human approved it. It holds the batch-1 parity, the padding tests, the memory check, seconds per sample at each batch size and the saturation check. Read it before checkpoint 1.
 - Literature: `literature/README.md`. Fetch PDFs with `uv run python scripts/fetch_literature.py`. Nemotron-Labs-Diffusion is 2607.05722; PARD is 2607.24306.
@@ -94,7 +94,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 # Decision and statistics
 
-**No decision is yours.** Everything you deliver is descriptive and you assign no labels. The predictions P1–P5, their contrasts (table T6 of the design §7) and the L2R condition are read by the humans from your outputs (`scripts/nemotron_report.py`, preregistration). Report them absent with the reason "humans' analysis, preregistration".
+**No decision is yours.** Everything you deliver is descriptive and you assign no labels. The predictions P1–P5, their contrasts (table T6 of the design §7) and the L2R condition are read by the humans from your outputs (`scripts/nemotron_report.py`, preregistration). The L2R condition reads the T6 family "L2R → diffusion decoder, same weights (Nemotron)", row `PARD t=0.9`, benchmark `mgsm`, per language. Report the predictions and the condition absent with the reason "humans' analysis, preregistration"; copy the T6 table the tool writes, and read nothing from it.
 
 **Word breaks.** Word breaks per 100 scored words = non_word + splice of `broken_words@2`, pooled over the cell's items; duplicates are not word breaks. Use a Zipf threshold of 1.5 as primary and 2.0 as sensitivity. Do not tune it. Duplicates are reported apart: repetition (duplicates per 100 words).
 
@@ -106,7 +106,7 @@ List every dependency you add, with its version. Do CPU work on the tests' stub 
 
 **Quality** is descriptive: report scores with intervals only. The score you report is the bench scorer's `quality_primary` (MGSM flexible-extract exact match, the experiment 1 scorer) and corpus chrF++ for FLORES+. The MGSM extractor of the analysis is the one fixed under "Datasets and scoring" (a human fills it); if it differs from flexible-extract, the humans rescore afterwards; you do not rescore.
 
-**Intervals.** Paired bootstrap over items, 10,000 resamples, seed 0. Resample the Spanish and English versions of an item together, and resample within each benchmark. Per-cell score intervals come from `scripts/table37.py scores` (percentile bootstrap over the cell's items).
+**Intervals.** Percentile bootstrap over the cell's items (pairs), 10,000 resamples, seed 0, within each benchmark. The T1 intervals of record are those of `scripts/nemotron_report.py`; `scripts/table37.py scores` is a cross-check with another RNG stream, so its bounds differ slightly: report the tool's and list the cross-check apart. The paired contrasts (T6) are the tool's output; you compute none by hand.
 
 # Checkpoint 1: experiment A (Spanish and English control)
 
@@ -119,23 +119,28 @@ Cells: {AR, L2R, PARD τ = 0.9, top-k k = 2, top-k k = 4} × {es, en} × {MGSM (
 4. `bench.py plan --check-prompts` on both specs (CPU), and the batching check above.
 5. `bench.py run configs/experiments/nemo-a-mgsm.yaml`, then `bench.py run configs/experiments/nemo-a-flores.yaml`, each through `job.sh --gpu`, one at a time. Cells run in the order each spec lists them (AR, L2R, PARD, k = 4, k = 2): if the cap would cut a job, drop whole cells from the end of that order, MGSM before FLORES+.
 
-**L2R check.** After the first finished L2R sample in each language, read its `steps.jsonl`. Every decode step must have exactly one chosen position, the smallest of `cand`, with `why` = `forced_leftmost`. If not, stop: it is a model/harness failure, and no further L2R cell runs.
+**L2R check.** After the first finished L2R sample in each language, read its `steps.jsonl`. Every decode step (every row of `steps.jsonl` with `role` = `decode`; the commit and prefill rows are not checked) must have exactly one chosen position, the smallest of `cand`, with `why` = `forced_leftmost`. If not, stop: it is a model/harness failure, and no further L2R cell runs.
 
 **After each spec** (CPU):
 - `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`.
-- At the end: `uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables`.
+- At the end (both specs finished, or as many as ran):
+  1. `uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-1/tables/token_cost` (CPU, tokenizers only; the report needs its CSV);
+  2. `uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-1/tables/report --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv` (T1-T6 as CSV; add no `--ref-items`: the experiment 1 items.csv files are not on this VM, so the Qwen to Fast-dLLM v2 family of T6 is empty here);
+  3. `uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables` (the cross-check of T1).
+  If a step fails, report its tables absent with the error and continue with the others.
 
-**Outcome**, per cell and language, descriptive:
+**Outcome**, per cell and language, descriptive, from the report's CSV files:
 - scores with intervals (T1);
-- realized tokens per forward, forwards per output word and NFE from `summary.csv` (T2);
-- word breaks per 100 words (non_word + splice, Zipf τ 1.5; 2.0 as sensitivity) by hand arithmetic from `summary_broken_words_v2.csv`, with repetition beside it (T3);
-- outputs cut at the token cap, per cell and language (T4).
+- realized tokens per forward, forwards per output word and NFE (T2; forwards per word only where the table has a value, see above);
+- word breaks per 100 words (non_word + splice, Zipf τ 1.5; T3), with the 2.0 sensitivity and the repetition (duplicates per 100 words) by hand arithmetic from `summary_broken_words_v2.csv`;
+- outputs cut at the token cap, per cell and language (T4);
+- the paired differences the tool writes (T6), copied, not read.
 
 **RESULT.md headline for checkpoint 1:** the MGSM score of each of the five decoders, Spanish / English, with intervals, in one line.
 
 # Checkpoint 2: experiment B (MGSM in nine more languages)
 
-**First, read `results/nemotron/checkpoint-1/L2R_DECISION.md`.** The humans wrote it after reading checkpoint 1, with the paired MGSM PARD − L2R score difference and its 95% interval per language (design §5). It holds exactly one line `l2r: run` or `l2r: skip`. If the file is missing, or holds neither line, write one line saying so and exit without any GPU job.
+**First, read `results/nemotron/checkpoint-1/L2R_DECISION.md`.** The humans wrote it after reading checkpoint 1, with the paired MGSM PARD − L2R score difference and its 95% interval per language (design §5), read from the T6 file of checkpoint 1 (`T6_paired_differences.csv`, family "L2R → diffusion decoder, same weights (Nemotron)", row `PARD t=0.9`). It holds exactly one line `l2r: run` or `l2r: skip`. If the file is missing, or holds neither line, write one line saying so and exit without any GPU job.
 
 Cells:
 - `configs/experiments/nemo-b-mgsm11.yaml`: AR and PARD τ = 0.9 on bn, de, fr, ja, ru, sw, te, th and zh, 200 problems each.
@@ -144,11 +149,13 @@ Cells:
 **Order.** CPU first: `uv run python scripts/fetch_dictionaries.py` (all languages), `bench.py plan --check-prompts` on each spec you will run, and the batching check above. Then the jobs `nemo-b-mgsm11` and, if it runs, `nemo-b-mgsm11-l2r`, through `job.sh --gpu`, one at a time. Inside `nemo-b-mgsm11`, cells run in the order the spec lists them (AR, then PARD). If the cap would cut a job, drop whole cells from the end of this order.
 
 **After each spec** (CPU):
-- `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`. Word breaks exist only for bn, de, fr, ru, sw and te here (plus es and en from checkpoint 1); for ja, th and zh report them absent with the reason the scorer gives. If the scorer refuses the whole spec because of those languages, report word breaks absent for all nine with the error, and continue.
-- `uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-2/tables` (T5).
-- At the end: `uv run python scripts/table37.py scores --items <the checkpoint 2 items.csv files> --out-dir results/nemotron/checkpoint-2/tables`.
+- `bench.py score --metric broken_words@2 --taus 1.5,2.0`, `bench.py aggregate --metric broken_words@2`, `bench.py rows`. Word breaks exist only for bn, de, fr, ru, sw and te here (plus es and en from checkpoint 1): the scorer skips the ja, th and zh items and prints how many, and their word-break columns are null; report those three absent with that reason. If the scorer fails on the whole spec, report word breaks absent for all nine with the error, and continue.
+- At the end:
+  1. `uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-2/tables/token_cost` (T5);
+  2. `uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-2/tables/report --items <every Nemotron items.csv that exists: results/nemo-a-mgsm, results/nemo-a-flores, results/nemo-b-mgsm11 and, if it ran, results/nemo-b-mgsm11-l2r, each as <folder>/items.csv> --token-cost results/nemotron/checkpoint-2/tables/token_cost/token_cost.csv` (T1-T6 as CSV, es and en from checkpoint 1 included);
+  3. `uv run python scripts/table37.py scores --items <the checkpoint 2 items.csv files> --out-dir results/nemotron/checkpoint-2/tables` (the cross-check of T1).
 
-**Outcome**, per cell and language, descriptive, as in checkpoint 1 (T1–T4 for the nine languages), plus the token cost per language and tokenizer (T5).
+**Outcome**, per cell and language, descriptive, as in checkpoint 1 (T1–T4 and T6 for the nine languages), plus the token cost per language and tokenizer (T5). Forwards per word is empty for ja, th and zh, with the reason in the table's `note` column.
 
 **RESULT.md headline for checkpoint 2:** the MGSM score of AR and PARD per language, with intervals, in one line, and the L2R branch taken.
 
@@ -158,7 +165,7 @@ Cells:
 
 # Plots and tables
 
-Spanish and English always appear side by side. The figures (A1–A3, B1–B3) and tables T1–T6 of the design §7 are rendered by the humans with `scripts/nemotron_report.py` after each checkpoint: do not run it and do not build plots. Report each figure absent in RESULT.md with the reason "humans' report (`scripts/nemotron_report.py`)". You fill T1–T5 as markdown tables from the files above; T6 (paired differences) is the humans'.
+Spanish and English always appear side by side. The figures (A1–A3, B1–B3) of the design §7 are rendered by the humans with `scripts/nemotron_report.py` (with matplotlib) after each checkpoint: run it only with `--no-figures` and do not build plots. Report each figure absent in RESULT.md with the reason "humans' report (`scripts/nemotron_report.py`)". You fill T1–T6 as markdown tables from the CSV files that `scripts/nemotron_report.py --no-figures` writes (and the by-hand lines named above); you read no prediction from T6.
 
 # Output contract
 

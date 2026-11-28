@@ -16,7 +16,12 @@ from dllm_planners.decoding.batch_loop import decode_batch
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import decode_one
 from dllm_planners.runs.config import build_planner_for, build_windows_for, make_manifest
-from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS, PROFILES, chat_kwargs_for
+from dllm_planners.runs.profiles import (
+    BATCHED_FINISHED_ROWS,
+    NEMOTRON_KEYS,
+    PROFILES,
+    chat_kwargs_for,
+)
 from dllm_planners.serving.store import Generation
 from dllm_planners.serving.types import GenerationRequest, is_batched_model
 from dllm_planners.trace.sample import build_result
@@ -43,12 +48,27 @@ def render_conversation(tokenizer, messages, chat_kwargs: Mapping | None = None)
     )
 
 
+def nemotron_refusal(model_key: str) -> str | None:
+    """Why serving refuses a Nemotron key, or None for any other model."""
+    if model_key not in NEMOTRON_KEYS:
+        return None
+    return (
+        f"{model_key} cannot be served: the chat server is for Fast-dLLM v2 and Qwen models only "
+        "(it caches one adapter, and the Nemotron adapter keeps the first request's "
+        "max_new_tokens, which sets where its final block ends). The Nemotron experiment never "
+        "serves it; use scripts/bench.py or scripts/run.py"
+    )
+
+
 def _device(adapter) -> torch.device | str:
     return getattr(getattr(adapter, "model", None), "device", "cpu")
 
 
 class HarnessBackend:
     def __init__(self, model_key: str, *, loader: Loader | None = None) -> None:
+        refusal = nemotron_refusal(model_key)
+        if refusal is not None:
+            raise ValueError(refusal)
         self.model_key = model_key
         self.batched = is_batched_model(model_key)
         self.entry = get_entry(model_key)

@@ -41,3 +41,12 @@ def test_unknown_chat_model_is_refused(tmp_path):
     module = load_serve_script()
     with pytest.raises(SystemExit):
         module.main(["--chat-model", "no-such-model", "--chat-dir", str(tmp_path)])
+
+
+def test_nemotron_chat_models_are_refused(tmp_path):
+    import pytest
+
+    module = load_serve_script()
+    for key in ("nemotron-labs-diffusion-3b", "nemotron-labs-diffusion-3b-ar"):
+        with pytest.raises(SystemExit, match="cannot be served"):
+            module.main(["--chat-model", key, "--chat-dir", str(tmp_path)])

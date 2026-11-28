@@ -381,3 +381,33 @@ def test_left_pad_at_batch_of_one_matches_no_padding(tiny, mode):
         assert_same_row(padded.rows[0], ref.rows[0], padded.stats[0], ref.stats[0])
     with pytest.raises(ValueError, match="left_pad"):
         decode_batch_nemotron(tiny, [prompt], MAX_NEW, mode=mode, planner=pard(), left_pad=-1)
+
+
+def test_prefill_and_commit_logits_are_freed_before_the_next_forward(tiny):
+    """The last-row logits are copied, not viewed: a view keeps the whole [B, L, V] logits of a
+    prefill (or a commit) alive while the next forward runs (final review A, Minor 4). Tokens do
+    not change (`test_padded_rows_match_b1` and the single-loop test cover that)."""
+    import gc
+    import weakref
+
+    refs: list[weakref.ref] = []
+    seen_alive: list[bool] = []
+    original = tiny.forward
+
+    def spy(*args, **kwargs):
+        gc.collect()
+        # every earlier prefill / commit logits tensor must be gone before this forward starts
+        seen_alive.extend(ref() is not None for ref in refs)
+        out = original(*args, **kwargs)
+        if kwargs.get("use_causal_mask"):  # prefill and commit forwards (causal, diffusion off)
+            refs.append(weakref.ref(out.logits))
+        return out
+
+    tiny.forward = spy
+    try:
+        prompts = [rand_prompt(n, seed=4) for n in (9, 25)]
+        decode_batch_nemotron(tiny, prompts, MAX_NEW, mode="diffusion", planner=pard())
+    finally:
+        del tiny.forward  # drop the instance attribute: the class forward is back
+    assert refs and seen_alive, "the spy saw no causal forward followed by another forward"
+    assert not any(seen_alive), "a causal forward's logits stayed alive into the next forward"

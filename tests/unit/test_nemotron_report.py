@@ -104,6 +104,35 @@ def test_t1_one_row_per_cell_with_ci(rows):
     assert cell["value"] == pytest.approx(expected)
 
 
+def test_t2_forwards_per_word_only_where_the_word_count_is_valid():
+    from dllm_planners.metrics import broken_words_v2 as bw
+
+    # the report's language lists follow the metric's
+    assert set(N.NO_WORD_LANGS) == set(bw.UNSUPPORTED_LANGS)
+    assert set(N.MARK_WORD_LANGS) == set(bw.MARK_JOINED_LANGS)
+    rng = random.Random(1)
+    dec = DECODERS[1]
+    langs = ("es", "en", "bn", "ja")
+    data = [_row(*dec, lang, "mgsm", pair, rng) for lang in langs for pair in PAIRS]
+    for r in data:
+        if r["lang"] == "ja":  # items.py writes null there: no word count
+            r["nfe_gen_per_word"] = None
+    t2 = N.t2_speed(data, n_resamples=50)
+    fpw = {r["lang"]: r for r in t2 if r["metric"] == "forwards_per_word"}
+    assert set(fpw) == set(langs)
+    # es and en: the plain mean of the item values, as in experiment 1
+    for lang in ("es", "en"):
+        vals = [r["nfe_gen_per_word"] for r in data if r["lang"] == lang]
+        assert fpw[lang]["value"] == pytest.approx(sum(vals) / len(vals))
+        assert fpw[lang]["n"] == len(PAIRS) and "note" not in fpw[lang]
+    assert fpw["bn"]["value"] is not None and "combining marks" in fpw["bn"]["note"]
+    ja = fpw["ja"]
+    assert ja["value"] is None and ja["ci_lo"] is None and ja["n"] == 0
+    assert "no whitespace word boundaries" in ja["note"]
+    # the other T2 metrics of ja are there
+    assert {r["metric"] for r in t2 if r["lang"] == "ja"} >= {"tokens_per_forward", "nfe_total"}
+
+
 def test_t3_t4_labels(rows):
     t3 = N.t3_word_breaks(rows, n_resamples=100)
     assert {r["lang"] for r in t3} == {"es", "en"}
@@ -134,6 +163,45 @@ def test_t6_paired_differences_named_apart(rows):
         if r["comparison"] == N.QWEN_TO_FAST and r["benchmark"] == "mgsm" and r["lang"] == "en"
     )
     assert q["anchor"] == "Qwen AR"
+
+
+def test_t6_l2r_family_is_the_gate_statistic(rows):
+    """Third family: each Nemotron diffusion decoder minus Nemotron L2R (same weights), paired by
+    item per language and benchmark, named apart from the AR and Qwen families."""
+    rng = random.Random(2)
+    nem = "nemotron-labs-diffusion-3b"
+    l2r = [
+        _row(nem, "threshold-prefix", None, 1.0, "diffusion", lang, bench, pair, rng)
+        for lang in LANGS
+        for bench in ("mgsm", "flores")
+        for pair in PAIRS
+    ]
+    t6 = N.t6_differences([*rows, *l2r], n_resamples=200)
+    assert {r["comparison"] for r in t6} == {
+        N.AR_TO_DIFFUSION,
+        N.L2R_TO_DIFFUSION,
+        N.QWEN_TO_FAST,
+    }
+    fam = [r for r in t6 if r["comparison"] == N.L2R_TO_DIFFUSION]
+    # PARD t=0.9 against L2R: one row per benchmark and language; L2R is not its own contrast
+    assert {(r["benchmark"], r["lang"], r["decoder"]) for r in fam} == {
+        (b, lang, "PARD t=0.9") for b in ("mgsm", "flores") for lang in LANGS
+    }
+    assert {r["anchor"] for r in fam} == {f"{N.NEMOTRON} {N.L2R}"}
+    t1 = {
+        (r["benchmark"], r["model"], r["decoder"], r["lang"]): r["value"]
+        for r in N.t1_scores([*rows, *l2r], n_resamples=50)
+    }
+    for r in fam:
+        want = (
+            t1[(r["benchmark"], N.NEMOTRON, "PARD t=0.9", r["lang"])]
+            - t1[(r["benchmark"], N.NEMOTRON, N.L2R, r["lang"])]
+        )
+        assert r["value"] == pytest.approx(want)
+        assert r["ci_lo"] <= r["value"] <= r["ci_hi"] and r["n"] == len(PAIRS)
+    # the AR family now also reports L2R as a Nemotron decoder; Fast-dLLM v2 is untouched
+    ar = {(r["decoder"], r["lang"]) for r in t6 if r["comparison"] == N.AR_TO_DIFFUSION}
+    assert ("L2R", "es") in ar and ("PARD t=0.9", "es") in ar
 
 
 def test_report_writes_tables_and_figures(rows, tmp_path: Path):

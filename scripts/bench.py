@@ -53,8 +53,10 @@ only (a partial cell never gets rows). items.csv is gitignored until the team de
 item rows are committed. No other command writes or reads items.csv.
 
 `score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
-is broken_words@1, and `report` / `run` only ever use broken_words@1): Spanish and English, with
-each sample's language from its dataset item (`dllm_planners.metrics.broken_words_v2`). Its rows
+is broken_words@1, and `report` / `run` only ever use broken_words@1): es, en, de, fr, ru, bn,
+sw and te, with each sample's language from its dataset item
+(`dllm_planners.metrics.broken_words_v2`; items in ja, zh or th are skipped and counted, their
+word-break columns are null). Its rows
 go to results/<exp>/metrics/broken_words@2/, its summary to
 results/<exp>/summary_broken_words_v2.csv, its sheet (one language, --lang) to
 results/<exp>/annotation_v2_<lang>.csv; it needs the Hunspell dictionaries
@@ -229,6 +231,8 @@ def score(args: argparse.Namespace, spec) -> int:
         print(f"score failed: {err}", file=sys.stderr)
         return 1
     print(f"scored {len(report.scored)} run(s), {report.n_samples} sample(s)")
+    for skipped_lang, n in sorted(getattr(report, "skipped", {}).items()):
+        print(f"  skipped {n} sample(s) in {skipped_lang}: no whitespace word boundaries")
     for run_id in report.missing:
         print(f"  no run directory yet: {run_id}")
     for run_id in report.mismatched:

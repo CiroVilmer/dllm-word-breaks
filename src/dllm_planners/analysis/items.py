@@ -405,7 +405,8 @@ def generation_cost_columns(
 ) -> dict[str, Any]:
     """`nfe_gen` = decode + commit forwards of the row (the prefill role left out; a role absent
     from `nfe_by_role` ran 0 forwards) and `nfe_gen_per_word` = `nfe_gen / out_words` (`\\p{L}+`
-    words), null when there are no words. The roles are read from `nfe_by_role` whatever the
+    words; the `broken_words@2` word in bn and te; null in ja, zh and th, see `out_words`), null
+    when there are no words. The roles are read from `nfe_by_role` whatever the
     engine: AR rows have prefill 1 and decode; MDLM, LLaDA, Qwen3-MDLM and Dream loop rows have
     prefill 0 (their prefill returns no cost) and decode; Fast-dLLM v2 rows have prefill, decode
     and commit."""
@@ -419,6 +420,7 @@ def out_words(
     stop_ids: Iterable[int],
     special_ids: Iterable[int],
     newline: bool = False,
+    lang: str | None = None,
 ) -> int | None:
     """`\\p{L}+` words (`tokenization/words.py`, scheme `letters`; spec-final §2.6) of the output
     before the first stop token, special tokens (`special_ids`) left out: the text of the kept
@@ -428,9 +430,25 @@ def out_words(
     a token has no `char_span`: not computed, never 0 (`build_item_rows` refills the spans
     of older traces first, with `metrics.broken_words.ensure_char_spans`). With `newline` (FLORES
     items, spec-final §2.6, OD-74) only the first line after the stripped start counts: tokens
-    starting at or after the FLORES cut end are left out, the same cut `broken_words@2` makes."""
+    starting at or after the FLORES cut end are left out, the same cut `broken_words@2` makes.
+
+    `lang` picks the word definition where `\\p{L}+` is wrong (final review B, Important 2):
+    - bn and te (`MARK_JOINED_LANGS`): the `broken_words@2` word, a letter run that takes its
+      combining marks and zero-width joiners (`\\p{L}+` splits those words at every vowel sign:
+      a 3-word te phrase reads as 11 and a 4-word bn phrase as 6 [measured: 2026-11-28, the toy
+      strings of `test_out_words_by_language_final_review_b`]);
+    - ja, zh and th (`UNSUPPORTED_LANGS`): no whitespace word boundaries, so there is no word
+      count: null (the cost per word is undefined there, not 0);
+    - any other language or None (es, en and the rest): `\\p{L}+`, unchanged."""
+    from dllm_planners.metrics.broken_words_v2 import (
+        MARK_JOINED_LANGS,
+        UNSUPPORTED_LANGS,
+        word_spans,
+    )
     from dllm_planners.tokenization.words import count_letter_words
 
+    if lang in UNSUPPORTED_LANGS:
+        return None
     stops, special = set(stop_ids), set(special_ids)
     text = result["output_text"]
     end = len(text)
@@ -457,7 +475,10 @@ def out_words(
             continue
         if tok["id"] not in special:
             parts.append(text[span[0] : min(span[1], end)])
-    return count_letter_words("".join(parts))
+    joined = "".join(parts)
+    if lang in MARK_JOINED_LANGS:
+        return len(word_spans(joined, lang))
+    return count_letter_words(joined)
 
 
 SHORTFALL_COLUMNS = ("requested_total", "shortfall_steps", "shortfall_positions")
@@ -720,7 +741,12 @@ def build_item_rows(
         ensure_char_spans,
         sample_dirs,
     )
-    from dllm_planners.metrics.broken_words_v2 import SCORER as BW_SCORER
+    from dllm_planners.metrics.broken_words_v2 import (
+        SCORER as BW_SCORER,
+    )
+    from dllm_planners.metrics.broken_words_v2 import (
+        UNSUPPORTED_LANGS as UNSUPPORTED_BW_LANGS,
+    )
     from dllm_planners.metrics.broken_words_v2 import read_scored_rows, rows_dir
     from dllm_planners.metrics.words import is_flores_item
     from dllm_planners.scoring.quality import score_cell, source_revision
@@ -823,10 +849,27 @@ def build_item_rows(
                 stop_ids=stop_ids,
                 special_ids=special_ids,
                 newline=is_flores_item(item.id),
+                lang=item.lang,
             )
+            if n_out_words is None and item.lang in UNSUPPORTED_BW_LANGS:
+                note = (
+                    f"{cell.run_id}: out_words and nfe_gen_per_word are null in {item.lang} "
+                    "(no whitespace word boundaries: no word count)"
+                )
+                if note not in report.warnings:
+                    report.warnings.append(note)
             sample_bw = (bw or {}).get(item.id)
             if bw is not None and sample_bw is None:
-                raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
+                if item.lang not in UNSUPPORTED_BW_LANGS:
+                    raise ItemsError(f"{cell.run_id}/{item.id}: no {BW_SCORER} row (rescore)")
+                # no whitespace word boundaries there: the metric writes no row, the columns
+                # stay null (one warning per cell and language)
+                note = (
+                    f"{cell.run_id}: {BW_SCORER} has no rows in {item.lang} (no whitespace word "
+                    "boundaries): broken-word columns are null for those items"
+                )
+                if note not in report.warnings:
+                    report.warnings.append(note)
             if sample_bw is not None and sample_bw.pop("lang") != item.lang:
                 raise ItemsError(
                     f"{cell.run_id}/{item.id}: broken words scored in another language"

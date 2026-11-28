@@ -180,7 +180,11 @@ def test_stub_run_end_to_end(tmp_path, decode_spy, stub_weights):
         engine = manifest["regime"].get("engine")
         if cell.config.engine == "loop":
             assert engine is None, slug
+            # B = 1 runs record the model config's attention, as before
+            assert manifest["dtype"]["attn_impl"] == "stub", slug
             continue
+        # batched runs decode under the padded attention function: the manifest says so
+        assert manifest["dtype"]["attn_impl"] == PADDED_ATTENTION == engine["attn_implementation"]
         assert engine["name"] == "batched" and engine["batch_size"] == 2
         assert engine["pad_id"] == PAD_ID
         assert engine["attn_implementation"] == PADDED_ATTENTION

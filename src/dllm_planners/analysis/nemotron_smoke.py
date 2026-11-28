@@ -120,6 +120,9 @@ class SmokeConfig:
     quality_batch: int | None = None
     seed: int = 0
     max_new_tokens: int = 512
+    # the saturation cells on FLORES+ use the FLORES specs' budget (configs/experiments/
+    # nemo-a-flores.yaml), not the MGSM one
+    flores_max_new_tokens: int = 128
     n_parity: int = 32  # half es, half en
     n_padding: int = 8
     n_agreement: int = 64  # half es, half en; a subset of the quality items
@@ -140,6 +143,7 @@ STUB_SIZES = {
     "n_agreement": 4,
     "n_quality": 3,
     "n_saturation": 2,
+    "flores_max_new_tokens": 64,
 }
 
 
@@ -461,11 +465,12 @@ class Decoder:
         stop_ids: tuple[int, ...] | None = None,
         record_steps: bool = True,
         left_pad: int = 0,
+        max_new_tokens: int | None = None,
     ) -> Any:
         return decode_batch_nemotron(
             self.l.model,
             [list(p) for p in prompts],
-            self.max_new,
+            self.max_new if max_new_tokens is None else max_new_tokens,
             mode=mode_of(decoder),
             planner=planner_for(decoder) if decoder != "ar" else None,
             finished_rows="keep",
@@ -510,15 +515,38 @@ def read_raw(path: Path) -> list[dict[str, Any]]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
+def code_state() -> dict[str, Any]:
+    """The code a stored output came from: the git SHA, whether tracked files differ from HEAD,
+    and a short hash of `git diff HEAD` (the tracked changes themselves), so an agent that patches
+    the code between two runs of the same SHA does not get the old outputs reused. Untracked
+    files do not count, as in the run manifests (`trace.manifest.git_info`). Fields are None when
+    git is not available."""
+    import subprocess
+
+    from dllm_planners.trace.manifest import ROOT, git_info
+
+    info = git_info()
+    try:
+        diff = subprocess.run(
+            ["git", "diff", "HEAD"], cwd=ROOT, capture_output=True, check=True, timeout=60
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        diff = None
+    return {
+        "git_sha": info.get("sha"),
+        "git_dirty": info.get("dirty"),
+        "git_diff_sha": None if not diff else hashlib.sha256(diff).hexdigest()[:12],
+    }
+
+
 def settings_fingerprint(cfg: SmokeConfig, loaded: Loaded) -> str:
     """What a stored output depends on besides the item: max_new_tokens, the model revision,
-    the code (git SHA), stub or real, and the dtype. Raw records carry it; reuse needs a match."""
-    from dllm_planners.trace.manifest import git_info
-
+    the code (git SHA, dirty flag and a hash of the uncommitted diff, `code_state`), stub or real,
+    and the dtype. Raw records carry it; reuse needs a match."""
     payload = {
         "max_new_tokens": cfg.max_new_tokens,
         "revision": loaded.revision,
-        "git_sha": git_info().get("sha"),
+        **code_state(),
         "stub": loaded.stub,
         "dtype": str(loaded.dtype),
     }
@@ -660,16 +688,22 @@ class Smoke:
         run: str,
         section: str,
         catch_oom: bool = False,
+        max_new_tokens: int | None = None,
     ) -> Run:
         """Decode `batches` (lists of item ids) and keep every row; a CUDA OOM is recorded (and
-        the rest of the run skipped) when `catch_oom`, else raised."""
+        the rest of the run skipped) when `catch_oom`, else raised. `max_new_tokens` overrides
+        the smoke's budget for this run (the caller puts it in the run name)."""
         by_id = {i.id: i for i in items}
         out = Run()
         stop_ids = self.dec.stop_ids(decoder)
         res = None
         try:
             for batch in batches:
-                res = self.dec.batch(decoder, [self.prompt(by_id[i]) for i in batch])
+                res = self.dec.batch(
+                    decoder,
+                    [self.prompt(by_id[i]) for i in batch],
+                    max_new_tokens=max_new_tokens,
+                )
                 out.wall_s += res.wall_s
                 out.n_calls += 1
                 out.batch_sizes.append(len(batch))
@@ -1356,6 +1390,10 @@ def decide(padding: Mapping[str, Any] | None, agree: Mapping[str, Any] | None) -
     reasons = []
     if padding is None or "pass" not in padding:
         reasons.append("no padding section result")
+    elif "error" in padding:
+        # run_smoke stores pass: False on any exception (an OOM in the fp32 cast, a load error):
+        # that is not a failed check
+        reasons.append(f"artificial padding errored before the check finished: {padding['error']}")
     elif not padding["pass"]:
         reasons.append("artificial padding failed (fp32 logit check)")
     if agree is None or "modes" not in agree:
@@ -1428,9 +1466,11 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
         items = pick(s.pools[name], lang, cfg.n_saturation)
         by_id = {i.id: i for i in items}
         batches = canonical(s, items, b) if kind == "padded" else bucketed(s, items, b)
+        budget = cfg.flores_max_new_tokens if name == "flores" else cfg.max_new_tokens
+        tag = f"-t{budget}" if name == "flores" else ""  # a FLORES run never matches a 512 one
         for d in ("ar", "topk2"):
-            run = s.batched(d, items, batches, run=f"{d}/{kind}/b{b}/sat-{name}-{lang}",
-                            section="saturation")  # fmt: skip
+            run = s.batched(d, items, batches, run=f"{d}/{kind}/b{b}/sat-{name}-{lang}{tag}",
+                            section="saturation", max_new_tokens=budget)  # fmt: skip
             score = s.scorer(by_id, _texts(s, run.gens(), d))
             rows = list(run.rows.values())
             cells.append(
@@ -1439,6 +1479,7 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
                     "dataset": name,
                     "lang": lang,
                     "direction": FLORES_DIRECTION[lang] if name == "flores" else None,
+                    "max_new_tokens": budget,
                     "n": len(rows),
                     "metric": score["metric"],
                     "score": score["corpus"],
@@ -1452,6 +1493,7 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
         "batch": b,
         "decision_used": decision,
         "max_new_tokens": cfg.max_new_tokens,
+        "flores_max_new_tokens": cfg.flores_max_new_tokens,
         "cells": cells,
         "pass": None,
         "note": "informational: no pass criterion (design §6, E2.5)",
@@ -1845,20 +1887,24 @@ def _md_agreement(sec: Mapping[str, Any]) -> list[str]:
 
 def _md_saturation(sec: Mapping[str, Any]) -> list[str]:
     rows = [
-        (c["decoder"], c["dataset"], c.get("direction") or c["lang"], c.get("n"), c.get("metric"),
-         c.get("score"), c.get("mean_generated"), c.get("share_hit_max"), c.get("skipped"))
+        (c["decoder"], c["dataset"], c.get("direction") or c["lang"], c.get("max_new_tokens"),
+         c.get("n"), c.get("metric"), c.get("score"), c.get("mean_generated"),
+         c.get("share_hit_max"), c.get("skipped"))
         for c in sec["cells"]
     ]  # fmt: skip
+    flores = sec.get("flores_max_new_tokens")
     return [
         f"{sec['batching']} batches at B = {sec['batch']}, max_new_tokens "
-        f"{sec['max_new_tokens']}. MGSM: mean exact match (flexible-extract); FLORES+: corpus "
-        "chrF++.",
+        f"{sec['max_new_tokens']} on MGSM and {flores if flores is not None else 'n/a'} on "
+        "FLORES+ (the FLORES specs' value). MGSM: mean exact match (flexible-extract); FLORES+: "
+        "corpus chrF++.",
         "",
         *_table(
             (
                 "decoder",
                 "dataset",
                 "lang",
+                "max new tokens",
                 "n",
                 "metric",
                 "score",

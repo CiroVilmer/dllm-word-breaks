@@ -3,7 +3,8 @@
 Usage (matplotlib is not a project dependency yet, hence `--with`; `--no-figures` writes the
 tables without it):
     uv run --with matplotlib python scripts/nemotron_report.py --out-dir results/nemotron/report \
-        --items results/nemotron-a/items.csv results/nemotron-b/items.csv \
+        --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv \
+                results/nemo-b-mgsm11/items.csv [results/nemo-b-mgsm11-l2r/items.csv] \
         --ref-items results/cp4-dllm-mgsm/items.csv results/cp4-dllm-flores/items.csv \
                     results/cp1-main-mgsm/items.csv results/cp1-main-flores/items.csv \
                     results/cp3-ar-mgsm/items.csv results/cp3-ar-flores/items.csv \
@@ -15,7 +16,14 @@ cp4's): Fast-dLLM v2 L2R and PARD from cp4-dllm, Fast-dLLM v2 top-k k=2 and k=4 
 Qwen2.5-7B AR from cp3-ar. A repeated (cell, pair, seed) raises an error naming both files.
 
 Reads `items.csv` files (`bench.py rows`) and the `scripts/token_cost.py` CSV; no GPU, no model.
-Every value is raw per cell with a CI95 (bootstrap over pairs); differences only in T6.
+Every value is raw per cell with a CI95 (bootstrap over pairs); differences only in T6, in three
+families (AR -> diffusion and L2R -> diffusion decoder, both on the same Nemotron weights, and
+Qwen -> Fast-dLLM v2). The worker runs this script with `--no-figures` after each checkpoint (the
+Nemotron items only, so the Qwen family is empty there); the humans run it with matplotlib and the
+reference items for the figures and the full T6.
+The T1 intervals of record are this script's (percentile bootstrap over pairs, seed 0, 10,000
+resamples); `scripts/table37.py scores` intervals are a cross-check with another RNG stream, so
+their bounds differ slightly.
 Definitions: `dllm_planners.analysis.nemotron`.
 """
 

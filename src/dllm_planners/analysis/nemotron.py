@@ -5,9 +5,11 @@ Inputs are `items.csv` rows (`analysis.items.read_items_csv`) of the Nemotron ru
 experiment 1 reference runs (Fast-dLLM v2, Qwen), plus the `scripts/token_cost.py` rows. Every
 value is raw per cell with a CI95 from the repo's paired-bootstrap engine
 (`analysis.contrasts.bootstrap_contrast`, unit = `pair`, 10,000 resamples, seed 0, corpus chrF++
-recomputed on each resample). Differences appear only in T6 (paired by item), under two names:
-"AR -> diffusion, same weights" (Nemotron AR vs a Nemotron decoder) and "Qwen -> Fast-dLLM v2"
-(different weights, objective and tuning data). [hypothesis: not reviewed by a human]
+recomputed on each resample). Differences appear only in T6 (paired by item), under three names:
+"AR -> diffusion, same weights" (Nemotron AR vs a Nemotron decoder), "L2R -> diffusion decoder,
+same weights" (Nemotron L2R vs a Nemotron decoder: the statistic of the L2R gate, preregistration
+section 5) and "Qwen -> Fast-dLLM v2" (different weights, objective and tuning data).
+[hypothesis: not reviewed by a human]
 
 Cell = (model, decoder, lang) within one benchmark. Decoder label from the row: AR, `k=N`
 (top-k co-reveal; other groupings are suffixed), `L2R` (threshold-prefix tau = 1), `PARD t=T`.
@@ -48,6 +50,14 @@ LANG_ORDER: tuple[str, ...] = (
 # broken_words@2 lexicons: the 8 supported languages; bn has wordfreq only, sw and te Hunspell only.
 BW_LANGS: tuple[str, ...] = ("en", "de", "es", "fr", "ru", "bn", "sw", "te")
 WEAK_LEXICON = {"bn": "wordfreq only", "sw": "Hunspell only", "te": "Hunspell only"}
+
+# Forwards per word (T2): languages with no whitespace word boundaries have no word count; in bn
+# and te the word is the `broken_words@2` word (items.py `out_words(lang=...)`). A test pins these
+# two tuples to `metrics.broken_words_v2.UNSUPPORTED_LANGS` / `MARK_JOINED_LANGS`.
+NO_WORD_LANGS: tuple[str, ...] = ("ja", "th", "zh")
+MARK_WORD_LANGS: tuple[str, ...] = ("bn", "te")
+NO_WORD_NOTE = "absent: no whitespace word boundaries, so no word count"
+MARK_WORD_NOTE = "word = letter run with its combining marks (the broken_words@2 word)"
 
 MODEL_NAMES = (("nemotron", "Nemotron-3B"), ("fast-dllm", "Fast-dLLM v2"), ("qwen", "Qwen"))
 NEMOTRON, FAST, QWEN = "Nemotron-3B", "Fast-dLLM v2", "Qwen"
@@ -235,7 +245,13 @@ def t1_scores(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
 
 def t2_speed(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
     """Tokens per forward (mean of tpf_content), forwards per token (pooled), forwards per word,
-    NFE per item."""
+    NFE per item.
+
+    Forwards per word (decode + commit forwards over the output words) is computed only where
+    the word count is valid (final review B, Important 2): `\\p{L}+` words in es, en, de, fr, ru
+    and sw, the `broken_words@2` word (a letter run with its combining marks) in bn and te, whose
+    vowel signs `\\p{L}+` splits. In ja, th and zh (no whitespace word boundaries) it is absent:
+    one row per cell with value, CI and n empty (n = 0) and the reason in `note`."""
 
     def mean(name):
         return lambda _b: C.mean_metric("mean", name=name)
@@ -249,7 +265,31 @@ def t2_speed(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
         "forwards_per_word": (mean("fpw"), lambda _b: _num("nfe_gen_per_word")),
         "nfe_total": (mean("nfe"), lambda _b: _num("nfe_total")),
     }
-    return _table(rows, spec, n_resamples=n_resamples, seed=seed)
+    out = _table(rows, spec, n_resamples=n_resamples, seed=seed)
+    for r in out:
+        if r["metric"] == "forwards_per_word" and r["lang"] in MARK_WORD_LANGS:
+            r["note"] = MARK_WORD_NOTE
+    cells = {(r["benchmark"], r["model"], r["decoder"], r["lang"]) for r in out}
+    for bench, model, dec, lang in cells:
+        if lang in NO_WORD_LANGS:
+            out.append(
+                {
+                    "benchmark": bench,
+                    "model": model,
+                    "decoder": dec,
+                    "lang": lang,
+                    "metric": "forwards_per_word",
+                    "value": None,
+                    "ci_lo": None,
+                    "ci_hi": None,
+                    "n": 0,
+                    "note": NO_WORD_NOTE,
+                }
+            )
+    out.sort(
+        key=lambda r: (r["benchmark"], r["metric"], r["model"], r["decoder"], _lang_key(r["lang"]))
+    )
+    return out
 
 
 def t3_word_breaks(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
@@ -294,27 +334,33 @@ def t5_token_cost(cost_rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]
 # --- T6: paired differences ------------------------------------------------------------------
 
 AR_TO_DIFFUSION = "AR -> diffusion, same weights (Nemotron)"
+L2R_TO_DIFFUSION = "L2R -> diffusion decoder, same weights (Nemotron)"
 QWEN_TO_FAST = "Qwen -> Fast-dLLM v2 (different weights)"
+L2R = "L2R"  # `decoder_label` of threshold-prefix with tau >= 1
 
 
 def t6_differences(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
     """Paired-by-pair score differences (decoder minus anchor), per benchmark and language.
-    `AR_TO_DIFFUSION`: Nemotron AR -> each Nemotron diffusion decoder. `QWEN_TO_FAST`: Qwen AR
-    -> each Fast-dLLM v2 decoder. Pairs whose anchor cell is missing are skipped."""
+    `AR_TO_DIFFUSION`: Nemotron AR -> each Nemotron diffusion decoder (L2R included).
+    `L2R_TO_DIFFUSION`: Nemotron L2R -> each other Nemotron diffusion decoder (PARD, top-k): the
+    interval that decides the L2R gate, same weights, one pair of items per language.
+    `QWEN_TO_FAST`: Qwen AR -> each Fast-dLLM v2 decoder. Cells whose anchor is missing are
+    skipped."""
     out: list[dict[str, Any]] = []
     for bench in SCORE_BENCHES:
         srows = _stat_rows([r for r in rows if bench_of(r) == bench], score_stats(bench))
         cells = {r["cell"] for r in srows}
         metric = score_metric(bench)
-        for name, diff_model, anchor_model in (
-            (AR_TO_DIFFUSION, NEMOTRON, NEMOTRON),
-            (QWEN_TO_FAST, FAST, QWEN),
+        for name, diff_model, anchor_model, anchor_dec in (
+            (AR_TO_DIFFUSION, NEMOTRON, NEMOTRON, AR),
+            (L2R_TO_DIFFUSION, NEMOTRON, NEMOTRON, L2R),
+            (QWEN_TO_FAST, FAST, QWEN, AR),
         ):
             for cell in sorted(cells, key=lambda c: (c[1], _lang_key(c[2]))):
                 model, dec, lang = cell
-                if model != diff_model or dec == AR:
+                if model != diff_model or dec in (AR, anchor_dec):
                     continue
-                anchor = (anchor_model, AR, lang)
+                anchor = (anchor_model, anchor_dec, lang)
                 if anchor not in cells:
                     continue
                 res = C.bootstrap_contrast(
@@ -330,7 +376,7 @@ def t6_differences(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
                         "benchmark": bench,
                         "decoder": dec,
                         "lang": lang,
-                        "anchor": f"{anchor_model} {AR}",
+                        "anchor": f"{anchor_model} {anchor_dec}",
                         "value": res.estimate,
                         "ci_lo": res.ci_low,
                         "ci_hi": res.ci_high,
