@@ -13,9 +13,10 @@ be in the local HF cache (`uv run python scripts/download_models.py nemotron-lab
 the smoke never downloads them. `--stub`: CPU, a tiny random-weight model from the real remote
 code (config, code and tokenizer from the local HF cache), tiny sizes; checks the mechanics only.
 
-Each section writes `<out>/sections/<name>.json` and `<out>/raw/<name>.jsonl` when it finishes;
-`--sections` redoes only the named ones, and both reports are always rebuilt from every section
-file present. Logic: `dllm_planners.analysis.nemotron_smoke`.
+Each section writes `<out>/sections/<name>.json` and `<out>/raw/<name>.jsonl.gz` when it
+finishes; `--sections` redoes only the named ones, and both reports are always rebuilt from every
+section file present. Exit 1 when a section run in this invocation recorded an error or
+`pass: false` (they are printed). Logic: `dllm_planners.analysis.nemotron_smoke`.
 """
 
 from __future__ import annotations
@@ -74,10 +75,14 @@ def main(argv: list[str] | None = None, *, scorer=None) -> int:
 
         cfg = replace(cfg, **explicit)
     report = S.run_smoke(cfg, scorer=scorer)
-    failed = [n for n, sec in report["sections"].items() if "error" in sec]
     print(f"report: {a.out_dir / 'report.md'}  {a.out_dir / 'report.json'}")
     print(f"proposal (awaiting approval): {report['proposal']}")
-    return 1 if failed else 0
+    # only the sections run in this invocation decide the exit code
+    failed = S.failed_sections(report, cfg.sections)
+    if failed:
+        print(f"FAILED sections (error or pass: false): {', '.join(failed)}")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

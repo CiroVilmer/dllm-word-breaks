@@ -1,5 +1,5 @@
 """The Nemotron-Labs-Diffusion-3B smoke (design §6, E2; plan Task 10): parity, padding, memory,
-quality, agreement and saturation, written to `<out>/sections/<name>.json`, `<out>/raw/*.jsonl`
+quality, agreement and saturation, written to `<out>/sections/<name>.json`, `<out>/raw/*.jsonl.gz`
 and rebuilt into `<out>/report.json` and `<out>/report.md`. CLI: `scripts/nemotron_smoke.py`.
 
 It calls the model layer directly, not the bench (`bench.py` is wired in parallel, plan Task 5):
@@ -24,11 +24,14 @@ tokenizer; the tiny model's vocabulary is 512, so prompt ids >= 512 are folded i
 from __future__ import annotations
 
 import gc
+import gzip
+import hashlib
 import json
 import random
 import statistics
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -483,6 +486,30 @@ def release() -> None:
         torch.cuda.empty_cache()
 
 
+def raw_path(out_dir: Path, section: str) -> Path:
+    return out_dir / "raw" / f"{section}.jsonl.gz"
+
+
+def read_raw(path: Path) -> list[dict[str, Any]]:
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def settings_fingerprint(cfg: SmokeConfig, loaded: Loaded) -> str:
+    """What a stored output depends on besides the item: max_new_tokens, the model revision,
+    the code (git SHA), stub or real, and the dtype. Raw records carry it; reuse needs a match."""
+    from dllm_planners.trace.manifest import git_info
+
+    payload = {
+        "max_new_tokens": cfg.max_new_tokens,
+        "revision": loaded.revision,
+        "git_sha": git_info().get("sha"),
+        "stub": loaded.stub,
+        "dtype": str(loaded.dtype),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+
 # --------------------------------------------------------------------------------------------
 # the smoke context: caches shared between sections, raw files
 
@@ -504,6 +531,8 @@ class Smoke:
         self._prompts: dict[str, list[int]] = {}
         self.runs: dict[str, Run] = {}  # run key -> rows (this process)
         self._raw: dict[str, Any] = {}
+        self.settings = settings_fingerprint(cfg, loaded)
+        self.reuse_log: list[dict[str, Any]] = []  # reset per section by run_smoke
 
     # prompts ------------------------------------------------------------------------------
     def prompt(self, item: DatasetItem) -> list[int]:
@@ -512,10 +541,13 @@ class Smoke:
         return self._prompts[item.id]
 
     # raw files ----------------------------------------------------------------------------
+    def raw_path(self, section: str) -> Path:
+        return raw_path(self.cfg.out_dir, section)
+
     def open_raw(self, section: str) -> None:
-        path = self.cfg.out_dir / "raw" / f"{section}.jsonl"
+        path = self.raw_path(section)
         path.parent.mkdir(parents=True, exist_ok=True)
-        self._raw[section] = path.open("w", encoding="utf-8")
+        self._raw[section] = gzip.open(path, "wt", encoding="utf-8")
 
     def close_raw(self, section: str) -> None:
         handle = self._raw.pop(section, None)
@@ -524,8 +556,8 @@ class Smoke:
 
     def write_raw(self, section: str, record: Mapping[str, Any]) -> None:
         handle = self._raw[section]
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        handle.flush()
+        line = json.dumps({**record, "settings": self.settings}, ensure_ascii=False)
+        handle.write(line + "\n")
 
     def write_rows(self, section: str, run: str, rows: Iterable[Row]) -> None:
         for row in rows:
@@ -534,21 +566,39 @@ class Smoke:
 
     def found(self, run: str, ids: Sequence[str], sections: Sequence[str]) -> dict[str, list]:
         """Generated ids of `run` for the ids in `ids` that are stored: from this process, else
-        from the raw files of `sections` (never the file being rewritten). The raw files are
-        trusted to come from the same settings (one out dir per smoke configuration)."""
+        from the raw files of `sections` (never the file being rewritten), only records whose
+        settings fingerprint (`settings_fingerprint`) equals this run's. Every reuse is logged in
+        `reuse_log` (written to the section file as `reused_from`)."""
+        wanted = set(ids)
         found: dict[str, list[int]] = {}
         if run in self.runs:
-            found.update(self.runs[run].gens())
+            mine = {i: g for i, g in self.runs[run].gens().items() if i in wanted}
+            found.update(mine)
+            if mine:
+                self.reuse_log.append({"run": run, "source": "this process", "n": len(mine)})
         for section in sections:
-            if all(i in found for i in ids):
+            if wanted <= set(found):
                 break
-            path = self.cfg.out_dir / "raw" / f"{section}.jsonl"
+            path = self.raw_path(section)
             if section in self._raw or not path.exists():
                 continue
-            for line in path.read_text(encoding="utf-8").splitlines():
-                rec = json.loads(line)
-                if rec.get("run") == run and "gen_ids" in rec:
-                    found.setdefault(rec["item_id"], rec["gen_ids"])
+            n_before, skipped = len(found), 0
+            for rec in read_raw(path):
+                if rec.get("run") != run or "gen_ids" not in rec or rec["item_id"] not in wanted:
+                    continue
+                if rec.get("settings") != self.settings:
+                    skipped += 1
+                    continue
+                found.setdefault(rec["item_id"], rec["gen_ids"])
+            if len(found) > n_before or skipped:
+                self.reuse_log.append(
+                    {
+                        "run": run,
+                        "source": f"raw/{path.name}",
+                        "n": len(found) - n_before,
+                        "skipped_other_settings": skipped,
+                    }
+                )
         return {i: found[i] for i in ids if i in found}
 
     def stored(self, run: str, ids: Sequence[str], sections: Sequence[str]) -> dict | None:
@@ -589,6 +639,7 @@ class Smoke:
         by_id = {i.id: i for i in items}
         out = Run()
         stop_ids = self.dec.stop_ids(decoder)
+        res = None
         try:
             for batch in batches:
                 res = self.dec.batch(decoder, [self.prompt(by_id[i]) for i in batch])
@@ -601,6 +652,8 @@ class Smoke:
             if not (catch_oom and is_oom(err)):
                 raise
             out.oom, out.error = True, str(err).splitlines()[0] if str(err) else "OOM"
+        res = None
+        if out.oom:  # after the except block, so the exception and its frames are gone
             release()
         self.write_rows(section, run, out.rows.values())
         self.runs[run] = out
@@ -660,7 +713,9 @@ def section_parity(s: Smoke) -> dict[str, Any]:
         # (a) our loop + the native threshold rule vs the remote generate
         ours = s.dec.loop("native", ids)
         with torch.no_grad(), diffusion_mode(model, on=True):  # restores the flags after
-            out, nfe_official = model.generate(prompt, cfg.max_new_tokens, BLOCK, threshold=TAU)
+            out, nfe_official = model.generate(
+                prompt, cfg.max_new_tokens, BLOCK, threshold=TAU, eos_token_id=STOP_ID
+            )
         official = until_stop(out[0].tolist()[n:], (STOP_ID,))
         ours_row = _row(item, ours, (STOP_ID,))
         ours_no_prefill = ours_row.nfe - ours_row.nfe_by_role.get("prefill", 0)
@@ -756,78 +811,102 @@ def _max_delta(a: torch.Tensor, b: torch.Tensor) -> float:
     return float((a.float() - b.float()).abs().max())
 
 
-@torch.no_grad()
-def padding_logits(model: Any, ids: Sequence[int], n_pad: int, device: torch.device) -> dict:
-    """Max |delta logit| at the real positions between the prompt alone (stock attention, no
-    position ids: the B = 1 adapters' calls) and the prompt after `n_pad` pad tokens (padded
-    attention, per-row positions: the batched decoder's calls), B = 1. Diffusion: the causal
-    prefill, the masked block against the cache (diffusion on), the commit pass. AR: the causal
-    encoder forward of `ar_generate` over the prompt (all positions)."""
+@contextmanager
+def forced_keep(model: Any, keep: torch.Tensor) -> Iterator[None]:
+    """`padded_attention` with the key-padding mask `keep` set on every attention module even when
+    it is all True. (`padded_attention`'s own setter maps an all-True mask to None, the stock SDPA
+    path; forcing it keeps the explicit boolean-mask SDPA call, the kernel the padded side uses.)"""
+    from dllm_planners.models.nemotron_attention import KEY_PADDING_ATTR
+
+    with padded_attention(model):
+        for layer in model.encoder.layers:
+            setattr(layer.self_attn, KEY_PADDING_ATTR, keep)
+        yield
+
+
+def _diffusion_forwards(
+    model: Any, ids: torch.Tensor, block: torch.Tensor, pos: torch.Tensor | None
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Prefill (causal, cache kept), the masked block against the cache (diffusion on, cache not
+    updated), the commit (causal, cache updated). `pos` None: no position ids (the B = 1
+    adapters' calls); else `[1, L + 32]` per-row positions (the batched decoder's calls)."""
+    n = ids.shape[1]
+    kw = {} if pos is None else {"position_ids": pos[:, :n]}
+    bkw = {} if pos is None else {"position_ids": pos[:, n : n + BLOCK]}
+    with diffusion_mode(model, on=False):
+        pre = model(ids, use_cache=True, use_causal_mask=True, **kw)
+    with diffusion_mode(model, on=True):
+        blk = model(block, past_key_values=pre.past_key_values, use_cache=False, **bkw).logits
+    with diffusion_mode(model, on=False):
+        com = model(
+            block, past_key_values=pre.past_key_values, use_cache=True, use_causal_mask=True, **bkw
+        ).logits
+    return pre.logits[0], blk, com
+
+
+def _ar_forward(model: Any, ids: torch.Tensor, pos: torch.Tensor) -> torch.Tensor:
+    """The causal encoder forward of `ar_generate` over `ids`, logits of every position."""
     from transformers import DynamicCache
 
+    n = ids.shape[1]
+    with diffusion_mode(model, on=False):
+        out = model.encoder(
+            input_ids=ids,
+            position_ids=pos[:, :n],
+            past_key_values=DynamicCache(),
+            use_cache=True,
+            cache_position=torch.arange(n, device=ids.device),
+        )
+        return model.diffusion_head(out.last_hidden_state)[0]
+
+
+DELTA_KEYS = ("diffusion_prefill", "diffusion_block", "diffusion_commit", "ar_encoder")
+
+
+@torch.no_grad()
+def padding_logits(model: Any, ids: Sequence[int], n_pad: int, device: torch.device) -> dict:
+    """Max |delta logit| at the real positions, B = 1, for the diffusion prefill, the masked
+    block against the cache, the commit, and the AR encoder (all prompt positions). Three runs:
+    - `padded`: the prompt after `n_pad` pad tokens, padded attention, per-row positions (the
+      batched decoder's calls);
+    - `masked`: the prompt alone through the same masked SDPA call with an all-True mask (N = 0,
+      `forced_keep`), positions 0..L-1;
+    - `stock`: the prompt alone, stock attention, no position ids (the B = 1 adapters' calls).
+    `DELTA_KEYS` = padded vs masked: the pad effect alone, same kernel (the pass criterion).
+    `kernel_*` = masked vs stock: the kernel effect, no padding. `vs_stock_*` = padded vs stock."""
     n = len(ids)
     alone = torch.tensor([list(ids)], dtype=torch.long, device=device)
     padded = torch.tensor([[PAD_ID] * n_pad + list(ids)], dtype=torch.long, device=device)
     keep = torch.tensor([[False] * n_pad + [True] * (n + BLOCK)], device=device)
-    pos = row_positions(keep)
-    out: dict[str, float] = {}
+    keep0 = torch.ones(1, n + BLOCK, dtype=torch.bool, device=device)
+    pos, pos0 = row_positions(keep), row_positions(keep0)
 
     with diffusion_mode(model, on=False):
-        ref_pre = model(alone, use_cache=True, use_causal_mask=True)
-    seed = int(ref_pre.logits[0, -1].argmax())
+        seed = int(model(alone, use_cache=True, use_causal_mask=True).logits[0, -1].argmax())
     block = torch.tensor([[seed] + [MASK_ID] * (BLOCK - 1)], dtype=torch.long, device=device)
-    with diffusion_mode(model, on=True):
-        ref_blk = model(block, past_key_values=ref_pre.past_key_values, use_cache=False).logits
-    with diffusion_mode(model, on=False):
-        ref_com = model(
-            block, past_key_values=ref_pre.past_key_values, use_cache=True, use_causal_mask=True
-        ).logits
-    with padded_attention(model) as set_keep:
-        set_keep(keep)
-        with diffusion_mode(model, on=False):
-            pre = model(padded, position_ids=pos[:, : n_pad + n], use_cache=True,
-                        use_causal_mask=True)  # fmt: skip
-        blk_pos = pos[:, n_pad + n : n_pad + n + BLOCK]
-        with diffusion_mode(model, on=True):
-            blk = model(
-                block, past_key_values=pre.past_key_values, use_cache=False, position_ids=blk_pos
-            ).logits
-        with diffusion_mode(model, on=False):
-            com = model(
-                block,
-                past_key_values=pre.past_key_values,
-                use_cache=True,
-                use_causal_mask=True,
-                position_ids=blk_pos,
-            ).logits
-    out["diffusion_prefill"] = _max_delta(pre.logits[0, n_pad:], ref_pre.logits[0])
-    out["diffusion_block"] = _max_delta(blk, ref_blk)
-    out["diffusion_commit"] = _max_delta(com, ref_com)
-    out["diffusion_max_abs_logit"] = float(ref_blk.float().abs().max())
-    del ref_pre, pre
+    stock = _diffusion_forwards(model, alone, block, None)
+    with forced_keep(model, keep0):
+        masked = _diffusion_forwards(model, alone, block, pos0)
+    with forced_keep(model, keep):
+        pad = _diffusion_forwards(model, padded, block, pos)
+    pad = (pad[0][n_pad:], pad[1], pad[2])
+    out: dict[str, float] = {}
+    for k, name in enumerate(DELTA_KEYS[:3]):
+        out[name] = _max_delta(pad[k], masked[k])
+        out[f"kernel_{name}"] = _max_delta(masked[k], stock[k])
+        out[f"vs_stock_{name}"] = _max_delta(pad[k], stock[k])
+    out["diffusion_max_abs_logit"] = float(stock[1].float().abs().max())
+    del stock, masked, pad
 
-    with diffusion_mode(model, on=False):
-        cache_pos = torch.arange(n, device=device)
-        ref = model.encoder(
-            input_ids=alone,
-            position_ids=cache_pos[None],
-            past_key_values=DynamicCache(),
-            use_cache=True,
-            cache_position=cache_pos,
-        )
-        ref_logits = model.diffusion_head(ref.last_hidden_state)[0]
-        with padded_attention(model) as set_keep:
-            set_keep(keep[:, : n_pad + n])
-            ours = model.encoder(
-                input_ids=padded,
-                position_ids=pos[:, : n_pad + n],
-                past_key_values=DynamicCache(),
-                use_cache=True,
-                cache_position=torch.arange(n_pad + n, device=device),
-            )
-        our_logits = model.diffusion_head(ours.last_hidden_state)[0, n_pad:]
-    out["ar_encoder"] = _max_delta(our_logits, ref_logits)
-    out["ar_max_abs_logit"] = float(ref_logits.float().abs().max())
+    stock_ar = _ar_forward(model, alone, pos0)
+    with forced_keep(model, keep0[:, :n]):
+        masked_ar = _ar_forward(model, alone, pos0)
+    with forced_keep(model, keep[:, : n_pad + n]):
+        pad_ar = _ar_forward(model, padded, pos)[n_pad:]
+    out["ar_encoder"] = _max_delta(pad_ar, masked_ar)
+    out["kernel_ar_encoder"] = _max_delta(masked_ar, stock_ar)
+    out["vs_stock_ar_encoder"] = _max_delta(pad_ar, stock_ar)
+    out["ar_max_abs_logit"] = float(stock_ar.float().abs().max())
     return out
 
 
@@ -860,8 +939,12 @@ def section_padding(s: Smoke) -> dict[str, Any]:
                     "decode": decodes,
                 }
             )
-    delta_keys = ("diffusion_prefill", "diffusion_block", "diffusion_commit", "ar_encoder")
-    worst = {k: max(r["max_abs_delta"][k] for r in rows) for k in delta_keys}
+    worst = {k: max(r["max_abs_delta"][k] for r in rows) for k in DELTA_KEYS}
+    kernel = {
+        f"{p}{k}": max(r["max_abs_delta"][f"{p}{k}"] for r in rows)
+        for p in ("kernel_", "vs_stock_")
+        for k in DELTA_KEYS
+    }
     ident = {d: sum(r["decode"][d]["identical"] for r in rows) for d in ("pard", "ar")}
     logits_pass = all(v <= PAD_LOGIT_TOL for v in worst.values())
     decode_pass = all(v == len(rows) for v in ident.values())
@@ -871,6 +954,10 @@ def section_padding(s: Smoke) -> dict[str, Any]:
         "tolerance": PAD_LOGIT_TOL,
         "dtype": str(s.l.dtype).replace("torch.", ""),
         "worst_max_abs_delta": worst,
+        "worst_kernel_delta": kernel,
+        "delta_basis": "padded vs the same prompt alone through the same masked SDPA call (N = 0); "
+        "kernel_* = masked vs stock path without padding, vs_stock_* = padded vs stock path "
+        "(informational, not part of the pass)",
         "n_rows": len(rows),
         "n_identical_decodes": ident,
         "logits_pass": logits_pass,
@@ -936,10 +1023,7 @@ def section_memory(s: Smoke) -> dict[str, Any]:
             release()
             worst_rows.append(rec)
             s.write_raw("memory", {"run": f"{d}/worst/b{b}", **rec})
-    passed = [
-        b for b in cfg.batch_sizes
-        if not any(r["oom"] for r in worst_rows if r["batch_requested"] == b)
-    ]  # fmt: skip
+    passed = passed_batches(worst_rows, cfg.batch_sizes)
     largest = max(passed) if passed else None
 
     items = pick_langs(s.pools["mgsm"], cfg.n_agreement)
@@ -987,8 +1071,21 @@ def section_memory(s: Smoke) -> dict[str, Any]:
         "speed": speed,
         "speed_timing": "decode_batch_nemotron wall time with record_steps=True (the bench path), "
         "summed over batches, divided by the rows; includes no model load",
+        "passed_batches": passed,
+        "pass_rule": "a batch size passes when, in both modes, the worst case ran without OOM and "
+        "every row generated max_new_tokens tokens (reached_cap)",
         "pass": largest is not None,
     }
+
+
+def passed_batches(worst_rows: Sequence[Mapping[str, Any]], sizes: Sequence[int]) -> list[int]:
+    """Batch sizes whose worst-case rows (both modes) all ran without OOM and reached the cap."""
+    out = []
+    for b in sizes:
+        rows = [r for r in worst_rows if r["batch_requested"] == b]
+        if rows and all(not r["oom"] and r["reached_cap"] for r in rows):
+            out.append(b)
+    return out
 
 
 def read_section(cfg: SmokeConfig, name: str) -> dict[str, Any] | None:
@@ -996,13 +1093,29 @@ def read_section(cfg: SmokeConfig, name: str) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+class NoBatchError(RuntimeError):
+    """The memory section ran and no batch size passed (or it failed): no quality batch."""
+
+
 def quality_batch(cfg: SmokeConfig) -> tuple[int, str]:
+    """`--quality-batch`; else the memory section's largest passed B; else, only when the memory
+    section has never run in this out dir, max(--batch-sizes). Raises `NoBatchError` when the
+    memory section ran and errored or passed no batch size (pass --quality-batch to override)."""
     if cfg.quality_batch is not None:
         return cfg.quality_batch, "--quality-batch"
     memory = read_section(cfg, "memory")
-    if memory is not None and memory.get("largest_passed_batch") is not None:
-        return int(memory["largest_passed_batch"]), "memory: largest batch without OOM"
-    return max(cfg.batch_sizes), "max(--batch-sizes): no memory section result"
+    if memory is None:
+        return max(cfg.batch_sizes), "max(--batch-sizes): the memory section has not run"
+    if "error" in memory:
+        raise NoBatchError(
+            f"the memory section failed ({memory['error']}); pass --quality-batch to choose B"
+        )
+    if memory.get("largest_passed_batch") is None:
+        raise NoBatchError(
+            "the memory section ran and no batch size passed (OOM or rows short of the cap); "
+            "pass --quality-batch to choose B"
+        )
+    return int(memory["largest_passed_batch"]), "memory: largest batch that passed"
 
 
 def paired_ci(diffs: Mapping[str, float], seed: int) -> dict[str, Any]:
@@ -1065,13 +1178,26 @@ def section_quality(s: Smoke) -> dict[str, Any]:
                     "score_b1": _mean([one.get(i) for i in ids]),
                     "score_batched": _mean([many.get(i) for i in ids]),
                     "paired": paired_ci(diffs, cfg.seed),
+                    "n_unscored": len(ids) - len(both),
                     "n_identical_tokens": ident["n_identical"],
                     "n_items": len(ids),
                 }
             )
     out["cells"] = cells
-    out["pass"] = all(c["paired"]["includes_zero"] is not False for c in cells)
+    out["pass_rule"] = "every cell: every item scored on both sides and the paired CI95 includes 0"
+    out["pass"] = quality_pass(cells)
     return out
+
+
+def quality_pass(cells: Sequence[Mapping[str, Any]]) -> bool:
+    """Every cell has all its items scored on both sides (paired n == n_items, no unscored
+    item) and a paired CI95 that includes 0; no cell at all is a failure."""
+    return bool(cells) and all(
+        c["paired"]["includes_zero"] is True
+        and c["paired"]["n"] == c["n_items"]
+        and c.get("n_unscored", 0) == 0
+        for c in cells
+    )
 
 
 def _mean(values: Iterable[float | None]) -> float | None:
@@ -1196,7 +1322,7 @@ def section_agreement(s: Smoke) -> dict[str, Any]:
         }
     out = {"batch": b, "batch_source": source, "n_items": len(items), "modes": modes}
     out["decision"] = decide(read_section(cfg, "padding"), out)
-    out["pass"] = out["decision"]["batching"] == "padded"
+    out["pass"] = None  # informational: the output is the decision (a proposal)
     return out
 
 
@@ -1302,7 +1428,10 @@ def planned_decodes(s: Smoke) -> dict[str, dict[str, int]]:
     decode calls. The quality and agreement batch is the one known now (it may change after the
     memory section)."""
     cfg = s.cfg
-    b, _ = quality_batch(cfg)
+    try:
+        b, _ = quality_batch(cfg)
+    except NoBatchError:
+        b = max(cfg.batch_sizes)  # only for the estimate; the quality section will refuse
     n_pads = len(cfg.pad_lengths)
     agree_items = pick_langs(s.pools["mgsm"], cfg.n_agreement)
     n_q = 2 * cfg.n_quality
@@ -1391,6 +1520,7 @@ def run_smoke(
         seed_all(cfg.seed)
         log(f"[run] {name} ...")
         smoke.open_raw(name)
+        smoke.reuse_log = []
         t0 = time.perf_counter()
         try:
             result = SECTION_FUNCS[name](smoke)
@@ -1409,12 +1539,25 @@ def run_smoke(
             "git_sha": env["git"]["sha"],
             "git_dirty": env["git"]["dirty"],
             "stub": cfg.stub,
+            "settings": smoke.settings,
+            "reused_from": smoke.reuse_log,
         }
         write_json(cfg.out_dir / "sections" / f"{name}.json", result)
         log(f"[done] {name}: pass={result.get('pass')} in {result['wall_s']:.1f} s"
             + (f" ERROR {result['error']}" if "error" in result else ""))  # fmt: skip
         release()
     return build_reports(cfg, env, plan)
+
+
+def failed_sections(report: Mapping[str, Any], sections: Iterable[str]) -> list[str]:
+    """The sections among `sections` (those run in this invocation) whose file records an error
+    or `pass: false` (`pass: null` is informational, never a failure)."""
+    out = []
+    for name in sections:
+        sec = report["sections"].get(name)
+        if sec is None or "error" in sec or sec.get("pass") is False:
+            out.append(name)
+    return out
 
 
 def build_reports(
@@ -1451,6 +1594,10 @@ def _f(x: Any, nd: int = 3) -> str:
     return str(x)
 
 
+def _g(x: float | None) -> str:
+    return "-" if x is None else f"{x:.3g}"
+
+
 def _table(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     lines += ["| " + " | ".join(_f(c) for c in r) + " |" for r in rows]
@@ -1473,13 +1620,32 @@ def _md_parity(sec: Mapping[str, Any]) -> list[str]:
 
 
 def _md_padding(sec: Mapping[str, Any]) -> list[str]:
-    rows = [(k, f"{v:.3g}", sec["tolerance"]) for k, v in sec["worst_max_abs_delta"].items()]
+    kern = sec.get("worst_kernel_delta", {})
+    rows = [
+        (
+            k,
+            f"{v:.3g}",
+            sec["tolerance"],
+            _g(kern.get(f"kernel_{k}")),
+            _g(kern.get(f"vs_stock_{k}")),
+        )
+        for k, v in sec["worst_max_abs_delta"].items()
+    ]
     ident = sec["n_identical_decodes"]
     return [
         f"n = {sec['n_prompts']} prompts x pads {sec['pad_lengths']} ({sec['n_rows']} rows), "
         f"{sec['dtype']}, B = 1. Tolerance {sec['tolerance']} is our choice (see PAD_LOGIT_TOL).",
         "",
-        *_table(("forward", "worst max abs delta logit", "tolerance"), rows),
+        *_table(
+            (
+                "forward",
+                "padded vs masked N=0 (pass)",
+                "tolerance",
+                "kernel: masked vs stock",
+                "padded vs stock",
+            ),
+            rows,
+        ),  # fmt: skip
         f"Full-decode token identity vs no padding: PARD {ident['pard']}/{sec['n_rows']}, "
         f"AR {ident['ar']}/{sec['n_rows']}. Logits pass: {_f(sec['logits_pass'])}; decode pass: "
         f"{_f(sec['decode_pass'])}.",
@@ -1514,7 +1680,8 @@ def _md_memory(sec: Mapping[str, Any]) -> list[str]:
             ),
             worst,
         ),  # fmt: skip
-        f"Largest batch without OOM: {_f(sec['largest_passed_batch'])}.",
+        f"Largest batch that passed (no OOM and every row at the cap, both modes): "
+        f"{_f(sec['largest_passed_batch'])}.",
         "",
         f"Seconds per sample ({sec['speed_timing']}):",
         "",

@@ -65,7 +65,7 @@ def test_stub_runs_every_section_and_rebuilds_on_partial_rerun(stub_ready, tmp_p
         assert "error" not in sec, (name, sec.get("error"), sec.get("traceback"))
         assert sec["wall_s"] >= 0 and sec["seed"] == 0 and sec["stub"] is True
         assert (out / "sections" / f"{name}.json").exists()
-        assert (out / "raw" / f"{name}.jsonl").exists()
+        assert (out / "raw" / f"{name}.jsonl.gz").exists()
     env = report["environment"]
     assert env["stub"] is True and env["seed"] == 0 and env["revision"]
     assert "sha" in env["git"] and "dirty" in env["git"]
@@ -109,3 +109,22 @@ def test_stub_runs_every_section_and_rebuilds_on_partial_rerun(stub_ready, tmp_p
     assert rebuilt["sections"]["parity"]["marker"] == "before-rerun"
     assert "marker" not in rebuilt["sections"]["padding"]
     assert set(rebuilt["planned_decodes_last_run"]) == {"padding"}
+
+    # padding: the pass delta is against the same masked kernel; the kernel effect is reported
+    assert set(padding_file["worst_kernel_delta"]) >= {"kernel_ar_encoder", "vs_stock_ar_encoder"}
+    # in-process reuse: the quality section's B = 1 outputs come partly from parity
+    quality_reuse = report["sections"]["quality"]["reused_from"]
+    assert any(r["source"] == "this process" and r["n"] > 0 for r in quality_reuse)
+    assert report["sections"]["agreement"]["pass"] is None  # informational: the decision
+
+    # a new process reuses the B = 1 outputs from the gzip raw files (same settings) ...
+    assert cli.main([*argv, "--sections", "agreement"], scorer=fake_scorer) == 0
+    agree = json.loads((out / "sections" / "agreement.json").read_text(encoding="utf-8"))
+    sources = {r["source"] for r in agree["reused_from"] if r["n"] > 0}
+    assert sources & {"raw/parity.jsonl.gz", "raw/quality.jsonl.gz"}
+    # ... and never across settings: another max_new_tokens skips them and decodes afresh
+    other = [*argv, "--sections", "agreement", "--max-new-tokens", "32"]
+    assert cli.main(other, scorer=fake_scorer) == 0
+    agree = json.loads((out / "sections" / "agreement.json").read_text(encoding="utf-8"))
+    from_raw = [r for r in agree["reused_from"] if r["source"].startswith("raw/")]
+    assert from_raw and all(r["n"] == 0 and r["skipped_other_settings"] > 0 for r in from_raw)

@@ -1,12 +1,101 @@
 """Pure pieces of the Nemotron smoke (`analysis/nemotron_smoke.py`): the decision rule, the cut at
-the first stop, the stub's id folding, stub sizes, the paired CI and the FLORES+ scorer path."""
+the first stop, the stub's id folding, stub sizes, the paired CI, the FLORES+ scorer path, and
+the guards of fix round 1 (quality pass, memory pass, quality batch source, exit-code sections,
+settings-matched reuse of gzip raw files)."""
 
+import gzip
+import json
 from pathlib import Path
 
 import pytest
 
 from dllm_planners.analysis import nemotron_smoke as S
 from dllm_planners.data.schema import DatasetItem
+
+
+def cell(includes_zero=True, n=3, n_items=3, n_unscored=0):
+    return {
+        "paired": {"includes_zero": includes_zero, "n": n},
+        "n_items": n_items,
+        "n_unscored": n_unscored,
+    }
+
+
+def test_quality_pass_needs_every_item_scored_and_a_ci_with_zero():
+    assert S.quality_pass([cell(), cell()])
+    assert not S.quality_pass([cell(), cell(includes_zero=None, n=0, n_unscored=3)])
+    assert not S.quality_pass([cell(n=2, n_unscored=1)])
+    assert not S.quality_pass([cell(includes_zero=False)])
+    assert not S.quality_pass([])
+
+
+def worst(b, decoder, oom=False, cap=True):
+    return {"batch_requested": b, "decoder": decoder, "oom": oom, "reached_cap": cap}
+
+
+def test_memory_pass_needs_no_oom_and_every_row_at_the_cap_in_both_modes():
+    rows = [
+        worst(16, "pard"),
+        worst(16, "ar"),
+        worst(32, "pard"),
+        worst(32, "ar", cap=False),
+        worst(64, "pard", oom=True),
+        worst(64, "ar"),
+    ]
+    assert S.passed_batches(rows, (16, 32, 64)) == [16]
+    assert S.passed_batches([], (16,)) == []
+
+
+def write_section(out, name, data):
+    path = out / "sections" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_quality_batch_source_and_refusal(tmp_path):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path, batch_sizes=(16, 32))
+    assert S.quality_batch(cfg) == (32, "max(--batch-sizes): the memory section has not run")
+    write_section(tmp_path, "memory", {"largest_passed_batch": 16})
+    assert S.quality_batch(cfg) == (16, "memory: largest batch that passed")
+    write_section(tmp_path, "memory", {"largest_passed_batch": None})
+    with pytest.raises(S.NoBatchError, match="no batch size passed"):
+        S.quality_batch(cfg)
+    write_section(tmp_path, "memory", {"error": "RuntimeError: boom"})
+    with pytest.raises(S.NoBatchError, match="memory section failed"):
+        S.quality_batch(cfg)
+    explicit = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path, quality_batch=8)
+    assert S.quality_batch(explicit) == (8, "--quality-batch")
+
+
+def test_failed_sections_counts_only_this_invocation():
+    report = {
+        "sections": {
+            "parity": {"pass": False},
+            "padding": {"pass": True},
+            "memory": {"error": "x", "pass": False},
+            "agreement": {"pass": None},
+        }
+    }
+    assert S.failed_sections(report, ["padding", "agreement"]) == []
+    assert S.failed_sections(report, ["parity", "memory", "padding"]) == ["parity", "memory"]
+    assert S.failed_sections(report, ["quality"]) == ["quality"]  # ran but wrote nothing
+
+
+def test_reuse_only_from_raw_records_with_the_same_settings(tmp_path):
+    raw = S.raw_path(tmp_path, "parity")
+    raw.parent.mkdir(parents=True)
+    with gzip.open(raw, "wt", encoding="utf-8") as fh:
+        for item, settings in (("a", "fp-same"), ("b", "fp-other")):
+            rec = {"run": "pard/b1", "item_id": item, "gen_ids": [1, 11], "settings": settings}
+            fh.write(json.dumps(rec) + "\n")
+    smoke = S.Smoke.__new__(S.Smoke)  # only the state `found` reads
+    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], "fp-same"
+    assert smoke.found("pard/b1", ["a", "b"], ("parity",)) == {"a": [1, 11]}
+    assert smoke.reuse_log == [
+        {"run": "pard/b1", "source": "raw/parity.jsonl.gz", "n": 1, "skipped_other_settings": 1}
+    ]
+    assert smoke.stored("pard/b1", ["a", "b"], ("parity",)) is None
 
 
 def agree(pard=(0.5, 0.5), ar=(0.5, 0.5)):

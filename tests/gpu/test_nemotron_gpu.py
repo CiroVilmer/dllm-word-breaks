@@ -4,9 +4,10 @@
   identity up to the first `<|im_end|>`, on 4 MGSM prompts (2 es, 2 en);
 - parity at B = 1, AR: our loop (`NemotronARAdapter` + top-k k = 1) vs the remote `ar_generate`,
   same prompts, token identity up to the first stop and the same NFE;
-- artificial padding: the same prompt alone vs after 1, 13 and 64 pad tokens (padded attention,
-  per-row positions), max |delta logit| at the real positions <= `PAD_LOGIT_TOL` (our choice, see
-  `analysis/nemotron_smoke.py`) for the prefill, the masked block, the commit and the AR encoder;
+- artificial padding: the same prompt after 1, 13 and 64 pad tokens vs alone through the same
+  masked SDPA call (N = 0, `forced_keep`), max |delta logit| at the real positions <=
+  `PAD_LOGIT_TOL` (our choice, see `analysis/nemotron_smoke.py`) for the prefill, the masked
+  block, the commit and the AR encoder; the stock-path (kernel) deltas are printed, not asserted;
 - every layer's `self_attn.diffusion_lm` is restored after an AR call, a diffusion call and a
   call that raises (also the attention implementation after a batched call that raises).
 
@@ -77,7 +78,7 @@ def test_diffusion_loop_matches_remote_generate(loaded, prompts):
         ours = decode(adapter, NativeThreshold(S.TAU), PromptAlignedBlocks(BLOCK), stop,
                       prompt[0], MAX_NEW)  # fmt: skip
         with torch.no_grad(), diffusion_mode(model, on=True):
-            out, nfe = model.generate(prompt, MAX_NEW, BLOCK, threshold=S.TAU)
+            out, nfe = model.generate(prompt, MAX_NEW, BLOCK, threshold=S.TAU, eos_token_id=STOP_ID)
         official = S.until_stop(out[0].tolist()[len(ids) :], (STOP_ID,))
         mine = S.until_stop(ours.output_ids[len(ids) :], (STOP_ID,))
         assert mine == official, (item_id, first_divergence(official, mine))
@@ -95,7 +96,7 @@ def test_ar_loop_matches_remote_ar_generate(loaded, prompts):
                           early_exit=True)  # fmt: skip
         ours = decode(adapter, build_planner("top-k", k=1), OneSlotWindow(), stop, prompt[0],
                       MAX_NEW)  # fmt: skip
-        with torch.no_grad(), diffusion_mode(model, on=True):
+        with torch.no_grad(), diffusion_mode(model, on=False):
             out, nfe = model.ar_generate(
                 prompt, max_new_tokens=MAX_NEW, eos_token_id=loaded.ar_stop_ids[0]
             )
