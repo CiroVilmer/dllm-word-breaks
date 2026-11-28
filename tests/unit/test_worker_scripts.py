@@ -1149,26 +1149,39 @@ def _running_gpu_job(ck: Path, name: str) -> str:
     return pid
 
 
-def test_gpu_scan_is_per_experiment_root(repo: Path) -> None:
+def test_gpu_check_is_global_across_experiment_roots(repo: Path) -> None:
+    # One GPU per VM: a running GPU job of any root blocks a GPU start in every root.
     ck1 = _set_checkpoint(repo, 0)
     ckn = _set_nemo_checkpoint(repo, 1)
     gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
-    pids = [_running_gpu_job(ck1, "exp1-gpu")]
+    pid = _running_gpu_job(ck1, "exp1-gpu")
     try:
-        # experiment 1's running GPU job blocks experiment 1 only
+        # experiment 1's running GPU job blocks experiment 1 and the Nemotron root
         r = _bash(repo, JOB, "start", "other", *gpu)
         assert r.returncode != 0 and "exp1-gpu" in r.stderr, r.stderr
         r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
-        assert r.returncode == 0, r.stderr
-        _bash(repo, JOB, "wait", "nemo-gpu", "--max", "20", **NEMO)
-        # a running Nemotron GPU job, in any of its checkpoints, blocks the Nemotron root
-        pids.append(_running_gpu_job(repo / "results" / "nemotron" / "checkpoint-2", "n2-gpu"))
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "exp1-gpu" in r.stderr and not (ckn / "jobs" / "nemo-gpu").exists()
+        # a CPU job is not blocked
+        assert _start(repo, "nemo-cpu", 0, 0, **NEMO).returncode == 0
+        _bash(repo, JOB, "wait", "nemo-cpu", "--max", "20", **NEMO)
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+    # once it ended (LOST: dead pid, no exit file) the Nemotron GPU job starts
+    r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
+    assert r.returncode == 0, r.stderr
+    _bash(repo, JOB, "wait", "nemo-gpu", "--max", "20", **NEMO)
+    # a running Nemotron GPU job, in any of its checkpoints, blocks both roots
+    pid = _running_gpu_job(repo / "results" / "nemotron" / "checkpoint-2", "n2-gpu")
+    try:
         r = _bash(repo, JOB, "start", "nemo-2", *gpu, **NEMO)
         assert r.returncode != 0 and "n2-gpu" in r.stderr, r.stderr
         assert not (ckn / "jobs" / "nemo-2").exists()
+        r = _bash(repo, JOB, "start", "exp1-next", *gpu)  # experiment 1, no env var
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "n2-gpu" in r.stderr and not (ck1 / "jobs" / "exp1-next").exists()
     finally:
-        for pid in pids:
-            subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
 
 
 def test_ticker_writes_under_the_nemotron_root(repo: Path) -> None:

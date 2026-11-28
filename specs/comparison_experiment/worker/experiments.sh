@@ -17,6 +17,9 @@
 #   EXP_PREV_FILES      human files that must exist in checkpoint N-1, newer than its last launch and job, like HUMAN_APPROVED
 #   EXP_FILLED          files that must not contain HUMAN-FILL or TO-CONFIRM when a launch starts
 # Budget caps in L4-hours are per checkpoint in each prompt; the USD cap of a session is WORKER_MAX_BUDGET_USD.
+# The GPU is shared by every root: job.sh's one-GPU-job check scans the checkpoint jobs of all these results roots,
+# whichever root starts the job. (The Nemotron smoke runs outside job.sh, so results/nemotron/smoke has no jobs.)
+WORKER_GPU_ROOTS="results/comparison-final results/nemotron"
 worker_experiment() {
   case "${WORKER_EXPERIMENT:-comparison}" in
     comparison)

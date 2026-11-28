@@ -108,17 +108,19 @@ needs_gpu() {
   return 1
 }
 
-# Prints the name of a RUNNING job with the gpu marker in any checkpoint of this experiment root (a LOST one does not
-# count), if there is one.
+# Prints the name of a RUNNING job with the gpu marker in any checkpoint of any experiment root (WORKER_GPU_ROOTS: one GPU
+# per VM, whichever worker started the job; a LOST one does not count), if there is one.
 running_gpu_job() {
-  local d s
-  for d in "$EXP_RESULTS"/checkpoint-*/jobs/*/; do
+  local d s r
+  for r in $WORKER_GPU_ROOTS; do
+  for d in "$r"/checkpoint-*/jobs/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"
     case "${d##*/}" in _*) continue ;; esac
     [ -f "$d/gpu" ] || continue
     s="$(job_state "$d" | cut -d' ' -f1)"
     if [ "$s" = RUNNING ]; then echo "${d##*/}"; return 0; fi
+  done
   done
   return 1
 }
