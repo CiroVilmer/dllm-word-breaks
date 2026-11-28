@@ -9,6 +9,8 @@ model's style (observed 2026-11-25). Two candidates:
 
 Both cut the text at the first stop-token string first. Hypothesis: `final_answer` misreads less
 than the last number; unverified until compared with human labels (`scripts/extractor_eval.py`).
+`final_answer` is the primary MGSM score of the Nemotron analysis (decision 2026-11-28) while it is
+still unvalidated against human labels: its numbers are "extractor-dependent", never ground truth.
 """
 
 from __future__ import annotations
@@ -21,7 +23,13 @@ STOP_STRINGS = ("<|im_end|>", "<|endoftext|>", "<|eot_id|>", "<|end_of_text|>", 
 _NUM_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
 _BOXED_RE = re.compile(r"\\boxed\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?¡¿])\s+|\n+")
+# Sentence ends are `. ! ?` followed by white space, or a line break. `¡` and `¿` OPEN Spanish
+# sentences, so they are not split points. A numbered-list marker ("1." at the start of a piece, or
+# "2." closing a piece after a "1.") is not a sentence end either: `_split_sentences` glues it back
+# to the item it numbers, so a step number is never taken for "the last sentence with a number".
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_BARE_MARKER_RE = re.compile(r"\d{1,2}\.")
+_TRAILING_MARKER_RE = re.compile(r"(?:^|\s)(\d{1,2})\.$")
 
 
 def strip_stop(text: str) -> str:
@@ -32,6 +40,31 @@ def strip_stop(text: str) -> str:
         if k != -1:
             cut = min(cut, k)
     return text[:cut]
+
+
+def _split_sentences(text: str) -> list[str]:
+    """Sentences of `text` (see `_SENTENCE_SPLIT`) with numbered-list markers removed.
+
+    A marker is a bare 1-2 digit number plus a period: a whole piece ("1." at the start of the
+    answer or of a line), or the end of a piece when it continues a list (the previous marker was
+    one less: "First step 2."). Markers are dropped, so "3. Total: 18" reads "Total: 18" and the
+    step number is never the first number of a sentence. Heuristic, not validated against human
+    labels (E1)."""
+    out: list[str] = []
+    last_marker: int | None = None
+    for piece in (p for p in _SENTENCE_SPLIT.split(text) if p):
+        if _BARE_MARKER_RE.fullmatch(piece) and (
+            last_marker is None or int(piece[:-1]) == last_marker + 1
+        ):
+            last_marker = int(piece[:-1])
+            continue
+        m = _TRAILING_MARKER_RE.search(piece)
+        if m and last_marker is not None and int(m.group(1)) == last_marker + 1:
+            last_marker = int(m.group(1))
+            piece = piece[: m.start(1)].strip()
+        if piece:
+            out.append(piece)
+    return out
 
 
 def _to_float(token: str) -> float | None:
@@ -76,7 +109,7 @@ def final_answer(text: str) -> float | None:
     boxed = _boxed(text)
     if boxed is not None:
         return boxed
-    sentences = [s for s in _SENTENCE_SPLIT.split(text) if _numbers(s)]
+    sentences = [s for s in _split_sentences(text) if _numbers(s)]
     if not sentences:
         return None
     last = sentences[-1]
