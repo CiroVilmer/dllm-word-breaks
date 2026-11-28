@@ -197,6 +197,9 @@ cmd_start() {
     if other="$(running_gpu_job)" && [ "$other" != "$JOBS/$name" ]; then
       die "GPU job '${other##*/}' ($other) is still running: one GPU job at a time (job.sh wait ${other##*/}, then start this one)"
     fi
+    # restarting a job that still runs is "already running", not a reservation conflict with itself
+    local rd="$JOBS/$name"
+    if [ -d "$rd" ] && [ ! -f "$rd/exit" ] && alive "$rd" && ! other_boot "$rd"; then die "job '$name' is already running"; fi
     wait_gpu_reservation
   fi
   local d="$JOBS/$name"

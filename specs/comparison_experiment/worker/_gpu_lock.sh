@@ -56,8 +56,11 @@ res_take() {
 res_release() {
   local me="$1"
   if [ "$HAVE_FLOCK" = 1 ]; then
-    case "$(cat "$GPU_LOCK.holder" 2> /dev/null || true)" in "$me "*) rm -f "$GPU_LOCK.holder" ;; esac
     exec 9>&-
+    # keep the holder record while descendants of the job still hold the lock (it names who to wait for)
+    if ! res_busy; then
+      case "$(cat "$GPU_LOCK.holder" 2> /dev/null || true)" in "$me "*) rm -f "$GPU_LOCK.holder" ;; esac
+    fi
   else
     dir_drop "$GPU_LOCK.d" "$me"
   fi

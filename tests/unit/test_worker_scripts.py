@@ -1307,18 +1307,57 @@ def test_gpu_reservation_is_held_until_the_job_exits(repo: Path) -> None:
     assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
 
 
-@pytest.mark.parametrize("sig", ["TERM", "KILL"])
-def test_gpu_reservation_is_released_when_the_job_is_killed(repo: Path, sig: str) -> None:
+def test_gpu_reservation_is_released_when_the_job_is_terminated(repo: Path) -> None:
+    # TERM stops the whole job (the command and its grandchild, the stub's `sleep 20`) before the
+    # job reads as ended, so another checkout starts at once: a 3 s wait is far shorter than the
+    # 20 s an orphan would hold the lock
+    ck = _set_checkpoint(repo)
+    repo2 = _second_checkout(repo)
+    assert _gpu_start(repo, "victim", 20).returncode == 0
+    pid = (ck / "jobs" / "victim" / "pid").read_text().strip()
+    subprocess.run([BASH, "-c", f"kill -TERM {pid}"], check=True, timeout=10)
+    assert _bash(repo, JOB, "wait", "victim", "--max", "20").returncode == 1
+    assert (ck / "jobs" / "victim" / "exit").read_text().strip() == "143"
+    t0 = time.time()
+    r = _gpu_start(repo2, "after", 0, WORKER_GPU_LOCK_WAIT="3")
+    assert r.returncode == 0, r.stderr
+    assert time.time() - t0 < 15
+    assert _bash(repo2, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_reservation_is_released_when_the_job_is_killed(repo: Path) -> None:
+    # KILL cannot be trapped: with flock the orphaned command keeps the lock until it ends by itself
+    # (the GPU is still in use), with the mkdir fallback the dead owner pid frees it at once
     ck = _set_checkpoint(repo)
     repo2 = _second_checkout(repo)
     assert _gpu_start(repo, "victim", 3).returncode == 0
     pid = (ck / "jobs" / "victim" / "pid").read_text().strip()
-    subprocess.run([BASH, "-c", f"kill -{sig} {pid}"], check=True, timeout=10)
-    # flock mode: the command's own children may still hold the lock for their last seconds, so the
-    # second start waits a little; mkdir mode: a dead owner pid frees it at once
+    subprocess.run([BASH, "-c", f"kill -KILL {pid}"], check=True, timeout=10)
     r = _gpu_start(repo2, "after", 0, WORKER_GPU_LOCK_WAIT="30")
     assert r.returncode == 0, r.stderr
     assert _bash(repo2, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+def test_gpu_restart_of_a_running_job_says_already_running(repo: Path) -> None:
+    _set_checkpoint(repo)
+    assert _gpu_start(repo, "same", 4).returncode == 0
+    r = _gpu_start(repo, "same", 0, WORKER_GPU_LOCK_WAIT="1")
+    assert r.returncode != 0 and "already running" in r.stderr, r.stderr
+
+
+def test_dir_lock_two_waiters_clearing_a_dead_holder_take_it_once(repo: Path) -> None:
+    # the mkdir fallback's takeover: six waiters see one dead holder; exactly one gets the lock
+    d = repo.parent / "lockdir"
+    d.mkdir()
+    (d / "pid").write_text("999999\n")
+    out = repo.parent / "took.txt"
+    script = (
+        f'. "{(repo / W).as_posix()}/_gpu_lock.sh"; '
+        f'for i in 1 2 3 4 5 6; do ( dir_take "{d.as_posix()}" "$BASHPID" '
+        f'&& {{ echo took >> "{out.as_posix()}"; sleep 3; }} ) & done; wait'
+    )
+    subprocess.run([BASH, "-c", script], env=_env(repo), check=True, timeout=60)
+    assert out.read_text().split() == ["took"]
 
 
 def test_gpu_reservation_is_released_when_the_job_fails(repo: Path) -> None:
