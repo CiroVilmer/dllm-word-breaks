@@ -1,0 +1,1 @@
+uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-1/tables/token_cost --n-resamples 10000 --seed 0

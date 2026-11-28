@@ -1,0 +1,16 @@
+loading nemotron-labs-diffusion-3b for 1 cell(s)
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 0: 32 written, 138.1 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 1: 32 written, 131.9 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 2: 32 written, 129.8 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 3: 32 written, 127.8 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 4: 32 written, 116.9 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 5: 32 written, 125.6 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 6: 32 written, 125.1 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 7: 32 written, 84.6 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 8: 32 written, 93.6 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 9: 32 written, 83.1 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 10: 32 written, 117.8 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 11: 32 written, 112.0 s
+nemo-a-mgsm-nemotron-labs-diffusion-3b-ptau1.0-b32-s0 batch 12: 16 written, 45.5 s
+decoded 400 sample(s), 1 model load(s), done

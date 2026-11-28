@@ -1,0 +1,1 @@
+uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell 704c0b4bd52b --no-report

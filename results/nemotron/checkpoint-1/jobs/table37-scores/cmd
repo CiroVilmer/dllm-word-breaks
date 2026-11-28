@@ -1,0 +1,1 @@
+uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables

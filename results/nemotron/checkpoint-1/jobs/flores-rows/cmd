@@ -1,0 +1,1 @@
+uv run python scripts/bench.py rows configs/experiments/nemo-a-flores.yaml --complete-only

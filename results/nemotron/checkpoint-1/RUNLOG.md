@@ -1,0 +1,55 @@
+- 2026-11-28T19:59:34Z START download :: uv run python scripts/download_models.py nemotron-labs-diffusion-3b
+- 2026-11-28T19:59:34Z END download exit=0 elapsed=0s
+- 2026-11-28T19:59:40Z START checkenv-diff :: uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b
+- 2026-11-28T20:00:31Z END checkenv-diff exit=0 elapsed=51s
+- 2026-11-28T20:00:45Z START checkenv-ar :: uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b-ar
+- 2026-11-28T20:00:56Z END checkenv-ar exit=0 elapsed=11s
+- 2026-11-28T20:01:11Z START gpu-tests :: uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py -rA
+- 2026-11-28T20:02:34Z END gpu-tests exit=0 elapsed=83s
+- 2026-11-28T20:02:46Z START mgsm-ar :: uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell 2f202656c7da --no-report
+- 2026-11-28T20:15:12Z END mgsm-ar exit=0 elapsed=746s
+- 2026-11-28T20:16:38Z START mgsm-l2r :: uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell 299462f96904 --no-report
+- 2026-11-28T20:43:07Z END mgsm-l2r exit=0 elapsed=1589s
+- 2026-11-28T20:44:24Z START mgsm-pard :: uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell 0d5261565025 --no-report
+- 2026-11-28T21:02:05Z END mgsm-pard exit=0 elapsed=1061s
+- 2026-11-28T21:03:15Z START mgsm-k4 :: uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell b006c87cc6c0 --no-report
+- 2026-11-28T21:12:08Z END mgsm-k4 exit=0 elapsed=533s
+- 2026-11-28T21:13:23Z START mgsm-k2 :: uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell e963a3eabd9d --no-report
+- 2026-11-28T21:28:52Z END mgsm-k2 exit=0 elapsed=929s
+- 2026-11-28T21:30:21Z START flores-ar :: uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell fa767aed99e2 --no-report
+- 2026-11-28T21:30:23Z START mgsm-report :: uv run python scripts/bench.py report configs/experiments/nemo-a-mgsm.yaml
+- 2026-11-28T21:31:07Z END mgsm-report exit=0 elapsed=44s
+- 2026-11-28T21:31:28Z START mgsm-bw-score :: uv run python scripts/bench.py score configs/experiments/nemo-a-mgsm.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-11-28T21:32:47Z END mgsm-bw-score exit=0 elapsed=79s
+- 2026-11-28T21:32:52Z START mgsm-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/nemo-a-mgsm.yaml --metric broken_words@2
+- 2026-11-28T21:33:16Z END mgsm-bw-agg exit=0 elapsed=24s
+- 2026-11-28T21:33:37Z START mgsm-rows :: uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml --complete-only
+- 2026-11-28T21:34:58Z END mgsm-rows exit=0 elapsed=81s
+- 2026-11-28T21:35:06Z START token-cost :: uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-1/tables/token_cost --n-resamples 10000 --seed 0
+- 2026-11-28T21:35:20Z END token-cost exit=0 elapsed=14s
+- 2026-11-28T21:35:32Z START report-mgsm-interim :: uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-1/tables/report-20261128T213529Z --items results/nemo-a-mgsm/items.csv --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv
+- 2026-11-28T21:35:38Z END report-mgsm-interim exit=0 elapsed=6s
+- 2026-11-28T21:40:49Z END flores-ar exit=0 elapsed=628s
+- 2026-11-28T21:42:11Z START flores-l2r :: uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell b48031538c97 --no-report
+- 2026-11-28T22:11:35Z END flores-l2r exit=0 elapsed=1764s
+- 2026-11-28T22:12:53Z START flores-pard :: uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell 978515905b82 --no-report
+- 2026-11-28T22:37:56Z END flores-pard exit=0 elapsed=1503s
+- 2026-11-28T22:39:08Z START flores-k4 :: uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell 704c0b4bd52b --no-report
+- 2026-11-28T22:48:37Z END flores-k4 exit=0 elapsed=569s
+- 2026-11-28T22:49:56Z START flores-k2 :: uv run python scripts/bench.py run configs/experiments/nemo-a-flores.yaml --only-cell b01acd937a47 --no-report
+- 2026-11-28T23:06:22Z END flores-k2 exit=0 elapsed=986s
+- 2026-11-28T23:07:41Z START flores-report :: uv run python scripts/bench.py report configs/experiments/nemo-a-flores.yaml
+- 2026-11-28T23:09:26Z END flores-report exit=0 elapsed=105s
+- 2026-11-28T23:09:45Z START flores-bw-score :: uv run python scripts/bench.py score configs/experiments/nemo-a-flores.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-11-28T23:11:14Z END flores-bw-score exit=0 elapsed=89s
+- 2026-11-28T23:11:29Z START flores-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/nemo-a-flores.yaml --metric broken_words@2
+- 2026-11-28T23:12:26Z END flores-bw-agg exit=0 elapsed=57s
+- 2026-11-28T23:12:33Z START flores-rows :: uv run python scripts/bench.py rows configs/experiments/nemo-a-flores.yaml --complete-only
+- 2026-11-28T23:13:58Z END flores-rows exit=0 elapsed=85s
+- 2026-11-28T23:14:22Z START token-cost-final :: uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-1/tables/token_cost --n-resamples 10000 --seed 0
+- 2026-11-28T23:14:36Z END token-cost-final exit=0 elapsed=14s
+- 2026-11-28T23:14:46Z START report-final :: uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-1/tables/report-20261128T231418Z --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv
+- 2026-11-28T23:15:09Z END report-final exit=0 elapsed=23s
+- 2026-11-28T23:15:30Z START table37-scores :: uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv --out-dir results/nemotron/checkpoint-1/tables
+- 2026-11-28T23:15:39Z END table37-scores exit=0 elapsed=9s
+- 2026-11-28T23:21:02Z LAUNCH END exit=0

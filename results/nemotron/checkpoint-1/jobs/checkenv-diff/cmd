@@ -1,0 +1,1 @@
+uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b

@@ -1,0 +1,1 @@
+uv run python scripts/bench.py aggregate configs/experiments/nemo-a-flores.yaml --metric broken_words@2

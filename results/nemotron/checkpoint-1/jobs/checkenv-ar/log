@@ -1,0 +1,25 @@
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+OS: Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39
+Python: 3.11.18
+torch: 2.9.1+cu128 (CUDA build 12.8)
+transformers: 4.57.6
+HF_HOME: <unset, default cache>
+CUDA available: True
+GPU: NVIDIA L4
+VRAM: 22.0 GiB
+Compute capability: 8.9
+Chosen dtype: torch.bfloat16 (bf16 native: True)
+model fast-dllm-v2-1.5b: snapshot MISSING (0.00 GiB)
+model fast-dllm-v2-7b: snapshot present (14.20 GiB)
+model qwen3-0.6b-mdlm: snapshot no weights (0.01 GiB)
+model llada-8b-instruct: snapshot MISSING (0.00 GiB)
+model dream-7b-instruct: snapshot MISSING (0.00 GiB)
+model qwen3-0.6b-ar: snapshot MISSING (0.00 GiB)
+model qwen2.5-1.5b-instruct-ar: snapshot MISSING (0.00 GiB)
+model qwen2.5-7b-instruct-ar: snapshot present (14.20 GiB)
+model llama-3-8b-instruct-ar: snapshot MISSING (0.00 GiB)
+model nemotron-labs-diffusion-3b: snapshot present (7.26 GiB)
+model nemotron-labs-diffusion-3b-ar: snapshot present (7.26 GiB)
+nemotron-labs-diffusion-3b-ar: logits shape (1, 5, 131072), dtype torch.bfloat16
+finite logits: True
+peak VRAM: 7.15 GiB, time: 0.447 s
