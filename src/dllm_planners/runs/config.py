@@ -364,6 +364,17 @@ def prompt_manifest(cfg, chat_kwargs: Mapping[str, Any] | None) -> dict:
     }
 
 
+def _attn_impl(adapter) -> str | None:
+    """The attention implementation the run used. A batched Nemotron adapter decodes under its own
+    padded attention function (`models/nemotron_attention.py`), which the model config does not
+    show outside that context: record its name. Every other adapter: the model config's."""
+    from dllm_planners.models.nemotron_batch import NemotronBatchAdapter
+
+    if isinstance(adapter, NemotronBatchAdapter):
+        return adapter.attn_implementation
+    return getattr(adapter.model.config, "_attn_implementation", None)
+
+
 def make_manifest(
     cfg,
     profile: ModelProfile,
@@ -396,7 +407,7 @@ def make_manifest(
             "requested": cfg.dtype,
             "effective": str(next(adapter.model.parameters()).dtype),
             "softmax_dtype": "float32" if profile.autoregressive else "native",
-            "attn_impl": getattr(adapter.model.config, "_attn_implementation", None),
+            "attn_impl": _attn_impl(adapter),
         },
         regime=regime,
         planner=planner.describe(),
