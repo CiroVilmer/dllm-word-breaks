@@ -56,13 +56,16 @@ def build_chat_service(model_key: str, chat_dir: Path, max_batch: int):
     """The chat service with its worker started. Loads no model: the backend loads on the first
     request."""
     from dllm_planners.runs.profiles import PROFILES
-    from dllm_planners.serving.backend import HarnessBackend
+    from dllm_planners.serving.backend import HarnessBackend, nemotron_refusal
     from dllm_planners.serving.service import ChatService
     from dllm_planners.serving.store import ServerStore
     from dllm_planners.serving.worker import Worker
 
     if model_key not in PROFILES:
         raise SystemExit(f"--chat-model must be one of {', '.join(PROFILES)}, got {model_key!r}")
+    refusal = nemotron_refusal(model_key)
+    if refusal is not None:
+        raise SystemExit(f"--chat-model: {refusal}")
     store = ServerStore(chat_dir)
     worker = Worker(HarnessBackend(model_key), store, max_batch=max_batch)
     worker.start()

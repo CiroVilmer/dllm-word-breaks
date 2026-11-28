@@ -611,6 +611,13 @@ PROFILES = {
     "nemotron-labs-diffusion-3b-ar": NEMOTRON_AR_PROFILE,
 }
 
+# The chat server (serving/) is Fast-dLLM v2 and Qwen only: it caches one adapter per model, and
+# the Nemotron adapter keeps the first request's `max_new_tokens` (it decides where the final
+# block ends), so a later request with another length would decode the wrong schedule.
+NEMOTRON_KEYS = frozenset(
+    key for key, profile in PROFILES.items() if profile in (NEMOTRON_PROFILE, NEMOTRON_AR_PROFILE)
+)
+
 
 def resolve_defaults(cfg):
     """Fill the model defaults the flags leave open: the block size of full-diffusion models,

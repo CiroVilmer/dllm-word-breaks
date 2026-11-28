@@ -110,3 +110,13 @@ def test_v2_backend_is_batched():
 def test_manifest_records_the_realized_batch_size():
     gens = HarnessBackend(V2, loader=CountingLoader()).run([req(1), req(2), req(3)])
     assert [g.manifest["regime"]["engine"]["batch_size"] for g in gens] == [3, 3, 3]
+
+
+def test_both_nemotron_keys_are_refused_by_the_backend():
+    # the adapter keeps the first request's max_new_tokens, so a cached one decodes the wrong
+    # schedule for any later request with another length (final review A, Important 1)
+    import pytest
+
+    for key in ("nemotron-labs-diffusion-3b", "nemotron-labs-diffusion-3b-ar"):
+        with pytest.raises(ValueError, match="cannot be served"):
+            HarnessBackend(key, loader=CountingLoader())
