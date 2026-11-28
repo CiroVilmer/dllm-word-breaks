@@ -11,6 +11,16 @@ same weights" (Nemotron L2R vs a Nemotron decoder: the statistic of the L2R gate
 section 5) and "Qwen -> Fast-dLLM v2" (different weights, objective and tuning data).
 [hypothesis: not reviewed by a human]
 
+MGSM score (T1, T6, figures A1, A2, B1): the PRIMARY score is the final-answer extractor
+(`scoring.extractors.final_answer`, items column `mgsm_final_correct`), decided 2026-11-28 because
+Nemotron ends most MGSM answers with LaTeX `$$ \\boxed{N} $$`, which lm-eval `flexible-extract` (the
+last regex match, `$$`) scores as 0.05-0.37 where the extractor gives 0.79-0.92 [measured:
+vault/30-experiments/2026-11-28-nemotron-smoke.md section 4]. The extractor is NOT yet validated
+against human labels [hypothesis: it misreads less than flexible-extract]: its scores are
+extractor-dependent, not ground truth. T1 also carries the `flexible-extract` mean
+(`quality_primary`, the experiment 1 scorer) as the secondary columns `secondary_*`. Items.csv
+files built before `mgsm_final_correct` existed are refused: rerun `bench.py rows`.
+
 Cell = (model, decoder, lang) within one benchmark. Decoder label from the row: AR, `k=N`
 (top-k co-reveal; other groupings are suffixed), `L2R` (threshold-prefix tau = 1), `PARD t=T`.
 Rows of different prompt conditions or experiments must be filtered by the caller.
@@ -64,6 +74,10 @@ NEMOTRON, FAST, QWEN = "Nemotron-3B", "Fast-dLLM v2", "Qwen"
 AR = "AR"
 
 SCORE_BENCHES = ("mgsm", "flores")
+MGSM_PRIMARY = "mgsm_final_correct"  # scoring.extractors.final_answer vs the gold number
+MGSM_SECONDARY = "quality_primary"  # lm-eval flexible-extract, the experiment 1 scorer
+PRIMARY_SCORER = {"mgsm": "final_answer (exact match, pp)", "flores": "chrF++ (corpus)"}
+SECONDARY_SCORER = {"mgsm": "flexible-extract (exact match, pp)"}
 
 Stats = Callable[[Mapping[str, Any]], "tuple[float, ...] | None"]
 Cell = tuple[str, str, str]  # (model, decoder, lang)
@@ -132,7 +146,23 @@ def _chrf(row: Mapping[str, Any]) -> tuple[float, ...] | None:
 
 
 def score_stats(bench: str) -> Stats:
-    return _chrf if bench == "flores" else _num("quality_primary")
+    """Primary per-row statistic: chrF++ sufficient statistics (FLORES+), the final-answer
+    extractor's 0/1 (MGSM)."""
+    return _chrf if bench == "flores" else _num(MGSM_PRIMARY)
+
+
+def check_final_answer_columns(rows: Iterable[Mapping[str, Any]]) -> None:
+    """Refuse MGSM rows without `mgsm_final_correct` (an items.csv built before the column
+    existed): no silent fall back to flexible-extract."""
+    stale = sorted(
+        {_source(r) for r in rows if bench_of(r) == "mgsm" and r.get(MGSM_PRIMARY) is None}
+    )
+    if stale:
+        raise ValueError(
+            f"MGSM rows without {MGSM_PRIMARY} in {', '.join(stale)}: the items.csv was built "
+            "before the final-answer score existed (or has no gold answer); rerun "
+            "`scripts/bench.py rows <spec>` for it"
+        )
 
 
 def score_metric(bench: str) -> C.Metric:
@@ -238,9 +268,31 @@ def _table(
 
 
 def t1_scores(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
-    """Exact match (pp) on MGSM, corpus chrF++ on FLORES+."""
+    """Score per cell. `value`/`ci_lo`/`ci_hi`: the PRIMARY score, `primary_scorer` names it:
+    MGSM exact match (pp) of the final-answer extractor (`mgsm_final_correct`), corpus chrF++ on
+    FLORES+. MGSM rows also carry the `secondary_*` columns: the lm-eval `flexible-extract` mean
+    (pp, `quality_primary`) with its CI95 and n, kept for compatibility with experiment 1
+    [hypothesis: the primary extractor is unvalidated against human labels]."""
+    check_final_answer_columns(r for r in rows if bench_of(r) == "mgsm")
     spec = {"score": (score_metric, score_stats)}
-    return _table(rows, spec, benches=SCORE_BENCHES, n_resamples=n_resamples, seed=seed)
+    out = _table(rows, spec, benches=SCORE_BENCHES, n_resamples=n_resamples, seed=seed)
+    mgsm_rows = [r for r in rows if bench_of(r) == "mgsm"]
+    secondary = cell_values(
+        mgsm_rows,
+        score_metric("mgsm"),
+        _num(MGSM_SECONDARY),
+        n_resamples=n_resamples,
+        seed=seed,
+    )
+    for r in out:
+        r["primary_scorer"] = PRIMARY_SCORER[r["benchmark"]]
+        if r["benchmark"] == "mgsm":
+            v = secondary.get((r["model"], r["decoder"], r["lang"]))
+            r["secondary_scorer"] = SECONDARY_SCORER["mgsm"]
+            r["secondary_value"] = v["value"] if v else None
+            r["secondary_ci_lo"] = v["ci_lo"] if v else None
+            r["secondary_ci_hi"] = v["ci_hi"] if v else None
+    return out
 
 
 def t2_speed(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
@@ -340,12 +392,14 @@ L2R = "L2R"  # `decoder_label` of threshold-prefix with tau >= 1
 
 
 def t6_differences(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
-    """Paired-by-pair score differences (decoder minus anchor), per benchmark and language.
+    """Paired-by-pair score differences (decoder minus anchor), per benchmark and language, on
+    the PRIMARY score (MGSM: `mgsm_final_correct`, the final-answer extractor; FLORES+: chrF++).
     `AR_TO_DIFFUSION`: Nemotron AR -> each Nemotron diffusion decoder (L2R included).
     `L2R_TO_DIFFUSION`: Nemotron L2R -> each other Nemotron diffusion decoder (PARD, top-k): the
     interval that decides the L2R gate, same weights, one pair of items per language.
     `QWEN_TO_FAST`: Qwen AR -> each Fast-dLLM v2 decoder. Cells whose anchor is missing are
     skipped."""
+    check_final_answer_columns(r for r in rows if bench_of(r) == "mgsm")
     out: list[dict[str, Any]] = []
     for bench in SCORE_BENCHES:
         srows = _stat_rows([r for r in rows if bench_of(r) == bench], score_stats(bench))
@@ -481,7 +535,7 @@ def fig_a1(t1, out_dir: Path) -> list[Path]:
         ax.set_xticks(
             range(len(cells)), [f"{m}\n{d}" for m, d in cells], rotation=60, ha="right", fontsize=6
         )
-        ax.set_ylabel("exact match (pp)" if bench == "mgsm" else "corpus chrF++")
+        ax.set_ylabel("exact match, final answer (pp)" if bench == "mgsm" else "corpus chrF++")
         ax.set_title(bench.upper())
         handles, labels = ax.get_legend_handles_labels()
         if handles:
@@ -624,7 +678,7 @@ def fig_b1(t1, out_dir: Path) -> list[Path]:
         [f"{lang}\n(tier {TIERS.get(lang, 'ref')})" for lang in langs],
         fontsize=7,
     )
-    ax.set_ylabel("MGSM exact match (pp)")
+    ax.set_ylabel("MGSM exact match, final answer (pp)")
     ax.legend(fontsize=7)
     return _save(fig, out_dir, "B1_mgsm_by_tier", data)
 

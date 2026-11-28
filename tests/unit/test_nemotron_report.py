@@ -58,6 +58,10 @@ def _row(model, kind, k, tau, paradigm, lang, bench, pair, rng):
         nfe_gen_per_word=rng.uniform(0.3, 1.0),
         nfe_total=rng.randint(10, 60),
     )
+    # the final-answer extractor reads more answers than flexible-extract (drawn last, so the other
+    # columns keep their values)
+    if bench == "mgsm":
+        base["mgsm_final_correct"] = 1.0 if rng.random() < (0.9 if lang == "en" else 0.7) else 0.0
     return base
 
 
@@ -92,7 +96,7 @@ def test_t1_one_row_per_cell_with_ci(rows):
     expected = (
         100
         * sum(
-            r["quality_primary"]
+            r["mgsm_final_correct"]
             for r in rows
             if r["benchmark"] == "mgsm"
             and r["lang"] == "es"
@@ -102,6 +106,62 @@ def test_t1_one_row_per_cell_with_ci(rows):
         / len(PAIRS)
     )
     assert cell["value"] == pytest.approx(expected)
+    # the secondary column is the flexible-extract mean, named as such
+    flexible = (
+        100
+        * sum(
+            r["quality_primary"]
+            for r in rows
+            if r["benchmark"] == "mgsm"
+            and r["lang"] == "es"
+            and r["model"].startswith("nemotron")
+            and r["rate_kind"] == "autoregressive"
+        )
+        / len(PAIRS)
+    )
+    assert flexible != pytest.approx(expected)  # the fixture draws them apart
+    assert cell["secondary_value"] == pytest.approx(flexible)
+    assert cell["secondary_ci_lo"] <= flexible <= cell["secondary_ci_hi"]
+    assert cell["primary_scorer"].startswith("final_answer")
+    assert cell["secondary_scorer"].startswith("flexible-extract")
+    flores = next(r for r in t1 if r["benchmark"] == "flores")
+    assert flores["primary_scorer"].startswith("chrF++") and "secondary_value" not in flores
+
+
+def test_t1_and_t6_refuse_mgsm_rows_without_the_final_answer_column(rows):
+    stale = [{**r, "mgsm_final_correct": None} for r in rows]
+    with pytest.raises(ValueError, match="bench.py rows"):
+        N.t1_scores(stale, n_resamples=20)
+    with pytest.raises(ValueError, match="bench.py rows"):
+        N.t6_differences(stale, n_resamples=20)
+    # FLORES-only inputs are not affected
+    only_flores = [r for r in rows if r["benchmark"] == "flores"]
+    assert N.t1_scores(only_flores, n_resamples=20)
+
+
+def test_t6_mgsm_uses_the_final_answer_score(rows):
+    t6 = N.t6_differences(rows, n_resamples=50)
+    d = next(
+        r
+        for r in t6
+        if r["comparison"] == N.AR_TO_DIFFUSION and r["benchmark"] == "mgsm" and r["lang"] == "es"
+    )
+
+    def mean(rate_kind, col):
+        vals = [
+            r[col]
+            for r in rows
+            if r["benchmark"] == "mgsm"
+            and r["lang"] == "es"
+            and r["model"].startswith("nemotron")
+            and r["rate_kind"] == rate_kind
+        ]
+        return 100 * sum(vals) / len(vals)
+
+    want = mean("threshold-prefix", "mgsm_final_correct") - mean(
+        "autoregressive", "mgsm_final_correct"
+    )
+    assert d["value"] == pytest.approx(want)
 
 
 def test_t2_forwards_per_word_only_where_the_word_count_is_valid():
