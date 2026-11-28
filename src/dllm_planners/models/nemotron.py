@@ -138,13 +138,19 @@ class NemotronAdapter:
     value afterwards, also when the forward raises (the remote `generate` leaves it True).
 
     NFE vs the official `generate` at a stop token: the loop does no work once the stop is
-    settled, so our NFE can be up to 2 forwards below the official `nfe` in two edge cases, with
-    identical tokens up to the first stop [derived from the code, not measured]:
-    (1) a block that ends settled by the stop: the official code still runs its commit forward
-    (L501-511), the loop skips it (decoding/loop.py L286-287);
-    (2) a block whose first (forced) token is the stop: the official code still runs one denoise
-    forward in it (L472-481), the loop runs none (the block is already settled, or `any_stop`
-    ends the run at the block head)."""
+    settled, so our NFE can be below the official `nfe` in two edge cases, with identical tokens
+    up to the first stop:
+    (1) a block that ends settled by the stop, a gap of 1: the official code still runs its
+    commit forward (L501-511), the loop skips it (decoding/loop.py L286-287) [derived from the
+    code];
+    (2) a block whose first (forced) token is the stop, a gap of 2: the official code still runs
+    one denoise forward in it (L472-481) and then its commit forward, the loop runs neither (the
+    block is already settled, or `any_stop` ends the run at the block head) [derived from the
+    code; reproduced on CPU with a head biased towards the stop].
+    On the real weights in bf16 our NFE was also 1 ABOVE the official one on 1 of 4 MGSM prompts,
+    with identical tokens [measured: tests/gpu/test_nemotron_gpu.py on the L4, 2026-11-28];
+    attributed to numeric shifts of the reveal schedule near the threshold, the two runs taking
+    slightly different logits [hypothesis, not isolated]."""
 
     def __init__(
         self,
