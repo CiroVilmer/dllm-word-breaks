@@ -25,6 +25,7 @@ from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
 from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
 from dllm_planners.models.nemotron import BLOCK as NEMOTRON_BLOCK
 from dllm_planners.models.nemotron import load_nemotron_adapter
+from dllm_planners.models.nemotron_ar import load_nemotron_ar
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
@@ -425,6 +426,28 @@ NEMOTRON_PROFILE = ModelProfile(
     loader_kwargs=lambda cfg: {"max_new_tokens": cfg.max_new_tokens},
 )
 
+
+# Nemotron-Labs-Diffusion-3B in AR mode: the same regime, pairing and stop rule as the HF AR
+# baselines, but the remote model is loaded with `load_nemotron` and every forward runs the
+# encoder + diffusion head with diffusion off (models/nemotron_ar.py). Loop engine only (B = 1).
+def validate_nemotron_ar(cfg) -> list[str]:
+    """`validate_ar`, plus: the loop engine only. `hf-generate` (and `--derive-from`, which
+    implies it) would call the remote `generate`, the block-diffusion one, which takes no
+    `generation_config`; the batched AR path arrives with the Nemotron batch decoder."""
+    problems = validate_ar(cfg)
+    if problems:
+        return problems
+    engine = getattr(cfg, "engine", "loop")
+    if engine != "loop" or getattr(cfg, "derive_from", None) is not None:
+        return [
+            f"--engine {engine} is not supported for {cfg.model}: loop engine only "
+            "(no --batch-size or --derive-from)"
+        ]
+    return []
+
+
+NEMOTRON_AR_PROFILE = replace(AR_PROFILE, loader=load_nemotron_ar, validate=validate_nemotron_ar)
+
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
     "fast-dllm-v2-7b": V2_PROFILE,
@@ -475,6 +498,7 @@ PROFILES = {
     "qwen2.5-1.5b-instruct-ar": AR_PROFILE,
     "qwen2.5-7b-instruct-ar": AR_PROFILE,
     "llama-3-8b-instruct-ar": AR_PROFILE,
+    "nemotron-labs-diffusion-3b-ar": NEMOTRON_AR_PROFILE,
 }
 
 
