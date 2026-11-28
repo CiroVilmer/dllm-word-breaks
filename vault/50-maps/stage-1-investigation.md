@@ -31,6 +31,7 @@ Cómo revelan tokens los dLLMs (LLaDA, Dream, Fast-dLLM) y los planners publicad
 Notas de modelo (borradores sin revisión humana; la selección está propuesta en [[ADR-0008-model-set]]). Tabla y trampas transversales: [[models-comparison]].
 
 - Dev proxies (GPU local de 6 GB): [[fast-dllm-v2]] 1.5B (régimen de bloques, proxy principal) y [[qwen3-0.6b-mdlm]] (debug de la mecánica full-diffusion; no representa la calidad ni el español).
+- Ancla AR sobre los mismos pesos (L4 de 24 GB): [[nemotron-labs-diffusion-3b]] (experimento A, [[2026-11-26-nemotron-language-curve-design]] §3.1).
 - Grandes (4090): [[llada-8b]] y [[dream-7b]] (full diffusion), [[fast-dllm-v2]] 7B (contraparte del 1.5B). Mapeo proxy a grande propuesto: Fast-dLLM v2 1.5B a 7B (mismo código, tokenizer y `generate()`); Qwen3-0.6B-mdlm a Dream (mismo vocabulario) y a LLaDA (solo la mecánica, otro tokenizer). Que los hallazgos se trasladen es `[hipótesis]`.
 - Opcionales: [[llada-moe-7b-a1b]] (otro tokenizer, solo 4090) y [[sdar]] (solo Ampere o superior).
 - Método que se aplica sobre LLaDA y Dream: [[fast-dllm-v1]].
