@@ -13,11 +13,18 @@ from typing import Any
 
 from dllm_planners.decoding.protocols import WindowPolicy
 from dllm_planners.decoding.stop import StopPolicy
-from dllm_planners.decoding.windows import AbsoluteAlignedBlocks, OneSlotWindow, SingleWindow
+from dllm_planners.decoding.windows import (
+    AbsoluteAlignedBlocks,
+    OneSlotWindow,
+    PromptAlignedBlocks,
+    SingleWindow,
+)
 from dllm_planners.models import dream, llada, qwen3_mdlm
 from dllm_planners.models.ar import ar_pair, load_ar
 from dllm_planners.models.fast_dllm_v2 import load_fast_dllm_v2
 from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
+from dllm_planners.models.nemotron import BLOCK as NEMOTRON_BLOCK
+from dllm_planners.models.nemotron import load_nemotron_adapter
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
@@ -377,6 +384,47 @@ def ar_profile() -> ModelProfile:
 
 AR_PROFILE = ar_profile()
 
+
+def check_nemotron_new_tokens(max_new_tokens: int) -> str | None:
+    """Whole blocks only: the official generate asserts it (L408) and `PromptAlignedBlocks`
+    would silently drop a remainder."""
+    if max_new_tokens < NEMOTRON_BLOCK or max_new_tokens % NEMOTRON_BLOCK != 0:
+        return (
+            f"--max-new-tokens must be a multiple of {NEMOTRON_BLOCK} and >= {NEMOTRON_BLOCK} "
+            f"(the Nemotron loop decodes whole blocks), got {max_new_tokens}"
+        )
+    return None
+
+
+def nemotron_regime(cfg) -> dict[str, Any]:
+    return {
+        "block_size": NEMOTRON_BLOCK,
+        "window_size": NEMOTRON_BLOCK,
+        "block_alignment": "prompt end (block j covers [n + 32j, n + 32(j+1)))",
+        "cache_mode": "prefix cache from causal passes (prefill, then one commit per block)",
+        "first_position": "argmax of the causal prefill (block 0) or of the previous block's "
+        "commit forward",
+        "steps": None,
+        "max_new_tokens": cfg.max_new_tokens,
+        "stop_policy": "stop token once nothing before it in the block is masked; no commit "
+        "forward after a settled block (the official generate runs one)",
+    }
+
+
+# Single-sample loop (B = 1) only; the batched loader comes with the batch engine.
+NEMOTRON_PROFILE = ModelProfile(
+    loader=load_nemotron_adapter,
+    check_new_tokens=check_nemotron_new_tokens,
+    make_windows=lambda: PromptAlignedBlocks(NEMOTRON_BLOCK),
+    make_stop=lambda adapter: StopPolicy(
+        stop_ids=adapter.spec.stop_ids, mask_id=adapter.spec.mask_id
+    ),
+    regime=nemotron_regime,
+    supports_steps=False,
+    # the adapter forces no seed after the final block (it must know where that block ends)
+    loader_kwargs=lambda cfg: {"max_new_tokens": cfg.max_new_tokens},
+)
+
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,
     "fast-dllm-v2-7b": V2_PROFILE,
@@ -422,6 +470,7 @@ PROFILES = {
         sampling=dream_sampling,
         check_context=check_dream_context,
     ),
+    "nemotron-labs-diffusion-3b": NEMOTRON_PROFILE,
     "qwen3-0.6b-ar": AR_PROFILE,
     "qwen2.5-1.5b-instruct-ar": AR_PROFILE,
     "qwen2.5-7b-instruct-ar": AR_PROFILE,
