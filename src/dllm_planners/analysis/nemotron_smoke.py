@@ -604,6 +604,15 @@ class Smoke:
             self._prompts[item.id] = encode_item(self.l, item)
         return self._prompts[item.id]
 
+    def prompt_sha(self, item_id: str) -> str | None:
+        """Short hash of the encoded prompt ids of an item (None for an unknown id). Raw records
+        carry it, so a stored output is reused only for the prompt it was decoded from (a revised
+        dataset under the same item id changes it)."""
+        item = self.items.get(item_id)
+        if item is None:
+            return None
+        return hashlib.sha256(json.dumps(self.prompt(item)).encode()).hexdigest()[:16]
+
     # raw files ----------------------------------------------------------------------------
     def raw_path(self, section: str) -> Path:
         return raw_path(self.cfg.out_dir, section)
@@ -620,7 +629,11 @@ class Smoke:
 
     def write_raw(self, section: str, record: Mapping[str, Any]) -> None:
         handle = self._raw[section]
-        line = json.dumps({**record, "settings": self.settings}, ensure_ascii=False)
+        extra: dict[str, Any] = {"settings": self.settings}
+        prompt_sha = self.prompt_sha(record["item_id"]) if "item_id" in record else None
+        if prompt_sha is not None:
+            extra["prompt_sha"] = prompt_sha
+        line = json.dumps({**record, **extra}, ensure_ascii=False)
         handle.write(line + "\n")
 
     def write_rows(
@@ -684,7 +697,9 @@ class Smoke:
             for rec in records:
                 if rec.get("run") != run or "gen_ids" not in rec or rec["item_id"] not in wanted:
                     continue
-                if rec.get("settings") != self.settings:
+                if rec.get("settings") != self.settings or (
+                    rec.get("prompt_sha") != self.prompt_sha(rec["item_id"])
+                ):  # another settings fingerprint, or a prompt that changed (or has no evidence)
                     skipped += 1
                     continue
                 if want_batch is not None and (
@@ -1319,16 +1334,93 @@ def describe_mismatch(mismatch: Mapping[str, Mapping[str, Any]]) -> str:
     )
 
 
+# The sections that run at one batch size B and where that B came from (`batch_source`):
+# quality and agreement choose it (`quality_batch`), saturation inherits the agreement's decision.
+BATCH_SECTIONS = ("quality", "agreement", "saturation")
+SRC_MEMORY = "memory: largest batch that passed"
+SRC_NO_MEMORY = "max(--batch-sizes): the memory section has not run"
+SRC_QUALITY = "quality section"
+SRC_AGREEMENT = "agreement section"
+
+
+def capacity_mismatch(
+    name: str, section: Mapping[str, Any], present: Mapping[str, Mapping[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Where a saved quality, agreement or saturation section's batch size no longer follows from
+    the sections it came from (`present`: the sections that are not stale, in the current out
+    dir): {key: {saved, current}}, empty when it still holds. The recorded batch must still be
+    the one its recorded source gives now: the memory section's largest passed batch, the
+    quality section's batch, the agreement's batch; `--quality-batch` is the user's own choice and
+    always holds. A section with no recorded `batch_source` (a file from before it was stored)
+    cannot be validated and is stale. A section that errored has no batch: nothing to check."""
+    if name not in BATCH_SECTIONS or "error" in section or "batch" not in section:
+        return {}
+    b, source = section["batch"], section.get("batch_source")
+    if not isinstance(source, str):
+        return {"batch_source": {"saved": None, "current": "a recorded batch source (rerun it)"}}
+    if source.startswith("--quality-batch"):
+        return {}
+    if source == SRC_MEMORY:
+        memory = present.get("memory")
+        now = None if memory is None else memory.get("largest_passed_batch")
+        if memory is None or "error" in memory or now is None:
+            return {"batch": {"saved": b, "current": "no passing memory section"}}
+        return {} if now == b else {"batch": {"saved": b, "current": f"{now} (memory section)"}}
+    if source == SRC_NO_MEMORY:
+        if "memory" in present:  # the memory section has run since: B should follow it
+            return {"batch": {"saved": b, "current": "chosen before the memory section ran"}}
+        return {}
+    upstream = {SRC_QUALITY: "quality", SRC_AGREEMENT: "agreement"}.get(source)
+    if upstream is None:
+        return {"batch_source": {"saved": source, "current": "a known batch source"}}
+    up = present.get(upstream)
+    now = None if up is None else up.get("batch")
+    if now != b:
+        return {"batch": {"saved": b, "current": f"{now} ({upstream} section)"}}
+    return {}
+
+
+def classify_sections(
+    cfg: SmokeConfig, current: Mapping[str, Any]
+) -> tuple[
+    dict[str, dict[str, Any] | None],
+    dict[str, dict[str, Any]],
+    dict[str, dict[str, dict[str, Any]]],
+]:
+    """(saved, present, stale) for the section files of `cfg.out_dir`: `stale` maps a section to
+    its mismatch ({key: {saved, current}}) when it was made with other settings than `current`
+    (`provenance_mismatch`) or its batch size no longer follows from the sections it came from
+    (`capacity_mismatch`, checked in run order against the sections that are not stale)."""
+    saved = {n: read_section(cfg, n) for n in SECTIONS}
+    present: dict[str, dict[str, Any]] = {}
+    stale: dict[str, dict[str, dict[str, Any]]] = {}
+    for name in SECTIONS:
+        section = saved[name]
+        if section is None:
+            continue
+        mismatch = provenance_mismatch(section, name, current) or capacity_mismatch(
+            name, section, present
+        )
+        if mismatch:
+            stale[name] = mismatch
+        else:
+            present[name] = section
+    return saved, present, stale
+
+
 def read_fresh(s: Any, name: str) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]] | None]:
     """`read_section` for a section this one depends on: (section, None) when it is there and was
     made with this invocation's settings (or the invocation's are unknown), (None, mismatch) when
-    it is stale (excluded; the caller says so), (None, None) when it is not there."""
-    section = read_section(s.cfg, name)
+    it is stale (excluded; the caller says so), (None, None) when it is not there. Stale means
+    other settings (`provenance_mismatch`) or a batch size that no longer follows from the memory,
+    quality or agreement section now saved (`capacity_mismatch`)."""
     current = getattr(s, "provenance", None)
-    if section is None or current is None:
-        return section, None
-    mismatch = provenance_mismatch(section, name, current)
-    return (None, mismatch) if mismatch else (section, None)
+    if current is None:
+        return read_section(s.cfg, name), None
+    saved, present, stale = classify_sections(s.cfg, current)
+    if name in stale:
+        return None, stale[name]
+    return present.get(name), None
 
 
 def stale_input(mismatch: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
@@ -1356,7 +1448,7 @@ def quality_batch(cfg: SmokeConfig, current: Mapping[str, Any] | None = None) ->
                 "rerun it (--sections memory) or pass --quality-batch to choose B"
             )
     if memory is None:
-        return max(cfg.batch_sizes), "max(--batch-sizes): the memory section has not run"
+        return max(cfg.batch_sizes), SRC_NO_MEMORY
     if "error" in memory:
         raise NoBatchError(
             f"the memory section failed ({memory['error']}); pass --quality-batch to choose B"
@@ -1366,7 +1458,7 @@ def quality_batch(cfg: SmokeConfig, current: Mapping[str, Any] | None = None) ->
             "the memory section ran and no batch size passed (OOM or rows short of the cap); "
             "pass --quality-batch to choose B"
         )
-    return int(memory["largest_passed_batch"]), "memory: largest batch that passed"
+    return int(memory["largest_passed_batch"]), SRC_MEMORY
 
 
 def paired_ci(diffs: Mapping[str, float], seed: int) -> dict[str, Any]:
@@ -1568,7 +1660,7 @@ def section_agreement(s: Smoke) -> dict[str, Any]:
     quality, stale_quality = read_fresh(s, "quality")  # a stale quality section gives no batch
     stale_inputs = {} if stale_quality is None else {"quality": describe_mismatch(stale_quality)}
     if quality is not None and "batch" in quality and cfg.quality_batch is None:
-        b, source = int(quality["batch"]), "quality section"
+        b, source = int(quality["batch"]), SRC_QUALITY
     else:
         b, source = quality_batch(cfg, s.provenance)
     items = pick_langs(s.pools["mgsm"], cfg.n_agreement)
@@ -1627,8 +1719,13 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
         padding = stale_input(stale_padding)
     if stale_agree is not None:
         agree = stale_input(stale_agree)
-    decision = (agree or {}).get("decision") or decide(padding, agree)
-    b = decision.get("batch") or quality_batch(cfg, s.provenance)[0]
+    # always from the current padding and agreement sections: a decision saved inside the
+    # agreement section may predate a padding rerun that has since changed (or failed)
+    decision = decide(padding, agree)
+    if decision.get("batch"):
+        b, source = decision["batch"], SRC_AGREEMENT
+    else:
+        b, source = quality_batch(cfg, s.provenance)
     kind = "padded" if decision["batching"] == "padded" else "bucketed"
     cells = []
     for name, lang in SATURATION_CELLS:
@@ -1665,6 +1762,7 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
     return {
         "batching": kind,
         "batch": b,
+        "batch_source": source,
         **({"stale_inputs": stale_inputs} if stale_inputs else {}),
         "decision_used": decision,
         "max_new_tokens": cfg.max_new_tokens,
@@ -1878,23 +1976,18 @@ def build_reports(
     one's git SHA and dirty flag are listed in `section_code`, and `log` gets a warning line when
     they differ."""
     current = provenance(cfg, env)
-    saved = {n: read_section(cfg, n) for n in SECTIONS}
-    present: dict[str, dict[str, Any]] = {}
+    saved, present, stale_mismatch = classify_sections(cfg, current)
     stale: dict[str, dict[str, Any]] = {}
-    for name, section in saved.items():
-        if section is None:
-            continue
-        mismatch = provenance_mismatch(section, name, current)
-        if mismatch:
-            stale[name] = {
-                "mismatch": mismatch,
-                "git_sha": section.get("git_sha"),
-                "git_dirty": section.get("git_dirty"),
-                "note": "made with other settings than this invocation's: rerun this section "
-                "(`--sections " + name + "`); excluded from the decision",
-            }
-        else:
-            present[name] = section
+    for name, mismatch in stale_mismatch.items():
+        section = saved[name] or {}
+        stale[name] = {
+            "mismatch": mismatch,
+            "git_sha": section.get("git_sha"),
+            "git_dirty": section.get("git_dirty"),
+            "note": "made with other settings than this invocation's, or with a batch size that "
+            "no longer follows from the memory or quality section: rerun this section "
+            "(`--sections " + name + "`); excluded from the decision",
+        }
     section_code = {
         n: {"git_sha": v.get("git_sha"), "git_dirty": v.get("git_dirty")}
         for n, v in present.items()

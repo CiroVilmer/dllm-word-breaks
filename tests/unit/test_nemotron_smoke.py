@@ -84,13 +84,12 @@ def test_failed_sections_counts_only_this_invocation():
 def test_reuse_only_from_raw_records_with_the_same_settings(tmp_path):
     raw = S.raw_path(tmp_path, "parity")
     raw.parent.mkdir(parents=True)
+    smoke = bare_smoke(tmp_path)
     with gzip.open(raw, "wt", encoding="utf-8") as fh:
         for item, settings in (("a", "fp-same"), ("b", "fp-other")):
-            rec = {"run": "pard/b1", "item_id": item, "gen_ids": [1, 11], "settings": settings}
+            rec = {"run": "pard/b1", "item_id": item, "gen_ids": [1, 11], "settings": settings,
+                   "prompt_sha": smoke.prompt_sha(item)}  # fmt: skip
             fh.write(json.dumps(rec) + "\n")
-    smoke = S.Smoke.__new__(S.Smoke)  # only the state `found` reads
-    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
-    smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], "fp-same"
     assert smoke.found("pard/b1", ["a", "b"], ("parity",)) == {"a": [1, 11]}
     assert smoke.reuse_log == [
         {"run": "pard/b1", "source": "raw/parity.jsonl.gz", "n": 1, "skipped_other_settings": 1}
@@ -241,10 +240,18 @@ def test_bench_scorer_flores_path_gives_corpus_chrf():
     assert 0 < out["corpus"] < 100
 
 
-def bare_smoke(tmp_path, settings="fp-same"):
+def ds_item(item_id):
+    return DatasetItem(
+        id=item_id, lang="es", text="t", chat=True, source="s", license="l", author="a"
+    )  # fmt: skip
+
+
+def bare_smoke(tmp_path, settings="fp-same", ids=("a", "b", "c", "z")):
     smoke = S.Smoke.__new__(S.Smoke)  # only the state `found` reads
     smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
     smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], settings
+    smoke.items = {i: ds_item(i) for i in ids}
+    smoke._prompts = {i: [1, ord(i[0])] for i in ids}  # one encoded prompt per item
     return smoke
 
 
@@ -504,11 +511,13 @@ def test_reuse_needs_the_same_batch_composition(tmp_path):
                 "item_id": item,
                 "gen_ids": [1],
                 "settings": "fp",
+                "prompt_sha": smoke.prompt_sha(item),
                 "batch_sig": sig,
                 "batch_size": size,
             }
             fh.write(json.dumps(rec) + "\n")
-        old = {"run": "pard/padded/b2/agreement", "item_id": "z", "gen_ids": [1], "settings": "fp"}
+        old = {"run": "pard/padded/b2/agreement", "item_id": "z", "gen_ids": [1], "settings": "fp",
+               "prompt_sha": smoke.prompt_sha("z")}  # fmt: skip
         fh.write(json.dumps(old) + "\n")  # an older record: no batch fields
     run = "pard/padded/b2/agreement"
     assert smoke.found(run, ["a", "b"], ("memory",), [old_batch]) == {"a": [1], "b": [1]}
@@ -522,3 +531,164 @@ def test_reuse_needs_the_same_batch_composition(tmp_path):
     assert smoke.found(run, ["a"], ("memory",), [["a"]]) == {}
     # without `batches` the lookup is the one of settings only, as before
     assert set(smoke.found(run, ["a", "b", "z"], ("memory",))) == {"a", "b", "z"}
+
+
+# --- Codex recheck 1: raw outputs are reused only for the prompt they were decoded from ------
+
+
+def test_raw_outputs_are_not_reused_for_a_revised_prompt_or_without_prompt_evidence(tmp_path):
+    old = bare_smoke(tmp_path)
+    raw = S.raw_path(tmp_path, "parity")
+    raw.parent.mkdir(parents=True)
+    # write through `write_raw`: it stamps the encoded prompt's hash on every record of an item
+    old.open_raw("parity")
+    old.write_raw("parity", {"run": "pard/b1", "item_id": "a", "gen_ids": [1, 11]})
+    old.write_raw("parity", {"run": "pard/b1", "item_id": "b", "gen_ids": [2, 11]})
+    old.close_raw("parity")
+    assert old.found("pard/b1", ["a", "b"], ("parity",)) == {"a": [1, 11], "b": [2, 11]}
+    # a revised dataset: the same item id now encodes to another prompt
+    new = bare_smoke(tmp_path)
+    new._prompts["a"] = [1, 999]
+    assert new.found("pard/b1", ["a", "b"], ("parity",)) == {"b": [2, 11]}
+    assert new.reuse_log[0]["skipped_other_settings"] == 1
+    # a record with no prompt evidence (an older raw file) is rejected too
+    with gzip.open(raw, "wt", encoding="utf-8") as fh:
+        rec = {"run": "pard/b1", "item_id": "c", "gen_ids": [3], "settings": "fp-same"}
+        fh.write(json.dumps(rec) + "\n")
+    assert bare_smoke(tmp_path).found("pard/b1", ["c"], ("parity",)) == {}
+
+
+def test_b1_decodes_again_for_a_revised_prompt(tmp_path):
+    class Dec:
+        calls: list[list[int]] = []
+
+        def loop(self, decoder, prompt):
+            self.calls.append(list(prompt))
+            raise RuntimeError("decoded")
+
+        def stop_ids(self, decoder):
+            return [0]
+
+    old = bare_smoke(tmp_path)
+    old.open_raw("parity")
+    old.write_raw("parity", {"run": "pard/b1", "item_id": "a", "gen_ids": [1, 11]})
+    old.close_raw("parity")
+    new = bare_smoke(tmp_path)
+    new.dec = Dec()
+    assert new.b1("pard", [ds_item("a")], "quality") == {"a": [1, 11]}  # same prompt: reused
+    assert Dec.calls == []
+    new._prompts["a"] = [1, 999]  # the prompt changed under the same id: no reuse, so it decodes
+    with pytest.raises(RuntimeError, match="decoded"):
+        new.b1("pard", [ds_item("a")], "quality")
+    assert Dec.calls == [[1, 999]]
+
+
+# --- Codex recheck 2: a saved batch must still follow from the current capacity --------------
+
+
+def batch_section(env, batch, source, **extra):
+    return saved(env, batch=batch, batch_source=source, **extra)
+
+
+def test_capacity_mismatch_rules():
+    mem = {"largest_passed_batch": 64}
+    present = {"memory": mem}
+    cm = S.capacity_mismatch
+    assert cm("quality", {"batch": 64, "batch_source": S.SRC_MEMORY}, present) == {}
+    assert list(
+        cm(
+            "quality",
+            {"batch": 64, "batch_source": S.SRC_MEMORY},
+            {"memory": {"largest_passed_batch": 16}},
+        )
+    ) == ["batch"]
+    assert list(cm("quality", {"batch": 64, "batch_source": S.SRC_MEMORY}, {})) == ["batch"]
+    assert list(
+        cm("quality", {"batch": 64, "batch_source": S.SRC_MEMORY}, {"memory": {"error": "x"}})
+    ) == ["batch"]
+    assert cm("quality", {"batch": 8, "batch_source": "--quality-batch"}, {}) == {}
+    assert cm("quality", {"batch": 64, "batch_source": S.SRC_NO_MEMORY}, {}) == {}
+    assert list(cm("quality", {"batch": 64, "batch_source": S.SRC_NO_MEMORY}, present)) == ["batch"]
+    # the provenance field is required: a section file from before it was stored is stale
+    assert list(cm("quality", {"batch": 64}, present)) == ["batch_source"]
+    assert list(cm("agreement", {"batch": 64, "batch_source": "somewhere"}, present)) == [
+        "batch_source"
+    ]
+    # agreement follows the quality section, saturation the agreement
+    q = {"quality": {"batch": 64}}
+    assert cm("agreement", {"batch": 64, "batch_source": S.SRC_QUALITY}, q) == {}
+    assert list(cm("agreement", {"batch": 16, "batch_source": S.SRC_QUALITY}, q)) == ["batch"]
+    assert list(cm("agreement", {"batch": 64, "batch_source": S.SRC_QUALITY}, {})) == ["batch"]
+    a = {"agreement": {"batch": 64}}
+    assert cm("saturation", {"batch": 64, "batch_source": S.SRC_AGREEMENT}, a) == {}
+    assert list(cm("saturation", {"batch": 64, "batch_source": S.SRC_AGREEMENT}, {})) == ["batch"]
+    # sections without a batch, and errored ones, are not checked
+    assert cm("memory", {"batch": 1}, {}) == {} and cm("quality", {"error": "x"}, {}) == {}
+
+
+def test_a_memory_rerun_at_a_smaller_batch_makes_the_proposal_stale(tmp_path, plain_md):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    env = env_of()
+    modes = {d: {"padded": {"share_identical": 1.0}, "control": {"share_identical": 1.0}}
+             for d in ("pard", "ar")}  # fmt: skip
+    write_section(tmp_path, "padding", saved(env, **{"pass": True}))
+    write_section(tmp_path, "memory", saved(env, largest_passed_batch=64, **{"pass": True}))
+    write_section(tmp_path, "quality", batch_section(env, 64, S.SRC_MEMORY))
+    write_section(tmp_path, "agreement", batch_section(env, 64, S.SRC_QUALITY, modes=modes))
+    write_section(tmp_path, "saturation", batch_section(env, 64, S.SRC_AGREEMENT))
+    report = S.build_reports(cfg, env, log=lambda _: None)
+    assert report["stale_sections"] == {}
+    assert report["proposal"]["batching"] == "padded" and report["proposal"]["batch"] == 64
+    # `--sections memory --batch-sizes 16`: only 16 passes now
+    write_section(tmp_path, "memory", saved(env, largest_passed_batch=16, **{"pass": True}))
+    report = S.build_reports(cfg, env, log=lambda _: None)
+    assert set(report["stale_sections"]) == {"quality", "agreement", "saturation"}
+    mismatch = report["stale_sections"]["quality"]["mismatch"]
+    assert mismatch["batch"]["saved"] == 64 and "16" in mismatch["batch"]["current"]
+    assert report["proposal"]["batch"] is None  # not the stale 64
+    assert any("agreement section is stale" in r for r in report["proposal"]["reasons"])
+    assert report["proposal"]["batching"] == "length-bucketed"
+    # dependents read the same verdict
+    smoke = S.Smoke.__new__(S.Smoke)
+    smoke.cfg, smoke.provenance = cfg, S.provenance(cfg, env)
+    sec, mm = S.read_fresh(smoke, "agreement")
+    assert sec is None and list(mm) == ["batch"]
+    assert S.read_fresh(smoke, "memory")[1] is None
+    # an older quality file with no batch source is stale even though the memory still says 64
+    write_section(tmp_path, "memory", saved(env, largest_passed_batch=64, **{"pass": True}))
+    write_section(tmp_path, "quality", saved(env, batch=64))
+    report = S.build_reports(cfg, env, log=lambda _: None)
+    assert list(report["stale_sections"]["quality"]["mismatch"]) == ["batch_source"]
+    assert "agreement" in report["stale_sections"]  # follows the quality section
+    # an explicit --quality-batch is the user's choice and survives any memory result
+    write_section(tmp_path, "quality", batch_section(env, 8, "--quality-batch"))
+    write_section(tmp_path, "agreement", batch_section(env, 8, S.SRC_QUALITY, modes=modes))
+    write_section(tmp_path, "memory", saved(env, largest_passed_batch=16, **{"pass": True}))
+    assert "quality" not in S.build_reports(cfg, env, log=lambda _: None)["stale_sections"]
+
+
+# --- Codex recheck 4: saturation decides from the current padding and agreement --------------
+
+
+def test_saturation_recomputes_the_decision_from_the_current_sections(tmp_path):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    env = env_of()
+    modes = {d: {"padded": {"share_identical": 1.0}, "control": {"share_identical": 1.0}}
+             for d in ("pard", "ar")}  # fmt: skip
+    # the agreement ran when padding passed, and saved the "padded" decision ...
+    agree = batch_section(
+        env, 4, "--quality-batch", modes=modes,
+        decision={"batching": "padded", "batch": 4, "reasons": [], "status": "proposal"},
+    )  # fmt: skip
+    write_section(tmp_path, "agreement", agree)
+    # ... then a padding rerun failed the fp32 check
+    write_section(tmp_path, "padding", saved(env, **{"pass": False}))
+    smoke = S.Smoke.__new__(S.Smoke)
+    smoke.cfg, smoke.provenance, smoke.pools = cfg, S.provenance(cfg, env), {}
+    out = S.section_saturation(smoke)
+    assert out["batching"] == "bucketed" and out["decision_used"]["batching"] == "length-bucketed"
+    assert any("artificial padding failed" in r for r in out["decision_used"]["reasons"])
+    assert out["batch"] == 4 and out["batch_source"] == S.SRC_AGREEMENT
+    # padding passing again: padded, from the same agreement
+    write_section(tmp_path, "padding", saved(env, **{"pass": True}))
+    assert S.section_saturation(smoke)["batching"] == "padded"
