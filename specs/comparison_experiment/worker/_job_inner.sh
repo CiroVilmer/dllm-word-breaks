@@ -2,8 +2,10 @@
 # Detached body of one job. Called by job.sh only: _job_inner.sh <job-dir> <name> <runlog>.
 # Writes pid, runs the stored command, then writes `exit` atomically (exit.tmp then mv), `end` and the END line.
 # On TERM/INT the whole job is stopped first (TERM, KILL after 10 s) and exit=143 is recorded only after it is gone: the process
-# group on the setsid path, the descendant tree (parent-pid walk) on the nohup fallback, where a process that was reparented
-# away from the tree escapes the sweep. A TERM/INT trap records exit=143, so a stop or a preemption notice still leaves a final line when it can.
+# group on the setsid path, the descendant tree (parent-pid walk) on the nohup fallback.
+# Known limit: on the nohup fallback (no setsid), a descendant that ignores TERM can be reparented away from the tree by the TERM
+# pass and outlive the sweep; the exit is then recorded while it still holds the GPU reservation, and a new GPU start is refused
+# until it exits. Production runs under setsid, where the group KILL covers it. A TERM/INT trap records exit=143, so a stop or a preemption notice still leaves a final line when it can.
 # A GPU job (marker file `gpu`) first takes the VM-wide GPU reservation (_gpu_lock.sh) and writes its pid only after that, so the
 # launcher's wait for the pid file confirms the reservation. It holds it until it exits: with flock the command inherits the
 # lock fd, so the kernel frees it when the last process of the job is gone; with the mkdir fallback the EXIT trap removes it.
@@ -92,14 +94,16 @@ signal_job() {
     GRP=0
   fi
   job_members
-  for p in "${MEMBERS[@]}" "$CHILD"; do
-    if [ -n "$p" ]; then kill -"$sig" "$p" 2> /dev/null || true; fi
+  # the command's pid only when it is listed as a member (or `ps` cannot list): never a pid that was reaped and reused
+  if [ "$PS_OK" = 0 ] && [ -n "$CHILD" ]; then MEMBERS+=("$CHILD"); fi
+  for p in "${MEMBERS[@]}"; do
+    kill -"$sig" "$p" 2> /dev/null || true
   done
   return 0
 }
 # TERM/INT: stop the whole job (command and every descendant), and only then record exit=143 and let the reservation go, so a
 # job that reads as ended no longer occupies the GPU. TERM first; whatever is still alive after 10 s gets KILL (a command that
-# ignores TERM included), so the exit is recorded after ~15 s at most.
+# ignores TERM included), so the exit is recorded after ~15 s, up to ~17 s when an escaped process keeps the lock (see the header).
 on_signal() {
   trap '' TERM INT
   local i
