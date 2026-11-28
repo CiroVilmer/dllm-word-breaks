@@ -81,7 +81,8 @@ def test_sample_problem_reports_the_first_bad_step_and_requires_a_decode_step():
     bad = [*GOOD[:3], row(9, "decode", [42, 43], [43], ["forced_leftmost"]), GOOD[4]]
     n, problem, fwd = L.sample_problem(bad)
     assert (n, fwd) == (2, 9) and "[min(cand)] = [42]" in problem
-    assert L.sample_problem(GOOD[:2])[1] == "no decode step in steps.jsonl"
+    # a sample that stopped at prefill has no decode step: a valid stop, not a problem
+    assert L.sample_problem(GOOD[:2]) == (0, None, None)
 
 
 def test_check_run_takes_the_first_finished_sample_of_each_language(tmp_path):
@@ -95,7 +96,26 @@ def test_check_run_takes_the_first_finished_sample_of_each_language(tmp_path):
     assert out["en"] == {"lang": "en", "status": "pending"}
     write_sample(run, "mgsm-en-0002", GOOD)
     out = {v["lang"]: v for v in L.check_run(run, ["en"])}
-    assert out["en"] == {"lang": "en", "sample": "mgsm-en-0002", "decode_steps": 3, "status": "ok"}
+    assert out["en"]["status"] == "ok" and out["en"]["sample"] == "mgsm-en-0002"
+
+
+def test_a_sample_that_stopped_at_prefill_is_skipped_not_failed(tmp_path):
+    run = tmp_path / "run"
+    stop_at_prefill = [row(0, "prefill", [], [], []), row(1, "commit", [], [40], ["forced"])]
+    write_sample(run, "mgsm-es-0000", stop_at_prefill)
+    out = L.check_run(run, ["es"])
+    assert out == [{"lang": "es", "status": "no-decode-steps", "skipped": 1}]
+    write_sample(run, "mgsm-es-0001", GOOD)
+    out = L.check_run(run, ["es"])
+    assert out == [
+        {"lang": "es", "sample": "mgsm-es-0001", "decode_steps": 3, "skipped": 1, "status": "ok"}
+    ]
+    # a real violation after a skipped sample still fails
+    bad = [row(2, "decode", [5, 6], [6], ["forced_leftmost"])]
+    write_sample(run, "mgsm-en-0000", stop_at_prefill)
+    write_sample(run, "mgsm-en-0001", bad)
+    en = L.check_run(run, ["en"])[0]
+    assert en["status"] == "fail" and en["sample"] == "mgsm-en-0001" and en["fwd"] == 2
 
 
 def cli():

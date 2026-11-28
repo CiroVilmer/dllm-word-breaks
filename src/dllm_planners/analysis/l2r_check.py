@@ -38,8 +38,9 @@ def step_problem(row: Mapping[str, Any]) -> str | None:
 
 
 def sample_problem(steps: Iterable[Mapping[str, Any]]) -> tuple[int, str | None, int | None]:
-    """(number of decode steps, first problem, its `fwd`) of one sample; a sample with no decode
-    step at all is a problem too (nothing was checked)."""
+    """(number of decode steps, first problem, its `fwd`) of one sample. A sample with no decode
+    step (the model stopped at prefill: no planner choice was made) has 0 steps and no problem:
+    it is a valid stop that verifies nothing, so `check_run` looks at the next sample."""
     n = 0
     for row in steps:
         if row["role"] == DECODE:
@@ -47,8 +48,6 @@ def sample_problem(steps: Iterable[Mapping[str, Any]]) -> tuple[int, str | None,
         problem = step_problem(row)
         if problem is not None:
             return n, problem, int(row["fwd"])
-    if n == 0:
-        return 0, "no decode step in steps.jsonl", None
     return n, None, None
 
 
@@ -62,22 +61,31 @@ def lang_of(sample_id: str) -> str:
 
 def check_run(run_dir: Path, langs: Sequence[str]) -> list[dict[str, Any]]:
     """One verdict per requested language, on the first finished sample (in id order) of that
-    language: `status` is `ok`, `fail` or `pending` (no finished sample of it yet), with the
-    sample id, the number of decode steps checked and, on a failure, the reason and the forward
-    index (`fwd`) of the first bad step."""
-    first: dict[str, Path] = {}
+    language that has decode steps; a sample that stopped at prefill (no decode step) is a valid
+    stop and is skipped. `status` is `ok`, `fail` (a real L2R violation: sample, reason, `fwd`
+    of the first bad step), `no-decode-steps` (finished samples exist but none has a decode step
+    yet: `skipped` of them) or `pending` (no finished sample yet)."""
+    by_lang: dict[str, list[Path]] = {}
     for sdir in sample_dirs(Path(run_dir)):
-        first.setdefault(lang_of(sdir.name), sdir)
+        by_lang.setdefault(lang_of(sdir.name), []).append(sdir)
     out = []
     for lang in langs:
-        sdir = first.get(lang)
-        if sdir is None:
+        sdirs = by_lang.get(lang, [])
+        if not sdirs:
             out.append({"lang": lang, "status": "pending"})
             continue
-        n, problem, fwd = sample_problem(trace_io.read_steps(sdir))
-        verdict = {"lang": lang, "sample": sdir.name, "decode_steps": n}
-        if problem is None:
-            out.append({**verdict, "status": "ok"})
+        skipped = 0
+        for sdir in sdirs:
+            n, problem, fwd = sample_problem(trace_io.read_steps(sdir))
+            if n == 0:
+                skipped += 1
+                continue
+            verdict = {"lang": lang, "sample": sdir.name, "decode_steps": n, "skipped": skipped}
+            if problem is None:
+                out.append({**verdict, "status": "ok"})
+            else:
+                out.append({**verdict, "status": "fail", "reason": problem, "fwd": fwd})
+            break
         else:
-            out.append({**verdict, "status": "fail", "reason": problem, "fwd": fwd})
+            out.append({"lang": lang, "status": "no-decode-steps", "skipped": skipped})
     return out
