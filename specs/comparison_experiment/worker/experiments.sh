@@ -16,11 +16,25 @@
 #   EXP_FIRST_GATE      a file that must exist before the first checkpoint launches (empty: none)
 #   EXP_PREV_FILES      human files that must exist in checkpoint N-1, newer than its last launch and job, like HUMAN_APPROVED
 #   EXP_FILLED          files that must not contain HUMAN-FILL or TO-CONFIRM when a launch starts
+#   EXP_DECISION_FILE   the one EXP_PREV_FILES file that must hold exactly one directive line (empty: none)
+#   EXP_DECISION_KEY    the key that line starts with (`<key>: <value>`)
+#   EXP_DECISION_VALUES `|`-separated values the directive may take
+#   exp_required_files N  prints the files (globs allowed) that checkpoint N needs on disk before it launches: run.sh refuses the
+#                       launch when one is missing. Experiment 1 keeps its one check for every checkpoint: the gated FLORES+ file.
 # Budget caps in L4-hours are per checkpoint in each prompt; the USD cap of a session is WORKER_MAX_BUDGET_USD.
 # The GPU is shared by every root: job.sh's one-GPU-job check scans the checkpoint jobs of all these results roots,
 # whichever root starts the job; jobs are identified by their full path (root + checkpoint + name), and the scan and the
 # launch run under one VM-wide lock (job.sh GPU_LOCK). (The Nemotron smoke runs outside job.sh, so results/nemotron/smoke has no jobs.)
 WORKER_GPU_ROOTS="results/comparison-final results/nemotron"
+exp_required_files() {
+  case "$EXP_NAME:$1" in
+    nemotron:1) echo "datasets/mgsm-cot-0shot-v1-main.jsonl datasets/gated/flores-plus-devtest-v1-main.jsonl" ;;
+    # checkpoint 2 consumes checkpoint 1's MGSM item rows (es and en of the curve and the L2R gate rows); the FLORES+ rows are
+    # optional there (the prompt passes them only if they exist), so a gated file that went away after A does not block B
+    nemotron:2) echo "datasets/mgsm11-cot-0shot-v1-main.jsonl results/nemo-a-mgsm/items.csv" ;;
+    *) echo "datasets/gated/flores-plus-devtest-v1*.jsonl" ;;
+  esac
+}
 worker_experiment() {
   case "${WORKER_EXPERIMENT:-comparison}" in
     comparison)
@@ -38,6 +52,9 @@ worker_experiment() {
       EXP_FIRST_GATE=""
       EXP_PREV_FILES=""
       EXP_FILLED=""
+      EXP_DECISION_FILE=""
+      EXP_DECISION_KEY=""
+      EXP_DECISION_VALUES=""
       ;;
     nemotron)
       # Experiment 2 (design: vault/10-research/investigations/2026-11-26-nemotron-language-curve-design.md):
@@ -51,11 +68,17 @@ worker_experiment() {
       EXP_STATE=.worker_state/nemotron
       EXP_PARITY_CMD=''
       EXP_GPU_TESTS='test_nemotron_gpu'
-      EXP_SCRIPTS='bench|check_env|download_models|batch_agreement'
+      # nemotron_report, table37 and token_cost are CPU reporting commands (no GPU): they run through job.sh without --gpu
+      # when they are expected to take more than a few minutes (the bootstrap of the tables, the tokenizer downloads).
+      EXP_SCRIPTS='bench|check_env|download_models|batch_agreement|nemotron_report|table37|token_cost'
       EXP_GPU_SCRIPTS=" check_env download_models "
       EXP_FIRST_GATE=results/nemotron/smoke/HUMAN_APPROVED
       # The humans' decision on the conditional L2R cells of experiment B (design section 5), with its numbers.
       EXP_PREV_FILES="L2R_DECISION.md"
+      # ... which must hold exactly one directive line, `l2r: run` or `l2r: skip` (run.sh refuses both and neither).
+      EXP_DECISION_FILE="L2R_DECISION.md"
+      EXP_DECISION_KEY="l2r"
+      EXP_DECISION_VALUES="run|skip"
       # The four specs carry a HUMAN-FILL line until the smoke's batch and batching are copied in.
       EXP_FILLED="$EXP_PROMPT specs/nemotron_experiment/preregistration.md"
       EXP_FILLED="$EXP_FILLED configs/experiments/nemo-a-mgsm.yaml configs/experiments/nemo-a-flores.yaml"

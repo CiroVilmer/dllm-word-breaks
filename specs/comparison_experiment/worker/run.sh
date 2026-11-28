@@ -111,6 +111,17 @@ if [ -n "$PREV_N" ]; then
       echo "Checkpoint $N refused: $PREV/$f is not newer than the end of that checkpoint's last launch or job ($(date -u -d "@$LATEST" +%Y-%m-%dT%H:%M:%SZ)); a human must write it after reading the results."
       exit 1
     fi
+    # A decision file holds exactly one directive line `<key>: <value>` (experiment 2: `l2r: run` or `l2r: skip`): both
+    # directives, none, or one with another value or spelling is refused, not guessed. Every line that starts with the key counts.
+    if [ -n "$EXP_DECISION_FILE" ] && [ "$f" = "$EXP_DECISION_FILE" ]; then
+      DIRECTIVES="$(tr -d '\r' < "$PREV/$f" | grep -Ei "^[[:space:]]*${EXP_DECISION_KEY}[[:space:]]*:" || true)"
+      N_DIRECTIVES=0
+      [ -z "$DIRECTIVES" ] || N_DIRECTIVES="$(printf '%s\n' "$DIRECTIVES" | wc -l | tr -d '[:space:]')"
+      if [ "$N_DIRECTIVES" -ne 1 ] || ! printf '%s\n' "$DIRECTIVES" | grep -Eq "^${EXP_DECISION_KEY}: (${EXP_DECISION_VALUES})$"; then
+        echo "Checkpoint $N refused: $PREV/$f must hold exactly one directive line '${EXP_DECISION_KEY}: <value>' with value one of ${EXP_DECISION_VALUES}, alone on its line, lowercase (found $N_DIRECTIVES line(s) starting with '${EXP_DECISION_KEY}:', or its value is not valid). A human fixes the file."
+        exit 1
+      fi
+    fi
   done
   PREV_RUNNING="$(WORKER_STATUS_CHECKPOINT=$PREV_N bash "$W/job.sh" status 2> /dev/null | grep ' RUNNING ' || true)"
   if [ -n "$PREV_RUNNING" ]; then
@@ -126,10 +137,18 @@ command -v nvidia-smi > /dev/null 2>&1 && nvidia-smi > /dev/null 2>&1 || { echo 
 command -v uv > /dev/null 2>&1 || { echo "uv not found."; exit 1; }
 FREE_GB=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1048576 ))
 [ "$FREE_GB" -ge "$MIN_DISK_GB" ] || { echo "Free disk is ${FREE_GB} GB, need at least ${MIN_DISK_GB} GB."; exit 1; }
-ls datasets/gated/flores-plus-devtest-v1*.jsonl > /dev/null 2>&1 || {
-  echo "datasets/gated/flores-plus-devtest-v1*.jsonl is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: set -a; . ./.env; set +a; uv run python scripts/build_benchmarks.py build flores-plus-devtest"
+# The files this checkpoint needs on disk (experiments.sh: exp_required_files; experiment 1: the gated FLORES+ file).
+for req in $(exp_required_files "$N"); do
+  # shellcheck disable=SC2086  # the entries are globs on purpose
+  ls $req > /dev/null 2>&1 && continue
+  case "$req" in
+    datasets/gated/flores-plus-devtest-v1*)
+      echo "$req is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: set -a; . ./.env; set +a; uv run python scripts/build_benchmarks.py build flores-plus-devtest" ;;
+    datasets/*) echo "$req is missing (checkpoint $N needs it). Build it with: uv run python scripts/build_benchmarks.py build" ;;
+    *) echo "$req is missing (checkpoint $N needs it; it comes from the earlier checkpoint's items rows: uv run python scripts/bench.py rows <spec>)." ;;
+  esac
   exit 1
-}
+done
 [ -n "$(find .cache/hunspell -type f 2> /dev/null | head -n 1)" ] || {
   echo ".cache/hunspell has no dictionaries. Run: uv run python scripts/fetch_dictionaries.py"
   exit 1
