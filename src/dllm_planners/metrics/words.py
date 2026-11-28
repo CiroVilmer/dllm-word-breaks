@@ -61,14 +61,16 @@ def normalise(raw: str) -> str:
     return strip_punct(raw).lower()
 
 
-def skip_reason(raw: str, *, sentence_start: bool) -> str | None:
-    """Why a word is not dictionary-checked, or None. Order: digits, acronym, proper noun."""
+def skip_reason(raw: str, *, sentence_start: bool, proper_noun: bool = True) -> str | None:
+    """Why a word is not dictionary-checked, or None. Order: digits, acronym, proper noun.
+    `proper_noun=False` turns the proper-noun rule off (`broken_words@2` in German, where every
+    noun is capitalised)."""
     core = strip_punct(raw)
     if any(ch.isdigit() for ch in core):
         return SKIP_DIGITS
     if len(core) >= 2 and core.isupper():
         return SKIP_ACRONYM
-    if core[:1].isupper() and not sentence_start:
+    if proper_noun and core[:1].isupper() and not sentence_start:
         return SKIP_PROPER_NOUN
     return None
 

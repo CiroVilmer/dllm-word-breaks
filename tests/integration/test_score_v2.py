@@ -245,7 +245,7 @@ def test_primary_tau_outside_taus_end_to_end_through_the_cli(experiment, capsys,
 
 
 def test_an_unsupported_language_writes_nothing(tmp_path, capsys):
-    spec = make_spec(tmp_path, {"es-a": "es", "fr-a": "fr"})
+    spec = make_spec(tmp_path, {"es-a": "es", "ja-a": "ja"})
     (cell,) = expand(spec)
     manifest = make_manifest(
         cell.run_id,
@@ -258,7 +258,9 @@ def test_an_unsupported_language_writes_nothing(tmp_path, capsys):
     old = results / "sc2" / "metrics" / "broken_words@2" / f"{cell.run_id}.jsonl"
     old.parent.mkdir(parents=True)
     old.write_text("previous\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="fr-a.*nothing was written"):
+    with pytest.raises(
+        ValueError, match="ja-a.*no whitespace word boundaries.*nothing was written"
+    ):
         v2.score_experiment(spec, runs_dir=runs, results_root=results, lexicon=LEX)
     assert old.read_text(encoding="utf-8") == "previous\n"
 

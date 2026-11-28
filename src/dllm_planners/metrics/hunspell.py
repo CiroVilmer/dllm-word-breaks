@@ -10,7 +10,23 @@ Source [sourced: github.com/LibreOffice/dictionaries at commit `DICT_COMMIT`, fo
 - English: `en/en_US` (SCOWL word list, Kevin Atkinson's permissive licence; affix file under
   Ispell's BSD licence, README_en_US.txt) and `en/en_GB` (LGPL, README_en_GB.txt).
 
-The files (about 22 MB) are not committed: `scripts/fetch_dictionaries.py` downloads them from the
+Added 2026-11-27 (same commit; folders listed that day) [sourced: the README of each folder]:
+- German: `de/de_DE_frami` (igerman98 plus the unreviewed "frami" additions, GPL 2 or 3,
+  README_de_DE_frami.txt; the de_AT and de_CH variants are not used).
+- French: `fr_FR/dictionaries/fr` (the only French spelling dictionary in that folder).
+- Russian: `ru_RU/ru_RU` (Alexander I. Lebedev, BSD-style licence, README_ru_RU.txt).
+- Swahili: `sw_TZ/sw_TZ` (Alberto Escudero-Pascual, release 1.1 of 2005, README_sw_TZ.txt).
+- Telugu: `te_IN/te_IN` (IndLinux Aspell list adapted to Hunspell by Arjuna Rao Chavala, GPL >= 2,
+  README_te_IN.txt).
+- Bengali: none. `bn_BD/bn_BD.aff` does not load in spylls 0.1.7: affix headers such as
+  `SFX X Y 2$` (line 142) are not integers, and with those fixed by hand a later header still
+  fails [measured: 2026-11-27, on a scratch copy]; Hunspell's own reader uses atoi and tolerates
+  them. As with es_UY the files are never patched, so Bengali has no Hunspell dictionary and
+  `broken_words@2` uses wordfreq only for it (`metrics/broken_words_v2.py`).
+Japanese, Chinese and Thai get no dictionary: they have no whitespace word boundaries and
+`broken_words@2` refuses them.
+
+The files (about 36 MB) are not committed: `scripts/fetch_dictionaries.py` downloads them from the
 pinned commit into `DEFAULT_DICT_DIR` (under the gitignored .cache/) and checks every sha256
 against `SHA256`; loading checks them again, so a changed file never scores silently."""
 
@@ -28,11 +44,19 @@ DICT_COMMIT = "4f1df64b2e8e14751aa7c2205d170ca016071315"
 BASE_URL = f"https://raw.githubusercontent.com/LibreOffice/dictionaries/{DICT_COMMIT}"
 DEFAULT_DICT_DIR = ROOT / ".cache" / "hunspell" / DICT_COMMIT
 ES_REGIONS = "AR BO CL CO CR CU DO EC ES GQ GT HN MX NI PA PE PH PR PY SV US VE".split()
-EXCLUDED_DICTS = ("es_UY",)  # does not load in spylls 0.1.7, see the module doc
+EXCLUDED_DICTS = ("es_UY", "bn_BD")  # do not load in spylls 0.1.7, see the module doc
 LANG_DICTS: dict[str, tuple[str, ...]] = {
     "es": tuple(f"es_{r}" for r in ES_REGIONS),
     "en": ("en_US", "en_GB"),
+    "de": ("de_DE_frami",),
+    "fr": ("fr",),
+    "ru": ("ru_RU",),
+    "bn": (),  # bn_BD is excluded (module doc): wordfreq only
+    "sw": ("sw_TZ",),
+    "te": ("te_IN",),
 }
+# repo folder of a dictionary, when it is not the part of the name before the first "_"
+DICT_FOLDERS = {"fr": "fr_FR/dictionaries", "ru_RU": "ru_RU", "sw_TZ": "sw_TZ", "te_IN": "te_IN"}
 SHA256 = {
     "es_AR.aff": "e9a96514295f8664db270d024c345700ccb9410a384eb71aec0fe5f0931d8c70",
     "es_BO.aff": "dc8213bb8fb08e51dd5869b348d873de23f89e3315656396ca3031fe1d7ffcea",
@@ -82,6 +106,17 @@ SHA256 = {
     "en_US.aff": "e746c882dd6f303c2c46e7452804b9201115a6942cfeb15f18f8edf774d2e24e",
     "en_GB.dic": "04e90f34f5263bf26780e9c4a442e9ad16584e227af49ddd1b3b21b01df5b29c",
     "en_US.dic": "f0b1a234bd178bdd01875b2a392a9647f888b8fe879f79c52aae62c2759b3647",
+    # added 2026-11-27 [measured: downloaded from BASE_URL that day]
+    "de_DE_frami.aff": "646bf3333ac69c23e9d794533ee5241d6f755c359e8fe10a648f87613743d594",
+    "de_DE_frami.dic": "4ca3c958b0e5545910999bc246f668840bf8ede3df8e5e6790d05edd5a586c38",
+    "fr.aff": "c176610cd5dc4846806a65ddd029f422d87978bf58f224aa44222662a16a2de5",
+    "fr.dic": "b78a868e31dd6e373b6c3217969afb898a9acde828a5e7ef97308da42218c88c",
+    "ru_RU.aff": "38ce7d4af78e211e9bafe4bf7e3d6a2c420591136cb738ec6648f8fdf6524cd7",
+    "ru_RU.dic": "f6047416a0204adbecf3a451b874ec8a97ee37e2cbc714466ef04d8dbcc0d6fc",
+    "sw_TZ.aff": "1626aaf2b428ebcc6112abe742e95d4ebcc6576af65fad3ba2d32ddb403f3049",
+    "sw_TZ.dic": "e17d7c89fc5479198692d73aef8c23edd20d441347311a79befd67f79be62c28",
+    "te_IN.aff": "24883e46a03ebb381f40ce2c0ae59c30c6e3e14808de224c0005935bf3565b1e",
+    "te_IN.dic": "d8f2eb5301199b1e8874545c9ffc5058fc1d2cc76ea1fdf0765338501906b719",
 }
 FETCH_HINT = "run `uv run python scripts/fetch_dictionaries.py` first"
 
@@ -94,7 +129,9 @@ def files_of(langs: Iterable[str]) -> list[str]:
 
 
 def file_url(name: str) -> str:
-    return f"{BASE_URL}/{name.split('_', 1)[0]}/{name}"
+    stem = name.rsplit(".", 1)[0]
+    folder = DICT_FOLDERS.get(stem, name.split("_", 1)[0])
+    return f"{BASE_URL}/{folder}/{name}"
 
 
 def sha256_of(path: Path) -> str:

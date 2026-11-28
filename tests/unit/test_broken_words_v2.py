@@ -30,7 +30,9 @@ def test_rows_carry_the_scorer_the_language_and_a_sample_row():
 
 def test_unknown_or_missing_language_is_an_error():
     with pytest.raises(ValueError, match="language"):
-        v2.score_sample(make_result(toks("hola")), make_manifest(), lang="fr", lexicon=LEX)
+        v2.score_sample(make_result(toks("hola")), make_manifest(), lang="ja", lexicon=LEX)
+    with pytest.raises(ValueError, match="language"):
+        v2.score_sample(make_result(toks("hola")), make_manifest(), lang="xx", lexicon=LEX)
     with pytest.raises(ValueError, match="language"):
         v2.score_sample(make_result(toks("hola")), make_manifest(), lang=None, lexicon=LEX)
 
