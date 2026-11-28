@@ -7,8 +7,8 @@ revision 0d51902d, read 2026-11-27: `generate` sets it False for the causal pref
 the block, `ar_generate` sets it False, both through
 `for layer in self.encoder.layers: if hasattr(layer.self_attn, "diffusion_lm")`]. MASK_ID, STOP_ID
 and BOS_ID are `mask_token_id`, `eos_token_id` and `bos_token_id` and BLOCK is `block_size` of the
-pinned config.json [sourced: same revision]; PAD_ID = 0 is not checked here (hypothesis until the
-tokenizer is read).
+pinned config.json [sourced: same revision]; PAD_ID = 0 is the tokenizer's `<unk>` token
+[sourced: tokenizer of the same revision, read 2026-11-27].
 """
 
 from __future__ import annotations

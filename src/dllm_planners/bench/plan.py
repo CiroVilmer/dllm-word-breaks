@@ -19,11 +19,13 @@ states, until the smoke measures it). Engine
 batch wall clock over its rows); a derived cell (`derive_from`) does no GPU work: 0 s per sample,
 source `derived`. A cell whose run directory holds `oom.json` is marked `OOM` in the plan lines.
 Engine `batched` cells (Fast-dLLM v2) pool the same way, by engine and batch size; with no
-finished run they use the batch-1 fallback constant [hypothesis: it ignores any batching gain, so
-it should overestimate]. Their plan rows print `batch=<B>`. Their resume rules (canonical
-batches) are hf-generate's: `batch_problems` covers both engines (`BATCH_ENGINES`), with each
-cell's own batching rule (`batching: length-bucketed` cells: `length_bucketed_batches`). Batched
-cells of the two batching modes do not pool (`setting_key` reads `regime.engine.batching`).
+finished run they use the batch-1 fallback constant [hypothesis, Fast-dLLM v2 only: it ignores
+any batching gain, so it should overestimate; it does not hold for the Nemotron constants, which
+were derived at B = 16, so no direction is claimed for them]. Their plan rows print `batch=<B>`.
+Their resume rules (canonical batches) are hf-generate's: `batch_problems` covers both engines
+(`BATCH_ENGINES`), with each cell's own batching rule (`batching: length-bucketed` cells:
+`length_bucketed_batches`). Batched cells of the two batching modes do not pool (`setting_key`
+reads `regime.engine.batching`).
 """
 
 from __future__ import annotations
@@ -78,7 +80,9 @@ FALLBACK_S_PER_SAMPLE = {
     # Nemotron: placeholders of the design note (2026-11-26-nemotron-language-curve-design.md
     # §11), not measured on Nemotron [hypothesis]. Their base: Fast-dLLM v2 7B at B = 16 on MGSM,
     # 512 new tokens, 3.7 s (L2R) and 2.8 s (PARD) per sample [measured: the median wall_s that
-    # `bench.py plan` reads from the cp4-dllm-mgsm runs, read 2026-11-28], times f = 0.6 for the
+    # `bench.py plan` reads from the cp4-dllm-mgsm runs, read 2026-11-28; the cells and the job
+    # times are committed in results/cp4-dllm-mgsm/ and results/comparison-final/checkpoint-4/,
+    # the per-sample wall_s are only in the gitignored runs/ of that VM], times f = 0.6 for the
     # 3B; AR mode about 2 s per MGSM sample (the design note's guess). Stated per 256 tokens like
     # the rest: 0.6 * 3.7 * 256 / 512 = 1.11 (L2R; PARD would be 0.84) and 2 * 256 / 512 = 1.0.
     # The GPU smoke (scripts/nemotron_smoke.py) replaces them.

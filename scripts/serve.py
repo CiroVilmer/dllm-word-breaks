@@ -3,7 +3,8 @@
 With `--chat-model KEY` it also serves the chat routes under /api/chat (ADR-0015, proposed): one
 worker thread decodes the requests with that model, loaded on the first request (on GPU: tell the
 group first, the 4090 is shared). Generations are written under `--chat-dir`; open them in the
-viewer with `--runs-dir <chat-dir>/runs`.
+viewer with `--runs-dir <chat-dir>/runs`. Both Nemotron keys are refused: the chat server caches
+one adapter and the Nemotron one keeps the first request's `max_new_tokens`.
 
 Usage:
     uv run python scripts/serve.py [--runs-dir PATH] [--results-dir PATH] [--configs-dir PATH]
