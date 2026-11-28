@@ -234,6 +234,7 @@ def test_nemotron_report_without_figures_writes_t1_and_t3(chain, tmp_path, capsy
         assert r["primary_scorer"].startswith("final_answer")
         assert r["secondary_scorer"].startswith("flexible-extract")
         assert r["value"] != "" and r["secondary_value"] != ""
+        assert r["secondary_n"] == r["n"]
     t3 = list(csv.DictReader((out / "T3_word_breaks.csv").open(encoding="utf-8")))
     t3_langs = {r["lang"] for r in t3}
     assert t3_langs == {lang for lang in LANGS if lang in BW_LANGS}  # no ja: no lexicon
@@ -258,3 +259,26 @@ def test_nemotron_report_refuses_an_items_csv_without_the_final_answer_column(ch
             ["--out-dir", str(tmp_path / "o"), "--items", str(old), "--token-cost", str(cost),
              "--no-figures"]
         )  # fmt: skip
+
+
+def test_nemotron_report_accepts_an_old_flores_only_items_csv(chain, tmp_path):
+    """A reference file built before the new columns and without MGSM rows is not refused."""
+    rows = [
+        {**r, "benchmark": "flores", "mgsm_final_answer": None, "mgsm_final_correct": None,
+         "quality_primary": None, "chrf_stats": [60, 100, 40] * 8}
+        for r in chain["report"].rows
+    ]  # fmt: skip
+    new = write_items_csv(tmp_path / "flores_items.csv", rows)
+    with new.open(encoding="utf-8", newline="") as fh:
+        table = list(csv.reader(fh))
+    keep = [i for i, c in enumerate(table[0]) if not c.startswith("mgsm_final")]
+    old = tmp_path / "old_flores_items.csv"
+    with old.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows([[r[i] for i in keep] for r in table])
+    cost = tmp_path / "cost.csv"
+    cost.write_text("tokenizer_id,lang,mean_ratio,ci_lo,ci_hi,median\n", encoding="utf-8")
+    code = _report_cli().main(
+        ["--out-dir", str(tmp_path / "o"), "--items", str(old), "--token-cost", str(cost),
+         "--n-resamples", "20", "--no-figures"]
+    )  # fmt: skip
+    assert code == 0

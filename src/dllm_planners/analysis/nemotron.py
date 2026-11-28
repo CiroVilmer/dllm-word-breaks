@@ -77,6 +77,7 @@ SCORE_BENCHES = ("mgsm", "flores")
 MGSM_PRIMARY = "mgsm_final_correct"  # scoring.extractors.final_answer vs the gold number
 MGSM_SECONDARY = "quality_primary"  # lm-eval flexible-extract, the experiment 1 scorer
 PRIMARY_SCORER = {"mgsm": "final_answer (exact match, pp)", "flores": "chrF++ (corpus)"}
+SCORE_LABEL = {"mgsm": "exact match, final answer (pp)", "flores": "corpus chrF++"}
 SECONDARY_SCORER = {"mgsm": "flexible-extract (exact match, pp)"}
 
 Stats = Callable[[Mapping[str, Any]], "tuple[float, ...] | None"]
@@ -292,6 +293,7 @@ def t1_scores(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
             r["secondary_value"] = v["value"] if v else None
             r["secondary_ci_lo"] = v["ci_lo"] if v else None
             r["secondary_ci_hi"] = v["ci_hi"] if v else None
+            r["secondary_n"] = v["n"] if v else 0
     return out
 
 
@@ -535,7 +537,7 @@ def fig_a1(t1, out_dir: Path) -> list[Path]:
         ax.set_xticks(
             range(len(cells)), [f"{m}\n{d}" for m, d in cells], rotation=60, ha="right", fontsize=6
         )
-        ax.set_ylabel("exact match, final answer (pp)" if bench == "mgsm" else "corpus chrF++")
+        ax.set_ylabel(SCORE_LABEL[bench])
         ax.set_title(bench.upper())
         handles, labels = ax.get_legend_handles_labels()
         if handles:
@@ -573,12 +575,13 @@ def fig_a2(t1, t2, out_dir: Path) -> list[Path]:
                     "fpt_ci_lo": x["ci_lo"],
                     "fpt_ci_hi": x["ci_hi"],
                     "score": r["value"],
+                    "scorer": PRIMARY_SCORER[bench],
                     "score_ci_lo": r["ci_lo"],
                     "score_ci_hi": r["ci_hi"],
                 }
             )
         ax.set_xlabel("forwards per token")
-        ax.set_ylabel("score")
+        ax.set_ylabel(SCORE_LABEL[bench])
         ax.set_title(bench.upper())
     return _save(fig, out_dir, "A2_score_vs_forwards", data)
 

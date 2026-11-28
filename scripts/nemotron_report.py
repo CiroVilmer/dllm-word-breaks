@@ -61,12 +61,14 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     rows = []
     for path in (*a.items, *a.ref_items):
-        if not items_csv_has_columns(path, [N.MGSM_PRIMARY]):
+        part = read_items_csv(path)
+        has_mgsm = any(N.bench_of(r) == "mgsm" for r in part)
+        if has_mgsm and not items_csv_has_columns(path, [N.MGSM_PRIMARY]):
             p.error(
                 f"{path} has no {N.MGSM_PRIMARY} column (built before the final-answer MGSM score "
                 f"existed): rerun `uv run python scripts/bench.py rows <spec>` to rebuild it"
             )
-        for r in read_items_csv(path):
+        for r in part:
             r["_source"] = str(path)
             rows.append(r)
     with a.token_cost.open(newline="", encoding="utf-8") as fh:

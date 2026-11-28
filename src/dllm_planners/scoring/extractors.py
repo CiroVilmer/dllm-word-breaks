@@ -24,10 +24,10 @@ _NUM_RE = re.compile(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+")
 _BOXED_RE = re.compile(r"\\boxed\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 # Sentence ends are `. ! ?` followed by white space, or a line break. `¡` and `¿` OPEN Spanish
-# sentences, so they are not split points. A numbered-list marker ("1." at the start of a piece, or
-# "2." closing a piece after a "1.") is not a sentence end either: `_split_sentences` glues it back
-# to the item it numbers, so a step number is never taken for "the last sentence with a number".
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+# sentences, so they are not split points. Numbered-list markers ("1." alone, or "2." closing a
+# piece) are not sentences either: `_split_sentences` DROPS them, so a step number is never taken
+# for "the last sentence with a number".
+_SENTENCE_SPLIT = re.compile(r"((?<=[.!?])\s+|\n+)")
 _BARE_MARKER_RE = re.compile(r"\d{1,2}\.")
 _TRAILING_MARKER_RE = re.compile(r"(?:^|\s)(\d{1,2})\.$")
 
@@ -45,21 +45,37 @@ def strip_stop(text: str) -> str:
 def _split_sentences(text: str) -> list[str]:
     """Sentences of `text` (see `_SENTENCE_SPLIT`) with numbered-list markers removed.
 
-    A marker is a bare 1-2 digit number plus a period: a whole piece ("1." at the start of the
-    answer or of a line), or the end of a piece when it continues a list (the previous marker was
-    one less: "First step 2."). Markers are dropped, so "3. Total: 18" reads "Total: 18" and the
-    step number is never the first number of a sentence. Heuristic, not validated against human
-    labels (E1)."""
+    A marker is a bare 1-2 digit number plus a period, followed by more text, that starts a list
+    (1) or continues it (previous marker + 1): a whole piece ("1." at the start of the answer or
+    of a line), or the end of a piece cut at a space ("First step 2. Second"). At a line break the
+    trailing number is kept ("... = 3.\n" ends a sentence). A last piece is a marker only when it
+    continues a list ("... 3." after 1 and 2): "The answer is:\n18." keeps 18. Markers are
+    dropped, so "3. Total: 18" reads "Total: 18".
+    Heuristic, not validated against human labels (E1)."""
+    parts = _SENTENCE_SPLIT.split(text)
+    pieces = [
+        (parts[i], parts[i + 1] if i + 1 < len(parts) else "") for i in range(0, len(parts), 2)
+    ]
+    pieces = [(p, sep) for p, sep in pieces if p]
     out: list[str] = []
     last_marker: int | None = None
-    for piece in (p for p in _SENTENCE_SPLIT.split(text) if p):
-        if _BARE_MARKER_RE.fullmatch(piece) and (
-            last_marker is None or int(piece[:-1]) == last_marker + 1
-        ):
-            last_marker = int(piece[:-1])
-            continue
+    for i, (piece, sep) in enumerate(pieces):
+        has_next = i + 1 < len(pieces)
+        if _BARE_MARKER_RE.fullmatch(piece):
+            n = int(piece[:-1])
+            continues = last_marker is not None and n == last_marker + 1
+            # a list start ("1.") needs an item after it; a dangling last marker only continues
+            if continues or (has_next and n == 1):
+                last_marker = n
+                continue
         m = _TRAILING_MARKER_RE.search(piece)
-        if m and last_marker is not None and int(m.group(1)) == last_marker + 1:
+        if (
+            has_next
+            and "\n" not in sep
+            and m
+            and last_marker is not None
+            and int(m.group(1)) == last_marker + 1
+        ):
             last_marker = int(m.group(1))
             piece = piece[: m.start(1)].strip()
         if piece:

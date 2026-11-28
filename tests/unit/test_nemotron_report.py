@@ -122,6 +122,7 @@ def test_t1_one_row_per_cell_with_ci(rows):
     assert flexible != pytest.approx(expected)  # the fixture draws them apart
     assert cell["secondary_value"] == pytest.approx(flexible)
     assert cell["secondary_ci_lo"] <= flexible <= cell["secondary_ci_hi"]
+    assert cell["secondary_n"] == len(PAIRS)
     assert cell["primary_scorer"].startswith("final_answer")
     assert cell["secondary_scorer"].startswith("flexible-extract")
     flores = next(r for r in t1 if r["benchmark"] == "flores")
