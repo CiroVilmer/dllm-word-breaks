@@ -78,6 +78,43 @@ MASK_TOKEN = "<SPECIAL_100>"
 STOP_TOKEN = "<|im_end|>"
 
 
+def block_view(
+    logits: torch.Tensor,
+    block: torch.Tensor,
+    start: int,
+    n_ctx: int,
+    *,
+    mask_id: int,
+    softmax_dtype: torch.dtype | None,
+    top_k: int,
+) -> StepView:
+    """The `StepView` of one denoise forward from the block's logits `[q, vocab]`: argmax over
+    the logits, not the probabilities (L841-842); `conf` is the softmax probability of the argmax
+    (L845-846) in the softmax dtype (the model dtype unless `softmax_dtype` is given); entropy and
+    top-k over the masked candidates in float32. `start` is the absolute position of the block's
+    first slot and `n_ctx` the cache length it is fed against. Shared by `NemotronAdapter` and the
+    batched decoder (`models/nemotron_batch.py`), so both build reveals the same way."""
+    x0 = logits.argmax(dim=-1)
+    if softmax_dtype is not None:
+        logits = logits.to(softmax_dtype)
+    probs = torch.softmax(logits, dim=-1)
+    x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
+    cand = torch.nonzero(block == mask_id).flatten()
+    cand_probs = probs[cand].float()
+    top_p, top_ids = torch.topk(cand_probs, min(top_k, cand_probs.shape[-1]), dim=-1)
+    entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
+    q = int(block.numel())
+    return StepView(
+        pos=cand + start,
+        tok=x0[cand],
+        conf=x0_p[cand],
+        entropy=entropy,
+        top_ids=top_ids,
+        top_p=top_p,
+        cost=ForwardCost(q, n_ctx + q, q),
+    )
+
+
 class NemotronAdapter:
     """Block-diffusion adapter for the single-sample loop (B = 1), greedy, `causal_context=True`.
 
@@ -194,25 +231,14 @@ class NemotronAdapter:
         block = state.tokens[window.block_start : window.block_end]
         with diffusion_mode(self.model, on=True):
             out = self.model(block.unsqueeze(0), past_key_values=state.cache, use_cache=False)
-        logits = out.logits[0]
-        x0 = logits.argmax(dim=-1)  # over the logits, not the probabilities (L841-842)
-        if self.softmax_dtype is not None:
-            logits = logits.to(self.softmax_dtype)
-        probs = torch.softmax(logits, dim=-1)
-        x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
-        cand = torch.nonzero(block == self.spec.mask_id).flatten()
-        cand_probs = probs[cand].float()
-        top_p, top_ids = torch.topk(cand_probs, min(self.top_k, cand_probs.shape[-1]), dim=-1)
-        entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
-        q = int(block.numel())
-        return StepView(
-            pos=cand + window.start,
-            tok=x0[cand],
-            conf=x0_p[cand],
-            entropy=entropy,
-            top_ids=top_ids,
-            top_p=top_p,
-            cost=ForwardCost(q, n_ctx + q, q),
+        return block_view(
+            out.logits[0],
+            block,
+            window.start,
+            n_ctx,
+            mask_id=self.spec.mask_id,
+            softmax_dtype=self.softmax_dtype,
+            top_k=self.top_k,
         )
 
     @torch.no_grad()

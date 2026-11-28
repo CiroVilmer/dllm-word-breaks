@@ -425,6 +425,13 @@ def validate_nemotron(cfg) -> list[str]:
             f"--engine {cfg.engine} is not wired for {cfg.model} yet: loop engine only (the "
             "batched decoder, models/nemotron_batch.py, is not dispatched by the bench yet)"
         ]
+    return _nemotron_grouping_problems(cfg)
+
+
+def _nemotron_grouping_problems(cfg) -> list[str]:
+    """Co-reveal only, for both Nemotron keys: their batch loaders make the generic grouping
+    check (`runs/config._grouping_problem`) pass, but the word groupings need a piece table that
+    no Nemotron loader builds, and an AR run is one token per forward (no grouping arm)."""
     grouping = getattr(cfg, "grouping", "co-reveal")
     if grouping != "co-reveal":
         return [f"--grouping {grouping} does not apply to {cfg.model} (no piece table)"]
@@ -466,7 +473,7 @@ def validate_nemotron_ar(cfg) -> list[str]:
             f"--engine {engine} is not supported for {cfg.model}: loop engine only "
             "(no --batch-size or --derive-from)"
         ]
-    return []
+    return _nemotron_grouping_problems(cfg)
 
 
 NEMOTRON_AR_PROFILE = replace(

@@ -65,7 +65,6 @@ from dllm_planners.decoding.types import (
     Forced,
     ForwardCost,
     ModelSpec,
-    StepView,
     Window,
 )
 from dllm_planners.models.nemotron import (
@@ -73,9 +72,11 @@ from dllm_planners.models.nemotron import (
     MASK_ID,
     PAD_ID,
     STOP_ID,
+    block_view,
     diffusion_mode,
     load_nemotron,
 )
+from dllm_planners.models.nemotron_ar import NemotronARAdapter
 from dllm_planners.models.nemotron_attention import padded_attention
 
 ROLES = (ROLE_PREFILL, ROLE_DECODE, ROLE_COMMIT)
@@ -426,7 +427,15 @@ def _diffusion(
                 if not active[i]:
                     continue
                 n_ctx = bs - rows.pad[orig]
-                view = _diffusion_view(out.logits[i], block[i], n_ctx, softmax_dtype, top_k)
+                view = block_view(
+                    out.logits[i],
+                    block[i],
+                    n_ctx,
+                    n_ctx,
+                    mask_id=MASK_ID,
+                    softmax_dtype=softmax_dtype,
+                    top_k=top_k,
+                )
                 state = DecodeState(
                     tokens=_row_canvas(batch, i, rows).clone(),
                     prompt_len=rows.lens[orig],
@@ -522,36 +531,6 @@ def _diffusion(
     return finals, fwd
 
 
-def _diffusion_view(
-    logits: torch.Tensor,
-    block: torch.Tensor,
-    n_ctx: int,
-    softmax_dtype: torch.dtype | None,
-    top_k: int,
-) -> StepView:
-    """One row's `StepView`, built as `NemotronAdapter.forward_window` builds it (row-local
-    positions: the block starts at `n_ctx`)."""
-    x0 = logits.argmax(dim=-1)
-    if softmax_dtype is not None:
-        logits = logits.to(softmax_dtype)
-    probs = torch.softmax(logits, dim=-1)
-    x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
-    cand = torch.nonzero(block == MASK_ID).flatten()
-    cand_probs = probs[cand].float()
-    top_p, top_ids = torch.topk(cand_probs, min(top_k, cand_probs.shape[-1]), dim=-1)
-    entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
-    q = int(block.numel())
-    return StepView(
-        pos=cand + n_ctx,
-        tok=x0[cand],
-        conf=x0_p[cand],
-        entropy=entropy,
-        top_ids=top_ids,
-        top_p=top_p,
-        cost=ForwardCost(q, n_ctx + q, q),
-    )
-
-
 def _ar_logits(model: Any, batch: _Batch, start: int, end: int) -> torch.Tensor:
     """One AR-mode encoder forward over canvas slots `[start, end)` (all live rows), as
     `NemotronARAdapter._last_logits`, with per-row positions; returns the last logits `[B, V]`."""
@@ -635,19 +614,15 @@ def _ar(
             if done[i]:
                 continue
             local = slot - rows.pad[orig]
-            probs = torch.softmax(logits[i].float(), dim=-1)
-            top_p, top_ids = torch.topk(probs, min(top_k, probs.shape[-1]))
-            tok = logits[i].argmax().reshape(1)
-            entropy = -(probs * torch.log(probs.clamp_min(1e-30))).sum()
-            view = StepView(
-                pos=torch.tensor([local], device=batch.x.device),
-                tok=tok,
-                conf=probs[tok],
-                entropy=entropy.reshape(1),
-                top_ids=top_ids.unsqueeze(0),
-                top_p=top_p.unsqueeze(0),
-                cost=ForwardCost(1, local, 1),
+            # the cache holds local - 1 real tokens of this row (its padding is not context)
+            view = NemotronARAdapter.step_view(
+                logits[i],
+                local,
+                local - 1,
+                top_k=top_k,
+                argmax_over=NemotronARAdapter.argmax_over,
             )
+            tok = view.tok
             sentinel_slot = torch.tensor([sentinel], device=batch.x.device, dtype=batch.x.dtype)
             state = DecodeState(
                 tokens=torch.cat([_row_canvas(batch, i, rows, end=slot), sentinel_slot]),
