@@ -328,6 +328,9 @@ class ScoreReport:
     missing: list[str] = field(default_factory=list)  # cells without a run directory
     mismatched: list[str] = field(default_factory=list)  # run dirs of another cell (not scored)
     n_samples: int = 0
+    # {language: samples} left unscored because the metric has no word boundaries there (v2:
+    # ja, zh, th); their word-break columns are null in items.csv
+    skipped: dict[str, int] = field(default_factory=dict)
 
 
 def score_experiment(

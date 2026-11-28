@@ -33,8 +33,10 @@ and so by every reader: rescore (`bench.py score --metric broken_words@2`), neve
 MORE LANGUAGES (2026-11-27, plan .superpowers/sdd/2026-11-27-nemotron-experiment, Task 7;
 NOT VALIDATED in any of them, no human labels, no floor measured): `SUPPORTED_LANGS` adds German,
 French, Russian, Bengali, Swahili and Telugu; Japanese, Chinese and Thai (`UNSUPPORTED_LANGS`)
-are refused, because their words are not separated by whitespace. es and en read exactly as
-before (same words, skips, partner and lexicons; the stamp stays `det2`). Per language:
+are refused per sample, because their words are not separated by whitespace (`score_experiment`
+skips such items instead, so a spec with nine languages still scores the six that can be). es and
+en read exactly as before (same words, skips, partner and lexicons; the stamp stays `det2`). Per
+language:
 - the script of `other_script` is `SCRIPT[L]` (Latin for es, en, de, fr, sw; Cyrillic for ru;
   Bengali for bn; Telugu for te). So an English word inside Russian, Bengali or Telugu text is
   `other_script` (excluded), never `foreign`;
@@ -782,15 +784,21 @@ def score_run(
     tau: float = TAU,
     taus: Sequence[float] = TAUS,
     dup_skip_sentence_start: bool = DUP_SKIP_SENTENCE_START,
+    skipped: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Rows of every finished sample of one run. The language of a sample is `langs[sample_id]`
-    (from the dataset), else `lang`; a sample with neither is an error."""
+    (from the dataset), else `lang`; a sample with neither is an error. With `skipped` (a dict
+    the caller keeps) a sample of an `UNSUPPORTED_LANGS` language writes no row and is counted
+    there by language; without it that sample raises, as `score_sample` does."""
     manifest = trace_io.read_manifest(Path(run_dir))
     loader = _load_once(tokenizer_loader)
     rows: list[dict[str, Any]] = []
     for sdir in sample_dirs(run_dir):
         result = ensure_char_spans(trace_io.read_result(sdir), manifest, loader)
         sample_lang = (langs or {}).get(result["sample_id"], lang)
+        if skipped is not None and sample_lang in UNSUPPORTED_LANGS:
+            skipped[sample_lang] = skipped.get(sample_lang, 0) + 1
+            continue
         rows.extend(
             score_sample(
                 result,
@@ -821,19 +829,27 @@ def score_experiment(
     each sample's language from its dataset item. Same cell rules as v1's `score_experiment`
     (missing and mismatched runs are reported, their stale v2 files deleted). Dataset languages
     are checked first and every cell is scored in memory before any file is written or deleted,
-    so a failure (an unsupported language, a sample without one, a bad trace) changes nothing."""
+    so a failure (an unknown language, a sample without one, a bad trace) changes nothing.
+
+    Items of an `UNSUPPORTED_LANGS` language (ja, zh, th: no whitespace word boundaries) are
+    skipped at spec level: no row, counted by language in `report.skipped`, so the other
+    languages of the same spec (the Nemotron experiment B holds nine in one spec) are scored.
+    `score_sample` and `score_run` without `skipped` still raise on such a sample: no zero-word
+    rows are ever written for them."""
     from dllm_planners.bench.spec import expand
     from dllm_planners.metrics.broken_words import ScoreReport
 
     langs = {item.id: item.lang for item in spec.items}
-    bad = sorted(item_id for item_id, lang in langs.items() if lang not in LANGS)
+    bad = sorted(
+        item_id
+        for item_id, lang in langs.items()
+        if lang not in LANGS and lang not in UNSUPPORTED_LANGS
+    )
     if bad:
         more = " ..." if len(bad) > 5 else ""
-        refused = sorted({langs[i] for i in bad} & set(UNSUPPORTED_LANGS))
-        why = f"; {refused} have no whitespace word boundaries" if refused else ""
         raise ValueError(
             f"broken_words@2 supports the languages {LANGS}; dataset items with another one: "
-            f"{', '.join(bad[:5])}{more}{why} (nothing was written)"
+            f"{', '.join(bad[:5])}{more} (nothing was written)"
         )
     report = ScoreReport()
     pending: list[tuple[Path, list[dict[str, Any]]]] = []
@@ -858,6 +874,7 @@ def score_experiment(
             "setting": cell.slug,
             "seed": cell.seed,
         }
+        cell_skipped: dict[str, int] = {}
         rows = score_run(
             run_dir,
             langs=langs,
@@ -867,7 +884,10 @@ def score_experiment(
             tau=tau,
             taus=taus,
             dup_skip_sentence_start=dup_skip_sentence_start,
+            skipped=cell_skipped,
         )
+        for sample_lang, n in cell_skipped.items():
+            report.skipped[sample_lang] = report.skipped.get(sample_lang, 0) + n
         pending.append((out, rows))
         report.scored.append(cell.run_id)
         report.n_samples += sum(1 for r in rows if r["kind"] == "sample")

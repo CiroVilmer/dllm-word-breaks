@@ -545,6 +545,50 @@ def test_rows_cli_refuses_to_shrink_and_never_writes_a_partial_cell(chain, monke
     assert cli.main(args) == 1 and "no run directory" in capsys.readouterr().err
 
 
+def test_unsupported_word_break_languages_give_null_columns_not_an_error(tmp_path):
+    """A spec with a ja item beside es: `broken_words@2` writes no row for ja (no whitespace word
+    boundaries), the items rows carry null word-break columns for it, one warning names the
+    reason, and the es rows are the ones the es-only rows would have (final review B, 1)."""
+    ref = {"flores-es-0000": FLORES_REFS["flores-es-0000"], "flores-ja-0000": "ja reference"}
+    items = []
+    for item_id, text in ref.items():
+        lang = item_id.split("-")[1]
+        items.append(
+            item_obj(
+                item_id,
+                lang,
+                text=f"[en->{lang}] traducir {item_id}",
+                reference=text,
+                tags=[f"en-{lang}"],
+                doc_id=0,
+            )
+        )
+    scripts = {
+        "flores-es-0000": FLORES_SCRIPTS["flores-es-0000"],
+        "flores-ja-0000": {DLLM: ["ĠThe", "Ġbig", "Ġhouse."], AR: ["ĠThe", "Ġbig", "Ġhouse."]},
+    }
+    runs, results = tmp_path / "runs", tmp_path / "results"
+    spec = make_spec(tmp_path, "e2e-flores-ja", "flores-plus-devtest-v1", items)
+    loader = loader_for(items, scripts)
+    assert run(spec, runs_dir=runs, loader=loader, results_root=None).decoded == 4
+    bw = score_v2(spec, runs_dir=runs, results_root=results, lexicon=fake_lexicon())
+    assert bw.n_samples == 2 and bw.skipped == {"ja": 2}  # es x 2 cells; ja x 2 cells
+    report = build_item_rows(
+        spec, runs_dir=runs, results_root=results, dims_for=dims_for, datasets_dir=tmp_path
+    )
+    rows = by_key(report.rows)
+    for model in (DLLM, AR):
+        ja, es = rows[(model, "flores-ja-0000")], rows[(model, "flores-es-0000")]
+        assert all(ja[c] is None for c in ("bw_scorer", "bw_tau", "bw_words", "bw_broken"))
+        assert es["bw_scorer"] == "broken_words@2" and es["bw_words"] > 0
+        # no word count in ja: the cost per word is null (not 0); the other columns are filled
+        assert ja["out_words"] is None and ja["nfe_gen_per_word"] is None
+        assert ja["nfe_gen"] > 0 and es["out_words"] > 0 and es["nfe_gen_per_word"] > 0
+    notes = report.warnings
+    assert any("no rows in ja" in w and "no whitespace word boundaries" in w for w in notes)
+    assert any("out_words and nfe_gen_per_word are null in ja" in w for w in notes)
+
+
 def test_contrasts_run_on_the_rows(chain):
     mgsm = chain["mgsm_report"].rows
     quality, dropped = contrast_rows(mgsm, "quality_primary")

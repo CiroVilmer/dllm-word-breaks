@@ -49,6 +49,14 @@ LANG_ORDER: tuple[str, ...] = (
 BW_LANGS: tuple[str, ...] = ("en", "de", "es", "fr", "ru", "bn", "sw", "te")
 WEAK_LEXICON = {"bn": "wordfreq only", "sw": "Hunspell only", "te": "Hunspell only"}
 
+# Forwards per word (T2): languages with no whitespace word boundaries have no word count; in bn
+# and te the word is the `broken_words@2` word (items.py `out_words(lang=...)`). A test pins these
+# two tuples to `metrics.broken_words_v2.UNSUPPORTED_LANGS` / `MARK_JOINED_LANGS`.
+NO_WORD_LANGS: tuple[str, ...] = ("ja", "th", "zh")
+MARK_WORD_LANGS: tuple[str, ...] = ("bn", "te")
+NO_WORD_NOTE = "absent: no whitespace word boundaries, so no word count"
+MARK_WORD_NOTE = "word = letter run with its combining marks (the broken_words@2 word)"
+
 MODEL_NAMES = (("nemotron", "Nemotron-3B"), ("fast-dllm", "Fast-dLLM v2"), ("qwen", "Qwen"))
 NEMOTRON, FAST, QWEN = "Nemotron-3B", "Fast-dLLM v2", "Qwen"
 AR = "AR"
@@ -235,7 +243,13 @@ def t1_scores(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
 
 def t2_speed(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
     """Tokens per forward (mean of tpf_content), forwards per token (pooled), forwards per word,
-    NFE per item."""
+    NFE per item.
+
+    Forwards per word (decode + commit forwards over the output words) is computed only where
+    the word count is valid (final review B, Important 2): `\\p{L}+` words in es, en, de, fr, ru
+    and sw, the `broken_words@2` word (a letter run with its combining marks) in bn and te, whose
+    vowel signs `\\p{L}+` splits. In ja, th and zh (no whitespace word boundaries) it is absent:
+    one row per cell with value, CI and n empty (n = 0) and the reason in `note`."""
 
     def mean(name):
         return lambda _b: C.mean_metric("mean", name=name)
@@ -249,7 +263,31 @@ def t2_speed(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):
         "forwards_per_word": (mean("fpw"), lambda _b: _num("nfe_gen_per_word")),
         "nfe_total": (mean("nfe"), lambda _b: _num("nfe_total")),
     }
-    return _table(rows, spec, n_resamples=n_resamples, seed=seed)
+    out = _table(rows, spec, n_resamples=n_resamples, seed=seed)
+    for r in out:
+        if r["metric"] == "forwards_per_word" and r["lang"] in MARK_WORD_LANGS:
+            r["note"] = MARK_WORD_NOTE
+    cells = {(r["benchmark"], r["model"], r["decoder"], r["lang"]) for r in out}
+    for bench, model, dec, lang in cells:
+        if lang in NO_WORD_LANGS:
+            out.append(
+                {
+                    "benchmark": bench,
+                    "model": model,
+                    "decoder": dec,
+                    "lang": lang,
+                    "metric": "forwards_per_word",
+                    "value": None,
+                    "ci_lo": None,
+                    "ci_hi": None,
+                    "n": 0,
+                    "note": NO_WORD_NOTE,
+                }
+            )
+    out.sort(
+        key=lambda r: (r["benchmark"], r["metric"], r["model"], r["decoder"], _lang_key(r["lang"]))
+    )
+    return out
 
 
 def t3_word_breaks(rows, *, n_resamples=N_RESAMPLES, seed=BOOT_SEED):

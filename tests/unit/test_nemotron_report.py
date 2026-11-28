@@ -104,6 +104,35 @@ def test_t1_one_row_per_cell_with_ci(rows):
     assert cell["value"] == pytest.approx(expected)
 
 
+def test_t2_forwards_per_word_only_where_the_word_count_is_valid():
+    from dllm_planners.metrics import broken_words_v2 as bw
+
+    # the report's language lists follow the metric's
+    assert set(N.NO_WORD_LANGS) == set(bw.UNSUPPORTED_LANGS)
+    assert set(N.MARK_WORD_LANGS) == set(bw.MARK_JOINED_LANGS)
+    rng = random.Random(1)
+    dec = DECODERS[1]
+    langs = ("es", "en", "bn", "ja")
+    data = [_row(*dec, lang, "mgsm", pair, rng) for lang in langs for pair in PAIRS]
+    for r in data:
+        if r["lang"] == "ja":  # items.py writes null there: no word count
+            r["nfe_gen_per_word"] = None
+    t2 = N.t2_speed(data, n_resamples=50)
+    fpw = {r["lang"]: r for r in t2 if r["metric"] == "forwards_per_word"}
+    assert set(fpw) == set(langs)
+    # es and en: the plain mean of the item values, as in experiment 1
+    for lang in ("es", "en"):
+        vals = [r["nfe_gen_per_word"] for r in data if r["lang"] == lang]
+        assert fpw[lang]["value"] == pytest.approx(sum(vals) / len(vals))
+        assert fpw[lang]["n"] == len(PAIRS) and "note" not in fpw[lang]
+    assert fpw["bn"]["value"] is not None and "combining marks" in fpw["bn"]["note"]
+    ja = fpw["ja"]
+    assert ja["value"] is None and ja["ci_lo"] is None and ja["n"] == 0
+    assert "no whitespace word boundaries" in ja["note"]
+    # the other T2 metrics of ja are there
+    assert {r["metric"] for r in t2 if r["lang"] == "ja"} >= {"tokens_per_forward", "nfe_total"}
+
+
 def test_t3_t4_labels(rows):
     t3 = N.t3_word_breaks(rows, n_resamples=100)
     assert {r["lang"] for r in t3} == {"es", "en"}
