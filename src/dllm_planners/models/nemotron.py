@@ -20,6 +20,19 @@ from typing import Any
 import torch
 from transformers import PreTrainedTokenizerBase
 
+from dllm_planners.decoding.types import (
+    REASON_COMMIT_ARGMAX,
+    REASON_PREFILL_ARGMAX,
+    Commit,
+    DecodeState,
+    Forced,
+    ForwardCost,
+    ModelSpec,
+    Prefill,
+    StepView,
+    Window,
+)
+
 BLOCK = 32
 MASK_ID = 100
 STOP_ID = 11
@@ -57,3 +70,168 @@ def diffusion_mode(model: Any, on: bool) -> Iterator[None]:
     finally:
         for attn, value in zip(attns, previous, strict=True):
             attn.diffusion_lm = value
+
+
+# Token strings of MASK_ID and STOP_ID [sourced: tokenizer.json `added_tokens` at the pinned
+# revision, read 2026-11-27]; the adapter loader checks them against the loaded tokenizer.
+MASK_TOKEN = "<SPECIAL_100>"
+STOP_TOKEN = "<|im_end|>"
+
+
+class NemotronAdapter:
+    """Block-diffusion adapter for the single-sample loop (B = 1), greedy, `causal_context=True`.
+
+    Primitives mirror `generate` of the pinned remote code [sourced:
+    modeling_nemotron_labs_diffusion.py of nvidia/Nemotron-Labs-Diffusion-3B at revision 0d51902d,
+    L380-529] so the loop with `PromptAlignedBlocks` reproduces it:
+    - `prefill`: causal pass over the prompt with diffusion off, KV cache kept (L422-427); the
+      argmax of the last logit is forced at position n, the first position of block 0 (L429-442).
+    - `forward_window`: diffusion on, the block's 32 positions against the cache with
+      `use_cache=False`, so the cache is not updated (L477-481). No logit shift: the logit at i
+      predicts position i. `conf` is the softmax probability of the argmax (L845-846), in the
+      softmax dtype (the model dtype unless `softmax_dtype` is given).
+    - `after_window`: causal pass over the committed block with diffusion off, cache updated
+      (L502-511); the argmax of its last logit is forced at the next block's first position
+      (L513-519). After the last block that reveal lands one position past `max_new_tokens`;
+      the official generate discards it (it returns `x_accum` without it).
+
+    Every forward sets the mode flag with `diffusion_mode` and restores each layer's previous
+    value afterwards, also when the forward raises (the remote `generate` leaves it True)."""
+
+    def __init__(
+        self,
+        model: Any,
+        *,
+        top_k: int = 5,
+        mask_id: int = MASK_ID,
+        stop_id: int = STOP_ID,
+        softmax_dtype: torch.dtype | None = None,
+    ) -> None:
+        self.model = model
+        self.top_k = top_k
+        self.softmax_dtype = softmax_dtype
+        self.spec = ModelSpec(
+            name="nemotron-labs-diffusion",
+            mask_id=mask_id,
+            stop_ids=(stop_id,),
+            native_block=BLOCK,
+            logit_shift=False,
+        )
+
+    @staticmethod
+    def _cache_len(cache: Any) -> int:
+        return 0 if cache is None else int(cache.get_seq_length())
+
+    def _check_device(self, tokens: torch.Tensor) -> None:
+        """Raise if the loop's tokens live on another device than the model (as the v2 adapter)."""
+        model_device = getattr(self.model, "device", None)
+        if model_device is None:
+            return
+        model_device = torch.device(model_device)
+        same_index = (
+            model_device.index is None
+            or tokens.device.index is None
+            or model_device.index == tokens.device.index
+        )
+        if model_device.type != tokens.device.type or not same_index:
+            raise ValueError(
+                f"tokens are on {tokens.device} but the model is on {model_device}; "
+                "place the prompt on the model's device before decode()"
+            )
+
+    def _check_window(self, state: DecodeState, window: Window) -> int:
+        """Return the cache length, raising if it differs from the block start or if the window
+        is not one whole block (RoPE positions come from the cache length)."""
+        whole = (window.start, window.end) == (window.block_start, window.block_end)
+        if not whole or window.block_end - window.block_start != BLOCK:
+            raise ValueError(f"window {window} is not one whole block of {BLOCK} positions")
+        n_ctx = self._cache_len(state.cache)
+        if n_ctx != window.block_start:
+            raise ValueError(
+                f"cache holds {n_ctx} tokens but the window's block starts at "
+                f"{window.block_start}; they must agree"
+            )
+        return n_ctx
+
+    @staticmethod
+    def _forced(last_logits: torch.Tensor, pos: int, reason: str) -> Forced:
+        """Greedy seed: argmax of the last logit (L435, L519)."""
+        logits = last_logits[0]
+        tok = int(torch.argmax(logits))
+        conf = float(torch.softmax(logits.float(), dim=-1)[tok])
+        return Forced(pos=pos, token=tok, conf=conf, reason=reason)
+
+    @torch.no_grad()
+    def prefill(self, prompt_ids: torch.Tensor) -> Prefill:
+        self._check_device(prompt_ids)
+        n = int(prompt_ids.numel())
+        with diffusion_mode(self.model, on=False):
+            out = self.model(prompt_ids.unsqueeze(0), use_cache=True, use_causal_mask=True)
+        forced = self._forced(out.logits[:, -1], n, REASON_PREFILL_ARGMAX)
+        return Prefill(cache=out.past_key_values, cost=ForwardCost(n, n, n), forced=(forced,))
+
+    @torch.no_grad()
+    def forward_window(self, state: DecodeState, window: Window) -> StepView:
+        self._check_device(state.tokens)
+        n_ctx = self._check_window(state, window)
+        block = state.tokens[window.block_start : window.block_end]
+        with diffusion_mode(self.model, on=True):
+            out = self.model(block.unsqueeze(0), past_key_values=state.cache, use_cache=False)
+        logits = out.logits[0]
+        x0 = logits.argmax(dim=-1)  # over the logits, not the probabilities (L841-842)
+        if self.softmax_dtype is not None:
+            logits = logits.to(self.softmax_dtype)
+        probs = torch.softmax(logits, dim=-1)
+        x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
+        cand = torch.nonzero(block == self.spec.mask_id).flatten()
+        cand_probs = probs[cand].float()
+        top_p, top_ids = torch.topk(cand_probs, min(self.top_k, cand_probs.shape[-1]), dim=-1)
+        entropy = -(cand_probs * torch.log(cand_probs.clamp_min(1e-30))).sum(dim=-1)
+        q = int(block.numel())
+        return StepView(
+            pos=cand + window.start,
+            tok=x0[cand],
+            conf=x0_p[cand],
+            entropy=entropy,
+            top_ids=top_ids,
+            top_p=top_p,
+            cost=ForwardCost(q, n_ctx + q, q),
+        )
+
+    @torch.no_grad()
+    def after_window(self, state: DecodeState, window: Window) -> Commit:
+        """Commit forward. `Commit.cache` is the cache object the model updated in place."""
+        self._check_device(state.tokens)
+        n_ctx = self._check_window(state, window)
+        block = state.tokens[window.block_start : window.block_end]
+        with diffusion_mode(self.model, on=False):
+            out = self.model(
+                block.unsqueeze(0),
+                past_key_values=state.cache,
+                use_cache=True,
+                use_causal_mask=True,
+            )
+        forced = self._forced(out.logits[:, -1], window.block_end, REASON_COMMIT_ARGMAX)
+        q = int(block.numel())
+        return Commit(
+            cache=out.past_key_values, cost=ForwardCost(q, n_ctx + q, q), forced=(forced,)
+        )
+
+
+def load_nemotron_adapter(
+    entry: dict[str, Any],
+    dtype: torch.dtype,
+    *,
+    device: str = "cuda",
+    **adapter_kwargs: Any,
+) -> tuple[NemotronAdapter, PreTrainedTokenizerBase]:
+    """`load_nemotron` wrapped in the adapter; the mask and stop ids are checked against the
+    registry entry and the tokenizer instead of assumed."""
+    model, tokenizer = load_nemotron(entry, dtype, device=device)
+    if entry["mask_token_id"] != MASK_ID:
+        raise ValueError(f"registry mask_token_id {entry['mask_token_id']} is not {MASK_ID}")
+    if tokenizer.convert_ids_to_tokens(MASK_ID) != MASK_TOKEN:
+        raise ValueError(f"id {MASK_ID} is not {MASK_TOKEN!r} in this tokenizer")
+    if tokenizer.convert_tokens_to_ids(STOP_TOKEN) != STOP_ID:
+        raise ValueError(f"{STOP_TOKEN!r} is not id {STOP_ID} in this tokenizer")
+    return NemotronAdapter(model, **adapter_kwargs), tokenizer

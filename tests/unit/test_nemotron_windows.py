@@ -43,3 +43,25 @@ def test_prompt_length_multiple_of_block_is_not_special():
 def test_rejects_too_few_new_tokens():
     with pytest.raises(ValueError):
         PromptAlignedBlocks(32).n_blocks(31)
+
+
+def test_block_keeps_prompt_alignment_after_a_forced_seed():
+    # the adapter's prefill (block 0) and commit (later blocks) append the block's first
+    # position before the block opens; the block must still start at n + 32j, not one later
+    w = PromptAlignedBlocks(32)
+    state = make_state(45).reveal([45], [7], MASK)
+    state, wins = w.open_block(state, 0, MASK, 64)
+    assert wins == (Window(45, 77, 45, 77, 45),)
+    assert state.tokens[45] == 7 and (state.tokens[46:] == MASK).all()
+    assert len(state.tokens) == 77
+    state = state.reveal(list(range(46, 77)), [5] * 31, MASK).reveal([77], [9], MASK)
+    state, wins = w.open_block(state, 1, MASK, 64)
+    assert wins == (Window(77, 109, 77, 109, 77),)
+    assert len(state.tokens) == 109 and state.tokens[77] == 9
+
+
+def test_refuses_a_canvas_out_of_step_with_the_block():
+    w = PromptAlignedBlocks(32)
+    state = make_state(45).extend(2, MASK)  # two slots past the block start
+    with pytest.raises(ValueError):
+        w.open_block(state, 0, MASK, 64)

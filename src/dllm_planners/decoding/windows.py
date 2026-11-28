@@ -53,7 +53,14 @@ class PromptAlignedBlocks:
     """Blocks of `block` positions aligned to the END OF THE PROMPT (Nemotron-Labs-Diffusion):
     block j covers `[n + block*j, n + block*(j+1))` for prompt length `n`, with one window per
     block. The model is fed the whole block for it. `max_new_tokens` must be at least one block;
-    a remainder smaller than a block is not generated."""
+    a remainder smaller than a block is not generated.
+
+    The block's first position may already be revealed when it opens: the Nemotron adapter's
+    prefill (block 0) and commit (later blocks) append it as a forced reveal [sourced:
+    modeling_nemotron_labs_diffusion.py of nvidia/Nemotron-Labs-Diffusion-3B at revision 0d51902d,
+    L442 `mask_block[:, 0] = next_token[:, 0]`, L445 `block_start = prompt_ids.size(1) +
+    num_block * block_length`].
+    The block still starts at `n + block*j`; only the missing slots are filled with masks."""
 
     block: int = 32
 
@@ -69,9 +76,15 @@ class PromptAlignedBlocks:
     def open_block(
         self, state: DecodeState, block_idx: int, mask_id: int, max_new_tokens: int
     ) -> tuple[DecodeState, tuple[Window, ...]]:
-        start = int(state.tokens.numel())
+        start = state.prompt_len + block_idx * self.block
         end = start + self.block
-        opened = state.extend(self.block, mask_id)
+        have = int(state.tokens.numel())
+        if not start <= have <= start + 1:
+            raise ValueError(
+                f"block {block_idx} starts at {start} but the canvas has {have} slots "
+                f"(expected {start}, or {start + 1} with a forced first position)"
+            )
+        opened = state.extend(end - have, mask_id)
         return opened, (Window(start, end, start, end, start),)
 
 
