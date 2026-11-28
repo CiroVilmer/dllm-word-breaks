@@ -39,6 +39,7 @@ from dllm_planners.data.io import canonical_bytes, dataset_sha256
 from dllm_planners.data.schema import DatasetItem
 
 LANGS = ("en", "es")
+MGSM11_LANGS = ("bn", "de", "en", "es", "fr", "ja", "ru", "sw", "te", "th", "zh")
 LM_EVAL_FEWSHOT_SEED = 1234  # lm-eval's default `fewshot_random_seed`
 SPLIT_SEED = 20261102
 PILOT_PAIRS = 50
@@ -89,6 +90,11 @@ FLORES_TEMPLATE_TASKS = {"es": "spanish_bench_flores_en-es", "en": "spanish_benc
 # The prompt choices, recorded in every metadata file. Pending human decisions are marked.
 PROMPTS = {
     "mgsm-cot-0shot": "lm-eval 0.4.13 mgsm_native_cot_<lang>, 0-shot, no chat template",
+    "mgsm11-cot-0shot": (
+        "lm-eval 0.4.13 mgsm_native_cot_<lang> for the 11 MGSM languages, 0-shot, no chat "
+        "template; same 250 pairs, ids and split as mgsm-cot-0shot (its en and es items are "
+        "identical)"
+    ),
     "mgsm-cot-8shot": (
         "lm-eval 0.4.13 mgsm_native_cot_<lang>, 8-shot single-turn (fewshot_as_multiturn=False; "
         "pending decision: lm-eval's CLI default with a chat template is multi-turn), one pass "
@@ -154,6 +160,7 @@ class Benchmark:
     gated: bool = False
     pilot_pairs: int = PILOT_PAIRS
     seed: int = SPLIT_SEED
+    langs: tuple[str, ...] = LANGS  # every pair has exactly one item per language
 
 
 # ---------------------------------------------------------------- items (pure, offline)
@@ -171,11 +178,13 @@ def _item(bench: str, lang: str, number: int, width: int, **fields: Any) -> Data
     )
 
 
-def mgsm_items(docs: Mapping[str, Sequence[Doc]]) -> list[DatasetItem]:
+def mgsm_items(
+    docs: Mapping[str, Sequence[Doc]], langs: Sequence[str] = LANGS
+) -> list[DatasetItem]:
     """`docs[lang]`: the rendered test docs of `mgsm_native_cot_<lang>`; pairs by doc index."""
     repo = "juletxara/mgsm"
     out = []
-    for lang in LANGS:
+    for lang in langs:
         for d in docs[lang]:
             out.append(
                 _item(
@@ -283,19 +292,19 @@ def flores_items(
 # ---------------------------------------------------------------- pairs and splits
 
 
-def check_paired(items: Iterable[DatasetItem]) -> list[str]:
+def check_paired(items: Iterable[DatasetItem], langs: Sequence[str] = LANGS) -> list[str]:
     """Sorted pair keys; raises unless every pair has exactly one item per language."""
-    langs: dict[str, list[str]] = {}
+    seen: dict[str, list[str]] = {}
     for item in items:
         if item.pair is None:
             raise ValueError(f"item {item.id!r} has no pair key")
         if not item.tags or item.tags[0] != item.lang:
             raise ValueError(f"item {item.id!r}: the first tag must be its language")
-        langs.setdefault(item.pair, []).append(item.lang)
-    bad = [p for p, ls in langs.items() if sorted(ls) != sorted(LANGS)]
+        seen.setdefault(item.pair, []).append(item.lang)
+    bad = [p for p, ls in seen.items() if sorted(ls) != sorted(langs)]
     if bad:
         raise ValueError(f"pairs without exactly one item per language: {sorted(bad)[:5]}")
-    return sorted(langs)
+    return sorted(seen)
 
 
 def pair_order(pairs: Sequence[str], seed: int = SPLIT_SEED) -> list[str]:
@@ -313,7 +322,7 @@ def keep_pairs(items: Iterable[DatasetItem], pairs: Iterable[str]) -> tuple[Data
 def split_files(bench: Benchmark) -> dict[str, tuple[DatasetItem, ...]]:
     """{file suffix ("" = full): items}: full, -pilot, -main (full minus pilot) and each
     subsample (`-sub<N>`, the N pairs right after the pilot in the permutation)."""
-    order = pair_order(check_paired(bench.items), bench.seed)
+    order = pair_order(check_paired(bench.items, bench.langs), bench.seed)
     pilot = order[: bench.pilot_pairs]
     files = {
         "": tuple(sorted(bench.items, key=lambda i: i.id)),
@@ -328,9 +337,7 @@ def split_files(bench: Benchmark) -> dict[str, tuple[DatasetItem, ...]]:
     return files
 
 
-def random_pairs(
-    items: Sequence[DatasetItem], n_pairs: int, seed: int
-) -> tuple[DatasetItem, ...]:
+def random_pairs(items: Sequence[DatasetItem], n_pairs: int, seed: int) -> tuple[DatasetItem, ...]:
     """`n_pairs` pairs drawn uniformly at random, without replacement, from the items' sorted pair
     keys with `random.Random(seed).sample`, and both languages of each drawn pair, in id order.
     Used for a seeded random share of an existing split (the checkpoint 1 LLaDA control: 25% of
@@ -370,7 +377,7 @@ def write_benchmark(bench: Benchmark, out_dir: Path) -> dict[str, Any]:
         files[path.name] = {
             "sha256": dataset_sha256(items),
             "n_items": len(items),
-            "n_pairs": len(items) // len(LANGS),
+            "n_pairs": len(items) // len(bench.langs),
             "bytes": len(data),
         }
     return metadata(bench, files)
@@ -536,6 +543,22 @@ def build_mgsm(shots: int) -> Benchmark:
     )
 
 
+def build_mgsm11(shots: int = 0) -> Benchmark:
+    """MGSM in its 11 languages: the pairs, ids and split of `build_mgsm` (same 250 doc indices,
+    same sorted pair keys and seed), so -main is the same 200 pairs."""
+    repo = "juletxara/mgsm"
+    docs = {
+        lang: render_lm_eval([f"mgsm_native_cot_{lang}"], REVISIONS[repo], shots)
+        for lang in MGSM11_LANGS
+    }
+    return Benchmark(
+        name=f"mgsm11-cot-{shots}shot",
+        items=tuple(mgsm_items(docs, MGSM11_LANGS)),
+        sources=(repo,),
+        langs=MGSM11_LANGS,
+    )
+
+
 def build_ifeval() -> Benchmark:
     rows = {lang: read_jsonl(hf_file(repo, fn)) for lang, (repo, fn, _) in IFEVAL_FILES.items()}
     return Benchmark(
@@ -574,6 +597,7 @@ def build_flores() -> Benchmark:
 BUILDERS: dict[str, Callable[[], Benchmark]] = {
     "mgsm-cot-0shot": lambda: build_mgsm(0),
     "mgsm-cot-8shot": lambda: build_mgsm(8),
+    "mgsm11-cot-0shot": lambda: build_mgsm11(0),
     "ifeval": build_ifeval,
     "mmluprox-lite-cot-0shot": build_mmlu,
     "flores-plus-devtest": build_flores,
