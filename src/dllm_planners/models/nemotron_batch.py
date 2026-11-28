@@ -373,7 +373,11 @@ def _diffusion(
         )
     wall = clock() - t0
     batch.cache = out.past_key_values
-    last = out.logits[:, -1]
+    # a copy of the last row: the view would keep the whole [B, L, V] prefill logits alive through
+    # block 0 (the remote forward has no `logits_to_keep`, checked at the pinned revision, so the
+    # tensor is computed; it is only freed early). The values are the same: tokens do not change.
+    last = out.logits[:, -1].clone()
+    del out
     first_tok = last.argmax(dim=-1).tolist()
     done = [False] * len(batch.alive)
     for i, orig in enumerate(batch.alive):
@@ -508,7 +512,8 @@ def _diffusion(
         wall = clock() - t0
         batch.cache = out.past_key_values
         final = j == n_blocks - 1
-        last = out.logits[:, -1]
+        last = out.logits[:, -1].clone()  # a copy, as after the prefill
+        del out
         next_tok = last.argmax(dim=-1).tolist()
         for i, orig in enumerate(batch.alive):
             rows.present[orig] += 1
