@@ -127,8 +127,18 @@ def test_stub_runs_every_section_and_rebuilds_on_partial_rerun(stub_ready, tmp_p
     sources = {r["source"] for r in agree["reused_from"] if r["n"] > 0}
     assert sources & {"raw/parity.jsonl.gz", "raw/quality.jsonl.gz"}
     # ... and never across settings: another max_new_tokens skips them and decodes afresh
-    other = [*argv, "--sections", "agreement", "--max-new-tokens", "32"]
+    # (--quality-batch: the memory section, made with 64 tokens, is stale for a 32-token run and
+    # would no longer give the batch)
+    other = [*argv, "--sections", "agreement", "--max-new-tokens", "32", "--quality-batch", "4"]
     assert cli.main(other, scorer=fake_scorer) == 0
     agree = json.loads((out / "sections" / "agreement.json").read_text(encoding="utf-8"))
     from_raw = [r for r in agree["reused_from"] if r["source"].startswith("raw/")]
     assert from_raw and all(r["n"] == 0 and r["skipped_other_settings"] > 0 for r in from_raw)
+    # the sections of the 64-token run are stale next to it: flagged, out of the report and the
+    # decision (Codex finding 1), not mixed in
+    stale_report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+    assert set(stale_report["sections"]) == {"agreement"}
+    assert set(stale_report["stale_sections"]) == set(SECTIONS) - {"agreement"}
+    assert "max_new_tokens" in stale_report["stale_sections"]["parity"]["mismatch"]
+    assert any("stale" in r for r in stale_report["proposal"]["reasons"])
+    assert "Stale sections" in (out / "report.md").read_text(encoding="utf-8")

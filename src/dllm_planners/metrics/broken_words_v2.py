@@ -425,6 +425,16 @@ def read_scored_rows(
         yield row
 
 
+def _is_prefix_word(w: str, lang: str) -> bool:
+    """True when the wordlist entry `w` can be a prefix-lexicon word: in the mark-joined languages
+    (bn, te) it is one whole scorer word (`word_spans` gives one span over all of it, so vowel signs
+    and virama stay in; `isalpha` would drop বাংলা); in every other language it is
+    `str.isalpha`, unchanged."""
+    if lang in MARK_JOINED_LANGS:
+        return word_spans(w, lang) == [(0, len(w))]
+    return w.isalpha()
+
+
 class LexiconV2(Protocol):
     def in_hunspell(self, form: str, lang: str) -> bool: ...
 
@@ -475,7 +485,7 @@ class HunspellLexicon:
             words = (
                 w
                 for w in wordfreq.iter_wordlist(lang)
-                if w.isalpha() and wordfreq.zipf_frequency(w, lang) >= PREFIX_ZIPF
+                if _is_prefix_word(w, lang) and wordfreq.zipf_frequency(w, lang) >= PREFIX_ZIPF
             )
             self._prefix[lang] = tuple(sorted(set(words)))
         return self._prefix[lang]

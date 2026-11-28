@@ -285,3 +285,240 @@ def test_full_precision_casts_and_restores_dtypes_and_tf32_flags():
     assert model.scale.dtype == torch.float32 and model.steps.dtype == torch.long
     assert torch.equal(model.weight, weight)  # bf16 -> fp32 -> bf16 is exact
     assert (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.allow_tf32) == flags
+
+
+# --- Codex finding 1: sections of different runs are not mixed -------------------------------
+
+DATASETS = {"mgsm": "aaa", "flores": "bbb"}
+
+
+def env_of(stub=False, **over):
+    env = {
+        "stub": stub,
+        "revision": "rev1",
+        "dtype": "bfloat16" if not stub else "float32",
+        "max_new_tokens": 512,
+        "datasets": dict(DATASETS),
+        "git": {"sha": "abc12345", "dirty": False},
+        "seed": 0,
+        "model": S.DLLM_KEY,
+    }
+    env.update(over)
+    return env
+
+
+def saved(env, sha="abc12345", dirty=False, **extra):
+    """A section file as `run_smoke` writes it (the fields the report logic reads)."""
+    prov = {
+        "stub": env["stub"],
+        "revision": env["revision"],
+        "dtype": env["dtype"],
+        "max_new_tokens": env["max_new_tokens"],
+        "flores_max_new_tokens": 128,
+        "datasets": dict(env["datasets"]),
+    }
+    return {
+        "wall_s": 1.0,
+        "stub": env["stub"],
+        "git_sha": sha,
+        "git_dirty": dirty,
+        "provenance": prov,
+        **extra,
+    }
+
+
+@pytest.fixture
+def plain_md(monkeypatch):
+    """The synthetic sections below carry no section data: render each as an empty body."""
+    monkeypatch.setattr(S, "MD_SECTIONS", {n: (n.title(), lambda sec: []) for n in S.SECTIONS})
+
+
+def test_a_stub_section_is_stale_next_to_a_real_run_and_leaves_the_decision(tmp_path, plain_md):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    stub_env, real_env = env_of(stub=True), env_of(stub=False)
+    # a CPU stub left a passing padding section and a memory section with B = 4
+    write_section(tmp_path, "padding", saved(stub_env, pass_=True, **{"pass": True}))
+    write_section(tmp_path, "memory", saved(stub_env, largest_passed_batch=4, **{"pass": True}))
+    # a GPU parity-only run in the same out dir
+    write_section(tmp_path, "parity", saved(real_env, **{"pass": True}))
+    logs = []
+    report = S.build_reports(cfg, real_env, log=logs.append)
+    assert set(report["sections"]) == {"parity"}
+    assert set(report["stale_sections"]) == {"padding", "memory"}
+    assert "stub" in report["stale_sections"]["padding"]["mismatch"]
+    assert report["missing_sections"] == ["quality", "agreement", "saturation"]
+    # the stub's passing padding is not used for the proposal
+    reasons = report["proposal"]["reasons"]
+    assert any("padding section is stale" in r for r in reasons), reasons
+    assert report["proposal"]["batching"] == "length-bucketed"
+    assert any("stale" in line and "padding" in line for line in logs)
+    md = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "Stale sections" in md and "rerun with `--sections padding`" in md
+
+
+def test_each_settings_mismatch_marks_a_section_stale():
+    cur = S.provenance(S.SmokeConfig(out_dir=Path("x"), datasets_dir=Path("d")), env_of())
+    base = saved(env_of())
+    assert S.provenance_mismatch(base, "quality", cur) == {}
+    for key, value in (
+        ("revision", "rev2"),
+        ("dtype", "float32"),
+        ("max_new_tokens", 64),
+        ("datasets", {"mgsm": "zzz", "flores": "bbb"}),
+        ("stub", True),
+    ):
+        other = saved(env_of(**{"dtype": "bfloat16", key: value}))
+        assert list(S.provenance_mismatch(other, "quality", cur)) == [key], key
+    # the FLORES+ budget matters only to the section that uses it
+    other = saved(env_of())
+    other["provenance"]["flores_max_new_tokens"] = 64
+    assert S.provenance_mismatch(other, "quality", cur) == {}
+    assert list(S.provenance_mismatch(other, "saturation", cur)) == ["flores_max_new_tokens"]
+    # a section file from before provenance was stored: only its stub flag is known
+    legacy = {"stub": True, "git_sha": "x"}
+    assert list(S.provenance_mismatch(legacy, "memory", cur)) == ["stub"]
+
+
+def test_a_different_commit_alone_is_not_a_mismatch_but_is_listed_and_warned(tmp_path, plain_md):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    env = env_of()
+    write_section(tmp_path, "parity", saved(env, sha="aaaaaaaa1", **{"pass": True}))
+    write_section(tmp_path, "padding", saved(env, sha="bbbbbbbb2", dirty=True, **{"pass": True}))
+    logs = []
+    report = S.build_reports(cfg, env, log=logs.append)
+    assert set(report["sections"]) == {"parity", "padding"} and report["stale_sections"] == {}
+    assert report["section_code"] == {
+        "parity": {"git_sha": "aaaaaaaa1", "git_dirty": False},
+        "padding": {"git_sha": "bbbbbbbb2", "git_dirty": True},
+    }
+    assert report["code_warning"] and "parity=aaaaaaaa" in report["code_warning"]
+    assert any(line.startswith("[warn] sections ran at different commits") for line in logs)
+    md = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert "WARNING: sections ran at different commits" in md and "bbbbbbbb2" in md
+    # the same commit everywhere: no warning
+    write_section(tmp_path, "padding", saved(env, sha="aaaaaaaa1", **{"pass": True}))
+    logs.clear()
+    assert S.build_reports(cfg, env, log=logs.append)["code_warning"] is None and not logs
+
+
+def test_dependent_sections_ignore_a_stale_section(tmp_path):
+    cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path, batch_sizes=(16, 32))
+    real = env_of()
+    cur = S.provenance(cfg, real)
+    write_section(tmp_path, "memory", saved(env_of(stub=True), largest_passed_batch=4))
+    # quality's batch must not come from a stub's memory section ...
+    with pytest.raises(S.NoBatchError, match="memory section in this out dir is stale"):
+        S.quality_batch(cfg, cur)
+    assert S.quality_batch(cfg)[0] == 4  # (no provenance given: read as it is, as before)
+    assert S.quality_batch(S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path,
+                                         quality_batch=8), cur)[0] == 8  # fmt: skip
+    # ... and a fresh one is used
+    write_section(tmp_path, "memory", saved(real, largest_passed_batch=16))
+    assert S.quality_batch(cfg, cur) == (16, "memory: largest batch that passed")
+    # read_fresh: (section, None) fresh, (None, mismatch) stale, (None, None) absent
+    smoke = S.Smoke.__new__(S.Smoke)
+    smoke.cfg, smoke.provenance = cfg, cur
+    assert S.read_fresh(smoke, "memory")[1] is None
+    write_section(tmp_path, "quality", saved(env_of(max_new_tokens=64), batch=4))
+    sec, mismatch = S.read_fresh(smoke, "quality")
+    assert sec is None and list(mismatch) == ["max_new_tokens"]
+    assert S.read_fresh(smoke, "agreement") == (None, None)
+
+
+def test_decision_names_a_stale_section():
+    stale = {"stale": "stub: saved True, now False"}
+    d = S.decide(stale, stale)
+    assert d["batching"] == "length-bucketed" and d["batch"] is None
+    assert [r.split(" (")[0] for r in d["reasons"]] == [
+        "the padding section is stale",
+        "the agreement section is stale",
+    ]
+
+
+def test_padding_report_states_why_bf16_deltas_are_not_a_gate():
+    # Codex finding 2 (a lead ruling, not changed): the bf16 deltas are reported, never judged
+    deltas = dict.fromkeys(S.DELTA_KEYS, 0.1) | {f"kernel_{k}": 0.1 for k in S.DELTA_KEYS}
+    sec = {
+        "worst_fp32": deltas,
+        "worst_model_dtype": deltas,
+        "tolerance_fp32": S.PAD_LOGIT_TOL_FP32,
+        "n_identical_decodes": {"pard": 1, "ar": 1},
+        "model_dtype": "bfloat16",
+        "n_prompts": 1,
+        "pad_lengths": [1],
+        "n_rows": 1,
+        "logits_pass": True,
+    }
+    text = "\n".join(S._md_padding(sec))
+    assert "not a gate" in text and "cannot tell noise from a leak" in text
+
+
+# --- Codex finding 4: the control has the padded batches' realized sizes ---------------------
+
+
+def sized_smoke(tmp_path, n, length_of):
+    smoke = S.Smoke.__new__(S.Smoke)
+    smoke.cfg = S.SmokeConfig(out_dir=tmp_path, datasets_dir=tmp_path)
+    smoke.pools = {}
+    items = [
+        DatasetItem(
+            id=f"i{k:03d}", lang="es", text="t", chat=True, source="s", license="l", author="a"
+        )  # fmt: skip
+        for k in range(n)
+    ]
+    smoke._prompts = {i.id: [7] * length_of(k) for k, i in enumerate(items)}
+    smoke.runs, smoke._raw, smoke.reuse_log, smoke.settings = {}, {}, [], "fp"
+    return smoke, items
+
+
+def test_control_batches_match_the_realized_sizes_of_the_padded_batches(tmp_path):
+    # 48 items at B = 32: canonical batching gives a batch of 32 and a last one of 16
+    smoke, items = sized_smoke(tmp_path, 48, lambda k: 10 + k % 6)
+    padded = S.canonical(smoke, items, 32)
+    assert sorted(len(b) for b in padded) == [16, 32]
+    size_of = {i: len(b) for b in padded for i in b}
+    batches, fills, _ = S.control_batches(smoke, items, 32, padded)
+    covered = {i for b in batches for i in b}
+    assert covered == {i.id for i in items}  # every target is in a control batch
+    for ids in batches:
+        targets = [i for i in ids if i in size_of]
+        # one prompt length per batch (no padding), and the size of its targets' padded batch
+        assert len({len(smoke._prompts[i]) for i in ids}) == 1
+        assert {size_of[i] for i in targets} == {len(ids)}
+    assert {f["size"] for f in fills} == {16, 32}
+    # without the padded batches every control batch is B rows, as before
+    old, _, _ = S.control_batches(smoke, items, 32)
+    assert {len(b) for b in old} == {32}
+
+
+def test_reuse_needs_the_same_batch_composition(tmp_path):
+    smoke = bare_smoke(tmp_path, settings="fp")
+    old_batch, new_batch = ["a", "b"], ["a", "c"]
+    raw = S.raw_path(tmp_path, "memory")
+    raw.parent.mkdir(parents=True)
+    sig, size = S.batch_sig(old_batch), len(old_batch)
+    with gzip.open(raw, "wt", encoding="utf-8") as fh:
+        for item in ("a", "b"):
+            rec = {
+                "run": "pard/padded/b2/agreement",
+                "item_id": item,
+                "gen_ids": [1],
+                "settings": "fp",
+                "batch_sig": sig,
+                "batch_size": size,
+            }
+            fh.write(json.dumps(rec) + "\n")
+        old = {"run": "pard/padded/b2/agreement", "item_id": "z", "gen_ids": [1], "settings": "fp"}
+        fh.write(json.dumps(old) + "\n")  # an older record: no batch fields
+    run = "pard/padded/b2/agreement"
+    assert smoke.found(run, ["a", "b"], ("memory",), [old_batch]) == {"a": [1], "b": [1]}
+    smoke.reuse_log = []
+    # another composition (even the same size) or no batch record: not reused
+    assert smoke.found(run, ["a", "b"], ("memory",), [["a", "c"], ["b", "d"]]) == {}
+    assert smoke.stored(run, ["a", "c"], ("memory",), [new_batch]) is None
+    assert smoke.found(run, ["z"], ("memory",), [["z"]]) == {}
+    assert smoke.reuse_log[0]["skipped_other_batch"] == 2
+    # a different realized size (the same ids alone) is another batch too
+    assert smoke.found(run, ["a"], ("memory",), [["a"]]) == {}
+    # without `batches` the lookup is the one of settings only, as before
+    assert set(smoke.found(run, ["a", "b", "z"], ("memory",))) == {"a", "b", "z"}

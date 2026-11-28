@@ -391,7 +391,9 @@ class Row:
     stopped_by: str
     n_generated: int
 
-    def raw(self, run: str, tokenizer: Any, *, text: bool = True) -> dict[str, Any]:
+    def raw(
+        self, run: str, tokenizer: Any, *, text: bool = True, batch: tuple[str, int] | None = None
+    ) -> dict[str, Any]:
         out = {
             "run": run,
             "item_id": self.item_id,
@@ -402,6 +404,8 @@ class Row:
             "stopped_by": self.stopped_by,
             "n_generated": self.n_generated,
         }
+        if batch is not None:  # a batched row: the composition of the batch it was decoded in
+            out["batch_sig"], out["batch_size"] = batch
         if text:
             out["gen_ids"] = self.gen
             out["text"] = tokenizer.decode(self.gen, clean_up_tokenization_spaces=False)
@@ -425,6 +429,7 @@ def _row(item: DatasetItem, res: Any, stop_ids: Sequence[int]) -> Row:
 @dataclass
 class Run:
     rows: dict[str, Row] = field(default_factory=dict)
+    batch_of: dict[str, tuple[str, int]] = field(default_factory=dict)  # item id -> (sig, size)
     wall_s: float = 0.0
     n_calls: int = 0
     batch_sizes: list[int] = field(default_factory=list)
@@ -509,6 +514,18 @@ RAW_READ_ERRORS = (
 )
 
 
+def batch_sig(batch: Sequence[str]) -> str:
+    """Short hash of one batch's composition (its item ids in order). A batched row's output
+    depends on the rows it was decoded with (padding width, batch size), so stored rows are reused
+    only when the batch they were decoded in is the batch now planned for them."""
+    return hashlib.sha256("\n".join(batch).encode()).hexdigest()[:12]
+
+
+def batch_sigs(batches: Sequence[Sequence[str]]) -> dict[str, tuple[str, int]]:
+    """item id -> (signature, realized size) of the batch holding it."""
+    return {i: (batch_sig(b), len(b)) for b in batches for i in b}
+
+
 def read_raw(path: Path) -> list[dict[str, Any]]:
     """Every record of a raw file; raises one of `RAW_READ_ERRORS` if the file is damaged."""
     with gzip.open(path, "rt", encoding="utf-8") as handle:
@@ -558,6 +575,10 @@ def settings_fingerprint(cfg: SmokeConfig, loaded: Loaded) -> str:
 
 
 class Smoke:
+    # the invocation's result-affecting settings (`provenance`); set by `run_smoke` once the
+    # environment is known. None: dependent sections read every saved section as it is.
+    provenance: dict[str, Any] | None = None
+
     def __init__(self, cfg: SmokeConfig, loaded: Loaded, scorer: Scorer) -> None:
         self.cfg = cfg
         self.l = loaded
@@ -602,20 +623,42 @@ class Smoke:
         line = json.dumps({**record, "settings": self.settings}, ensure_ascii=False)
         handle.write(line + "\n")
 
-    def write_rows(self, section: str, run: str, rows: Iterable[Row]) -> None:
+    def write_rows(
+        self,
+        section: str,
+        run: str,
+        rows: Iterable[Row],
+        batch_of: Mapping[str, tuple[str, int]] | None = None,
+    ) -> None:
         for row in rows:
             text = not row.item_id.startswith("flores-")  # FLORES+ is gated: no output text
-            self.write_raw(section, row.raw(run, self.l.tokenizer, text=text))
+            batch = None if batch_of is None else batch_of.get(row.item_id)
+            self.write_raw(section, row.raw(run, self.l.tokenizer, text=text, batch=batch))
 
-    def found(self, run: str, ids: Sequence[str], sections: Sequence[str]) -> dict[str, list]:
+    def found(
+        self,
+        run: str,
+        ids: Sequence[str],
+        sections: Sequence[str],
+        batches: Sequence[Sequence[str]] | None = None,
+    ) -> dict[str, list]:
         """Generated ids of `run` for the ids in `ids` that are stored: from this process, else
         from the raw files of `sections` (never the file being rewritten), only records whose
-        settings fingerprint (`settings_fingerprint`) equals this run's. Every reuse is logged in
+        settings fingerprint (`settings_fingerprint`) equals this run's. With `batches` (a batched
+        run's planned batches), a stored row is also reused only when it was decoded in the same
+        batch (same composition, so same realized size and padding): rows with no batch record
+        (written by an older version) or another batch are skipped. Every reuse is logged in
         `reuse_log` (written to the section file as `reused_from`)."""
         wanted = set(ids)
+        want_batch = None if batches is None else batch_sigs(batches)
         found: dict[str, list[int]] = {}
         if run in self.runs:
-            mine = {i: g for i, g in self.runs[run].gens().items() if i in wanted}
+            mine = {
+                i: g
+                for i, g in self.runs[run].gens().items()
+                if i in wanted
+                and (want_batch is None or self.runs[run].batch_of.get(i) == want_batch.get(i))
+            }
             found.update(mine)
             if mine:
                 self.reuse_log.append({"run": run, "source": "this process", "n": len(mine)})
@@ -625,7 +668,7 @@ class Smoke:
             path = self.raw_path(section)
             if section in self._raw or not path.exists():
                 continue
-            n_before, skipped = len(found), 0
+            n_before, skipped, skipped_batch = len(found), 0, 0
             try:
                 records = read_raw(path)
             except RAW_READ_ERRORS as err:  # truncated or corrupt: no reuse from this file
@@ -644,21 +687,33 @@ class Smoke:
                 if rec.get("settings") != self.settings:
                     skipped += 1
                     continue
+                if want_batch is not None and (
+                    (rec.get("batch_sig"), rec.get("batch_size")) != want_batch.get(rec["item_id"])
+                ):
+                    skipped_batch += 1
+                    continue
                 found.setdefault(rec["item_id"], rec["gen_ids"])
-            if len(found) > n_before or skipped:
-                self.reuse_log.append(
-                    {
-                        "run": run,
-                        "source": f"raw/{path.name}",
-                        "n": len(found) - n_before,
-                        "skipped_other_settings": skipped,
-                    }
-                )
+            if len(found) > n_before or skipped or skipped_batch:
+                entry = {
+                    "run": run,
+                    "source": f"raw/{path.name}",
+                    "n": len(found) - n_before,
+                    "skipped_other_settings": skipped,
+                }
+                if want_batch is not None:
+                    entry["skipped_other_batch"] = skipped_batch
+                self.reuse_log.append(entry)
         return {i: found[i] for i in ids if i in found}
 
-    def stored(self, run: str, ids: Sequence[str], sections: Sequence[str]) -> dict | None:
-        """`found`, or None unless every id is stored."""
-        have = self.found(run, ids, sections)
+    def stored(
+        self,
+        run: str,
+        ids: Sequence[str],
+        sections: Sequence[str],
+        batches: Sequence[Sequence[str]] | None = None,
+    ) -> dict | None:
+        """`found`, or None unless every id is stored (in the planned `batches`, when given)."""
+        have = self.found(run, ids, sections, batches)
         return have if len(have) == len(ids) else None
 
     # running ------------------------------------------------------------------------------
@@ -707,8 +762,10 @@ class Smoke:
                 out.wall_s += res.wall_s
                 out.n_calls += 1
                 out.batch_sizes.append(len(batch))
+                sig = (batch_sig(batch), len(batch))
                 for item_id, row in zip(batch, res.rows, strict=True):
                     out.rows[item_id] = _row(by_id[item_id], row, stop_ids)
+                    out.batch_of[item_id] = sig
         except Exception as err:
             if not (catch_oom and is_oom(err)):
                 raise
@@ -716,7 +773,7 @@ class Smoke:
         res = None
         if out.oom:  # after the except block, so the exception and its frames are gone
             release()
-        self.write_rows(section, run, out.rows.values())
+        self.write_rows(section, run, out.rows.values(), out.batch_of)
         self.runs[run] = out
         return out
 
@@ -1213,17 +1270,91 @@ def read_section(cfg: SmokeConfig, name: str) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+# What a section's numbers depend on besides the code: a saved section whose values differ from the
+# current invocation's came from another run (a CPU stub, another dtype or revision, other
+# datasets, another token budget) and must not feed this one's report or its dependent sections.
+# The code (git SHA, dirty flag) is listed and warned about, never compared: sections legitimately
+# run at different commits.
+PROVENANCE_KEYS = ("stub", "revision", "dtype", "max_new_tokens", "datasets")
+FLORES_BUDGET_SECTIONS = ("saturation",)  # the sections that also depend on the FLORES+ budget
+
+
+def provenance(cfg: SmokeConfig, env: Mapping[str, Any]) -> dict[str, Any]:
+    """The result-affecting settings of an invocation (`PROVENANCE_KEYS` and the FLORES+ budget)."""
+    return {
+        "stub": bool(env["stub"]),
+        "revision": env["revision"],
+        "dtype": env["dtype"],
+        "max_new_tokens": env["max_new_tokens"],
+        "flores_max_new_tokens": cfg.flores_max_new_tokens,
+        "datasets": dict(env["datasets"]),
+    }
+
+
+def provenance_mismatch(
+    section: Mapping[str, Any], name: str, current: Mapping[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """The result-affecting settings (`PROVENANCE_KEYS`, plus the FLORES+ budget for the sections
+    that use it) where the saved section differs from `current`: {key: {saved, current}}. A value
+    that is unknown on either side (a section file from before provenance was stored knows only its
+    stub flag; a report-only rebuild has no model loaded) is not compared."""
+    saved = section.get("provenance")
+    if saved is None:
+        saved = {"stub": section.get("stub")}
+    keys = (
+        *PROVENANCE_KEYS,
+        *(["flores_max_new_tokens"] if name in FLORES_BUDGET_SECTIONS else []),
+    )
+    out = {}
+    for key in keys:
+        a, b = saved.get(key), current.get(key)
+        if a is not None and b is not None and a != b:
+            out[key] = {"saved": a, "current": b}
+    return out
+
+
+def describe_mismatch(mismatch: Mapping[str, Mapping[str, Any]]) -> str:
+    return "; ".join(
+        f"{k}: saved {v['saved']!r}, now {v['current']!r}" for k, v in mismatch.items()
+    )
+
+
+def read_fresh(s: Any, name: str) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]] | None]:
+    """`read_section` for a section this one depends on: (section, None) when it is there and was
+    made with this invocation's settings (or the invocation's are unknown), (None, mismatch) when
+    it is stale (excluded; the caller says so), (None, None) when it is not there."""
+    section = read_section(s.cfg, name)
+    current = getattr(s, "provenance", None)
+    if section is None or current is None:
+        return section, None
+    mismatch = provenance_mismatch(section, name, current)
+    return (None, mismatch) if mismatch else (section, None)
+
+
+def stale_input(mismatch: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """The placeholder `decide` reads for a section that was stale."""
+    return {"stale": describe_mismatch(mismatch)}
+
+
 class NoBatchError(RuntimeError):
     """The memory section ran and no batch size passed (or it failed): no quality batch."""
 
 
-def quality_batch(cfg: SmokeConfig) -> tuple[int, str]:
+def quality_batch(cfg: SmokeConfig, current: Mapping[str, Any] | None = None) -> tuple[int, str]:
     """`--quality-batch`; else the memory section's largest passed B; else, only when the memory
     section has never run in this out dir, max(--batch-sizes). Raises `NoBatchError` when the
-    memory section ran and errored or passed no batch size (pass --quality-batch to override)."""
+    memory section ran and errored or passed no batch size, or (with `current`, the invocation's
+    `provenance`) when it was made with other settings (pass --quality-batch to override)."""
     if cfg.quality_batch is not None:
         return cfg.quality_batch, "--quality-batch"
     memory = read_section(cfg, "memory")
+    if memory is not None and current is not None:
+        mismatch = provenance_mismatch(memory, "memory", current)
+        if mismatch:
+            raise NoBatchError(
+                f"the memory section in this out dir is stale ({describe_mismatch(mismatch)}): "
+                "rerun it (--sections memory) or pass --quality-batch to choose B"
+            )
     if memory is None:
         return max(cfg.batch_sizes), "max(--batch-sizes): the memory section has not run"
     if "error" in memory:
@@ -1271,7 +1402,7 @@ def _texts(s: Smoke, gens: Mapping[str, Sequence[int]], decoder: str) -> dict[st
 
 def section_quality(s: Smoke) -> dict[str, Any]:
     cfg = s.cfg
-    b, source = quality_batch(cfg)
+    b, source = quality_batch(cfg, s.provenance)
     items = [it for lang in LANGS for it in pick(s.pools["mgsm"], lang, cfg.n_quality)]
     by_id = {i.id: i for i in items}
     out: dict[str, Any] = {"batch": b, "batch_source": source, "n_per_language": cfg.n_quality}
@@ -1326,51 +1457,71 @@ def _mean(values: Iterable[float | None]) -> float | None:
 
 
 def control_batches(
-    s: Smoke, targets: Sequence[DatasetItem], batch: int
+    s: Smoke,
+    targets: Sequence[DatasetItem],
+    batch: int,
+    padded_batches: Sequence[Sequence[str]] | None = None,
 ) -> tuple[list[list[str]], list[dict[str, Any]], list[DatasetItem]]:
-    """The unpadded control: every target in a batch of `batch` rows that all have its exact
-    prompt length. Targets of one length share batches (chunks of at most `batch`); each batch is
-    filled with other prompts of that length from the pool (mgsm11, all languages, then FLORES+;
-    id order), else with copies of its targets (cycled). Returns the batches (ids; a copy is the
-    target's id again), one fill record per batch, and the filler items."""
+    """The unpadded control: every target in a batch whose rows all have its exact prompt length,
+    and whose realized size is the size of the PADDED batch that holds that target
+    (`padded_batches`, e.g. 32 and a last short one of 16 for 48 items at B = 32), so that a
+    difference between the two arms is padding and not batch size. Without `padded_batches` every
+    size is `batch`. Targets of
+    one (length, size) share batches (chunks of at most that size); each batch is filled with other
+    prompts of that length from the pool (mgsm11, all languages, then FLORES+; id order), else with
+    copies of its targets (cycled). Returns the batches (ids; a copy is the target's id again), one
+    fill record per batch, and the filler items."""
+    size_of = {i: len(b) for b in (padded_batches if padded_batches is not None else []) for i in b}
     target_ids = {t.id for t in targets}
     pool: dict[int, list[DatasetItem]] = {}
     for name in ("mgsm11", "flores"):
         for item in sorted(s.pools.get(name, []), key=lambda i: i.id):
             if item.id not in target_ids:
                 pool.setdefault(len(s.prompt(item)), []).append(item)
-    by_len: dict[int, list[DatasetItem]] = {}
+    by_class: dict[tuple[int, int], list[DatasetItem]] = {}
     for t in sorted(targets, key=lambda i: i.id):
-        by_len.setdefault(len(s.prompt(t)), []).append(t)
+        by_class.setdefault((len(s.prompt(t)), size_of.get(t.id, batch)), []).append(t)
+    free_of: dict[int, list[DatasetItem]] = {}
     batches, fills, fillers = [], [], []
-    for length in sorted(by_len):
-        group = by_len[length]
-        free = list(pool.get(length, []))
-        for start in range(0, len(group), batch):
-            chunk = group[start : start + batch]
+    for length, size in sorted(by_class):
+        group = by_class[(length, size)]
+        free = free_of.setdefault(length, list(pool.get(length, [])))
+        for start in range(0, len(group), size):
+            chunk = group[start : start + size]
             ids = [t.id for t in chunk]
-            n_pool = min(batch - len(chunk), len(free))
-            extra, free = free[:n_pool], free[n_pool:]
+            n_pool = min(size - len(chunk), len(free))
+            extra, free[:] = free[:n_pool], free[n_pool:]
             fillers.extend(extra)
             ids += [e.id for e in extra]
-            n_copy = batch - len(ids)
+            n_copy = size - len(ids)
             ids += [chunk[k % len(chunk)].id for k in range(n_copy)]
             batches.append(ids)
             fills.append(
-                {"length": length, "targets": len(chunk), "pool_fill": n_pool, "copy_fill": n_copy}
+                {
+                    "length": length,
+                    "size": size,
+                    "targets": len(chunk),
+                    "pool_fill": n_pool,
+                    "copy_fill": n_copy,
+                }
             )
     return batches, fills, fillers
 
 
 def run_control(
-    s: Smoke, decoder: str, targets: Sequence[DatasetItem], batch: int
+    s: Smoke,
+    decoder: str,
+    targets: Sequence[DatasetItem],
+    batch: int,
+    padded_batches: Sequence[Sequence[str]] | None = None,
 ) -> tuple[dict[str, list[int]], list[dict[str, Any]]]:
-    batches, fills, fillers = control_batches(s, targets, batch)
+    batches, fills, fillers = control_batches(s, targets, batch, padded_batches)
     by_id = {i.id: i for i in [*targets, *fillers]}
     target_ids = {t.id for t in targets}
     gens: dict[str, list[int]] = {}
     stop_ids = s.dec.stop_ids(decoder)
     rows = []
+    batch_of = {}
     for ids in batches:
         res = s.dec.batch(decoder, [s.prompt(by_id[i]) for i in ids])
         for i, row in zip(ids, res.rows, strict=True):
@@ -1378,7 +1529,8 @@ def run_control(
                 r = _row(by_id[i], row, stop_ids)
                 gens[i] = r.gen
                 rows.append(r)
-    s.write_rows("agreement", f"{decoder}/control/b{batch}/agreement", rows)
+                batch_of[i] = (batch_sig(ids), len(ids))
+    s.write_rows("agreement", f"{decoder}/control/b{batch}/agreement", rows, batch_of)
     return gens, fills
 
 
@@ -1386,9 +1538,11 @@ def decide(padding: Mapping[str, Any] | None, agree: Mapping[str, Any] | None) -
     """The design's decision rule: padded only if the artificial-padding test passes AND, in both
     modes, padded identity against B = 1 is at least the unpadded control's; else length-bucketed.
     A proposal: Ciro approves it."""
-    b = None if agree is None else agree.get("batch")
+    b = None if agree is None or "stale" in agree else agree.get("batch")
     reasons = []
-    if padding is None or "pass" not in padding:
+    if padding is not None and "stale" in padding:
+        reasons.append(f"the padding section is stale ({padding['stale']}): rerun it")
+    elif padding is None or "pass" not in padding:
         reasons.append("no padding section result")
     elif "error" in padding:
         # run_smoke stores pass: False on any exception (an OOM in the fp32 cast, a load error):
@@ -1396,7 +1550,9 @@ def decide(padding: Mapping[str, Any] | None, agree: Mapping[str, Any] | None) -
         reasons.append(f"artificial padding errored before the check finished: {padding['error']}")
     elif not padding["pass"]:
         reasons.append("artificial padding failed (fp32 logit check)")
-    if agree is None or "modes" not in agree:
+    if agree is not None and "stale" in agree:
+        reasons.append(f"the agreement section is stale ({agree['stale']}): rerun it")
+    elif agree is None or "modes" not in agree:
         reasons.append("no agreement section result")
     else:
         for d, m in agree["modes"].items():
@@ -1409,23 +1565,25 @@ def decide(padding: Mapping[str, Any] | None, agree: Mapping[str, Any] | None) -
 
 def section_agreement(s: Smoke) -> dict[str, Any]:
     cfg = s.cfg
-    quality = read_section(cfg, "quality")
+    quality, stale_quality = read_fresh(s, "quality")  # a stale quality section gives no batch
+    stale_inputs = {} if stale_quality is None else {"quality": describe_mismatch(stale_quality)}
     if quality is not None and "batch" in quality and cfg.quality_batch is None:
         b, source = int(quality["batch"]), "quality section"
     else:
-        b, source = quality_batch(cfg)
+        b, source = quality_batch(cfg, s.provenance)
     items = pick_langs(s.pools["mgsm"], cfg.n_agreement)
     ids = [i.id for i in items]
     modes = {}
     for d in ("pard", "ar"):
         ref = s.b1(d, items, "agreement")
-        padded = s.stored(f"{d}/padded/b{b}/agreement", ids, ("memory",))
+        padded_batches = canonical(s, items, b)
+        padded = s.stored(f"{d}/padded/b{b}/agreement", ids, ("memory",), padded_batches)
         if padded is None:
-            padded = s.batched(d, items, canonical(s, items, b), run=f"{d}/padded/b{b}/agreement",
+            padded = s.batched(d, items, padded_batches, run=f"{d}/padded/b{b}/agreement",
                                section="agreement").gens()  # fmt: skip
-        control, fills = run_control(s, d, items, b)
+        control, fills = run_control(s, d, items, b, padded_batches)
         bucket_batches = bucketed(s, items, b)
-        bucket = s.stored(f"{d}/bucketed/b{b}/agreement", ids, ("memory",))
+        bucket = s.stored(f"{d}/bucketed/b{b}/agreement", ids, ("memory",), bucket_batches)
         if bucket is None:
             bucket = s.batched(d, items, bucket_batches, run=f"{d}/bucketed/b{b}/agreement",
                                section="agreement").gens()  # fmt: skip
@@ -1445,16 +1603,32 @@ def section_agreement(s: Smoke) -> dict[str, Any]:
             },
         }
     out = {"batch": b, "batch_source": source, "n_items": len(items), "modes": modes}
-    out["decision"] = decide(read_section(cfg, "padding"), out)
+    padding, stale_padding = read_fresh(s, "padding")
+    if stale_padding is not None:
+        padding = stale_input(stale_padding)
+        stale_inputs["padding"] = describe_mismatch(stale_padding)
+    if stale_inputs:
+        out["stale_inputs"] = stale_inputs  # saved sections of another run, left out of this one
+    out["decision"] = decide(padding, out)
     out["pass"] = None  # informational: the output is the decision (a proposal)
     return out
 
 
 def section_saturation(s: Smoke) -> dict[str, Any]:
     cfg = s.cfg
-    agree = read_section(cfg, "agreement")
-    decision = (agree or {}).get("decision") or decide(read_section(cfg, "padding"), agree)
-    b = decision.get("batch") or quality_batch(cfg)[0]
+    agree, stale_agree = read_fresh(s, "agreement")
+    padding, stale_padding = read_fresh(s, "padding")
+    stale_inputs = {
+        name: describe_mismatch(m)
+        for name, m in (("agreement", stale_agree), ("padding", stale_padding))
+        if m is not None
+    }
+    if stale_padding is not None:
+        padding = stale_input(stale_padding)
+    if stale_agree is not None:
+        agree = stale_input(stale_agree)
+    decision = (agree or {}).get("decision") or decide(padding, agree)
+    b = decision.get("batch") or quality_batch(cfg, s.provenance)[0]
     kind = "padded" if decision["batching"] == "padded" else "bucketed"
     cells = []
     for name, lang in SATURATION_CELLS:
@@ -1491,6 +1665,7 @@ def section_saturation(s: Smoke) -> dict[str, Any]:
     return {
         "batching": kind,
         "batch": b,
+        **({"stale_inputs": stale_inputs} if stale_inputs else {}),
         "decision_used": decision,
         "max_new_tokens": cfg.max_new_tokens,
         "flores_max_new_tokens": cfg.flores_max_new_tokens,
@@ -1557,7 +1732,7 @@ def planned_decodes(s: Smoke) -> dict[str, dict[str, int]]:
     memory section)."""
     cfg = s.cfg
     try:
-        b, _ = quality_batch(cfg)
+        b, _ = quality_batch(cfg, s.provenance)
     except NoBatchError:
         b = max(cfg.batch_sizes)  # only for the estimate; the quality section will refuse
     n_pads = len(cfg.pad_lengths)
@@ -1575,10 +1750,10 @@ def planned_decodes(s: Smoke) -> dict[str, dict[str, int]]:
         "calls": 2 * (len(cfg.batch_sizes) + speed_calls + bucket_calls),
     }
     out["quality"] = {"b1": 2 * n_q, "rows": 2 * n_q, "calls": -(-n_q // b) * 2}
-    control, _, _ = control_batches(s, agree_items, b)
+    control, _, _ = control_batches(s, agree_items, b, canonical(s, agree_items, b))
     out["agreement"] = {
         "b1": 0,
-        "rows": 2 * (2 * len(agree_items) + len(control) * b),
+        "rows": 2 * (2 * len(agree_items) + sum(len(c) for c in control)),
         "calls": 2 * (len(canonical(s, agree_items, b)) + len(control)
                       + len(bucketed(s, agree_items, b))),
     }  # fmt: skip
@@ -1638,6 +1813,7 @@ def run_smoke(
         loaded = load_stub() if cfg.stub else load_real()
     smoke = Smoke(cfg, loaded, scorer or bench_scorer)
     env = environment(loaded, cfg, smoke.shas)
+    smoke.provenance = provenance(cfg, env)
     plan = planned_decodes(smoke)
     for name, counts in plan.items():
         log(f"[plan] {name}: {counts['b1']} B=1 decodes, {counts['rows']} batched rows in "
@@ -1667,6 +1843,7 @@ def run_smoke(
             "git_sha": env["git"]["sha"],
             "git_dirty": env["git"]["dirty"],
             "stub": cfg.stub,
+            "provenance": smoke.provenance,
             "settings": smoke.settings,
             "reused_from": smoke.reuse_log,
         }
@@ -1674,7 +1851,7 @@ def run_smoke(
         log(f"[done] {name}: pass={result.get('pass')} in {result['wall_s']:.1f} s"
             + (f" ERROR {result['error']}" if "error" in result else ""))  # fmt: skip
         release()
-    return build_reports(cfg, env, plan)
+    return build_reports(cfg, env, plan, log=log)
 
 
 def failed_sections(report: Mapping[str, Any], sections: Iterable[str]) -> list[str]:
@@ -1689,17 +1866,63 @@ def failed_sections(report: Mapping[str, Any], sections: Iterable[str]) -> list[
 
 
 def build_reports(
-    cfg: SmokeConfig, env: Mapping[str, Any], plan: Mapping[str, Any] | None = None
+    cfg: SmokeConfig,
+    env: Mapping[str, Any],
+    plan: Mapping[str, Any] | None = None,
+    log: Callable[[str], None] = print,
 ) -> dict[str, Any]:
-    sections = {n: read_section(cfg, n) for n in SECTIONS}
-    present = {n: v for n, v in sections.items() if v is not None}
-    decision = decide(present.get("padding"), present.get("agreement"))
+    """Rebuild report.json and report.md from the saved sections. A section made with other
+    result-affecting settings than this invocation's (`provenance_mismatch`: stub flag, model
+    revision, dtype, dataset hashes, token budgets) is `stale`: left out of `sections` and of the
+    decision, listed in `stale_sections`. Sections made at different commits are not stale: each
+    one's git SHA and dirty flag are listed in `section_code`, and `log` gets a warning line when
+    they differ."""
+    current = provenance(cfg, env)
+    saved = {n: read_section(cfg, n) for n in SECTIONS}
+    present: dict[str, dict[str, Any]] = {}
+    stale: dict[str, dict[str, Any]] = {}
+    for name, section in saved.items():
+        if section is None:
+            continue
+        mismatch = provenance_mismatch(section, name, current)
+        if mismatch:
+            stale[name] = {
+                "mismatch": mismatch,
+                "git_sha": section.get("git_sha"),
+                "git_dirty": section.get("git_dirty"),
+                "note": "made with other settings than this invocation's: rerun this section "
+                "(`--sections " + name + "`); excluded from the decision",
+            }
+        else:
+            present[name] = section
+    section_code = {
+        n: {"git_sha": v.get("git_sha"), "git_dirty": v.get("git_dirty")}
+        for n, v in present.items()
+    }
+    code_warning = None
+    if len({(c["git_sha"], c["git_dirty"]) for c in section_code.values()}) > 1:
+        code_warning = "sections ran at different commits: " + ", ".join(
+            f"{n}={_f(c['git_sha'])[:8]}{' (dirty)' if c['git_dirty'] else ''}"
+            for n, c in section_code.items()
+        )
+        log(f"[warn] {code_warning}")
+    for name, info in stale.items():
+        log(f"[warn] section {name} is stale ({describe_mismatch(info['mismatch'])}): rerun it")
+    padding = present.get("padding")
+    if "padding" in stale:
+        padding = {"stale": describe_mismatch(stale["padding"]["mismatch"])}
+    agreement = present.get("agreement")
+    if "agreement" in stale:
+        agreement = {"stale": describe_mismatch(stale["agreement"]["mismatch"])}
     report = {
         "environment": dict(env),
         "planned_decodes_last_run": plan,
         "sections": present,
-        "missing_sections": [n for n in SECTIONS if n not in present],
-        "proposal": decision,
+        "missing_sections": [n for n in SECTIONS if saved[n] is None],
+        "stale_sections": stale,
+        "section_code": section_code,
+        "code_warning": code_warning,
+        "proposal": decide(padding, agreement),
         "labels": "every number is measured by this smoke (n and conditions in each section); "
         "the proposal awaits Ciro's approval",
     }
@@ -1778,6 +2001,11 @@ def _md_padding(sec: Mapping[str, Any]) -> list[str]:
         f"{md} full-decode token identity vs no padding (informational): PARD "
         f"{ident['pard']}/{sec['n_rows']}, AR {ident['ar']}/{sec['n_rows']}. A {md} mismatch can "
         "come from the masked SDPA kernel (see its noise floor), not from a leak. "
+        f"Why the {md} deltas are not a gate (a lead ruling, not an oversight): on the real "
+        f"weights the {md} kernel-only deltas (masked N = 0 vs stock, no padding) are already of "
+        "the same order as the padded ones, so a max |delta| in that precision cannot tell noise "
+        "from a leak; the fp32 check is the direct proof that the mask works, and the "
+        f"{md} deltas are reported next to the kernel floor. "
         f"Logits pass (fp32): {_f(sec['logits_pass'])}.",
         "",
     ]
@@ -1942,12 +2170,30 @@ def render_md(report: Mapping[str, Any]) -> str:
         f"@ {_f(env.get('revision'))}, {_f(env.get('dtype'))}, seed {env.get('seed')}",
         "",
     ]
+    stale = report.get("stale_sections") or {}
+    if stale:
+        lines += ["## Stale sections (rerun needed, left out of the proposal)", ""]
+        lines += [
+            f"- {name}: made with other settings ({describe_mismatch(info['mismatch'])}); "
+            f"rerun with `--sections {name}`"
+            for name, info in stale.items()
+        ]
+        lines += [""]
+    code = report.get("section_code") or {}
+    if code:
+        lines += ["## Code of each section", ""]
+        if report.get("code_warning"):
+            lines += [f"WARNING: {report['code_warning']}.", ""]
+        lines += _table(
+            ("section", "git SHA", "dirty"),
+            [(n, _f(c["git_sha"])[:10], c["git_dirty"]) for n, c in code.items()],
+        )
     for name in SECTIONS:
         title, render = MD_SECTIONS[name]
         sec = report["sections"].get(name)
         lines += [f"## {title}", ""]
         if sec is None:
-            lines += ["Not run.", ""]
+            lines += ["Stale: see above." if name in stale else "Not run.", ""]
             continue
         lines += [f"Pass: {_f(sec.get('pass'))}. Wall time {_f(sec.get('wall_s'), 1)} s.", ""]
         if "error" in sec:

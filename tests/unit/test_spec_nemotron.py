@@ -205,6 +205,32 @@ def test_tag_cannot_fake_the_length_bucketed_marker(tmp_path, tag, cell):
         make(tmp_path, [{**cell, "tag": tag}])
 
 
+def test_experiment_1_style_tags_still_parse(tmp_path):
+    # Codex finding 8: `b16` on a Qwen AR cell and `lb` on a batched Fast-dLLM v2 cell were valid
+    # before the Nemotron reservations and stay valid (those models cannot use the feature)
+    qwen = {"model": "qwen3-0.6b-ar", "rate": {"kind": "autoregressive"}, "tag": "b16"}
+    (cell,) = expand(make(tmp_path, [qwen], name="q"))
+    assert cell.slug == "ar-b16"
+    v2 = {
+        "model": V2,
+        "rate": {"kind": "threshold", "tau": [0.9], "engine": "batched", "batch": [2]},
+        "tag": "lb",
+    }
+    (cell,) = expand(make(tmp_path, [v2], name="v"))
+    assert cell.slug == "tau0.9-b2-lb"
+
+
+def test_nemotron_keeps_its_mispairing_guards(tmp_path):
+    # the reservations still hold where the feature exists: Nemotron AR `b<digits>`, Nemotron
+    # batched `lb`; and `b<digits>` on a threshold/topk cell of any model, as before
+    with pytest.raises(SpecError, match="b<digits>"):
+        make(tmp_path, [{"model": AR, "rate": {"kind": "autoregressive"}, "tag": "b16"}])
+    with pytest.raises(SpecError, match="b<digits>"):
+        make(tmp_path, [{"model": V2, "rate": {"kind": "topk", "k": [2]}, "tag": "b16-x"}])
+    with pytest.raises(SpecError, match="length-bucketed"):
+        make(tmp_path, [{**TOPK, "tag": "lb"}], name="n")
+
+
 def test_lb_tag_is_fine_on_a_loop_cell(tmp_path):
     loop = {"model": DLLM, "rate": {"kind": "topk", "k": [2]}, "tag": "lb"}
     (cell,) = expand(make(tmp_path, [loop]))

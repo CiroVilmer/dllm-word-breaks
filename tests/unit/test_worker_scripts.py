@@ -1192,6 +1192,97 @@ def test_gpu_check_is_global_across_experiment_roots(repo: Path) -> None:
         subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
 
 
+def test_gpu_check_identifies_jobs_by_path_not_by_name(repo: Path) -> None:
+    # Codex finding 3: a running GPU job `parity` of experiment 1 blocks a `parity` of the
+    # Nemotron root (the old check exempted any job with the requested name)
+    ck1 = _set_checkpoint(repo, 0)
+    ckn = _set_nemo_checkpoint(repo, 1)
+    gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
+    pid = _running_gpu_job(ck1, "parity")
+    try:
+        r = _bash(repo, JOB, "start", "parity", *gpu, **NEMO)
+        assert r.returncode != 0 and "one GPU job at a time" in r.stderr, r.stderr
+        assert "results/nemotron/" not in r.stderr.split("still running")[0]
+        assert "results/comparison-final/checkpoint-0/jobs/parity" in r.stderr
+        assert not (ckn / "jobs" / "parity").exists()
+        # the same job in its own root is still refused as already running (as before)
+        r = _bash(repo, JOB, "start", "parity", *gpu)
+        assert r.returncode != 0 and "already running" in r.stderr, r.stderr
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def _hold_gpu_lock(repo: Path, seconds: int) -> subprocess.Popen[str]:
+    """Hold the VM-wide GPU lock the way job.sh takes it (flock, or the mkdir fallback where
+    flock is missing) for `seconds`, then release it; returns once it is held."""
+    lock = repo.parent / "home" / ".dllm_worker_gpu.lock"
+    lock.parent.mkdir(exist_ok=True)
+    if shutil.which("flock"):
+        script = f'exec 9>"{lock.as_posix()}"; flock 9; echo held; sleep {seconds}'
+    else:
+        d = f"{lock.as_posix()}.d"
+        script = f'mkdir "{d}"; echo $$ > "{d}/pid"; echo held; sleep {seconds}; rm -rf "{d}"'
+    proc = subprocess.Popen([BASH, "-c", script], stdout=subprocess.PIPE, text=True, env=_env(repo))
+    assert proc.stdout is not None and proc.stdout.readline().strip() == "held"
+    return proc
+
+
+def test_gpu_start_scans_and_launches_under_one_lock(repo: Path) -> None:
+    ck = _set_checkpoint(repo)
+    gpu = ["--gpu", "--", "uv", "run", "python", "scripts/speed_dllm.py", "0", "0"]
+    holder = _hold_gpu_lock(repo, 4)
+    try:
+        # another starter holds the lock: this one waits, then refuses, and launches nothing
+        r = _bash(repo, JOB, "start", "blocked", *gpu, WORKER_GPU_LOCK_WAIT="1")
+        assert r.returncode != 0 and "GPU lock" in r.stderr, r.stderr
+        assert not (ck / "jobs" / "blocked").exists()
+        # CPU jobs never take the lock
+        assert _start(repo, "cpu", 0, 0).returncode == 0
+        # a start that waits long enough gets the lock when the holder releases it
+        r = _bash(repo, JOB, "start", "after", *gpu, WORKER_GPU_LOCK_WAIT="20")
+        assert r.returncode == 0, r.stderr
+    finally:
+        holder.kill()
+        holder.wait(timeout=10)
+    assert _bash(repo, JOB, "wait", "after", "--max", "30").returncode == 0
+
+
+@pytest.mark.skipif(shutil.which("flock") is not None, reason="the mkdir fallback is not used")
+def test_gpu_lock_fallback_clears_a_dead_holder(repo: Path) -> None:
+    _set_checkpoint(repo)
+    d = repo.parent / "home" / ".dllm_worker_gpu.lock.d"
+    d.mkdir(parents=True)
+    (d / "pid").write_text("999999\n")  # no such process
+    r = _bash(repo, JOB, "start", "g", "--gpu", "--", "uv run python scripts/speed_dllm.py 0 0")
+    assert r.returncode == 0, r.stderr
+    assert not d.exists()  # released after the launch
+    assert _bash(repo, JOB, "wait", "g", "--max", "30").returncode == 0
+
+
+def test_two_concurrent_gpu_starts_launch_only_one(repo: Path) -> None:
+    _set_checkpoint(repo, 0)
+    _set_nemo_checkpoint(repo, 1)
+    cmd = ["uv", "run", "python", "scripts/check_env.py", "0", "2"]  # the stub sleeps 2 s
+    for attempt in range(4):
+        procs = [
+            subprocess.Popen(
+                [BASH, JOB, "start", f"j{attempt}{tag}", "--gpu", "--", *cmd],
+                cwd=repo,
+                env=_env(repo, **extra),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            for tag, extra in (("a", {}), ("b", NEMO))
+        ]
+        codes = sorted(p.wait(timeout=60) for p in procs)
+        for p in procs:
+            p.communicate()
+        assert codes[0] == 0 and codes[1] != 0, (attempt, codes)
+        for tag, extra in (("a", {}), ("b", NEMO)):
+            _bash(repo, JOB, "wait", f"j{attempt}{tag}", "--max", "20", **extra)
+
+
 def test_ticker_writes_under_the_nemotron_root(repo: Path) -> None:
     ck = _set_nemo_checkpoint(repo, 2)
     proc = subprocess.Popen(

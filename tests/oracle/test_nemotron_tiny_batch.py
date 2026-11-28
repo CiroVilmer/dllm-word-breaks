@@ -411,3 +411,41 @@ def test_prefill_and_commit_logits_are_freed_before_the_next_forward(tiny):
         del tiny.forward  # drop the instance attribute: the class forward is back
     assert refs and seen_alive, "the spy saw no causal forward followed by another forward"
     assert not any(seen_alive), "a causal forward's logits stayed alive into the next forward"
+
+
+def _mask_seed_hook(model, which):
+    """Make the `which`-th causal forward (1 = the prefill, 2 = the first commit) predict MASK_ID
+    at its last position (a bias on the head output), as a stub that predicts the mask."""
+    calls = {"n": 0}
+
+    def hook(_module, _inputs, out):
+        if model.encoder.layers[0].self_attn.diffusion_lm:
+            return None  # a diffusion block forward, not a causal one
+        calls["n"] += 1
+        if calls["n"] == which:
+            out = out.clone()
+            out[..., MASK_ID] += 1e4
+            return out
+        return None
+
+    return model.diffusion_head.register_forward_hook(hook)
+
+
+@pytest.mark.parametrize("which", [1, 2], ids=["prefill-seed", "commit-seed"])
+def test_a_mask_seed_is_refused_as_the_single_sample_loop_refuses_it(tiny, which):
+    """Codex finding 6: a prefill or commit seed that is the mask id would be recorded as
+    revealed and then offered to the planner again. The loop raises in `DecodeState.reveal`; the
+    batched path raises the same error before writing the seed."""
+    prompts = [rand_prompt(n, seed=8) for n in (9, 25)]
+    handle = _mask_seed_hook(tiny, which)
+    try:
+        with pytest.raises(ValueError, match="refusing to reveal the mask id"):
+            decode_batch_nemotron(tiny, prompts, MAX_NEW, mode="diffusion", planner=pard())
+    finally:
+        handle.remove()
+    handle = _mask_seed_hook(tiny, which)
+    try:
+        with pytest.raises(ValueError, match="refusing to reveal the mask id"):
+            loop_decode(tiny, prompts[0], "diffusion")  # the reference refuses the same case
+    finally:
+        handle.remove()

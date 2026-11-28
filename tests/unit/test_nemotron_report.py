@@ -244,6 +244,141 @@ def test_report_writes_tables_and_figures(rows, tmp_path: Path):
         assert len(list(csv.DictReader(fh))) == 16
 
 
+def _capture_save(monkeypatch):
+    """Replace `_save` so a figure function hands back (figure, data) instead of writing files."""
+    got: dict = {}
+
+    def save(fig, out_dir, name, data):
+        got["fig"], got["data"] = fig, list(data)
+        return []
+
+    monkeypatch.setattr(N, "_save", save)
+    return got
+
+
+def _t3_row(model, decoder, lang, bench, value=2.0):
+    return {
+        "benchmark": bench,
+        "model": model,
+        "decoder": decoder,
+        "lang": lang,
+        "metric": "broken_per_100",
+        "value": value,
+        "ci_lo": value - 0.5,
+        "ci_hi": value + 0.5,
+        "n": 12,
+    }
+
+
+def test_a3_has_a_panel_per_benchmark_and_only_the_four_design_decoders(monkeypatch, tmp_path):
+    # Codex finding 5: the MGSM rows no longer hide FLORES+, and decoders outside the design
+    # (AR, threshold, k=3, a grouping variant) are not drawn
+    pytest.importorskip("matplotlib")
+    got = _capture_save(monkeypatch)
+    decoders = ("L2R", "PARD t=0.9", "k=2", "k=4", "k=3", "k=2 one-per-word", "AR")
+    t3 = [
+        _t3_row(model, dec, lang, bench)
+        for bench in ("mgsm", "flores")
+        for model in (N.NEMOTRON, N.FAST, N.QWEN)
+        for dec in decoders
+        for lang in ("es", "en", "de")
+    ]
+    N.fig_a3(t3, tmp_path)
+    assert len(got["fig"].axes) == 2
+    assert {r["benchmark"] for r in got["data"]} == {"mgsm", "flores"}
+    assert {r["decoder"] for r in got["data"]} == {"L2R", "PARD t=0.9", "k=2", "k=4"}
+    assert {r["model"] for r in got["data"]} == {N.NEMOTRON, N.FAST}
+    assert {r["lang"] for r in got["data"]} == {"es", "en"}
+    for ax in got["fig"].axes:  # the four decoders per panel, in the design's order
+        assert [t.get_text() for t in ax.get_xticklabels()] == ["L2R", "PARD t=0.9", "k=2", "k=4"]
+
+
+def _t2_tpf(model, lang, value, decoder="PARD t=0.9"):
+    return {
+        "benchmark": "mgsm",
+        "model": model,
+        "decoder": decoder,
+        "lang": lang,
+        "metric": "tokens_per_forward",
+        "value": value,
+        "ci_lo": value - 0.1,
+        "ci_hi": value + 0.1,
+        "n": 12,
+    }
+
+
+def _cost(tokenizer, lang, ratio):
+    return {
+        "tokenizer": tokenizer,
+        "lang": lang,
+        "ratio": ratio,
+        "ci_lo": ratio - 0.05,
+        "ci_hi": ratio + 0.05,
+    }
+
+
+def test_b3_joins_each_model_to_its_own_tokenizer(monkeypatch, tmp_path):
+    # Codex finding 7: Fast-dLLM v2 points exist and use the Qwen tokenizer's cost; the Nemotron
+    # x-values do not move with the tokenizer choice of the other model
+    pytest.importorskip("matplotlib")
+    got = _capture_save(monkeypatch)
+    t2 = [
+        _t2_tpf(model, lang, v)
+        for model, v in ((N.NEMOTRON, 3.0), (N.FAST, 2.0))
+        for lang in ("es", "en")
+    ] + [_t2_tpf(N.QWEN, "es", 1.0, "AR"), _t2_tpf(N.NEMOTRON, "es", 1.5, "k=2")]
+    cost = {
+        N.NEMOTRON: [_cost("nemotron", "en", 1.0), _cost("nemotron", "es", 1.3)],
+        N.FAST: [_cost("qwen2.5", "en", 1.0), _cost("qwen2.5", "es", 1.7)],
+    }
+    N.fig_b3(t2, cost, tmp_path)
+    pts = {(r["model"], r["lang"]): r for r in got["data"]}
+    assert set(pts) == {(N.NEMOTRON, "es"), (N.NEMOTRON, "en"), (N.FAST, "es"), (N.FAST, "en")}
+    assert (
+        pts[(N.NEMOTRON, "es")]["token_cost"] == 1.3
+        and pts[(N.NEMOTRON, "es")]["tokenizer"] == "nemotron"
+    )
+    assert (
+        pts[(N.FAST, "es")]["token_cost"] == 1.7 and pts[(N.FAST, "es")]["tokenizer"] == "qwen2.5"
+    )
+    # a model without a tokenizer entry has no points; Nemotron's are unchanged
+    got.clear()
+    N.fig_b3(t2, {N.NEMOTRON: cost[N.NEMOTRON]}, tmp_path)
+    assert {r["model"] for r in got["data"]} == {N.NEMOTRON}
+
+
+def test_report_b3_has_both_models_from_the_token_cost_rows(rows, tmp_path: Path):
+    pytest.importorskip("matplotlib")
+
+    def cost_row(tok, models, lang, ratio):
+        return {
+            "tokenizer_id": tok,
+            "models": models,
+            "lang": lang,
+            "mean_ratio": ratio,
+            "ci_lo": ratio - 0.1,
+            "ci_hi": ratio + 0.1,
+            "median_ratio": ratio,
+        }
+
+    cost = [
+        cost_row(tok, models, lang, ratio)
+        for tok, models, factor in (
+            ("nemotron", "Nemotron-Labs Diffusion 3B", 1.0),
+            ("qwen2.5", "Fast-dLLM v2 7B, Qwen2.5-7B-Instruct", 1.5),
+        )
+        for lang, ratio in (("en", 1.0), ("es", 1.3 * factor))
+    ]
+    out = tmp_path / "report"
+    N.build_report(rows, cost, out, n_resamples=50)
+    with (out / "B3_tpf_vs_token_cost.csv").open(newline="", encoding="utf-8") as fh:
+        b3 = list(csv.DictReader(fh))
+    assert {(r["model"], r["tokenizer"]) for r in b3} == {
+        (N.NEMOTRON, "nemotron"),
+        (N.FAST, "qwen2.5"),
+    }
+
+
 def test_tiers_fixed():
     assert {lang for lang, t in N.TIERS.items() if t == 2} == {"de", "es", "fr", "ja", "zh"}
     assert {lang for lang, t in N.TIERS.items() if t == 1} == {"ru", "th"}

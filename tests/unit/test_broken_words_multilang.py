@@ -222,3 +222,38 @@ def test_real_dictionaries(lang):
     assert n_broken(rows) == 0, [(r["word"], r["subtype"]) for r in rows if r["broken"]]
     w = by_norm(words(bad, lang, lexicon=lex))[norm]
     assert w["non_word"] is True and w["broken"] is True, w
+
+
+# --- prefix lexicon (Codex finding 9) ---
+
+
+def _fake_wordfreq(monkeypatch, wordlist):
+    import sys
+    import types
+
+    mod = types.ModuleType("wordfreq")
+    mod.iter_wordlist = lambda lang: iter(wordlist)  # type: ignore[attr-defined]
+    mod.zipf_frequency = lambda w, lang: 4.0  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "wordfreq", mod)
+
+
+def test_bengali_prefix_lexicon_keeps_words_with_vowel_signs(tmp_path, monkeypatch):
+    # a Bengali word with vowel signs and an anusvara (category M*) is not str.isalpha, but it
+    # is one scorer word
+    bangla = "বাংলা"
+    assert not bangla.isalpha()
+    bhat = "ভাত"
+    split = "বা-ংলা"
+    _fake_wordfreq(monkeypatch, [bangla, bhat, "00টি", "১", "a b", split])
+    got = v2.HunspellLexicon(tmp_path).prefix_words("bn")
+    assert bangla in got and bhat in got
+    assert not {"00টি", "১", "a b", split} & set(got)
+
+
+def test_es_en_prefix_lexicons_are_unchanged(tmp_path, monkeypatch):
+    # es/en keep the exact `str.isalpha` + Zipf filter: same list as the old comprehension
+    wordlist = ["económico", "niño", "a1", "don't", "x-y", "über", "é", "word"]
+    _fake_wordfreq(monkeypatch, wordlist)
+    for lang in ("es", "en"):
+        old = tuple(sorted({w for w in wordlist if w.isalpha()}))
+        assert v2.HunspellLexicon(tmp_path).prefix_words(lang) == old

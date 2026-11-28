@@ -3,7 +3,9 @@
 # RUNLOG.md is written by the wrapper, not by the model.
 #   job.sh start <name> [--gpu] [--rerun] -- <cmd...>   launch detached, exit 0. GPU commands (speed_dllm, speed_ar, check_env,
 #                                                       download_models, `bench.py run`, `pytest -m gpu`) need --gpu, and only one
-#                                                       --gpu job runs at a time (a LOST one does not count)
+#                                                       --gpu job runs at a time on the VM, whichever experiment root starts it (a
+#                                                       LOST one does not count); the scan for a running GPU job and the launch
+#                                                       happen under one lock (see GPU_LOCK)
 #   job.sh wait <name>|--any [--max SECS]               exit 0 ended OK, 1 ended with failure/LOST, 10 still running
 #   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
 #   job.sh note "<text>"                                the "next:" text of the ticker
@@ -12,8 +14,12 @@
 # The experiment root comes from WORKER_EXPERIMENT (experiments.sh; unset = experiment 1: results/comparison-final,
 # .worker_state/checkpoint), which run.sh exports. N is read from <state dir>/checkpoint, which only run.sh writes; the
 # agent cannot choose it.
+# GPU lock: one lock for the whole VM ($HOME/.dllm_worker_gpu.lock, flock; where flock is missing, e.g. Git Bash, an atomic
+# mkdir of <lock>.d with the holder's pid) is held from the scan for a running GPU job until the new job's pid file exists, so
+# two workers (or two roots) cannot both pass the scan and both launch. The job itself does not hold it.
 # Test hooks (not used in production): JOB_POLL_SECONDS (whole seconds, default 20), WORKER_NO_SETSID=1 (force the nohup
-# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
+# path), WORKER_BOOT_ID_FILE (default /proc/sys/kernel/random/boot_id), WORKER_GPU_LOCK (the lock file) and
+# WORKER_GPU_LOCK_WAIT (whole seconds to wait for it, default 60). WORKER_STATUS_CHECKPOINT=N (read by run.sh) makes
 # `status` and `list` read another checkpoint's jobs; start, wait and note always use <state dir>/checkpoint.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,6 +27,8 @@ ROOT="$(cd "$HERE/../../.." && pwd)"
 cd "$ROOT"
 POLL="${JOB_POLL_SECONDS:-20}"
 NAME_RE='^[a-z0-9][a-z0-9._-]{0,63}$'
+GPU_LOCK="${WORKER_GPU_LOCK:-${HOME:-/tmp}/.dllm_worker_gpu.lock}"
+GPU_LOCK_WAIT="${WORKER_GPU_LOCK_WAIT:-60}"
 
 die() { echo "job.sh: $1" >&2; exit "${2:-2}"; }
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -108,8 +116,35 @@ needs_gpu() {
   return 1
 }
 
-# Prints the name of a RUNNING job with the gpu marker in any checkpoint of any experiment root (WORKER_GPU_ROOTS: one GPU
-# per VM, whichever worker started the job; a LOST one does not count), if there is one.
+# Takes the VM-wide GPU lock (see the header); releases on `gpu_unlock` or when this script exits. Waits GPU_LOCK_WAIT seconds.
+gpu_lock() {
+  [[ "$GPU_LOCK_WAIT" =~ ^[0-9]+$ ]] || die "WORKER_GPU_LOCK_WAIT needs whole seconds"
+  mkdir -p "$(dirname "$GPU_LOCK")"
+  if command -v flock > /dev/null 2>&1; then
+    exec 9> "$GPU_LOCK"
+    flock -w "$GPU_LOCK_WAIT" 9 || die "could not take the GPU lock $GPU_LOCK within ${GPU_LOCK_WAIT}s: another worker is starting a GPU job; retry"
+  else
+    local i=0 holder
+    until mkdir "$GPU_LOCK.d" 2> /dev/null; do
+      holder="$(cat "$GPU_LOCK.d/pid" 2> /dev/null || true)"
+      if [ -n "$holder" ] && ! kill -0 "$holder" 2> /dev/null; then rm -rf "$GPU_LOCK.d"; continue; fi  # holder died
+      i=$((i + 1))
+      [ "$i" -le $((GPU_LOCK_WAIT * 10)) ] || die "could not take the GPU lock $GPU_LOCK.d within ${GPU_LOCK_WAIT}s: another worker is starting a GPU job (or remove a stale lock directory)"
+      sleep 0.1
+    done
+    echo $$ > "$GPU_LOCK.d/pid"
+  fi
+  trap gpu_unlock EXIT
+}
+gpu_unlock() {
+  trap - EXIT
+  exec 9>&-
+  rm -rf "$GPU_LOCK.d"
+}
+
+# Prints the full job path (<results root>/checkpoint-N/jobs/<name>) of a RUNNING job with the gpu marker in any checkpoint of
+# any experiment root (WORKER_GPU_ROOTS: one GPU per VM, whichever worker started the job; a LOST one does not count), if
+# there is one. The path, not the name: the same name in another root is another job.
 running_gpu_job() {
   local d s r
   for r in $WORKER_GPU_ROOTS; do
@@ -119,7 +154,7 @@ running_gpu_job() {
     case "${d##*/}" in _*) continue ;; esac
     [ -f "$d/gpu" ] || continue
     s="$(job_state "$d" | cut -d' ' -f1)"
-    if [ "$s" = RUNNING ]; then echo "${d##*/}"; return 0; fi
+    if [ "$s" = RUNNING ]; then echo "$d"; return 0; fi
   done
   done
   return 1
@@ -153,8 +188,10 @@ cmd_start() {
   if needs_gpu "$cmd" && [ "$gpu" != 1 ]; then die "this command uses the GPU: start it with --gpu ($cmd)"; fi
   if [ "$gpu" = 1 ]; then
     local other
-    if other="$(running_gpu_job)" && [ "$other" != "$name" ]; then
-      die "GPU job '$other' is still running: one GPU job at a time (job.sh wait $other, then start this one)"
+    gpu_lock
+    # the same job (same path) running again is refused below as "already running"
+    if other="$(running_gpu_job)" && [ "$other" != "$JOBS/$name" ]; then
+      die "GPU job '${other##*/}' ($other) is still running: one GPU job at a time (job.sh wait ${other##*/}, then start this one)"
     fi
   fi
   local d="$JOBS/$name"
@@ -172,16 +209,17 @@ cmd_start() {
   printf -- '- %s START %s :: %s\n' "$(cat "$d/start")" "$name" "$cmd" >> "$RUNLOG"
   if [ "${WORKER_NO_SETSID:-0}" != 1 ] && command -v setsid > /dev/null 2>&1; then
     echo setsid > "$d/launcher"
-    setsid nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+    setsid nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null 9>&- &
   else
     echo nohup > "$d/launcher"
-    nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null &
+    nohup bash "$HERE/_job_inner.sh" "$d" "$name" "$RUNLOG" > /dev/null 2>&1 < /dev/null 9>&- &
   fi
   local i
   for i in $(seq 1 50); do
     [ -f "$d/pid" ] && break
     sleep 0.1
   done
+  if [ "$gpu" = 1 ]; then gpu_unlock; fi  # the marker and the pid file now show the job as RUNNING
   echo "started $name (log: $d/log)"
 }
 

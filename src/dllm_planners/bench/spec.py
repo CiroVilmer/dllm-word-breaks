@@ -51,14 +51,16 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   (`models/nemotron_batch.py`), dispatched through the profile (`plan` checks the model).
 - `{kind: autoregressive, engine: batched, batch: [B, ...]}`: only for a model whose profile has a
   batched AR decoder (the Nemotron AR key; checked at parse time), one cell per batch size, slug
-  `ar-b<B>`; the batch decoder in AR mode, the same trace as the loop engine. An AR cell's `tag`
-  must therefore not start with `b<digits>` either.
+  `ar-b<B>`; the batch decoder in AR mode, the same trace as the loop engine. On such a
+  model an AR cell's `tag` must not start with `b<digits>` either (on any other AR model, e.g.
+  Qwen, it may, as before).
 - Rate key `batching: padded | length-bucketed` (engine `batched` only; the key is refused on any
   other engine): `padded` (the default) cuts the canonical batches (left padding, prompts of
   different lengths together); `length-bucketed` cuts batches of one prompt length only
   (`speed.batching.length_bucketed_batches`), allowed only on a profile with
   `allows_length_bucketing` (Nemotron; `plan` checks it). It adds `-lb` after the batch marker
-  (`k2-b32-lb`); `padded`, explicit or absent, is the same cell (same slug and id).
+  (`k2-b32-lb`); `padded`, explicit or absent, is the same cell (same slug and id). The tag
+  `lb` / `lb-...` is reserved only on a profile with `allows_length_bucketing`.
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -281,6 +283,11 @@ def _batching(rate: dict, where: str, engine: str) -> str:
     return value
 
 
+def _allows_length_bucketing(model: str) -> bool:
+    profile = PROFILES.get(model)
+    return profile is not None and profile.allows_length_bucketing
+
+
 def _has_batched_ar_decoder(model: str) -> bool:
     profile = PROFILES.get(model)
     return profile is not None and profile.autoregressive and profile.batch_loader is not None
@@ -365,11 +372,16 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
     )
     # `<rate>-b<B>` is the slug of engine batched: a threshold/topk/AR cell's tag must not fake
     # it (AR: `ar-b<B>`)
+    # (an AR cell reserves it only for a model with a batched AR decoder: on any other model, e.g.
+    # Qwen, `b16` was a valid tag and stays one)
+    reserves_b = kind in BATCHED_KINDS or (
+        kind == AR_KIND and _has_batched_ar_decoder(str(raw["model"]))
+    )
     _require(
-        tag is None or kind not in (*BATCHED_KINDS, AR_KIND) or re.match(r"b\d+($|-)", tag) is None,
+        tag is None or not reserves_b or re.match(r"b\d+($|-)", tag) is None,
         where,
-        "tag must not start with 'b<digits>' on a threshold, topk or autoregressive cell "
-        f"(reserved: the batch marker of engine batched), got {tag!r}",
+        "tag must not start with 'b<digits>' on a threshold, topk or (Nemotron) autoregressive "
+        f"cell (reserved: the batch marker of engine batched), got {tag!r}",
     )
     # `ar-gen-b<B>` is the slug of engine hf-generate: a loop cell's tag must not fake it
     _require(
@@ -378,10 +390,12 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         f"tag must not start with 'gen-b<digits>' on an AR cell (reserved), got {tag!r}",
     )
     # `<rate>-b<B>-lb` is the slug of `batching: length-bucketed`: a padded batched cell's tag
-    # must not fake it (the scorer would read the same tag, `b<B>-lb`, and pair the two)
+    # must not fake it (the scorer would read the same tag, `b<B>-lb`, and pair the two). Only on
+    # a profile that allows length bucketing (Nemotron): a Fast-dLLM v2 `lb` tag stays valid.
     _require(
         tag is None
         or engine != ENGINE_BATCHED
+        or not _allows_length_bucketing(str(raw["model"]))
         or (tag != LENGTH_BUCKETED_SLUG and not tag.startswith(f"{LENGTH_BUCKETED_SLUG}-")),
         where,
         f"tag must not be {LENGTH_BUCKETED_SLUG!r} or start with '{LENGTH_BUCKETED_SLUG}-' on an "

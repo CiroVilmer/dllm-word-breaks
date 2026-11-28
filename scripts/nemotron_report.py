@@ -44,7 +44,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--items", type=Path, nargs="+", required=True, help="Nemotron items.csv")
     p.add_argument("--ref-items", type=Path, nargs="*", default=[], help="experiment 1 items.csv")
     p.add_argument("--token-cost", type=Path, required=True)
-    p.add_argument("--tokenizer", default="nemotron", help="substring of the tokenizer id for B3")
+    p.add_argument(
+        "--tokenizer", default="nemotron", help="substring of the tokenizer id for B3 (Nemotron)"
+    )
+    p.add_argument(
+        "--fast-tokenizer",
+        default="qwen2.5",
+        help="substring of the tokenizer id for the Fast-dLLM v2 points of B3",
+    )
     p.add_argument("--n-resamples", type=int, default=N.N_RESAMPLES)
     p.add_argument("--seed", type=int, default=N.BOOT_SEED)
     p.add_argument("--no-figures", action="store_true")
@@ -61,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         cost,
         a.out_dir,
         tokenizer=a.tokenizer,
+        fast_tokenizer=a.fast_tokenizer,
         n_resamples=a.n_resamples,
         seed=a.seed,
         figures=not a.no_figures,
