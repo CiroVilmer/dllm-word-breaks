@@ -4,7 +4,7 @@ Usage:
     uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml     # no GPU, no model
         [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
-        [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5] \
+        [--only-model qwen3-0.6b-mdlm] [--only-cell CELL_ID ...] [--max-hours 2] [--limit 5] \
         [--allow-provenance-change] [--no-report] [--allow-shrink]            # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
     uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
@@ -170,6 +170,15 @@ def build_parser() -> argparse.ArgumentParser:
                 help="do not score and aggregate (summary.csv, paired.csv, report.json) after",
             )
             cmd.add_argument("--only-model", help="run only the cells of this model key")
+            cmd.add_argument(
+                "--only-cell",
+                action="append",
+                metavar="CELL_ID",
+                help=(
+                    "run only the cell with this cell_id (as `plan` prints it); repeatable; the "
+                    "spec, cell ids and run ids stay the frozen spec's; an unknown id is refused"
+                ),
+            )
             cmd.add_argument(
                 "--max-hours",
                 type=float,
@@ -412,6 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             spec,
             runs_dir=args.runs_dir,
             only_model=args.only_model,
+            only_cells=args.only_cell,
             max_hours=args.max_hours,
             limit=args.limit,
             allow_provenance_change=args.allow_provenance_change,

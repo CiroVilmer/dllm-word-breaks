@@ -530,3 +530,58 @@ def test_cli_run_takes_the_provenance_flag():
     smoke = str(ROOT / "configs" / "experiments" / "h001-smoke.yaml")
     assert parser.parse_args(["run", smoke]).allow_provenance_change is False
     assert parser.parse_args(["run", smoke, "--allow-provenance-change"]).allow_provenance_change
+
+
+def test_only_cell_runs_whole_selected_cells_and_keeps_the_frozen_ids(tmp_path):
+    spec = make_spec(tmp_path, [QWEN, V2])
+    cells = expand(spec)
+    assert len(cells) == 4
+    pick = [cells[1], cells[3]]  # one cell of each model, not a prefix
+    loader = CountingLoader()
+    report = run(
+        spec, runs_dir=tmp_path / "runs", only_cells=[c.cell_id for c in pick], loader=loader
+    )
+    assert report.decoded == 2 * len(IDS) and report.loads == 2
+    assert sorted(p.name for p in (tmp_path / "runs").iterdir()) == sorted(c.run_id for c in pick)
+    # the run ids and cell ids are the full spec's: a later run of the rest continues the same cells
+    assert [c.cell_id for c in expand(spec)] == [c.cell_id for c in cells]
+    for c in pick:
+        assert read_manifest(tmp_path / "runs" / c.run_id)["experiment"]["cell_id"] == c.cell_id
+        assert len(done_ids(tmp_path / "runs" / c.run_id)) == len(IDS)
+    rest = run(spec, runs_dir=tmp_path / "runs", loader=CountingLoader())
+    assert rest.decoded == 2 * len(IDS)  # only the two cells not run before
+    # repeating the same selection decodes nothing
+    again = run(
+        spec,
+        runs_dir=tmp_path / "runs",
+        only_cells=[c.cell_id for c in pick],
+        loader=CountingLoader(),
+    )
+    assert again.decoded == 0
+
+
+def test_only_cell_refuses_an_unknown_id_before_any_load(tmp_path):
+    spec = make_spec(tmp_path, [QWEN])
+    loader = CountingLoader()
+    good = expand(spec)[0].cell_id
+    with pytest.raises(BenchError, match="unknown cell id"):
+        run(spec, runs_dir=tmp_path / "runs", only_cells=[good, "deadbeef0000"], loader=loader)
+    assert loader.calls == [] and not (tmp_path / "runs").exists()
+    # a known id that the other filter excludes is refused too
+    with pytest.raises(BenchError, match="no cell"):
+        run(
+            spec,
+            runs_dir=tmp_path / "runs",
+            only_model="fast-dllm-v2-1.5b",
+            only_cells=[good],
+            loader=loader,
+        )
+
+
+def test_cli_run_takes_a_repeatable_only_cell_flag():
+    cli = load_bench_cli()
+    parser = cli.build_parser()
+    smoke = str(ROOT / "configs" / "experiments" / "h001-smoke.yaml")
+    assert parser.parse_args(["run", smoke]).only_cell is None
+    args = parser.parse_args(["run", smoke, "--only-cell", "aaa", "--only-cell", "bbb"])
+    assert args.only_cell == ["aaa", "bbb"]
