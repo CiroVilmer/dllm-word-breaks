@@ -167,6 +167,15 @@ Fast-dLLM v2 se adaptó con 1,31 B tokens, en inglés y solo con pérdida de dif
 4. **Batch máximo y memoria** a 512 tokens nuevos (B = 16, 32 y 64).
 5. **Saturación:** unos 50 ítems por celda, modo AR y k = 2, en MGSM (español, inglés y un idioma del nivel 0) y en FLORES+ (español e inglés). Informe para confirmar los benchmarks.
 
+**Resultado del smoke (2026-11-28, Claude Code; sin revisión humana)** `[medido: [[2026-11-28-nemotron-smoke]]]`:
+- Paridad: modo AR 32/32 idéntico a `ar_generate`; difusión 30/32 idéntica a `generate` en bf16 y 4/4 en fp32; batched B = 1 32/32 en los dos modos.
+- Padding: la máscara funciona (fp32, |Δlogit| ≤ 3e-4); en bf16 el ruido de kernel ya es del mismo orden que el efecto del padding, así que el criterio se tomó en fp32.
+- Memoria: B = 16, 32 y 64 entran a 512 tokens. El batch no acelera PARD (2,35 / 2,43 / 3,13 s por muestra); AR sí hasta B = 32 (1,83 / 1,67 / 1,67).
+- Calidad padded B = 32 vs B = 1: diferencias pareadas con IC95 que incluye 0. Acuerdo al mismo B: padded 15/32 contra control 13/32 (PARD) y 17 contra 17 (AR).
+- **Propuesta (decide Ciro):** padded, B = 32 en todas las celdas.
+- **Hallazgo:** el scorer de MGSM de los checkpoints (flexible-extract) subestima a Nemotron porque toma `$$` del LaTeX final como respuesta (en 0,05-0,13 contra 0,89-0,92 con los extractores de E1). La elección del extractor (E1) pasa a ser obligatoria antes de A.
+- Saturación: techo en inglés (AR 0,96 en MGSM con el extractor leniente, n = 50); en swahili el 66 % de las filas AR llega a 512 tokens.
+
 **E3. Experimento A** (worker). **E4. Experimento B** (worker). **E5. Análisis** (sin GPU).
 
 **Worker** (decidido: Ciro, 2026-11-27): un experimento nuevo con las mismas reglas que el experimento 1, no un checkpoint 5.
