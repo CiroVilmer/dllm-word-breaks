@@ -32,7 +32,7 @@ Fast-dLLM v2 was adapted with 1.31 B tokens, in English and with the diffusion l
 
 ## 3. Decoders and cells
 
-All diffusion decoders are `co-reveal`, greedy, seed 0, `max_new_tokens` 512 on MGSM, finished rows `keep`.
+All diffusion decoders are `co-reveal`, greedy, seed 0, `max_new_tokens` 512 on MGSM and 128 on FLORES+ (the experiment 1 value), finished rows `keep`.
 
 | Decoder | Rule | What it answers | Fast-dLLM v2 cell already measured |
 |---|---|---|---|
@@ -52,7 +52,7 @@ All diffusion decoders are `co-reveal`, greedy, seed 0, `max_new_tokens` 512 on 
 - Specs: `configs/experiments/nemo-a-mgsm.yaml`, `configs/experiments/nemo-a-flores.yaml`.
 
 **Experiment B** (worker checkpoint 2): MGSM only, `datasets/mgsm11-cot-0shot-v1-main.jsonl`, the same 200 problems in every language with the native CoT prompt (`mgsm_native_cot_<lang>`).
-- Core: AR mode and PARD τ = 0.9 on the 9 new languages (bn, de, fr, ja, ru, sw, te, th, zh). Spanish and English come from experiment A. Spec: `configs/experiments/nemo-b-mgsm11.yaml`.
+- Core: AR mode and PARD τ = 0.9 on the 9 new languages (bn, de, fr, ja, ru, sw, te, th, zh), selected from the 11-language file by the spec key `langs`. Spanish and English come from experiment A. Spec: `configs/experiments/nemo-b-mgsm11.yaml`.
 - Conditional: L2R on the same 9 languages, `configs/experiments/nemo-b-mgsm11-l2r.yaml`, only under the condition of section 5.
 - **Why PARD and not L2R in the core** (design §5, a proposal by Claude Code that Ciro accepted): it is the real operating point; it is the only decoder whose speed changes by language; word breaks come from revealing pieces together, and L2R reveals one at a time.
 - **x axis: data tiers** in NVIDIA's sources after Ministral 3: tier 2 = de, es, fr, ja, zh; tier 1 = ru, th; tier 0 = bn, sw, te; English as reference. Tiers are not token counts.
@@ -95,11 +95,11 @@ How each prediction is scored against T6 (point estimate or interval, and for P4
 | Model and revision | `nemotron-labs-diffusion-3b` / `-ar` @ `0d51902d…`, bf16 | `configs/models.yaml` |
 | Decoders | section 3 | design §3, §5 |
 | Datasets and items | section 3 | design §3, §5 |
-| `max_new_tokens` | MGSM 512; FLORES+ the value of `nemo-a-flores.yaml` | plan, Global Constraints; spec |
+| `max_new_tokens` | MGSM and mgsm11 512; FLORES+ 128, the experiment 1 value (`cp1-main-flores.yaml`, `cp3-ar-flores.yaml`, `cp4-dllm-flores.yaml`), so the Fast-dLLM v2 and Qwen reference cells are comparable | plan, Global Constraints; lead ruling, Task 11b; specs |
 | Seed, sampling | seed 0, greedy, trace top-K 5 | plan, Global Constraints |
 | MGSM extractor | TO-CONFIRM. Default: the official lm-eval 0.4.13 `flexible-extract` scorer (`quality_primary`), for compatibility with experiment 1 (decided: Ciro: prefer compatibility with the checkpoints). Confirmed or replaced after the human labelling of the extractor-evaluation sheet (`scripts/extractor_eval.py score`, design §6, E1). | design §6, E1; plan Task 9 |
-| Batching mode and B | TO-CONFIRM. "left-padded" or "length-bucketed" (`bucket_by_length`), and the batch size of the diffusion and AR cells, from the smoke (`results/nemotron/smoke/report.md`, design §6, E2). Rule: if the artificial-padding test fails, or padded is worse than bucketed in token identity against B = 1, use length buckets. | design §6, E2; plan Task 10 |
-| Hour estimate | `bench.py plan` estimate of each spec, recorded when the specs are written (Task 11b), and the smoke's seconds per sample at B. The design's range is 2.7–6.8 L4-hours in total [hypothesis: design §11]. | plan Task 11 |
+| Batching mode and B | TO-CONFIRM. `padded` (left padding) or `length-bucketed` (the spec key `batching`), and the batch size of the diffusion and AR cells, from the smoke (`results/nemotron/smoke/report.md`, design §6, E2). Rule: if the artificial-padding test fails, or padded is worse than bucketed in token identity against B = 1, use length buckets. | design §6, E2; plan Task 10 |
+| Hour estimate | The `bench.py plan` fallback estimate of each spec (section 9), to be replaced by the smoke's measured seconds per sample at B. The design's range is 2.7–6.8 L4-hours in total [hypothesis: design §11]. | plan Task 11; section 9 |
 
 ## 8. Execution
 
@@ -110,6 +110,16 @@ How each prediction is scored against T6 (point estimate or interval, and for P4
 ## 9. Cost
 
 The design estimates 2.7–6.8 L4-hours in total [hypothesis: design §11, from Fast-dLLM v2 7B seconds per sample at B = 16 with a factor of 0.3–1 for the 3B]: E2 about 1; A 0.8–2.7; B 0.9–3.1; conditional L2R +0.7–2.4. The smoke measures the real seconds per sample, and the projection is redone before A and B.
+
+**`bench.py plan` estimates** (recorded 2026-11-28, Task 11b, on the specs as written: provisional batch 32, `padded`). They come from the bench's fallback constants (`bench/plan.py` `FALLBACK_S_PER_SAMPLE`): placeholder seconds per sample from the design note §11 (Fast-dLLM v2 7B at B = 16 times 0.6 for the 3B; AR mode about 2 s per MGSM sample), scaled by each cell's token cap (divided by k for top-k). They do not depend on the spec's batch size or on the language [hypothesis: placeholders, not measured on Nemotron]. The smoke's measured seconds per sample replace them.
+
+| Spec | Cells | Samples | Fallback estimate (L4-hours) |
+|---|---|---|---|
+| `nemo-a-mgsm.yaml` | 5 (AR, L2R, PARD, k = 4, k = 2) | 2,000 (400 per cell) | 0.90 |
+| `nemo-a-flores.yaml` | 5 (same order) | 9,620 (1,924 per cell) | 1.08 |
+| `nemo-b-mgsm11.yaml` | 2 (AR, PARD) | 3,600 (1,800 per cell: 200 × 9 languages) | 2.11 |
+| `nemo-b-mgsm11-l2r.yaml` (conditional) | 1 (L2R) | 1,800 | 1.11 |
+| Total | 13 | 17,020 | 5.20 (4.09 without the conditional L2R) |
 
 ## 10. Limitations
 
@@ -129,3 +139,4 @@ The design estimates 2.7–6.8 L4-hours in total [hypothesis: design §11, from 
 - The proposed scoring of P1-P5 in section 6.
 - The `L2R_DECISION.md` procedure of section 5 (the file name, its format and the `run.sh` gate are Claude Code's, 2026-11-27).
 - The two TO-CONFIRM fields of section 7.
+- The `bench.py plan` fallback hour estimates of section 9 (placeholders, not measurements).
