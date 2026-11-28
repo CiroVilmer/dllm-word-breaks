@@ -591,7 +591,8 @@ def plan_lines(p: Plan) -> list[str]:
     lines = [
         f"experiment {spec.name}  spec sha256 {spec.spec_sha[:12]}",
         f"dataset {spec.dataset_path.name}: {len(spec.items)} items, "
-        f"sha256 {spec.dataset_sha[:12]}",
+        f"sha256 {spec.dataset_sha[:12]}"
+        + ("" if spec.langs is None else f", langs {','.join(spec.langs)}"),
         f"{'cell_id':<12}  {'done':>9}  {'s/sample':>8}  {'source':<10}  run_id",
     ]
     for c in p.cells:
