@@ -529,29 +529,48 @@ def fig_a2(t1, t2, out_dir: Path) -> list[Path]:
     return _save(fig, out_dir, "A2_score_vs_forwards", data)
 
 
+A3_DECODERS = ("L2R", "PARD", "k=2", "k=4")  # design section 7, A3 (PARD: every tau)
+
+
+def _a3_rank(decoder: str) -> int | None:
+    """Position of a decoder in `A3_DECODERS` (every PARD tau shares the PARD slot), or None."""
+    if is_pard(decoder):
+        return A3_DECODERS.index("PARD")
+    return A3_DECODERS.index(decoder) if decoder in A3_DECODERS else None
+
+
 def fig_a3(t3, out_dir: Path) -> list[Path]:
-    """Word breaks per 100 words, es and en, per decoder: Nemotron against Fast-dLLM v2."""
-    plt = _plt()
+    """Word breaks per 100 words, es and en, one panel per benchmark: the decoders of the design
+    (L2R, PARD, top-k with k = 2 and k = 4, co-reveal) for Nemotron and Fast-dLLM v2."""
     rows = [
         r
         for r in t3
-        if r["lang"] in LANG_COLORS and r["model"] in (NEMOTRON, FAST) and r["benchmark"] == "mgsm"
-    ] or [r for r in t3 if r["lang"] in LANG_COLORS and r["model"] in (NEMOTRON, FAST)]
-    decs = sorted({r["decoder"] for r in rows})
-    fig, ax = plt.subplots(figsize=(6.5, 3.8))
-    for r in rows:
-        dx = (-0.2 if r["model"] == NEMOTRON else 0.2) + (-0.05 if r["lang"] == "es" else 0.05)
-        ax.errorbar(
-            [decs.index(r["decoder"]) + dx],
-            [r["value"]],
-            yerr=_err([r]),
-            fmt=MODEL_MARKERS[r["model"]],
-            color=LANG_COLORS[r["lang"]],
+        if r["lang"] in LANG_COLORS
+        and r["model"] in (NEMOTRON, FAST)
+        and _a3_rank(r["decoder"]) is not None
+    ]
+    fig, benches, axes = _panels(rows)
+    data: list[Mapping[str, Any]] = []
+    for ax, bench in zip(axes, benches, strict=True):
+        panel = [r for r in rows if r["benchmark"] == bench]
+        decs = sorted({r["decoder"] for r in panel}, key=lambda d: (_a3_rank(d), d))
+        for r in panel:
+            dx = (-0.2 if r["model"] == NEMOTRON else 0.2) + (-0.05 if r["lang"] == "es" else 0.05)
+            ax.errorbar(
+                [decs.index(r["decoder"]) + dx],
+                [r["value"]],
+                yerr=_err([r]),
+                fmt=MODEL_MARKERS[r["model"]],
+                color=LANG_COLORS[r["lang"]],
+            )
+            data.append(r)
+        ax.set_xticks(range(len(decs)), decs, rotation=30, ha="right")
+        ax.set_ylabel("broken words per 100 words")
+        ax.set_title(
+            f"{bench.upper()}: Nemotron (circle), Fast-dLLM v2 (square); es orange, en blue",
+            fontsize=7,
         )
-    ax.set_xticks(range(len(decs)), decs, rotation=30, ha="right")
-    ax.set_ylabel("broken words per 100 words")
-    ax.set_title("Nemotron (circle) vs Fast-dLLM v2 (square); es orange, en blue", fontsize=8)
-    return _save(fig, out_dir, "A3_word_breaks", rows)
+    return _save(fig, out_dir, "A3_word_breaks", data)
 
 
 def fig_b1(t1, out_dir: Path) -> list[Path]:
@@ -645,51 +664,66 @@ def fig_b2(t3, out_dir: Path) -> list[Path]:
     return _save(fig, out_dir, "B2_pard_word_breaks", data)
 
 
-def fig_b3(t2, t5_rows, out_dir: Path) -> list[Path]:
-    """PARD tokens per forward against token cost (Nemotron tokenizer), one point per language."""
+B3_MODELS = ((NEMOTRON, "o", "#2a78d6"), (FAST, "D", "#eb6834"))
+
+
+def fig_b3(
+    t2, cost_by_model: Mapping[str, Sequence[Mapping[str, Any]]], out_dir: Path
+) -> list[Path]:
+    """PARD tokens per forward against token cost, one point per language and model. Each model's
+    PARD rows are joined to the token cost of its own tokenizer (`cost_by_model[model]`: Nemotron
+    to the Nemotron tokenizer, Fast-dLLM v2 to the Qwen2.5 one); a model without an entry has no
+    points. The model is in the plot (marker and colour) and in the exported CSV."""
     plt = _plt()
-    cost = {r["lang"]: r for r in t5_rows}
-    rows = [
-        r
-        for r in t2
-        if r["metric"] == "tokens_per_forward"
-        and r["model"] == NEMOTRON
-        and is_pard(r["decoder"])
-        and r["benchmark"] == "mgsm"
-        and r["lang"] in cost
-    ]
     fig, ax = plt.subplots(figsize=(5, 3.8))
     data = []
-    for r in rows:
-        c = cost[r["lang"]]
-        ax.errorbar(
-            [c["ratio"]],
-            [r["value"]],
-            yerr=_err([r]),
-            xerr=[[c["ratio"] - c["ci_lo"]], [c["ci_hi"] - c["ratio"]]],
-            fmt="o",
-            color="#2a78d6",
-        )
-        ax.annotate(
-            r["lang"],
-            (c["ratio"], r["value"]),
-            fontsize=7,
-            xytext=(3, 3),
-            textcoords="offset points",
-        )
-        data.append(
-            {
-                "lang": r["lang"],
-                "token_cost": c["ratio"],
-                "cost_ci_lo": c["ci_lo"],
-                "cost_ci_hi": c["ci_hi"],
-                "tokens_per_forward": r["value"],
-                "tpf_ci_lo": r["ci_lo"],
-                "tpf_ci_hi": r["ci_hi"],
-            }
-        )
-    ax.set_xlabel("token cost (tokens / tokens in en)")
+    for model, marker, color in B3_MODELS:
+        cost = {r["lang"]: r for r in cost_by_model.get(model, ())}
+        rows = [
+            r
+            for r in t2
+            if r["metric"] == "tokens_per_forward"
+            and r["model"] == model
+            and is_pard(r["decoder"])
+            and r["benchmark"] == "mgsm"
+            and r["lang"] in cost
+        ]
+        for n, r in enumerate(rows):
+            c = cost[r["lang"]]
+            ax.errorbar(
+                [c["ratio"]],
+                [r["value"]],
+                yerr=_err([r]),
+                xerr=[[c["ratio"] - c["ci_lo"]], [c["ci_hi"] - c["ratio"]]],
+                fmt=marker,
+                color=color,
+                label=f"{model} PARD" if n == 0 else None,
+            )
+            ax.annotate(
+                r["lang"],
+                (c["ratio"], r["value"]),
+                fontsize=7,
+                xytext=(3, 3),
+                textcoords="offset points",
+            )
+            data.append(
+                {
+                    "model": model,
+                    "decoder": r["decoder"],
+                    "lang": r["lang"],
+                    "tokenizer": c["tokenizer"],
+                    "token_cost": c["ratio"],
+                    "cost_ci_lo": c["ci_lo"],
+                    "cost_ci_hi": c["ci_hi"],
+                    "tokens_per_forward": r["value"],
+                    "tpf_ci_lo": r["ci_lo"],
+                    "tpf_ci_hi": r["ci_hi"],
+                }
+            )
+    ax.set_xlabel("token cost (tokens / tokens in en, own tokenizer)")
     ax.set_ylabel("PARD tokens per forward")
+    if data:
+        ax.legend(fontsize=7)
     return _save(fig, out_dir, "B3_tpf_vs_token_cost", data)
 
 
@@ -699,11 +733,14 @@ def build_report(
     out_dir: Path,
     *,
     tokenizer: str = "nemotron",
+    fast_tokenizer: str = "qwen2.5",
     n_resamples: int = N_RESAMPLES,
     seed: int = BOOT_SEED,
     figures: bool = True,
 ) -> list[Path]:
-    """Write T1-T6 (CSV) and, unless `figures` is False, A1-A3 and B1-B3 (PNG + CSV)."""
+    """Write T1-T6 (CSV) and, unless `figures` is False, A1-A3 and B1-B3 (PNG + CSV). `tokenizer`
+    and `fast_tokenizer`: substrings of the token-cost tokenizer id for the Nemotron and the
+    Fast-dLLM v2 points of B3 (each model uses its own tokenizer's cost)."""
     kw = {"n_resamples": n_resamples, "seed": seed}
     t1, t2, t3 = t1_scores(rows, **kw), t2_speed(rows, **kw), t3_word_breaks(rows, **kw)
     t4, t6 = t4_length_cuts(rows, **kw), t6_differences(rows, **kw)
@@ -720,5 +757,10 @@ def build_report(
     if figures:
         written += fig_a1(t1, out_dir) + fig_a2(t1, t2, out_dir) + fig_a3(t3, out_dir)
         written += fig_b1(t1, out_dir) + fig_b2(t3, out_dir)
-        written += fig_b3(t2, select_tokenizer(cost_rows, tokenizer), out_dir)
+        cost_by_model = {NEMOTRON: select_tokenizer(cost_rows, tokenizer)}
+        try:  # Fast-dLLM v2 reference points need the Qwen2.5 tokenizer rows; none: no points
+            cost_by_model[FAST] = select_tokenizer(cost_rows, fast_tokenizer)
+        except ValueError:
+            pass
+        written += fig_b3(t2, cost_by_model, out_dir)
     return written
