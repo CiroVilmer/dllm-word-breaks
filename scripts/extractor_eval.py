@@ -11,6 +11,9 @@ extracted_answer); each cell's run_id is its directory name.
 
 WARNING: key.csv un-blinds the sheet (cell). Never share it with labellers and never commit it
 (write --out-dir outside the repo or under a gitignored path). Give labellers sheet.csv only.
+human_answer: the final numeric answer; `none` means the output has no final answer (counts as
+correct only for an extractor that returns None, or `[invalid]` for official); blank means not
+yet labelled (skipped). The same text is written to INSTRUCTIONS.txt next to the sheet.
 `score` reports, per cell and language, the error rate of the official extraction, `lenient`
 and `final` against human_answer, with Wilson CI95. Code: `dllm_planners.scoring.extractors`."""
 
@@ -49,11 +52,21 @@ def _read_items(paths: list[Path]) -> dict[tuple[str, str], dict[str, str]]:
     return out
 
 
+NONE_SENTINEL = "none"
+INSTRUCTIONS = (
+    "Fill human_answer with the final numeric answer the output commits to (digits only, "
+    "no currency symbol needed). Write `none` if the output gives no final answer. "
+    "Leave it blank only if you have not labelled the row yet (blank rows are skipped).\n"
+)
+
+
 def _parse_float(value: str | None) -> float | None:
-    try:
-        return float(str(value).replace(",", "")) if str(value).strip() != "" else None
-    except ValueError:
+    """A number from `value`, ignoring commas, spaces and currency symbols; else None
+    (blank, `[invalid]`, text)."""
+    text = re.sub(r"[$€£¥\s]", "", str(value or ""))
+    if not re.fullmatch(r"-?\d[\d,]*(?:\.\d+)?|-?\.\d+", text):
         return None
+    return float(text.replace(",", ""))
 
 
 def export(args: argparse.Namespace) -> int:
@@ -103,6 +116,7 @@ def export(args: argparse.Namespace) -> int:
                 {"row_id": rid, "lang": p["lang"], "output_tail": p["tail"], "human_answer": ""}
             )
             wk.writerow({"row_id": rid, **{k: p[k] for k in KEY_FIELDS if k != "row_id"}})
+    (args.out_dir / "INSTRUCTIONS.txt").write_text(INSTRUCTIONS, encoding="utf-8")
     print(f"wrote {len(picked)} rows to {args.out_dir} (key.csv un-blinds: never share it)")
     return 0
 
@@ -123,8 +137,10 @@ def score(args: argparse.Namespace) -> int:
     errors: dict[tuple[str, str, str], list[int]] = defaultdict(lambda: [0, 0])
     skipped = 0
     for rid, srow in sheet.items():
-        human = _parse_float(srow.get("human_answer"))
-        if human is None or rid not in key:
+        raw = (srow.get("human_answer") or "").strip()
+        no_answer = raw.lower() == NONE_SENTINEL
+        human = None if no_answer else _parse_float(raw)
+        if (human is None and not no_answer) or rid not in key:
             skipped += 1
             continue
         k = key[rid]
@@ -137,7 +153,8 @@ def score(args: argparse.Namespace) -> int:
         for name, pred in preds.items():
             cell = errors[(k["cell"], k["lang"], name)]
             cell[1] += 1
-            cell[0] += 0 if same_number(pred, human) else 1
+            ok = pred is None if no_answer else same_number(pred, human)
+            cell[0] += 0 if ok else 1
     rows = []
     for (cell, lang, name), (err, n) in sorted(errors.items()):
         lo, hi = wilson_ci(err, n)

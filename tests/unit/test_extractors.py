@@ -158,3 +158,62 @@ def test_export_requires_items_match(tmp_path):
         mod.main(
             ["export", "--cells", str(run), "--items", str(items), "--out-dir", str(tmp_path / "o")]
         )
+
+
+def test_parse_float_currency_and_invalid():
+    mod = _script()
+    assert mod._parse_float("$18") == 18
+    assert mod._parse_float("$1,250.00") == 1250
+    assert mod._parse_float("-$3") == -3
+    assert mod._parse_float("[invalid]") is None
+    assert mod._parse_float("") is None
+    assert mod._parse_float("none") is None
+
+
+def _write_rows(path, rows):
+    with path.open("w", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerows(rows)
+
+
+def test_score_dollar_official_and_none_sentinel(tmp_path):
+    mod = _script()
+    sheet = tmp_path / "sheet.csv"
+    key = tmp_path / "key.csv"
+    _write_rows(
+        sheet,
+        [
+            ["row_id", "lang", "output_tail", "human_answer"],
+            ["r0", "en", "x", "18"],
+            ["r1", "en", "x", "none"],
+            ["r2", "en", "x", "none"],
+            ["r3", "en", "x", ""],
+        ],
+    )
+    head = [
+        "row_id",
+        "cell",
+        "item_id",
+        "lang",
+        "gold_answer",
+        "quality_primary",
+        "official_answer",
+        "output_text",
+    ]
+    _write_rows(
+        key,
+        [
+            head,
+            ["r0", "c", "a", "en", "18", "1", "$18", "so **$18** total"],
+            ["r1", "c", "b", "en", "5", "0", "[invalid]", "no digits here"],
+            ["r2", "c", "d", "en", "5", "0", "7", "it is 7"],
+            ["r3", "c", "e", "en", "5", "0", "7", "it is 7"],
+        ],
+    )
+    out = tmp_path / "r.csv"
+    assert mod.main(["score", "--sheet", str(sheet), "--key", str(key), "--out", str(out)]) == 0
+    by = {r["extractor"]: r for r in csv.DictReader(out.open(encoding="utf-8"))}
+    # r3 is blank (skipped), so n = 3; only r2 (an answer where there is none) is an error
+    assert by["official"]["n"] == "3"
+    assert by["official"]["errors"] == "1"
+    assert by["final"]["errors"] == "1"
+    assert by["lenient"]["errors"] == "1"
