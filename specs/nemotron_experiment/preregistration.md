@@ -144,3 +144,5 @@ The design estimates 2.7–6.8 L4-hours in total [hypothesis: design §11, from 
 - The `L2R_DECISION.md` procedure of section 5 (the file name, its format and the `run.sh` gate are Claude Code's, 2026-11-27).
 - The two TO-CONFIRM fields of section 7.
 - The `bench.py plan` fallback hour estimates of section 9 (placeholders, not measurements).
+- The third T6 family (each Nemotron diffusion decoder vs Nemotron L2R) as the section 5 L2R-gate statistic, and the sign convention of the paired differences in section 6 (added by Claude Code after the final review, 2026-11-28).
+- The forwards-per-word scope by language in section 4 (bn and te with the broken_words@2 word rule; absent for ja, th and zh).
