@@ -21,7 +21,7 @@ STOP = StopPolicy(stop_ids=(STOP_ID,), mask_id=MASK_ID)
 
 def run(model, max_new_tokens=64, tau=1.0):
     return decode(
-        NemotronAdapter(model),
+        NemotronAdapter(model, max_new_tokens=max_new_tokens),
         build_planner("threshold-prefix", tau=tau),
         PromptAlignedBlocks(32),
         STOP,
@@ -35,7 +35,7 @@ def flags(m):
 
 
 def test_spec():
-    spec = NemotronAdapter(StubNemotronModel()).spec
+    spec = NemotronAdapter(StubNemotronModel(), max_new_tokens=64).spec
     assert spec.name == "nemotron-labs-diffusion"
     assert (spec.mask_id, spec.stop_ids, spec.native_block, spec.logit_shift) == (
         100,
@@ -72,13 +72,35 @@ def test_l2r_forwards_by_role():
     res = run(StubNemotronModel(n_layers=2))
     assert res.counters.nfe_by_role == {"prefill": 1, "decode": 62, "commit": 2}
     commits = [s for s in res.steps if s.role == "commit"]
-    assert [c.chosen for c in commits] == [(77,), (109,)]
-    assert all(c.why == (REASON_COMMIT_ARGMAX,) for c in commits)
+    # the final block's commit runs and counts but forces nothing (official discards that seed)
+    assert [c.chosen for c in commits] == [(77,), ()]
+    assert commits[0].why == (REASON_COMMIT_ARGMAX,) and commits[1].why == ()
     decodes = [s for s in res.steps if s.role == "decode"]
     assert {s.win for s in decodes} == {(45, 77), (77, 109)}
-    # the commit after the last block reveals one position past max_new_tokens
-    # (the official generate discards that seed)
-    assert res.tokens.numel() == 45 + 64 + 1
+
+
+@pytest.mark.parametrize("prompt_len", [45, 32, 7])
+def test_never_writes_past_max_new_tokens(prompt_len):
+    # 64 new tokens, no stop: exactly 64 generated tokens, the final commit still counted
+    prompt = torch.arange(2, 2 + prompt_len)
+    res = decode(
+        NemotronAdapter(StubNemotronModel(n_layers=2), max_new_tokens=64),
+        build_planner("threshold-prefix", tau=1.0),
+        PromptAlignedBlocks(32),
+        STOP,
+        prompt,
+        64,
+    )
+    assert res.stopped_by == "length"
+    assert res.tokens.numel() == prompt_len + 64
+    assert len(res.output_ids) == prompt_len + 64
+    assert MASK_ID not in res.tokens.tolist()
+    assert res.counters.nfe_by_role == {"prefill": 1, "decode": 62, "commit": 2}
+
+
+def test_requires_whole_blocks():
+    with pytest.raises(ValueError):
+        NemotronAdapter(StubNemotronModel(), max_new_tokens=48)
 
 
 def test_call_modes_and_cache_lengths():
@@ -122,7 +144,7 @@ def test_call_modes_and_cache_lengths():
 @pytest.mark.parametrize("initial", [True, False])
 def test_modes_restored_after_each_call(initial):
     m = StubNemotronModel(n_layers=2, diffusion_lm=initial)
-    a = NemotronAdapter(m)
+    a = NemotronAdapter(m, max_new_tokens=64)
     pre = a.prefill(torch.tensor([1, 2, 3]))
     assert flags(m) == [initial] * 2
     state = DecodeState(
@@ -148,13 +170,13 @@ class _RaisingStub(StubNemotronModel):
 def test_mode_restored_when_the_forward_raises():
     m = _RaisingStub(n_layers=2, diffusion_lm=True)
     with pytest.raises(RuntimeError):
-        NemotronAdapter(m).prefill(torch.tensor([1, 2, 3]))
+        NemotronAdapter(m, max_new_tokens=64).prefill(torch.tensor([1, 2, 3]))
     assert flags(m) == [True, True]
 
 
 def test_conf_is_softmax_probability_of_argmax():
     m = StubNemotronModel(n_layers=2)
-    a = NemotronAdapter(m, top_k=3)
+    a = NemotronAdapter(m, max_new_tokens=64, top_k=3)
     pre = a.prefill(PROMPT)
     tokens = torch.cat([PROMPT, torch.tensor([pre.forced[0].token]), torch.full((31,), MASK_ID)])
     state = DecodeState(tokens=tokens, prompt_len=45, cache=pre.cache, counters=Counters())
@@ -171,7 +193,7 @@ def test_conf_is_softmax_probability_of_argmax():
 
 
 def test_refuses_a_cache_that_does_not_end_at_the_block_start():
-    a = NemotronAdapter(StubNemotronModel())
+    a = NemotronAdapter(StubNemotronModel(), max_new_tokens=64)
     state = DecodeState(
         tokens=torch.cat([PROMPT, torch.full((32,), MASK_ID)]),
         prompt_len=45,

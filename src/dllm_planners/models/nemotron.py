@@ -92,21 +92,38 @@ class NemotronAdapter:
       softmax dtype (the model dtype unless `softmax_dtype` is given).
     - `after_window`: causal pass over the committed block with diffusion off, cache updated
       (L502-511); the argmax of its last logit is forced at the next block's first position
-      (L513-519). After the last block that reveal lands one position past `max_new_tokens`;
-      the official generate discards it (it returns `x_accum` without it).
+      (L513-519). After the final block (block end at `prompt_len + max_new_tokens`) the
+      commit forward still runs and counts as a commit, as in the official generate (L511), but
+      no token is forced: the official code discards that seed, and a decode never writes past
+      `prompt_len + max_new_tokens`. That is why the adapter needs `max_new_tokens`.
 
     Every forward sets the mode flag with `diffusion_mode` and restores each layer's previous
-    value afterwards, also when the forward raises (the remote `generate` leaves it True)."""
+    value afterwards, also when the forward raises (the remote `generate` leaves it True).
+
+    NFE vs the official `generate` at a stop token: the loop does no work once the stop is
+    settled, so our NFE can be up to 2 forwards below the official `nfe` in two edge cases, with
+    identical tokens up to the first stop [derived from the code, not measured]:
+    (1) a block that ends settled by the stop: the official code still runs its commit forward
+    (L501-511), the loop skips it (decoding/loop.py L286-287);
+    (2) a block whose first (forced) token is the stop: the official code still runs one denoise
+    forward in it (L472-481), the loop runs none (the block is already settled, or `any_stop`
+    ends the run at the block head)."""
 
     def __init__(
         self,
         model: Any,
         *,
+        max_new_tokens: int,
         top_k: int = 5,
         mask_id: int = MASK_ID,
         stop_id: int = STOP_ID,
         softmax_dtype: torch.dtype | None = None,
     ) -> None:
+        if max_new_tokens < BLOCK or max_new_tokens % BLOCK != 0:
+            raise ValueError(
+                f"max_new_tokens must be a positive multiple of {BLOCK}, got {max_new_tokens}"
+            )
+        self.max_new_tokens = max_new_tokens
         self.model = model
         self.top_k = top_k
         self.softmax_dtype = softmax_dtype
@@ -211,11 +228,12 @@ class NemotronAdapter:
                 use_cache=True,
                 use_causal_mask=True,
             )
-        forced = self._forced(out.logits[:, -1], window.block_end, REASON_COMMIT_ARGMAX)
         q = int(block.numel())
-        return Commit(
-            cache=out.past_key_values, cost=ForwardCost(q, n_ctx + q, q), forced=(forced,)
-        )
+        cost = ForwardCost(q, n_ctx + q, q)
+        if window.block_end >= state.prompt_len + self.max_new_tokens:  # final block: no seed
+            return Commit(cache=out.past_key_values, cost=cost)
+        forced = self._forced(out.logits[:, -1], window.block_end, REASON_COMMIT_ARGMAX)
+        return Commit(cache=out.past_key_values, cost=cost, forced=(forced,))
 
 
 def load_nemotron_adapter(

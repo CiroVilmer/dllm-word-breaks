@@ -7,11 +7,16 @@ cache (no weights are needed).
 What is compared, per prompt [sourced: modeling_nemotron_labs_diffusion.py at revision 0d51902d,
 `generate` L380-529]:
 - tokens up to the first EOS of the generated part (the official generate cuts there, L520-527);
-  without an EOS, the official canvas, which drops the seed sampled after the last block, so our
-  canvas has exactly one more token (the forced commit reveal of the last block);
-- our decode-forward count == official nfe minus its commit forwards. The official nfe counts one
-  forward per denoise step plus one commit per block entered (L476, L511) and not the prompt
-  prefill (L424).
+  without an EOS, the whole canvas: the official code drops the seed sampled after the last
+  block and our adapter forces none there, so both have exactly prompt + max_new_tokens tokens;
+- our decode-forward count == official nfe minus its commit forwards, and our commit count ==
+  blocks entered when no EOS is generated. The official nfe counts one forward per denoise step
+  plus one commit per block entered (L476, L511) and not the prompt prefill (L424).
+
+At a stop token our NFE can be up to 2 forwards below the official nfe, tokens identical (the
+loop does no work once the stop is settled; see the NemotronAdapter docstring): no commit after a
+block settled by the stop, and no denoise forward in a block whose forced first token is the
+stop. The tiny random model emits no EOS, so those branches are not exercised here.
 """
 
 import pytest
@@ -61,15 +66,16 @@ def test_loop_matches_official_generate_tiny(tiny, tau):
         n = int(ids.numel())
         out, nfe = tiny.generate(ids.unsqueeze(0), MAX_NEW, BLOCK, threshold=tau)
         official = out[0].tolist()
-        adapter = NemotronAdapter(tiny)
+        adapter = NemotronAdapter(tiny, max_new_tokens=MAX_NEW)
         stop = StopPolicy(stop_ids=(STOP_ID,), mask_id=MASK_ID)
         res = decode(adapter, NativeThreshold(tau), PromptAlignedBlocks(BLOCK), stop, ids, MAX_NEW)
         ours = res.tokens.tolist()
         eos = first_eos(official[n:])
         if eos is None:
-            assert ours[: len(official)] == official
-            assert len(ours) == len(official) + 1
+            assert ours == official
+            assert len(ours) == n + MAX_NEW
             blocks_entered = MAX_NEW // BLOCK
+            assert res.counters.nfe_by_role["commit"] == blocks_entered
         else:
             assert ours[: n + eos + 1] == official[: n + eos + 1]
             blocks_entered = eos // BLOCK + 1
@@ -83,7 +89,12 @@ def test_thresholds_exercise_multi_reveal_steps(tiny):
     ids = prompts()[0]
     stop = StopPolicy(stop_ids=(STOP_ID,), mask_id=MASK_ID)
     res = decode(
-        NemotronAdapter(tiny), NativeThreshold(0.5), PromptAlignedBlocks(BLOCK), stop, ids, MAX_NEW
+        NemotronAdapter(tiny, max_new_tokens=MAX_NEW),
+        NativeThreshold(0.5),
+        PromptAlignedBlocks(BLOCK),
+        stop,
+        ids,
+        MAX_NEW,
     )
     sizes = {len(s.chosen) for s in res.steps if s.role == "decode"}
     assert 1 in sizes and max(sizes) > 1

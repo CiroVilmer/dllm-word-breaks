@@ -421,6 +421,8 @@ NEMOTRON_PROFILE = ModelProfile(
     ),
     regime=nemotron_regime,
     supports_steps=False,
+    # the adapter forces no seed after the final block (it must know where that block ends)
+    loader_kwargs=lambda cfg: {"max_new_tokens": cfg.max_new_tokens},
 )
 
 PROFILES = {
