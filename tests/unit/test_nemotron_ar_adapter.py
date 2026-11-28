@@ -166,7 +166,10 @@ def test_profile_routes_through_the_nemotron_loader():
 
     assert PROFILES[KEY] is NEMOTRON_AR_PROFILE
     assert NEMOTRON_AR_PROFILE.loader is load_nemotron_ar
-    assert NEMOTRON_AR_PROFILE.autoregressive and NEMOTRON_AR_PROFILE.batch_loader is None
+    from dllm_planners.models.nemotron_batch import load_nemotron_ar_batch
+
+    assert NEMOTRON_AR_PROFILE.autoregressive
+    assert NEMOTRON_AR_PROFILE.batch_loader is load_nemotron_ar_batch
     assert isinstance(NEMOTRON_AR_PROFILE.make_windows(), OneSlotWindow)
     cfg = resolve_defaults(RunConfig(model=KEY))
     assert cfg.pairs_with == "nemotron-labs-diffusion-3b"

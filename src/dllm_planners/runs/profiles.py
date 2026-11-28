@@ -26,6 +26,7 @@ from dllm_planners.models.fast_dllm_v2_batch import load_fast_dllm_v2_batch
 from dllm_planners.models.nemotron import BLOCK as NEMOTRON_BLOCK
 from dllm_planners.models.nemotron import load_nemotron_adapter
 from dllm_planners.models.nemotron_ar import load_nemotron_ar
+from dllm_planners.models.nemotron_batch import load_nemotron_ar_batch, load_nemotron_batch
 from dllm_planners.models.registry import get_entry, load_registry
 
 BLOCK_SIZE = 32  # Fast-dLLM v2 only
@@ -345,8 +346,10 @@ class ModelProfile:
     sampling: Callable[[Any], dict[str, Any]] | None = None  # manifest.sampling
     check_context: Callable[[int, int], str | None] | None = None  # prompt plus new tokens
     autoregressive: bool = False  # `--pairs-with`; fixed planner top-k k=1, no planner flags
-    # engine `batched`: (entry, dtype, **BATCHED_LOADER_KWARGS) -> (batch adapter, tokenizer);
-    # None: the model has no batched loop (Fast-dLLM v2 only)
+    # engine `batched`: (entry, dtype, **kwargs) -> (batch adapter, tokenizer); None: the model
+    # has no batched loop. Fast-dLLM v2 takes BATCHED_LOADER_KWARGS; the Nemotron loaders
+    # (models/nemotron_batch.py) take none (diffusion) or `pair` (AR) and are not dispatched by
+    # the bench yet (their profiles' validate refuses `--engine batched`)
     batch_loader: Callable[..., tuple[Any, Any]] | None = None
 
 
@@ -412,7 +415,24 @@ def nemotron_regime(cfg) -> dict[str, Any]:
     }
 
 
-# Single-sample loop (B = 1) only; the batched loader comes with the batch engine.
+def validate_nemotron(cfg) -> list[str]:
+    """Until the bench dispatches batched cells to `decode_batch_nemotron` (plan Task 5), the
+    loop engine only: the profile has a batch loader, so the generic checks would otherwise send
+    an `--engine batched` cell to Fast-dLLM v2's `decode_batch`. Co-reveal grouping only: the
+    word groupings need a piece table, which no Nemotron loader builds."""
+    if getattr(cfg, "engine", "loop") != "loop":
+        return [
+            f"--engine {cfg.engine} is not wired for {cfg.model} yet: loop engine only (the "
+            "batched decoder, models/nemotron_batch.py, is not dispatched by the bench yet)"
+        ]
+    grouping = getattr(cfg, "grouping", "co-reveal")
+    if grouping != "co-reveal":
+        return [f"--grouping {grouping} does not apply to {cfg.model} (no piece table)"]
+    return []
+
+
+# The loop (B = 1) and the left-padded batch decoder (`models/nemotron_batch.py`, diffusion mode);
+# the bench runs the loop engine only until plan Task 5 dispatches batched cells.
 NEMOTRON_PROFILE = ModelProfile(
     loader=load_nemotron_adapter,
     check_new_tokens=check_nemotron_new_tokens,
@@ -424,6 +444,8 @@ NEMOTRON_PROFILE = ModelProfile(
     supports_steps=False,
     # the adapter forces no seed after the final block (it must know where that block ends)
     loader_kwargs=lambda cfg: {"max_new_tokens": cfg.max_new_tokens},
+    validate=validate_nemotron,
+    batch_loader=load_nemotron_batch,
 )
 
 
@@ -433,7 +455,8 @@ NEMOTRON_PROFILE = ModelProfile(
 def validate_nemotron_ar(cfg) -> list[str]:
     """`validate_ar`, plus: the loop engine only. `hf-generate` (and `--derive-from`, which
     implies it) would call the remote `generate`, the block-diffusion one, which takes no
-    `generation_config`; the batched AR path arrives with the Nemotron batch decoder."""
+    `generation_config`; the batched AR decoder exists (`models/nemotron_batch.py`) but the
+    bench does not dispatch to it yet (plan Task 5)."""
     problems = validate_ar(cfg)
     if problems:
         return problems
@@ -446,7 +469,13 @@ def validate_nemotron_ar(cfg) -> list[str]:
     return []
 
 
-NEMOTRON_AR_PROFILE = replace(AR_PROFILE, loader=load_nemotron_ar, validate=validate_nemotron_ar)
+NEMOTRON_AR_PROFILE = replace(
+    AR_PROFILE,
+    loader=load_nemotron_ar,
+    validate=validate_nemotron_ar,
+    # the left-padded batch decoder in AR mode (takes `pair`); not dispatched by the bench yet
+    batch_loader=load_nemotron_ar_batch,
+)
 
 PROFILES = {
     "fast-dllm-v2-1.5b": V2_PROFILE,

@@ -71,7 +71,13 @@ ATTN_IMPLEMENTATION = "sdpa"  # recorded in every output file, see main()
 
 
 def batched_keys() -> list[str]:
-    return sorted(k for k, p in PROFILES.items() if p.batch_loader is not None)
+    # Fast-dLLM v2 only: this script times `decode_batch`; the Nemotron profiles also have a
+    # batch loader (models/nemotron_batch.py), wired into speed by plan Task 5
+    return sorted(
+        k
+        for k, p in PROFILES.items()
+        if p.batch_loader is not None and k.startswith("fast-dllm-v2")
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
