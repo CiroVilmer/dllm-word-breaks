@@ -8,6 +8,11 @@
 #                                                       happen under one lock (see GPU_LOCK)
 #   job.sh wait <name>|--any [--max SECS]               exit 0 ended OK, 1 ended with failure/LOST, 10 still running
 #   job.sh status [<name>]                              one line per job: name state elapsed exit (RUNNING|DONE|FAILED|LOST)
+#   job.sh stop <name>                                  stop a RUNNING job: TERM to the job wrapper, which stops the whole job
+#                                                       (process group, KILL after 10 s), records exit=143 and the END line and
+#                                                       releases the GPU reservation, like any other TERM; the stop itself is
+#                                                       logged as a STOP line in RUNLOG.md; exit 0 once the job has ended (also
+#                                                       when it was not running), 1 if it did not end within 60 s
 #   job.sh note "<text>"                                the "next:" text of the ticker
 #   job.sh list                                         status lines plus the command, for resuming after a relaunch
 # State: <results root>/checkpoint-N/jobs/<name>/{cmd,start,start_epoch,pid,end,end_epoch,exit,log}.
@@ -310,6 +315,31 @@ cmd_list() {
   for n in $(job_names); do echo "$(status_line "$n") :: $(cat "$JOBS/$n/cmd")"; done
 }
 
+# Stops a running job through its wrapper (_job_inner.sh traps TERM: it stops the process group, writes exit=143 and the END line,
+# and releases the GPU reservation). The pid in the job dir is the wrapper's. Only a job of this root and checkpoint, by name.
+cmd_stop() {
+  local name="${1:-}" d state i
+  [ -n "$name" ] || die "usage: job.sh stop <name>"
+  check_name "$name"
+  d="$JOBS/$name"
+  [ -d "$d" ] || die "no such job '$name'"
+  state="$(job_state "$d" | cut -d' ' -f1)"
+  if [ "$state" != RUNNING ]; then
+    echo "job '$name' is not running (state: $state): nothing to stop"
+    exit 0
+  fi
+  [ -f "$d/pid" ] || die "job '$name' has no pid file yet: retry in a moment"
+  printf -- '- %s STOP %s :: requested by job.sh stop\n' "$(now_iso)" "$name" >> "$RUNLOG"
+  kill -TERM "$(cat "$d/pid")" 2> /dev/null || true
+  # the wrapper records the exit after the whole job is gone (TERM, then KILL after 10 s)
+  for i in $(seq 1 600); do
+    [ -f "$d/exit" ] && break
+    sleep 0.1
+  done
+  [ -f "$d/exit" ] || die "job '$name' did not record its exit within 60s after TERM (see $d)" 1
+  echo "stopped $name: $(status_line "$name")"
+}
+
 cmd_note() {
   [ $# -gt 0 ] || die "usage: job.sh note \"<text>\""
   local text="$*"
@@ -326,7 +356,8 @@ case "$sub" in
   start) cmd_start "$@" ;;
   wait) cmd_wait "$@" ;;
   status) cmd_status "$@" ;;
+  stop) cmd_stop "$@" ;;
   note) cmd_note "$@" ;;
   list) cmd_list ;;
-  *) die "usage: job.sh start|wait|status|note|list" ;;
+  *) die "usage: job.sh start|wait|status|stop|note|list" ;;
 esac

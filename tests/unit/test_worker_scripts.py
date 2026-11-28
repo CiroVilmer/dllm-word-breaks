@@ -30,6 +30,8 @@ NW = "specs/nemotron_experiment/worker"
 # the experiment 2 specs: a human fills their HUMAN-FILL line before the first launch (EXP_FILLED)
 NEMO_SPECS = ("nemo-a-mgsm", "nemo-a-flores", "nemo-b-mgsm11", "nemo-b-mgsm11-l2r")
 NEMO = {"WORKER_EXPERIMENT": "nemotron"}
+BENCH = "uv run python scripts/bench.py"
+NEMO_DATASETS = ("mgsm-cot-0shot-v1-main.jsonl", "mgsm11-cot-0shot-v1-main.jsonl")
 
 # `uv run python scripts/<x>.py <exit-code> <sleep-s>` and `uv run pytest -m gpu`: sleep, then exit.
 UV_STUB = """#!/usr/bin/env bash
@@ -407,6 +409,59 @@ def test_job_term_trap_writes_exit_143(repo: Path) -> None:
     assert r.returncode == 1, r.stdout
     assert (ck / "jobs" / "victim" / "exit").read_text().strip() == "143"
     assert any(re.search(r" END victim exit=143 elapsed=\d+s$", x) for x in _runlog(ck))
+
+
+@pytest.mark.parametrize("no_setsid", [False, True])
+def test_job_stop_ends_a_running_gpu_job_and_releases_the_reservation(
+    repo: Path, no_setsid: bool
+) -> None:
+    ck = _set_nemo_checkpoint(repo, 1)
+    extra = {"WORKER_NO_SETSID": "1"} if no_setsid else {}
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "victim",
+        "--gpu",
+        "--",
+        "uv run python scripts/bench.py 0 40",
+        **NEMO,
+        **extra,
+    )
+    assert r.returncode == 0, r.stderr
+    t0 = time.time()
+    r = _bash(repo, JOB, "stop", "victim", **NEMO, **extra)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "stopped victim: victim FAILED" in r.stdout and " 143" in r.stdout, r.stdout
+    assert time.time() - t0 < 30
+    job = ck / "jobs" / "victim"
+    assert (job / "exit").read_text().strip() == "143" and (job / "end").exists()
+    log = _runlog(ck)
+    stop_at = next(i for i, x in enumerate(log) if " STOP victim :: requested by job.sh stop" in x)
+    assert re.search(r" END victim exit=143 elapsed=\d+s$", log[-1]) and stop_at < len(log) - 1
+    assert _bash(repo, JOB, "status", "victim", **NEMO).stdout.startswith("victim FAILED")
+    # the process group is gone and the reservation is free: another GPU job starts at once
+    t0 = time.time()
+    r = _bash(
+        repo,
+        JOB,
+        "start",
+        "after",
+        "--gpu",
+        "--",
+        "uv run python scripts/bench.py 0 0",
+        WORKER_GPU_LOCK_WAIT="2",
+        **NEMO,
+    )
+    assert r.returncode == 0, r.stderr
+    assert time.time() - t0 < 15
+    assert _bash(repo, JOB, "wait", "after", "--max", "30", **NEMO).returncode == 0
+    # stopping a job that is not running (or does not exist) is harmless
+    r = _bash(repo, JOB, "stop", "after", **NEMO)
+    assert r.returncode == 0 and "not running" in r.stdout, r.stdout
+    assert _bash(repo, JOB, "stop", "nope", **NEMO).returncode != 0
+    assert _bash(repo, JOB, "stop", **NEMO).returncode != 0
+    assert _bash(repo, JOB, "stop", "BAD NAME", **NEMO).returncode != 0
 
 
 def test_job_needs_launcher_checkpoint_file(repo: Path) -> None:
@@ -1038,6 +1093,13 @@ def _ready_nemo(repo: Path) -> None:
     smoke = repo / "results" / "nemotron" / "smoke"
     smoke.mkdir(parents=True)
     (smoke / "HUMAN_APPROVED").write_text("")
+    # what the checkpoints need on disk (experiments.sh exp_required_files): checkpoint 1 the exact
+    # MGSM and FLORES+ main files, checkpoint 2 the MGSM11 main file and checkpoint 1's MGSM rows
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl").write_text("{}\n")
+    for name in NEMO_DATASETS:
+        (repo / "datasets" / name).write_text("{}\n")
+    (repo / "results" / "nemo-a-mgsm").mkdir(parents=True)
+    (repo / "results" / "nemo-a-mgsm" / "items.csv").write_text("run_id,item_id\n")
 
 
 def _live_pid() -> str:
@@ -1095,6 +1157,7 @@ def test_nemotron_job_command_allowlist(repo: Path) -> None:
     ck = _set_nemo_checkpoint(repo, 1)
     gpu_ok = [
         "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
+        f"{BENCH} run configs/experiments/nemo-a-mgsm.yaml --only-cell abc123def456",
         "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
         "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
         "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py -rA",
@@ -1110,9 +1173,17 @@ def test_nemotron_job_command_allowlist(repo: Path) -> None:
         (
             "uv run python scripts/bench.py plan configs/experiments/nemo-a-mgsm.yaml",
             "uv run python scripts/batch_agreement.py --reference a --other b",
+            # the CPU reporting commands of the prompt (long ones go through job.sh, without --gpu)
+            f"{BENCH} score configs/experiments/nemo-a-mgsm.yaml --metric broken_words@2",
+            f"{BENCH} rows configs/experiments/nemo-a-mgsm.yaml --complete-only",
+            "uv run python scripts/nemotron_report.py --no-figures --out-dir o --items i.csv",
+            "uv run python scripts/table37.py scores --items i.csv --out-dir o",
+            "uv run python scripts/token_cost.py --out-dir o --n-resamples 10000 --seed 0",
         )
     ):
-        assert _bash(repo, JOB, "start", f"c{i}", "--", cmd, **NEMO).returncode == 0, cmd
+        r = _bash(repo, JOB, "start", f"c{i}", "--", cmd, **NEMO)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert not (ck / "jobs" / f"c{i}" / "gpu").exists(), cmd  # no GPU reservation for these
         _bash(repo, JOB, "wait", f"c{i}", "--max", "20", **NEMO)
     n_lines = len(_runlog(ck))
     refused = [
@@ -1131,8 +1202,11 @@ def test_nemotron_job_command_allowlist(repo: Path) -> None:
         r = _bash(repo, JOB, "start", f"bad{i}", "--gpu", "--", cmd, **NEMO)
         assert r.returncode != 0, cmd
     assert len(_runlog(ck)) == n_lines
-    # and experiment 1 does not accept the Nemotron GPU test
+    # and experiment 1 does not accept the Nemotron GPU test or the Nemotron reporting scripts
     _set_checkpoint(repo)
+    for script in ("nemotron_report", "table37", "token_cost"):
+        r = _bash(repo, JOB, "start", f"x-{script}", "--", f"uv run python scripts/{script}.py")
+        assert r.returncode != 0 and "not allowed" in r.stderr, script
     r = _bash(
         repo,
         JOB,
@@ -1577,6 +1651,116 @@ def test_nemotron_checkpoint_2_gate_needs_approval_and_l2r_decision(repo: Path) 
     assert r.returncode == 0 and "DONE" in r.stdout and "(1 2)" in r.stdout, r.stdout
 
 
+def _checkpoint_1_finished(repo: Path, decision: str | None) -> Path:
+    """Checkpoint 1 with DONE, HUMAN_APPROVED and (if given) an L2R_DECISION.md, both newer than
+    the end of its launch."""
+    ck1 = repo / "results" / "nemotron" / "checkpoint-1"
+    ck1.mkdir(parents=True)
+    (ck1 / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck1 / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+    _approve(ck1)
+    if decision is not None:
+        dec = ck1 / "L2R_DECISION.md"
+        dec.write_bytes(decision.encode())
+        t = time.time() + 60
+        os.utime(dec, (t, t))
+    return ck1
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "l2r: run\n",
+        "l2r: skip\n",
+        "l2r: skip\r\n",  # a file saved with Windows line endings
+        "Differences es +0.5 [-3, 4], en -1.0 [-5, 3]\n\nl2r: run\n\nPARD stands for diffusion.\n",
+    ],
+)
+def test_nemotron_checkpoint_2_accepts_exactly_one_l2r_directive(repo: Path, decision: str) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, decision)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "",  # neither
+        "The interval excludes 0 in Spanish; running L2R.\n",  # prose, no directive line
+        "l2r: run\nl2r: skip\n",  # both
+        "l2r: run\nl2r: run\n",  # the same one twice is not one line
+        "l2r: maybe\n",
+        "L2R: run\n",  # not the exact spelling
+        "l2r: run now\n",
+        "l2r:run\n",
+        "- l2r: run\n",  # a list item is no directive line
+    ],
+)
+def test_nemotron_checkpoint_2_refuses_a_decision_without_exactly_one_directive(
+    repo: Path, decision: str
+) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, decision)
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "exactly one directive line" in r.stdout, r.stdout
+    assert "L2R_DECISION.md" in r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    assert not (repo / ".worker_state" / "nemotron" / "checkpoint").exists()
+
+
+def test_nemotron_required_files_are_per_checkpoint(repo: Path) -> None:
+    _ready_nemo(repo)
+    flores = repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl"
+    # checkpoint 1: the exact main files, not any matching name
+    for path in (repo / "datasets" / "mgsm-cot-0shot-v1-main.jsonl", flores):
+        original = path.read_text()
+        path.unlink()
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and path.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        path.write_text(original)
+    # a pilot file of FLORES+ alone does not admit checkpoint 1
+    flores.unlink()
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-pilot.jsonl").write_text("{}\n")
+    r = _launch(repo, **NEMO)
+    assert r.returncode != 0 and "flores-plus-devtest-v1-main.jsonl" in r.stdout, r.stdout
+    flores.write_text("{}\n")
+    assert _launch(repo, **NEMO).returncode == 0
+    # experiment 1's root keeps its glob check: any flores-plus-devtest-v1*.jsonl admits it
+    flores.unlink()
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-pilot.jsonl").unlink()
+    assert _launch(repo).returncode == 0  # flores-plus-devtest-v1.jsonl from _ready
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1.jsonl").unlink()
+    r = _launch(repo)
+    assert r.returncode != 0 and "flores" in r.stdout.lower()
+
+
+def test_nemotron_checkpoint_2_needs_the_mgsm11_file_and_checkpoint_1_mgsm_rows(
+    repo: Path,
+) -> None:
+    _ready_nemo(repo)
+    _checkpoint_1_finished(repo, "l2r: skip\n")
+    # the gated FLORES+ file and checkpoint 1's FLORES+ rows are not inputs of checkpoint 2
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl").unlink()
+    (repo / "datasets" / "mgsm-cot-0shot-v1-main.jsonl").unlink()
+    for path in (
+        repo / "datasets" / "mgsm11-cot-0shot-v1-main.jsonl",
+        repo / "results" / "nemo-a-mgsm" / "items.csv",
+    ):
+        original = path.read_text()
+        path.unlink()
+        r = _launch(repo, **NEMO)
+        assert r.returncode != 0 and path.name in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        path.write_text(original)
+    r = _launch(repo, **NEMO)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (repo / ".worker_state" / "nemotron" / "checkpoint").read_text().strip() == "2"
+
+
 def test_locks_are_per_experiment_root(repo: Path) -> None:
     _ready_nemo(repo)
     (repo / ".worker_state" / "nemotron").mkdir(parents=True)
@@ -1602,6 +1786,11 @@ def test_nemotron_settings_json_policy() -> None:
     assert "Bash(bash specs/comparison_experiment/worker/job.sh *)" in allow
     assert "Bash" not in allow and "Bash(*)" not in allow
     bash_allow = [a for a in allow if a.startswith("Bash(")]
+    # job.sh stop <name> (the L2R check stops its own job) rides on the job.sh rule
+    assert any(
+        _bash_rule_matches(a, "bash specs/comparison_experiment/worker/job.sh stop nemo-a-l2r")
+        for a in bash_allow
+    )
     for cmd in (
         "uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml",
         "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b",
@@ -1615,6 +1804,13 @@ def test_nemotron_settings_json_policy() -> None:
         "uv run python scripts/bench.py rows configs/experiments/nemo-a-mgsm.yaml",
     ):
         assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    # the L2R check of the first samples (CPU, reads the run directory)
+    assert any(
+        _bash_rule_matches(
+            a, "uv run python scripts/check_l2r_trace.py --run-dir runs/x --langs es"
+        )
+        for a in bash_allow
+    )
     # the report tables (T1-T6) on CPU, without figures: the figures are the humans'
     report = "uv run python scripts/nemotron_report.py"
     assert any(
@@ -1671,3 +1867,61 @@ def test_nemotron_prompt_names_its_checkpoints_and_roots() -> None:
     # Fast-dLLM v2-only rules are left out
     for absent in ("sub-block 8", "results/comparison-final/checkpoint-<N>/", "speed_dllm.py"):
         assert absent not in text, absent
+
+
+def _prompt_commands() -> list[str]:
+    """Every `uv run python scripts/<x>.py ...` command the prompt names (inside backticks), also
+    the `bench.py <sub> ...` shorthand and the command after `--` of a `job.sh start` line."""
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    out = []
+    for c in re.findall(r"`([^`]+)`", text):
+        c = c.split(" -- ")[-1]
+        if c.startswith("bench.py "):
+            c = "uv run python scripts/" + c
+        if c.startswith("uv run python scripts/"):
+            out.append(c)
+    return out
+
+
+def test_nemotron_prompt_commands_are_allowed_and_use_real_flags() -> None:
+    """Every script command the prompt names is allowed (settings.json for a direct run or the
+    nemotron root's job.sh list), and every `--flag` in it exists in that script's source."""
+    commands = _prompt_commands()
+    scripts = {re.match(r"uv run python scripts/(\w+)\.py", c).group(1) for c in commands}
+    assert {"bench", "nemotron_report", "table37", "token_cost", "check_l2r_trace"} <= scripts
+    allow = json.loads((NEMO_SRC / "settings.json").read_text())["permissions"]["allow"]
+    exp = (WORKER_SRC / "experiments.sh").read_text(encoding="utf-8")
+    job_scripts = set(
+        re.search(r"EXP_SCRIPTS='([^']+)'", exp.split("nemotron)")[1]).group(1).split("|")
+    )
+    for name in scripts:
+        assert any(f"scripts/{name}.py" in a for a in allow) or name in job_scripts, name
+    for cmd in commands:
+        name = re.match(r"uv run python scripts/(\w+)\.py", cmd).group(1)
+        source = (REPO / "scripts" / f"{name}.py").read_text(encoding="utf-8")
+        for flag in re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", cmd):
+            assert f'"{flag}"' in source, (cmd, flag)
+
+
+def test_nemotron_prompt_states_the_launch_prep_3_rules() -> None:
+    text = (NEMO_SRC / "prompt.md").read_text(encoding="utf-8")
+    for needle in (
+        "--only-cell <cell_id>",
+        "rows <spec> --complete-only",
+        "job.sh stop <name>",
+        "check_l2r_trace.py",
+        '`chosen == [min(cand)]` and `why == ["forced_leftmost"]`',
+        "L2R -> diffusion decoder, same weights (Nemotron)",
+        "--n-resamples 10000 --seed 0",
+        "union",
+        "unmatched",
+        "git diff --name-only <recorded sha> HEAD",
+        "all four must PASS",
+        "point estimates with no interval",
+        "Multiply the `score`, `ci95_low` and `ci95_high`",
+        "nfe_to_last_content",
+        "`l2r: run` or `l2r: skip`",
+    ):
+        assert needle in text, needle
+    # the copied rule that suppressed unvalidated measurements is gone
+    assert "not validated, or cut by the cap is listed as absent" not in text

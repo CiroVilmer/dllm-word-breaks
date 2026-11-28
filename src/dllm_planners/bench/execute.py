@@ -29,6 +29,10 @@ stale), and a successful one removes that file. It also refuses to overwrite com
 with fewer scored cells or samples than the existing report.json (a clone without runs/, or with
 only some of them) unless `allow_shrink` (`--allow-shrink`).
 
+`only_cells` (`--only-cell CELL_ID`, repeatable; the ids `bench.py plan` prints) runs only those
+cells of the frozen spec, in the spec's order, whole cells only; an unknown id is refused before
+any model load. It composes with `only_model` (both must match) and changes no cell id or run id.
+
 `limit` (per session) decodes only N items of each cell, a tag-stratified subset
 (`spec.select_items`, the same rule as a cell's `limit`); it does not change the cell, so a later
 run without it continues. `max_hours` stops after the sample in progress once the
@@ -75,7 +79,7 @@ import math
 import random
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -412,6 +416,7 @@ def run(
     *,
     runs_dir: Path = DEFAULT_RUNS_DIR,
     only_model: str | None = None,
+    only_cells: Sequence[str] | None = None,
     max_hours: float | None = None,
     limit: int | None = None,
     allow_provenance_change: bool = False,
@@ -428,6 +433,7 @@ def run(
         spec,
         runs_dir=Path(runs_dir),
         only_model=only_model,
+        only_cells=only_cells,
         max_hours=max_hours,
         limit=limit,
         allow_provenance_change=allow_provenance_change,
@@ -452,6 +458,7 @@ def _run(
     *,
     runs_dir: Path,
     only_model: str | None,
+    only_cells: Sequence[str] | None,
     max_hours: float | None,
     limit: int | None,
     allow_provenance_change: bool,
@@ -469,6 +476,19 @@ def _run(
         cells = [c for c in cells if c.model == only_model]
         if not cells:
             raise BenchError(f"no cell of {spec.name} uses model {only_model!r}")
+    if only_cells:
+        # the frozen spec stays whole: cell ids and run ids are the full spec's, so a later run
+        # (or the report) of the other cells continues the same experiment
+        known = {c.cell.cell_id for c in p.cells}
+        unknown = sorted(set(only_cells) - known)
+        if unknown:
+            raise BenchError(
+                f"unknown cell id(s) {unknown} for {spec.name} (cell ids: {sorted(known)}; "
+                "`bench.py plan` prints them)"
+            )
+        cells = [c for c in cells if c.cell.cell_id in set(only_cells)]
+        if not cells:
+            raise BenchError(f"no cell of {spec.name} matches --only-cell with --only-model")
     todo = {c.run_id: {i.id for i in _todo(c, limit)} - done_ids(c.run_dir) for c in cells}
     problems = prompt_problems(spec, [c.cell for c in cells], tokenizer_loader, item_ids=todo)
     if problems:

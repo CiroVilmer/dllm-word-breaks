@@ -56,6 +56,7 @@
       "Bash(uv run python scripts/bench.py report *)",
       "Bash(uv run python scripts/bench.py rows *)",
       "Bash(uv run python scripts/batch_agreement.py *)",
+      "Bash(uv run python scripts/check_l2r_trace.py *)",
       "Bash(uv run python scripts/table37.py scores *)",
       "Bash(uv run python scripts/nemotron_report.py --no-figures *)"
     ],

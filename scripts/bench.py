@@ -4,7 +4,7 @@ Usage:
     uv run python scripts/bench.py plan configs/experiments/h001-smoke.yaml     # no GPU, no model
         [--check-prompts]                       # also prompt lengths (loads the tokenizer only)
     uv run python scripts/bench.py run configs/experiments/h001-smoke.yaml \
-        [--only-model qwen3-0.6b-mdlm] [--max-hours 2] [--limit 5] \
+        [--only-model qwen3-0.6b-mdlm] [--only-cell CELL_ID ...] [--max-hours 2] [--limit 5] \
         [--allow-provenance-change] [--no-report] [--allow-shrink]            # decodes on GPU
     uv run python scripts/bench.py status configs/experiments/h001-smoke.yaml
     uv run python scripts/bench.py score configs/experiments/h001-smoke.yaml     # no GPU
@@ -12,7 +12,8 @@ Usage:
     uv run python scripts/bench.py report configs/experiments/h001-smoke.yaml    # score + aggregate
     uv run python scripts/bench.py export-annotation configs/experiments/h001-smoke.yaml \
         --flagged 100 --random 100
-    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml [--allow-shrink]   # no GPU
+    uv run python scripts/bench.py rows configs/experiments/<exp>.yaml \
+        [--complete-only] [--allow-shrink]                                    # no GPU
 
 `plan` validates every cell before any model loads and estimates the hours; `run` is resumable
 (rerun the same command after a crash); `status` prints done / total samples per cell. One run
@@ -49,8 +50,11 @@ the analytic cost from the pinned config.json in the HF cache (else null). Only 
 datasets (`data/benchmarks.py` names, sha256 checked against their .meta.json) are accepted. It
 refuses (exit 1, file untouched) while a cell has no run directory or is partial, or when the
 existing items.csv holds rows the new one would lose; --allow-shrink writes the complete cells
-only (a partial cell never gets rows). items.csv is gitignored until the team decides whether
-item rows are committed. No other command writes or reads items.csv.
+only (a partial cell never gets rows). --complete-only does the same for the first reason (a
+spec that is intentionally partial, e.g. a cell dropped for the budget): it writes the complete
+cells, prints the excluded ones, and still refuses when the existing items.csv would lose rows.
+items.csv is gitignored until the team decides whether item rows are committed. No other command
+writes or reads items.csv.
 
 `score`, `aggregate` and `export-annotation` take `--metric broken_words@2` (opt-in; the default
 is broken_words@1, and `report` / `run` only ever use broken_words@1): es, en, de, fr, ru, bn,
@@ -115,6 +119,16 @@ def build_parser() -> argparse.ArgumentParser:
         cmd.add_argument("spec", type=Path, help="configs/experiments/<exp>.yaml")
         if name in ("score", "aggregate", "report", "export-annotation", "run", "rows"):
             cmd.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_ROOT)
+        if name == "rows":
+            cmd.add_argument(
+                "--complete-only",
+                action="store_true",
+                help=(
+                    "write the rows of the complete cells and list the cells left out (missing "
+                    "or partial: a partial cell never gets rows) instead of refusing; still "
+                    "refused if the existing items.csv has rows the new file would lose"
+                ),
+            )
         if name in ("report", "run", "rows"):
             cmd.add_argument(
                 "--allow-shrink",
@@ -170,6 +184,15 @@ def build_parser() -> argparse.ArgumentParser:
                 help="do not score and aggregate (summary.csv, paired.csv, report.json) after",
             )
             cmd.add_argument("--only-model", help="run only the cells of this model key")
+            cmd.add_argument(
+                "--only-cell",
+                action="append",
+                metavar="CELL_ID",
+                help=(
+                    "run only the cell with this cell_id (as `plan` prints it); repeatable; the "
+                    "spec, cell ids and run ids stay the frozen spec's; an unknown id is refused"
+                ),
+            )
             cmd.add_argument(
                 "--max-hours",
                 type=float,
@@ -331,6 +354,7 @@ def rows(args: argparse.Namespace, spec) -> int:
         ITEMS_NAME,
         ItemsError,
         build_item_rows,
+        excluded_cells,
         shrink_problems,
         write_items_csv,
     )
@@ -346,7 +370,7 @@ def rows(args: argparse.Namespace, spec) -> int:
         )
         for warning in report.warnings:
             print(f"  warning: {warning}")
-        problems = shrink_problems(report, path)
+        problems = shrink_problems(report, path, complete_only=args.complete_only)
         if problems and not args.allow_shrink:
             print(
                 "rows refused: " + "; ".join(problems) + f"; {path} was left as it was "
@@ -362,6 +386,11 @@ def rows(args: argparse.Namespace, spec) -> int:
         print(f"rows failed: {err}", file=sys.stderr)
         return 1
     print(f"wrote {path}: {len(report.rows)} row(s) from {len(report.cells)} cell(s)")
+    if args.complete_only or args.allow_shrink:
+        excluded = excluded_cells(report)
+        print(f"excluded {len(excluded)} cell(s) (no rows):")
+        for line in excluded:
+            print(f"  {line}")
     return 0
 
 
@@ -412,6 +441,7 @@ def main(argv: list[str] | None = None) -> int:
             spec,
             runs_dir=args.runs_dir,
             only_model=args.only_model,
+            only_cells=args.only_cell,
             max_hours=args.max_hours,
             limit=args.limit,
             allow_provenance_change=args.allow_provenance_change,

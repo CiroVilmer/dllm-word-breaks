@@ -8,14 +8,17 @@ tables without it):
         --ref-items results/cp4-dllm-mgsm/items.csv results/cp4-dllm-flores/items.csv \
                     results/cp1-main-mgsm/items.csv results/cp1-main-flores/items.csv \
                     results/cp3-ar-mgsm/items.csv results/cp3-ar-flores/items.csv \
-        --token-cost results/nemotron/token_cost/token_cost.csv [--tokenizer nemotron] \
+        [--token-cost results/nemotron/token_cost/token_cost.csv] [--tokenizer nemotron] \
         [--n-resamples 10000] [--seed 0] [--no-figures]
 
 Reference cells (exactly these files; `cp3-dllm-*` is NOT an input, its PARD cell duplicates
 cp4's): Fast-dLLM v2 L2R and PARD from cp4-dllm, Fast-dLLM v2 top-k k=2 and k=4 from cp1-main,
 Qwen2.5-7B AR from cp3-ar. A repeated (cell, pair, seed) raises an error naming both files.
 
-Reads `items.csv` files (`bench.py rows`) and the `scripts/token_cost.py` CSV; no GPU, no model.
+Reads `items.csv` files (`bench.py rows`) and, optionally, the `scripts/token_cost.py` CSV; no
+GPU, no model. Without `--token-cost` (or when that file does not exist) T5 and figure B3 are
+absent, each with a `<name>.absent.txt` that says why, and T1-T4 and T6 (which use only the item
+rows) are written as usual.
 Every value is raw per cell with a CI95 (bootstrap over pairs); differences only in T6, in three
 families (AR -> diffusion and L2R -> diffusion decoder, both on the same Nemotron weights, and
 Qwen -> Fast-dLLM v2). The worker runs this script with `--no-figures` after each checkpoint (the
@@ -46,7 +49,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-dir", type=Path, required=True)
     p.add_argument("--items", type=Path, nargs="+", required=True, help="Nemotron items.csv")
     p.add_argument("--ref-items", type=Path, nargs="*", default=[], help="experiment 1 items.csv")
-    p.add_argument("--token-cost", type=Path, required=True)
+    p.add_argument(
+        "--token-cost",
+        type=Path,
+        default=None,
+        help="scripts/token_cost.py CSV (optional: without it T5 and B3 are absent, with a reason)",
+    )
     p.add_argument(
         "--tokenizer", default="nemotron", help="substring of the tokenizer id for B3 (Nemotron)"
     )
@@ -71,8 +79,19 @@ def main(argv: list[str] | None = None) -> int:
         for r in part:
             r["_source"] = str(path)
             rows.append(r)
-    with a.token_cost.open(newline="", encoding="utf-8") as fh:
-        cost = list(csv.DictReader(fh))
+    cost = None
+    absent = "no --token-cost file was given"
+    if a.token_cost is not None:
+        if a.token_cost.is_file():
+            with a.token_cost.open(newline="", encoding="utf-8") as fh:
+                cost = list(csv.DictReader(fh))
+        else:
+            absent = (
+                f"the token-cost file {a.token_cost} does not exist "
+                "(scripts/token_cost.py failed or was not run)"
+            )
+    if cost is None:
+        print(f"T5 and B3 absent: {absent}", file=sys.stderr)
     for path in N.build_report(
         rows,
         cost,
@@ -82,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         n_resamples=a.n_resamples,
         seed=a.seed,
         figures=not a.no_figures,
+        token_cost_absent=absent,
     ):
         print(path)
     return 0
