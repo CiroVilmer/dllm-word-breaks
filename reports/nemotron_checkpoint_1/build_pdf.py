@@ -610,10 +610,10 @@ def s6(D):
     sec("Palabras rotas", "7")
     FIG(
         f"{REF}/A3_word_breaks.png",
-        "A3: palabras rotas cada 100 palabras (broken_words@2, non_word + splice, Zipf τ 1,5), en español e inglés, por decodificador, Nemotron contra Fast-dLLM v2.",
-        "Métrica sin validar contra etiquetas humanas (tabla 36 del experimento 1 pendiente). En FLORES+ la figura usa la primera línea (oficial); el cuadro de abajo usa la traducción extraída.",
+        "A3: palabras rotas cada 100 palabras (broken_words@2, non_word + splice, Zipf τ 1,5), en español e inglés, por decodificador, Nemotron contra Fast-dLLM v2. Métrica sin validar contra etiquetas humanas. En FLORES+ la figura usa la primera línea (oficial); los cuadros de abajo usan la traducción extraída.",
+        "",
         sources=[f"{REF}/A3_word_breaks.png", f"{REF}/A3_word_breaks.csv"],
-        max_h=9 * cm,
+        max_h=5 * cm,
     )
     body = []
     for (model, dec), cell in FLORES_CELL.items():
@@ -632,7 +632,29 @@ def s6(D):
         [f"{REF}/T3_word_breaks.csv", f"{DATA}/flores_rescore.csv"],
         "MGSM: T3 tal cual. FLORES+: las mismas filas de broken_words@2, contando solo las palabras de la traducción extraída "
         + X
-        + ". Con la primera línea (oficial), el script reproduce exactamente las columnas de items.csv (sección 8).",
+        + ". Con la primera línea (oficial), el script reproduce las columnas de items.csv (sección 8).",
+        group_rows=GROUPS,
+        align_right=(2, 3, 4, 5),
+        font=7.6,
+    )
+    body = []
+    for (model, dec), cell in FLORES_CELL.items():
+        row = [model_label(model), dec]
+        for lg, _ in LANGS:
+            r = D.score("mgsm", model, dec, lg)
+            row.append(ci(r) if r else "–")
+        for lg, _ in LANGS:
+            row.append(fci(D.fr[(cell, lg)], "extracted"))
+        body.append(row)
+    TAB(
+        ["Modelo", "Decod.", "MGSM es", "MGSM en", "FLORES+ en→es", "FLORES+ es→en"],
+        body,
+        [1.4, 1.0, 1.7, 1.7, 1.7, 1.7],
+        f"T1 de los dos benchmarks: rendimiento (MGSM: exact match con el extractor de respuesta final, pp; FLORES+: chrF++ de corpus sobre la traducción extraída), IC95 entre corchetes {M}.",
+        [f"{REC}/T1_scores.csv", f"{REF}/T1_scores.csv", f"{DATA}/flores_rescore.csv"],
+        "MGSM: T1 tal cual (extractor sin validar contra etiquetas humanas). FLORES+: traducción extraída "
+        + X
+        + "; con el corte oficial (primera línea), ver el cuadro 3 y la sección 8.",
         group_rows=GROUPS,
         align_right=(2, 3, 4, 5),
         font=7.6,
