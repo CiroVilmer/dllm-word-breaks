@@ -65,6 +65,51 @@ Cómo armar el PDF en español del experimento A (checkpoint 1 del worker de Nem
 - Sobrescribir los `items.csv` de referencia: `--results-dir` evita tocar lo que usan los análisis del cp4.
 - Re-puntuar FLORES+ en la VM o volver a correr a 256 tokens: lo decide Ciro.
 
+## Actualización (2026-11-28, pedido de Ciro): re-puntuación de FLORES+ sobre la traducción
+
+Ciro pidió re-puntuar FLORES+ teniendo en cuenta cómo empieza Nemotron sus respuestas, con una medición validada. La regla del punto 3 se reemplazó.
+
+**Causa** `[medido: campo text de datasets/gated/flores-plus-devtest-v1-main.jsonl]`:
+- el prompt es una plantilla de completado que termina con la etiqueta del idioma de destino («English sentence: …» y, en la línea siguiente, «Spanish sentence:»);
+- se manda como chat (`chat: true`);
+- Nemotron responde repitiendo la etiqueta, casi siempre en negrita.
+
+Que otro prompt la evite no se probó `[hipótesis]`.
+
+**Relevamiento** de cómo empiezan las salidas `[medido, recuento sobre todas las salidas]`:
+- etiqueta sola en la primera línea, con la traducción en la línea siguiente entre comillas, negrita, itálica o plana: 789 de 962 en L2R es;
+- etiqueta y traducción en la misma línea: frecuente en k = 2 y k = 4, y en las referencias («La frase en español sería: "…"»);
+- etiquetas sin dos puntos («The Spanish sentence is "…"»);
+- oraciones reales con dos puntos («Danius dijo: …»), que la regla no debe tocar.
+
+**Extractor** (`reports/nemotron_checkpoint_1/flores_extract.py`, 16 auto-tests):
+1. saltea las líneas de etiqueta (terminan en «:» sin markdown y hay texto después), hasta 3, y una línea que repite la fuente después de una etiqueta;
+2. saltea una etiqueta en la misma línea: corta (hasta 12 palabras), sin comillas y con una palabra como sentence, translation, traducción, oración o frase, seguida de «:» o de is / would be / translates to / sería y una comilla;
+3. puntúa una sola línea, sin asteriscos y sin un par de comillas que la envuelva.
+
+Se aplica igual a Nemotron y a las referencias.
+
+**Validación** `[medido sobre la muestra]`:
+- muestra estratificada al azar de 115 salidas (semilla 0): 14 es + 4 en por celda de Nemotron y 3 + 2 por referencia;
+- la etiquetó un agente revisor que no escribió el extractor, viendo la oración fuente, la salida y el texto extraído; Claude Code controló 6 filas al azar (coincidieron) y releyó las que cambiaron entre versiones;
+- extractor correcto en 110 de 115 (95,7 %): 68 de 70 en Nemotron es, 20 de 20 en Nemotron en, 22 de 25 en las referencias;
+- corte oficial correcto en 65 de 115 (56,5 %).
+
+Los 5 errores son casos raros que se dejan así: comentario en la misma línea (2), un preámbulo complejo, una traducción partida en dos líneas y una copia de la fuente en la primera línea.
+
+**Chequeos sobre las 19.240 salidas** `[medido]`:
+- con el corte oficial, `flores_rescore.py` reproduce exactamente el chrF++ de items.csv;
+- también reproduce las palabras rotas (palabras y non_word + splice) y `out_words` en las 5 celdas de Nemotron; en Fast-dLLM v2 k = 2 y k = 4 difieren 6 salidas;
+- el subtipo (non_word o splice) cambia en algunas salidas porque los «donantes» de un splice salen de toda la salida; el total no cambia;
+- LID del texto puntuado en Nemotron L2R es: 25 % en español con el corte oficial y 99 % con el extractor.
+
+**Resultado** `[medido, exploratorio, no preregistrado]`:
+- chrF++ en→es con el extractor (oficial entre paréntesis): Nemotron L2R 48,9 (13,0), AR 47,4 (29,0), PARD 48,8 (12,9), k = 2 43,5 (27,1), k = 4 39,8 (30,9);
+- referencias: Fast-dLLM v2 L2R 49,2 (43,5) y Qwen2.5-7B AR 50,9 (50,2);
+- datos: `reports/nemotron_checkpoint_1/data/flores_rescore.csv`.
+
+**Decisión pendiente (Ciro):** si el extractor pasa a ser el puntaje de FLORES+ del proyecto, lo que cambia OD-74, va a `scoring/flores.py` con tests y obliga a re-puntuar los checkpoints anteriores, o si se cambia el prompt.
+
 ## Preguntas abiertas
 
 - ¿Cuenta la fila del gate de L2R en español ([−2,5; 0,0]) como "excluye 0"? Decide Ciro.

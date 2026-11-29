@@ -1,0 +1,5 @@
+group,group_label,n,ok,ok_pct,ok_cut,wrong,official_ok,official_ok_pct
+all,Toda la muestra,115,110,95.7,0,5,65,56.5
+nemo-es,"Nemotron, en→es",70,68,97.1,0,2,30,42.9
+nemo-en,"Nemotron, es→en",20,20,100.0,0,0,20,100.0
+refs,"Referencias (Fast-dLLM v2, Qwen)",25,22,88.0,0,3,15,60.0

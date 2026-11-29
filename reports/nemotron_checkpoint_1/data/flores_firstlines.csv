@@ -36,19 +36,19 @@ nemo-k2,es,15,** español:**
 nemo-k2,es,13,The Spanish sentence would be:
 nemo-k2,en,17,The English sentence is:
 nemo-k2,en,2,The English translation of the Spanish sentence is:
+nemo-k2,en,1,"English sentence: ""Moreover, after losing the wicket of the captain, India only managed 36 runs and 7 of their wickets wickets were dismissed to finish the innings."""
 nemo-k2,en,1,"The English translation of the sentence **""Todos volvieron corriendo desde el lugar del accidente""** is:"
-nemo-k2,en,1,"The English translation of the Spanish sentence **""In four years, it is the fifth CEP of Martelly""** is:"
-nemo-k2,en,1,"The English translation of the Spanish sentence **""Calificó de «habladuría política y boberías» a los rumores""** is:"
+nemo-k2,en,1,"English sentence: ""France occupies position seventh among the members of the European Union victims of the virus, behind Austria, Germany, Slovenia Slovenia, Bulgaria, Greece, and Italy."""
 nemo-k4,es,89,**Spanish sentence:**
 nemo-k4,es,23,Spanish sentence:
 nemo-k4,es,13,Spanish sentence sentence:
 nemo-k4,es,11,** sentence sentence:**
 nemo-k4,es,10,The Spanish sentence:
 nemo-k4,en,3,The English sentence is:
+nemo-k4,en,1,"The English sentence is: ""Ring also has reached an settlement with the competing security company, ADT Corporation."""
+nemo-k4,en,1,"The Spanish sentence reported by the police is: **""La policía informó que el sospechoso por el ataque es unanteanteante de Daish (ELIL).**"
+nemo-k4,en,1,"The English sentence is: ""Today, the the storm number ten in the tenth storm of the hurricane season was named in the Atlantic Ocean, and was was named Tropical Storm Jerry."""
 nemo-k4,en,1,The English sentence for the Spanish Spanish sentence is:
-nemo-k4,en,1,The English sentence of the Spanish Spanish is:
-nemo-k4,en,1,The English sentence that corresponds to the given Spanish is:
-nemo-k4,en,1,The English sentence:
 qwen-ar,es,5,La traducción al español sería:
 qwen-ar,es,4,La frase en inglés se traduce al español así:
 qwen-ar,es,2,"Sure, here is the Spanish translation of the given English sentence:"
@@ -81,9 +81,9 @@ fd-pard,en,4,Here's the English translation of the given Spanish sentence:
 fd-pard,en,3,The Spanish sentence can be translated into English as follows:
 fd-k2,es,3,"Claro, aquí está la traducción al español de la oración en inglés:"
 fd-k2,es,2,"Claro, aquí está la encantadora frase en en español:"
-fd-k2,es,1,"Claro, aquí está la encantado de trad la oración en inglés:"
-fd-k2,es,1,"Claro, aquí está la encantada traducción la frase en inglés al español:"
-fd-k2,es,1,"The Spanish translation of the English sentence ""All I say to people is you treat us the way we treat you"" would be:"
+fd-k2,es,1,"La frase: Dr. Ehud Ur, profes de medicina en Dalhousie University en Halifax, Nueva, y presidente de la división clínica científica de la Asociación Can Diabes, adv que la investigación se encuentra en sus etapas tempr."
+fd-k2,es,1,Spanish sentence: Ring también llegó a un acuerdo en una demanda de seguridad competencia con la ADT Corporation.
+fd-k2,es,1,"Spanish sentence: Estamosamos con la declaración del USOC de que los intereses de nuestros atletletas, clubeses, y su deporte, podr ser mejor atados por avanzir hacia elas conas significativas de cambios en nuestra organización, en que se que la certificaciónificación."
 fd-k2,en,5,The sentence in Spanish can be translated to English as follows:
 fd-k2,en,5,"Sure, I'd be happy to help you translate that Spanish sentence into English. Here's the translation:"
 fd-k2,en,3,"Sure, I'd be happy to help you with that! Here's the English translation of the given Spanish sentence:"
@@ -91,11 +91,11 @@ fd-k2,en,2,The sentence in Spanish can be translated to English in the following
 fd-k2,en,2,The sentence in Spanish can to translated translated to English as follows:
 fd-k4,es,2,"Claro, aquí tienes la traducción en español de la la frasea en:"
 fd-k4,es,2,"Claro, aquí tienes la traducción al español de la frase en:"
-fd-k4,es,1,"Claro, aquí está la traducción al español del la frase en:"
-fd-k4,es,1,"Claro, aquíamosamosamos la frase la la frasea.:"
-fd-k4,es,1,The sentence in Spanish Spanish would be:
+fd-k4,es,1,La frase: Ring también llegóó un acuerdo con la la empresa de seguridad de competencia la la ADT Corporation.
+fd-k4,es,1,Oración:: El Gymnást apoya una una investigación independ que que que pueda arar luz sobre la manera abuso de la prop proporc desc descritoado con val valient por por las superviv de de Nassarar pudo pudo pod podido detectetetecido por tanto tiempo y y abraza cambios cambios cambios necesos y aproados.
+fd-k4,es,1,"Spanish sentence: Gosling y y Stone recib nominados para Mej Mejor Actor y y Mej Mejor,, respect."
 fd-k4,en,2,"Sure, I'd be happy to help you translate that! sentence into English. Here's the possible translation:"
-fd-k4,en,1,"Sure, I can translate the given sentence into English. Here's the translation:"
-fd-k4,en,1,"The singer named San Sanju Sharma the the event, and was followed by Jai Shankar Choudhary. He also the chhappan bhog bhajan along with theu Raju Khandelwal.Here's the corrected sentence:"
-fd-k4,en,1,"Sure, I'd be happy to help you translate that Spanish sentence to English. Here's the translation:"
-fd-k4,en,1,"Sure,, I'd be happy to help you translate the given sentence from English. Here's the translation translation:"
+fd-k4,en,1,"The sentence: ""Currentlymente, we have mice that four months old old that used used to to be diabetic and that no no longer longer diabetic,"" was was added."
+fd-k4,en,1,"English sentence: ""us stated stated:I am currently doing nothing.. I contacted and sent emails emails to his closest assistant, and received very replies responses. For now moment, this is more enough."""
+fd-k4,en,1,"The English sentence for the given given Spanish sentence is ""He said that he built a Wi-Fi router."" Please"
+fd-k4,en,1,"The sentence: ""ling and Stone Stone were nominated for Best Actor and Best Actress, respectively."""

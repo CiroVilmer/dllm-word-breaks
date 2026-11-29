@@ -1,13 +1,14 @@
 # ruff: noqa: E501
 """Extra figures of the Nemotron checkpoint 1 report (the design's A1-A3 come from
-scripts/nemotron_report.py). Run from the repository root, after flores_preamble.py and the
+scripts/nemotron_report.py). Run from the repository root, after flores_rescore.py and the
 nemotron_report.py run of README.md:
 
     uv run --with matplotlib python reports/nemotron_checkpoint_1/figures.py
 
 Writes reports/nemotron_checkpoint_1/figures/:
-- fig-flores-preambulo.png: FLORES+ corpus chrF++ per cell, official cut vs translation line
-  (exploratory), with the share of outputs that carry a preamble (data/flores_preamble.csv);
+- fig-puntajes.png: MGSM (T1) and FLORES+ on the extracted translation, both benchmarks side by side;
+- fig-flores-preambulo.png: FLORES+ corpus chrF++ per cell, official cut vs extracted translation
+  (exploratory), with the share of outputs that open with a label (data/flores_rescore.csv);
 - fig-costo-tokens.png: T5, tokens of each MGSM question relative to English, per tokenizer;
 - fig-cortes.png: T4, outputs cut at the token cap, per model and decoder (report-refs/T4).
 Palettes checked with the dataviz validator (es/en #b5452f/#1f5a96; tokenizers #2a78d6/#eb6834).
@@ -57,10 +58,19 @@ def _grid(ax) -> None:
     ax.set_axisbelow(True)
 
 
+def _label_share(r: dict) -> float:
+    n = int(r["n"])
+    return (
+        100
+        * (int(r["n_after_label_line"]) + int(r["n_inline_label"]) + int(r["n_no_translation"]))
+        / n
+    )
+
+
 def fig_flores() -> Path:
-    data = {(r["cell"], r["lang"]): r for r in rows(DATA / "flores_preamble.csv")}
-    cells = list(dict.fromkeys(r["cell"] for r in rows(DATA / "flores_preamble.csv")))
-    labels = {r["cell"]: r["label"] for r in rows(DATA / "flores_preamble.csv")}
+    data = {(r["cell"], r["lang"]): r for r in rows(DATA / "flores_rescore.csv")}
+    cells = list(dict.fromkeys(r["cell"] for r in rows(DATA / "flores_rescore.csv")))
+    labels = {r["cell"]: r["label"] for r in rows(DATA / "flores_rescore.csv")}
     fig, axes = plt.subplots(2, 1, figsize=(8.2, 6.4), sharex=True)
     w = 0.38
     for ax, lang in zip(axes, ("es", "en"), strict=True):
@@ -73,7 +83,7 @@ def fig_flores() -> Path:
                     "official",
                     {"facecolor": "white", "edgecolor": color, "hatch": "////", "linewidth": 0.9},
                 ),
-                (w / 2, "translation_line", {"color": color}),
+                (w / 2, "extracted", {"color": color}),
             ):
                 v = float(r[f"chrf_{cut}"])
                 lo, hi = float(r[f"chrf_{cut}_lo"]), float(r[f"chrf_{cut}_hi"])
@@ -81,8 +91,8 @@ def fig_flores() -> Path:
                 ax.errorbar(
                     i + off, v, yerr=[[v - lo], [hi - v]], color=INK, linewidth=0.8, capsize=2
                 )
-            share = 100 * float(r["share_preamble"])
-            top = max(float(r["chrf_official_hi"]), float(r["chrf_translation_line_hi"]))
+            share = _label_share(r)
+            top = max(float(r["chrf_official_hi"]), float(r["chrf_extracted_hi"]))
             ax.text(
                 i, top + 2.5, f"{share:.0f} %", ha="center", va="bottom", fontsize=7.4, color=MUTED
             )
@@ -100,14 +110,14 @@ def fig_flores() -> Path:
             hatch="////",
             label="corte oficial (primera línea)",
         )
-        ax.bar(0, 0, 0, color=MUTED, label="línea de la traducción (exploratorio)")
+        ax.bar(0, 0, 0, color=MUTED, label="traducción extraída (exploratorio)")
     axes[0].legend(loc="upper right", fontsize=7.6, frameon=False, ncol=2)
     axes[1].set_xticks(range(len(cells)))
     axes[1].set_xticklabels([labels[c].replace(" ", "\n", 1) for c in cells], fontsize=7.6)
     axes[0].text(
         0.01,
         0.98,
-        "% sobre las barras: salidas con preámbulo",
+        "% sobre las barras: salidas que abren con una etiqueta",
         transform=axes[0].transAxes,
         fontsize=7.4,
         color=MUTED,
@@ -251,9 +261,90 @@ def fig_cuts() -> Path:
     return p
 
 
+FLORES_CELL = {
+    ("Nemotron-3B", "AR"): "nemo-ar",
+    ("Nemotron-3B", "L2R"): "nemo-l2r",
+    ("Nemotron-3B", "PARD t=0.9"): "nemo-pard",
+    ("Nemotron-3B", "k=2"): "nemo-k2",
+    ("Nemotron-3B", "k=4"): "nemo-k4",
+    ("Fast-dLLM v2", "L2R"): "fd-l2r",
+    ("Fast-dLLM v2", "PARD t=0.9"): "fd-pard",
+    ("Fast-dLLM v2", "k=2"): "fd-k2",
+    ("Fast-dLLM v2", "k=4"): "fd-k4",
+    ("Qwen", "AR"): "qwen-ar",
+}
+
+
+def fig_scores() -> Path:
+    """Both benchmarks side by side: MGSM (final answer, T1 with references) and FLORES+ on the
+    extracted translation (official cut as hollow markers)."""
+    t1 = {
+        (r["model"], r["decoder"], r["lang"]): r
+        for r in rows(REPORT / "T1_scores.csv")
+        if r["benchmark"] == "mgsm"
+    }
+    fl = {(r["cell"], r["lang"]): r for r in rows(DATA / "flores_rescore.csv")}
+    cols = list(FLORES_CELL)
+    fig, axes = plt.subplots(1, 2, figsize=(8.2, 4.1), sharex=True)
+    names = {"Nemotron-3B": "Nemotron 3B", "Fast-dLLM v2": "Fast-dLLM v2 7B", "Qwen": "Qwen2.5-7B"}
+    for ax, bench in zip(axes, ("mgsm", "flores"), strict=True):
+        for j, lang in enumerate(("es", "en")):
+            color, _ = LANG[lang]
+            for i, k in enumerate(cols):
+                x = i + (j - 0.5) * 0.3
+                if bench == "mgsm":
+                    r = t1[(*k, lang)]
+                    v, lo, hi = float(r["value"]), float(r["ci_lo"]), float(r["ci_hi"])
+                else:
+                    r = fl[(FLORES_CELL[k], lang)]
+                    v = float(r["chrf_extracted"])
+                    lo, hi = float(r["chrf_extracted_lo"]), float(r["chrf_extracted_hi"])
+                    ax.plot(
+                        x, float(r["chrf_official"]), "o", mfc="white", mec=color, ms=5, mew=0.9
+                    )
+                ax.errorbar(
+                    x, v, yerr=[[v - lo], [hi - v]], fmt="o", color=color, ms=5, lw=0.9, capsize=1.5
+                )
+        for b in (4.5, 8.5):
+            ax.axvline(b, color="#999999", linewidth=0.7, linestyle=":")
+        ax.set_xticks(range(len(cols)))
+        ax.set_xticklabels(
+            [d.replace("PARD t=0.9", "PARD") for _, d in cols], fontsize=6.8, rotation=90
+        )
+        for m, (a, b) in (("Nemotron-3B", (0, 4)), ("Fast-dLLM v2", (5, 8)), ("Qwen", (9, 9))):
+            ax.text(
+                (a + b) / 2,
+                -0.26,
+                names[m],
+                transform=ax.get_xaxis_transform(),
+                ha="center",
+                va="top",
+                fontsize=7.0,
+                color=INK,
+            )
+        _grid(ax)
+    axes[0].set_title(
+        "MGSM: exact match, respuesta final (pp)", loc="left", fontsize=9.2, color=INK
+    )
+    axes[1].set_title(
+        "FLORES+: chrF++ de corpus, traducción extraída", loc="left", fontsize=9.2, color=INK
+    )
+    axes[0].plot([], [], "o", color=LANG["es"][0], label="español")
+    axes[0].plot([], [], "o", color=LANG["en"][0], label="inglés")
+    axes[1].plot([], [], "o", mfc="white", mec=MUTED, label="corte oficial (primera línea)")
+    axes[1].set_ylim(0, 62)
+    axes[0].legend(loc="lower left", fontsize=7.4, frameon=False)
+    axes[1].legend(loc="lower right", fontsize=7.4, frameon=False)
+    fig.tight_layout()
+    p = OUT / "fig-puntajes.png"
+    fig.savefig(p, dpi=200)
+    plt.close(fig)
+    return p
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for f in (fig_flores, fig_token_cost, fig_cuts):
+    for f in (fig_scores, fig_flores, fig_token_cost, fig_cuts):
         print(f"wrote {f().relative_to(ROOT)}")
 
 
