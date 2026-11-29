@@ -1,0 +1,29 @@
+cut,comparison,decoder,anchor,lang,value,ci_lo,ci_hi,n
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron L2R,Nemotron AR,es,-15.9715,-17.6297,-14.3786,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron L2R,Nemotron AR,es,1.4620,0.9609,1.9670,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron L2R,Nemotron AR,en,1.8376,0.9813,2.6932,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron L2R,Nemotron AR,en,0.1528,-0.1621,0.4825,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron PARD,Nemotron AR,es,-16.0121,-17.6664,-14.4235,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron PARD,Nemotron AR,es,1.3602,0.8578,1.8667,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron PARD,Nemotron AR,en,1.7473,0.8904,2.6042,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron PARD,Nemotron AR,en,0.0624,-0.2598,0.3974,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron k=2,Nemotron AR,es,-1.8049,-3.5391,-0.0768,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron k=2,Nemotron AR,es,-4.1343,-4.7659,-3.4806,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron k=2,Nemotron AR,en,2.3284,1.5039,3.2141,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron k=2,Nemotron AR,en,-0.9230,-1.3291,-0.5081,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron k=4,Nemotron AR,es,1.9038,0.2462,3.5598,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron k=4,Nemotron AR,es,-7.8186,-8.5925,-7.0589,962
+official,"AR -> diffusion, same weights (Nemotron)",Nemotron k=4,Nemotron AR,en,0.6929,-0.3962,1.7609,962
+translation_line,"AR -> diffusion, same weights (Nemotron)",Nemotron k=4,Nemotron AR,en,-3.1279,-3.9114,-2.4010,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron PARD,Nemotron L2R,es,-0.0406,-0.0806,-0.0080,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron PARD,Nemotron L2R,es,-0.1018,-0.1543,-0.0547,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron PARD,Nemotron L2R,en,-0.0903,-0.1584,-0.0382,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron PARD,Nemotron L2R,en,-0.0904,-0.1579,-0.0388,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=2,Nemotron L2R,es,14.1666,12.5872,15.7546,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=2,Nemotron L2R,es,-5.5963,-6.1754,-5.0177,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=2,Nemotron L2R,en,0.4908,-0.1590,1.1803,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=2,Nemotron L2R,en,-1.0758,-1.4285,-0.7139,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=4,Nemotron L2R,es,17.8753,16.2537,19.5077,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=4,Nemotron L2R,es,-9.2806,-10.0144,-8.5832,962
+official,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=4,Nemotron L2R,en,-1.1447,-2.0273,-0.2435,962
+translation_line,"L2R -> diffusion decoder, same weights (Nemotron)",Nemotron k=4,Nemotron L2R,en,-3.2807,-4.0321,-2.5747,962

@@ -1,0 +1,101 @@
+cell,lang,count,first_line
+nemo-ar,es,213,**Spanish sentence:**
+nemo-ar,es,61,Spanish sentence:
+nemo-ar,es,52,La frase en español sería:
+nemo-ar,es,16,The Spanish sentence would be:
+nemo-ar,es,13,Aquí tienes la traducción al español de la oración en inglés:
+nemo-ar,en,50,The English translation of the Spanish sentence is:
+nemo-ar,en,12,The English translation of the sentence is:
+nemo-ar,en,10,The English sentence is:
+nemo-ar,en,6,The Spanish sentence translates to:
+nemo-ar,en,3,The English sentence would be:
+nemo-l2r,es,500,**Spanish sentence:**
+nemo-l2r,es,163,Spanish sentence:
+nemo-l2r,es,39,La oración en español sería:
+nemo-l2r,es,18,La traducción al español de la oración en inglés es:
+nemo-l2r,es,9,The Spanish translation of the sentence is:
+nemo-l2r,en,42,The English translation of the Spanish sentence is:
+nemo-l2r,en,9,The English translation of the sentence is:
+nemo-l2r,en,5,**English sentence:**
+nemo-l2r,en,1,"The English translation of the Spanish sentence **""Todos volvieron corriendo desde el lugar del accidente""** is:"
+nemo-l2r,en,1,The Spanish sentence contains some grammatical and semantic issues that need correction for clarity and accuracy. Here's the revised English translation:
+nemo-pard,es,500,**Spanish sentence:**
+nemo-pard,es,163,Spanish sentence:
+nemo-pard,es,39,La oración en español sería:
+nemo-pard,es,18,La traducción al español de la oración en inglés es:
+nemo-pard,es,9,The Spanish translation of the sentence is:
+nemo-pard,en,42,The English translation of the Spanish sentence is:
+nemo-pard,en,9,The English translation of the sentence is:
+nemo-pard,en,5,**English sentence:**
+nemo-pard,en,1,"The English translation of the Spanish sentence **""Todos volvieron corriendo desde el lugar del accidente""** is:"
+nemo-pard,en,1,The Spanish sentence contains some grammatical and semantic issues that need correction for clarity and accuracy. Here's the revised English translation:
+nemo-k2,es,210,**Spanish sentence:**
+nemo-k2,es,48,Spanish sentence:
+nemo-k2,es,23,Spanish sentence sentence:
+nemo-k2,es,15,** español:**
+nemo-k2,es,13,The Spanish sentence would be:
+nemo-k2,en,17,The English sentence is:
+nemo-k2,en,2,The English translation of the Spanish sentence is:
+nemo-k2,en,1,"The English translation of the sentence **""Todos volvieron corriendo desde el lugar del accidente""** is:"
+nemo-k2,en,1,"The English translation of the Spanish sentence **""In four years, it is the fifth CEP of Martelly""** is:"
+nemo-k2,en,1,"The English translation of the Spanish sentence **""Calificó de «habladuría política y boberías» a los rumores""** is:"
+nemo-k4,es,89,**Spanish sentence:**
+nemo-k4,es,23,Spanish sentence:
+nemo-k4,es,13,Spanish sentence sentence:
+nemo-k4,es,11,** sentence sentence:**
+nemo-k4,es,10,The Spanish sentence:
+nemo-k4,en,3,The English sentence is:
+nemo-k4,en,1,The English sentence for the Spanish Spanish sentence is:
+nemo-k4,en,1,The English sentence of the Spanish Spanish is:
+nemo-k4,en,1,The English sentence that corresponds to the given Spanish is:
+nemo-k4,en,1,The English sentence:
+qwen-ar,es,5,La traducción al español sería:
+qwen-ar,es,4,La frase en inglés se traduce al español así:
+qwen-ar,es,2,"Sure, here is the Spanish translation of the given English sentence:"
+qwen-ar,es,2,"Claro, aquí tienes la traducción al español:"
+qwen-ar,es,1,La frase en inglés se traduce al español como:
+qwen-ar,en,15,The English translation of the given Spanish sentence is:
+qwen-ar,en,9,Here's the English translation of the Spanish sentence:
+qwen-ar,en,2,The sentence in English would be:
+qwen-ar,en,1,"The English translation of the Spanish sentence ""A menor número de Rossby, menor es la actividad de la estrella en relación con sus inversiones magnéticas"" is:"
+qwen-ar,en,1,The sentence in English translates to:
+fd-l2r,es,87,"Claro, aquí tienes la traducción al español de la frase en inglés:"
+fd-l2r,es,17,"Claro, aquí tienes la traducción al español de la oración en inglés:"
+fd-l2r,es,11,"Claro, aquí tienes la traducción al español de la frase en inglés que proporcionaste:"
+fd-l2r,es,11,"Sure, I'd be happy to help you translate that English sentence into Spanish. Here's the translation:"
+fd-l2r,es,7,"Sure, I'd be happy to help you with that! Here's the Spanish translation of the given English sentence:"
+fd-l2r,en,25,"Sure, I'd be happy to help you translate that Spanish sentence into English. Here's the translation:"
+fd-l2r,en,8,"Sure, I'd be happy to help you with that! Here's the English translation of the given Spanish sentence:"
+fd-l2r,en,5,The Spanish sentence can be translated to English as follows:
+fd-l2r,en,4,Here's the English translation of the given Spanish sentence:
+fd-l2r,en,3,The Spanish sentence can be translated into English as follows:
+fd-pard,es,90,"Claro, aquí tienes la traducción al español de la frase en inglés:"
+fd-pard,es,19,"Claro, aquí tienes la traducción al español de la oración en inglés:"
+fd-pard,es,11,"Sure, I'd be happy to help you translate that English sentence into Spanish. Here's the translation:"
+fd-pard,es,8,"Claro, aquí tienes la traducción al español de la frase en inglés que proporcionaste:"
+fd-pard,es,7,"Sure, I'd be happy to help you with that! Here's the Spanish translation of the given English sentence:"
+fd-pard,en,25,"Sure, I'd be happy to help you translate that Spanish sentence into English. Here's the translation:"
+fd-pard,en,8,"Sure, I'd be happy to help you with that! Here's the English translation of the given Spanish sentence:"
+fd-pard,en,5,The Spanish sentence can be translated to English as follows:
+fd-pard,en,4,Here's the English translation of the given Spanish sentence:
+fd-pard,en,3,The Spanish sentence can be translated into English as follows:
+fd-k2,es,3,"Claro, aquí está la traducción al español de la oración en inglés:"
+fd-k2,es,2,"Claro, aquí está la encantadora frase en en español:"
+fd-k2,es,1,"Claro, aquí está la encantado de trad la oración en inglés:"
+fd-k2,es,1,"Claro, aquí está la encantada traducción la frase en inglés al español:"
+fd-k2,es,1,"The Spanish translation of the English sentence ""All I say to people is you treat us the way we treat you"" would be:"
+fd-k2,en,5,The sentence in Spanish can be translated to English as follows:
+fd-k2,en,5,"Sure, I'd be happy to help you translate that Spanish sentence into English. Here's the translation:"
+fd-k2,en,3,"Sure, I'd be happy to help you with that! Here's the English translation of the given Spanish sentence:"
+fd-k2,en,2,The sentence in Spanish can be translated to English in the following way:
+fd-k2,en,2,The sentence in Spanish can to translated translated to English as follows:
+fd-k4,es,2,"Claro, aquí tienes la traducción en español de la la frasea en:"
+fd-k4,es,2,"Claro, aquí tienes la traducción al español de la frase en:"
+fd-k4,es,1,"Claro, aquí está la traducción al español del la frase en:"
+fd-k4,es,1,"Claro, aquíamosamosamos la frase la la frasea.:"
+fd-k4,es,1,The sentence in Spanish Spanish would be:
+fd-k4,en,2,"Sure, I'd be happy to help you translate that! sentence into English. Here's the possible translation:"
+fd-k4,en,1,"Sure, I can translate the given sentence into English. Here's the translation:"
+fd-k4,en,1,"The singer named San Sanju Sharma the the event, and was followed by Jai Shankar Choudhary. He also the chhappan bhog bhajan along with theu Raju Khandelwal.Here's the corrected sentence:"
+fd-k4,en,1,"Sure, I'd be happy to help you translate that Spanish sentence to English. Here's the translation:"
+fd-k4,en,1,"Sure,, I'd be happy to help you translate the given sentence from English. Here's the translation translation:"
