@@ -1,0 +1,59 @@
+benchmark,model,decoder,lang,metric,value,ci_lo,ci_hi,n
+flores,Fast-dLLM v2,L2R,en,truncated_pct,1.7671517671517671,0.9355509355509356,2.7027027027027026,962
+flores,Fast-dLLM v2,L2R,es,truncated_pct,8.627858627858627,6.860706860706861,10.395010395010395,962
+flores,Fast-dLLM v2,PARD t=0.9,en,truncated_pct,1.7671517671517671,0.9355509355509356,2.7027027027027026,962
+flores,Fast-dLLM v2,PARD t=0.9,es,truncated_pct,8.523908523908524,6.756756756756757,10.293659043659005,962
+flores,Fast-dLLM v2,k=2,en,truncated_pct,4.261954261954262,3.0145530145530146,5.613305613305613,962
+flores,Fast-dLLM v2,k=2,es,truncated_pct,7.796257796257796,6.237006237006237,9.563409563409563,962
+flores,Fast-dLLM v2,k=4,en,truncated_pct,19.75051975051975,17.255717255717254,22.245322245322246,962
+flores,Fast-dLLM v2,k=4,es,truncated_pct,29.833679833679835,27.027027027027028,32.74428274428274,962
+flores,Nemotron-3B,AR,en,truncated_pct,14.033264033264032,11.85031185031185,16.32016632016632,962
+flores,Nemotron-3B,AR,es,truncated_pct,58.316008316008315,55.197505197505194,61.434511434511435,962
+flores,Nemotron-3B,L2R,en,truncated_pct,10.914760914760915,9.043659043659044,12.993762993762994,962
+flores,Nemotron-3B,L2R,es,truncated_pct,83.88773388773389,81.4968814968815,86.17463617463618,962
+flores,Nemotron-3B,PARD t=0.9,en,truncated_pct,11.642411642411643,9.667359667359667,13.721413721413722,962
+flores,Nemotron-3B,PARD t=0.9,es,truncated_pct,84.0956340956341,81.70478170478171,86.38253638253639,962
+flores,Nemotron-3B,k=2,en,truncated_pct,10.602910602910603,8.731808731808732,12.577962577962579,962
+flores,Nemotron-3B,k=2,es,truncated_pct,67.04781704781705,63.92931392931393,70.06237006237006,962
+flores,Nemotron-3B,k=4,en,truncated_pct,15.072765072765073,12.88981288981289,17.255717255717254,962
+flores,Nemotron-3B,k=4,es,truncated_pct,64.13721413721414,61.12266112266112,67.15176715176715,962
+flores,Qwen,AR,en,truncated_pct,0.5197505197505198,0.10395010395010396,1.0395010395010396,962
+flores,Qwen,AR,es,truncated_pct,1.975051975051975,1.1434511434511434,2.9106029106029108,962
+mgsm,Fast-dLLM v2,L2R,en,truncated_pct,3.5,1.0,6.5,200
+mgsm,Fast-dLLM v2,L2R,es,truncated_pct,5.0,2.0,8.0,200
+mgsm,Fast-dLLM v2,PARD t=0.9,en,truncated_pct,3.5,1.0,6.5,200
+mgsm,Fast-dLLM v2,PARD t=0.9,es,truncated_pct,6.0,3.0,9.5,200
+mgsm,Fast-dLLM v2,k=2,en,truncated_pct,4.5,2.0,7.5,200
+mgsm,Fast-dLLM v2,k=2,es,truncated_pct,13.5,9.0,18.5,200
+mgsm,Fast-dLLM v2,k=4,en,truncated_pct,13.0,8.5,18.0,200
+mgsm,Fast-dLLM v2,k=4,es,truncated_pct,46.5,39.5,53.0,200
+mgsm,Nemotron-3B,AR,en,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,AR,de,truncated_pct,3.0,1.0,5.5,200
+mgsm,Nemotron-3B,AR,es,truncated_pct,2.0,0.5,4.0,200
+mgsm,Nemotron-3B,AR,fr,truncated_pct,5.0,2.0,8.0,200
+mgsm,Nemotron-3B,AR,ja,truncated_pct,9.0,5.5,13.0,200
+mgsm,Nemotron-3B,AR,zh,truncated_pct,8.0,4.5,12.0,200
+mgsm,Nemotron-3B,AR,ru,truncated_pct,1.5,0.0,3.5,200
+mgsm,Nemotron-3B,AR,th,truncated_pct,7.5,4.0,11.5,200
+mgsm,Nemotron-3B,AR,bn,truncated_pct,21.0,15.5,26.5,200
+mgsm,Nemotron-3B,AR,sw,truncated_pct,61.5,55.0,68.0,200
+mgsm,Nemotron-3B,AR,te,truncated_pct,2.5,0.5,5.0,200
+mgsm,Nemotron-3B,L2R,en,truncated_pct,5.0,2.0,8.5,200
+mgsm,Nemotron-3B,L2R,es,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,PARD t=0.9,en,truncated_pct,4.5,2.0,7.5,200
+mgsm,Nemotron-3B,PARD t=0.9,de,truncated_pct,2.0,0.5,4.0,200
+mgsm,Nemotron-3B,PARD t=0.9,es,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,PARD t=0.9,fr,truncated_pct,5.0,2.0,8.0,200
+mgsm,Nemotron-3B,PARD t=0.9,ja,truncated_pct,6.0,3.0,9.5,200
+mgsm,Nemotron-3B,PARD t=0.9,zh,truncated_pct,7.5,4.0,11.5,200
+mgsm,Nemotron-3B,PARD t=0.9,ru,truncated_pct,3.0,1.0,5.5,200
+mgsm,Nemotron-3B,PARD t=0.9,th,truncated_pct,10.5,6.5,15.0,200
+mgsm,Nemotron-3B,PARD t=0.9,bn,truncated_pct,23.0,17.5,29.0,200
+mgsm,Nemotron-3B,PARD t=0.9,sw,truncated_pct,55.0,48.0,61.5,200
+mgsm,Nemotron-3B,PARD t=0.9,te,truncated_pct,2.0,0.5,4.0,200
+mgsm,Nemotron-3B,k=2,en,truncated_pct,1.0,0.0,2.5,200
+mgsm,Nemotron-3B,k=2,es,truncated_pct,3.0,1.0,5.5,200
+mgsm,Nemotron-3B,k=4,en,truncated_pct,4.5,2.0,7.5,200
+mgsm,Nemotron-3B,k=4,es,truncated_pct,6.0,3.0,9.5,200
+mgsm,Qwen,AR,en,truncated_pct,1.0,0.0,2.5,200
+mgsm,Qwen,AR,es,truncated_pct,1.5,0.0,3.5,200
