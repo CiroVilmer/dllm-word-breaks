@@ -1,0 +1,19 @@
+- 2026-11-29T02:56:24Z START mgsm11-ar :: uv run python scripts/bench.py run configs/experiments/nemo-b-mgsm11.yaml --only-cell 1c99591ade83 --no-report
+- 2026-11-29T03:55:00Z END mgsm11-ar exit=0 elapsed=3516s
+- 2026-11-29T03:56:26Z START mgsm11-pard :: uv run python scripts/bench.py run configs/experiments/nemo-b-mgsm11.yaml --only-cell 3d9bcab57c4d --no-report
+- 2026-11-29T05:29:07Z END mgsm11-pard exit=0 elapsed=5561s
+- 2026-11-29T05:30:30Z START mgsm11-report :: uv run python scripts/bench.py report configs/experiments/nemo-b-mgsm11.yaml
+- 2026-11-29T05:31:33Z END mgsm11-report exit=0 elapsed=63s
+- 2026-11-29T05:31:35Z START mgsm11-bw-score :: uv run python scripts/bench.py score configs/experiments/nemo-b-mgsm11.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-11-29T05:32:53Z END mgsm11-bw-score exit=0 elapsed=78s
+- 2026-11-29T05:32:59Z START mgsm11-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/nemo-b-mgsm11.yaml --metric broken_words@2
+- 2026-11-29T05:33:24Z END mgsm11-bw-agg exit=0 elapsed=25s
+- 2026-11-29T05:33:43Z START mgsm11-rows :: uv run python scripts/bench.py rows configs/experiments/nemo-b-mgsm11.yaml --complete-only
+- 2026-11-29T05:35:44Z END mgsm11-rows exit=0 elapsed=121s
+- 2026-11-29T05:35:58Z START token-cost :: uv run python scripts/token_cost.py --out-dir results/nemotron/checkpoint-2/tables/token_cost --n-resamples 10000 --seed 0
+- 2026-11-29T05:36:12Z END token-cost exit=0 elapsed=14s
+- 2026-11-29T05:36:23Z START report-final :: uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-2/tables/report-20261129T053620Z --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv results/nemo-b-mgsm11/items.csv --token-cost results/nemotron/checkpoint-2/tables/token_cost/token_cost.csv
+- 2026-11-29T05:36:53Z END report-final exit=0 elapsed=30s
+- 2026-11-29T05:37:07Z START table37-scores :: uv run python scripts/table37.py scores --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv results/nemo-b-mgsm11/items.csv --out-dir results/nemotron/checkpoint-2/tables
+- 2026-11-29T05:37:20Z END table37-scores exit=0 elapsed=13s
+- 2026-11-29T05:41:36Z LAUNCH END exit=0

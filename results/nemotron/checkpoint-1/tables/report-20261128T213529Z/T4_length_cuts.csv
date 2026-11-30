@@ -1,0 +1,11 @@
+benchmark,model,decoder,lang,metric,value,ci_lo,ci_hi,n
+mgsm,Nemotron-3B,AR,en,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,AR,es,truncated_pct,2.0,0.5,4.0,200
+mgsm,Nemotron-3B,L2R,en,truncated_pct,5.0,2.0,8.5,200
+mgsm,Nemotron-3B,L2R,es,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,PARD t=0.9,en,truncated_pct,4.5,2.0,7.5,200
+mgsm,Nemotron-3B,PARD t=0.9,es,truncated_pct,3.5,1.0,6.5,200
+mgsm,Nemotron-3B,k=2,en,truncated_pct,1.0,0.0,2.5,200
+mgsm,Nemotron-3B,k=2,es,truncated_pct,3.0,1.0,5.5,200
+mgsm,Nemotron-3B,k=4,en,truncated_pct,4.5,2.0,7.5,200
+mgsm,Nemotron-3B,k=4,es,truncated_pct,6.0,3.0,9.5,200

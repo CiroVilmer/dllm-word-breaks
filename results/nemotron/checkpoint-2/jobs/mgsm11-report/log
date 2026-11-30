@@ -1,0 +1,4 @@
+scored 2 run(s), 3600 sample(s)
+  not paired: nemotron-labs-diffusion-3b ptau0.9-b32: no_reference
+  not paired: nemotron-labs-diffusion-3b-ar ar-b32: no_reference
+wrote /home/franco/dllm-planners/results/nemo-b-mgsm11/report.json

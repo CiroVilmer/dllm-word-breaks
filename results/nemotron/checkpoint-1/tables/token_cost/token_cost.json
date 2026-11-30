@@ -1,0 +1,36 @@
+{
+  "status": "draft, not reviewed by a human",
+  "git": {
+    "sha": "9f8992bfff68f3cc967bf1c2621aed4849dbc0b1",
+    "dirty": false,
+    "branch": "main"
+  },
+  "dataset": "juletxara/mgsm@b2f13d426afe3be8d69a7e739b36724db8b66bbc",
+  "column": "question",
+  "n_resamples": 10000,
+  "seed": 0,
+  "pairs": {
+    "bn": 250,
+    "de": 250,
+    "en": 250,
+    "es": 250,
+    "fr": 250,
+    "ja": 250,
+    "ru": 250,
+    "sw": 250,
+    "te": 250,
+    "th": 250,
+    "zh": 250
+  },
+  "tokenizers": {
+    "qwen2.5": {
+      "revision": "0661abf5f9f0ee338970d091052a26c8efa51974",
+      "models": "Fast-dLLM v2 7B, Dream-v0-Instruct-7B, Qwen2.5-7B-Instruct"
+    },
+    "nemotron": {
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+      "models": "Nemotron-Labs Diffusion 3B"
+    }
+  },
+  "add_special_tokens": false
+}

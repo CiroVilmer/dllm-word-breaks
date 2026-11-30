@@ -1,0 +1,54 @@
+comparison,benchmark,decoder,lang,anchor,value,ci_lo,ci_hi,n
+"AR -> diffusion, same weights (Nemotron)",mgsm,L2R,en,Nemotron-3B AR,-1.0,-4.5,2.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,L2R,es,Nemotron-3B AR,0.5,-4.5,5.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,en,Nemotron-3B AR,-1.0,-4.5,2.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,de,Nemotron-3B AR,-1.0,-5.5,3.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,es,Nemotron-3B AR,-0.5,-5.5,4.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,fr,Nemotron-3B AR,1.5,-3.0,6.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,ja,Nemotron-3B AR,6.0,1.0,11.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,zh,Nemotron-3B AR,0.0,-5.5,6.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,ru,Nemotron-3B AR,-1.5,-6.0,3.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,th,Nemotron-3B AR,3.5,-2.0,9.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,bn,Nemotron-3B AR,-3.0,-10.0,4.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,sw,Nemotron-3B AR,1.0,-4.0,6.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,te,Nemotron-3B AR,0.5,-2.0,3.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=2,en,Nemotron-3B AR,-5.0,-9.5,-1.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=2,es,Nemotron-3B AR,-3.5,-8.5,1.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=4,en,Nemotron-3B AR,-10.5,-15.5,-5.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=4,es,Nemotron-3B AR,-15.0,-21.0,-9.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,PARD t=0.9,en,Nemotron-3B L2R,0.0,-1.5,1.5,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,PARD t=0.9,es,Nemotron-3B L2R,-1.0,-2.5,0.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=2,en,Nemotron-3B L2R,-4.0,-9.0,1.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=2,es,Nemotron-3B L2R,-4.0,-9.0,1.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=4,en,Nemotron-3B L2R,-9.5,-14.5,-5.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=4,es,Nemotron-3B L2R,-15.5,-21.5,-9.5,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,L2R,en,Qwen AR,-4.0,-9.5,1.5,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,L2R,es,Qwen AR,-14.0,-21.0,-7.0,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,PARD t=0.9,en,Qwen AR,-3.0,-8.5,2.0,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,PARD t=0.9,es,Qwen AR,-16.0,-23.0,-9.0,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,k=2,en,Qwen AR,-18.0,-24.5,-11.5,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,k=2,es,Qwen AR,-30.0,-37.5,-22.5,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,k=4,en,Qwen AR,-46.0,-53.0,-39.0,200
+Qwen -> Fast-dLLM v2 (different weights),mgsm,k=4,es,Qwen AR,-66.0,-73.0,-58.5,200
+"AR -> diffusion, same weights (Nemotron)",flores,L2R,en,Nemotron-3B AR,1.8375856831653223,0.9813058114647274,2.6932489145091196,962
+"AR -> diffusion, same weights (Nemotron)",flores,L2R,es,Nemotron-3B AR,-15.971461306685805,-17.629688250929714,-14.378573658820708,962
+"AR -> diffusion, same weights (Nemotron)",flores,PARD t=0.9,en,Nemotron-3B AR,1.7473015740112174,0.8903980655903626,2.604151283283862,962
+"AR -> diffusion, same weights (Nemotron)",flores,PARD t=0.9,es,Nemotron-3B AR,-16.0120639414535,-17.6663711733831,-14.423510265548305,962
+"AR -> diffusion, same weights (Nemotron)",flores,k=2,en,Nemotron-3B AR,2.3283550365812786,1.503937479536728,3.214061394455386,962
+"AR -> diffusion, same weights (Nemotron)",flores,k=2,es,Nemotron-3B AR,-1.8048862274947481,-3.5391157705842593,-0.0768330260777719,962
+"AR -> diffusion, same weights (Nemotron)",flores,k=4,en,Nemotron-3B AR,0.6929329577599717,-0.39623257605211587,1.7608660543041426,962
+"AR -> diffusion, same weights (Nemotron)",flores,k=4,es,Nemotron-3B AR,1.903795553120144,0.24623491706739156,3.559793105505497,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,PARD t=0.9,en,Nemotron-3B L2R,-0.0902841091541049,-0.15839826689724798,-0.03819617898923813,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,PARD t=0.9,es,Nemotron-3B L2R,-0.04060263476769599,-0.0805927984589041,-0.007979793937116104,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,k=2,en,Nemotron-3B L2R,0.4907693534159563,-0.15904972751629834,1.18025956650884,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,k=2,es,Nemotron-3B L2R,14.166575079191057,12.587154439453123,15.754647923231607,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,k=4,en,Nemotron-3B L2R,-1.1446527254053507,-2.0272927752949434,-0.2434658493441161,962
+"L2R -> diffusion decoder, same weights (Nemotron)",flores,k=4,es,Nemotron-3B L2R,17.87525685980595,16.253704245573815,19.507731621504405,962
+Qwen -> Fast-dLLM v2 (different weights),flores,L2R,en,Qwen AR,-2.5802288808730935,-3.5431271384045124,-1.6142949084577425,962
+Qwen -> Fast-dLLM v2 (different weights),flores,L2R,es,Qwen AR,-6.63273154850048,-7.659315329700775,-5.629403235555485,962
+Qwen -> Fast-dLLM v2 (different weights),flores,PARD t=0.9,en,Qwen AR,-2.752099580804625,-3.715662000766104,-1.7841987826684487,962
+Qwen -> Fast-dLLM v2 (different weights),flores,PARD t=0.9,es,Qwen AR,-7.029786595364726,-8.05280267917152,-6.044862008233246,962
+Qwen -> Fast-dLLM v2 (different weights),flores,k=2,en,Qwen AR,-5.988502825886968,-6.91590574349194,-5.035695004280511,962
+Qwen -> Fast-dLLM v2 (different weights),flores,k=2,es,Qwen AR,-9.809744435357942,-10.540033574440113,-9.05901476982342,962
+Qwen -> Fast-dLLM v2 (different weights),flores,k=4,en,Qwen AR,-10.588324238888163,-11.564136746490027,-9.607030761172004,962
+Qwen -> Fast-dLLM v2 (different weights),flores,k=4,es,Qwen AR,-19.384905269963635,-20.20901238593997,-18.555769576787533,962

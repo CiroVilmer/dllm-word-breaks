@@ -1,0 +1,15 @@
+comparison,benchmark,decoder,lang,anchor,value,ci_lo,ci_hi,n
+"AR -> diffusion, same weights (Nemotron)",mgsm,L2R,en,Nemotron-3B AR,-1.0,-4.5,2.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,L2R,es,Nemotron-3B AR,0.5,-4.5,5.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,en,Nemotron-3B AR,-1.0,-4.5,2.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,PARD t=0.9,es,Nemotron-3B AR,-0.5,-5.5,4.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=2,en,Nemotron-3B AR,-5.0,-9.5,-1.0,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=2,es,Nemotron-3B AR,-3.5,-8.5,1.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=4,en,Nemotron-3B AR,-10.5,-15.5,-5.5,200
+"AR -> diffusion, same weights (Nemotron)",mgsm,k=4,es,Nemotron-3B AR,-15.0,-21.0,-9.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,PARD t=0.9,en,Nemotron-3B L2R,0.0,-1.5,1.5,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,PARD t=0.9,es,Nemotron-3B L2R,-1.0,-2.5,0.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=2,en,Nemotron-3B L2R,-4.0,-9.0,1.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=2,es,Nemotron-3B L2R,-4.0,-9.0,1.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=4,en,Nemotron-3B L2R,-9.5,-14.5,-5.0,200
+"L2R -> diffusion decoder, same weights (Nemotron)",mgsm,k=4,es,Nemotron-3B L2R,-15.5,-21.5,-9.5,200

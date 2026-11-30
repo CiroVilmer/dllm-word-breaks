@@ -1,0 +1,50 @@
+Overwriting default num_fewshot of mgsm_native_cot_bn from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_de from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_fr from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_ja from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_ru from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_sw from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_te from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_th from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_zh from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 454.71it/s] 46%|████▌     | 92/200 [00:00<00:00, 456.25it/s] 70%|██████▉   | 139/200 [00:00<00:00, 458.48it/s] 92%|█████████▎| 185/200 [00:00<00:00, 458.65it/s]100%|██████████| 200/200 [00:00<00:00, 457.96it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 463.48it/s] 47%|████▋     | 94/200 [00:00<00:00, 463.55it/s] 70%|███████   | 141/200 [00:00<00:00, 462.95it/s] 94%|█████████▍| 188/200 [00:00<00:00, 462.21it/s]100%|██████████| 200/200 [00:00<00:00, 462.31it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 463.90it/s] 47%|████▋     | 94/200 [00:00<00:00, 463.07it/s] 70%|███████   | 141/200 [00:00<00:00, 463.02it/s] 94%|█████████▍| 188/200 [00:00<00:00, 464.01it/s]100%|██████████| 200/200 [00:00<00:00, 463.48it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 458.33it/s] 46%|████▌     | 92/200 [00:00<00:00, 459.15it/s] 69%|██████▉   | 138/200 [00:00<00:00, 458.78it/s] 92%|█████████▎| 185/200 [00:00<00:00, 460.28it/s]100%|██████████| 200/200 [00:00<00:00, 459.79it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 459.57it/s] 46%|████▋     | 93/200 [00:00<00:00, 460.25it/s] 70%|███████   | 140/200 [00:00<00:00, 460.98it/s] 94%|█████████▎| 187/200 [00:00<00:00, 461.49it/s]100%|██████████| 200/200 [00:00<00:00, 460.83it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 465.67it/s] 47%|████▋     | 94/200 [00:00<00:00, 465.30it/s] 70%|███████   | 141/200 [00:00<00:00, 465.23it/s] 94%|█████████▍| 188/200 [00:00<00:00, 465.67it/s]100%|██████████| 200/200 [00:00<00:00, 465.70it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 456.74it/s] 46%|████▋     | 93/200 [00:00<00:00, 460.74it/s] 70%|███████   | 140/200 [00:00<00:00, 460.59it/s] 94%|█████████▎| 187/200 [00:00<00:00, 460.16it/s]100%|██████████| 200/200 [00:00<00:00, 459.57it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 457.16it/s] 46%|████▌     | 92/200 [00:00<00:00, 458.63it/s] 69%|██████▉   | 138/200 [00:00<00:00, 458.27it/s] 92%|█████████▎| 185/200 [00:00<00:00, 459.14it/s]100%|██████████| 200/200 [00:00<00:00, 459.09it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 459.82it/s] 46%|████▌     | 92/200 [00:00<00:00, 458.65it/s] 70%|██████▉   | 139/200 [00:00<00:00, 461.40it/s] 93%|█████████▎| 186/200 [00:00<00:00, 461.50it/s]100%|██████████| 200/200 [00:00<00:00, 460.97it/s]
+Overwriting default num_fewshot of mgsm_native_cot_bn from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_de from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_fr from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_ja from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_ru from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_sw from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_te from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_th from None to 0
+Overwriting default num_fewshot of mgsm_native_cot_zh from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 22%|██▎       | 45/200 [00:00<00:00, 448.76it/s] 45%|████▌     | 90/200 [00:00<00:00, 448.26it/s] 68%|██████▊   | 135/200 [00:00<00:00, 448.22it/s] 90%|█████████ | 180/200 [00:00<00:00, 448.62it/s]100%|██████████| 200/200 [00:00<00:00, 448.35it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 455.19it/s] 46%|████▌     | 92/200 [00:00<00:00, 454.22it/s] 69%|██████▉   | 138/200 [00:00<00:00, 453.52it/s] 92%|█████████▏| 184/200 [00:00<00:00, 452.68it/s]100%|██████████| 200/200 [00:00<00:00, 452.48it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 452.64it/s] 46%|████▌     | 92/200 [00:00<00:00, 452.87it/s] 69%|██████▉   | 138/200 [00:00<00:00, 452.64it/s] 92%|█████████▏| 184/200 [00:00<00:00, 453.15it/s]100%|██████████| 200/200 [00:00<00:00, 452.71it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 452.65it/s] 46%|████▌     | 92/200 [00:00<00:00, 455.09it/s] 69%|██████▉   | 138/200 [00:00<00:00, 455.09it/s] 92%|█████████▏| 184/200 [00:00<00:00, 454.47it/s]100%|██████████| 200/200 [00:00<00:00, 454.50it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 452.76it/s] 46%|████▌     | 92/200 [00:00<00:00, 452.77it/s] 69%|██████▉   | 138/200 [00:00<00:00, 453.25it/s] 92%|█████████▏| 184/200 [00:00<00:00, 453.10it/s]100%|██████████| 200/200 [00:00<00:00, 452.85it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 462.14it/s] 47%|████▋     | 94/200 [00:00<00:00, 460.37it/s] 70%|███████   | 141/200 [00:00<00:00, 460.30it/s] 94%|█████████▍| 188/200 [00:00<00:00, 460.32it/s]100%|██████████| 200/200 [00:00<00:00, 460.51it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 452.20it/s] 46%|████▌     | 92/200 [00:00<00:00, 453.76it/s] 69%|██████▉   | 138/200 [00:00<00:00, 453.68it/s] 92%|█████████▏| 184/200 [00:00<00:00, 454.25it/s]100%|██████████| 200/200 [00:00<00:00, 453.84it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 457.50it/s] 46%|████▌     | 92/200 [00:00<00:00, 456.27it/s] 69%|██████▉   | 138/200 [00:00<00:00, 456.04it/s] 92%|█████████▏| 184/200 [00:00<00:00, 455.98it/s]100%|██████████| 200/200 [00:00<00:00, 456.18it/s]
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 457.74it/s] 46%|████▌     | 92/200 [00:00<00:00, 458.00it/s] 69%|██████▉   | 138/200 [00:00<00:00, 457.30it/s] 92%|█████████▏| 184/200 [00:00<00:00, 456.61it/s]100%|██████████| 200/200 [00:00<00:00, 456.84it/s]
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: out_words and nfe_gen_per_word are null in ja (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: broken_words@2 has no rows in ja (no whitespace word boundaries): broken-word columns are null for those items
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: out_words and nfe_gen_per_word are null in th (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: broken_words@2 has no rows in th (no whitespace word boundaries): broken-word columns are null for those items
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: out_words and nfe_gen_per_word are null in zh (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ar-ar-b32-s0: broken_words@2 has no rows in zh (no whitespace word boundaries): broken-word columns are null for those items
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: out_words and nfe_gen_per_word are null in ja (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: broken_words@2 has no rows in ja (no whitespace word boundaries): broken-word columns are null for those items
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: out_words and nfe_gen_per_word are null in th (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: broken_words@2 has no rows in th (no whitespace word boundaries): broken-word columns are null for those items
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: out_words and nfe_gen_per_word are null in zh (no whitespace word boundaries: no word count)
+  warning: nemo-b-mgsm11-nemotron-labs-diffusion-3b-ptau0.9-b32-s0: broken_words@2 has no rows in zh (no whitespace word boundaries): broken-word columns are null for those items
+wrote /home/franco/dllm-planners/results/nemo-b-mgsm11/items.csv: 3600 row(s) from 2 cell(s)
+excluded 0 cell(s) (no rows):

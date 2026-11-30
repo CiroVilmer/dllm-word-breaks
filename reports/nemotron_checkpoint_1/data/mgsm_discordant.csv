@@ -1,0 +1,15 @@
+comparison,decoder,anchor,lang,n,both_correct,only_decoder,only_anchor,neither,diff_pp
+"AR -> diffusion, same weights (Nemotron)",L2R,AR,es,200,161,12,11,16,0.5
+"AR -> diffusion, same weights (Nemotron)",L2R,AR,en,200,173,6,8,13,-1.0
+"AR -> diffusion, same weights (Nemotron)",PARD t=0.9,AR,es,200,160,11,12,17,-0.5
+"AR -> diffusion, same weights (Nemotron)",PARD t=0.9,AR,en,200,173,6,8,13,-1.0
+"AR -> diffusion, same weights (Nemotron)",k=2,AR,es,200,155,10,17,18,-3.5
+"AR -> diffusion, same weights (Nemotron)",k=2,AR,en,200,166,5,15,14,-5.0
+"AR -> diffusion, same weights (Nemotron)",k=4,AR,es,200,136,6,36,22,-15.0
+"AR -> diffusion, same weights (Nemotron)",k=4,AR,en,200,156,4,25,15,-10.5
+"L2R -> diffusion decoder, same weights (Nemotron)",PARD t=0.9,L2R,es,200,171,0,2,27,-1.0
+"L2R -> diffusion decoder, same weights (Nemotron)",PARD t=0.9,L2R,en,200,178,1,1,20,0.0
+"L2R -> diffusion decoder, same weights (Nemotron)",k=2,L2R,es,200,155,10,18,17,-4.0
+"L2R -> diffusion decoder, same weights (Nemotron)",k=2,L2R,en,200,161,10,18,11,-4.0
+"L2R -> diffusion decoder, same weights (Nemotron)",k=4,L2R,es,200,136,6,37,21,-15.5
+"L2R -> diffusion decoder, same weights (Nemotron)",k=4,L2R,en,200,156,4,23,17,-9.5

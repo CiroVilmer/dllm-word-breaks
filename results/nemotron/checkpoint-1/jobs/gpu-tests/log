@@ -1,0 +1,38 @@
+============================= test session starts ==============================
+platform linux -- Python 3.11.18, pytest-9.1.1, pluggy-1.7.0
+rootdir: /home/franco/dllm-planners
+configfile: pyproject.toml
+plugins: platformdirs-4.13.3, anyio-4.15.1
+collected 4 items
+
+tests/gpu/test_nemotron_gpu.py ....                                      [100%]
+
+==================================== PASSES ====================================
+_________________ test_diffusion_loop_matches_remote_generate __________________
+---------------------------- Captured stderr setup -----------------------------
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+------------------------------ Captured log setup ------------------------------
+WARNING  transformers.modeling_rope_utils:modeling_rope_utils.py:557 Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+----------------------------- Captured stdout call -----------------------------
+mgsm-es-0000: nfe ours (no prefill) 74, official 74, official - ours = 0
+mgsm-es-0002: nfe ours (no prefill) 69, official 69, official - ours = 0
+mgsm-en-0000: nfe ours (no prefill) 64, official 65, official - ours = 1
+mgsm-en-0002: nfe ours (no prefill) 59, official 58, official - ours = -1
+___________________ test_artificial_padding_within_tolerance ___________________
+----------------------------- Captured stdout call -----------------------------
+precision: {'before': {'matmul_allow_tf32': False, 'cudnn_allow_tf32': True, 'float32_matmul_precision': 'highest'}, 'during': {'matmul_allow_tf32': False, 'cudnn_allow_tf32': False, 'float32_matmul_precision': 'highest'}, 'tensors_cast_to_fp32': 237, 'how': 'the loaded weights cast to fp32 in place (exact from bf16), cast back after'}
+mgsm-es-0000 pad 1: {'diffusion_prefill': 0.00012493133544921875, 'kernel_diffusion_prefill': 0.0002155303955078125, 'vs_stock_diffusion_prefill': 0.000179290771484375, 'diffusion_block': 0.00016188621520996094, 'kernel_diffusion_block': 0.00012993812561035156, 'vs_stock_diffusion_block': 0.00010728836059570312, 'diffusion_commit': 6.660819053649902e-05, 'kernel_diffusion_commit': 4.9591064453125e-05, 'vs_stock_diffusion_commit': 4.863739013671875e-05, 'diffusion_max_abs_logit': 22.268224716186523, 'ar_encoder': 0.00012493133544921875, 'kernel_ar_encoder': 0.0002155303955078125, 'vs_stock_ar_encoder': 0.000179290771484375, 'ar_max_abs_logit': 34.71603012084961}
+mgsm-es-0000 pad 13: {'diffusion_prefill': 0.0001316070556640625, 'kernel_diffusion_prefill': 0.0002155303955078125, 'vs_stock_diffusion_prefill': 0.00014442205429077148, 'diffusion_block': 0.00011372566223144531, 'kernel_diffusion_block': 0.00012993812561035156, 'vs_stock_diffusion_block': 0.00014638900756835938, 'diffusion_commit': 6.866455078125e-05, 'kernel_diffusion_commit': 4.9591064453125e-05, 'vs_stock_diffusion_commit': 4.9591064453125e-05, 'diffusion_max_abs_logit': 22.268224716186523, 'ar_encoder': 0.0001316070556640625, 'kernel_ar_encoder': 0.0002155303955078125, 'vs_stock_ar_encoder': 0.00014442205429077148, 'ar_max_abs_logit': 34.71603012084961}
+mgsm-es-0000 pad 64: {'diffusion_prefill': 0.00014638900756835938, 'kernel_diffusion_prefill': 0.0002155303955078125, 'vs_stock_diffusion_prefill': 0.00017786026000976562, 'diffusion_block': 5.4717063903808594e-05, 'kernel_diffusion_block': 0.00012993812561035156, 'vs_stock_diffusion_block': 0.00010919570922851562, 'diffusion_commit': 5.8144330978393555e-05, 'kernel_diffusion_commit': 4.9591064453125e-05, 'vs_stock_diffusion_commit': 6.008148193359375e-05, 'diffusion_max_abs_logit': 22.268224716186523, 'ar_encoder': 0.00014638900756835938, 'kernel_ar_encoder': 0.0002155303955078125, 'vs_stock_ar_encoder': 0.00017786026000976562, 'ar_max_abs_logit': 34.71603012084961}
+mgsm-en-0000 pad 1: {'diffusion_prefill': 9.298324584960938e-05, 'kernel_diffusion_prefill': 0.000408172607421875, 'vs_stock_diffusion_prefill': 0.0004038810729980469, 'diffusion_block': 5.435943603515625e-05, 'kernel_diffusion_block': 0.0001010894775390625, 'vs_stock_diffusion_block': 7.724761962890625e-05, 'diffusion_commit': 3.3855438232421875e-05, 'kernel_diffusion_commit': 5.936622619628906e-05, 'vs_stock_diffusion_commit': 5.53131103515625e-05, 'diffusion_max_abs_logit': 24.714357376098633, 'ar_encoder': 9.298324584960938e-05, 'kernel_ar_encoder': 0.000408172607421875, 'vs_stock_ar_encoder': 0.0004038810729980469, 'ar_max_abs_logit': 33.815921783447266}
+mgsm-en-0000 pad 13: {'diffusion_prefill': 0.0002079010009765625, 'kernel_diffusion_prefill': 0.000408172607421875, 'vs_stock_diffusion_prefill': 0.0002155303955078125, 'diffusion_block': 7.82012939453125e-05, 'kernel_diffusion_block': 0.0001010894775390625, 'vs_stock_diffusion_block': 6.008148193359375e-05, 'diffusion_commit': 4.2438507080078125e-05, 'kernel_diffusion_commit': 5.936622619628906e-05, 'vs_stock_diffusion_commit': 4.482269287109375e-05, 'diffusion_max_abs_logit': 24.714357376098633, 'ar_encoder': 0.0002079010009765625, 'kernel_ar_encoder': 0.000408172607421875, 'vs_stock_ar_encoder': 0.0002155303955078125, 'ar_max_abs_logit': 33.815921783447266}
+mgsm-en-0000 pad 64: {'diffusion_prefill': 0.00017452239990234375, 'kernel_diffusion_prefill': 0.000408172607421875, 'vs_stock_diffusion_prefill': 0.00042438507080078125, 'diffusion_block': 7.2479248046875e-05, 'kernel_diffusion_block': 0.0001010894775390625, 'vs_stock_diffusion_block': 0.00011920928955078125, 'diffusion_commit': 4.00543212890625e-05, 'kernel_diffusion_commit': 5.936622619628906e-05, 'vs_stock_diffusion_commit': 7.200241088867188e-05, 'diffusion_max_abs_logit': 24.714357376098633, 'ar_encoder': 0.00017452239990234375, 'kernel_ar_encoder': 0.000408172607421875, 'vs_stock_ar_encoder': 0.00042438507080078125, 'ar_max_abs_logit': 33.815921783447266}
+--------------------------- Captured stdout teardown ---------------------------
+
+peak_allocated=15.03 GiB
+=========================== short test summary info ============================
+PASSED tests/gpu/test_nemotron_gpu.py::test_diffusion_loop_matches_remote_generate
+PASSED tests/gpu/test_nemotron_gpu.py::test_ar_loop_matches_remote_ar_generate
+PASSED tests/gpu/test_nemotron_gpu.py::test_artificial_padding_within_tolerance
+PASSED tests/gpu/test_nemotron_gpu.py::test_mode_flags_restored_after_ar_diffusion_and_a_raising_call
+========================= 4 passed in 81.22s (0:01:21) =========================

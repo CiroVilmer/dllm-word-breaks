@@ -1,0 +1,1 @@
+uv run python scripts/bench.py run configs/experiments/nemo-a-mgsm.yaml --only-cell 299462f96904 --no-report

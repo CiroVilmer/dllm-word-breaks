@@ -1,0 +1,59 @@
+benchmark,model,decoder,lang,metric,value,ci_lo,ci_hi,n,primary_scorer,secondary_scorer,secondary_value,secondary_ci_lo,secondary_ci_hi,secondary_n
+flores,Fast-dLLM v2,L2R,en,score,52.54225973185046,51.63860084179664,53.41406835784589,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,L2R,es,score,43.54683078361327,42.48819411165546,44.56272899763081,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,PARD t=0.9,en,score,52.370389031918926,51.479828126232086,53.24571256403404,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,PARD t=0.9,es,score,43.14977573674902,42.09819021304293,44.15067866838097,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,k=2,en,score,49.13398578683658,48.30465592074115,49.957448421329254,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,k=2,es,score,40.369817896755805,39.691570318579785,41.05700640844846,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,k=4,en,score,44.53416437383539,43.741977680868004,45.31933086958346,962,chrF++ (corpus),,,,,
+flores,Fast-dLLM v2,k=4,es,score,30.79465706215011,30.08788095968359,31.492882189975397,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,AR,en,score,51.3212932775212,50.259635985088515,52.36237149920564,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,AR,es,score,28.95291456733011,27.46442135715926,30.482431082569438,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,L2R,en,score,53.15887896068652,52.25405832218613,54.06304361796097,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,L2R,es,score,12.981453260644306,11.57586270236045,14.41066394464036,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,PARD t=0.9,en,score,53.06859485153242,52.16552572499211,53.97334454078887,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,PARD t=0.9,es,score,12.94085062587661,11.536003769698901,14.36479711710661,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,k=2,en,score,53.64964831410248,52.86641131581002,54.4073793879062,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,k=2,es,score,27.148028339835363,25.72953458706143,28.522764643854387,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,k=4,en,score,52.01422623528117,51.08285140540538,52.89653460343677,962,chrF++ (corpus),,,,,
+flores,Nemotron-3B,k=4,es,score,30.856710120450256,29.566642346419265,32.09054677592961,962,chrF++ (corpus),,,,,
+flores,Qwen,AR,en,score,55.12248861272355,54.191505780992294,56.02968286315449,962,chrF++ (corpus),,,,,
+flores,Qwen,AR,es,score,50.17956233211375,49.445309210095566,50.88603638675983,962,chrF++ (corpus),,,,,
+mgsm,Fast-dLLM v2,L2R,en,score,85.5,80.5,90.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",83.0,77.5,88.0,200
+mgsm,Fast-dLLM v2,L2R,es,score,67.0,60.5,73.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",64.5,57.5,71.0,200
+mgsm,Fast-dLLM v2,PARD t=0.9,en,score,86.5,81.5,91.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",83.5,78.0,88.5,200
+mgsm,Fast-dLLM v2,PARD t=0.9,es,score,65.0,58.5,71.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",63.5,56.5,70.0,200
+mgsm,Fast-dLLM v2,k=2,en,score,71.5,65.0,77.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",67.0,60.5,73.5,200
+mgsm,Fast-dLLM v2,k=2,es,score,51.0,44.0,58.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",46.0,39.0,53.0,200
+mgsm,Fast-dLLM v2,k=4,en,score,43.5,36.5,50.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",41.5,34.5,48.5,200
+mgsm,Fast-dLLM v2,k=4,es,score,15.0,10.5,20.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",12.0,8.0,17.0,200
+mgsm,Nemotron-3B,AR,en,score,90.5,86.5,94.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",9.0,5.0,13.0,200
+mgsm,Nemotron-3B,AR,de,score,79.5,73.5,85.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",37.5,31.0,44.5,200
+mgsm,Nemotron-3B,AR,es,score,86.0,81.0,90.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",34.5,28.0,41.0,200
+mgsm,Nemotron-3B,AR,fr,score,76.5,70.5,82.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",39.5,32.5,46.01249999999982,200
+mgsm,Nemotron-3B,AR,ja,score,69.5,63.0,75.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",43.5,36.5,50.5,200
+mgsm,Nemotron-3B,AR,zh,score,76.0,70.0,82.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",38.5,31.5,45.5,200
+mgsm,Nemotron-3B,AR,ru,score,82.0,76.5,87.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",39.0,32.0,45.5,200
+mgsm,Nemotron-3B,AR,th,score,73.0,66.5,79.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",36.0,29.5,42.5,200
+mgsm,Nemotron-3B,AR,bn,score,42.0,35.5,49.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",39.5,33.0,46.5,200
+mgsm,Nemotron-3B,AR,sw,score,10.5,6.5,15.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",9.5,5.5,13.5,200
+mgsm,Nemotron-3B,AR,te,score,2.5,0.5,5.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",2.5,0.5,5.0,200
+mgsm,Nemotron-3B,L2R,en,score,89.5,85.0,93.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",5.5,2.5,9.0,200
+mgsm,Nemotron-3B,L2R,es,score,86.5,81.5,91.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",29.5,23.5,36.0,200
+mgsm,Nemotron-3B,PARD t=0.9,en,score,89.5,85.0,93.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",5.0,2.0,8.0,200
+mgsm,Nemotron-3B,PARD t=0.9,de,score,78.5,73.0,84.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",36.0,29.5,42.5,200
+mgsm,Nemotron-3B,PARD t=0.9,es,score,85.5,80.5,90.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",29.5,23.5,35.5,200
+mgsm,Nemotron-3B,PARD t=0.9,fr,score,78.0,72.0,83.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",27.5,21.5,33.5,200
+mgsm,Nemotron-3B,PARD t=0.9,ja,score,75.5,69.5,81.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",56.0,49.0,62.5,200
+mgsm,Nemotron-3B,PARD t=0.9,zh,score,76.0,70.0,81.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",35.0,28.5,42.0,200
+mgsm,Nemotron-3B,PARD t=0.9,ru,score,80.5,75.0,86.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",39.5,33.0,46.0,200
+mgsm,Nemotron-3B,PARD t=0.9,th,score,76.5,70.5,82.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",27.0,21.0,33.0,200
+mgsm,Nemotron-3B,PARD t=0.9,bn,score,39.0,32.5,46.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",33.5,27.0,40.0,200
+mgsm,Nemotron-3B,PARD t=0.9,sw,score,11.5,7.5,16.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",8.5,5.0,12.5,200
+mgsm,Nemotron-3B,PARD t=0.9,te,score,3.0,1.0,5.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",2.5,0.5,5.0,200
+mgsm,Nemotron-3B,k=2,en,score,85.5,80.5,90.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",8.5,5.0,12.5,200
+mgsm,Nemotron-3B,k=2,es,score,82.5,77.0,87.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",43.0,36.0,50.0,200
+mgsm,Nemotron-3B,k=4,en,score,80.0,74.5,85.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",12.5,8.0,17.0,200
+mgsm,Nemotron-3B,k=4,es,score,71.0,64.5,77.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",39.0,32.5,46.0,200
+mgsm,Qwen,AR,en,score,89.5,85.0,93.5,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",79.0,73.0,84.5,200
+mgsm,Qwen,AR,es,score,81.0,75.5,86.0,200,"final_answer (exact match, pp)","flexible-extract (exact match, pp)",75.5,69.5,81.5,200

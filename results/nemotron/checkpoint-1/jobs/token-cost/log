@@ -1,0 +1,23 @@
+qwen2.5  bn ratio=4.194 [4.121, 4.268] median=4.188
+qwen2.5  de ratio=1.328 [1.312, 1.344] median=1.330
+qwen2.5  en ratio=1.000 [1.000, 1.000] median=1.000
+qwen2.5  es ratio=1.269 [1.252, 1.287] median=1.254
+qwen2.5  fr ratio=1.322 [1.304, 1.340] median=1.328
+qwen2.5  ja ratio=1.322 [1.300, 1.345] median=1.317
+qwen2.5  ru ratio=1.490 [1.467, 1.513] median=1.473
+qwen2.5  sw ratio=1.728 [1.704, 1.752] median=1.728
+qwen2.5  te ratio=6.254 [6.140, 6.369] median=6.145
+qwen2.5  th ratio=2.125 [2.090, 2.161] median=2.120
+qwen2.5  zh ratio=1.082 [1.064, 1.101] median=1.074
+nemotron bn ratio=1.877 [1.848, 1.906] median=1.853
+nemotron de ratio=1.176 [1.162, 1.190] median=1.182
+nemotron en ratio=1.000 [1.000, 1.000] median=1.000
+nemotron es ratio=1.158 [1.142, 1.174] median=1.140
+nemotron fr ratio=1.161 [1.145, 1.177] median=1.154
+nemotron ja ratio=1.406 [1.381, 1.430] median=1.418
+nemotron ru ratio=1.337 [1.318, 1.356] median=1.325
+nemotron sw ratio=1.602 [1.578, 1.624] median=1.590
+nemotron te ratio=2.074 [2.042, 2.107] median=2.057
+nemotron th ratio=1.970 [1.938, 2.001] median=1.967
+nemotron zh ratio=1.373 [1.350, 1.396] median=1.364
+wrote results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv, .md, .json

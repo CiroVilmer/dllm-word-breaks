@@ -1,0 +1,1 @@
+uv run python scripts/nemotron_report.py --no-figures --out-dir results/nemotron/checkpoint-1/tables/report-20261128T213529Z --items results/nemo-a-mgsm/items.csv --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv

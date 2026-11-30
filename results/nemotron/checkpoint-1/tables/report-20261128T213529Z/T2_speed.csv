@@ -1,0 +1,41 @@
+benchmark,model,decoder,lang,metric,value,ci_lo,ci_hi,n
+mgsm,Nemotron-3B,AR,en,forwards_per_token,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,AR,es,forwards_per_token,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,L2R,en,forwards_per_token,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,L2R,es,forwards_per_token,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,PARD t=0.9,en,forwards_per_token,0.4286404666977338,0.4162448245599516,0.4412117470558102,200
+mgsm,Nemotron-3B,PARD t=0.9,es,forwards_per_token,0.44488932224135425,0.43321605015692494,0.4572644455067091,200
+mgsm,Nemotron-3B,k=2,en,forwards_per_token,0.5506223395657094,0.5482994675972053,0.5529509165222519,200
+mgsm,Nemotron-3B,k=2,es,forwards_per_token,0.5599140029206555,0.5566508172888537,0.5632054753991771,200
+mgsm,Nemotron-3B,k=4,en,forwards_per_token,0.2939785596188377,0.29271886957475113,0.2952771685525631,200
+mgsm,Nemotron-3B,k=4,es,forwards_per_token,0.2976381700279612,0.29591205538769294,0.29949674316170577,200
+mgsm,Nemotron-3B,AR,en,forwards_per_word,2.424911216441494,2.355562024707101,2.4989675868658563,200
+mgsm,Nemotron-3B,AR,es,forwards_per_word,2.951445108219149,2.8539019126356,3.0548146891834382,200
+mgsm,Nemotron-3B,L2R,en,forwards_per_word,2.427343237499468,2.3657109231266813,2.49093828480088,200
+mgsm,Nemotron-3B,L2R,es,forwards_per_word,3.003837160675107,2.909560300947302,3.1015143599957153,200
+mgsm,Nemotron-3B,PARD t=0.9,en,forwards_per_word,1.0101384244190463,0.9860834869938698,1.0345406819469691,200
+mgsm,Nemotron-3B,PARD t=0.9,es,forwards_per_word,1.3161919522142775,1.2831323121538891,1.3506769940261723,200
+mgsm,Nemotron-3B,k=2,en,forwards_per_word,1.3392790450374974,1.3050929725496971,1.3748342522946821,200
+mgsm,Nemotron-3B,k=2,es,forwards_per_word,1.6963115950409253,1.6376809502465057,1.758359787177698,200
+mgsm,Nemotron-3B,k=4,en,forwards_per_word,0.7340720979234229,0.7117271949219266,0.7578190815967177,200
+mgsm,Nemotron-3B,k=4,es,forwards_per_word,0.9117244014832622,0.871477651194033,0.9567301390913626,200
+mgsm,Nemotron-3B,AR,en,nfe_total,298.35,284.88962499999997,312.205,200
+mgsm,Nemotron-3B,AR,es,nfe_total,241.37,228.00475,255.555,200
+mgsm,Nemotron-3B,L2R,en,nfe_total,291.885,278.939875,305.62012500000003,200
+mgsm,Nemotron-3B,L2R,es,nfe_total,242.7,228.92487500000001,257.58025,200
+mgsm,Nemotron-3B,PARD t=0.9,en,nfe_total,124.885,117.839875,132.18,200
+mgsm,Nemotron-3B,PARD t=0.9,es,nfe_total,107.845,101.26475,115.07,200
+mgsm,Nemotron-3B,k=2,en,nfe_total,153.44,147.35987500000002,160.035125,200
+mgsm,Nemotron-3B,k=2,es,nfe_total,138.635,131.25975,146.695,200
+mgsm,Nemotron-3B,k=4,en,nfe_total,82.84,79.314875,86.57012499999999,200
+mgsm,Nemotron-3B,k=4,es,nfe_total,75.445,71.265,79.790125,200
+mgsm,Nemotron-3B,AR,en,tokens_per_forward,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,AR,es,tokens_per_forward,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,L2R,en,tokens_per_forward,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,L2R,es,tokens_per_forward,1.0,1.0,1.0,200
+mgsm,Nemotron-3B,PARD t=0.9,en,tokens_per_forward,2.4272835300613327,2.366056177468628,2.488746688531062,200
+mgsm,Nemotron-3B,PARD t=0.9,es,tokens_per_forward,2.2896121454048517,2.233118237746465,2.3459610700057114,200
+mgsm,Nemotron-3B,k=2,en,tokens_per_forward,1.8071970496950838,1.7977042004620003,1.8165118656128523,200
+mgsm,Nemotron-3B,k=2,es,tokens_per_forward,1.7659518294904364,1.7535853110546797,1.7784475965479216,200
+mgsm,Nemotron-3B,k=4,en,tokens_per_forward,3.381049225705417,3.363739824484206,3.3980111802834485,200
+mgsm,Nemotron-3B,k=4,es,tokens_per_forward,3.3218672080943907,3.298269665856945,3.3453876363251998,200

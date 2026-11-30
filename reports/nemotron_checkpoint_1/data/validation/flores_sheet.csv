@@ -1,0 +1,455 @@
+row,cell,label,sample_id,lang,kind,source,output,extracted
+1,nemo-k4,Nemotron k=4,flores-es-0352,es,after_label_line,"There were also toilets in ancient Egypt, Persia and China. In Roman civilization, toilets were sometimes part of public bath houses where men and women were together in mixed company.","La español sería:
+También había bainas en el Egipto, Persia y China. En la civil civilización romana, los baños públicos a veces incluían bainas, donde los hombres y mujeres se encuentran juntos en compañía mi.
+
+**Nota:**
+- ""Toinas"" es el traducción de ""toilets"" (a ""unque ""bainas"" o ""restrooms"" también ser más común). contextos).
+- ""Mixed company"" se trad como "" ""mioría mi"" ( (mi "" ""mi company"" es ""mioría mi mi"" ""mioría mi"" es","También había bainas en el Egipto, Persia y China. En la civil civilización romana, los baños públicos a veces incluían bainas, donde los hombres y mujeres se encuentran juntos en compañía mi."
+2,nemo-l2r,Nemotron L2R,flores-es-0979,es,after_label_line,"Therefore, reading this grammar primer would help you learn much about Persian grammar and understand phrases better.","**Spanish sentence:**
+Por lo tanto, leer este libro de gramática te ayudará a aprender mucho sobre la gramática persa y entender mejor las frases.
+
+**Explanation:**
+- ""Therefore"" → ""Por lo tanto"" (conjunction for logical conclusion).
+- ""Reading this grammar primer"" → ""Leer este libro de gramática"" (adjusting ""primer"" to ""libro"" for natural phrasing).
+- ""Would help you learn much about Persian grammar"" → ""Te ayudará a aprender mucho sobre la gramática persa"" (using ""te ayud","Por lo tanto, leer este libro de gramática te ayudará a aprender mucho sobre la gramática persa y entender mejor las frases."
+3,nemo-k4,Nemotron k=4,flores-en-0989,en,first_line,"Si recolecta «especímenes» durante una visita a un jardín organizado formalmente, provocará que lo expulsen, sin lugar a debate.","If you collect 'specical specimens' during a visit to a formally organized garden, they will exp you without debate.
+
+**Explanation:**
+- **""recolecta 'especimens'""** → ""collect 'specical specimens'"" (note: ""specimens"" is the correct term in English; "" ""esimens"" is a typo).
+- **""organizado formalmente""** → ""formformally organized"" (
+","If you collect 'specical specimens' during a visit to a formally organized garden, they will exp you without debate."
+4,fd-pard,Fast-dLLM v2 PARD,flores-en-0116,en,first_line,"Este año, la escasez de recursos monetarios y la poca priorización, comparado con otras enfermedades, han provocado demoras en la ejecución de los planes de entrega de la vacuna en las regiones históricamente más vulnerables.","This year, the scarcity of monetary resources and the lack of prioritization, when compared to other diseases, have caused delays in the execution of vaccination plans in historically most vulnerable regions.","This year, the scarcity of monetary resources and the lack of prioritization, when compared to other diseases, have caused delays in the execution of vaccination plans in historically most vulnerable regions."
+5,nemo-l2r,Nemotron L2R,flores-en-0873,en,first_line,"El término clima severo refiere, en general, a cualquier fenómeno climático riesgoso que sea capaz de provocar daños, alteraciones sociales graves o la muerte de personas.","The term severe weather refers, in general, to any weather phenomenon that is hazardous and capable of causing damage, serious social changes, or the death of people.","The term severe weather refers, in general, to any weather phenomenon that is hazardous and capable of causing damage, serious social changes, or the death of people."
+6,nemo-pard,Nemotron PARD,flores-es-0375,es,after_label_line,"Over time, as the new population begins to adapt to their new environment, they start to look less and less like the other population.","Spanish sentence:
+*Con el tiempo, a medida que la nueva población comienza a adaptarse a su nuevo entorno, comienzan a parecer menos y menos como la otra población.*
+
+**Explanation:**
+- **""Con el tiempo""** = ""Over time""
+- **""A medida que""** = ""as"" (formal/natural)
+- **""Adaptarse""** = ""adapt to"" (reflexive form)
+- **""Nuevo entorno""** = ""new environment""
+- **""Comienzan a parecer""** = ""start to look"" (more natural than","Con el tiempo, a medida que la nueva población comienza a adaptarse a su nuevo entorno, comienzan a parecer menos y menos como la otra población."
+7,qwen-ar,Qwen2.5-7B AR,flores-es-0234,es,first_line,"108 plates of Chhappan Bhog (in Hinduism, 56 different edible items, like, sweets, fruits, nuts, dishes etc. which are offered to deity) were served to Baba Shyam.","Se sirvieron 108 platos de Chhappan Bhog a Baba Shyam.
+
+Para proporcionar una versión más natural en español, podríamos decir:
+
+""Se ofrecieron 108 platos de Chhappan Bhog a Baba Shyam.""
+
+Aquí, ""ofrecieron"" se usa en lugar de ""sirvieron"" para reflejar mejor el significado de Chhappan Bhog, que implica ofrendas o alimentos ofrecidos a un dios o deidad.",Se sirvieron 108 platos de Chhappan Bhog a Baba Shyam.
+8,nemo-l2r,Nemotron L2R,flores-es-0538,es,after_label_line,"The lower the tension, the more positive the life force present. Every person has the potential to find absolute peace and contentment.","**Spanish sentence:**
+""Cuanto menor la tensión, más positiva la fuerza vital presente. Cada persona tiene el potencial de encontrar la paz absoluta y el bienestar.""
+
+**Explanation:**
+- **""Cuanto menor la tensión""** translates to ""The lower the tension"" (using ""cuanto menor"" for a natural, conversational tone).
+- **""Más positiva la fuerza vital presente""** corresponds to ""the more positive the life force present.""
+- **""Cada persona tiene el potencial de encontrar la paz absoluta y el bienestar""** mirrors ""Every person has the potential to find absolute peace and","Cuanto menor la tensión, más positiva la fuerza vital presente. Cada persona tiene el potencial de encontrar la paz absoluta y el bienestar."
+9,nemo-k2,Nemotron k=2,flores-es-0014,es,first_line,"We agree with the USOC's statement that the interests of our athletes and clubs, and their sport, may be better served by moving forward with meaningful change within our organization, rather than decertification.","**De acuerdo con la declaración del USOOC de que los intereses de nuestros atletas y nuestros equipos, y su deporte, podrían ser mejor servados por avanzar con un cambio significativo real dentro de nuestra organización, en lugar de descertificarse.**
+
+**Explanation:**
+- **""We agree with the USOC's statement""** → ""De acuerdo con la declaración del USOOC""
+- **""the interests of our athletes and clubs, and their sport""** → ""los intereses de nuestros atletas y nuestros equipos, y su deporte"" ( ""clubsubs"" is translated as ""equipos","De acuerdo con la declaración del USOOC de que los intereses de nuestros atletas y nuestros equipos, y su deporte, podrían ser mejor servados por avanzar con un cambio significativo real dentro de nuestra organización, en lugar de descertificarse."
+10,qwen-ar,Qwen2.5-7B AR,flores-en-0151,en,first_line,"El portavoz de Medecines Sans Frontiere, Richard Veerman, comentó: «Angola se dirige hacia el brote más severo que jamás haya enfrentado y su situación continúa siendo muy grave».","The spokesperson for Médecins Sans Frontières, Richard Veerman, commented: ""Angola is heading towards the most severe outbreak it has ever faced, and its situation continues to be very grave.""","The spokesperson for Médecins Sans Frontières, Richard Veerman, commented: ""Angola is heading towards the most severe outbreak it has ever faced, and its situation continues to be very grave."""
+11,fd-k2,Fast-dLLM v2 k=2,flores-es-0588,es,inline_label,"A couple may decide it is not in their best interest, or in the interest of their child, to raise a baby.","Spanish sentence:: Un cuadro pareja puede decid que no no es en su mejor interes o o en el interes de su hijo, criarrear un bebe","Un cuadro pareja puede decid que no no es en su mejor interes o o en el interes de su hijo, criarrear un bebe"
+12,qwen-ar,Qwen2.5-7B AR,flores-en-0866,en,first_line,"Hoy en día, muchos lapones trabajan en actividades comerciales modernas. El turismo representa un importante ingreso en Laponia, la región sámi.","Today, many Laplanders work in modern commercial activities. Tourism represents an important income in Lapland, the Sámi region.","Today, many Laplanders work in modern commercial activities. Tourism represents an important income in Lapland, the Sámi region."
+13,nemo-k2,Nemotron k=2,flores-es-0508,es,inline_label,"While project based learning should make learning easier and more interesting, scaffolding goes a step beyond.","La traducción es: ""El aprendizaje debería hacer el más fácil y más interesante, pero el andescado va un paso más allá.""
+
+**Explicación:**
+- **""While project based learning should make learning easier and more interesting""** → ""El aprendizaje debería hacer el más fácil y más interesante"" (el ""learning"" se se refiere como proceso).
+- **""scaffolding goes a step beyond""** → ""el andescado va un paso más allá"" (el ""scaffolding"" es un término técnicoico en secciones de educación, y ""andescado"" es un término común en","El aprendizaje debería hacer el más fácil y más interesante, pero el andescado va un paso más allá."
+14,fd-k4,Fast-dLLM v2 k=4,flores-en-0576,en,inline_label,"Tienen extremidades escamadas y con garras, ponen huevos y se desplazan sobre sus patas traseras al igual que el T-Rex.","The sentence in English translates to ""They have scaly extrem with claws claws claws, lay eggs, and move on their hind hind legs, just like T T-Rex."" However
+ that that the a a slight in the the translation sentence "" ""claws with claws claws claws"" is not a. The correct be be ""claws claws claws claws"" or ""claws claws claws claws claws
+
+ ""They have sc claws"""" "" ""lay eggs claws"" and ""move on their hind legs"""" are "" ""They have claws claws"" and "" ""They on on hind legs"" respectively "" "" "" T T-Rex","""They have scaly extrem with claws claws claws, lay eggs, and move on their hind hind legs, just like T T-Rex."" However"
+15,nemo-k4,Nemotron k=4,flores-es-0935,es,first_line,"Generally speaking, there is no point in even looking for discounts for business or first-class seats on direct flights from A to B.","**En general, no tiene no sentido en buscar incluso descuentos para asientos de primera clase en vuelo directa de A a B.**","En general, no tiene no sentido en buscar incluso descuentos para asientos de primera clase en vuelo directa de A a B."
+16,nemo-k2,Nemotron k=2,flores-es-0987,es,first_line,"In Japan, the first cherry blossom parties were hosted by the emperor only for himself and other members of the aristocracy around the Imperial Court.","**En Japón, las primeras fiestas de cerezos en primavera fueron celebradas por el emperador solo para sí mismo y para otros miembros de la aristocracia alrededor del Palacio Imperial.**
+
+**Explicación de las cambios:**
+- **""cherry blossom"" → ""cere en primavera""**: ""Cherry blossom"" se traduce como ""cerezos en primavera"" ya que los cerezos son flores que flore en primavera.
+- **""parties"" → ""fiestas""**: ""Parties"" se traduce como ""fiestas"" en referencias a celebraciones o eventos.
+- **""","En Japón, las primeras fiestas de cerezos en primavera fueron celebradas por el emperador solo para sí mismo y para otros miembros de la aristocracia alrededor del Palacio Imperial."
+17,qwen-ar,Qwen2.5-7B AR,flores-es-0251,es,first_line,It is reported that some 9400 homes in the region are without water and approximately 100 without electricity.,Se informa que alrededor de 9400 hogares en la región carecen de agua y aproximadamente 100 carecen de electricidad.,Se informa que alrededor de 9400 hogares en la región carecen de agua y aproximadamente 100 carecen de electricidad.
+18,fd-k4,Fast-dLLM v2 k=4,flores-es-0878,es,first_line,Anyone planning a visit to a country that could be considered a war zone should get professional training.,"""::: C que esta a a un a que que podría puede ser ser una zona de guerra, debe debe obtenerar profesional.""
+
+ación","::: C que esta a a un a que que podría puede ser ser una zona de guerra, debe debe obtenerar profesional."
+19,nemo-ar,Nemotron AR,flores-es-0320,es,after_label_line,"Tommy Dreamer said ""Luna was the first Queen of Extreme. My first manager. Luna passed away on the night of two moons. Pretty unique just like her. Strong woman.""","**Spanish sentence:**
+""Tommy Dreamer dijo: 'Luna fue la primera reina de lo extremo. Mi primer gerente. Luna murió el día de dos lunas. Muy única, como ella. Mujer fuerte.'""
+
+**Explanation:**
+- ""Luna fue la primera reina de lo extremo"" = ""Luna was the first Queen of Extreme.""
+- ""Mi primer gerente"" = ""My first manager.""
+- ""Luna murió el día de dos lunas"" = ""Luna passed away on the night of two moons."" (Note: ""","Tommy Dreamer dijo: 'Luna fue la primera reina de lo extremo. Mi primer gerente. Luna murió el día de dos lunas. Muy única, como ella. Mujer fuerte.'"
+20,nemo-k2,Nemotron k=2,flores-es-0868,es,first_line,"If the country you will be visiting becomes subject to a travel advisory, your travel health insurance or your trip cancellation insurance may be affected.","La país/a que estés visitando se convierta a una advertencia de viaje, tu seguro de salud de viaje o tu de seguro de cancelación de viaje se podría estar afectado.
+
+**Explicación:**
+- **""the country you will be visiting""** → ""el país/a que estés visitando"" (el ""estés"" es el presente subjivo de ""estar"" para para el sub futuro).
+- **"" **"" → ""se convierta"" (el presente subjivo de ""convertirse"" para el sub futuro).
+- **""your travel health insurance""** →","La país/a que estés visitando se convierta a una advertencia de viaje, tu seguro de salud de viaje o tu de seguro de cancelación de viaje se podría estar afectado."
+21,nemo-l2r,Nemotron L2R,flores-es-0981,es,after_label_line,"However, people who know a little Spanish may hastily conclude that Portuguese is close enough that it need not be studied separately.","**Spanish sentence:**
+Sin embargo, las personas que conocen un poco de español pueden conjeturar rápidamente que el portugués es lo suficientemente cercano como para no necesitarlo estudiar por separado.
+
+**Explanation:**
+- **""However""** → ""Sin embargo"" (conjunction for contrast).
+- **""People who know a little Spanish""** → ""Las personas que conocen un poco de español"" (passive voice for ""know"").
+- **""May hastily conclude""** → ""pueden conjeturar rápidamente"" (""conjeturar"" = to conjecture, ""rapidamente","Sin embargo, las personas que conocen un poco de español pueden conjeturar rápidamente que el portugués es lo suficientemente cercano como para no necesitarlo estudiar por separado."
+22,nemo-k2,Nemotron k=2,flores-es-0589,es,first_line,These couples may choose to make an adoption plan for their baby.,"Spanish couples may choose to make un plan de adopción para su beb.
+
+**Explanation:**
+- **""Adoption plan""** translates to **""plan de adopción""** (adoption plan plan de adopción).
+- **""Their baby""** becomes **""su beb""** (their baby, with ""su"" for possession and ""beb"" for baby).
+- The structure maintains the original meaning and tone.",Spanish couples may choose to make un plan de adopción para su beb.
+23,nemo-pard,Nemotron PARD,flores-es-0461,es,after_label_line,"In fact, it is not easy to find at all even if one knew it existed. Once inside the cave, it is a total isolation.","**Spanish sentence:**
+""En realidad, no es muy fácil encontrarla en absoluto, incluso si se sabía que existía. Una vez dentro de la cueva, es una total aislamiento.""
+
+**Explanation:**
+- **""En realidad""** = ""In fact"" or ""Actually""
+- **""No es muy fácil encontrarla""** = ""It is not easy to find it"" (using ""la"" for ""it"" as a feminine noun, though the original uses ""it"" – adjust if needed)
+- **""En absoluto""** = ""at all""
+- **""","En realidad, no es muy fácil encontrarla en absoluto, incluso si se sabía que existía. Una vez dentro de la cueva, es una total aislamiento."
+24,nemo-l2r,Nemotron L2R,flores-es-0264,es,after_label_line,California Governor Arnold Schwarzenegger signed into law a bill that bans the sale or rental of violent video games to minors.,"**Spanish sentence:**
+""El gobernador de California, Arnold Schwarzenegger, firmó en ley una ley que prohíbe el venta o alquiler de videojuegos violentos a menores.""
+
+**Explanation:**
+- ""Governor"" → ""gobernador"" (male, as Schwarzenegger is male).
+- ""Arnold Schwarzenegger"" → ""Arnold Schwarzenegger"" (same name).
+- ""Signed into law"" → ""firmó en ley"" (formal phrasing for signing legislation).
+- ""Bill"" → ""ley","El gobernador de California, Arnold Schwarzenegger, firmó en ley una ley que prohíbe el venta o alquiler de videojuegos violentos a menores."
+25,nemo-ar,Nemotron AR,flores-en-0379,en,first_line,"El alimento de las plantas se genera con la energía solar, gracias a la fotosíntesis. Además, ellas nos ofrecen sombra.","The plant food is produced using solar energy, thanks to photosynthesis. Additionally, they provide shade.","The plant food is produced using solar energy, thanks to photosynthesis. Additionally, they provide shade."
+26,nemo-pard,Nemotron PARD,flores-en-0684,en,first_line,"La solución viene de la mano de la tecnología, a través de las excursiones virtuales. Los alumnos pueden observar los objetos exhibidos en un museo, visitar un acuario o contemplar hermosas obras de arte sentados con su clase.","The solution comes from the technology, through virtual excursions. Students can observe the objects on display in a museum, visit an aquarium, or admire beautiful works of art while sitting with their class.","The solution comes from the technology, through virtual excursions. Students can observe the objects on display in a museum, visit an aquarium, or admire beautiful works of art while sitting with their class."
+27,nemo-l2r,Nemotron L2R,flores-es-0297,es,after_label_line,Martelly swore in a new Provisional Electoral Council (CEP) of nine members yesterday.,"**Spanish sentence:**
+*Martelly juró en un nuevo Consejo Electoral Provisional (CEP) de nueve miembros ayer.*
+
+**Explanation:**
+- **""Juró""** (third person singular of *jurar*) = ""sweared"" (formal verb for ""swear"").
+- **""Un nuevo Consejo Electoral Provisional (CEP)""** = ""a new Provisional Electoral Council (CEP)"" (with the acronym in parentheses for clarity).
+- **""De nueve miembros ayer""** = ""of nine members yesterday"" (using *ayer* for ""yesterday""",Martelly juró en un nuevo Consejo Electoral Provisional (CEP) de nueve miembros ayer.
+28,nemo-pard,Nemotron PARD,flores-es-0349,es,after_label_line,"The moisture on your hands will react with the outer layers, which will feel funny and form a sort of shell.","**Spanish sentence:**
+""La humedad en tus manos reaccionará con las capas externas, lo que te sentirá extraño y formará un tipo de cascarilla.""
+
+**Explanation:**
+- ""La humedad"" replaces ""The moisture.""
+- ""En tus manos"" specifies the location.
+- ""Reaccionará"" = ""will react.""
+- ""Las capas externas"" = ""the outer layers.""
+- ""Lo que te sentirá extraño"" = ""which will feel funny"" (using ""estranjo"" for ""funny","La humedad en tus manos reaccionará con las capas externas, lo que te sentirá extraño y formará un tipo de cascarilla."
+29,fd-k2,Fast-dLLM v2 k=2,flores-en-0758,en,inline_label,"Es prácticamente imposible cambiar dinero de las Islas Malvinas fuera del archipiélago, por ello, procure hacerlo antes de marcharse.","The sentence in English would be: ""It is practically impossible to change money in the Falkland Islands outside of the archipelago, so is recommended to do it before leaving.""","It is practically impossible to change money in the Falkland Islands outside of the archipelago, so is recommended to do it before leaving."
+30,nemo-ar,Nemotron AR,flores-es-0910,es,first_line,"A satellite phone is not generally a replacement for a mobile phone, as you have to be outdoors with clear line of sight to the satellite to make a phone call.","A teléfono satelite no es generalmente una sustitución para un teléfono móvil, ya que debes estar al aire libre con una línea de visión clara hacia el satélite para hacer un llamado.","A teléfono satelite no es generalmente una sustitución para un teléfono móvil, ya que debes estar al aire libre con una línea de visión clara hacia el satélite para hacer un llamado."
+31,nemo-k4,Nemotron k=4,flores-en-0202,en,first_line,"Arly Velásquez, de México, obtuvo la posición número quince en el Super-G masculino sentado. Adam Hall, de Nueva Zelanda, finalizó en el puesto nueve en la categoría Super-G masculina.","Arly Velquezquezquez, from Mexico, finished the15th position in the Super-G men. Adam Hall, from New Zealand, finished 9th in the Super-G women.","Arly Velquezquezquez, from Mexico, finished the15th position in the Super-G men. Adam Hall, from New Zealand, finished 9th in the Super-G women."
+32,nemo-k4,Nemotron k=4,flores-es-0786,es,inline_label,"Sharks do exist, however they rarely attack humans. Most sharks are scared of humans and would swim away.","Spanish sentence: *Los peces existen, aunque raramente atacan a humanos. La mayoría de los peces temen de humanos y se van.*","Los peces existen, aunque raramente atacan a humanos. La mayoría de los peces temen de humanos y se van."
+33,fd-pard,Fast-dLLM v2 PARD,flores-es-0944,es,first_line,"The broad boulevards, glass-fronted buildings and modern shopping centers are dotted with traditional red-tiled roofs, the 18th century market, and old mosques and churches, although the city has an atmosphere more of Mediterranean Europe than traditional Turkey.","Las amplias avenidas, los edificios de cristal y los modernos centros comerciales están decorados con techos rojos tradicionales, el mercado del siglo XVIII, y mezquitas y iglesias antiguas, a pesar de que la ciudad tiene un ambiente más europeo mediterráneo que turco tradicional.","Las amplias avenidas, los edificios de cristal y los modernos centros comerciales están decorados con techos rojos tradicionales, el mercado del siglo XVIII, y mezquitas y iglesias antiguas, a pesar de que la ciudad tiene un ambiente más europeo mediterráneo que turco tradicional."
+34,fd-k2,Fast-dLLM v2 k=2,flores-es-0318,es,inline_label,Xinhua reported that government investigators recovered two 'black box' flight recorders on Wednesday.,Spanish sentence: Xinhua informó que los investigadores del gobierno recuperaron dos 'ccajas negcajas' grabadoras de vuelo el miércoles.,Xinhua informó que los investigadores del gobierno recuperaron dos 'ccajas negcajas' grabadoras de vuelo el miércoles.
+35,nemo-ar,Nemotron AR,flores-es-0041,es,first_line,The 802.11n standard operates on both the 2.4Ghz and 5.0Ghz frequencies.,La norma 802.11n opera en ambas frecuencias 2.4 GHz y 5.0 GHz.,La norma 802.11n opera en ambas frecuencias 2.4 GHz y 5.0 GHz.
+36,nemo-l2r,Nemotron L2R,flores-es-0101,es,first_line,"However, the percentage of XDR-TB in the entire group of people with tuberculosis still seems to be low; 6,000 of the total 330,000 people infected at any particular moment in South Africa.","A pesar de eso, el porcentaje de XDR-TB en el grupo total de personas con tuberculosis aún parece bajo; 6,000 de los 330,000 personas infectadas en cualquier momento dado en Sudáfrica.","A pesar de eso, el porcentaje de XDR-TB en el grupo total de personas con tuberculosis aún parece bajo; 6,000 de los 330,000 personas infectadas en cualquier momento dado en Sudáfrica."
+37,nemo-pard,Nemotron PARD,flores-es-0077,es,after_label_line,Fourteen schools in Hawaii located on or near coastlines were closed all of Wednesday despite the warnings being lifted.,"**Spanish sentence:**
+""Catorce escuelas en Hawái ubicadas en o cerca de la costa se cerraron todo el miércoles a pesar de que los aviso se hubiera levantado.""
+
+**Explanation:**
+- **""Catorce escuelas""** = ""Fourteen schools""
+- **""en Hawái""** = ""in Hawaii""
+- **""ubicadas en o cerca de la costa""** = ""located on or near coastlines""
+- **""se cerraron todo el miércoles""** = ""were closed all of Wednesday"" (note: ""toda""",Catorce escuelas en Hawái ubicadas en o cerca de la costa se cerraron todo el miércoles a pesar de que los aviso se hubiera levantado.
+38,nemo-k2,Nemotron k=2,flores-es-0274,es,first_line,"Her first was the Slalom, where she earned a Did Not Finish in her first run. 36 of the 116 competitors had the same result in that race.","La primera carrera fue el Slalom, donde obtuvo un resultado de ""No Completado"" en su primer intento. 36 de los 116 competidores tuvieron el mismo resultado en esa carrera.
+
+**Explicación:**
+- **""Slalom""** se mantiene como nombre (sustantivo).
+- **""Earn a Did Not Finish""** se traduce como ""obtener un resultado de 'No Completado'"" (el término ""No Completado"" es común en contextos deportivos para español).
+- **""In first run""** se convierte como ""en su","La primera carrera fue el Slalom, donde obtuvo un resultado de ""No Completado"" en su primer intento. 36 de los 116 competidores tuvieron el mismo resultado en esa carrera."
+39,nemo-ar,Nemotron AR,flores-es-0894,es,after_label_line,Travellers who had an easy time adjusting to the new culture sometimes have a particularly hard time readjusting to their native culture.,"**Spanish sentence:**
+Los viajeros que tenían una buena adaptación al nuevo cultura a veces tienen una dificultad particular para reajustarse a su cultura nativa.
+
+**Explanation:**
+- **""Travellers""** → ""viajeros"" (nouns, plural).
+- **""had an easy time adjusting""** → ""tienen una buena adaptación"" (present tense, as the focus is on the general tendency).
+- **""to the new culture""** → ""al nuevo cultura"" (direct object, ""cultura"" is feminine, so ""al"" is used).
+-",Los viajeros que tenían una buena adaptación al nuevo cultura a veces tienen una dificultad particular para reajustarse a su cultura nativa.
+40,qwen-ar,Qwen2.5-7B AR,flores-es-0866,es,first_line,"Today many Sámi work in modern trades. Tourism is an important income in Sápmi, the Sámi area.","Hoy muchos saamas trabajan en oficios modernos. El turismo es una importante fuente de ingresos en Sápmi, la zona saama.","Hoy muchos saamas trabajan en oficios modernos. El turismo es una importante fuente de ingresos en Sápmi, la zona saama."
+41,nemo-ar,Nemotron AR,flores-es-0409,es,after_label_line,In just two weeks the Americans and Free French forces had liberated southern France and were turning towards Germany.,"Spanish sentence:
+""En solo dos semanas, los estadounidenses y las fuerzas libres de Francia habían liberado el sur de Francia y estaban dirigiendo su atención hacia Alemania.""
+
+**Explanation of changes:**
+- **""In just two weeks"" → ""En solo dos semanas""**: Direct translation of the time frame.
+- **""the Americans and Free French forces"" → ""los estadounidenses y las fuerzas libres de Francia""**: ""Free French"" is translated as ""Fuerzas libres de Francia"" (Free French Forces).
+- **""had liberated"" → ""habían liberado""**: Past perfect","En solo dos semanas, los estadounidenses y las fuerzas libres de Francia habían liberado el sur de Francia y estaban dirigiendo su atención hacia Alemania."
+42,nemo-k4,Nemotron k=4,flores-en-0605,en,first_line,"Algunos ejemplos de posibles actividades en el lugar son: caza, pesca, fotografía, avistamiento de aves y visita a parques, y estudio de información del ecosistema.","Some examples of possible activities at the place are: hunting, fishing, photography, birdwatching and visits to parks, and the study of ecosystem about.","Some examples of possible activities at the place are: hunting, fishing, photography, birdwatching and visits to parks, and the study of ecosystem about."
+43,nemo-pard,Nemotron PARD,flores-es-0786,es,after_label_line,"Sharks do exist, however they rarely attack humans. Most sharks are scared of humans and would swim away.","Spanish sentence:
+*Los tiburones existen, aunque rara vez atacan a los humanos. La mayoría de los tiburones tienen miedo a los humanos y se alejan.*
+
+**Explanation:**
+- ""Sharks"" → *tiburones*
+- ""do exist"" → *existir* (present tense, as it's a general fact)
+- ""however"" → *aunque*
+- ""rarely attack"" → *rara vez atacan*
+- ""Most sharks are scared of humans"" → *la mayoría de los tib","Los tiburones existen, aunque rara vez atacan a los humanos. La mayoría de los tiburones tienen miedo a los humanos y se alejan."
+44,nemo-l2r,Nemotron L2R,flores-en-0973,en,first_line,Es un método clave para diferenciar entre ciertos verbos y objetos.,It is a key method for differentiating between certain verbs and objects.,It is a key method for differentiating between certain verbs and objects.
+45,fd-pard,Fast-dLLM v2 PARD,flores-en-0521,en,first_line,"A través de la grabación de videos, se han producido importantes hallazgos en la interpretación de micorexpresiones, que son movimientos en el rostro de tan solo unos milisegundos de duración.","Through the recording of videos, significant discoveries have been made in the interpretation of microexpressions, which are facial movements lasting just a few milliseconds.","Through the recording of videos, significant discoveries have been made in the interpretation of microexpressions, which are facial movements lasting just a few milliseconds."
+46,fd-k2,Fast-dLLM v2 k=2,flores-en-0133,en,first_line,"Aunque los negociadores intentaron componer la situación, las exigencias de los presos son confusas.","In the sentence ""Aunque los negociadores intentaron componer la situación, las exigencias de los presos son confusas,"" the English ""English sentence"" would be: ""However, the negotiators tried to calm the situation, but the demands of the prisoners are unclear.""","In the sentence ""Aunque los negociadores intentaron componer la situación, las exigencias de los presos son confusas,"" the English ""English sentence"" would be: ""However, the negotiators tried to calm the situation, but the demands of the prisoners are unclear."""
+47,nemo-k4,Nemotron k=4,flores-es-0847,es,first_line,"Cochamó Valley - Chile's premier climbing destination, known as the Yosemite of South America, with a variety of granite big walls and crags.","**Valle de Cochamó - Chile's premier climbing destination, known as the Yosemite of South America, with múltiples paredes de granito grandes y crags.**
+
+**Explanation:**
+- ""Valle de Cochamó"" ""Valle de Cochamó""
+- ""Chile's premier climbing destination"" ""Chile's destino principal principal de escalbing"" (
+  - "" as"""""" ""as"""" (used "" "" ""as for"" here)
+
+  - ""premier"" ""principal principal""
+  - ""climbing destination","Valle de Cochamó - Chile's premier climbing destination, known as the Yosemite of South America, with múltiples paredes de granito grandes y crags."
+48,nemo-k2,Nemotron k=2,flores-es-0555,es,after_label_line,"Ancient cultures and tribes began to keep them for easy access to milk, hair, meat, and skins.","**Spanish sentence:**
+*Las culturas antiguas y tribus comenzaron a mantenerlos para tener acceso a leche, pelo, carne y pieles.*
+
+**Explanation:**
+- **""Cultures antiguas y tribus""** = ""ancultures and tribes""
+- **""Mantenerlos""** = ""keep them"" ( ""los"" refers to ""milk, hair, meat, and skins"")
+- **""Para tener acceso a""** = ""for easy access to"" ( ""para"" = ""for...to"")
+- **""Leche, pelo, carne y pieles""** = ""milk","Las culturas antiguas y tribus comenzaron a mantenerlos para tener acceso a leche, pelo, carne y pieles."
+49,nemo-pard,Nemotron PARD,flores-es-0503,es,first_line,"One of the most common methods used to illustrate the importance of socialization is to draw upon the few unfortunate cases of children who were, through neglect, misfortune, or wilful abuse, not socialized by adults while they were growing up.","Una de las técnicas más comunes para ilustrar la importancia de la socialización es recurrir a los pocos casos trágicos de niños que, por negligencia, soledad o abuso intencional, no fueron socializados por adultos mientras crecían.","Una de las técnicas más comunes para ilustrar la importancia de la socialización es recurrir a los pocos casos trágicos de niños que, por negligencia, soledad o abuso intencional, no fueron socializados por adultos mientras crecían."
+50,nemo-ar,Nemotron AR,flores-es-0429,es,after_label_line,"By 1976, thirty percent of Machu Picchu had been restored and restoration continues till today.","La frase en español sería:
+**Hasta 1976, el 30% de Machu Picchu había sido restaurado y la restauración continúa hasta hoy.**
+
+### Explicación:
+- **""By 1976""** se traduce como **""Hasta 1976""** o **""Hasta que llegó 1976""**, dependiendo del contexto.
+- **""Thirty percent""** se convierte en **""el 30%""** (con el acento para el porcentaje).
+- **""Restored""** se usa como **pasado perfecto** (""","Hasta 1976, el 30% de Machu Picchu había sido restaurado y la restauración continúa hasta hoy."
+51,nemo-ar,Nemotron AR,flores-es-0273,es,first_line,"Beyond Wednesday's event, Carpanedo competed in two individual races at the Championships.",La competencia de Carpanedo en los individuales de los Campeonatos tras el evento del miércoles.,La competencia de Carpanedo en los individuales de los Campeonatos tras el evento del miércoles.
+52,nemo-ar,Nemotron AR,flores-es-0960,es,after_label_line,"While this is often only an inaccurate stereotype, the best way to get along in Paris still is to be on your best behavior, acting like someone who is ""bien élevé"" (well brought up). It will make getting about considerably easier.","Spanish sentence:
+""Aunque a menudo es solo un estereotipo inacurrado, el mejor modo de ir bien en París sigue siendo ser con la mejor conducta, actuar como alguien que es 'bien elevado' (bien educado). Lo hará más fácil de ir por ahí.""
+
+**Explanation of changes:**
+- ""While this is often only an inaccurate stereotype"" → ""Aunque a menudo es solo un estereotipo inacurrado"" (direct translation of ""while"" and ""often only"").
+- ""the best way to get along in Paris"" →","Aunque a menudo es solo un estereotipo inacurrado, el mejor modo de ir bien en París sigue siendo ser con la mejor conducta, actuar como alguien que es 'bien elevado' (bien educado). Lo hará más fácil de ir por ahí."
+53,nemo-pard,Nemotron PARD,flores-en-0984,en,first_line,La mayor parte de los telescopios de investigación actuales consisten en inmensas estructuras instaladas en áreas alejadas con condiciones atmosféricas propicias.,The majority of current research telescopes consist of large structures installed in remote areas with favorable atmospheric conditions.,The majority of current research telescopes consist of large structures installed in remote areas with favorable atmospheric conditions.
+54,fd-l2r,Fast-dLLM v2 L2R,flores-es-0580,es,first_line,The best indication of internal poisoning may be the presence of an open container of medication or toxic household chemicals.,La mejor indicación de la intoxicación interna podría ser la presencia de una botella abierta de medicamentos o químicos domésticos tóxicos.,La mejor indicación de la intoxicación interna podría ser la presencia de una botella abierta de medicamentos o químicos domésticos tóxicos.
+55,nemo-l2r,Nemotron L2R,flores-es-0148,es,first_line,"The crash occurred high up in mountainous terrain, and is believed to have been the result of hostile fire.","La explosión ocurrió alta en el terreno montañoso, y se cree que fue el resultado de fuego enemigo.","La explosión ocurrió alta en el terreno montañoso, y se cree que fue el resultado de fuego enemigo."
+56,fd-k4,Fast-dLLM v2 k=4,flores-es-0351,es,first_line,Remains of sewage systems have been found in the houses of the Minoan cities of Crete and Santorini in Greece.,La:: restos de sistemas de desado encontrado en las casas de ciinoan de Creta y Santororino en Gce,La:: restos de sistemas de desado encontrado en las casas de ciinoan de Creta y Santororino en Gce
+57,nemo-k4,Nemotron k=4,flores-es-0344,es,first_line,This is called a chemical's pH. You can make an indicator using red cabbage juice.,"La pH de un químico. P
+uedes.",La pH de un químico. P
+58,fd-l2r,Fast-dLLM v2 L2R,flores-es-0096,es,first_line,Authorities speculate that this indicates that containers holding uranium fuel at the site may have ruptured and are leaking.,La autoridades especulan que esto indica que los contenedores que contienen combustible nuclear en el sitio podrían haberse roto y estén filtrando.,La autoridades especulan que esto indica que los contenedores que contienen combustible nuclear en el sitio podrían haberse roto y estén filtrando.
+59,nemo-k2,Nemotron k=2,flores-en-0906,en,first_line,"La Tierra de Ellsworth, cuyos límites están definidos por el mar de Bellingshausen, es una región que se localiza al sur de la península.","""Ellsworth Landsworth, whose boundaries are defined by the Bellingshausen Sea, is a region located south of the peninsula.""","Ellsworth Landsworth, whose boundaries are defined by the Bellingshausen Sea, is a region located south of the peninsula."
+60,nemo-k2,Nemotron k=2,flores-en-0889,en,first_line,"A causa de la topología submarina, el flujo de retorno se reúne en ciertas zonas de mayor profundidad y allí puede originarse una corriente rápida con dirección a aguas profundas.","Due to the submarine geology, the return flow converges in certain areas of greater depth, where it can generate a fast current that flows toward deep waters.","Due to the submarine geology, the return flow converges in certain areas of greater depth, where it can generate a fast current that flows toward deep waters."
+61,nemo-ar,Nemotron AR,flores-es-0545,es,after_label_line,"With two years of the end of the war, the former allies were now enemies and the Cold War began.","La frase en español sería:
+**""Con dos años de la fin de la guerra, los former allies eran ahora enemigos y el Cold War comenzó.""**
+
+### Explicación:
+- **""With two years of the end of the war"" → ""Con dos años de la fin de la guerra""**: Se traduce como ""con dos años de la fin de la guerra"" para mantener la estructura temporal.
+- **""The former allies were now enemies"" → ""Los former allies eran ahora enemigos""**: ""Former allies"" se mantiene como ""former allies"" (adjetivo posicional) y","Con dos años de la fin de la guerra, los former allies eran ahora enemigos y el Cold War comenzó."
+62,nemo-ar,Nemotron AR,flores-en-0962,en,first_line,"El Parque Nacional de los Lagos Plitvice es muy boscoso, tiene principalmente hayas, abetos y píceas, y presenta una vegetación entre alpina y mediterránea.","The National Park of the Lakes of Plitvice is very forested, mainly consisting of pines, firs, and spruces, and features vegetation between alpine and Mediterranean.","The National Park of the Lakes of Plitvice is very forested, mainly consisting of pines, firs, and spruces, and features vegetation between alpine and Mediterranean."
+63,nemo-pard,Nemotron PARD,flores-es-0108,es,after_label_line,"Dr. Malar Balasubramanian, 29, was found in Blue Ash, Ohio, a suburb approximately 15 miles north of Cincinnati lying on the ground beside the road in a T-shirt and underwear in an apparently heavily medicated state.","**Spanish sentence:**
+""Dr. Malar Balasubramanian, 29, fue encontrado en Blue Ash, Ohio, un suburbio aproximadamente 15 millas al norte de Cincinnati, de pie junto a la carretera en un T-shirt y pantalones, en un estado aparentemente muy medicado.""
+
+**Explanation of key translations:**
+- **""Found""** → ""Fue encontrado"" (passive voice, matching the original's passive construction).
+- **""Suburb""** → ""Suburbio"" (common term for a residential area on the outskirts of a city).
+- **""","Dr. Malar Balasubramanian, 29, fue encontrado en Blue Ash, Ohio, un suburbio aproximadamente 15 millas al norte de Cincinnati, de pie junto a la carretera en un T-shirt y pantalones, en un estado aparentemente muy medicado."
+64,nemo-ar,Nemotron AR,flores-es-0818,es,first_line,"If an iron isn't available, or if you don't fancy wearing ironed socks, then you can try using a hairdryer, if available.","Si no tienes hierro disponible, o si no te gusta llevar calcetines al aire libre, entonces puedes probar de usar un secador de pelo, si está disponible.","Si no tienes hierro disponible, o si no te gusta llevar calcetines al aire libre, entonces puedes probar de usar un secador de pelo, si está disponible."
+65,nemo-l2r,Nemotron L2R,flores-es-0757,es,after_label_line,"On the outlying islands credit cards will probably not be accepted, although British and United States currency may be taken; check with the owners in advance to determine what is an acceptable payment method.","**Spanish sentence:**
+En las islas remotas, las tarjetas de crédito probablemente no serán aceptadas, aunque el dinero británico y estadounidense puede llevarse; es recomendable consultar con los dueños con antelación para determinar qué método de pago es aceptable.
+
+**Explanation:**
+- ""On the outlying islands"" → ""En las islas remotas""
+- ""Credit cards will probably not be accepted"" → ""Las tarjetas de crédito probablemente no serán aceptadas""
+- ""Although British and United States currency may be taken"" → ""Aunque el dinero","En las islas remotas, las tarjetas de crédito probablemente no serán aceptadas, aunque el dinero británico y estadounidense puede llevarse; es recomendable consultar con los dueños con antelación para determinar qué método de pago es aceptable."
+66,fd-l2r,Fast-dLLM v2 L2R,flores-en-0085,en,inline_label,"Adam Cuerden, administrador de Commons, expresó su frustración por las eliminaciones en una declaración que hizo a Wikinwes el mes pasado.","English sentence: Adam Cuerden, the administrator of Commons, expressed his frustration about the deletions in a statement he made to Wikinwes last month.","Adam Cuerden, the administrator of Commons, expressed his frustration about the deletions in a statement he made to Wikinwes last month."
+67,nemo-pard,Nemotron PARD,flores-es-0731,es,after_label_line,"This is the place the British colonisers took as their own and so if you are looking for evidence of the territory's colonial past, this is a good place to start.","**Spanish sentence:**
+""Este es el lugar que los colonizadores británicos lo tomaron como su propio, por lo tanto, si estás buscando evidencia de la historia colonial del territorio, este es un buen lugar para empezar.""
+
+**Explanation:**
+- ""This is the place"" → ""Este es el lugar""
+- ""the British colonisers took as their own"" → ""los colonizadores británicos lo tomaron como su propio"" (using ""lo"" for ""place"" and ""su propio"" to emphasize ownership)
+- ""so if you are looking for evidence..."" → ""por","Este es el lugar que los colonizadores británicos lo tomaron como su propio, por lo tanto, si estás buscando evidencia de la historia colonial del territorio, este es un buen lugar para empezar."
+68,nemo-k2,Nemotron k=2,flores-es-0990,es,first_line,"Singapore is generally an extremely safe place to be and very easy to navigate, and you can buy almost anything after arriving.","**Singapura es generalmente un lugar muy seguro y muy fácil de navegar, y puedes comprar.**","Singapura es generalmente un lugar muy seguro y muy fácil de navegar, y puedes comprar."
+69,nemo-ar,Nemotron AR,flores-en-0508,en,first_line,"Aun cuando el aprendizaje basado en proyectos debería facilitar ese proceso y hacerlo más interesante, el andamiaje va un poco más allá.","Even though project-based learning should facilitate that process and make it more interesting, the scaffolding goes a bit further.","Even though project-based learning should facilitate that process and make it more interesting, the scaffolding goes a bit further."
+70,nemo-pard,Nemotron PARD,flores-es-0916,es,after_label_line,Typically there will be a tuition fee to enroll in these educational programs.,"Spanish sentence:
+**Normalmente se requiere una tarifa de matrícula para inscribirse en estos programas educativos.**
+
+**Explanation:**
+- **""Typically""** → *Normalmente* (commonly, usually).
+- **""Tuition fee""** → *Tarifa de matrícula* (fee for enrollment).
+- **""To enroll""** → *Para inscribirse* (to enroll in).
+- **""These educational programs""** → *Estos programas educativos* (these educational programs).
+
+This version maintains the original meaning while using standard Spanish terminology for",Normalmente se requiere una tarifa de matrícula para inscribirse en estos programas educativos.
+71,nemo-k4,Nemotron k=4,flores-es-0939,es,first_line,"In 1994, this conflict led to the creation of the self-proclaimed Transnistria Republic in eastern Moldova, which has its own government and currency but is not recognised by any UN member country.","En 1994, este conflicto llevó a la creación de la República Autónoma Trans Transnistria en el este de Moldova, lo que tiene su propio gobierno y moneda, pero no es reconocido por ningún país miembro ONU.","En 1994, este conflicto llevó a la creación de la República Autónoma Trans Transnistria en el este de Moldova, lo que tiene su propio gobierno y moneda, pero no es reconocido por ningún país miembro ONU."
+72,nemo-pard,Nemotron PARD,flores-es-0597,es,after_label_line,"Periodic rhythms, which are not simply responses to external periodic cues, have been documented for most living beings, including bacteria, fungi, plants, and animals.","**Spanish sentence:**
+Los ritmos periódicos, que no son solo respuestas a señales periódicas externas, han sido documentados en la mayoría de los seres vivos, incluyendo bacterias, hongos, plantas y animales.
+
+**Explanation:**
+- ""Periodic rhythms"" → ""ritmos periódicos""
+- ""which are not simply responses to external periodic cues"" → ""que no son solo respuestas a señales periódicas externas""
+- ""documented for most living beings"" → ""han sido documentados en la mayoría de los seres vivos""
+- ""including bacteria","Los ritmos periódicos, que no son solo respuestas a señales periódicas externas, han sido documentados en la mayoría de los seres vivos, incluyendo bacterias, hongos, plantas y animales."
+73,nemo-k2,Nemotron k=2,flores-es-0585,es,first_line,"Across the United States of America, there are approximately 400,000 known cases of Multiple Sclerosis (MS), leaving it as the leading neurological disease in younger and middle aged adults.","Across los Estados Unidos de América, hay aproximadamenteadamente 400,000 casos conocidos de Multiple Sclerosis (MS), loéndola como la enfermedad nerviosa líder en adultos jóvenes y adultos adultos.
+
+**Explicación de los cambios:**
+1. **""Across the United States of America"" → ""Across los Estados Unidos de América""**: Se usa de ""los Estados Unidos de América"" como el término oficial en español.
+2. **""Approximately 4 ""00adamenteadamente""**: Se mantiene el ""aproxadamente"" para mantenerar el estilo original, aunque","Across los Estados Unidos de América, hay aproximadamenteadamente 400,000 casos conocidos de Multiple Sclerosis (MS), loéndola como la enfermedad nerviosa líder en adultos jóvenes y adultos adultos."
+74,nemo-k2,Nemotron k=2,flores-es-0932,es,first_line,"The only way to get it through faster was to send it as checked luggage. Airline regulations will not allow them to send luggage without a passenger, which is where you come in.","** only way to get it through faster was to send it as checked luggage. Airline regulations will not allow them to send luggage without a passenger, which is where you come in.
+
+**Spanish translation:**
+La única forma de hacerlo más rápido fue enviárlo como mal checkada. Las regulaciones de la aer no permitirán que env envíe sin un pasajero, y es donde entra usted.
+
+**Explanation:**
+- ""Checked check luggage"" → ""mal checkada"" (note ""checkada"" is the feminine form of ""check,"","" but checkada"" is","only way to get it through faster was to send it as checked luggage. Airline regulations will not allow them to send luggage without a passenger, which is where you come in."
+75,nemo-k4,Nemotron k=4,flores-es-0257,es,first_line,"The two compounds react with one another to form crystals that may block kidney function, researchers at the university said.","** dos comp:uestos reaccan entre sí mismos para formar cristales, los que puedan bloquear la función renal, los investigadores de la universidad di.","dos comp:uestos reaccan entre sí mismos para formar cristales, los que puedan bloquear la función renal, los investigadores de la universidad di."
+76,nemo-k4,Nemotron k=4,flores-es-0669,es,inline_label,"When all available resources are effectively used across the functional departments of an organization, creativity and ingenuity can transpire.","Spanish sentence: *Cuando todos los recursos recursos recursos disponibles se emplean efectivamente en las divisiones funcionales de la organización, la creativ la ingeniosidad pueden surgir.*
+
+**Note Correction:**
+- The original English sentence ""all available resources"" contains a redundancy ( ""all"" and ""available"").""). The corrected version is ""todos los recursos disponibles""
+- "" Spanish ""transpire"" is translated as ""surgir"" (to arise or to occur).","Cuando todos los recursos recursos recursos disponibles se emplean efectivamente en las divisiones funcionales de la organización, la creativ la ingeniosidad pueden surgir."
+77,nemo-pard,Nemotron PARD,flores-en-0216,en,first_line,"Con anterioridad, la agencia de noticias de China, Xinhua, había comunicado el secuestro de un avión.","With prior knowledge, the Chinese news agency, Xinhua, had reported the abduction of an aircraft.","With prior knowledge, the Chinese news agency, Xinhua, had reported the abduction of an aircraft."
+78,fd-k4,Fast-dLLM v2 k=4,flores-es-0584,es,inline_label,"Both Assassin-bugs and Bed-bugs are nidicolous, adapted to living in nest or housing of their host.","Spanish sentence:: ambas Amapulas y y yááárgas son nididulos,, adaptados a viv en nest o ocho de de su de su.
+
+","ambas Amapulas y y yááárgas son nididulos,, adaptados a viv en nest o ocho de de su de su."
+79,nemo-l2r,Nemotron L2R,flores-es-0862,es,first_line,"The definition has geographic variations, where the age limit might be shorter in places such as North America than in Europe.","La definición tiene variaciones geográficas, donde el límite de edad podría ser más corto en lugares como América del Norte que en Europa.","La definición tiene variaciones geográficas, donde el límite de edad podría ser más corto en lugares como América del Norte que en Europa."
+80,fd-pard,Fast-dLLM v2 PARD,flores-es-0542,es,after_label_line,"With Kundalini Yoga the Kundalini energy (enlightenment energy) is awakened through yoga postures, breathing exercises, mantras and visualizations.","Claro, aquí tienes la traducción al español de la frase en inglés:
+
+Con la Yoga Kundalini, la energía Kundalini (energía de iluminación) se despierta a través de posturas de yoga, ejercicios de respiración, mantras y visualizaciones.
+
+Si deseas una traducción más detallada o con una variación de palabras, aquí te presento otra opción:
+
+A través de la práctica de la Yoga Kundalini, se despierta la energía Kundalini, que se refiere a la energía de iluminación, a través de diversas técnicas","Con la Yoga Kundalini, la energía Kundalini (energía de iluminación) se despierta a través de posturas de yoga, ejercicios de respiración, mantras y visualizaciones."
+81,nemo-k2,Nemotron k=2,flores-es-0098,es,after_label_line,"In an interview, he said the new variant was ""very highly troubling and alarming because of the very high fatality rate.""","**Spanish sentence:**
+En una entrevista, dijo que la nueva variante era muy preocupante y alarmadante debido de la muy alta tasa de mortalidad.
+
+**Explanation:**
+- ""En una entrevista"" → ""En una entrevista"" (same as in English).
+- ""Dijo que la nueva variante era"" → ""Dijo que la nueva variante era"" (subject + ""was"").
+-- **""Muy preocupante y alarmadante""** → ""Muy preocupante y alarmadante"" (adjectives agree with "" feminine plural"": variante).
+","En una entrevista, dijo que la nueva variante era muy preocupante y alarmadante debido de la muy alta tasa de mortalidad."
+82,nemo-l2r,Nemotron L2R,flores-en-0156,en,first_line,Las autoridades de Ámsterdam y del Museo de Ana Frank sostienen que un hongo ha infectado el árbol y que es peligroso para la salud pública porque corre el riesgo inminente de caer.,The authorities of Amsterdam and the Ana Frank Museum believe that a mushroom has infected the tree and is dangerous to public health because it poses a risk of falling.,The authorities of Amsterdam and the Ana Frank Museum believe that a mushroom has infected the tree and is dangerous to public health because it poses a risk of falling.
+83,nemo-k2,Nemotron k=2,flores-es-0775,es,after_label_line,"They are almost all sandy beaches with safe swimming, and most have shade provided by pohutukawa trees.","Spanish sentence translation:
+**""Están casi todas playas de arena, con natación agua segura, y la mayoría tienen sombra proporcionada por árboles de pohutukawa.""**
+
+Explanation:
+- **""Casi todas""** → ""Casi todas"" (almost of all)
+- **""Playas de arena""** → ""playas de arena"" (sandy beaches)
+- **""Con natación agua segura""** → ""con natación agua segura"" (with safe swimming)
+- **""Y la mayoría tienen sombra proporcionada por árboles de pohutukawa""** → ""","Están casi todas playas de arena, con natación agua segura, y la mayoría tienen sombra proporcionada por árboles de pohutukawa."
+84,nemo-pard,Nemotron PARD,flores-en-0651,en,first_line,La corteza tiene un espesor de unos 70 km en el lado cercano y de 100 km en el lejano.,The bark has a thickness of about 70 km on the near side and 100 km on the far side.,The bark has a thickness of about 70 km on the near side and 100 km on the far side.
+85,nemo-k2,Nemotron k=2,flores-en-0423,en,first_line,"La historia de Taiwán data del siglo XV, cuando los marineros de Europa que navegaban por el lugar registraron el nombre de la isla como Ilha Formosa, esto es, isla hermosa.","The history of Taiwan dates back to the15th century, when European sailorsers sailing through the area recorded the island as Ilha Formosa, meaning ""beautiful island.""","The history of Taiwan dates back to the15th century, when European sailorsers sailing through the area recorded the island as Ilha Formosa, meaning ""beautiful island."""
+86,nemo-ar,Nemotron AR,flores-es-0990,es,first_line,"Singapore is generally an extremely safe place to be and very easy to navigate, and you can buy almost anything after arriving.","Singapur es generalmente un lugar extremadamente seguro y muy fácil de navegar, y puedes comprar casi cualquier cosa después de llegar.","Singapur es generalmente un lugar extremadamente seguro y muy fácil de navegar, y puedes comprar casi cualquier cosa después de llegar."
+87,fd-l2r,Fast-dLLM v2 L2R,flores-es-0476,es,first_line,They were compelled to pay taxes to the U.S. colonial regime to defray a major part of the expenditures and the interest on bonds floated in the name of the Philippine government through the Wall Street banking houses.,Eran obligados a pagar impuestos a la regencia colonial de Estados Unidos para cubrir una parte importante de sus gastos y la intereses de las obligaciones emitidas en nombre del gobierno filipino por las casas de bolsa de Wall Street.,Eran obligados a pagar impuestos a la regencia colonial de Estados Unidos para cubrir una parte importante de sus gastos y la intereses de las obligaciones emitidas en nombre del gobierno filipino por las casas de bolsa de Wall Street.
+88,nemo-l2r,Nemotron L2R,flores-es-0230,es,first_line,The program started at 8:30 p.m. local time (15.00 UTC).,La programa comenzó a las 8:30 p.m. en el horario local (15:00 UTC).,La programa comenzó a las 8:30 p.m. en el horario local (15:00 UTC).
+89,nemo-ar,Nemotron AR,flores-en-0623,en,first_line,"Había quienes compartían su teoría, pero muchos otros creían lo opuesto: que el sistema solar orbitaba a la Tierra, incluso el Sol y otras estrellas.","There were those who shared their theory, but many others believed the opposite: that the solar system orbits the Earth, even the Sun and other stars.","There were those who shared their theory, but many others believed the opposite: that the solar system orbits the Earth, even the Sun and other stars."
+90,nemo-k4,Nemotron k=4,flores-en-0066,en,first_line,"El rendimiento tanto de Sachin Tendulkar como de Rahul Dravid, bateadores de orden medio, fue bueno y lograron una asociación de cien anotaciones.","The performance of both Sachin Tend Tendulkar and Rahul Dravid, middle-order batsmen was good good and they a hundred of a hundred.
+
+**,Cor more translation with proper phrasing:**
+The performance of both Sachin Tendulkar and Rahul Dravid, middle-order batsmen, was good and they achieved a hundred of a hundred.
+
+**,plified version:**:**
+The performance of both Sachin Tendulkar and Rahul Dravid, middle-order batsmen, was good and they scored a hundred runs a hundred.**
+
+**,Note:**","The performance of both Sachin Tend Tendulkar and Rahul Dravid, middle-order batsmen was good good and they a hundred of a hundred."
+91,fd-k2,Fast-dLLM v2 k=2,flores-es-0308,es,inline_label,Also the Pacific Tsunami Warning Center said that there was no Tsunami indication.,"Sure traducción al español de la frasea es: ""T, Centro de Advertencia Tsático del Pacífico, que no no hubo indicación de tsunami.""","T, Centro de Advertencia Tsático del Pacífico, que no no hubo indicación de tsunami."
+92,nemo-ar,Nemotron AR,flores-es-0517,es,first_line,The Internet combines elements of both mass and interpersonal communication.,La Internet combina elementos de comunicación masiva e interpersonal.,La Internet combina elementos de comunicación masiva e interpersonal.
+93,nemo-k2,Nemotron k=2,flores-es-0065,es,first_line,"Robin Uthappa made the innings highest score, 70 runs in just 41 balls by hitting 11 fours and 2 sixes.","** Robin Uthappa hizoó la innings más alto, 70 carreras en solo 41 lanz, bateando 11 fours y 2 sixes.
+
+**Explanation:**
+- ""Innings highest highest score"" → ""Innings más alto"" (the highest innings score).
+- ""70 runs"" → ""70 carreras""
+- ""in just 41 balls"" → ""en solo 41 lanz"" (using ""solo"" for emphasisjust"").
+- ""by hitting 11 fours and 2 sixes"" →","Robin Uthappa hizoó la innings más alto, 70 carreras en solo 41 lanz, bateando 11 fours y 2 sixes."
+94,nemo-l2r,Nemotron L2R,flores-en-0642,en,first_line,El tamaño de los átomos es tan impresionantemente diminuto que el punto final de esta oración podría contener billones de ellos.,The size of the atoms is so small that the end of this sentence could contain billions of them.,The size of the atoms is so small that the end of this sentence could contain billions of them.
+95,nemo-k4,Nemotron k=4,flores-es-0754,es,inline_label,The official Falklands currency is the Falkland pound (FKP) whose value is set equivalent to that of one British pound (GBP).,"**Spanish sentence:**  La moneda oficial es es es el peso Falk (FKP) cuyo valor valor valor es es equivalente a el valor del libra esterlina (GBP).
+
+**Corre:**
+La moneda oficial es el el peso peso Falk (FKP) cuyo valor es equivalente al valor de la libra esterlina (GBP).
+
+**Explanation:**
+- ""La""""""la"" → "" "" ""la"" (correct article for ""la"" feminine feminine).
+- ""el peso Falk"" → ""el peso peso"" (redund to peso""""",La moneda oficial es es es el peso Falk (FKP) cuyo valor valor valor es es equivalente a el valor del libra esterlina (GBP).
+96,nemo-k4,Nemotron k=4,flores-es-0892,es,inline_label,"Try aiming somewhere where you are not caught again or, depending on your skills and on whether you have been noticed, you might want to wait for rescue.","**Spanish sentence: ""Intenta en algo donde no te encuentes nuevamente, o, dependiendo tus habilidades y si ya has sido notado, podrías querer esperar al resc rescate.""**
+
+**Explanation:**
+- **""Intenta en algo donde no te encuentes nuevamente""** → ""Try aiming somewhere where you are not caught again"" (
+  - ""Intent en algo"" → ""aiming""    - ""No te encuentes"""" "" ""no are caught again""
+- **""O, dependiendo tus habilidades y si ya has sido notado""** → "",,","Intenta en algo donde no te encuentes nuevamente, o, dependiendo tus habilidades y si ya has sido notado, podrías querer esperar al resc rescate."
+97,nemo-ar,Nemotron AR,flores-es-0447,es,after_label_line,"After seeing the horrors and atrocities of war during World War I, nations desired to avoid such a situation again in the future.","Spanish sentence:
+""Después de ver las horrores y las atrocidades de la guerra durante la Primera Guerra Mundial, las naciones deseaban evitar una situación similar en el futuro.""
+
+**Explanation:**
+- **""After seeing""** → ""Después de ver"" (literally ""after seeing,"" but in Spanish, ""después de ver"" is more natural in this context).
+- **""Horrors and atrocities""** → ""Horres y atrocidades"" (both terms are directly translatable).
+- **""During World War I""** → ""Durante la Primera Guerra Mundial"" (World War","Después de ver las horrores y las atrocidades de la guerra durante la Primera Guerra Mundial, las naciones deseaban evitar una situación similar en el futuro."
+98,fd-l2r,Fast-dLLM v2 L2R,flores-en-0338,en,first_line,"Debido a la preocupación generada por la posible falta de transporte, se consideró la posibilidad de que el juego se realizara a puertas cerradas, sin los fanáticos del equipo.","Due to the concern generated by the possible lack of transportation, it was considered that the game could be held with closed doors, without the team's fans.","Due to the concern generated by the possible lack of transportation, it was considered that the game could be held with closed doors, without the team's fans."
+99,nemo-l2r,Nemotron L2R,flores-es-0815,es,after_label_line,"Cancellation policies vary, but as of late March most coronavirus-based cancellation policies don't extend to July 2020, when the Olympics had been scheduled.","**Spanish sentence:**
+""Las políticas de cancelación varían, pero a partir de marzo de 2020, las políticas de cancelación relacionadas con el coronavirus no se extienden hasta julio de 2020, cuando los Juegos Olímpicos estaban programados.""
+
+**Explanation:**
+- ""Cancellation policies vary"" → ""Las políticas de cancelación varían""
+- ""as of late March"" → ""a partir de marzo de 2020"" (assuming ""late March"" refers to 2020, as the Olympics were scheduled for 2","Las políticas de cancelación varían, pero a partir de marzo de 2020, las políticas de cancelación relacionadas con el coronavirus no se extienden hasta julio de 2020, cuando los Juegos Olímpicos estaban programados."
+100,nemo-l2r,Nemotron L2R,flores-es-0149,es,after_label_line,Efforts to search for the crash site are being met by bad weather and harsh terrain.,"Spanish sentence:
+**Los esfuerzos por buscar el sitio de la colisión están siendo enfrentados por el mal tiempo y el terreno hostil.**
+
+**Explanation:**
+- **""Efforts""** → **ofrecimientos** (nouns plural, matching the subject ""los esfuerzos"").
+- **""to search for the crash site""** → **por buscar el sitio de la colisión** (idiomatic Spanish phrasing for ""search for the crash site"").
+- **""are being met by""** → **están siendo enfrentados por** (idiomatic Spanish for ""are being met with",Los esfuerzos por buscar el sitio de la colisión están siendo enfrentados por el mal tiempo y el terreno hostil.
+101,nemo-pard,Nemotron PARD,flores-es-0106,es,first_line,The result of plotting analysis will be posted to a public website.,La resultado de la gráfica del análisis se publicará en un sitio web.,La resultado de la gráfica del análisis se publicará en un sitio web.
+102,nemo-l2r,Nemotron L2R,flores-es-0568,es,after_label_line,"After its adoption by Congress on July 4, a handwritten draft signed by the President of Congress John Hancock and the Secretary Charles Thomson was then sent a few blocks away to the printing shop of John Dunlap.","La oración en español sería:
+**""Después de su aprobación por el Congreso el 4 de julio, un borrador en mano firmado por el Presidente del Congreso John Hancock y el Secretario Charles Thomson fue luego enviado unos bloques lejos a la imprenta de John Dunlap.""**
+
+### Explicación de los cambios:
+1. **""After its adoption by Congress on July 4""** → ""Después de su aprobación por el Congreso el 4 de julio"":
+   - ""Adoption"" se traduce como ""aprobación"" (más común en este contexto).
+  ","Después de su aprobación por el Congreso el 4 de julio, un borrador en mano firmado por el Presidente del Congreso John Hancock y el Secretario Charles Thomson fue luego enviado unos bloques lejos a la imprenta de John Dunlap."
+103,nemo-k4,Nemotron k=4,flores-es-0714,es,first_line,"While Goma is reasonably safe, any visits outside of Goma should be researched to understand the state of the fighting that persists in the North Kivu province.","La Goma es razoma, pero cualquier visita fuera de Goma debe investigarse para entender el estado del la lucha que persiste en el norte Kivu.
+
+**Nota:** ""Razoma"" → "".""","La Goma es razoma, pero cualquier visita fuera de Goma debe investigarse para entender el estado del la lucha que persiste en el norte Kivu."
+104,nemo-pard,Nemotron PARD,flores-es-0970,es,after_label_line,"Majorcan cuisine, like that of similar zones in the Mediterranean, is based on bread, vegetables and meat (specially pork), and uses olive oil throughout.","**Spanish sentence:**
+La cocina mayorca, como la de zonas similares en el Mediterráneo, se basa en el pan, las verduras y el carne (especialmente el cerdo), y utiliza el aceite de oliva a lo largo.
+
+**Explanation:**
+- **""Cocina mayorca""** = ""Majorcan cuisine""
+- **""Como la de zonas similares en el Mediterráneo""** = ""like that of similar zones in the Mediterranean""
+- **""Se basa en el pan, las verduras y el carne (especialmente el cerdo)""** = ""is","La cocina mayorca, como la de zonas similares en el Mediterráneo, se basa en el pan, las verduras y el carne (especialmente el cerdo), y utiliza el aceite de oliva a lo largo."
+105,nemo-pard,Nemotron PARD,flores-es-0334,es,after_label_line,He is speculated to make a run for president in 2016.,"The Spanish translation of the sentence **""He is speculated to make a run for president in 2016""** is:
+
+**""Se especula que haga una carrera por presidente en 2016.""**
+
+### Explanation:
+- **""Se especula""** = ""It is speculated"" (passive construction to match the original sentence's structure).
+- **""Haga""** = ""he makes"" (subjunctive, as ""is speculated"" implies a hypothetical or uncertain action).
+- **""Una carrera por presidente""** = ""a run for president"" (literally ""a",Se especula que haga una carrera por presidente en 2016.
+106,fd-k4,Fast-dLLM v2 k=4,flores-en-0994,en,inline_label,Los canales navegables internos pueden ser una buena temática para las vacaciones.,"The sentence can be translated to English: ""Internalable can canals a good vacation topic for vacations."" However, to's a more translation, it would say: ""Internalable canalsals be a good vacation for for vacations.""
+
+, a more more more accurate translation would be be: ""able can canals be a good vacation for for.""
+
+
+
+A, more more accurate translation would would be: ""able can canals be a good vacation topic for vacations.""
+
+******
+
+, more more accurate translation would would be: ""able can canals be a good vacation topic for vacations.""
+
+******
+
+A more accurate translation would would","Internalable can canals a good vacation topic for vacations."" However, to's a more translation, it would say: ""Internalable canalsals be a good vacation for for vacations."
+107,nemo-k4,Nemotron k=4,flores-es-0652,es,inline_label,It is thinner under the maria and thicker under the highlands.,"The Spanish sentence is ""Less del maria y más del highland.""
+
+**Explanation:**
+- **""Thin""**""** (in English) translates to **""menos del""** in Spanish.
+- **""Thick""** (in English) translates to **""más del""** in Spanish.
+- TheMaria""** and""**Highland""** are capital as proper names ( proper nouns).  ).-",Less del maria y más del highland.
+108,nemo-ar,Nemotron AR,flores-es-0846,es,first_line,"Next, some saddles, particularly English saddles, have safety bars that allow a stirrup leather to fall off the saddle if pulled backwards by a falling rider.","A continuación, algunos saddles, especialmente saddles de inglés, tienen barras de seguridad que permiten que el cuero de la sella se deslice de la sella si se arrastra hacia atrás por un caballo que cae.","A continuación, algunos saddles, especialmente saddles de inglés, tienen barras de seguridad que permiten que el cuero de la sella se deslice de la sella si se arrastra hacia atrás por un caballo que cae."
+109,nemo-k2,Nemotron k=2,flores-es-0471,es,first_line,"The terrified King Louis XVI, Queen Marie Antoinette their two young children (11 year old Marie Therese and four year old Louis-Charles) and the King's sister, Madam Elizabeth, on the 6th October 1789 were forced back to Paris from Versailles by a mob of market women.","La español del de rey Luis XVI,, la reina María Antoinette, sus dos niños muy pequeños (11 años de María Teresa y4 años de Luis Carlos) y la hermana del rey, la madam Isabel,, en el 6º de octubre de 1789, fueron obligadas a regresar a París desde Versalles por un grupo de mujeres de.","La español del de rey Luis XVI,, la reina María Antoinette, sus dos niños muy pequeños (11 años de María Teresa y4 años de Luis Carlos) y la hermana del rey, la madam Isabel,, en el 6º de octubre de 1789, fueron obligadas a regresar a París desde Versalles por un grupo de mujeres de."
+110,nemo-pard,Nemotron PARD,flores-es-0328,es,first_line,"Curtis Cooper, a mathematician and computer science professor at the University of Central Missouri, has discovered the largest known prime number to date on January 25.","**Curtis Cooper, matemático y profesor de ciencias de la comput en la Universidad de Missouri del Centro, ha descubierto el número primo más grande conocido hasta ahora el 25 de enero.**
+
+**Explicación de los cambios:**
+1. **""Matemático"" → ""matemático""**: Traducido directamente.
+2. **""Computer science professor"" → ""profesor de ciencias de la comput""**: Ajuste la forma formal y correcta en español.
+3. **""University of Central Missouri"" → ""Universidad de Missouri del Centro""**: Transcripción literal con","Curtis Cooper, matemático y profesor de ciencias de la comput en la Universidad de Missouri del Centro, ha descubierto el número primo más grande conocido hasta ahora el 25 de enero."
+111,nemo-k4,Nemotron k=4,flores-es-0001,es,first_line,"Dr. Ehud Ur, professor of medicine at Dalhousie University in Halifax, Nova Scotia and chair of the clinical and scientific division of the Canadian Diabetes Association cautioned that the research is still in its early days.","**. Ehud Ur, profesor de medicina, en la Universidad de Dalhousie en Halifax, Nova Scotia, y director deario de la división clínica y científica de la Asociación Diabetes de Canadá, advirtó que la investigación aún se encuentra en sus etapas iniciales.**
+
+**Explic:**
+- ""proffesor de medicina"" → ""profesor de medicina"" (cor "" ""f ""o"").
+- ""Universidad de Dalhousie"" → ""Universidad de Dalhousie"" (
+- ""directorario deario"" → → ""directorario deario""",". Ehud Ur, profesor de medicina, en la Universidad de Dalhousie en Halifax, Nova Scotia, y director deario de la división clínica y científica de la Asociación Diabetes de Canadá, advirtó que la investigación aún se encuentra en sus etapas iniciales."
+112,nemo-k2,Nemotron k=2,flores-en-0765,en,first_line,"Sin perjuicio de cuán mansos puedan lucir, lo cierto es que los bisones, los uapatíes, los alces, los osos y prácticamente todos los animales grandes pueden se agresivos.","""Without regard to how soft they may look, the fact is that bison, wolveras, elks, bears, and almost all large animals can be aggressive.""","Without regard to how soft they may look, the fact is that bison, wolveras, elks, bears, and almost all large animals can be aggressive."
+113,nemo-k4,Nemotron k=4,flores-es-0525,es,first_line,Twentieth century research has shown that there are two pools of genetic variation: hidden and expressed.,La investigación del siglo XX ha ha demostrado que existen dos pools de variación genética: oculta y expres.,La investigación del siglo XX ha ha demostrado que existen dos pools de variación genética: oculta y expres.
+114,fd-pard,Fast-dLLM v2 PARD,flores-es-1005,es,first_line,"If you visit the Arctic or Antarctic areas in the winter you will experience the polar night, which means that the sun doesn't rise above the horizon.","Si visitas las áreas polares del Ártico o la Antártia en el invierno, experimentarás la noche polar, lo que significa que el sol no se eleva por encima del horizonte.","Si visitas las áreas polares del Ártico o la Antártia en el invierno, experimentarás la noche polar, lo que significa que el sol no se eleva por encima del horizonte."
+115,nemo-l2r,Nemotron L2R,flores-es-0661,es,after_label_line,"After all, the leader is ultimately responsible for the success and failure of the team.","**Spanish sentence:**
+""En última instancia, el líder es responsable de la éxito y el fracaso de la equipo.""
+
+**Explanation:**
+- ""After all"" → ""En última instancia"" (emphasizes finality or conclusion).
+- ""Ultimately responsible"" → ""Responsable"" (direct translation, though ""responsable"" is more common in Spanish for ""responsible"").
+- ""Success and failure"" → ""Éxito y fracaso"" (direct translations).
+- ""The team"" → ""El equipo"" (plural ""team"" is","En última instancia, el líder es responsable de la éxito y el fracaso de la equipo."
