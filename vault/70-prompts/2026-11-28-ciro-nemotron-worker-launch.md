@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-12-01
 author: ciro
 written_by: claude-code
 tags: [prompt, nemotron, worker, vm, launch, monitoring]
 stage: 2
 log: "[[2026-11-28-ciro-nemotron-smoke-run]]"
-consumed_by: ""
+consumed_by: "[[2026-12-01-ciro-nemotron-runs-and-reports]]"
 related: ["[[2026-11-28-nemotron-smoke]]", "[[2026-11-26-nemotron-language-curve-design]]", "[[runbook-gcp-l4]]", "[[2026-11-21-ciro-checkpoint4-run]]", "[[2026-11-28-ciro-nemotron-launch-prep]]"]
 ---
 

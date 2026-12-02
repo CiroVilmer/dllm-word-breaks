@@ -3,7 +3,7 @@ type: model
 id: nemotron-labs-diffusion-3b
 status: draft
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-12-01
 author: ciro
 written_by: claude-code
 tags: [model, dllm, block-diffusion, nemotron, ministral3, tri-mode]
@@ -204,7 +204,7 @@ Fila 3B de la **Tabla 7** (instruct, página 13), promedio de 10 benchmarks (GPQ
 
 - Si el repo es base o instruct (ver Identidad).
 - Qué checkpoint de Ministral 3 es el origen del 3B, y cuántos tokens corresponden al 3B. El paper da cifras de la familia.
-- Identidad y mezcla de datos del pretraining y del SFT (refs [22] y [24] no leídas).
+- Identidad y mezcla de datos del pretraining y del SFT: respondido en parte en [[2026-12-01-training-data-nemotron-fastdllm]]. [22] es Nemotron Nano 2 y [24] es Nemotron 3 Super; multilingual pesa 4,4-5,0 % en las mezclas de Nano 2. Qué mezcla usó NLD sigue sin estar publicado.
 - Si el checkpoint se entrenó con `block_diff` (dual stream) o con la rama `bidirectional` del config.
 - Sampler entrenado: no está en el código de este revisión; su versión para 3B no se reporta.
 - Adapter `linear_spec_lora`: existe en el revisión, no lo probamos.

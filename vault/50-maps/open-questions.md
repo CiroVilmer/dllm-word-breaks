@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-28
+updated: 2026-12-01
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -179,3 +179,18 @@ De [[2026-11-28-nemotron-smoke]]. Ninguna tiene respuesta; nada tiene revisión 
 - **Paridad de GPU del refactor de `ARAdapter`** (afecta a los baselines AR del experimento 1): `tests/gpu/test_parity_ar_gpu.py` usa Qwen 0.6B y 1.5B, que no están en la VM; bajar el 1.5B (~3 GB) necesita OK. Hasta ahora, solo verificado en CPU.
 - **Lock de GPU de `job.sh`** (Codex): la reserva termina antes que el job y no ve los resultados de otro checkout en la misma VM. Solo importa con jobs lanzados desde dos checkouts a la vez. ¿Se arregla antes de lanzar el worker de Nemotron?
 - **Criterio de padding en bf16** (Codex no está de acuerdo con el criterio en fp32 que se eligió): ¿alcanza la prueba en fp32 más el acuerdo contra el control al mismo B, o se quiere un criterio explícito en bf16?
+
+## Experimento Nemotron, checkpoints 1 y 2 (2026-11-28/29)
+
+De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2-report]] y [[2026-12-01-training-data-nemotron-fastdllm]]. Nada tiene revisión humana.
+
+- **Qué pasó con las preguntas del smoke** (sección anterior; no se editó):
+  - el extractor de MGSM se decidió (`final_answer`, Ciro, 2026-11-28);
+  - el tope de FLORES+ en→es se explica por una etiqueta que Nemotron repite del prompt más una explicación final `[medido]`;
+  - en suajili, el 55-62 % de las salidas llega al tope de 512 tokens con mucha repetición `[medido]`.
+- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/nemotron_checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
+- **Telugu.** Nemotron corta sus salidas en telugu: mediana de ~20 tokens y más de la mitad sin respuesta `[medido]`. ¿Es el modelo, el prompt nativo o cómo se arma el prompt? Sin investigar.
+- **Extractores sin validar contra etiquetas humanas:** el de MGSM (`final_answer`), sobre todo en escrituras no latinas, y el de FLORES+.
+- **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.
+- **Mezcla de datos de NLD por etapa:** no está publicada, ni en el paper ni en la receta de Megatron-Bridge.
+- **Acceso a `nvidia/Nemotron-CC-v2`:** pedido y pendiente de revisión de NVIDIA (gating manual). Con acceso se puede contar el reparto por idioma de Translated-Diverse-QA.
