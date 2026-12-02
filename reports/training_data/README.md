@@ -35,7 +35,7 @@ uv run --no-project --with reportlab --with pillow python reports/training_data/
 
 Es una lectura observacional: no permite leer causas (ver la nota de investigación).
 
-NLD no declara una mezcla de post-training por idioma: el SFT sale de Nemotron 3 Super, sin proporciones. Por eso el eje x usa el componente general (Translated-Diverse-QA), y la pertenencia al SFT multilingüe de Super (`nvidia/Nemotron-SFT-Multilingual-v1`, 6 idiomas) va como etiqueta.
+NLD no declara una mezcla de post-training por idioma: el SFT sale de Nemotron 3 Super, sin proporciones. Por eso el eje x usa el componente general (Translated-Diverse-QA), y la pertenencia al SFT multilingüe de Super (`nvidia/Nemotron-SFT-Multilingual-v1`, 6 idiomas) va en el cuadro del PDF.
 
 ## Salidas (`data/`)
 
