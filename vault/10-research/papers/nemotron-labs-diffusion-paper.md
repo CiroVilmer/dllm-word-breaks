@@ -65,6 +65,15 @@ Fu et al. (NVIDIA), arXiv 2607.05722 v1, 7 de julio de 2026, la única versión.
 - No dice si el forward de refresco de la caché al cerrar el bloque entra en el TPF de la Tabla 5.
 - La auto-especulación lineal hace 2 forwards por ciclo. Es ambiguo si el 5,99 de la Tabla 5 ya divide por dos. No verificado.
 
+**LoRA del borrador de auto-especulación** (§3.3, Tabla 6) [verificado por Claude Code el 2026-12-01 en el texto extraído y en el repo de HF]:
+- **Configuración.** LoRA solo en `o_proj`, con rango 128 y α = 512. Está prendido en el borrador bidireccional y apagado en el prefill y la verificación causales, «leaving the AR pathway unchanged».
+- **Pérdida.** LK-hybrid más CE contra el modo AR congelado (temperatura 3, top-200), sobre el prefijo aceptado más la primera posición rechazada.
+- **Efecto.** +14,4 % de TPF en el 3B, +32,5 % en el 8B y +27,6 % en el 14B, en auto-especulación lineal.
+- **Lo publicado.** El adapter está en el repo de HF (`linear_spec_lora/`); el código de entrenamiento no.
+- **Lo que no dice el paper.** No da los datos ni los pasos del entrenamiento del LoRA.
+
+Es la plantilla de la pérdida alineada con PARD de [[2026-12-01-nemotron-spanish-finetune-design]].
+
 ## Relación con Fast-dLLM v2
 
 - Lo cita como trabajo previo de conversión AR → bloques ([13], §7), con autores en común.

@@ -75,6 +75,7 @@ A charlar con el equipo (sesión 2026-10-25). Lo más directo para la Etapa 1:
 - [[ADR-0008-model-set]] (propuesto)
 - [[ADR-0010-model-handling]]
 - [[ADR-0011-load-pinned-remote-code]] (reemplaza solo la regla de vendoring de ADR-0010)
+- [[ADR-0016-training-in-scope]] (propuesto: suma entrenamiento con LoRA; cambia el "solo inferencia" de Hardware cuando se acepte)
 
 ## Preguntas abiertas
 

@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 author: ciro
 written_by: claude-code
 tags: [prompt, nemotron, fine-tuning, closing-experiment, research, design]
 stage: 2
 log: "[[2026-12-01-ciro-nemotron-runs-and-reports]]"
-consumed_by: ""
+consumed_by: "[[2026-12-02-ciro-nemotron-finetune-design]]"
 related: ["[[2026-12-01-training-data-nemotron-fastdllm]]", "[[2026-11-29-nemotron-checkpoint2-report]]", "[[2026-11-28-nemotron-checkpoint1-report]]", "[[nemotron-labs-diffusion-3b]]", "[[nemotron-labs-diffusion-paper]]", "[[2026-11-26-nemotron-language-curve-design]]"]
 ---
 

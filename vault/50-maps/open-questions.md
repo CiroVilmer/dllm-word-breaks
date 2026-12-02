@@ -194,3 +194,19 @@ De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2
 - **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.
 - **Mezcla de datos de NLD por etapa:** no está publicada, ni en el paper ni en la receta de Megatron-Bridge.
 - **Acceso a `nvidia/Nemotron-CC-v2`:** pedido y pendiente de revisión de NVIDIA (gating manual). Con acceso se puede contar el reparto por idioma de Translated-Diverse-QA.
+
+## Fine-tuning de Nemotron 3B en español (diseño del 2026-12-01)
+
+De [[2026-12-01-nemotron-spanish-finetune-research]] y [[2026-12-01-nemotron-spanish-finetune-design]]. Nada tiene revisión humana.
+
+- **El LoRA publicado por NVIDIA** (`linear_spec_lora`, r 128 en `o_proj`). ¿Con qué datos y cuántos pasos se entrenó? No está en el paper `[medido: búsqueda en la extracción del PDF]`.
+- **El modo AR con el adapter cargado.** Por construcción, con el adapter apagado en las pasadas causales, el modo AR no cambia `[hipótesis]`. NVIDIA no lo midió. El test X1 del diseño lo verifica.
+- **Prompts de matemática en español.** `Danielbrdz/gsm8k-ES` conserva la respuesta final (`#### N`), pero tiene filas mal formadas, con preguntas de hasta 26.910 caracteres `[medido: viewer de HF]`. El chequeo contra MGSM pasa a ser por identidad de origen (diseño §4).
+- **Mix-FT (2611.02666)**, "Train the Sampler You Run", lo encontró Codex. Es el trabajo más cercano a entrenar para el sampler. Solo se leyó el abstract; hay que leerlo antes de implementar M2.
+- **Versión de transformers para entrenar.** La inferencia corre con 4.57.6; la config remota declara 5.0.0. Sin probar.
+- **Tokens necesarios.** ¿Cuántos tokens de entrenamiento hacen falta para mover los tokens por forward de un 3B? Ningún paper lo reporta para este tamaño; E7 lo mide.
+- **Resueltas el 2026-12-01 (Ciro):**
+  - δ = 5 pp, con lectura sobre todo cualitativa;
+  - una sola semilla por brazo;
+  - ADR del cambio de alcance: [[ADR-0016-training-in-scope]], propuesto.
+- **GPUs de la facultad para S2 y S3.** Las notas de tpf-vision registran una sola máquina: `labo-s004-12`, con una RTX 4090 compartida y corte diario a las 07:00 (detalle en el §9 del diseño). ¿Hay otras? No están registradas la versión de CUDA ni la de torch del laboratorio.
