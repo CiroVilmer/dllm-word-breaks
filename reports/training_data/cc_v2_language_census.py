@@ -178,16 +178,7 @@ def stage_mixed() -> None:
 def stage_sample() -> None:
     import pyarrow.parquet as pq
 
-    pure = defaultdict(list)
-    for r in _read(OUT / "footers.csv"):
-        if r["lang_min"] == r["lang_max"] and int(r["rows"]) >= SAMPLE_ROWS:
-            pure[r["lang_min"]].append((r["file"], int(r["row_group"])))
-    rng = random.Random(SEED)
-    jobs = [
-        (code, f, g)
-        for code in sorted(pure)
-        for f, g in rng.sample(sorted(pure[code]), SAMPLE_GROUPS)
-    ]
+    jobs = _plan()
     fs = _fs()
 
     def one(job):
@@ -221,7 +212,7 @@ def stage_sample() -> None:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
                 written.append(r)
                 n += 1
-    _check_sample(written, set(pure))
+    _check_sample(written)
     tmp.replace(CACHE / "sample.jsonl")  # only a complete, checked sample replaces the old one
     print(
         f"wrote {(CACHE / 'sample.jsonl').relative_to(ROOT)} ({n} documents, {len(jobs)} row groups, {time.time() - t0:.0f}s)",
@@ -229,24 +220,33 @@ def stage_sample() -> None:
     )
 
 
-def _expected_codes() -> set[str]:
-    return {r["lang_min"] for r in _read(OUT / "footers.csv") if r["lang_min"] == r["lang_max"]}
+def _plan() -> list[tuple[str, str, int]]:
+    """The seeded sampling plan: (code, file, row group) for SAMPLE_GROUPS single-language row groups
+    per code, drawn from footers.csv with SEED."""
+    pure = defaultdict(list)
+    for r in _read(OUT / "footers.csv"):
+        if r["lang_min"] == r["lang_max"] and int(r["rows"]) >= SAMPLE_ROWS:
+            pure[r["lang_min"]].append((r["file"], int(r["row_group"])))
+    rng = random.Random(SEED)
+    return [
+        (code, f, g)
+        for code in sorted(pure)
+        for f, g in rng.sample(sorted(pure[code]), SAMPLE_GROUPS)
+    ]
 
 
-def _check_sample(docs: list[dict], codes: set[str]) -> None:
-    """Refuse a partial sample: every code needs SAMPLE_GROUPS row groups of SAMPLE_ROWS distinct rows."""
-    by = defaultdict(lambda: defaultdict(set))
-    for d in docs:
-        by[d["code"]][(d["file"], str(d["row_group"]))].add(int(d["idx"]))
-    if set(by) != codes:
-        raise SystemExit(f"sample codes {sorted(by)} != expected {sorted(codes)}")
-    for c, groups in by.items():
-        if len(groups) != SAMPLE_GROUPS or any(
-            idx != set(range(SAMPLE_ROWS)) for idx in groups.values()
-        ):
-            raise SystemExit(
-                f"sample for {c}: {len(groups)} groups, sizes {sorted(len(i) for i in groups.values())}"
-            )
+def _check_sample(docs: list[dict]) -> None:
+    """Refuse a sample that is not exactly the seeded plan: every (code, file, row group, row) key
+    of the plan must appear once, and no other key may appear (no missing, duplicated or substituted
+    rows or groups)."""
+    want = Counter((c, f, str(g), i) for c, f, g in _plan() for i in range(SAMPLE_ROWS))
+    got = Counter((d["code"], d["file"], str(d["row_group"]), int(d["idx"])) for d in docs)
+    if got != want:
+        missing, extra = want - got, got - want
+        raise SystemExit(
+            f"sample differs from the seeded plan: {sum(missing.values())} missing and "
+            f"{sum(extra.values())} unexpected or duplicated rows (e.g. {list(missing or extra)[:2]})"
+        )
 
 
 def stage_tokens() -> None:
@@ -259,7 +259,7 @@ def stage_tokens() -> None:
     }
     with open(CACHE / "sample.jsonl", encoding="utf-8") as fh:
         docs = [json.loads(line) for line in fh]
-    _check_sample(docs, _expected_codes())
+    _check_sample(docs)
     texts = [d["text"] for d in docs]
     counts = {
         k: [len(e.ids) for e in t.encode_batch(texts, add_special_tokens=False)]
@@ -302,7 +302,7 @@ def stage_aggregate() -> None:
     foot = _read(OUT / "footers.csv")
     mixed = _read(OUT / "mixed_counts.csv")
     sample = _read(CACHE / "sample_tokens.csv")
-    _check_sample(sample, _expected_codes())
+    _check_sample(sample)
     tok_names = list(TOKENIZERS)
     rows, ubytes = Counter(), Counter()  # per code
     pure_rows, pure_bytes, approx_bytes = Counter(), Counter(), Counter()

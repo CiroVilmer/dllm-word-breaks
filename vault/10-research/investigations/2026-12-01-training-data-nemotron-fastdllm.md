@@ -209,7 +209,7 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 - **Eje x:** tokens del idioma en Translated-Diverse-QA.
 - **Inglés:** línea de referencia, porque no está en ese componente.
 - **Qué muestra:**
-  - bn, sw y te (ningún documento etiquetado en esta publicación ni en las otras fuentes declaradas; no quiere decir exposición cero) quedan en 2,5-42 pp;
+  - bn, sw y te (cero documentos etiquetados con esos códigos en esta publicación; las otras fuentes no los incluyen en sus listas de idiomas publicadas; no quiere decir exposición cero) quedan en 2,5-42 pp;
   - los 7 idiomas con tokens quedan en 69,5-86 pp, en un rango angosto de x (34-53 B);
   - dentro de ese grupo no se ve una pendiente: el que más tokens tiene, th, da 73 / 76,5.
 - **Qué no establece** (revisión de Codex): ni un umbral de dosis ni un efecto por token. Además, AR y PARD muestran el mismo patrón, así que no identifica un efecto específico de la difusión. Sirve como motivación para la intervención, no como evidencia.
