@@ -20,15 +20,20 @@ Las etapas también se pueden correr por separado: `footers`, `mixed`, `sample`,
 
 La muestra de texto queda en `.cache/cc_v2_census/`, que es gitignored. **No se commitea texto del dataset**, porque su licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo. En `data/` solo hay conteos.
 
-## Gráfico de puntaje contra tokens
+## Gráficos de puntaje contra datos y el PDF
 
-`mgsm_vs_tokens.py` cruza el MGSM de Nemotron-Labs-Diffusion-3B (checkpoints 1-2, AR y PARD) con los tokens de cada idioma del conteo:
+- `puntaje-y-datos-por-idioma.pdf`: los dos gráficos sin anotaciones (MGSM contra tokens y contra palabras equivalentes en inglés), el cuadro por idioma y todas las aclaraciones.
+- `fertility.py`: tokens por palabra equivalente en inglés de cada idioma = tokens por palabra en inglés (Diverse-QA de la muestra abierta) × costo en tokens respecto del inglés (preguntas paralelas de MGSM, T5). Como control, en los idiomas con espacios calcula también los tokens por palabra propia. Escribe `data/fertility.csv`.
+- `mgsm_vs_tokens.py`: el MGSM de Nemotron-Labs-Diffusion-3B (checkpoints 1-2, AR y PARD) contra tokens y contra palabras. Escribe `data/mgsm_vs_tokens.csv`, `figures/fig-mgsm-vs-tokens.png` y `figures/fig-mgsm-vs-words.png`.
+- `build_pdf.py`: arma el PDF.
 
 ```
+uv run python reports/training_data/fertility.py
 uv run --with matplotlib python reports/training_data/mgsm_vs_tokens.py
+uv run --no-project --with reportlab --with pillow python reports/training_data/build_pdf.py
 ```
 
-Escribe `data/mgsm_vs_tokens.csv` y `figures/fig-mgsm-vs-tokens.png`. Es una lectura observacional: no permite leer causas (ver la nota de investigación).
+Es una lectura observacional: no permite leer causas (ver la nota de investigación).
 
 NLD no declara una mezcla de post-training por idioma: el SFT sale de Nemotron 3 Super, sin proporciones. Por eso el eje x usa el componente general (Translated-Diverse-QA), y la pertenencia al SFT multilingüe de Super (`nvidia/Nemotron-SFT-Multilingual-v1`, 6 idiomas) va como etiqueta.
 

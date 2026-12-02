@@ -215,6 +215,15 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 - **Qué no establece** (revisión de Codex): ni un umbral de dosis ni un efecto por token. Además, AR y PARD muestran el mismo patrón, así que no identifica un efecto específico de la difusión. Sirve como motivación para la intervención, no como evidencia.
 - **Por qué no se puede leer causalmente:** varían a la vez la exposición de la base (la card de Ministral 3 lista 11 idiomas: en, fr, es, de, it, pt, nl, zh, ja, ko, ar, y no incluye ru, th, bn, sw ni te), el SFT, la escritura, el costo en tokens, la traducción de MGSM y la validez del extractor. Además, en te y sw el puntaje está dominado por problemas de generación.
 
+**Segundo gráfico, en palabras, y PDF** (2026-12-02, a pedido de Ciro) `[medido]`:
+- **PDF:** `reports/training_data/puntaje-y-datos-por-idioma.pdf` lleva los dos gráficos sin anotaciones, el cuadro por idioma y todas las aclaraciones.
+- **Unidad:** palabras equivalentes en inglés = tokens ÷ (tokens por palabra en inglés × costo en tokens respecto del inglés).
+  - Tokens por palabra en inglés: 1,381 [1,372; 1,390], medido en 2.065 documentos en inglés de Diverse-QA de la muestra abierta.
+  - Costo en tokens: preguntas paralelas de MGSM (T5).
+  - Se eligió esta unidad porque en ja, zh y th no hay espacios entre palabras y la palabra del proyecto (`\p{L}+`) no sirve ahí.
+- **Control:** en es, fr, de y ru, los tokens por palabra propia difieren entre 5 y 23 % de los usados, y el orden de esos cuatro idiomas por cantidad de palabras (es > fr > de > ru) es el mismo con las dos medidas.
+- **Resultado:** en palabras, el español queda primero (27,1 mil millones [26,1; 28,1]) y el tailandés baja al anteúltimo lugar (19,3), porque su tokenizer gasta 2,72 tokens por palabra equivalente, contra 1,60 del español. El panorama general no cambia: dos grupos y sin pendiente dentro del grupo con datos.
+
 **Preguntas para discutir antes de usarlo** (con Codex, 2026-12-02):
 1. ¿Qué afirmaciones soporta este gráfico y cuáles no? En particular: 11 idiomas, 3 en x = 0, x angosto en el resto y n = 200 por idioma.
 2. ¿Qué covariables o mediciones extra harían falta (exposición de la base, costo en tokens, validez del extractor por escritura, más idiomas o benchmarks) para que tenga peso?
