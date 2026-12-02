@@ -1,0 +1,29 @@
+# Datos de entrenamiento: conteo por idioma de Nemotron-CC-v2
+
+- `cc_v2_language_census.py` cuenta documentos, bytes de texto y tokens por idioma en el subconjunto **Translated-Diverse-QA** de `nvidia/Nemotron-CC-v2`, sin bajar el texto completo.
+  - Ese subconjunto es el componente multilingüe principal del pretraining de Nemotron Nano 2, cuyos datos usó Nemotron-Labs-Diffusion.
+  - El script lee los footers de los parquet, la columna de idioma de los bloques que mezclan idiomas y una muestra de texto en streaming.
+- **Sin revisión humana.** Nota de investigación: `vault/10-research/investigations/2026-12-01-training-data-nemotron-fastdllm.md`.
+- **Qué no mide:**
+  - lo que muestreó Nemotron-Labs-Diffusion en cada etapa: esa mezcla no está publicada;
+  - la web multilingüe curada de Nano 2 (Common Crawl propio, FineWeb-2, Wikipedia), que no está en este dataset.
+
+## Correr (sin GPU, unos minutos)
+
+Necesita `HF_TOKEN` de una cuenta con acceso al dataset, que tiene gating manual (la de Ciro lo tiene desde el 2026-12-02):
+
+```
+uv run python reports/training_data/cc_v2_language_census.py all
+```
+
+Las etapas también se pueden correr por separado: `footers`, `mixed`, `sample`, `tokens` y `aggregate`.
+
+La muestra de texto queda en `.cache/cc_v2_census/`, que es gitignored. **No se commitea texto del dataset**, porque su licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo. En `data/` solo hay conteos.
+
+## Salidas (`data/`)
+
+- `footers.csv`: por bloque de filas, el idioma (mínimo y máximo), las filas y los bytes de texto.
+- `mixed_counts.csv`: filas por idioma en los bloques que mezclan idiomas.
+- `census_by_code.csv`: por código de idioma, los documentos, los bytes y los tokens por byte de la muestra, y los tokens con IC 95 %, con los tokenizers de Nano 2 y de NLD-3B.
+- `census_by_language.csv`: lo mismo por idioma, con `cn` y `zh` sumados (los dos son chino simplificado), y la proporción de cada uno.
+- `manifest.json`: revisiones del dataset y de los tokenizers, semilla, tamaños de muestra, totales y la validación contra los 558,2 B tokens que declara la card.

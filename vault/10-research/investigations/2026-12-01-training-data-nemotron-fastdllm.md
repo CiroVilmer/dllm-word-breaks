@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 author: ciro
 written_by: claude-code
 tags: [research, training-data, tokens, multilingual, nemotron, fast-dllm-v2, ministral3, qwen2.5]
@@ -145,6 +145,61 @@ Supuestos:
 3. **La web multilingüe curada.** FineWeb-2 publica tamaños por idioma, pero no sabemos cuánto tomó Nano 2.
 4. **El SFT de Super.** Su parte multilingüe no está cuantificada; `Nemotron-Post-Training-Dataset-v2` (gating automático) podría tener conteos por idioma.
 
+## Conteo por idioma de Translated-Diverse-QA (acceso concedido el 2026-12-02)
+
+NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
+
+**Exploración** `[medido: API de HF y footers de parquet, revisión 2669787c]`:
+- **El dataset:** 6 subconjuntos, 8.794 M filas y 10,3 TB de parquet. Solo Translated-Diverse-QA tiene campo de idioma (`metadata.spoken_language`).
+- **Translated-Diverse-QA:** 536.055.242 filas en 543 archivos (708 GB comprimidos; 2,4 TB de texto), traducidas con Qwen3-30B-A3B.
+- **Hay 16 códigos de idioma:** el chino aparece como `cn` y como `zh`. Se leyeron 3 filas de cada uno y los dos son chino simplificado.
+- **El footer de cada parquet** guarda, por bloque de filas (~262 mil), el idioma (mínimo y máximo) y los bytes sin comprimir de la columna de texto.
+  - El 95 % de las filas está en bloques de un solo idioma; 106 bloques (el 5 % de las filas) mezclan idiomas.
+  - Los bytes del footer superan a los bytes UTF-8 reales en un 0,14 % (~6 bytes por fila de prefijo y encabezados), medido sobre la muestra abierta.
+
+**Método** (script en `reports/training_data/cc_v2_language_census.py`; no baja el texto completo):
+1. **Footers:** idioma, filas y bytes de texto de los 2.169 bloques.
+2. **Bloques mezclados:** se lee solo la columna `metadata` (filas exactas por idioma). Sus bytes se reparten con los bytes por fila de cada código en los bloques puros, una aproximación sobre el 5 % de las filas.
+3. **Muestra de texto:** 1.500 documentos por código, leídos en streaming del comienzo de 6 bloques puros sorteados con semilla.
+4. **Tokens por byte:** se cuentan en la muestra con dos tokenizers, sin tokens especiales:
+   - el de Nemotron Nano 2, para validar: la suma debería dar los 558,2 B tokens que declara la card;
+   - el de NLD-3B.
+
+   Los tokens de cada idioma son sus bytes por sus tokens por byte, con un IC 95 % por bootstrap sobre los documentos de la muestra.
+5. **Salidas:** CSV agregados por código y por idioma. No se guarda texto del dataset en el repo: la licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo, y la muestra queda en `.cache/`.
+
+**Resultado** `[medido: reports/training_data/data/, corrida del 2026-12-02]`:
+
+| Idioma | Documentos (M) | % de documentos | Tokens (B) [IC 95 %] | % de tokens |
+|---|---|---|---|---|
+| th | 30,8 | 5,7 | 52,5 [52,3; 52,8] | 9,3 |
+| ja | 38,7 | 7,2 | 44,6 [44,4; 44,8] | 7,9 |
+| **es** | **47,9** | **8,9** | **43,3 [43,1; 43,6]** | **7,7** |
+| zh (`cn` + `zh`) | 40,7 | 7,6 | 41,0 [40,6; 41,3] | 7,3 |
+| fr | 42,8 | 8,0 | 39,8 [39,7; 40,0] | 7,1 |
+| de | 40,7 | 7,6 | 38,8 [38,7; 39,0] | 6,9 |
+| it | 38,8 | 7,2 | 38,3 [38,1; 38,4] | 6,8 |
+| pl | 30,7 | 5,7 | 36,4 [36,3; 36,5] | 6,5 |
+| da | 30,7 | 5,7 | 35,2 [35,0; 35,4] | 6,2 |
+| ru | 30,7 | 5,7 | 34,1 [34,0; 34,3] | 6,1 |
+| nl | 30,7 | 5,7 | 33,7 [33,5; 33,9] | 6,0 |
+| sv | 30,7 | 5,7 | 33,6 [33,5; 33,8] | 6,0 |
+| pt | 35,8 | 6,7 | 33,2 [33,1; 33,4] | 5,9 |
+| ar | 35,7 | 6,7 | 31,0 [30,8; 31,1] | 5,5 |
+| ko | 30,7 | 5,7 | 28,6 [28,4; 28,9] | 5,1 |
+| **Total** | **536,1** | 100 | **564,2 [563,4; 565,0]** | 100 |
+
+- **Validación:** el total con el tokenizer de Nano 2 da 564,2 B, un 1,1 % más que los 558,2 B de la card. El IC no incluye el valor de la card, así que hay un sesgo chico de origen desconocido. Pueden ser la muestra (sale del comienzo de los bloques: los bytes por documento de la muestra difieren hasta un 12 % de los de la población en algunos códigos) o cómo contó NVIDIA (versión, tokens especiales). Para comparar idiomas alcanza.
+- **El tokenizer de NLD-3B es el de Nano 2.** Los dos tienen 131.072 entradas, y solo cambian los nombres de 8 tokens especiales (ids 10-17: Nano 2 los llama `<SPECIAL_n>` y NLD `<|im_start|>`, `<think>`, etc.). Dan el mismo conteo en 23.999 de 24.000 documentos de la muestra. Por eso las dos columnas de tokens coinciden.
+- **El español** es el idioma con más documentos (47,9 M, 8,9 %) y el tercero en tokens (43,3 B, 7,7 %). En tokens lo superan el tailandés y el japonés, que tienen documentos más largos en tokens.
+- **No está balanceado por idioma** como sugería la muestra abierta (~6,7 % de filas cada uno): por documentos va de 5,7 % a 8,9 %, y por tokens de 5,1 % a 9,3 %.
+- **Estimación de español visto por NLD** `[hipótesis: asume que NLD usó las mezclas de Nano 2, con lo multilingüe al 4,4-5,0 %, y que el español pesa dentro de lo multilingüe lo mismo que en Translated-Diverse-QA, 7,7 %]`: ~3,4-3,8 B tokens en la etapa 1 (AR, 1 T) y ~1,0-1,2 B en la etapa 2 (AR + difusión, 300 B). Es casi lo mismo que la estimación con 1/15 de más arriba. Lo multilingüe también incluye web curada y DiverseQA-wiki, cuyo reparto por idioma no está publicado.
+
+**Límites:**
+- Mide el componente publicado, no lo que muestreó NLD en cada etapa (esa mezcla no está publicada).
+- No cubre la web multilingüe curada, que no está en este dataset.
+- La muestra sale del comienzo de cada bloque, no de posiciones al azar dentro de él.
+
 ## Fuentes leídas
 
 - NLD, arXiv 2607.05722: PDF local `literature/pdfs/2607.05722-nemotron-labs-diffusion.pdf` (texto extraído con pymupdf, §5.1-5.2 y referencias [21], [22] y [24]).
@@ -158,6 +213,7 @@ Supuestos:
 ## Preguntas abiertas
 
 - ¿Qué mezcla de Nano 2 usó NLD en cada etapa? Preguntar a los autores.
-- ¿El dataset completo de Translated-Diverse-QA está balanceado por idioma como la muestra? Con acceso a Nemotron-CC-v2 se puede medir.
+- ~~¿El dataset completo de Translated-Diverse-QA está balanceado por idioma como la muestra?~~ Respondido el 2026-12-02: no (ver «Conteo por idioma»).
+- ¿De dónde sale el 1,1 % de diferencia con la card (564,2 B contra 558,2 B)?
 - ¿Las cifras 1 T, 300 B y 45 B son las del 3B?
 - ¿Cuánto español vieron las bases (Qwen2.5 y Ministral 3 / Mistral Small 3.1)? No está declarado.

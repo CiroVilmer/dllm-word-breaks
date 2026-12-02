@@ -1,0 +1,62 @@
+{
+  "created_utc": "2026-12-02T13:11:39Z",
+  "dataset": "nvidia/Nemotron-CC-v2",
+  "config": "Translated-Diverse-QA",
+  "dataset_revision": "2669787c66d18601c0e91167fd520be6c1245865",
+  "tokenizers": {
+    "nano2": {
+      "repo": "nvidia/NVIDIA-Nemotron-Nano-12B-v2-Base",
+      "revision": "78dc93a79e2533922ac8ad2c16f79b7fb747970d"
+    },
+    "nld3b": {
+      "repo": "nvidia/Nemotron-Labs-Diffusion-3B",
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0"
+    }
+  },
+  "sample": {
+    "groups_per_code": 6,
+    "rows_per_group": 250,
+    "seed": 0,
+    "documents": 24000
+  },
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 0
+  },
+  "length_prefix_bytes_per_row": 4,
+  "totals": {
+    "documents": 536055242,
+    "documents_in_mixed_groups": 26660843,
+    "text_bytes": 2398911576200,
+    "tokens_nano2_B": 564.224,
+    "tokens_nld3b_B": 564.224,
+    "tokens_nano2_B_ci95": [
+      563.438,
+      564.986
+    ],
+    "tokens_nld3b_B_ci95": [
+      563.438,
+      564.986
+    ]
+  },
+  "validation": {
+    "card_translated_diverse_qa_tokens_B": 558.2,
+    "nano2_estimate_over_card": 1.0108
+  },
+  "card_total_tokens_B_all_categories": 6585.8,
+  "tokenizer_check": {
+    "vocab_size": {
+      "nano2": 131072,
+      "nld3b": 131072
+    },
+    "vocab_identical": false,
+    "docs_with_equal_counts": 23999,
+    "docs": 24000
+  },
+  "versions": {
+    "pyarrow": "26.0.0",
+    "huggingface_hub": "0.36.2",
+    "tokenizers": "0.22.2",
+    "numpy": "2.4.6"
+  }
+}
