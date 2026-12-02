@@ -32,8 +32,8 @@ related: ["[[nemotron-labs-diffusion-paper]]", "[[fast-dllm-v2-paper]]", "[[nemo
 - **Por idioma:** no se puede calcular con lo público.
   - NLD no dice qué mezcla usó; tampoco lo dice su receta liberada en Megatron-Bridge.
   - Ninguna fuente da conteos por idioma.
-  - El dataset clave (`nvidia/Nemotron-CC-v2`) tiene gating manual y nuestro token no tiene acceso.
-  - Bajo supuestos explícitos se puede dar un orden de magnitud: alrededor de 1 B de tokens en español en la etapa con pérdida de difusión de NLD, contra menos de unos 2,5 M en la adaptación de FDv2 `[hipótesis]`.
+  - El dataset clave (`nvidia/Nemotron-CC-v2`) tiene gating manual; el acceso se concedió el 2026-12-02 y el conteo de su componente multilingüe está en «Conteo por idioma».
+  - Bajo supuestos explícitos se puede dar un orden de magnitud: alrededor de 1 B de tokens en español en la etapa con pérdida de difusión de NLD `[hipótesis]`. Para FDv2 solo se sabe que no se detectó español en 1.600 registros muestreados `[medido]`; de eso no sale una cota en tokens (revisión de Codex del 2026-12-02).
 
 ## Tokens declarados por etapa
 
@@ -119,9 +119,9 @@ Supuestos:
 | NLD etapa 1 (AR) | 1 T | 44-50 B | 2,9-4,2 B |
 | NLD etapa 2 (AR + difusión) | 300 B | 13-15 B | **0,9-1,2 B** |
 | NLD SFT | 45 B | no se puede (Figura 16 sin categoría multilingüe) | sí hay español (traducciones a 6 idiomas), sin cantidad |
-| FDv2, adaptación a difusión | 1,31 B | — | 0 en 1.600 registros muestreados `[medido]`; con la regla del tres, cota del 95 % de 3/1.600 ≈ 0,19 %, o sea **≲ 2,5 M** (si la muestra representa el subconjunto que usó FDv2, que no se conoce) |
+| FDv2, adaptación a difusión | 1,31 B | — | no se detectó español en 1.600 registros muestreados `[medido]`. No se deriva una cota en tokens: la muestra toma registros vecinos por rangos de bytes, la misma cuota por archivo y solo los primeros 2.000 caracteres de cada campo (revisión de Codex) |
 
-**Lectura `[hipótesis]`:** durante la etapa con pérdida de difusión, NLD vio del orden de 1 B tokens en español; FDv2, del orden de 0. Es más de 300 veces. Los dos parten de bases que dicen soportar español (Qwen2.5 y Ministral 3), pero ninguna declara cuánto. Es consistente con lo medido (brecha del español de ~4 pp en Nemotron contra 18,5 en FDv2), pero no lo prueba: cambian a la vez el tamaño, la base, los datos y la receta.
+**Lectura `[hipótesis]`:** durante la etapa con pérdida de difusión, NLD vio del orden de 1 B tokens en español; en FDv2 no se detectó español en la muestra, pero no se puede acotar cuánto hubo. Los dos parten de bases que dicen soportar español (Qwen2.5 y Ministral 3), pero ninguna declara cuánto. Es consistente con lo medido (brecha del español de ~4 pp en Nemotron contra 18,5 en FDv2), pero no lo prueba: cambian a la vez el tamaño, la base, los datos y la receta.
 
 ## Exposición declarada por idioma (los 11 de MGSM)
 
@@ -165,33 +165,34 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
    - el de Nemotron Nano 2, para validar: la suma debería dar los 558,2 B tokens que declara la card;
    - el de NLD-3B.
 
-   Los tokens de cada idioma son sus bytes por sus tokens por byte, con un IC 95 % por bootstrap sobre los documentos de la muestra.
+   Los tokens de cada idioma son sus bytes por sus tokens por byte. El IC 95 % sale de un bootstrap por conglomerados: remuestrea los 6 bloques sorteados de cada código, no los documentos sueltos (corrección de la revisión de Codex). Cubre qué bloques salieron sorteados, pero no el sesgo de leer solo el comienzo de cada bloque: es condicional a esa forma de muestrear.
+   Los bytes son una estimación del texto UTF-8: los del footer menos 4 bytes por fila. Quedan los encabezados de página, ~1,7 bytes por fila (~0,04 %) en la muestra abierta, no medidos en estos archivos.
 5. **Salidas:** CSV agregados por código y por idioma. No se guarda texto del dataset en el repo: la licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo, y la muestra queda en `.cache/`.
 
 **Resultado** `[medido: reports/training_data/data/, corrida del 2026-12-02]`:
 
 | Idioma | Documentos (M) | % de documentos | Tokens (B) [IC 95 %] | % de tokens |
 |---|---|---|---|---|
-| th | 30,8 | 5,7 | 52,5 [52,3; 52,8] | 9,3 |
-| ja | 38,7 | 7,2 | 44,6 [44,4; 44,8] | 7,9 |
-| **es** | **47,9** | **8,9** | **43,3 [43,1; 43,6]** | **7,7** |
-| zh (`cn` + `zh`) | 40,7 | 7,6 | 41,0 [40,6; 41,3] | 7,3 |
-| fr | 42,8 | 8,0 | 39,8 [39,7; 40,0] | 7,1 |
-| de | 40,7 | 7,6 | 38,8 [38,7; 39,0] | 6,9 |
+| th | 30,8 | 5,7 | 52,5 [51,8; 53,9] | 9,3 |
+| ja | 38,7 | 7,2 | 44,6 [44,1; 45,1] | 7,9 |
+| **es** | **47,9** | **8,9** | **43,3 [42,1; 45,0]** | **7,7** |
+| zh (`cn` + `zh`) | 40,7 | 7,6 | 41,0 [38,2; 48,5] | 7,3 |
+| fr | 42,8 | 8,0 | 39,8 [39,5; 40,2] | 7,0 |
+| de | 40,7 | 7,6 | 38,8 [38,4; 39,4] | 6,9 |
 | it | 38,8 | 7,2 | 38,3 [38,1; 38,4] | 6,8 |
-| pl | 30,7 | 5,7 | 36,4 [36,3; 36,5] | 6,5 |
-| da | 30,7 | 5,7 | 35,2 [35,0; 35,4] | 6,2 |
-| ru | 30,7 | 5,7 | 34,1 [34,0; 34,3] | 6,1 |
-| nl | 30,7 | 5,7 | 33,7 [33,5; 33,9] | 6,0 |
-| sv | 30,7 | 5,7 | 33,6 [33,5; 33,8] | 6,0 |
-| pt | 35,8 | 6,7 | 33,2 [33,1; 33,4] | 5,9 |
-| ar | 35,7 | 6,7 | 31,0 [30,8; 31,1] | 5,5 |
-| ko | 30,7 | 5,7 | 28,6 [28,4; 28,9] | 5,1 |
-| **Total** | **536,1** | 100 | **564,2 [563,4; 565,0]** | 100 |
+| pl | 30,7 | 5,7 | 36,4 [36,2; 36,7] | 6,5 |
+| da | 30,7 | 5,7 | 35,2 [34,6; 35,9] | 6,2 |
+| ru | 30,7 | 5,7 | 34,1 [34,0; 34,3] | 6,0 |
+| nl | 30,7 | 5,7 | 33,7 [32,9; 34,5] | 6,0 |
+| sv | 30,7 | 5,7 | 33,6 [33,2; 34,3] | 6,0 |
+| pt | 35,8 | 6,7 | 33,2 [32,9; 33,5] | 5,9 |
+| ar | 35,7 | 6,7 | 31,0 [30,7; 31,2] | 5,5 |
+| ko | 30,7 | 5,7 | 28,6 [27,5; 29,7] | 5,1 |
+| **Total** | **536,1** | 100 | **564,2 [559,7; 572,5]** | 100 |
 
-- **Validación:** el total con el tokenizer de Nano 2 da 564,2 B, un 1,1 % más que los 558,2 B de la card. El IC no incluye el valor de la card, así que hay un sesgo chico de origen desconocido. Pueden ser la muestra (sale del comienzo de los bloques: los bytes por documento de la muestra difieren hasta un 12 % de los de la población en algunos códigos) o cómo contó NVIDIA (versión, tokens especiales). Para comparar idiomas alcanza.
+- **Validación:** el total con el tokenizer de Nano 2 da 564,2 B [559,7; 572,5], un 1,1 % más que los 558,2 B de la card. El IC por conglomerados tampoco incluye el valor de la card, así que hay un sesgo chico de origen desconocido. Pueden ser la muestra (sale del comienzo de los bloques: los bytes por documento de la muestra difieren hasta un 12 % de los de la población en algunos códigos) o cómo contó NVIDIA (versión, tokens especiales). Para comparar idiomas alcanza.
 - **El tokenizer de NLD-3B es el de Nano 2.** Los dos tienen 131.072 entradas, y solo cambian los nombres de 8 tokens especiales (ids 10-17: Nano 2 los llama `<SPECIAL_n>` y NLD `<|im_start|>`, `<think>`, etc.). Dan el mismo conteo en 23.999 de 24.000 documentos de la muestra. Por eso las dos columnas de tokens coinciden.
-- **El español** es el idioma con más documentos (47,9 M, 8,9 %) y el tercero en tokens (43,3 B, 7,7 %). En tokens lo superan el tailandés y el japonés, que tienen documentos más largos en tokens.
+- **El español** es el idioma con más documentos (47,9 M, 8,9 %) y tiene 43,3 B tokens [42,1; 45,0], el 7,7 %. En tokens, solo el tailandés queda claramente arriba. Con estos intervalos, el español, el japonés y el chino no se pueden ordenar entre sí.
 - **No está balanceado por idioma** como sugería la muestra abierta (~6,7 % de filas cada uno): por documentos va de 5,7 % a 8,9 %, y por tokens de 5,1 % a 9,3 %.
 - **Estimación de español visto por NLD** `[hipótesis: asume que NLD usó las mezclas de Nano 2, con lo multilingüe al 4,4-5,0 %, y que el español pesa dentro de lo multilingüe lo mismo que en Translated-Diverse-QA, 7,7 %]`: ~3,4-3,8 B tokens en la etapa 1 (AR, 1 T) y ~1,0-1,2 B en la etapa 2 (AR + difusión, 300 B). Es casi lo mismo que la estimación con 1/15 de más arriba. Lo multilingüe también incluye web curada y DiverseQA-wiki, cuyo reparto por idioma no está publicado.
 
@@ -208,9 +209,10 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 - **Eje x:** tokens del idioma en Translated-Diverse-QA.
 - **Inglés:** línea de referencia, porque no está en ese componente.
 - **Qué muestra:**
-  - bn, sw y te (0 tokens en todas las fuentes declaradas) quedan en 2,5-42 pp;
+  - bn, sw y te (ningún documento etiquetado en esta publicación ni en las otras fuentes declaradas; no quiere decir exposición cero) quedan en 2,5-42 pp;
   - los 7 idiomas con tokens quedan en 69,5-86 pp, en un rango angosto de x (34-53 B);
   - dentro de ese grupo no se ve una pendiente: el que más tokens tiene, th, da 73 / 76,5.
+- **Qué no establece** (revisión de Codex): ni un umbral de dosis ni un efecto por token. Además, AR y PARD muestran el mismo patrón, así que no identifica un efecto específico de la difusión. Sirve como motivación para la intervención, no como evidencia.
 - **Por qué no se puede leer causalmente:** varían a la vez la exposición de la base (la card de Ministral 3 lista 11 idiomas: en, fr, es, de, it, pt, nl, zh, ja, ko, ar, y no incluye ru, th, bn, sw ni te), el SFT, la escritura, el costo en tokens, la traducción de MGSM y la validez del extractor. Además, en te y sw el puntaje está dominado por problemas de generación.
 
 **Preguntas para discutir antes de usarlo** (con Codex, 2026-12-02):
@@ -218,6 +220,41 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 2. ¿Qué covariables o mediciones extra harían falta (exposición de la base, costo en tokens, validez del extractor por escritura, más idiomas o benchmarks) para que tenga peso?
 3. ¿Cómo se conecta con la curva de dosis del fine-tuning en español que se está diseñando? La versión causal varía los tokens en español dentro del mismo modelo. Diseño en `vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md`, en el checkout principal, todavía sin commitear.
 4. ¿Qué tiene que tener esa curva de dosis (checkpoints, controles, brazo AR, idioma de control, olvido) para que el experimento tenga peso?
+
+**Lo que respondió Codex** (GPT-6.2-Astra, esfuerzo alto, 2026-12-02; veredicto `needs-attention`). Es una opinión de otro modelo: lo que toca al diseño del fine-tuning lo decide Ciro.
+
+- **Sobre el gráfico** (preguntas 1-2):
+  - es una partición descriptiva: 3 idiomas ausentes contra 7 presentes;
+  - los 200 problemas por idioma dan precisión al puntaje, pero no agregan mediciones independientes de exposición;
+  - antes de interpretar la brecha hace falta:
+    - una auditoría ciega de respuestas correctas, incorrectas y no extraídas, por escritura (dígitos nativos, traducción);
+    - re-correr con más presupuesto los ítems que llegan al tope (suajili);
+    - comparar tokens contra documentos y contra el costo en tokens de texto paralelo (T5);
+    - buscar los pesos de muestreo reales de cada etapa y una línea base de la base sin adaptar;
+  - deseable: más idiomas con exposición intermedia y una segunda tarea con otro puntaje. Una regresión con 7 idiomas no separa todos estos factores.
+- **Sobre la curva de dosis del fine-tuning** (preguntas 3-4):
+  - **E7 (checkpoints al 25/50/75/100 %) mide progreso del entrenamiento, no dosis de español.** Entre checkpoints cambian a la vez los pasos de optimización, el learning rate y la repetición de ejemplos (3 épocas).
+  - **Lo esencial para la curva tal como está:**
+    - M0 en cero, y los dos brazos en 25/50/75/100 %;
+    - registrar los tokens de respuesta acumulados (sin padding), los ejemplos únicos, los tokens repetidos y las posiciones supervisadas;
+    - auditar el idioma de los razonamientos de matemática: el filtro solo mira el número final, así que un razonamiento en inglés para una pregunta en español contaría como «dosis de español».
+  - **Lo esencial para una afirmación causal sobre la cantidad de español:** variar la fracción de español con los pasos y los tokens totales fijos, y reemplazar el resto con contenido de un idioma de control sacado de los mismos problemas.
+  - **El conteo y E7 miden en escalas distintas**: ninguno puede calibrar al otro.
+  - **Controles:**
+    - el test de identidad del modo AR congelado solo comprueba el enrutamiento;
+    - la evaluación en inglés mide transferencia u olvido en MGSM-en.
+
+    Ninguno de los dos estima qué lograría un entrenamiento AR común con los mismos ejemplos en español.
+  - **Para el contraste acordado M2 − M1:**
+    - mismos pesos de partida, ejemplos, orden e ítems de evaluación;
+    - el contraste pareado final, especificado de antemano, para tokens por forward y el margen de calidad de 5 puntos;
+    - el inglés contra M0, por separado y con IC pareados;
+    - los checkpoints intermedios como observaciones repetidas;
+    - una sola semilla vale como evidencia sobre estos adaptadores, no sobre la receta.
+  - **Para afirmaciones más fuertes:**
+    - sobre el objetivo de difusión, un brazo con pérdida AR y camino causal entrenable, evaluado también con PARD;
+    - sobre la especificidad del español, un brazo con otro idioma de entrenamiento;
+    - sobre olvido o sobre la receta, otra tarea u otro idioma held-out y varias semillas.
 
 **Límites:**
 - Mide el componente publicado, no lo que muestreó NLD en cada etapa (esa mezcla no está publicada).

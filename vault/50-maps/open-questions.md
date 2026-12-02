@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-12-01
+updated: 2026-12-02
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -193,4 +193,4 @@ De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2
 - **Extractores sin validar contra etiquetas humanas:** el de MGSM (`final_answer`), sobre todo en escrituras no latinas, y el de FLORES+.
 - **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.
 - **Mezcla de datos de NLD por etapa:** no está publicada, ni en el paper ni en la receta de Megatron-Bridge.
-- **Acceso a `nvidia/Nemotron-CC-v2`:** pedido y pendiente de revisión de NVIDIA (gating manual). Con acceso se puede contar el reparto por idioma de Translated-Diverse-QA.
+- ~~**Acceso a `nvidia/Nemotron-CC-v2`**~~: concedido el 2026-12-02. El conteo por idioma de Translated-Diverse-QA está en [[2026-12-01-training-data-nemotron-fastdllm]] («Conteo por idioma»). Sigue abierta la mezcla real de NLD por etapa.

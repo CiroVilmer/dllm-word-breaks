@@ -14,10 +14,13 @@ Stages (each writes its output and the next one reads it; `all` runs them in ord
 4. tokens: per sampled document, UTF-8 bytes and tokens (no special tokens) with the Nemotron Nano 2
    tokenizer (whose totals the card reports: validation against 558.2B) and the
    Nemotron-Labs-Diffusion-3B tokenizer.
-5. aggregate: tokens per code = text bytes x tokens per byte of its sample. Text bytes = footer bytes
-   minus 4 bytes per row (the length prefix of PLAIN-encoded strings). 95% intervals: percentile
-   bootstrap over the sampled documents (ratio of sums), N_BOOT resamples, SEED; the language and
-   total intervals add the per-code draws. cn and zh are both Simplified Chinese (rows read by hand)
+5. aggregate: tokens per code = text bytes x tokens per byte of its sample. Text bytes are an
+   estimated UTF-8 payload: footer bytes minus 4 bytes per row (the length prefix of PLAIN-encoded
+   strings); page headers stay in (~1.7 bytes per row, ~0.04 %, on the open sample written by Arrow;
+   not measured on these Polars files). 95% intervals: percentile cluster bootstrap that resamples
+   whole sampled row groups within each code (ratio of sums), N_BOOT resamples, SEED; the language and
+   total intervals add the per-code draws. They cover which row groups were drawn, not the bias of
+   reading only the first rows of each group, so they are conditional on that sampling scheme. cn and zh are both Simplified Chinese (rows read by hand)
    and are merged into one language.
 
 Writes reports/training_data/data/: footers.csv, mixed_counts.csv, calibration.csv,
@@ -207,19 +210,43 @@ def stage_sample() -> None:
         ]
 
     CACHE.mkdir(parents=True, exist_ok=True)
-    t0, n = time.time(), 0
+    t0, n, written = time.time(), 0, []
+    tmp = CACHE / "sample.jsonl.tmp"
     with (
-        open(CACHE / "sample.jsonl", "w", encoding="utf-8") as fh,
+        open(tmp, "w", encoding="utf-8") as fh,
         ThreadPoolExecutor(WORKERS) as ex,
     ):
         for rows in ex.map(one, jobs):
             for r in rows:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+                written.append(r)
                 n += 1
+    _check_sample(written, set(pure))
+    tmp.replace(CACHE / "sample.jsonl")  # only a complete, checked sample replaces the old one
     print(
         f"wrote {(CACHE / 'sample.jsonl').relative_to(ROOT)} ({n} documents, {len(jobs)} row groups, {time.time() - t0:.0f}s)",
         flush=True,
     )
+
+
+def _expected_codes() -> set[str]:
+    return {r["lang_min"] for r in _read(OUT / "footers.csv") if r["lang_min"] == r["lang_max"]}
+
+
+def _check_sample(docs: list[dict], codes: set[str]) -> None:
+    """Refuse a partial sample: every code needs SAMPLE_GROUPS row groups of SAMPLE_ROWS distinct rows."""
+    by = defaultdict(lambda: defaultdict(set))
+    for d in docs:
+        by[d["code"]][(d["file"], str(d["row_group"]))].add(int(d["idx"]))
+    if set(by) != codes:
+        raise SystemExit(f"sample codes {sorted(by)} != expected {sorted(codes)}")
+    for c, groups in by.items():
+        if len(groups) != SAMPLE_GROUPS or any(
+            idx != set(range(SAMPLE_ROWS)) for idx in groups.values()
+        ):
+            raise SystemExit(
+                f"sample for {c}: {len(groups)} groups, sizes {sorted(len(i) for i in groups.values())}"
+            )
 
 
 def stage_tokens() -> None:
@@ -232,6 +259,7 @@ def stage_tokens() -> None:
     }
     with open(CACHE / "sample.jsonl", encoding="utf-8") as fh:
         docs = [json.loads(line) for line in fh]
+    _check_sample(docs, _expected_codes())
     texts = [d["text"] for d in docs]
     counts = {
         k: [len(e.ids) for e in t.encode_batch(texts, add_special_tokens=False)]
@@ -274,6 +302,7 @@ def stage_aggregate() -> None:
     foot = _read(OUT / "footers.csv")
     mixed = _read(OUT / "mixed_counts.csv")
     sample = _read(CACHE / "sample_tokens.csv")
+    _check_sample(sample, _expected_codes())
     tok_names = list(TOKENIZERS)
     rows, ubytes = Counter(), Counter()  # per code
     pure_rows, pure_bytes, approx_bytes = Counter(), Counter(), Counter()
@@ -304,7 +333,12 @@ def stage_aggregate() -> None:
         docs = [s for s in sample if s["code"] == c]
         b = np.array([int(s["utf8_bytes"]) for s in docs], dtype=float)
         text_bytes = ubytes[c] - LENGTH_PREFIX * rows[c]
-        idx = rng.integers(0, len(docs), size=(N_BOOT, len(docs)))
+        # cluster bootstrap: the sampling unit is the row group (documents are read in blocks of
+        # SAMPLE_ROWS from the start of each group), so whole groups are resampled
+        gkey = sorted({(s["file"], s["row_group"]) for s in docs})
+        gid = np.array([gkey.index((s["file"], s["row_group"])) for s in docs])
+        bg = np.bincount(gid, weights=b, minlength=len(gkey))
+        idx = rng.integers(0, len(gkey), size=(N_BOOT, len(gkey)))
         row = {
             "code": c,
             "language": LANGUAGE_OF.get(c, c),
@@ -319,7 +353,8 @@ def stage_aggregate() -> None:
         for k in tok_names:
             t = np.array([int(s[f"tokens_{k}"]) for s in docs], dtype=float)
             ratio = t.sum() / b.sum()
-            d = text_bytes * t[idx].sum(axis=1) / b[idx].sum(axis=1)
+            tg = np.bincount(gid, weights=t, minlength=len(gkey))
+            d = text_bytes * tg[idx].sum(axis=1) / bg[idx].sum(axis=1)
             draws[(c, k)] = d
             row[f"tokens_per_byte_{k}"] = f"{ratio:.5f}"
             row[f"tokens_{k}_B"] = f"{text_bytes * ratio / 1e9:.3f}"
@@ -367,6 +402,8 @@ def stage_aggregate() -> None:
         },
         "bootstrap": {"resamples": N_BOOT, "seed": SEED},
         "length_prefix_bytes_per_row": LENGTH_PREFIX,
+        "text_bytes_note": "estimated UTF-8 payload: footer uncompressed size minus 4 B/row; residual page overhead ~1.7 B/row (~0.04%) on the open Arrow-written sample, not measured on these Polars files",
+        "interval_note": "cluster bootstrap over the 6 sampled row groups per code; conditional on reading the first 250 rows of each group",
         "totals": {
             "documents": sum(rows.values()),
             "documents_in_mixed_groups": sum(rows[c] - pure_rows[c] for c in rows),

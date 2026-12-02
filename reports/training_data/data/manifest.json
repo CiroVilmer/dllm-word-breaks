@@ -1,5 +1,5 @@
 {
-  "created_utc": "2026-12-02T13:11:39Z",
+  "created_utc": "2026-12-02T15:06:58Z",
   "dataset": "nvidia/Nemotron-CC-v2",
   "config": "Translated-Diverse-QA",
   "dataset_revision": "2669787c66d18601c0e91167fd520be6c1245865",
@@ -24,6 +24,8 @@
     "seed": 0
   },
   "length_prefix_bytes_per_row": 4,
+  "text_bytes_note": "estimated UTF-8 payload: footer uncompressed size minus 4 B/row; residual page overhead ~1.7 B/row (~0.04%) on the open Arrow-written sample, not measured on these Polars files",
+  "interval_note": "cluster bootstrap over the 6 sampled row groups per code; conditional on reading the first 250 rows of each group",
   "totals": {
     "documents": 536055242,
     "documents_in_mixed_groups": 26660843,
@@ -31,12 +33,12 @@
     "tokens_nano2_B": 564.224,
     "tokens_nld3b_B": 564.224,
     "tokens_nano2_B_ci95": [
-      563.438,
-      564.986
+      559.722,
+      572.519
     ],
     "tokens_nld3b_B_ci95": [
-      563.438,
-      564.986
+      559.722,
+      572.518
     ]
   },
   "validation": {

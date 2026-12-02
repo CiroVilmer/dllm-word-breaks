@@ -34,6 +34,9 @@ CENSUS = HERE / "data/census_by_language.csv"
 OUT_CSV = HERE / "data/mgsm_vs_tokens.csv"
 OUT_FIG = HERE / "figures/fig-mgsm-vs-tokens.png"
 LANGS = ["en", "de", "es", "fr", "ja", "zh", "ru", "th", "bn", "sw", "te"]
+# Languages with no labeled documents in this release (not among its 16 language codes). Only these
+# get x = 0; any other MGSM language missing from the census is an error, never a measured zero.
+ABSENT = {"bn", "sw", "te"}
 # nvidia/Nemotron-SFT-Multilingual-v1 @ 22c86505762a7c595abee309d720084351c9f4ba, card table
 # "Dataset Quantification": samples per language (code + math + stem).
 SFT_SAMPLES = {
@@ -61,6 +64,9 @@ def build() -> list[dict]:
     }
     tokens = {r["language"]: r for r in rows(CENSUS)}
     lengths = {(r["lang"], r["decoder"]): r for r in rows(LENGTHS)}
+    missing = [lg for lg in LANGS if lg not in tokens and lg not in ABSENT and lg != "en"]
+    if missing:
+        raise SystemExit(f"census has no row for {missing}: rerun cc_v2_language_census.py")
     out = []
     for lg in LANGS:
         t = tokens.get(lg)
@@ -165,7 +171,7 @@ def plot(data: list[dict]) -> None:
             ax.text(
                 x + 4.2,
                 top - 1.5,
-                "telugu: salidas cortadas solas (mediana ~20 tokens)",
+                "telugu: 54-60 % sin respuesta extraída (salidas de ~20 tokens)",
                 fontsize=6.8,
                 color=MUTED,
                 va="center",
@@ -179,6 +185,15 @@ def plot(data: list[dict]) -> None:
                 color=MUTED,
                 va="center",
             )
+    ax.text(
+        0.135,
+        0.25,
+        "x = 0: ningún documento etiquetado bn, sw o te en esta publicación\n"
+        "(no quiere decir que el modelo no haya visto esos idiomas)",
+        transform=ax.transAxes,
+        fontsize=7,
+        color=MUTED,
+    )
     ax.set_xlim(-2.5, 58)
     ax.set_ylim(0, 100)
     ax.set_xlabel(
