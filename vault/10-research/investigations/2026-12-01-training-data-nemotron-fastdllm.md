@@ -195,6 +195,30 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 - **No está balanceado por idioma** como sugería la muestra abierta (~6,7 % de filas cada uno): por documentos va de 5,7 % a 8,9 %, y por tokens de 5,1 % a 9,3 %.
 - **Estimación de español visto por NLD** `[hipótesis: asume que NLD usó las mezclas de Nano 2, con lo multilingüe al 4,4-5,0 %, y que el español pesa dentro de lo multilingüe lo mismo que en Translated-Diverse-QA, 7,7 %]`: ~3,4-3,8 B tokens en la etapa 1 (AR, 1 T) y ~1,0-1,2 B en la etapa 2 (AR + difusión, 300 B). Es casi lo mismo que la estimación con 1/15 de más arriba. Lo multilingüe también incluye web curada y DiverseQA-wiki, cuyo reparto por idioma no está publicado.
 
+**Mezcla de post-training que declara NLD** `[verificado 2026-12-02]`:
+- **No declara una mezcla por idioma.** El paper (§5.2) dice «45B tokens from the SFT dataset of [24]» (Nemotron 3 Super), sin proporciones. Las cards de `nvidia/Nemotron-Labs-Diffusion-3B` y `-3B-Base` no tienen sección de datos de entrenamiento.
+- **El SFT multilingüe de Super está publicado** como `nvidia/Nemotron-SFT-Multilingual-v1` (abierto, revisión `22c86505`). Que sea ese conjunto es una `[hipótesis]` con buen apoyo: los archivos se llaman `super-v3_*`, y los 6 idiomas (de, es, fr, it, ja, zh) y el traductor (Qwen2.5-14B-Instruct) son los de Super §3.1.1.
+  - Según su card: 3,07 M de muestras en total. Por idioma, entre 484.837 (ja) y 542.750 (it); español, 496.797 (code 131.578, math 102.866, stem 262.353).
+  - **Solo el prompt y la respuesta final están en el idioma de destino; el razonamiento queda en inglés.**
+  - Cuánto de esto entró en los 45 B tokens de NLD no se sabe.
+- **Consecuencia para el gráfico:** el eje x usa el componente general medido (Translated-Diverse-QA). La pertenencia al SFT multilingüe de Super va como marca aparte: en la práctica es binaria, porque los 6 idiomas tienen cantidades parecidas.
+
+**Gráfico de puntaje contra tokens** (`reports/training_data/mgsm_vs_tokens.py`, `figures/fig-mgsm-vs-tokens.png`, datos en `data/mgsm_vs_tokens.csv`) `[medido; observacional]`:
+- **Eje y:** MGSM de los checkpoints 1-2 (AR y PARD, IC 95 %).
+- **Eje x:** tokens del idioma en Translated-Diverse-QA.
+- **Inglés:** línea de referencia, porque no está en ese componente.
+- **Qué muestra:**
+  - bn, sw y te (0 tokens en todas las fuentes declaradas) quedan en 2,5-42 pp;
+  - los 7 idiomas con tokens quedan en 69,5-86 pp, en un rango angosto de x (34-53 B);
+  - dentro de ese grupo no se ve una pendiente: el que más tokens tiene, th, da 73 / 76,5.
+- **Por qué no se puede leer causalmente:** varían a la vez la exposición de la base (la card de Ministral 3 lista 11 idiomas: en, fr, es, de, it, pt, nl, zh, ja, ko, ar, y no incluye ru, th, bn, sw ni te), el SFT, la escritura, el costo en tokens, la traducción de MGSM y la validez del extractor. Además, en te y sw el puntaje está dominado por problemas de generación.
+
+**Preguntas para discutir antes de usarlo** (con Codex, 2026-12-02):
+1. ¿Qué afirmaciones soporta este gráfico y cuáles no? En particular: 11 idiomas, 3 en x = 0, x angosto en el resto y n = 200 por idioma.
+2. ¿Qué covariables o mediciones extra harían falta (exposición de la base, costo en tokens, validez del extractor por escritura, más idiomas o benchmarks) para que tenga peso?
+3. ¿Cómo se conecta con la curva de dosis del fine-tuning en español que se está diseñando? La versión causal varía los tokens en español dentro del mismo modelo. Diseño en `vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md`, en el checkout principal, todavía sin commitear.
+4. ¿Qué tiene que tener esa curva de dosis (checkpoints, controles, brazo AR, idioma de control, olvido) para que el experimento tenga peso?
+
 **Límites:**
 - Mide el componente publicado, no lo que muestreó NLD en cada etapa (esa mezcla no está publicada).
 - No cubre la web multilingüe curada, que no está en este dataset.

@@ -20,6 +20,18 @@ Las etapas también se pueden correr por separado: `footers`, `mixed`, `sample`,
 
 La muestra de texto queda en `.cache/cc_v2_census/`, que es gitignored. **No se commitea texto del dataset**, porque su licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo. En `data/` solo hay conteos.
 
+## Gráfico de puntaje contra tokens
+
+`mgsm_vs_tokens.py` cruza el MGSM de Nemotron-Labs-Diffusion-3B (checkpoints 1-2, AR y PARD) con los tokens de cada idioma del conteo:
+
+```
+uv run --with matplotlib python reports/training_data/mgsm_vs_tokens.py
+```
+
+Escribe `data/mgsm_vs_tokens.csv` y `figures/fig-mgsm-vs-tokens.png`. Es una lectura observacional: no permite leer causas (ver la nota de investigación).
+
+NLD no declara una mezcla de post-training por idioma: el SFT sale de Nemotron 3 Super, sin proporciones. Por eso el eje x usa el componente general (Translated-Diverse-QA), y la pertenencia al SFT multilingüe de Super (`nvidia/Nemotron-SFT-Multilingual-v1`, 6 idiomas) va como etiqueta.
+
 ## Salidas (`data/`)
 
 - `footers.csv`: por bloque de filas, el idioma (mínimo y máximo), las filas y los bytes de texto.
