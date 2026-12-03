@@ -81,7 +81,7 @@ Then research, brainstorm with Ciro, and end with a written design for his appro
 
 **Data candidates** (verify each):
 - FineWeb-2: public, with per-language subsets.
-- `nvidia/Nemotron-CC-v2` Translated-Diverse-QA: manual gating; our access request is pending.
+- `nvidia/Nemotron-CC-v2` Translated-Diverse-QA: manual gating; access was granted on 2026-12-02 and the per-language census is in `reports/training_data/` (see [[2026-12-01-training-data-nemotron-fastdllm]], «Conteo por idioma»).
 - Translated GSM8K-style data.
 - The open `nvidia/Nemotron-Pretraining-Dataset-sample`.
 

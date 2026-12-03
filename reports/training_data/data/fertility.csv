@@ -1,0 +1,8 @@
+lang,english_tokens_per_word,english_tokens_per_word_lo,english_tokens_per_word_hi,english_docs,token_cost_vs_english,token_cost_vs_english_lo,token_cost_vs_english_hi,tokens_per_english_equiv_word,tokens_per_english_equiv_word_lo,tokens_per_english_equiv_word_hi,native_tokens_per_word
+de,1.3812,1.3716,1.3900,2065,1.1758,1.1617,1.1900,1.6240,1.6018,1.6465,1.7760
+es,1.3812,1.3716,1.3900,2065,1.1581,1.1419,1.1741,1.5995,1.5751,1.6244,1.5126
+fr,1.3812,1.3716,1.3900,2065,1.1607,1.1450,1.1767,1.6031,1.5789,1.6276,1.4016
+ja,1.3812,1.3716,1.3900,2065,1.4062,1.3813,1.4304,1.9421,1.9062,1.9787,
+zh,1.3812,1.3716,1.3900,2065,1.3729,1.3499,1.3961,1.8962,1.8622,1.9308,
+ru,1.3812,1.3716,1.3900,2065,1.3373,1.3182,1.3563,1.8470,1.8181,1.8763,2.2627
+th,1.3812,1.3716,1.3900,2065,1.9695,1.9379,2.0012,2.7202,2.6733,2.7680,

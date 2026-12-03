@@ -92,7 +92,7 @@ Detalle y números en las notas enlazadas. Lo principal `[medido; extractores si
 - **Datos de entrenamiento:**
   - Nemotron: 1 T de AR puro, 300 B de AR más difusión y 45 B de SFT, sobre datos de Nano 2 y de Super `[fuente: 2607.05722 §5]`.
   - Lo multilingüe pesa 4,4-5,0 % en las mezclas de Nano 2 `[fuente: Figura 3]`.
-  - Estimación de español en la etapa con difusión: ~1 B en Nemotron contra ≲ 2,5 M en Fast-dLLM v2 `[hipótesis]`.
+  - Estimación de español en la etapa con difusión: ~1 B en Nemotron `[hipótesis]`. En Fast-dLLM v2 no se detectó español en 1.600 registros muestreados `[medido]`. La cota de ≲ 2,5 M que figuraba acá se retiró el 2026-12-02 (revisión de Codex: la muestra no permite acotar tokens).
 - **Sin revisión humana:** todo lo anterior, la heurística y las etiquetas del extractor de FLORES+ (de un agente), y los scripts de los reportes.
 
 ## Archivos y ramas tocados
