@@ -8,7 +8,9 @@ CUDA), the exactness tests of the Spanish fine-tune design (vault/10-research/in
 - X4: the Task 6 checks on real weights, bf16, train mode: cache leak, prefix-only reference,
   prefix sensitivity, the partial last block on the decoder's own canvas, the teacher index (the
   AR logit at j - 1 teaches j), the teacher pass with zero LoRA calls and the student block with
-  exactly one call per LoRA layer;
+  exactly one call per LoRA layer. The partial-block logit delta is judged on a second, fp32
+  load (bf16 kernel noise between the decoder's and the student's caches reached 2.625 at S1;
+  see FP32_CROSS_PATH_ATOL) and only recorded in bf16;
 - reload: the adapter saved and reloaded onto a FRESH base load has the same LoRA tensors as its
   file and as the original, the same denoise logits and PARD tokens, and passes X1 and X2 at B = 1;
 - the adapter, when enabled, changes PARD's denoise logits (a silently disabled or zero adapter
@@ -46,16 +48,20 @@ Spanish items of datasets/mgsm-cot-0shot-v1-main.jsonl in the bench's determinis
 max_new_tokens 64 (two blocks: it only needs noisy canvases, as the CPU oracle does).
 
 One model is resident at a time (about 8 GB of bf16 weights [hypothesis: ~4B parameters x 2
-bytes]); M0's tokens are computed once, first, and kept on the CPU. The tests never bind a model
+bytes]; X4's fp32 load peaked at 14.9 GiB at S1 [measured]); M0's tokens are computed once, first,
+and kept on the CPU. The tests never bind a model
 in their own frame (per-label work runs in `run_*` helpers) and `outcome` clears the locals of
 finished frames on an exception, so the session's reference is the only one when it switches
 adapters; the record keeps the allocated memory just before each load as evidence.
 
 HUMAN RUNS THIS (S1 on the lab 4090 or the L4; again with FT_ADAPTER_KEYS before evaluation):
   uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py -v -s
-NOT RUN YET on any GPU: every tolerance below is our choice, and the CPU oracles
-(tests/oracle/test_nemotron_tiny_lora.py, tests/oracle/test_ft_passes_tiny.py) are the only
-evidence that these equalities hold [hypothesis on real weights in bf16].
+First GPU run: S1, 2026-12-03, L4, random adapter, at 54c6cba (before the fp32 partial-block
+check): 6 of 7 passed; X4's partial block failed in bf16 at 2.625 > 2.5, and the same check gave
+2.2e-4 in fp32 [measured: vault/30-experiments/2026-12-03-ft-es-smoke.md; not reviewed by a
+human]. The fp32 judgement of that check has NOT RUN on a GPU yet. The tolerances below are our
+choice; the CPU oracles (tests/oracle/test_nemotron_tiny_lora.py and
+tests/oracle/test_ft_passes_tiny.py) back the equalities on tiny models.
 """
 
 from __future__ import annotations
@@ -131,17 +137,28 @@ LORA_SEED = 0
 LORA_B_STD = 0.02
 RANDOM_LABEL = f"random-r{LORA_R}-seed{LORA_SEED}"
 
-# Tolerances, OUR CHOICE (no GPU run yet), max |delta logit| over the compared block x vocab:
+# Tolerances, OUR CHOICE (first GPU values from S1 noted per constant), max |delta logit| over the
+# compared block x vocab:
 # - SAME_PATH_ATOL: two forwards of the same computation on the same shapes, where only tokens
 #   the compared positions cannot see changed (the leak check, row independence, the reload).
 #   Expected bit-identical [hypothesis]; a leak moves the logits by order 1 or more.
 SAME_PATH_ATOL = 1e-2
-# - CROSS_PATH_ATOL: the student vs a harness forward that builds its cache another way (prefix
-#   only, or the decoder's incremental prefill and commits). bf16 noise between equivalent paths
-#   reached 1.64 on the smoke (masked vs stock attention, real weights, L4, 2026-11-28 [measured:
-#   tests/gpu/test_nemotron_gpu.py docstring]); a wrong crop or position shift is expected larger
-#   [hypothesis]. The same-path leak check above is the strict one.
+# - CROSS_PATH_ATOL: the student vs a prefix-only harness forward that builds its cache another
+#   way, in bf16 (X4's `prefix_only_delta`). bf16 noise between equivalent paths reached 1.64 on
+#   the smoke (masked vs stock attention, real weights, L4, 2026-11-28 [measured:
+#   tests/gpu/test_nemotron_gpu.py docstring]); `prefix_only_delta` was 0.69 at S1 [measured:
+#   vault/30-experiments/2026-12-03-ft-es-smoke.md]. The same-path leak check above is the
+#   strict one.
 CROSS_PATH_ATOL = 2.5
+# - FP32_CROSS_PATH_ATOL: X4's partial-block check (the training student vs the decoder's own
+#   denoise forwards, whose caches come from its incremental prefill and commits) is judged in
+#   fp32. In bf16 the two paths differ by kernel noise alone: max 2.625 (median 0.68 over 91
+#   forward x row maxima) at S1, where fp32 gave 2.2e-4 on the same check [measured:
+#   vault/30-experiments/2026-12-03-ft-es-smoke.md, L4, random adapter, one prompt pair; not
+#   reviewed by a human]. A bf16 tolerance loose enough to pass that noise could hide a real
+#   crop or position error, so bf16's delta is recorded and never judged, as the padding check of
+#   analysis/nemotron_smoke does (Ciro, 2026-12-03). OUR CHOICE: 1e-2, ~45x the fp32 measurement.
+FP32_CROSS_PATH_ATOL = 1e-2
 # - MOVE_MIN: the least change that counts as "the logits moved" (prefix sensitivity, adapter
 #   on vs forced off). Above SAME_PATH_ATOL by a wide margin.
 MOVE_MIN = 0.1
@@ -487,6 +504,7 @@ class Session:
         self.tmp_dir = tmp_dir
         self.model: Any = None
         self.label: str | None = None
+        self.dtype: torch.dtype = torch.bfloat16  # of the resident model
         self.sources: dict[str, dict[str, Any]] = {}  # label -> {key, entry, root}
         self.probes: dict[str, Probe] = {}
         self.refs: dict[str, list[tuple[int, ...]]] = {}
@@ -592,51 +610,64 @@ class Session:
             labels.insert(0, self.label)
         return labels
 
-    def adapted(self, label: str, *, fresh: bool = False) -> Any:
-        """The model with adapter `label`, loaded onto a fresh base unless it is resident (always
-        a fresh load with `fresh`). The first load of a trained key records its probe."""
-        if self.label == label and not fresh:
+    def _phase(self) -> str:
+        """The peak-memory phase of the resident model: its label, suffixed for fp32."""
+        assert self.label is not None
+        return self.label if self.dtype == torch.bfloat16 else f"{self.label}@fp32"
+
+    def adapted(
+        self, label: str, *, fresh: bool = False, dtype: torch.dtype = torch.bfloat16
+    ) -> Any:
+        """The model with adapter `label` in `dtype` (bf16, the evaluation's, unless X4's fp32
+        check asks otherwise), loaded onto a fresh base unless it is resident in that dtype
+        (always a fresh load with `fresh`). The first bf16 load of a trained key records its
+        probe; an fp32 load records neither a probe nor the adapter entry."""
+        if self.label == label and self.dtype == dtype and not fresh:
             return self.model
         if self.label is not None:
-            self._note_peak(self.label)
+            self._note_peak(self._phase())
         self.model, self.label = None, None
         release()
-        # nothing else may hold a model now: the tests never keep one across labels (see
-        # `outcome`), so the allocator should be near empty before the next load
+        # nothing else may hold a model now: the tests never keep one across labels or dtypes
+        # (see `outcome` and `run_x4`), so the allocator should be near empty before the next load
         self.rec.setdefault("allocated_before_load_gib", []).append(
-            {"label": label, "gib": round(torch.cuda.memory_allocated() / 2**30, 2)}
+            {
+                "label": label if dtype == torch.bfloat16 else f"{label}@fp32",
+                "gib": round(torch.cuda.memory_allocated() / 2**30, 2),
+            }
         )
         src = self.sources[label]
         if src["key"] is None:
-            model, _tok = load_nemotron(get_entry(S.DLLM_KEY), torch.bfloat16, device="cuda")
+            model, _tok = load_nemotron(get_entry(S.DLLM_KEY), dtype, device="cuda")
             model = attach_adapter(model, src["entry"], root=src["root"]).eval()
             want = src["entry"]["fingerprint"]
             path = src["entry"]["path"]
         else:
             entry = get_entry(src["key"])
-            model, _tok = load_nemotron(entry, torch.bfloat16, device="cuda")  # production path
+            model, _tok = load_nemotron(entry, dtype, device="cuda")  # production path
             want = entry["adapter"]["fingerprint"]
             path = entry["adapter"]["path"]
         info = adapter_info(model)
         assert info is not None and info["fingerprint"] == want, (label, info, want)
         assert info["scope"] == ADAPTER_SCOPE
         n_lora = check_lora_layout(model)
-        self.rec["adapters"][label] = {
-            "key": src["key"],
-            "path": path,
-            "registry_fingerprint": want,
-            "loaded_fingerprint": info["fingerprint"],
-            "step": info["step"],
-            "n_lora_layers": n_lora,
-        }
-        self.model, self.label = model, label
-        if label not in self.probes:
+        if dtype == torch.bfloat16:
+            self.rec["adapters"][label] = {
+                "key": src["key"],
+                "path": path,
+                "registry_fingerprint": want,
+                "loaded_fingerprint": info["fingerprint"],
+                "step": info["step"],
+                "n_lora_layers": n_lora,
+            }
+        self.model, self.label, self.dtype = model, label, dtype
+        if dtype == torch.bfloat16 and label not in self.probes:
             self.probes[label] = self._probe(model)
         return model
 
     def close(self) -> None:
         if self.label is not None:
-            self._note_peak(self.label)
+            self._note_peak(self._phase())
         self.model, self.label = None, None
         release()
 
@@ -938,11 +969,13 @@ def x4_leak_and_prefix(s: Session, m: Any) -> dict[str, Any]:
     return res
 
 
-def x4_partial_block(s: Session, m: Any) -> dict[str, Any]:
+def x4_partial_block(s: Session, m: Any, *, atol: float | None) -> dict[str, Any]:
     """The oracle's partial-block canvas check: the batched decoder (PARD, left padding, adapter
     live) decodes two prompts with an artificial stop that row 0 first emits mid block 1, so its
     last block is partial; the training canvas rebuilds each denoise input and the student (train
-    mode) gives the decoder's logits on every forward the row ran before its stop."""
+    mode) gives the decoder's logits on every forward the row ran before its stop. `atol` judges
+    the worst |delta logit|; None records it unjudged (bf16: see FP32_CROSS_PATH_ATOL), while the
+    exact checks (canvas rebuilt, partial block seen, both rows compared) are judged either way."""
     pa, pb = sorted(s.ids[:N_B1], key=len)[0], sorted(s.ids[:N_B1], key=len)[-1]
     assert len(pa) < len(pb)
     prompts = [pa, pb]
@@ -1019,14 +1052,16 @@ def x4_partial_block(s: Session, m: Any) -> dict[str, Any]:
         m.eval()
         release()
     res.update(
+        dtype=str(m.get_input_embeddings().weight.dtype),  # the base's (LoRA tensors may differ)
         canvas_rebuilt=rebuilt_ok,
         student_vs_decoder_delta=worst,
+        atol=atol,
         compared=compared,
         partial_seen=partial_seen,
     )
     res["pass"] = (
         rebuilt_ok
-        and worst <= CROSS_PATH_ATOL
+        and (atol is None or worst <= atol)
         and compared[0] > 0
         and compared[1] > 0
         and partial_seen
@@ -1035,10 +1070,16 @@ def x4_partial_block(s: Session, m: Any) -> dict[str, Any]:
 
 
 def run_x4(s: Session, label: str) -> dict[str, Any]:
-    m = s.adapted(label)
+    """X4 in bf16, then the partial-block check again on a fresh fp32 load, where its tolerance
+    is judged. No model is bound in this frame: the bf16 load must be released before the fp32
+    one, since both do not fit on the card (peaks 7.6 and 14.9 GiB at S1 [measured:
+    vault/30-experiments/2026-12-03-ft-es-smoke.md])."""
     res = {
-        "leak_and_prefix": x4_leak_and_prefix(s, m),
-        "partial_block": x4_partial_block(s, m),
+        "leak_and_prefix": x4_leak_and_prefix(s, s.adapted(label)),
+        "partial_block_bf16": x4_partial_block(s, s.adapted(label), atol=None),
+        "partial_block": x4_partial_block(
+            s, s.adapted(label, dtype=torch.float32), atol=FP32_CROSS_PATH_ATOL
+        ),
     }
     res["pass"] = all(v["pass"] for v in res.values())
     return res
@@ -1048,7 +1089,8 @@ def test_x4_no_leak_and_prefix_sensitivity_bf16(session, record):
     """X4 on real weights, bf16, train mode: changing the clean tokens of the evaluated and later
     blocks leaves the student logits unchanged and equal to a prefix-only harness forward;
     changing a prefix token moves them; the partial last block rebuilt from the decoder's own
-    noisy canvas gives the decoder's logits."""
+    noisy canvas gives the decoder's logits (that last delta judged in fp32, recorded in bf16;
+    the name keeps "bf16" because the gate's record names this test)."""
     with outcome(record, "x4") as rec:
         for label in session.labels():
             rec[label] = run_x4(session, label)
