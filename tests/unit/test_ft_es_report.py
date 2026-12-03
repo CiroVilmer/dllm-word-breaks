@@ -512,16 +512,17 @@ def _default_cells():
     ]
 
 
-def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None) -> Path:
+def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None, tag: str = "") -> Path:
     """MGSM (`lang`): runs of M0, M1, M2, the E7 checkpoint M1-p50 (adapter with step.json and a
     training log) and the D2 cell M1 at conf_scale 1.15, over 12 items, and their items.csv.
-    `cells` replaces that list; `drop` = (cell index, item index) leaves one row out."""
+    `cells` replaces that list; `drop` = (cell index, item index) leaves one row out; `tag` lets
+    a second fixture (another language) share the root."""
     from dllm_planners.analysis.items import RESULTS_COLUMNS_V0, write_items_csv
     from dllm_planners.data.io import read_dataset
 
     ds_dir = root / "datasets"
-    ds_dir.mkdir()
-    ds_path = ds_dir / "mgsm-cot-0shot-v1-fx.jsonl"
+    ds_dir.mkdir(exist_ok=True)
+    ds_path = ds_dir / f"mgsm-cot-0shot-v1-fx{tag}.jsonl"
     ids = [f"mgsm-{lang}-{k:03d}" for k in range(12)]
     with ds_path.open("w", encoding="utf-8") as fh:
         for k, i in enumerate(ids):
@@ -530,7 +531,7 @@ def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None) -> Pat
             fh.write(json.dumps(rec) + "\n")
     _, ds_sha = read_dataset(ds_path)
     ckpt = root / "art" / "ft" / "m1" / "ckpt-p50"
-    ckpt.mkdir(parents=True)
+    ckpt.mkdir(parents=True, exist_ok=True)
     (ckpt / "step.json").write_text(json.dumps({"step": 2, "horizon": 4}), "utf-8")
     (ckpt.parent / "log.jsonl").write_text(
         "".join(json.dumps({"kind": "train", "step": s, "tokens": 1000 * s}) + "\n"
@@ -540,7 +541,7 @@ def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None) -> Pat
     cells = _default_cells() if cells is None else cells
     rows = []
     for c, (model, setting, pattern, tpf, adapter) in enumerate(cells):
-        run_id = f"fx-{c}"
+        run_id = f"fx{tag}-{c}"
         manifest = make_manifest(run_id, model_key=model)
         if adapter:
             manifest["model"]["adapter"] = {"path": adapter, "fingerprint": "f" * 64,
@@ -567,7 +568,7 @@ def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None) -> Pat
             )  # fmt: skip
             rows.append(row)
         write_run(root / "runs" / run_id, manifest, results)
-    return write_items_csv(root / "results" / "fx" / "items.csv", rows)
+    return write_items_csv(root / "results" / f"fx{tag}" / "items.csv", rows)
 
 
 def test_ft_report_cli_writes_tables_audit_and_corrected_q2(tmp_path, monkeypatch, capsys):
@@ -689,6 +690,63 @@ def test_stale_audit_key_is_refused(tmp_path):
         F.check_audit_key(audit, both, inputs=inputs)
 
 
+def test_audit_sheet_from_another_export_of_the_same_size_is_refused(tmp_path):
+    # Row ids restart at r000 in every export: another seed gives a sheet of the same size and
+    # the same ids, so only the per-row digest tells whose key a labelled sheet belongs to.
+    joined = _audit_joined()
+    first = F.export_eval_audit(
+        joined, "M2", "M1", n_concordant=3, seed=0, out_dir=tmp_path / "s1",
+        key_dir=tmp_path / "k1", is_ignored=lambda _p: True,
+    )  # fmt: skip
+    other = F.export_eval_audit(
+        joined, "M2", "M1", n_concordant=3, seed=7, out_dir=tmp_path / "s2",
+        key_dir=tmp_path / "k2", is_ignored=lambda _p: True,
+    )  # fmt: skip
+    first_ids = [r["row_id"] for r in read_csv(first.sheet)]
+    assert first_ids == [r["row_id"] for r in read_csv(other.sheet)]  # same size, same ids
+    assert read_csv(first.sheet) != read_csv(other.sheet)  # but other rows or arm order
+    labelled = _fill_sheet(other, tmp_path / "l_other.csv")
+    F.read_audit_labels(labelled, other.key)  # its own key accepts it
+    with pytest.raises(ValueError, match="another export"):
+        F.read_audit_labels(labelled, first.key)
+    # a spreadsheet round trip that only changes whitespace is accepted
+    rows = read_csv(labelled)
+    for r in rows:
+        r["output_1"] = r["output_1"].replace(" ", "  ") + " \r\n"
+    spaced = tmp_path / "l_spaced.csv"
+    with spaced.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_SHEET_FIELDS))
+        w.writeheader()
+        w.writerows(rows)
+    F.read_audit_labels(spaced, other.key)
+
+
+def test_audit_duplicate_row_ids_are_refused(tmp_path):
+    paths = F.export_eval_audit(
+        _audit_joined(), "M2", "M1", n_concordant=3, out_dir=tmp_path / "s",
+        key_dir=tmp_path / "k", is_ignored=lambda _p: True,
+    )  # fmt: skip
+    labelled = _fill_sheet(paths, tmp_path / "l.csv")
+    rows = read_csv(labelled)
+    dup_sheet = tmp_path / "dup_sheet.csv"
+    with dup_sheet.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_SHEET_FIELDS))
+        w.writeheader()
+        w.writerows(rows + [rows[0]])
+    with pytest.raises(ValueError, match="repeats row ids"):
+        F.read_audit_labels(dup_sheet, paths.key)
+    key_rows = read_csv(paths.key)
+    key_dir = tmp_path / "kdup"
+    key_dir.mkdir()
+    (key_dir / F.AUDIT_INCLUSION_NAME).write_text(paths.inclusion.read_text("utf-8"), "utf-8")
+    with (key_dir / F.AUDIT_KEY_NAME).open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_KEY_FIELDS))
+        w.writeheader()
+        w.writerows(key_rows + [key_rows[0]])
+    with pytest.raises(ValueError, match="repeats row ids"):
+        F.read_audit_labels(labelled, key_dir / F.AUDIT_KEY_NAME)
+
+
 def test_human_answer_parser_refuses_ambiguous_number_formats():
     where = "row r007 output 1"
     assert F._human_answer("1600", where) == 1600.0
@@ -766,19 +824,97 @@ def test_ft_report_cli_refuses_an_unrecognised_setting(tmp_path, capsys, monkeyp
 def test_ft_report_cli_refuses_mgsm_es_without_m2(tmp_path, capsys, monkeypatch):
     cells = [c for c in _default_cells() if c[0] != M2]
     code, err, out = _run_cli(tmp_path, capsys, monkeypatch, cells=cells)
-    assert code == 1 and "mgsm-es: no M2 cell" in err and not out.exists()
+    assert code == 1 and "mgsm-es is incomplete (no M2 cell)" in err and not out.exists()
 
 
 def test_ft_report_cli_refuses_mgsm_en_without_m1(tmp_path, capsys, monkeypatch):
     cells = [c for c in _default_cells() if c[0] not in (M1, f"{M1}-p50")]
     code, err, out = _run_cli(tmp_path, capsys, monkeypatch, lang="en", cells=cells)
-    assert code == 1 and "mgsm-en: no M1 cell" in err and not out.exists()
+    assert code == 1 and "mgsm-en is incomplete (no M1 cell)" in err and not out.exists()
 
 
 def test_ft_report_cli_refuses_cells_over_different_items(tmp_path, capsys, monkeypatch):
     code, err, out = _run_cli(tmp_path, capsys, monkeypatch, drop=(2, 5))
     assert code == 1 and "mgsm-es: cells cover different item sets" in err
     assert not out.exists()
+
+
+def _two_language_cli(tmp_path, monkeypatch, *, en_cells, es_cells=None):
+    es = _mgsm_fixture(tmp_path, lang="es", cells=es_cells)
+    en = _mgsm_fixture(tmp_path, lang="en", cells=en_cells, tag="-en")
+    monkeypatch.setattr(F, "git_ignored", lambda _p: True)
+    out = tmp_path / "out"
+    code = _load_script().main(
+        ["--items", str(es), str(en), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    return code, out
+
+
+def test_ft_report_writes_complete_spanish_when_english_has_only_m0(tmp_path, capsys, monkeypatch):
+    """The worker's budget ran out after every Spanish cell with only English M0 done: the Spanish
+    Q2 (checkpoint 1) is still written, the English group is listed as incomplete."""
+    en_m0 = [c for c in _default_cells() if c[0] == M0]
+    code, out = _two_language_cli(tmp_path, monkeypatch, en_cells=en_m0)
+    err = capsys.readouterr().err
+    assert code == 0, err
+    assert "warning: mgsm-en is incomplete (no M1, M2 cell)" in err
+    assert read_csv(out / "q2.csv")[0]["verdict"] in F.Q2_VERDICTS
+    assert (out / "mgsm-es_side_by_side.csv").is_file()
+    assert not list(out.glob("mgsm-en_*"))
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert manifest["incomplete_groups"] == [
+        {"benchmark": "mgsm", "lang": "en", "group": "mgsm-en", "missing_arms": ["M1", "M2"]}
+    ]
+    assert all(not o.startswith("mgsm-en") for o in manifest["outputs"])
+
+
+def test_ft_report_exits_1_when_the_spanish_core_is_incomplete_but_writes_english(
+    tmp_path, capsys, monkeypatch
+):
+    es_cells = [c for c in _default_cells() if c[0] != M2]
+    code, out = _two_language_cli(
+        tmp_path, monkeypatch, en_cells=_default_cells(), es_cells=es_cells
+    )
+    err = capsys.readouterr().err
+    assert code == 1 and "mgsm-es is incomplete (no M2 cell)" in err
+    assert (out / "mgsm-en_q3.csv").is_file() and not (out / "q2.csv").exists()
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert [g["group"] for g in manifest["incomplete_groups"]] == ["mgsm-es"]
+
+
+def test_ft_report_refuses_an_adapter_replaced_under_the_same_model_key(
+    tmp_path, capsys, monkeypatch
+):
+    """Checkpoint 3 pools its tau sweep with checkpoint 1's rows: two adapter fingerprints under
+    one model key must be refused, not grouped as one model."""
+    cells = [*_default_cells(), (f"{M1}-p50", f"{F.CORE_SETTING}", 0, 2.1, "art/ft/m1/ckpt-p50")]
+    items = _mgsm_fixture(tmp_path, cells=cells)
+    manifest_path = tmp_path / "runs" / "fx-5" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8"))
+    manifest["model"]["adapter"]["fingerprint"] = "a" * 64
+    manifest_path.write_text(json.dumps(manifest), "utf-8")
+    monkeypatch.setattr(F, "git_ignored", lambda _p: True)
+    out = tmp_path / "out"
+    code = _load_script().main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    err = capsys.readouterr().err
+    assert code == 1 and "refused:" in err and f"{M1}-p50" in err and "fingerprint" in err
+    assert not out.exists()
+    # a different base revision under one key is refused too
+    manifest["model"]["adapter"]["fingerprint"] = "f" * 64
+    manifest["model"]["revision"] = "other-rev"
+    manifest_path.write_text(json.dumps(manifest), "utf-8")
+    code = _load_script().main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    assert code == 1 and "revision" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("delta", [5, 5.0, 1.0, 0.0, -0.05, 1e9])

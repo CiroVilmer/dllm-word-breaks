@@ -22,7 +22,14 @@ curves; interpolation inside the overlapping tokens per forward only). MGSM-es a
 `_flores_rescore.csv` and `_flores_differences.csv` (chrF++, word breaks and forwards per word on
 the extracted translation).
 It refuses (exit 1, nothing written) a model key or setting it does not recognise, cells of one
-benchmark and language over different item sets, and MGSM-es or MGSM-en without M0, M1 and M2.
+benchmark and language over different item sets, and a model key whose rows carry several base
+revisions or adapter fingerprints (one registry key must be one model across every input).
+Each (benchmark, language) group is validated on its own and needs M0, M1 and M2: a group that
+lacks an arm gets no tables, is printed as a warning and listed (with its missing arms) under
+`incomplete_groups` in `manifest.json`, and the complete groups are still written. Exit 0 when
+the MGSM-es core (M0, M1, M2) is complete, or when the inputs hold no MGSM-es and every present
+group is complete (FLORES+ alone, checkpoint 2); otherwise exit 1 (the tables of the complete
+groups are still written; with no complete group nothing is written).
 `manifest.json` records git SHA and dirty flag, the inputs and their sha256s, seed, resamples and
 delta.
 
@@ -58,24 +65,36 @@ DEFAULT_KEY_DIR = ROOT / "artifacts" / "ft-es" / "eval-audit-key"
 Q2_GROUP = ("mgsm", "es")
 Q3_GROUP = ("mgsm", "en")
 ARMS = ("M0", "M1", "M2")
-# groups that must hold all three arms (design §7: Q1/Q2 on MGSM-es, Q3 on MGSM-en)
-REQUIRED_ARMS = {Q2_GROUP: ARMS, Q3_GROUP: ARMS}
 SRC_SHA = "_items_sha256"  # the items.csv each row came from (internal column)
 
 
 def check_inputs(rows: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Reasons to refuse before any table is written (`ft_es.check_cells`, plus the arms each
-    required group must hold)."""
-    problems = F.check_cells(rows)
+    """Reasons to refuse before any table is written (`ft_es.check_cells`: an unrecognised model
+    key or setting, cells of one group over different item sets). Missing arms are not a refusal
+    of the whole input: see `incomplete_groups`."""
+    return F.check_cells(rows)
+
+
+def incomplete_groups(rows: Sequence[Mapping[str, Any]]) -> dict[tuple[str, str], list[str]]:
+    """Per (benchmark, language) group that lacks one of M0, M1, M2 at the core setting, the
+    missing arms. Every group is validated on its own, so one language's missing arms never keep
+    another language's tables from being written."""
     present: dict[tuple[str, str], set[str]] = {}
     for r in rows:
         present.setdefault((str(r["benchmark"]), str(r["lang"])), set()).add(F.cell_label(r))
-    for group, need in REQUIRED_ARMS.items():
-        if group in present:
-            missing = [a for a in need if a not in present[group]]
-            if missing:
-                problems.append(f"{group[0]}-{group[1]}: no {', '.join(missing)} cell")
-    return problems
+    return {
+        g: [a for a in ARMS if a not in labels]
+        for g, labels in sorted(present.items())
+        if any(a not in labels for a in ARMS)
+    }
+
+
+def exit_ok(groups: Sequence[tuple[str, str]], incomplete: Mapping[tuple[str, str], Any]) -> bool:
+    """Whether the run counts as delivered: the MGSM-es core (M0, M1, M2) is complete, or the
+    inputs hold no MGSM-es at all and every present group is complete (checkpoint 2's FLORES+)."""
+    if Q2_GROUP in groups:
+        return Q2_GROUP not in incomplete
+    return not incomplete
 
 
 def q2_inputs(rows: Sequence[Mapping[str, Any]], inputs: Sequence[Mapping[str, Any]]) -> list:
@@ -254,10 +273,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         for p in problems:
             print(f"refused: {p}", file=sys.stderr)
         return 1
-    joined = F.join_rows(rows, args.runs_dir, datasets_dir=args.datasets_dir)
+    try:
+        joined = F.join_rows(rows, args.runs_dir, datasets_dir=args.datasets_dir)
+    except ValueError as err:
+        print(f"refused: {err}", file=sys.stderr)
+        return 1
+    incomplete = incomplete_groups(rows)
+    all_groups = sorted({(str(r["benchmark"]), str(r["lang"])) for r in rows})
+    delivered = exit_ok(all_groups, incomplete)
+    for (bench, lang), missing in incomplete.items():
+        print(
+            f"warning: {bench}-{lang} is incomplete (no {', '.join(missing)} cell): "
+            "no tables for it",
+            file=sys.stderr,
+        )
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in joined:
-        groups.setdefault((str(r["benchmark"]), str(r["lang"])), []).append(r)
+        g = (str(r["benchmark"]), str(r["lang"]))
+        if g not in incomplete:
+            groups.setdefault(g, []).append(r)
+    if not groups:
+        print("refused: no (benchmark, language) group holds M0, M1 and M2", file=sys.stderr)
+        return 1
 
     kw = {"n_resamples": args.n_resamples, "seed": args.seed}
     written: list[Path] = []
@@ -274,7 +311,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     q2_rows = groups.get(Q2_GROUP, [])
     if args.audit_out is not None:
         if not q2_rows:
-            print("--audit-out: no MGSM-es rows", file=sys.stderr)
+            print("--audit-out: no complete MGSM-es group (M0, M1, M2)", file=sys.stderr)
             return 1
         paths = F.export_eval_audit(
             q2_rows, "M2", "M1", seed=args.seed, out_dir=args.audit_out,
@@ -292,8 +329,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if q2_row is None:
             print("--audit-labels: no Q2 (MGSM-es M1 and M2 rows)", file=sys.stderr)
             return 1
-        audit = F.read_audit_labels(args.audit_labels, args.audit_key)
         try:
+            audit = F.read_audit_labels(args.audit_labels, args.audit_key)
             q2_row = add_audit_correction(
                 q2_row, audit, q2_rows, q2_inputs(rows, inputs), kw, args.delta
             )
@@ -326,6 +363,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "n_resamples": args.n_resamples,
         "delta": args.delta,
         "verdict_decimals": F.VERDICT_DECIMALS,
+        "incomplete_groups": [
+            {"benchmark": b, "lang": lg, "group": f"{b}-{lg}", "missing_arms": missing}
+            for (b, lg), missing in incomplete.items()
+        ],
+        "exit_ok": delivered,
         "audit": audit_record or None,
         "outputs": [p.name for p in written],
         "versions": _versions(),
@@ -338,6 +380,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     for p in written:
         print(f"wrote {p}")
+    if not delivered:
+        gone = ", ".join(f"{b}-{lg}" for (b, lg) in incomplete)
+        print(
+            f"refused: incomplete group(s) {gone}; the MGSM-es core (M0, M1, M2) is required "
+            "when MGSM-es is present, otherwise every group must be complete. Tables of the "
+            "complete groups were written; see incomplete_groups in manifest.json",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

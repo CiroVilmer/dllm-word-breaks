@@ -78,6 +78,7 @@ The agent's choices (not fixed by the spec, not reviewed):
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import random
@@ -753,6 +754,29 @@ def find_dataset(name: str, datasets_dir: Path) -> Path:
     raise FileNotFoundError(f"dataset {name!r} not found in {datasets_dir} or its gated/")
 
 
+def check_model_identity(joined: Iterable[Row]) -> None:
+    """Refuse (ValueError, naming the model key and the conflicting values) rows in which one
+    model key carries more than one base revision or more than one adapter fingerprint (None =
+    no adapter, M0). A table pools the runs of one key (checkpoint 3 adds a tau sweep to
+    checkpoint 1's tau = 0.9 rows), so an adapter replaced under the same registry key between
+    checkpoints would otherwise be reported as one model."""
+    seen: dict[str, dict[str, set[str | None]]] = {}
+    for r in joined:
+        model = r["manifest"]["model"]
+        adapter = model.get("adapter")
+        entry = seen.setdefault(str(model["key"]), {"revision": set(), "fingerprint": set()})
+        entry["revision"].add(model.get("revision"))
+        entry["fingerprint"].add(adapter.get("fingerprint") if adapter else None)
+    problems = []
+    for key, entry in sorted(seen.items()):
+        for what, values in entry.items():
+            if len(values) > 1:
+                shown = sorted("None" if v is None else str(v) for v in values)
+                problems.append(f"model {key!r} has several {what}s across the rows: {shown}")
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
 def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> list[dict[str, Any]]:
     """Each items.csv row joined, by run id and item id, to its sample's `result.json` (`result`),
     its run manifest (`manifest`, `adapter` = the manifest's `model.adapter` or None, `stop_ids`)
@@ -760,7 +784,8 @@ def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> lis
     first stop token, the text the bench scores), `prompt_text` and `batch_fwd` (the batch's
     forwards, `totals.batch.batch_fwd`, None outside batched engines). Refuses a result whose
     sample id, a manifest whose run id or model, or a dataset whose sha256 does not match the
-    row."""
+    row, and a model key with several base revisions or adapter fingerprints
+    (`check_model_identity`)."""
     from dllm_planners.data.io import read_dataset
     from dllm_planners.metrics.words import cut_at_stop
     from dllm_planners.trace import io as trace_io
@@ -807,6 +832,7 @@ def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> lis
                 "batch_fwd": batch.get("batch_fwd"),
             }
         )
+    check_model_identity(out)
     return out
 
 
@@ -1004,6 +1030,7 @@ AUDIT_SHEET_FIELDS = (
 AUDIT_KEY_FIELDS = (
     "row_id", "item_id", "stratum", "inclusion_prob", "output_1_cell", "output_2_cell",
     "gold_answer", "auto_answer_1", "auto_answer_2", "auto_correct_1", "auto_correct_2",
+    "row_digest",
 )  # fmt: skip
 AUDIT_KEY_NAME = "eval_audit_key.csv"
 AUDIT_INCLUSION_NAME = "inclusion.json"
@@ -1049,6 +1076,15 @@ def _fmt_num(value: Any) -> str:
     if v is None:
         return ""
     return str(int(v)) if v.is_integer() else repr(v)
+
+
+def audit_row_digest(question: str, output_1: str, output_2: str) -> str:
+    """sha256 of one sheet row's question and its two outputs, in sheet order. Whitespace is
+    collapsed first so a spreadsheet round trip (line endings, trailing blanks) does not change
+    it. Row ids restart at r000 in every export, so the digest is what binds a labelled sheet to
+    its own key."""
+    parts = [" ".join(str(x or "").split()) for x in (question, output_1, output_2)]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def _write_new_csv(path: Path, fields: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> None:
@@ -1135,6 +1171,9 @@ def export_eval_audit(
                 "auto_answer_2": _fmt_num(y.get("mgsm_final_answer")),
                 "auto_correct_1": _fmt_num(x.get("mgsm_final_correct")),
                 "auto_correct_2": _fmt_num(y.get("mgsm_final_correct")),
+                "row_digest": audit_row_digest(
+                    sheet[-1]["question"], sheet[-1]["output_1"], sheet[-1]["output_2"]
+                ),
             }
         )
     paths = AuditPaths(
@@ -1214,9 +1253,15 @@ def read_audit_labels(sheet_path: Path, key_path: Path) -> AuditLabels:
 
     key_path = Path(key_path)
     with Path(sheet_path).open(encoding="utf-8", newline="") as fh:
-        sheet = {r["row_id"]: r for r in csv.DictReader(fh)}
+        sheet_rows = list(csv.DictReader(fh))
     with key_path.open(encoding="utf-8", newline="") as fh:
         key = list(csv.DictReader(fh))
+    for name, rows in (("sheet", sheet_rows), ("key", key)):
+        ids = [r["row_id"] for r in rows]
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            raise ValueError(f"the {name} repeats row ids {dup[:5]}")
+    sheet = {r["row_id"]: r for r in sheet_rows}
     inc = json.loads((key_path.parent / AUDIT_INCLUSION_NAME).read_text("utf-8"))
     a, b = inc["a"], inc["b"]
     if set(sheet) != {k["row_id"] for k in key}:
@@ -1224,6 +1269,12 @@ def read_audit_labels(sheet_path: Path, key_path: Path) -> AuditLabels:
     labels, disagree = [], {a: 0, b: 0}
     for k in key:
         s = sheet[k["row_id"]]
+        digest = audit_row_digest(s["question"], s["output_1"], s["output_2"])
+        if k.get("row_digest") != digest:
+            raise ValueError(
+                f"row {k['row_id']}: the sheet's question and outputs do not match the key's "
+                "digest (the sheet comes from another export, or its text was edited)"
+            )
         gold = _num(k["gold_answer"]) if k["gold_answer"] else None
         correct: dict[str, int] = {}
         for slot in ("1", "2"):
@@ -1605,6 +1656,7 @@ __all__ = [
     "cell_label",
     "check_audit_key",
     "check_cells",
+    "check_model_identity",
     "d2_table",
     "differences",
     "e2_curves",
