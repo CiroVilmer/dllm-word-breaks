@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import gc
 import json
+import math
 import os
 import traceback
 from collections.abc import Iterator
@@ -554,14 +555,16 @@ class Session:
         del base, loaded
         self._note_peak("m0")  # the base, M0's decodes and (random mode) the LoRA creation
         release()
+        torch.cuda.reset_peak_memory_stats()
 
     def _note_peak(self, phase: str) -> None:
         """Record the peak allocated memory since the last reset under `phase` (the max over
-        every residency of that phase), then reset the peak counter."""
+        every residency of that phase). The caller resets the counter only AFTER releasing the
+        outgoing model: a reset while it is still allocated would start the next phase's peak at
+        its size (an fp32 load would show up in the next bf16 phase)."""
         peak = round(torch.cuda.max_memory_allocated() / 2**30, 2)
         table = self.rec["peak_allocated_gib"]
         table[phase] = max(peak, table.get(phase, 0.0))
-        torch.cuda.reset_peak_memory_stats()
 
     def _make_random(self, base: Any) -> None:
         """The random nonzero LoRA on the resident base: probe it in memory, save it, register it
@@ -628,6 +631,7 @@ class Session:
             self._note_peak(self._phase())
         self.model, self.label = None, None
         release()
+        torch.cuda.reset_peak_memory_stats()  # after the release (see `_note_peak`)
         # nothing else may hold a model now: the tests never keep one across labels or dtypes
         # (see `outcome` and `run_x4`), so the allocator should be near empty before the next load
         self.rec.setdefault("allocated_before_load_gib", []).append(
@@ -670,6 +674,7 @@ class Session:
             self._note_peak(self._phase())
         self.model, self.label = None, None
         release()
+        torch.cuda.reset_peak_memory_stats()
 
 
 @pytest.fixture(scope="module")
@@ -1027,13 +1032,14 @@ def x4_partial_block(s: Session, m: Any, *, atol: float | None) -> dict[str, Any
     width = batch.prompt_len
     assert width == len(pb) and not bool(batch.keep[0, 0])
     worst = 0.0
+    nonfinite: list[dict[str, int]] = []  # max() would skip a NaN delta silently
     compared = {0: 0, 1: 0}
     partial_seen = False
     rebuilt_ok = True
     m.train()
     try:
         teacher = teacher_pass(m, batch)
-        for block, n_ctx, logits in spy.calls:
+        for k, (block, n_ctx, logits) in enumerate(spy.calls):
             b, rem = divmod(n_ctx - width, BLOCK)
             assert rem == 0
             with torch.no_grad():
@@ -1044,7 +1050,11 @@ def x4_partial_block(s: Session, m: Any, *, atol: float | None) -> dict[str, Any
                 masked = block[r] == MASK_ID
                 rebuilt = batch.canvas[r, b].masked_fill(masked, MASK_ID)
                 rebuilt_ok &= bool(torch.equal(rebuilt, block[r]))
-                worst = max(worst, max_delta(got[r], logits[r]))
+                delta = max_delta(got[r], logits[r])
+                if math.isfinite(delta):
+                    worst = max(worst, delta)
+                else:  # recorded by location; the max below stays over finite deltas only
+                    nonfinite.append({"forward": k, "row": r})
                 compared[r] += 1
                 partial_seen |= r == 0 and b == 1
         del teacher
@@ -1054,13 +1064,18 @@ def x4_partial_block(s: Session, m: Any, *, atol: float | None) -> dict[str, Any
     res.update(
         dtype=str(m.get_input_embeddings().weight.dtype),  # the base's (LoRA tensors may differ)
         canvas_rebuilt=rebuilt_ok,
-        student_vs_decoder_delta=worst,
+        # None when any delta is NaN or inf (json.dumps would write the non-standard Infinity)
+        student_vs_decoder_delta=None if nonfinite else worst,
         atol=atol,
+        nonfinite=nonfinite,
         compared=compared,
         partial_seen=partial_seen,
     )
     res["pass"] = (
         rebuilt_ok
+        # judged in both dtypes: the bf16 rule (recorded, not judged) is about kernel noise in the
+        # size of the delta, and a NaN or inf logit is never noise (bf16 trains and evaluates)
+        and not nonfinite
         and (atol is None or worst <= atol)
         and compared[0] > 0
         and compared[1] > 0
@@ -1069,20 +1084,18 @@ def x4_partial_block(s: Session, m: Any, *, atol: float | None) -> dict[str, Any
     return res
 
 
-def run_x4(s: Session, label: str) -> dict[str, Any]:
+def run_x4(s: Session, label: str, res: dict[str, Any]) -> None:
     """X4 in bf16, then the partial-block check again on a fresh fp32 load, where its tolerance
-    is judged. No model is bound in this frame: the bf16 load must be released before the fp32
-    one, since both do not fit on the card (peaks 7.6 and 14.9 GiB at S1 [measured:
-    vault/30-experiments/2026-12-03-ft-es-smoke.md])."""
-    res = {
-        "leak_and_prefix": x4_leak_and_prefix(s, s.adapted(label)),
-        "partial_block_bf16": x4_partial_block(s, s.adapted(label), atol=None),
-        "partial_block": x4_partial_block(
-            s, s.adapted(label, dtype=torch.float32), atol=FP32_CROSS_PATH_ATOL
-        ),
-    }
-    res["pass"] = all(v["pass"] for v in res.values())
-    return res
+    is judged. Each finished phase goes into `res` (the record's entry) before the next starts,
+    so an error in the fp32 load or decode keeps the bf16 results. No model is bound in this
+    frame: the bf16 load must be released before the fp32 one, since both do not fit on the card
+    (peaks 7.6 and 14.9 GiB at S1 [measured: vault/30-experiments/2026-12-03-ft-es-smoke.md])."""
+    res["leak_and_prefix"] = x4_leak_and_prefix(s, s.adapted(label))
+    res["partial_block_bf16"] = x4_partial_block(s, s.adapted(label), atol=None)
+    res["partial_block"] = x4_partial_block(
+        s, s.adapted(label, dtype=torch.float32), atol=FP32_CROSS_PATH_ATOL
+    )
+    res["pass"] = all(v["pass"] for k, v in res.items() if k != "pass")
 
 
 def test_x4_no_leak_and_prefix_sensitivity_bf16(session, record):
@@ -1093,7 +1106,8 @@ def test_x4_no_leak_and_prefix_sensitivity_bf16(session, record):
     the name keeps "bf16" because the gate's record names this test)."""
     with outcome(record, "x4") as rec:
         for label in session.labels():
-            rec[label] = run_x4(session, label)
+            rec[label] = {}
+            run_x4(session, label, rec[label])
             print(f"X4 {label}: {rec[label]}")
         bad = failures({k: v for k, v in rec.items() if isinstance(v, dict)})
         assert not bad, f"X4 failed: {bad}"

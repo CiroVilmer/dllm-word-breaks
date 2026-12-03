@@ -12,7 +12,7 @@ model: "nemotron-labs-diffusion-3b y nemotron-labs-diffusion-3b-ar (nvidia/Nemot
 planner: "generación de datos: AR (top-k k = 1), greedy, 512 tokens, batched B = 32; entrenamiento: M1 (pérdida estándar) y M2 (pérdida alineada a PARD); tests de GPU: PARD (threshold-prefix τ = 0,9) y AR"
 dataset: "prompts-pilot-v1 (1200 train + 100 val, gitignored) → train-pilot-v1 (798) y val-pilot-v1 (61); tests: mgsm-cot-0shot-v1-main (es)"
 commit: "54c6cba (main con el PR #38), worktree ~/dllm-ft-es en fs-l4, rama cv/exp-ft-es-s1, dirty: false"
-result: "S1 completo. Generación piloto 0,63 L4-h; filtro 798 train / 61 val (Ciro aceptó 798); tests de GPU 6/7 (X4 bloque parcial 2,625 > 2,5 en bf16, 2,2e-4 en fp32: ruido); micro-batch 4 entra (pico 11,4 GiB), 20,4 s por actualización, ~445 tokens/s; retome idéntico bit a bit; regla del LR: M1 divergió a 1e-4, las dos ramas pasan a 5e-5 → LR 5e-5; probe a 960 tokens: recupera 50 % de las generales cortadas; S2+S3 proyectado ~13,5 L4-h con tope 512 y ~28 con 960. Sin revisión humana."
+result: "S1 completo. Generación piloto 0,63 L4-h; filtro 798 train / 61 val (Ciro aceptó 798); tests de GPU 6/7 (X4 bloque parcial 2,625 > 2,5 en bf16, 2,2e-4 en fp32: ruido); micro-batch 4 entra (pico 11,4 GiB), 20,4 s por actualización, ~445 tokens/s; retome idéntico bit a bit; regla del LR: M1 divergió a 1e-4, las dos ramas pasan a 5e-5 → LR 5e-5; probe a 960 tokens: recupera 50 % de las generales cortadas; S2+S3 proyectado ~14,3 L4-h con tope 512 (elegido) y ~24-29 con 960. Sin revisión humana."
 related: ["[[2026-12-01-nemotron-spanish-finetune-design]]", "[[2026-12-03-ciro-nemotron-finetune-implementation]]", "[[2026-12-03-ciro-ft-es-s1-smoke]]", "[[ADR-0016-training-in-scope]]", "[[2026-11-28-nemotron-smoke]]", "[[runbook-gcp-l4]]", "[[open-questions]]"]
 ---
 
@@ -151,10 +151,10 @@ Las 252 respuestas piloto cortadas en 512 (237 generales y 15 de matemática) se
 
 `[medido]`:
 - **Generación:** 21 min para 252 muestras. Los batches tardan 139 s en promedio, contra 51 s a 512; son 0,145 s por paso de decode, contra 0,100.
-- **Filtro de las 237 generales:** 119 se recuperan (114 train, 5 val). Otras **98 siguen sin terminar a 960 (41 %)**, 15 salen `not_spanish` y 5 `too_long`. De las 15 de matemática se recuperan 2.
+- **Filtro de las 237 generales:** 119 se recuperan (114 train, 5 val). **101 siguen sin terminar a 960 (42,6 %, sin EOS)**: 98 quedan como `capped` y 3 como `too_long`, porque `too_long` se chequea primero. En total hay 5 `too_long` y 15 `not_spanish`. De las 15 de matemática se recuperan 2.
 - **Largo de las recuperadas** (train): media 712 tokens, mediana 708, p90 891, máximo 958.
 - **Entrenamiento:** micro-batch 4 entra, con un pico de 12,0 GiB. Una actualización de solo respuestas largas tarda 53,5 s (mediana), contra 20,3 s con la mezcla del piloto.
-- **Modelo de costo por actualización**, ajustado sobre las 241 actualizaciones del día: `s ≈ −6,1 + 1,885 × (miles de tokens computados)`, con un residuo de ±1,2 s. Los tokens computados se reconstruyen de los ids de cada actualización: filas × (prompt más ancho + bloques de respuesta × 32). Reproducen el `tokens_padded` del log en 241 de 241 casos. Las actualizaciones arman micro-batches de 4 ejemplos consecutivos sin ordenar por largo, así que una respuesta larga obliga a rellenar a sus compañeras.
+- **Modelo de costo por actualización**, ajustado sobre las 241 actualizaciones del día: `s ≈ −6,1 + 1,885 × (miles de tokens computados)`, con un residuo de ±1,2 s. Los tokens computados se reconstruyen de los ids de cada actualización como filas × (prompt más ancho + bloques de respuesta × 32), incluido el relleno izquierdo del prompt. La reconstrucción se validó contra otra cantidad, `keep` (sin el relleno izquierdo), que coincide con el `tokens_padded` del log en 241 de 241 actualizaciones. Las actualizaciones arman micro-batches de 4 ejemplos consecutivos sin ordenar por largo, así que una respuesta larga obliga a rellenar a sus compañeras.
 
 Proyección `[hipótesis]`: tasas del piloto y del probe por fuente aplicadas al set completo, 10 simulaciones del empaquetado, validación incluida.
 
@@ -164,19 +164,23 @@ Proyección `[hipótesis]`: tasas del piloto y del probe por fuente aplicadas al
 | mezcla matemática / general | 66 / 34 | ~57 / 43 |
 | tokens reales por época | 2,08 M | 2,88 M |
 | H (actualizaciones por rama) | 687 | 786 |
-| S2, generación | ~5,2 h | ~13,9 h |
-| S3, por rama | ~4,1 h | ~7,0 h |
-| S3, las dos ramas | ~8,3 h | ~14,0 h |
+| S2, generación | ~5,7 h | sin determinar (escenarios: ~9-10 h y ~13,9 h) |
+| S3, por rama | ~4,3 h | ~7,2 h |
+| S3, las dos ramas | ~8,6 h | ~14,5 h |
+
+**Correcciones de la revisión de Codex** (2026-12-03), aplicadas a mano a la tabla; `probe-analysis.json` conserva los valores que dio el script:
+- **Validación:** el script dividió el overhead de cada corrida por dos validaciones, pero en el intervalo cronometrado entra una sola (la del paso 0; el reloj arranca después de cargar el modelo y la validación final va después de la última fila). El costo por ejemplo de validación queda en ≤ 0,63 s, no ≤ 0,32, y S3 suma ~0,2 h por rama: 512 pasa de 4,1 a 4,3 h por rama, y 960 de 7,0 a 7,2 h.
+- **S2:** el script sorteó 32 largos de respuesta al azar por batch, pero el bench arma los batches ordenando por largo de prompt. Las dos cifras para 960 son **escenarios**, no estimaciones: ~13,9 h si las fuentes se mezclan al azar (el script) y ~9-10 h si los batches quedan separados por fuente (cuenta a mano). En el piloto, 26 de los 41 batches canónicos mezclaban matemática y generales (lo vio Codex en el manifest), así que ninguno de los dos extremos está establecido. El costo de S2 a 960 queda **sin determinar** hasta recalcularlo con los largos por ítem y los batches canónicos; esos largos quedaron en la VM. Para 512 se usa la tasa medida del piloto (1,76 s por muestra, con la carga): ~5,7 h.
 
 Una alternativa sin medir: quedarse en 512 y subir los prompts generales de 5.000 a ~7.250 recuperaría la mezcla ~57/43 con ~8.500 ejemplos por unas 2 h más entre S2 y S3 `[hipótesis: aritmética con las tasas del piloto]`.
 
 ### 8. Costo recalculado
 
 `[hipótesis]`: tasas del piloto aplicadas al set completo, a ~0,74 USD por L4-hora (estimación del vault).
-Con la proyección de la sección 7 (tope 512):
-- **S2:** ~5,2 L4-h (diseño: ~6,5).
-- **S3:** ~4,1 h por brazo, ~8,3 h los dos (diseño: 4,5-7).
-- **Total que falta** (S2, S3 y los 4,6 h del §10 para S4, D2, E5 y E2): **~18 L4-h, ~13 USD**. Con tope 960 serían ~32 L4-h, ~24 USD. Los dos entran en los 35 USD; ninguno incluye el tiempo ocioso de la VM.
+Con la proyección corregida de la sección 7 (tope 512, el que eligió Ciro):
+- **S2:** ~5,7 L4-h (diseño: ~6,5).
+- **S3:** ~4,3 h por brazo, ~8,6 h los dos (diseño: 4,5-7).
+- **Total que falta** (S2, S3 y los 4,6 h del §10 para S4, D2, E5 y E2): **~19 L4-h, ~14 USD**. Con tope 960 serían ~29-33 L4-h en los dos escenarios de S2, ~21-24 USD. Los dos entran en los 35 USD; ninguno incluye el tiempo ocioso de la VM.
 - **Gastado hoy:** la VM estuvo prendida de 18:52:20Z a 23:20:44Z, **4,47 L4-h** (~3,3 USD), y ~1 h de eso fue GPU ociosa.
 
 ## Decisiones
@@ -200,9 +204,9 @@ Con la proyección de la sección 7 (tope 512):
 ## Decisiones de Ciro después del smoke (2026-12-03)
 
 Las tomó con las opciones y recomendaciones de Claude Code. Cada una indica lo que cuesta si está mal.
-1. **Tope de generación:** el 42 % de los prompts generales se corta en 512 tokens con respuestas buenas. Antes de decidir se corrió un probe a 960 (sección 7). Claude Code recomienda quedarse en 512. **Pendiente: decide Ciro.**
+1. **Tope de generación: 512.** El 42 % de los prompts generales se corta en 512 tokens con respuestas buenas. Antes de decidir se corrió un probe a 960 (sección 7). Ciro eligió con la tabla previa a las correcciones de Codex (S2 ~13,9 h a 960). Después de la revisión, el S2 a 960 queda sin determinar (escenarios de ~9-10 h y ~13,9 h). Aun en el escenario barato, 960 cuesta ~10 L4-h más que 512 por ~14 % más ejemplos `[hipótesis]`. Si está mal: la mezcla queda 66/34 y faltan respuestas generales largas.
 2. **Respuestas en inglés a matemática (15 %):** se siguen descartando, sin pedir español en el prompt. Si está mal: ~960 ejemplos de matemática menos, y una posible selección hacia los problemas que el modelo ya contesta en español `[hipótesis]`.
-3. **Regla `not_spanish`:** queda estricta, porque coincide con `language_fidelity@1`. Sus falsos positivos son a lo sumo 19 de los 108 rechazos de matemática (≤ 2,6 % de la matemática), que no tienen marcas de inglés. `not_spanish_unidentified` también se queda.
+3. **Regla `not_spanish`:** queda estricta, porque coincide con `language_fidelity@1`. De los 108 rechazos de matemática, 89 contienen " the " y 19 no. Eso no acota los falsos positivos: una respuesta en español puede citar una frase en inglés. La tasa de falsos positivos **no se midió**; haría falta etiquetar los rechazos. `not_spanish_unidentified` también se queda.
 4. **LR = 5e-5**, como dio la regla, sin agregarle margen de ruido a posteriori. Si está mal: S3 aprende más lento de lo que podría. La validación cada 100 actualizaciones y los checkpoints E7 lo van a mostrar.
 5. **X4:** el bloque parcial se juzga en fp32 con 1e-2 y bf16 se registra sin juzgar. Está implementado en `tests/gpu/test_ft_adapter_gpu.py` (rama `cv/exp-ft-es-s1`), pero **no corrió en GPU**: hay que correrlo antes de S4.
 6. **Clip a 1,0, sin cambios:** la regla del LR se validó con él.
