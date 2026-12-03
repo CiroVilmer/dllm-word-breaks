@@ -1,0 +1,1 @@
+{"steps": 75, "horizon": 75, "final_ckpt": "artifacts/ft-es/lr-m2-5e-5/ckpt-p100", "val_fixed_start": 0.6820837279561285, "val_fixed_end": 0.6587127796959209, "diverged": false, "nonfinite": false, "stopped": false}

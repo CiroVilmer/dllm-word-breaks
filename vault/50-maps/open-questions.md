@@ -215,16 +215,18 @@ De [[2026-12-01-nemotron-spanish-finetune-research]] y [[2026-12-01-nemotron-spa
 
 De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó solo en CPU, y nada tiene revisión humana. Cada pregunta indica la etapa antes de la cual la decide Ciro.
 
-- **Antes del congelamiento de S2: alineación de GSM8K-es.** `gsm8k-ES` no está alineado por índice con `openai/gsm8k`: solo 5.577 de 7.473 filas comparten la respuesta en el mismo índice `[medido, 2026-12-02]`. Se alinea por contenido (misma respuesta y mismo multiconjunto de números, uno a uno).
+- ~~**Antes del congelamiento de S2: alineación de GSM8K-es.**~~ Resuelta (Ciro, 2026-12-03): `ordered`, la del piloto; ver [[2026-12-03-ft-es-smoke]]. `gsm8k-ES` no está alineado por índice con `openai/gsm8k`: solo 5.577 de 7.473 filas comparten la respuesta en el mismo índice `[medido, 2026-12-02]`. Se alinea por contenido (misma respuesta y mismo multiconjunto de números, uno a uno).
   - Con `--alignment ordered` (por defecto) quedan 6.587 filas, 562 de ellas resueltas por desempate. Pero el 2,1 % de los pares desempatados falla la razón de largos, contra el 0,2 % de los estrictos, así que algunos `gsm-<idx>` pueden nombrar a un problema hermano `[hipótesis]`.
   - `strict` deja ~6,0 k filas.
   - El origen en el train de GSM8K, y por lo tanto la disjunción con MGSM, vale en los dos modos.
   - La regla de números se basa en la forma del número, no en el idioma; si lee mal, descarta la fila.
-- **Antes de la generación completa: salidas sin línea de 5 palabras o más.** El filtro las rechaza como `not_spanish_unidentified`, mientras que `language_fidelity@1` las saltearía. Hay que mirar el conteo en el piloto: si es alto, sesga los datos generales hacia respuestas largas.
+- ~~**Antes de la generación completa: salidas sin línea de 5 palabras o más.**~~ Resuelta (Ciro, 2026-12-03): la regla se queda; en el piloto fueron 6 de 1300 `[medido: [[2026-12-03-ft-es-smoke]]]`. La regla `not_spanish` también queda estricta (coincide con `language_fidelity@1`), y las respuestas de matemática en inglés (15 % en el piloto) se siguen descartando, sin pedir español en el prompt.
 - **Antes de S1:**
   - ~~**Clipping.** Hoy no hay gradient clipping ni log de la norma del gradiente.~~ Resuelta (Ciro, 2026-12-03): se recorta a norma L2 1,0 por defecto y se loguea la norma previa al recorte; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
   - ~~**`weight_decay` = 0,0 y lr 0 en la primera actualización** (convención de warmup de HF).~~ Resuelta (Ciro, 2026-12-03): se aceptan los dos; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
-  - **Tolerancias de los tests GPU.** 1e-2 / 2,5 / 0,1 y los umbrales del índice del maestro (0,9 / +0,5) son conjeturas sin calibrar. S1 las mide.
+  - ~~**Tolerancias de los tests GPU.**~~ Medidas en S1 ([[2026-12-03-ft-es-smoke]]): las del mismo camino dieron 0,0, los movimientos 0,69-14,7 y el índice del maestro 1,0 / 0,0, así que esas quedan. El bloque parcial de X4 falló en bf16 (2,625 > 2,5) y dio 2,2e-4 en fp32. Ciro (2026-12-03) decidió juzgarlo en fp32 con 1e-2 y registrar bf16 sin juzgarlo. Está implementado en `cv/exp-ft-es-s1`, pero **falta correrlo en GPU antes de S4**.
+- **Después de S1 (Ciro, 2026-12-03):** LR 5e-5 para S3, como dio la regla, sin agregarle margen de ruido a posteriori. El clip se queda en 1,0: actúa en todas las actualizaciones (norma ~3-4), pero la regla del LR se validó con él.
+- **Antes del congelamiento de S2: tope de generación.** Con 512 tokens se corta el 42 % de las respuestas generales del piloto, que son respuestas buenas `[medido: [[2026-12-03-ft-es-smoke]]]`. El probe a 960 lo mide: ver la nota.
 - **Antes de S3: cambiar `micro_batch` al retomar.** El trainer lo rechaza, aunque el gradiente no depende de cómo se parta la actualización `[medido: test de invariancia en CPU]`. ¿Se permite?
 - **Antes de S4: tamaño de la auditoría.** Con 20 concordantes y prior Dirichlet ½, el Q2 corregido por humanos casi nunca puede dar "dentro del margen": ~±0,08 solo por ese estrato con n ≈ 200 `[hipótesis: aritmética del revisor]`. Hay que decidir `n_concordant` (~90 lo bajaría a ~±0,02 `[hipótesis]`) o el prior.
 - **`conf_scale` en bf16.** `s · logits` se redondea a bf16 antes del softmax, y no está medido cuánto mueve la confianza de D2 `[hipótesis]`.

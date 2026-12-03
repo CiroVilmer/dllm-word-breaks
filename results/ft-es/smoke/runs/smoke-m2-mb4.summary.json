@@ -1,0 +1,1 @@
+{"steps": 6, "horizon": 6, "final_ckpt": "artifacts/ft-es/smoke-m2-mb4/ckpt-p100", "val_fixed_start": 0.6820837279561285, "val_fixed_end": 0.6636274863579882, "diverged": false, "nonfinite": false, "stopped": false}

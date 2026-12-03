@@ -1,0 +1,10 @@
+# Probe, not committed as a spec: the pilot's capped answers again with max_new_tokens 960
+# (prompt + answer within the trainer's max_len 1024). Same settings as ft-es-gen-pilot.yaml otherwise.
+name: ft-es-probe-960
+description: Probe of the generation cap, pilot capped prompts, AR mode of Nemotron-Labs-Diffusion-3B, greedy, 960 tokens, batched B=32 padded.
+dataset: datasets/ft-es/probe960/prompts-capped-pilot-v1.jsonl
+max_new_tokens: 960
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b-ar
+    rate: {kind: autoregressive, engine: batched, batch: [32]}

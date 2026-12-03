@@ -1,0 +1,148 @@
+{
+  "kind": "ft-es-filter",
+  "created_utc": "2026-12-03T23:12:19+00:00",
+  "argv": [
+    "filter",
+    "--run",
+    "runs/ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "--dataset",
+    "datasets/ft-es/probe960/prompts-capped-pilot-v1.jsonl",
+    "--out-dir",
+    "datasets/ft-es/probe960",
+    "--tag",
+    "probe960"
+  ],
+  "inputs": {
+    "run_id": "ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "run_dir": "runs/ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "run_manifest_sha256": "7264c32ecd88e7ab3e3a5d5cbb02a55de41ae03837ee68c02e15acd517201f56",
+    "run_results_sha256": "e9b57a30a1e28987b1f45611969dbe3eaedddb106f19f5bfd96a0c925052654e",
+    "run_git": {
+      "sha": "54c6cba8a56880ed27521c52cf65d23768a2cdd3",
+      "dirty": false,
+      "branch": "cv/exp-ft-es-s1"
+    },
+    "run_experiment": {
+      "name": "ft-es-probe-960",
+      "cell_id": "da795d99f843",
+      "spec_sha": "89d687bbfc0b331e5aa40c398166ce9a71a4ffd08a6ff7714435de99b30be2b3"
+    },
+    "run_seed": 0,
+    "model": {
+      "key": "nemotron-labs-diffusion-3b-ar",
+      "hf_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+      "stop_ids": [
+        11
+      ],
+      "mask_id": 131072
+    },
+    "dataset": {
+      "path": "datasets/ft-es/probe960/prompts-capped-pilot-v1.jsonl",
+      "file_sha256": "ad6d65fb5bc739b780d457617e271f858965f24eedf9e4f805b20cc08fb8b31b",
+      "items_sha256": "ad6d65fb5bc739b780d457617e271f858965f24eedf9e4f805b20cc08fb8b31b"
+    }
+  },
+  "tag": "probe960",
+  "allow_partial": false,
+  "params": {
+    "eos_id": 11,
+    "max_len": 1024,
+    "order": [
+      "too_long",
+      "capped",
+      "empty",
+      "not_spanish",
+      "wrong_answer"
+    ]
+  },
+  "counts": {
+    "reasons": [
+      "too_long",
+      "capped",
+      "empty",
+      "not_spanish",
+      "wrong_answer"
+    ],
+    "eos_id": 11,
+    "max_len": 1024,
+    "lid_reading": "strip_math",
+    "n_samples": 252,
+    "n_kept": 121,
+    "n_rejected": 131,
+    "n_missing": 0,
+    "by_source": {
+      "gsm8k-es": {
+        "items": 15,
+        "samples": 15,
+        "missing": 0,
+        "kept": 2,
+        "kept_by_split": {
+          "train": 2,
+          "val": 0
+        },
+        "rejected": {
+          "not_spanish": 7,
+          "wrong_answer": 6
+        },
+        "no_eos": 0,
+        "truncated": 0,
+        "not_spanish_unidentified": 0,
+        "prompt_tokens": 196,
+        "target_tokens": 1046
+      },
+      "bactrian-x": {
+        "items": 237,
+        "samples": 237,
+        "missing": 0,
+        "kept": 119,
+        "kept_by_split": {
+          "train": 114,
+          "val": 5
+        },
+        "rejected": {
+          "too_long": 5,
+          "capped": 98,
+          "not_spanish": 15
+        },
+        "no_eos": 101,
+        "truncated": 0,
+        "not_spanish_unidentified": 0,
+        "prompt_tokens": 4657,
+        "target_tokens": 84278
+      }
+    }
+  },
+  "files": {
+    "train-probe960.jsonl": {
+      "sha256": "6080793f1896328225b836a565ee53545e5002bcf78127f13e7401665f66ddde",
+      "n_examples": 116
+    },
+    "val-probe960.jsonl": {
+      "sha256": "0ef22e74f50c74ab931f211b3940cae56aaf377cc15fc6704b5846b46eb76df4",
+      "n_examples": 5
+    }
+  },
+  "git": {
+    "sha": "54c6cba8a56880ed27521c52cf65d23768a2cdd3",
+    "dirty": false,
+    "branch": "cv/exp-ft-es-s1"
+  },
+  "versions": {
+    "python": "3.11.18",
+    "dllm-planners": "0.1.0",
+    "huggingface_hub": "0.36.2",
+    "pyarrow": "26.0.0",
+    "fasttext-wheel": "0.9.2",
+    "numpy": "2.4.6"
+  },
+  "lid": {
+    "lid_model": "lid.176.bin",
+    "lid_sha256": "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e",
+    "lid_package": "fasttext-wheel==0.9.2"
+  },
+  "machine": {
+    "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
+    "processor": "x86_64"
+  }
+}

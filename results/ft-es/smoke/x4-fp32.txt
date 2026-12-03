@@ -1,0 +1,5 @@
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+bf16 {"stop": 1617, "len_row0": 35, "n_forwards": 59, "canvas_rebuilt": true, "student_vs_decoder_delta": 2.625, "compared": {"0": 32, "1": 59}, "partial_seen": true, "pass": false, "deltas_summary": {"n": 91, "median": 0.6796875, "p90": 1.25, "max": 2.625, "n_over_2_5": 1, "n_over_1": 16}, "peak_allocated_gib": 7.57}
+fp32 {"stop": 1617, "len_row0": 35, "n_forwards": 55, "canvas_rebuilt": true, "student_vs_decoder_delta": 0.0002231597900390625, "compared": {"0": 32, "1": 55}, "partial_seen": true, "pass": true, "deltas_summary": {"n": 87, "median": 7.486343383789062e-05, "p90": 0.0001277923583984375, "max": 0.0002231597900390625, "n_over_2_5": 0, "n_over_1": 0}, "peak_allocated_gib": 14.92}
+wrote /home/franco/ftes-logs/x4-fp32.json

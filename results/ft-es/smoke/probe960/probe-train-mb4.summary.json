@@ -1,0 +1,1 @@
+{"steps": 4, "horizon": 4, "final_ckpt": "artifacts/ft-es/probe960-m1-mb4/ckpt-p100", "val_fixed_start": 0.6820837279561285, "val_fixed_end": 0.6749314442725688, "diverged": false, "nonfinite": false, "stopped": false}

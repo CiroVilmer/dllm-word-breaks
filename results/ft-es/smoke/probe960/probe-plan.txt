@@ -1,0 +1,7 @@
+experiment ft-es-probe-960  spec sha256 89d687bbfc0b
+dataset prompts-capped-pilot-v1.jsonl: 252 items, sha256 ad6d65fb5bc7
+cell_id            done  s/sample  source      run_id
+da795d99f843     0/252        3.8  fallback    ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0  batch=32
+cells 1, model loads 1, samples left 252, estimated 0.26 h [hypothesis: fallback constants are rough extrapolations]
+note: a session --limit N on an hf-generate or batched cell with batch size B > 1 runs its first ceil(N / B) canonical batches, i.e. the longest prompts (mostly Spanish): not a stratified subset, so not a pilot
+no problems

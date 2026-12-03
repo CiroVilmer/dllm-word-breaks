@@ -1,0 +1,11 @@
+loading nemotron-labs-diffusion-3b-ar for 1 cell(s)
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 0: 32 written, 171.4 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 1: 32 written, 138.7 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 2: 32 written, 138.2 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 3: 32 written, 136.4 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 4: 32 written, 136.4 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 5: 32 written, 135.8 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 6: 32 written, 135.3 s
+ft-es-probe-960-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 7: 28 written, 122.5 s
+decoded 252 sample(s), 1 model load(s), done

@@ -1,0 +1,6 @@
+Warning : `load_model` does not return WordVectorModel or SupervisedModel any more, but a `FastText` object which is very similar.
+gsm8k-es: 739 samples, kept 565, rejected {'capped': 15, 'not_spanish': 108, 'wrong_answer': 51}
+bactrian-x: 561 samples, kept 294, rejected {'capped': 237, 'not_spanish': 30}
+/home/franco/dllm-ft-es/datasets/ft-es/train-pilot-v1.jsonl: 798 examples, sha256 5909733e444b0f1c5668facaff33d95a64ba59473ba8c853647f8f94f951d537
+/home/franco/dllm-ft-es/datasets/ft-es/val-pilot-v1.jsonl: 61 examples, sha256 37dfa3fe2e33ff8d7c6823768109d1ce9530719a4197855c862213a3141c16d9
+manifest: /home/franco/dllm-ft-es/datasets/ft-es/filter-pilot-v1.manifest.json

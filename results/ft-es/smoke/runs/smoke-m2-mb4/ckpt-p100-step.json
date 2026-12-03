@@ -1,0 +1,7 @@
+{
+ "step": 6,
+ "horizon": 6,
+ "arm": "m2",
+ "train_sha256": "5909733e444b0f1c5668facaff33d95a64ba59473ba8c853647f8f94f951d537",
+ "val_sha256": "37dfa3fe2e33ff8d7c6823768109d1ce9530719a4197855c862213a3141c16d9"
+}

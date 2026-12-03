@@ -1,0 +1,46 @@
+START 2026-12-03T18:56:32Z 54c6cba8
+loading nemotron-labs-diffusion-3b-ar for 1 cell(s)
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'llama_4_scaling_beta', 'rope_theta'}
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 0: 32 written, 92.9 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 1: 32 written, 61.8 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 2: 32 written, 59.3 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 3: 32 written, 56.8 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 4: 32 written, 56.8 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 5: 32 written, 56.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 6: 32 written, 55.3 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 7: 32 written, 54.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 8: 32 written, 54.2 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 9: 32 written, 40.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 10: 32 written, 38.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 11: 32 written, 48.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 12: 32 written, 41.7 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 13: 32 written, 53.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 14: 32 written, 42.6 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 15: 32 written, 32.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 16: 32 written, 51.2 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 17: 32 written, 52.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 18: 32 written, 50.8 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 19: 32 written, 49.9 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 20: 32 written, 50.0 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 21: 32 written, 50.3 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 22: 32 written, 50.0 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 23: 32 written, 50.2 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 24: 32 written, 48.6 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 25: 32 written, 50.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 26: 32 written, 49.5 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 27: 32 written, 49.3 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 28: 32 written, 53.2 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 29: 32 written, 52.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 30: 32 written, 50.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 31: 32 written, 53.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 32: 32 written, 53.0 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 33: 32 written, 52.2 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 34: 32 written, 32.6 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 35: 32 written, 53.9 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 36: 32 written, 53.1 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 37: 32 written, 53.3 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 38: 32 written, 51.7 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 39: 32 written, 53.6 s
+ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0 batch 40: 20 written, 39.2 s
+decoded 1300 sample(s), 1 model load(s), done
+END 2026-12-03T19:34:39Z exit=0

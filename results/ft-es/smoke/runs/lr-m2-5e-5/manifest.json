@@ -1,0 +1,181 @@
+{
+ "kind": "ft-train",
+ "created_utc": "2026-12-03T22:08:37+00:00",
+ "argv": [
+  "--arm",
+  "m2",
+  "--data",
+  "datasets/ft-es/train-pilot-v1.jsonl",
+  "--out",
+  "artifacts/ft-es/lr-m2-5e-5",
+  "--max-steps",
+  "75",
+  "--lr",
+  "5e-5",
+  "--micro-batch",
+  "4",
+  "--stop-at",
+  "04:35"
+ ],
+ "arm": "m2",
+ "seed": 0,
+ "horizon": 75,
+ "config": {
+  "arm": "m2",
+  "data": "datasets/ft-es/train-pilot-v1.jsonl",
+  "out_dir": "artifacts/ft-es/lr-m2-5e-5",
+  "val_data": null,
+  "lr": 5e-05,
+  "warmup_frac": 0.03,
+  "epochs": 3,
+  "max_steps": 75,
+  "micro_batch": 4,
+  "effective_batch": 32,
+  "max_len": 1024,
+  "rho": 0.5,
+  "topk": 200,
+  "lk_temp": 3.0,
+  "eta": 0.5,
+  "lora_r": 32,
+  "lora_alpha": 64,
+  "seed": 0,
+  "ckpt_fracs": [
+   0.25,
+   0.5,
+   0.75,
+   1.0
+  ],
+  "save_every": 50,
+  "val_every": 100,
+  "val_max": 256,
+  "stop_at": "04:35",
+  "resume": false,
+  "max_grad_norm": 1.0
+ },
+ "data": {
+  "train": {
+   "path": "datasets/ft-es/train-pilot-v1.jsonl",
+   "sha256": "5909733e444b0f1c5668facaff33d95a64ba59473ba8c853647f8f94f951d537"
+  },
+  "val": {
+   "path": "datasets/ft-es/val-pilot-v1.jsonl",
+   "sha256": "37dfa3fe2e33ff8d7c6823768109d1ce9530719a4197855c862213a3141c16d9"
+  },
+  "n_train": 798,
+  "n_val": 61,
+  "n_val_used": 61
+ },
+ "regime": {
+  "optimizer": {
+   "name": "AdamW",
+   "lr": 5e-05,
+   "betas": [
+    0.9,
+    0.999
+   ],
+   "eps": 1e-08,
+   "weight_decay": 0.0
+  },
+  "grad_clip": {
+   "max_norm": 1.0,
+   "norm_type": 2
+  },
+  "schedule": {
+   "name": "cosine",
+   "warmup_steps": 3,
+   "horizon": 75
+  },
+  "effective_batch": 32,
+  "micro_batch": 4,
+  "max_len": 1024,
+  "epochs": 3,
+  "max_steps": 75,
+  "sampler": {
+   "kind": "stream of seeded per-epoch permutations keyed by (seed, epoch)",
+   "sequences_per_update": 32,
+   "partial_updates": false,
+   "crosses_epochs": true,
+   "passes_per_example": 3.007518796992481
+  },
+  "loss": {
+   "arm": "m2",
+   "reduction": "per optimizer update, fp32",
+   "rho": 0.5,
+   "topk": 200,
+   "lk_temp": 3.0,
+   "eta": 0.5
+  },
+  "draws": "keyed by (seed, epoch, example id, block, stream) (training/masks.py)",
+  "stock_gradient_checkpointing": false,
+  "checkpoints": {
+   "ckpt-p25": 19,
+   "ckpt-p50": 38,
+   "ckpt-p75": 57,
+   "ckpt-p100": 75
+  },
+  "validation": {
+   "seed": 0,
+   "epoch": -1,
+   "val_every": 100,
+   "val_max": 256,
+   "selection": "seeded shuffle per source, round-robin (select_val_examples)",
+   "source_counts": {
+    "bactrian-x": 21,
+    "gsm8k-es": 40
+   },
+   "fixed_sha256": "291932e801ef5e31fb39f7518e5188fde77a795f90211fcdf717702689fec5ab"
+  }
+ },
+ "model": {
+  "key": "nemotron-labs-diffusion-3b",
+  "hf_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+  "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+  "factory": "dllm_planners.training.trainer.default_model_factory",
+  "dtype": "bfloat16",
+  "device": "cuda:0",
+  "lora": {
+   "r": 32,
+   "alpha": 64,
+   "dropout": 0.0,
+   "targets": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+   ],
+   "scope": "encoder layers",
+   "init": "peft default (A kaiming-uniform, B zero) after seeding with the run seed"
+  },
+  "lora_dtype": "float32",
+  "n_trainable": 49414144,
+  "lora_init_sha256": "620dd74c4f265371b280fb9a23a14eb902e8658118e354ae5ac7aed7553b012d"
+ },
+ "git": {
+  "sha": "54c6cba8a56880ed27521c52cf65d23768a2cdd3",
+  "dirty": false,
+  "branch": "cv/exp-ft-es-s1"
+ },
+ "versions": {
+  "python": "3.11.18",
+  "torch": "2.9.1+cu128",
+  "transformers": "4.57.6",
+  "cuda": "12.8",
+  "harness": "0.1.0",
+  "peft": "0.22.0",
+  "numpy": "2.4.6"
+ },
+ "hardware": {
+  "gpu": "NVIDIA L4",
+  "vram_gib": 22.03,
+  "compute_capability": "8.9",
+  "driver": "580.178.04",
+  "gpu_exclusive": null
+ },
+ "machine": {
+  "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
+  "processor": "x86_64"
+ }
+}

@@ -1,0 +1,157 @@
+{
+  "kind": "ft-es-prompts",
+  "version": "v1",
+  "pilot": true,
+  "full_set": {
+    "n_items": 11587,
+    "dataset_sha256": "056a603e232ab02f12fa7a2867c2f63b991f6ec58a65913505d47e885b815362"
+  },
+  "pilot_counts": {
+    "train": {
+      "gsm8k-es": 682,
+      "bactrian-x": 518
+    },
+    "val": {
+      "gsm8k-es": 57,
+      "bactrian-x": 43
+    }
+  },
+  "file": "prompts-pilot-v1.jsonl",
+  "n_items": 1300,
+  "dataset_sha256": "4ab2784ddf15891301a2166e6ea750b2b536ef3d3a4a2f5d2b2adf696983ba96",
+  "file_sha256": "4ab2784ddf15891301a2166e6ea750b2b536ef3d3a4a2f5d2b2adf696983ba96",
+  "counts": {
+    "sources": [
+      "gsm8k-es",
+      "bactrian-x"
+    ],
+    "by_source": {
+      "gsm8k-es": {
+        "rows": 7473,
+        "en_rows": 7473,
+        "alignment_mode": "ordered",
+        "aligned": 6614,
+        "tie_resolved": 562,
+        "dropped": {
+          "unaligned": 695,
+          "duplicate_es": 50,
+          "ambiguous": 114,
+          "too_long": 26,
+          "not_spanish": 1
+        },
+        "kept": 6587
+      },
+      "bactrian-x": {
+        "rows": 67017,
+        "requested": 5000,
+        "examined": 5113,
+        "dropped": {
+          "too_long": 61,
+          "not_spanish": 49,
+          "overlap_eval": 3
+        },
+        "kept": 5000
+      }
+    },
+    "n_items": 11587,
+    "splits": {
+      "train": {
+        "gsm8k-es": 6255,
+        "bactrian-x": 4753
+      },
+      "val": {
+        "gsm8k-es": 332,
+        "bactrian-x": 247
+      }
+    },
+    "groups": {
+      "n_groups": 11582,
+      "items_in_shared_groups": 10
+    },
+    "params": {
+      "seed": 0,
+      "n_general": 5000,
+      "val_frac": 0.05,
+      "max_math_chars": 1200,
+      "max_ratio": 2.0,
+      "max_general_chars": 2000,
+      "alignment_mode": "ordered",
+      "ngram_n": 8,
+      "lid_threshold": 0.3,
+      "solution_re": "\\b(?:la\\s+respuesta\\s+(?:final\\s+|correcta\\s+)?es\\b|respuesta(?:\\s+final)?\\s*:|soluci[oó]n\\s*:|the\\s+(?:final\\s+|correct\\s+)?answer\\s+is\\b|answer\\s*:|solution\\s*:)"
+    }
+  },
+  "banned": {
+    "mgsm_questions": {
+      "es": 250,
+      "en": 250
+    },
+    "flores_sentences": {
+      "dev": {
+        "es": 997,
+        "en": 997
+      },
+      "devtest": {
+        "es": 1012,
+        "en": 1012
+      }
+    },
+    "n_ngrams": 86476
+  },
+  "revisions": {
+    "Danielbrdz/gsm8k-ES": "827d848323562c8066a71c9c8d49b6d52d8a90d2",
+    "openai/gsm8k": "740312add88f781978c0658806c59bc2815b9866",
+    "MBZUAI/Bactrian-X": "3698480a001cb3f62c61c314d4acb181eb31e983",
+    "juletxara/mgsm": "b2f13d426afe3be8d69a7e739b36724db8b66bbc",
+    "openlanguagedata/flores_plus": "1147e2dc59f37fbb5c22fd8478770de02cd399f9"
+  },
+  "licenses": {
+    "gsm8k-es": "MIT",
+    "bactrian-x": "CC-BY-NC-4.0"
+  },
+  "source_sha256": {
+    "Danielbrdz/gsm8k-ES:gsm8k-ES.parquet": "da470bcd57243df47d3826d96f5ea5503ab07fc053e6e79b5f1eeda930c698a4",
+    "openai/gsm8k:main/train-00000-of-00001.parquet": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+    "MBZUAI/Bactrian-X:data/es.json.gz": "2e1c50b6c0c06ad64c5418162f3b31c65b9a8321070cbdfb0b26ce8b91262007",
+    "juletxara/mgsm:es/test-00000-of-00001.parquet": "8a7a623edb47caac0ab2f5bfd8ecd794476edc995ad577f4b14a9dc312c34ef8",
+    "juletxara/mgsm:en/test-00000-of-00001.parquet": "3d0e84285dfb00d40e73d264628b0b0c65ca42e7112ff115b65787b20e1214dd",
+    "openlanguagedata/flores_plus:dev/spa_Latn.jsonl": "fe127ee1d9ab4002ab211d5a30fcbc5d84fe6a6dabe25dbccf1ea7d42c29900a",
+    "openlanguagedata/flores_plus:dev/eng_Latn.jsonl": "5b0267273e0ccc7c2c935f9cb19070f26e4c04775180220ea1a33f72bacbe037",
+    "openlanguagedata/flores_plus:devtest/spa_Latn.jsonl": "df42db724eb1fb68787c7c7ca487855495464cf8e6a9a4d257c289154b0eff3b",
+    "openlanguagedata/flores_plus:devtest/eng_Latn.jsonl": "afa116a2ffb7de95aa320c11c229301d76a8108cba3125744c10304ffaa128bd"
+  },
+  "manifest": {
+    "created_utc": "2026-12-03T02:06:23+00:00",
+    "argv": [
+      "prompts",
+      "--out",
+      "datasets/ft-es/prompts-pilot-v1.jsonl",
+      "--pilot",
+      "--offline"
+    ],
+    "seed": 0,
+    "alignment_mode": "ordered",
+    "git": {
+      "sha": "edd7b39fe6efebf42bcb3a3f921ab26d79772ecc",
+      "dirty": false,
+      "branch": "cv/feat-ft-es"
+    },
+    "versions": {
+      "python": "3.11.17",
+      "dllm-planners": "0.1.0",
+      "huggingface_hub": "0.36.2",
+      "pyarrow": "26.0.0",
+      "fasttext-wheel": "0.9.2",
+      "numpy": "2.4.6"
+    },
+    "lid": {
+      "lid_model": "lid.176.bin",
+      "lid_sha256": "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e",
+      "lid_package": "fasttext-wheel==0.9.2"
+    },
+    "machine": {
+      "platform": "Windows-10-10.0.26200-SP0",
+      "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD"
+    }
+  }
+}

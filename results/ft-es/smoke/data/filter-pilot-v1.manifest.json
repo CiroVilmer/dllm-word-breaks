@@ -1,0 +1,146 @@
+{
+  "kind": "ft-es-filter",
+  "created_utc": "2026-12-03T19:34:52+00:00",
+  "argv": [
+    "filter",
+    "--run",
+    "runs/ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "--dataset",
+    "datasets/ft-es/prompts-pilot-v1.jsonl",
+    "--tag",
+    "pilot-v1"
+  ],
+  "inputs": {
+    "run_id": "ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "run_dir": "runs/ft-es-gen-pilot-nemotron-labs-diffusion-3b-ar-ar-b32-s0",
+    "run_manifest_sha256": "3f275ecef3e852d99993289190df5328d0163b327d8b875d330104858ce241b8",
+    "run_results_sha256": "65de8a41a2301cc6382a563e189ec77ae9439226d2c33cfbec43465cd8b0ab6d",
+    "run_git": {
+      "sha": "54c6cba8a56880ed27521c52cf65d23768a2cdd3",
+      "dirty": false,
+      "branch": "cv/exp-ft-es-s1"
+    },
+    "run_experiment": {
+      "name": "ft-es-gen-pilot",
+      "cell_id": "a67b36117259",
+      "spec_sha": "bacdec908c4fd9a0cec2c42968df807af6e9f704232d35847bfa556c6cbca905"
+    },
+    "run_seed": 0,
+    "model": {
+      "key": "nemotron-labs-diffusion-3b-ar",
+      "hf_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+      "stop_ids": [
+        11
+      ],
+      "mask_id": 131072
+    },
+    "dataset": {
+      "path": "datasets/ft-es/prompts-pilot-v1.jsonl",
+      "file_sha256": "4ab2784ddf15891301a2166e6ea750b2b536ef3d3a4a2f5d2b2adf696983ba96",
+      "items_sha256": "4ab2784ddf15891301a2166e6ea750b2b536ef3d3a4a2f5d2b2adf696983ba96"
+    }
+  },
+  "tag": "pilot-v1",
+  "allow_partial": false,
+  "params": {
+    "eos_id": 11,
+    "max_len": 1024,
+    "order": [
+      "too_long",
+      "capped",
+      "empty",
+      "not_spanish",
+      "wrong_answer"
+    ]
+  },
+  "counts": {
+    "reasons": [
+      "too_long",
+      "capped",
+      "empty",
+      "not_spanish",
+      "wrong_answer"
+    ],
+    "eos_id": 11,
+    "max_len": 1024,
+    "lid_reading": "strip_math",
+    "n_samples": 1300,
+    "n_kept": 859,
+    "n_rejected": 441,
+    "n_missing": 0,
+    "by_source": {
+      "gsm8k-es": {
+        "items": 739,
+        "samples": 739,
+        "missing": 0,
+        "kept": 565,
+        "kept_by_split": {
+          "train": 525,
+          "val": 40
+        },
+        "rejected": {
+          "capped": 15,
+          "not_spanish": 108,
+          "wrong_answer": 51
+        },
+        "no_eos": 15,
+        "truncated": 0,
+        "not_spanish_unidentified": 1,
+        "prompt_tokens": 46467,
+        "target_tokens": 118884
+      },
+      "bactrian-x": {
+        "items": 561,
+        "samples": 561,
+        "missing": 0,
+        "kept": 294,
+        "kept_by_split": {
+          "train": 273,
+          "val": 21
+        },
+        "rejected": {
+          "capped": 237,
+          "not_spanish": 30
+        },
+        "no_eos": 237,
+        "truncated": 0,
+        "not_spanish_unidentified": 5,
+        "prompt_tokens": 14946,
+        "target_tokens": 62096
+      }
+    }
+  },
+  "files": {
+    "train-pilot-v1.jsonl": {
+      "sha256": "5909733e444b0f1c5668facaff33d95a64ba59473ba8c853647f8f94f951d537",
+      "n_examples": 798
+    },
+    "val-pilot-v1.jsonl": {
+      "sha256": "37dfa3fe2e33ff8d7c6823768109d1ce9530719a4197855c862213a3141c16d9",
+      "n_examples": 61
+    }
+  },
+  "git": {
+    "sha": "54c6cba8a56880ed27521c52cf65d23768a2cdd3",
+    "dirty": false,
+    "branch": "cv/exp-ft-es-s1"
+  },
+  "versions": {
+    "python": "3.11.18",
+    "dllm-planners": "0.1.0",
+    "huggingface_hub": "0.36.2",
+    "pyarrow": "26.0.0",
+    "fasttext-wheel": "0.9.2",
+    "numpy": "2.4.6"
+  },
+  "lid": {
+    "lid_model": "lid.176.bin",
+    "lid_sha256": "7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec362764e",
+    "lid_package": "fasttext-wheel==0.9.2"
+  },
+  "machine": {
+    "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
+    "processor": "x86_64"
+  }
+}
