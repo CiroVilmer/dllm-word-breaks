@@ -21,6 +21,8 @@
 #   EXP_DECISION_FILE   the one EXP_PREV_FILES file that must hold exactly one directive line (empty: none)
 #   EXP_DECISION_KEY    the key that line starts with (`<key>: <value>`)
 #   EXP_DECISION_VALUES `|`-separated values the directive may take
+#   EXP_JOB_ENV         space-separated VAR=value pairs job.sh exports into every job of the root (empty: none;
+#                       ft-es: HF_HUB_OFFLINE=1, so an unattended job never downloads weights)
 #   exp_required_files N  prints the files and directories (globs allowed) that checkpoint N needs on disk before it launches:
 #                       run.sh refuses the launch when one is missing. Experiment 1 keeps its one check for every checkpoint:
 #                       the gated FLORES+ file.
@@ -58,6 +60,7 @@ exp_required_files() {
   esac
 }
 worker_experiment() {
+  EXP_JOB_ENV=""
   case "${WORKER_EXPERIMENT:-comparison}" in
     comparison)
       EXP_NAME=comparison
@@ -133,6 +136,9 @@ worker_experiment() {
       EXP_DECISION_FILE=""
       EXP_DECISION_KEY=""
       EXP_DECISION_VALUES=""
+      # Every job loads the model, the tokenizers and the datasets from the VM's caches only: a missing snapshot
+      # fails the job instead of downloading 7.76 GB unasked (AGENTS.md: ask before downloads over 2 GB).
+      EXP_JOB_ENV="HF_HUB_OFFLINE=1"
       # Placeholders a human fills before the first launch: the adapter fingerprints (registry), Ciro's and Juan's
       # predictions and the fingerprints in the preregistration, the checkpoint caps in the prompt. The c1 specs are
       # listed so a placeholder added to them later also blocks the launch.

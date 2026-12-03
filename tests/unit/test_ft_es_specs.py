@@ -11,6 +11,7 @@ it is not cached); the FLORES+ test reads the gated dataset (skips when it is no
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -81,7 +82,6 @@ def fixture_registry(tmp_path, monkeypatch):
     PEFT LoRA save with `step.json`, its true fingerprint) under tmp_path."""
     data = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text("utf-8"))
     for i, key in enumerate(FT_KEYS):
-        assert data["models"][key]["adapter"]["fingerprint"] == PLACEHOLDER, key
         adapter = save_adapter(tmp_path / "adapters" / key, alpha=4 + i)
         data["models"][key] = {"adapter_of": BASE, "adapter": block(adapter)}
     path = tmp_path / "models.yaml"
@@ -92,14 +92,18 @@ def fixture_registry(tmp_path, monkeypatch):
     return path
 
 
-def test_registry_holds_the_eight_adapter_keys_with_placeholder_fingerprints():
+def test_registry_holds_the_eight_adapter_keys():
+    """Before S3 the fingerprint is the placeholder; after S3 a human fills the sha256 (64 hex)
+    computed from the files on the L4. Both are valid committed states."""
     raw = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text("utf-8"))["models"]
     for key in FT_KEYS:
+        fingerprint = raw[key]["adapter"]["fingerprint"]
+        assert fingerprint == PLACEHOLDER or re.fullmatch(r"[0-9a-f]{64}", fingerprint), key
         assert raw[key] == {
             "adapter_of": BASE,
             "adapter": {
                 "path": ckpt_path(key),
-                "fingerprint": PLACEHOLDER,
+                "fingerprint": fingerprint,
                 "scope": "bidirectional",
             },
         }, key
@@ -160,15 +164,74 @@ def test_ft_es_spec_settings():
     assert c1["name"] != en["name"]
 
 
-def test_real_specs_are_refused_until_the_fingerprints_are_filled(tmp_path):
-    """With the committed registry (placeholder fingerprints, no adapters on disk) `plan`
-    refuses every adapter cell: the specs cannot run before S3."""
+@pytest.mark.parametrize("adapters_on_disk", [False, True])
+def test_specs_are_refused_while_the_fingerprints_are_placeholders(
+    tmp_path, monkeypatch, adapters_on_disk
+):
+    """The pre-S3 state, rebuilt in tmp_path whatever the committed registry holds: placeholder
+    fingerprints, with the adapter folders absent or present. `plan` refuses every adapter cell
+    (missing directory, or a fingerprint mismatch), so the specs cannot run before S3."""
+    data = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text("utf-8"))
+    for key in FT_KEYS:
+        folder = tmp_path / "adapters" / key
+        if adapters_on_disk:
+            save_adapter(folder)
+        data["models"][key] = {
+            "adapter_of": BASE,
+            "adapter": {"path": str(folder), "fingerprint": PLACEHOLDER, "scope": "bidirectional"},
+        }
+    path = tmp_path / "models.yaml"
+    path.write_text(yaml.safe_dump(data), "utf-8")
+    monkeypatch.setattr(registry, "REGISTRY_PATH", path)
     spec = load(C1_ES)
     problems = plan(spec, runs_dir=tmp_path / "runs").problems
+    reason = "fingerprint mismatch" if adapters_on_disk else "does not exist"
     for key in FT_KEYS:
-        assert any(key in p for p in problems), (key, problems)
+        assert any(key in p and reason in p for p in problems), (key, problems)
     m0 = [p for p in problems if f"-{BASE}-{PARD}-s0" in p]
     assert m0 == [], m0  # the base cell itself is fine
+
+
+# The fill slots of the files the launcher greps (experiments.sh EXP_FILLED): the marker may stand
+# only in these slots, and each file has exactly this many slots (filled or not). A marker in prose
+# would block every launch even after the humans filled the real slots.
+FINGERPRINT_ROW = re.compile(
+    r"^\| `nemotron-labs-diffusion-3b-ft-m[12](-p(25|50|75))?` \| `artifacts/ft-es/m[12]/"
+    r"ckpt-p(25|50|75|100)` \| (?P<slot>.+) \|$"
+)
+PREDICTION_LINE = re.compile(
+    r"^\*\*(Ciro|Juan)'s\*\* \(written before S3, then frozen\): (?P<slot>.+)$"
+)
+CAP_ROW = re.compile(r"^\| (?P<n>[123]) \| [^|]+ \| (?P<slot>[^|]+) \|$")
+REGISTRY_FINGERPRINT = re.compile(r"^      fingerprint: (?P<slot>\S+)$")
+SLOTS = {
+    "specs/ft_es_experiment/preregistration.md": ((FINGERPRINT_ROW, 8), (PREDICTION_LINE, 2)),
+    "specs/ft_es_experiment/worker/prompt.md": ((CAP_ROW, 3),),
+    "configs/models.yaml": ((REGISTRY_FINGERPRINT, 8),),
+    "configs/experiments/ft-es-c1-mgsm-es.yaml": (),
+    "configs/experiments/ft-es-c1-mgsm-en.yaml": (),
+}
+
+
+def test_fill_slots_are_the_only_marker_occurrences():
+    for rel, slots in SLOTS.items():
+        text = (ROOT / rel).read_text("utf-8")
+        assert "TO-CONFIRM" not in text, rel
+        lines = text.splitlines()
+        slot_of: dict[int, str] = {}
+        for pattern, count in slots:
+            found = {
+                i: m.group("slot") for i, line in enumerate(lines) if (m := pattern.match(line))
+            }
+            assert len(found) == count, (rel, pattern.pattern, len(found))
+            slot_of.update(found)
+        for i, line in enumerate(lines):
+            n = line.count(PLACEHOLDER)
+            if i in slot_of:
+                # at most once, and as the slot's value (or its start), never in prose around it
+                assert n <= 1 and (n == 0 or slot_of[i].startswith(PLACEHOLDER)), (rel, i + 1)
+            else:
+                assert n == 0, (rel, i + 1, line)
 
 
 def _population(spec, tokenizer):

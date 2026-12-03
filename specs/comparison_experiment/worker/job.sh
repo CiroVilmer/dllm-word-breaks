@@ -57,6 +57,8 @@ CMD_ALLOW_RE='^(uv run python scripts/('"$EXP_SCRIPTS"')\.py( |$)|'"$GPU_TESTS_R
 if [ -n "$PARITY_CMD" ]; then CMD_ALLOW_RE="$CMD_ALLOW_RE"'|'"$PARITY_RE"'( -rA)?$'; fi
 CMD_ALLOW_RE="$CMD_ALLOW_RE)"
 GPU_SCRIPTS="$EXP_GPU_SCRIPTS"
+# The root's job environment (experiments.sh EXP_JOB_ENV), inherited by the detached job.
+for kv in $EXP_JOB_ENV; do export "$kv"; done
 
 if [ -n "${WORKER_STATUS_CHECKPOINT:-}" ] && { [ "${1:-}" = status ] || [ "${1:-}" = list ]; }; then
   N="$WORKER_STATUS_CHECKPOINT"

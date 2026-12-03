@@ -82,6 +82,7 @@ def _env(repo: Path, **extra: str) -> dict[str, str]:
     env.pop("CLAUDECODE", None)
     env.pop("ANTHROPIC_API_KEY", None)
     env.pop("WORKER_EXPERIMENT", None)
+    env.pop("HF_HUB_OFFLINE", None)  # ft-es jobs set it themselves (experiments.sh EXP_JOB_ENV)
     env["PATH"] = str(repo.parent / "bin") + os.pathsep + env["PATH"]
     env["JOB_POLL_SECONDS"] = "1"
     env["HOME"] = str(repo.parent / "home")
@@ -2030,19 +2031,10 @@ def _away(repo: Path, rel: str) -> tuple[Path, Path]:
 
 
 def test_worker_refuses_ft_es_with_human_fill_and_has_three_gates(repo: Path) -> None:
-    # the committed files still hold their placeholders (fingerprints, predictions, caps): refused
-    _ready_ft(repo, fill=False)
-    r = _launch(repo, **FT)
-    assert r.returncode != 0 and "HUMAN-FILL" in r.stdout, r.stdout
-    assert not (repo.parent / "argv.txt").exists() and _ft_state(repo) is None
-    committed = {
-        f: "HUMAN-FILL" in (REPO / f).read_text(encoding="utf-8") for f in _ft_filled_files()
-    }
-    assert committed[f"{FW}/prompt.md"] and committed["configs/models.yaml"], committed
-    assert committed["specs/ft_es_experiment/preregistration.md"], committed
-    # each file of EXP_FILLED blocks the launch on its own
-    for f in _ft_filled_files():
-        _fill(repo / f)
+    # whatever the committed state (placeholders before S3, filled after), the temp repo is
+    # filled here and each file of EXP_FILLED gets its own injected marker: each blocks the launch
+    # (the fill slots themselves are pinned by test_ft_es_specs.py)
+    _ready_ft(repo)
     for f in _ft_filled_files():
         path = repo / f
         original = path.read_text(encoding="utf-8")
@@ -2112,6 +2104,7 @@ def test_ft_es_filled_list_and_roots(repo: Path) -> None:
     assert var("EXP_GPU_TESTS") == "test_ft_adapter_gpu"
     assert var("EXP_PARITY_CMD") == FT_GATE
     assert var("EXP_PREV_FILES") == "" and var("EXP_DECISION_FILE") == ""
+    assert var("EXP_JOB_ENV") == "HF_HUB_OFFLINE=1"
     assert "results/ft-es" in var("WORKER_GPU_ROOTS").split()
 
 
@@ -2346,6 +2339,9 @@ def test_ft_es_prompt_states_the_gate_and_its_record_check() -> None:
         "`adapter_keys`",
         "`started_at`",
         "`provenance.git.sha`",
+        "both compared at whole-second resolution",
+        "`HF_HUB_OFFLINE=1`",
+        "never download them",
         "results/ft-es/smoke/HUMAN_APPROVED",
         "WORKER_EXPERIMENT=ft-es",
         "configs/experiments/ft-es-c1-mgsm-es.yaml",
@@ -2373,3 +2369,34 @@ def test_ft_es_prompt_states_the_gate_and_its_record_check() -> None:
     )
     order = [ck1.index(s) for s in steps]
     assert order == sorted(order), order
+
+
+# `uv` stub that writes the job's HF_HUB_OFFLINE to the job log
+UV_ENV_STUB = """#!/usr/bin/env bash
+echo "HF_HUB_OFFLINE=${HF_HUB_OFFLINE-unset}"
+exit 0
+"""
+
+
+def test_ft_es_jobs_run_offline_and_other_roots_do_not(repo: Path) -> None:
+    """Every ft-es job (GPU and CPU) runs with HF_HUB_OFFLINE=1, so an unattended job never
+    downloads the 7.76 GB snapshot; experiments 1 and 2 keep their environment."""
+    _ft_repo(repo)
+    _write_exec(repo.parent / "bin" / "uv", UV_ENV_STUB)
+    ck = _set_ft_checkpoint(repo, 1)
+    for name, flags, cmd in (
+        ("gate", ["--gpu"], FT_GATE),
+        ("report", [], "uv run python scripts/ft_report.py --items a --runs-dir r --out-dir o"),
+    ):
+        r = _bash(repo, JOB, "start", name, *flags, "--", cmd, **FT)
+        assert r.returncode == 0, r.stderr
+        assert _bash(repo, JOB, "wait", name, "--max", "20", **FT).returncode == 0
+        assert "HF_HUB_OFFLINE=1" in (ck / "jobs" / name / "log").read_text(), name
+    for extra, ck_other in (
+        ({}, _set_checkpoint(repo)),
+        (NEMO, _set_nemo_checkpoint(repo, 1)),
+    ):
+        r = _bash(repo, JOB, "start", "plain", "--", f"{BENCH} plan x.yaml", **extra)
+        assert r.returncode == 0, r.stderr
+        assert _bash(repo, JOB, "wait", "plain", "--max", "20", **extra).returncode == 0
+        assert "HF_HUB_OFFLINE=unset" in (ck_other / "jobs" / "plain" / "log").read_text()
