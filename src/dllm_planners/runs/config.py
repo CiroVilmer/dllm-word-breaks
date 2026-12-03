@@ -13,6 +13,7 @@ from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.protocols import Planner, WindowPolicy
 from dllm_planners.decoding.windows import GenerationBlocks
 from dllm_planners.models.ar import ar_pair
+from dllm_planners.models.nemotron_lora import adapter_info
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runs.profiles import (
     BATCHING_LENGTH_BUCKETED,
@@ -423,4 +424,5 @@ def make_manifest(
         ),
         prompt=prompt_manifest(cfg, chat_kwargs_for(cfg)),
         experiment=experiment,
+        adapter=adapter_info(adapter.model),
     )

@@ -685,7 +685,10 @@ def make_cell_id(
     so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell.
     `langs` (the spec key) enters it, sorted, whenever it is present: it changes the item set, the
     manifest's recorded prompt ids and the batches, so a run started with another language set is
-    another cell; absent, the payload and every earlier id are unchanged."""
+    another cell; absent, the payload and every earlier id are unchanged. An adapter key
+    (registry `adapter_of`) adds `adapter_fingerprint` and `adapter_scope` from its registry
+    `adapter` block, so new adapter weights or config under the same key make a new cell; other
+    models' payloads (and ids) are unchanged."""
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
     defaults = {f.name: f.default for f in fields(RunConfig)}
@@ -706,6 +709,10 @@ def make_cell_id(
         payload["limit"] = limit
     if langs is not None:
         payload["langs"] = sorted(langs)
+    adapter = (load_registry().get(model) or {}).get("adapter")
+    if adapter:
+        payload["adapter_fingerprint"] = adapter["fingerprint"]
+        payload["adapter_scope"] = adapter["scope"]
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 

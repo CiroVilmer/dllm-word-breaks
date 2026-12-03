@@ -32,6 +32,8 @@ from dllm_planners.decoding.types import (
     StepView,
     Window,
 )
+from dllm_planners.models.nemotron_lora import apply_adapter_mode, attach_adapter, requires_step
+from dllm_planners.models.registry import ROOT
 
 BLOCK = 32
 MASK_ID = 100
@@ -43,20 +45,34 @@ PAD_ID = 0
 def load_nemotron(
     entry: dict[str, Any], dtype: torch.dtype, *, device: str = "cuda"
 ) -> tuple[Any, PreTrainedTokenizerBase]:
-    """Load tokenizer and weights pinned by the registry entry; the model is in eval mode."""
+    """Load tokenizer and weights pinned by the registry entry; the model is in eval mode. An
+    adapter entry (`adapter_of`, resolved by the registry) also gets its PEFT adapter attached
+    (`models/nemotron_lora.py`): fingerprint checked, `step.json` required for `*-ft-*` keys."""
     import transformers
 
     common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
     tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **common)
     loader = getattr(transformers, entry["loader"])
-    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device).eval()
-    return model, tokenizer
+    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device)
+    if "adapter_of" in entry:
+        model = attach_adapter(
+            model,
+            entry.get("adapter"),
+            root=ROOT,
+            require_step=requires_step(entry["adapter_key"]),
+        )
+    return model.eval(), tokenizer
 
 
 @contextmanager
 def diffusion_mode(model: Any, on: bool) -> Iterator[None]:
     """Set `self_attn.diffusion_lm = on` on every encoder layer that has the attribute, and
-    restore each layer's previous value on exit, also when the body raises."""
+    restore each layer's previous value on exit, also when the body raises.
+
+    A model holding PEFT LoRA layers (an attached adapter, or a fresh LoRA a trainer made) also
+    gets its adapter enabled iff `on`, unless `adapter_forced_off` is active, and restored on exit
+    (`nemotron_lora.apply_adapter_mode`): the adapter runs only in bidirectional forwards. Takes
+    the bare model or its PEFT wrapper. Models without LoRA layers are untouched."""
     attns = [
         layer.self_attn
         for layer in model.encoder.layers
@@ -66,7 +82,8 @@ def diffusion_mode(model: Any, on: bool) -> Iterator[None]:
     for attn in attns:
         attn.diffusion_lm = on
     try:
-        yield
+        with apply_adapter_mode(model, on):
+            yield
     finally:
         for attn, value in zip(attns, previous, strict=True):
             attn.diffusion_lm = value

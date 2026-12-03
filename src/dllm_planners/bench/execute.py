@@ -112,6 +112,7 @@ from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.ar_generate import generate_batch
+from dllm_planners.models.nemotron_lora import AdapterError, verify_adapter_entry
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one, replay_one
 from dllm_planners.runs import (
@@ -549,9 +550,13 @@ def _run_groups(
     """Decode the model-loading cells group by group; returns "done" or "max_hours"."""
     for group in _groups(cells):
         todo_ids = {cell.run_id: todo[cell.run_id] for cell in group}
+        first = group[0]
+        try:  # before a completed adapter cell is skipped: changed files are refused
+            verify_adapter_entry(first.model)
+        except AdapterError as err:
+            raise BenchError(str(err)) from err
         if not any(todo_ids.values()):
             continue
-        first = group[0]
         entry = get_entry(first.model)
         log(f"loading {first.model} for {len(group)} cell(s)")
         adapter, tokenizer = loader(first.model, entry, first.cell.run_config)
