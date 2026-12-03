@@ -33,7 +33,8 @@ also split by frontier: f = 1 (where PARD opens every block) against the later o
 from `training.masks.block_generator(seed, D2B_EPOCH, example id, block, "frontier")` (epoch
 `D2B_EPOCH` = -1, a key no training draw uses) and masks the supervised slots >= f (never slot 0,
 never past the first EOS, as `training.layout.pack_batch`'s `loss_ok`); blocks with no such slot
-give no canvas. `canvas_argmax` builds the canvas with `pack_batch`, runs the teacher pass
+give no canvas. `pard_canvases` picks n of them by `SELECTION_RULE` (seeded, stratified by the
+example's `source`). `canvas_argmax` builds the canvas with `pack_batch`, runs the teacher pass
 (adapter off, causal: the cache of the clean prefix) and the student block forward (adapter on)
 of `training.passes`, and takes the argmax at the masked slots. Both models see the same canvases
 in the same batches. A positive rescaling of the logits never moves an argmax (D2), so every
@@ -305,36 +306,73 @@ class _Example(Protocol):
     target_ids: list[int]
 
 
+SELECTION_RULE = (
+    "pool: every (example, block) with a supervised slot >= its frontier, examples in file order, "
+    "blocks in order; selection: per `source`, the pool's canvases in a random.Random("
+    "'d2b|<seed>|<source>') shuffle, taken round-robin over the sources (sorted) until n, a "
+    "source that runs out is skipped; the chosen canvases are returned in pool order"
+)
+
+
 @dataclass(frozen=True)
 class Canvas:
     example_id: str
     block: int  # block index within the example's target
     frontier: int  # f in {1..31}
     slots: tuple[int, ...]  # masked slots of the block: supervised slots >= f
+    source: str = ""  # the example's `source` (TrainExample), "" when it has none
 
 
-def pard_canvases(
-    examples: Sequence[_Example], n_blocks: int, seed: int, *, block: int = BLOCK
-) -> list[Canvas]:
-    """The first `n_blocks` PARD-state canvases, taking the examples in the given order and each
-    example's blocks in order (see the module doc). Raises ValueError when the examples hold
-    fewer canvases."""
+def canvas_pool(examples: Sequence[_Example], seed: int, *, block: int = BLOCK) -> list[Canvas]:
+    """Every PARD-state canvas of `examples` (see the module doc), in example then block order.
+    The frontier of (example, block) depends only on (seed, example id, block)."""
     from dllm_planners.training.masks import block_generator
 
-    if n_blocks < 1:
-        raise ValueError(f"n_blocks must be >= 1, got {n_blocks}")
     out: list[Canvas] = []
     for ex in examples:
         eos_at = len(ex.target_ids) - 1  # Task 4: the target ends in its only EOS
+        source = str(getattr(ex, "source", "") or "")
         for b in range(-(-len(ex.target_ids) // block)):
             gen = block_generator(seed, D2B_EPOCH, str(ex.id), b, "frontier")
             f = int(torch.randint(1, block, (), generator=gen))
             slots = tuple(k for k in range(f, block) if block * b + k <= eos_at)
             if slots:
-                out.append(Canvas(str(ex.id), b, f, slots))
-                if len(out) == n_blocks:
-                    return out
-    raise ValueError(f"the examples hold only {len(out)} canvases; {n_blocks} were asked")
+                out.append(Canvas(str(ex.id), b, f, slots, source))
+    return out
+
+
+def pard_canvases(
+    examples: Sequence[_Example], n_blocks: int | None, seed: int, *, block: int = BLOCK
+) -> list[Canvas]:
+    """`n_blocks` canvases of the pool (`None`: all of them), chosen by `SELECTION_RULE`: a
+    seeded shuffle per source, round-robin across sources, so a val file sorted by id (every
+    Bactrian-X id before every GSM8K-es id) still gives both sources and blocks spread over many
+    examples. Raises ValueError when the pool holds fewer canvases."""
+    import random
+
+    pool = canvas_pool(examples, seed, block=block)
+    if n_blocks is None:
+        return pool
+    if n_blocks < 1:
+        raise ValueError(f"n_blocks must be >= 1, got {n_blocks}")
+    if n_blocks > len(pool):
+        raise ValueError(f"the examples hold only {len(pool)} canvases; {n_blocks} were asked")
+    by_source: dict[str, list[int]] = {}
+    for i, c in enumerate(pool):
+        by_source.setdefault(c.source, []).append(i)
+    queues = []
+    for source in sorted(by_source):
+        order = list(by_source[source])
+        random.Random(f"d2b|{int(seed)}|{source}").shuffle(order)
+        queues.append(order)
+    chosen: list[int] = []
+    depth = 0
+    while len(chosen) < n_blocks:
+        for queue in queues:
+            if depth < len(queue) and len(chosen) < n_blocks:
+                chosen.append(queue[depth])
+        depth += 1
+    return [pool[i] for i in sorted(chosen)]
 
 
 @torch.no_grad()

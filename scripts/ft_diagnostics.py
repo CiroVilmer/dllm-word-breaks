@@ -2,7 +2,7 @@
 
     uv run python scripts/ft_diagnostics.py commits --runs RUN_DIR... --out CSV [--ar-teacher]
     uv run python scripts/ft_diagnostics.py argmax-compare --a KEY --b KEY --data VAL.jsonl \
-        --n-blocks N --seed S --out CSV [--batch-size 4] [--dtype bf16]
+        --n-blocks N|all --seed S --out CSV [--batch-size 4] [--dtype bf16]
     uv run python scripts/ft_diagnostics.py timing --spec SPEC --models KEY... --out CSV
 
 - `commits` (D1) reads PARD traces (run directories of the bench) and writes one row per commit
@@ -11,8 +11,10 @@
   first).
 - `argmax-compare` (D2b, GPU: human-run, ask first) loads adapter key a, then b (one at a time,
   through the registry and the production loader, fingerprint checked), on the same seeded
-  PARD-state canvases from the validation file, and writes one row per canvas plus
-  `<CSV stem>-summary.csv` (fraction of masked slots where the argmaxes differ, count and n).
+  PARD-state canvases from the validation file (N of them, chosen by a seeded shuffle per
+  `source`, round-robin across sources, so both Bactrian-X and GSM8K-es are represented; `all`:
+  every canvas), and writes one row per canvas plus `<CSV stem>-summary.csv` (fraction of
+  masked slots where the argmaxes differ, count and n: one `all` row and one row per source).
   It refuses, before loading anything, a validation file whose sha256 is not the `val_sha256`
   of both adapters' `step.json` (ruling R6), or two adapters that disagree on it.
 - `timing` (GPU: human-run, ask first) times, for each model key, every frozen batch of the
@@ -34,6 +36,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -44,9 +47,11 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")  # must run before huggingface_hub reads HF_HOME / HF_TOKEN
 
 from dllm_planners.analysis.commit_diag import (  # noqa: E402
+    D2B_EPOCH,
     F1,
     FORCED_LEFTMOST,
     LATER,
+    SELECTION_RULE,
     agreement_from_prefixes,
     ar_mode_argmax,
     ar_prefix_len,
@@ -220,36 +225,61 @@ def run_commits(run_dirs: Sequence[Path], out: Path, *, teacher: Any = None) -> 
     _write_csv(_sibling(out, "summary.csv"), summary, SUMMARY_FIELDS)
 
 
-def load_ar_teacher(run_dirs: Sequence[Path]) -> tuple[Any, dict[str, Any]]:
-    """The base model of the runs (one base for all, adapters resolved to it), loaded once in
-    the runs' recorded dtype. GPU."""
-    from dllm_planners.models.nemotron import load_nemotron
-    from dllm_planners.models.registry import get_entry, load_registry, resolve_base
-    from dllm_planners.runs import resolve_dtype
+DTYPE_NAMES = {"bfloat16": "bf16", "float16": "fp16"}
 
-    registry = load_registry()
+
+def teacher_base(run_dirs: Sequence[Path], registry: dict | None = None) -> tuple[str, str]:
+    """(base key, dtype name `bf16`/`fp16`) of the AR pass: one base for every run (adapter keys
+    resolved to their base) and one recorded dtype. The bench records `dtype.effective` as
+    `str(torch dtype)`, e.g. "torch.bfloat16"; the prefix is stripped."""
+    from dllm_planners.models.registry import load_registry, resolve_base
+
+    registry = load_registry() if registry is None else registry
     bases, dtypes = set(), set()
     for run_dir in run_dirs:
         key, dtype = _run_model(Path(run_dir))
         if key is None:
             raise ValueError(f"{run_dir}: no manifest.json, so no model to take the AR pass from")
         bases.add(resolve_base(key, registry))
-        dtypes.add(dtype)
+        dtypes.add(str(dtype).removeprefix("torch."))
     if len(bases) != 1 or len(dtypes) != 1:
         raise ValueError(f"the runs need one base model and dtype, got {bases} and {dtypes}")
     base, dtype = bases.pop(), dtypes.pop()
-    _require_cuda()
-    names = {"bfloat16": "bf16", "float16": "fp16"}
-    if dtype not in names:
+    if dtype not in DTYPE_NAMES:
         raise ValueError(f"the runs record dtype {dtype!r}; the AR pass runs in bf16 or fp16")
-    model, _tokenizer = load_nemotron(get_entry(base), resolve_dtype(names[dtype]))
-    return model, {"base": base, "dtype": dtype}
+    return base, DTYPE_NAMES[dtype]
+
+
+def load_ar_teacher(run_dirs: Sequence[Path]) -> tuple[Any, dict[str, Any]]:
+    """The runs' base model (`teacher_base`), loaded once in their dtype. GPU."""
+    base, dtype = teacher_base(run_dirs)
+    return load_registry_model(base, dtype), {"base": base, "dtype": dtype}
 
 
 # ---------------------------------------------------------------- argmax-compare (D2b)
 
-CANVAS_FIELDS = ("example_id", "block", "frontier", "n_masked", "n_disagree")
-D2B_FIELDS = ("a", "b", "n_canvases", "n_masked", "n_disagree", "frac_disagree", "val_sha256")
+CANVAS_FIELDS = ("example_id", "source", "block", "frontier", "n_masked", "n_disagree")
+D2B_FIELDS = (
+    "a",
+    "b",
+    "source",
+    "n_canvases",
+    "n_masked",
+    "n_disagree",
+    "frac_disagree",
+    "val_sha256",
+)
+ALL_SOURCES = "all"
+
+
+def parse_n_blocks(value: str) -> int | None:
+    """`--n-blocks`: a positive integer, or `all` (None: every canvas of the pool)."""
+    if value == "all":
+        return None
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"--n-blocks must be >= 1 or 'all', got {value}")
+    return n
 
 
 def run_argmax_compare(
@@ -257,15 +287,16 @@ def run_argmax_compare(
     key_b: str,
     data: Path,
     *,
-    n_blocks: int,
+    n_blocks: int | None,
     seed: int,
     out: Path,
     adapter_dirs: dict[str, Path],
     load: Callable[[str], Any],
     batch_size: int = 4,
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
     """D2b: check the validation file (R6) first, then load a, take its argmaxes, release it,
-    load b, the same; write the CSVs. `load(key)` returns the model (bare, adapter attached)."""
+    load b, the same; write the CSVs (summary: one `all` row, then one row per source).
+    `load(key)` returns the model (bare, adapter attached). Returns the summary rows."""
     from dllm_planners.training.filter import read_train
 
     sha = check_val_sha256(data, adapter_dirs[key_a], adapter_dirs[key_b])
@@ -281,6 +312,7 @@ def run_argmax_compare(
     per = [
         {
             "example_id": c.example_id,
+            "source": c.source,
             "block": c.block,
             "frontier": c.frontier,
             "n_masked": len(c.slots),
@@ -288,18 +320,27 @@ def run_argmax_compare(
         }
         for c, d in zip(canvases, result.per_canvas, strict=True)
     ]
-    line = {
-        "a": key_a,
-        "b": key_b,
-        "n_canvases": result.n_canvases,
-        "n_masked": result.n_masked,
-        "n_disagree": result.n_disagree,
-        "frac_disagree": result.frac_disagree,
-        "val_sha256": sha,
-    }
+    sources = sorted({c.source for c in canvases})
+    groups = [(ALL_SOURCES, per)] + [(s, [r for r in per if r["source"] == s]) for s in sources]
+    lines = []
+    for source, rows in groups:
+        n_masked = sum(r["n_masked"] for r in rows)
+        n_disagree = sum(r["n_disagree"] for r in rows)
+        lines.append(
+            {
+                "a": key_a,
+                "b": key_b,
+                "source": source,
+                "n_canvases": len(rows),
+                "n_masked": n_masked,
+                "n_disagree": n_disagree,
+                "frac_disagree": n_disagree / n_masked if n_masked else None,
+                "val_sha256": sha,
+            }
+        )
     _write_csv(out, per, CANVAS_FIELDS)
-    _write_csv(_sibling(out, "summary.csv"), [line], D2B_FIELDS)
-    return line
+    _write_csv(_sibling(out, "summary.csv"), lines, D2B_FIELDS)
+    return lines
 
 
 def registry_adapter_dir(key: str) -> Path:
@@ -345,89 +386,158 @@ def _timing_cell(cells: Sequence[Any], key: str) -> Any:
     return mine[0]
 
 
-def run_timing(spec_path: Path, keys: Sequence[str], out: Path) -> None:
-    """GPU. Frozen batches from the first key's cell (tokenizer only), checked equal for every
-    key after its load; then `time_models`."""
-    import torch
+@dataclass(frozen=True)
+class TimingPlan:
+    spec: Any
+    cells: dict[str, Any]  # model key -> its plain batched cell
+    item_ids: list[str]  # the Spanish population, shared by every key
+    prompts: dict[str, list[int]]  # item id -> prompt ids (first key's tokenizer)
+    batches: list[list[str]]  # frozen batches, the same for every key
+    batch_size: int
+    batching: str
 
-    from dllm_planners.bench.execute import default_loader, sample_seed
+
+def encode_population(spec: Any, cell: Any, item_ids: Sequence[str], tokenizer: Any) -> dict:
+    """Item id -> prompt ids for `cell`'s model, as the bench encodes them."""
+    from dllm_planners.runs import prompt_encoder
+
+    items = {i.id: i for i in spec.items}
+    encode = prompt_encoder(cell.run_config, tokenizer, "cpu")
+    return {i: encode(items[i].text, items[i].chat).tolist() for i in item_ids}
+
+
+def timing_plan(
+    spec_path: Path, keys: Sequence[str], *, tokenizer_loader: Callable[[str, Any], Any]
+) -> TimingPlan:
+    """The cells, the Spanish population and the frozen batches of a timing run, before any
+    model load. `tokenizer_loader(key, registry entry)` gives the first key's tokenizer (an
+    adapter key's entry carries its base's hf_id and revision, resolved by the registry)."""
     from dllm_planners.bench.spec import expand, load_spec, select_items
     from dllm_planners.models.registry import get_entry
-    from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder
-    from dllm_planners.runs.config import default_tokenizer_loader
-    from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS
     from dllm_planners.speed.batching import batches_for
 
-    _require_cuda()
+    if not keys:
+        raise ValueError("timing needs at least one model key")
     spec = load_spec(spec_path)
-    cells = {key: _timing_cell(expand(spec), key) for key in keys}
-    populations = {
-        key: [i for i in select_items(spec.items, c.limit) if i.lang == SPANISH]
+    all_cells = expand(spec)
+    cells = {key: _timing_cell(all_cells, key) for key in keys}
+    ids = {
+        key: [i.id for i in select_items(spec.items, c.limit) if i.lang == SPANISH]
         for key, c in cells.items()
     }
     first = keys[0]
-    ids = {k: [i.id for i in v] for k, v in populations.items()}
     if not ids[first] or any(v != ids[first] for v in ids.values()):
         raise ValueError("the keys' cells must share one non-empty Spanish population")
     sizes = {(c.config.batch_size, c.config.batching) for c in cells.values()}
     if len(sizes) != 1:
         raise ValueError(f"the keys' cells batch differently: {sizes}")
     batch_size, batching = sizes.pop()
-
-    def encode_all(key: str, tokenizer: Any) -> dict[str, list[int]]:
-        encode = prompt_encoder(cells[key].run_config, tokenizer, "cpu")
-        return {i.id: encode(i.text, i.chat).tolist() for i in populations[key]}
-
-    base_tok = default_tokenizer_loader(first, get_entry(first))
-    prompts = encode_all(first, base_tok)
+    tokenizer = tokenizer_loader(first, get_entry(first))
+    prompts = encode_population(spec, cells[first], ids[first], tokenizer)
     batches = batches_for({k: len(v) for k, v in prompts.items()}, batch_size, batching)
+    return TimingPlan(spec, cells, ids[first], prompts, batches, batch_size, batching)
 
-    def load(key: str) -> Any:
-        adapter, tokenizer = default_loader(key, get_entry(key), cells[key].run_config)
-        if encode_all(key, tokenizer) != prompts:
-            raise ValueError(f"{key}: its tokenizer gives other prompt ids than {first}'s")
-        return adapter
 
-    def decode(adapter: Any, key: str, batch: Sequence[str]) -> Any:
-        cell = cells[key]
-        cfg = cell.run_config
-        scale = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
-        return PROFILES[key].batch_decode(
-            adapter,
-            [torch.tensor(prompts[i], device=adapter.model.device) for i in batch],
-            cfg.max_new_tokens,
-            planner=build_planner_for(cfg),
-            finished_rows=BATCHED_FINISHED_ROWS,
-            record_steps=False,  # no per-forward sync inside the timed call
-            seeds=[sample_seed(cell.seed, i) for i in batch],
-            **scale,
-        )
+def default_timing_load(key: str, cell: Any) -> tuple[Any, Any]:
+    """(batch adapter, tokenizer) through the bench's loader (adapter attached). GPU."""
+    from dllm_planners.bench.execute import default_loader
+    from dllm_planners.models.registry import get_entry
+
+    return default_loader(key, get_entry(key), cell.run_config)
+
+
+def default_timing_decode(
+    adapter: Any, key: str, cell: Any, prompts: Sequence[list[int]], batch: Sequence[str]
+) -> Any:
+    """The bench's batched call for `cell` (`PROFILES[key].batch_decode`), without step
+    records (no per-forward sync inside the timed call). GPU."""
+    import torch
+
+    from dllm_planners.bench.execute import sample_seed
+    from dllm_planners.runs import PROFILES, build_planner_for
+    from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS
+
+    cfg = cell.run_config
+    scale = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
+    return PROFILES[key].batch_decode(
+        adapter,
+        [torch.tensor(p, device=adapter.model.device) for p in prompts],
+        cfg.max_new_tokens,
+        planner=build_planner_for(cfg),
+        finished_rows=BATCHED_FINISHED_ROWS,
+        record_steps=False,
+        seeds=[sample_seed(cell.seed, i) for i in batch],
+        **scale,
+    )
+
+
+def _cuda_sync() -> None:
+    import torch
+
+    torch.cuda.synchronize()
+
+
+def _default_tokenizer_loader(key: str, entry: Any) -> Any:
+    from dllm_planners.runs.config import default_tokenizer_loader
+
+    return default_tokenizer_loader(key, entry)
+
+
+def run_timing(
+    spec_path: Path,
+    keys: Sequence[str],
+    out: Path,
+    *,
+    load: Callable[[str, Any], tuple[Any, Any]] = default_timing_load,
+    decode: Callable[..., Any] = default_timing_decode,
+    sync: Callable[[], None] = _cuda_sync,
+    clock: Callable[[], float] = time.perf_counter,
+    tokenizer_loader: Callable[[str, Any], Any] = _default_tokenizer_loader,
+    require_cuda: Callable[[], None] = _require_cuda,
+    release: Callable[[], None] = _release,
+) -> list[Any]:
+    """`timing_plan`, then `time_models` over its frozen batches. Each key's loaded tokenizer
+    must give the plan's prompt ids, or the run is refused before any batch of that key.
+    `load(key, cell) -> (handle, tokenizer)`; `decode(handle, key, cell, prompt ids, item
+    ids)`. The defaults are the bench's loader and batched call, on CUDA."""
+    require_cuda()
+    tp = timing_plan(spec_path, keys, tokenizer_loader=tokenizer_loader)
+
+    def checked_load(key: str) -> Any:
+        handle, tokenizer = load(key, tp.cells[key])
+        if encode_population(tp.spec, tp.cells[key], tp.item_ids, tokenizer) != tp.prompts:
+            raise ValueError(f"{key}: its tokenizer gives other prompt ids than {keys[0]}'s")
+        return handle
+
+    def run_batch(handle: Any, key: str, batch: Sequence[str]) -> Any:
+        return decode(handle, key, tp.cells[key], [tp.prompts[i] for i in batch], list(batch))
 
     rows = time_models(
         keys,
-        batches,
-        load=load,
-        decode=decode,
-        release=_release,
-        sync=torch.cuda.synchronize,
-        clock=time.perf_counter,
+        tp.batches,
+        load=checked_load,
+        decode=run_batch,
+        sync=sync,
+        clock=clock,
+        release=release,
     )
     _write_csv(out, [r.__dict__ for r in rows], TIMING_FIELDS)
     _write_manifest(
         out,
         "timing",
         {
-            "spec": {"path": str(spec_path), "name": spec.name, "spec_sha": spec.spec_sha},
+            "spec": {"path": str(spec_path), "name": tp.spec.name, "spec_sha": tp.spec.spec_sha},
             "models": list(keys),
-            "cell_ids": {k: c.cell_id for k, c in cells.items()},
+            "cell_ids": {k: c.cell_id for k, c in tp.cells.items()},
             "lang": SPANISH,
-            "batch_size": batch_size,
-            "batching": batching,
-            "batches": batches,
+            "batch_size": tp.batch_size,
+            "batching": tp.batching,
+            "batches": tp.batches,
             "record_steps": False,
             "warmup": "one untimed batch (the first frozen batch) per model load",
         },
     )
+    return rows
 
 
 # ---------------------------------------------------------------- CLI
@@ -444,7 +554,7 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--a", required=True)
     d.add_argument("--b", required=True)
     d.add_argument("--data", required=True, type=Path, help="val-<tag>.jsonl (sha256 sidecar)")
-    d.add_argument("--n-blocks", required=True, type=int)
+    d.add_argument("--n-blocks", required=True, type=parse_n_blocks, help="N or all")
     d.add_argument("--seed", required=True, type=int)
     d.add_argument("--out", required=True, type=Path)
     d.add_argument("--batch-size", type=int, default=4)
@@ -471,7 +581,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"commits -> {args.out}")
     elif args.command == "argmax-compare":
-        line = run_argmax_compare(
+        lines = run_argmax_compare(
             args.a,
             args.b,
             args.data,
@@ -485,12 +595,23 @@ def main(argv: list[str] | None = None) -> int:
         _write_manifest(
             args.out,
             "argmax-compare",
-            {"args": {k: str(v) for k, v in vars(args).items()}, "seed": args.seed, **line},
+            {
+                "args": {k: str(v) for k, v in vars(args).items()},
+                "seed": args.seed,
+                "n_blocks": "all" if args.n_blocks is None else args.n_blocks,
+                "selection_rule": SELECTION_RULE,
+                "frontier_draw": f"block_generator(seed, {D2B_EPOCH}, example id, block, "
+                "'frontier'): f uniform in 1..31",
+                "summary": lines,
+            },
         )
-        print(
-            f"D2b {args.a} vs {args.b}: {line['n_disagree']} / {line['n_masked']} masked slots "
-            f"differ ({line['frac_disagree']}) on {line['n_canvases']} canvases -> {args.out}"
-        )
+        for line in lines:
+            print(
+                f"D2b {args.a} vs {args.b} [{line['source']}]: {line['n_disagree']} / "
+                f"{line['n_masked']} masked slots differ ({line['frac_disagree']}) on "
+                f"{line['n_canvases']} canvases"
+            )
+        print(f"-> {args.out}")
     else:
         run_timing(args.spec, args.models, args.out)
         print(f"timing -> {args.out}")

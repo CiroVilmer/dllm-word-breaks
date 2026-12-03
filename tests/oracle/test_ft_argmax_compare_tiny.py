@@ -9,8 +9,10 @@ the local HF cache. Random weights check the mechanics, not what the trained ada
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +21,7 @@ import torch
 
 from dllm_planners.analysis.commit_diag import (
     argmax_disagreement,
+    canvas_argmax,
     check_val_sha256,
     pard_canvases,
 )
@@ -106,13 +109,20 @@ def test_different_adapters_give_a_nonzero_fraction():
     result = argmax_disagreement(a, other_lora(), exs, canvases, batch_size=2)
     assert 0 < result.n_disagree <= result.n_masked
     assert result.frac_disagree == pytest.approx(result.n_disagree / result.n_masked)
-    # the batch split does not change the argmax: rows are independent
-    one = argmax_disagreement(a, a, exs, canvases, batch_size=3)
-    assert one.n_disagree == 0
+    # the batch split does not change the argmax (rows are independent under left padding):
+    # one model, two batch sizes, compared directly
+    assert canvas_argmax(a, exs, canvases, batch_size=2) == canvas_argmax(
+        a, exs, canvases, batch_size=3
+    )
 
 
 def write_val(tmp_path: Path) -> Path:
-    rows = [TrainExample(e.id, "val", "gsm8k", e.prompt_ids, e.target_ids) for e in examples()]
+    """The examples as a frozen val file: v0 and v1 Bactrian-X, v2 and v3 GSM8K-es (sorted by
+    id, so a first-N selection would take only Bactrian-X)."""
+    sources = {"v0": "bactrian", "v1": "bactrian", "v2": "gsm8k", "v3": "gsm8k"}
+    rows = [
+        TrainExample(e.id, "val", sources[e.id], e.prompt_ids, e.target_ids) for e in examples()
+    ]
     _train, val = write_train(rows, tmp_path / "data")
     return val
 
@@ -142,12 +152,18 @@ def test_refuses_a_val_file_whose_sha256_differs(tmp_path):
     assert len(read_train(val)) == 4
 
 
-def test_argmax_compare_cli_refuses_before_loading_any_model(tmp_path):
+def script():
     spec = importlib.util.spec_from_file_location(
         "ft_diagnostics_script", ROOT / "scripts" / "ft_diagnostics.py"
     )
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses in the script look their module up
     spec.loader.exec_module(module)
+    return module
+
+
+def test_argmax_compare_cli_refuses_before_loading_any_model(tmp_path):
+    module = script()
     val = write_val(tmp_path)
     dirs = {"a": adapter_dir(tmp_path, "m1", "e" * 64), "b": adapter_dir(tmp_path, "m2", "e" * 64)}
 
@@ -160,3 +176,28 @@ def test_argmax_compare_cli_refuses_before_loading_any_model(tmp_path):
             adapter_dirs=dirs, load=never,
         )  # fmt: skip
     assert not (tmp_path / "d2b.csv").exists()
+
+
+def test_argmax_compare_cli_reports_every_source(tmp_path):
+    """Fewer canvases than the pool, on a val file whose Bactrian-X ids sort first: both sources
+    are measured, the per-canvas CSV names the source, the summary has `all` plus one line per
+    source, and the lines add up."""
+    module = script()
+    val = write_val(tmp_path)
+    sha = sha256_file(val)
+    dirs = {"a": adapter_dir(tmp_path, "m1", sha), "b": adapter_dir(tmp_path, "m2", sha)}
+    models = {"a": lambda: with_lora()[1], "b": other_lora}
+    out = tmp_path / "d2b.csv"
+    lines = module.run_argmax_compare(
+        "a", "b", val, n_blocks=4, seed=0, out=out, adapter_dirs=dirs,
+        load=lambda key: models[key](), batch_size=2,
+    )  # fmt: skip
+    per = list(csv.DictReader(out.open(encoding="utf-8")))
+    assert len(per) == 4 and {r["source"] for r in per} == {"bactrian", "gsm8k"}
+    summary = list(csv.DictReader(out.with_name("d2b-summary.csv").open(encoding="utf-8")))
+    assert [r["source"] for r in summary] == ["all", "bactrian", "gsm8k"]
+    assert [line["source"] for line in lines] == ["all", "bactrian", "gsm8k"]
+    total, *parts = lines
+    for key in ("n_canvases", "n_masked", "n_disagree"):
+        assert total[key] == sum(p[key] for p in parts)
+    assert total["n_disagree"] > 0 and total["val_sha256"] == sha

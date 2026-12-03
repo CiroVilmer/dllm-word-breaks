@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,7 @@ P = 10  # prompt length of the synthetic samples
 def script():
     spec = importlib.util.spec_from_file_location("ft_diagnostics_script", SCRIPT)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses in the script look their module up
     spec.loader.exec_module(module)
     return module
 
