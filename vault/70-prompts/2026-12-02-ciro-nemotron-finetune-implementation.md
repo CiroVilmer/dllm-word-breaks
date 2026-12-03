@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 author: ciro
 written_by: claude-code
 tags: [prompt, nemotron, fine-tuning, lora, implementation, subagent-driven-development]
 stage: 2
 log: "[[2026-12-02-ciro-nemotron-finetune-design]]"
-consumed_by: ""
+consumed_by: "[[2026-12-03-ciro-nemotron-finetune-implementation]]"
 related: ["[[2026-12-01-nemotron-spanish-finetune-design]]", "[[2026-12-01-nemotron-spanish-finetune-research]]", "[[ADR-0016-training-in-scope]]"]
 ---
 

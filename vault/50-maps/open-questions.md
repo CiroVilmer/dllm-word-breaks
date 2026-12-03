@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-12-01
+updated: 2026-12-03
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -210,3 +210,24 @@ De [[2026-12-01-nemotron-spanish-finetune-research]] y [[2026-12-01-nemotron-spa
   - una sola semilla por brazo;
   - ADR del cambio de alcance: [[ADR-0016-training-in-scope]], propuesto.
 - **GPUs de la facultad para S2 y S3.** Las notas de tpf-vision registran una sola máquina: `labo-s004-12`, con una RTX 4090 compartida y corte diario a las 07:00 (detalle en el §9 del diseño). ¿Hay otras? No están registradas la versión de CUDA ni la de torch del laboratorio.
+
+## Fine-tuning de Nemotron 3B en español (implementación del 2026-12-03)
+
+De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó solo en CPU, y nada tiene revisión humana. Cada pregunta indica la etapa antes de la cual la decide Ciro.
+
+- **Antes del congelamiento de S2: alineación de GSM8K-es.** `gsm8k-ES` no está alineado por índice con `openai/gsm8k`: solo 5.577 de 7.473 filas comparten la respuesta en el mismo índice `[medido, 2026-12-02]`. Se alinea por contenido (misma respuesta y mismo multiconjunto de números, uno a uno).
+  - Con `--alignment ordered` (por defecto) quedan 6.587 filas, 562 de ellas resueltas por desempate. Pero el 2,1 % de los pares desempatados falla la razón de largos, contra el 0,2 % de los estrictos, así que algunos `gsm-<idx>` pueden nombrar a un problema hermano `[hipótesis]`.
+  - `strict` deja ~6,0 k filas.
+  - El origen en el train de GSM8K, y por lo tanto la disjunción con MGSM, vale en los dos modos.
+  - La regla de números se basa en la forma del número, no en el idioma; si lee mal, descarta la fila.
+- **Antes de la generación completa: salidas sin línea de 5 palabras o más.** El filtro las rechaza como `not_spanish_unidentified`, mientras que `language_fidelity@1` las saltearía. Hay que mirar el conteo en el piloto: si es alto, sesga los datos generales hacia respuestas largas.
+- **Antes de S1:**
+  - **Clipping.** Hoy no hay gradient clipping ni log de la norma del gradiente. La propuesta es recortar a 1,0 y loguear la norma.
+  - **`weight_decay` = 0,0 y lr 0 en la primera actualización** (convención de warmup de HF). Hay que aceptarlos o cambiarlos.
+  - **Tolerancias de los tests GPU.** 1e-2 / 2,5 / 0,1 y los umbrales del índice del maestro (0,9 / +0,5) son conjeturas sin calibrar. S1 las mide.
+- **Antes de S3: cambiar `micro_batch` al retomar.** El trainer lo rechaza, aunque el gradiente no depende de cómo se parta la actualización `[medido: test de invariancia en CPU]`. ¿Se permite?
+- **Antes de S4: tamaño de la auditoría.** Con 20 concordantes y prior Dirichlet ½, el Q2 corregido por humanos casi nunca puede dar "dentro del margen": ~±0,08 solo por ese estrato con n ≈ 200 `[hipótesis: aritmética del revisor]`. Hay que decidir `n_concordant` (~90 lo bajaría a ~±0,02 `[hipótesis]`) o el prior.
+- **`conf_scale` en bf16.** `s · logits` se redondea a bf16 antes del softmax, y no está medido cuánto mueve la confianza de D2 `[hipótesis]`.
+- **Mix-FT (2611.02666).** M2 quedó implementado como dice el diseño, sin leer el paper completo. ¿Cambia algo de M2 antes de S3?
+- **Topes de presupuesto por checkpoint del worker.** Están en `HUMAN-FILL`; la propuesta es 6,0 / 2,5 / 2,5 L4-h. `argmax-compare --n-blocks all` no tiene costo medido.
+- **Huellas de los adapters.** No hay un script que las calcule; el README indica llamar a `adapter_fingerprint` a mano.
