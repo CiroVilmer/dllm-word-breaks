@@ -29,6 +29,7 @@ from dllm_planners.models.nemotron_lora import (
     lora_layers,
     resolve_base,
     set_adapter_enabled,
+    verify_adapter_entry,
 )
 from dllm_planners.runs import RunConfig
 from dllm_planners.runs.profiles import NEMOTRON_PROFILE, PROFILES, adapter_profiles
@@ -195,7 +196,7 @@ def test_attach_adapter_loads_the_weights_and_records_the_step(tmp_path):
         "path": "a",
         "fingerprint": adapter_fingerprint(path),
         "scope": ADAPTER_SCOPE,
-        "step": {"step": 7, "arm": "m1"},
+        "step": 7,
     }
 
 
@@ -215,6 +216,32 @@ def test_attach_adapter_rejects_non_lora_tensors(tmp_path):
     config.write_text(json.dumps({**data, "modules_to_save": ["q_proj"]}), "utf-8")
     with pytest.raises(AdapterError, match="plain LoRA"):
         attach_adapter(Toy(), block(path), root=tmp_path)
+
+
+def test_attach_adapter_rejects_miskeyed_tensors(tmp_path):
+    """A saved key that matches no LoRA layer must fail, not warn and keep the init weights.
+    The fingerprint is recomputed, so only the key mismatch is under test."""
+    from safetensors.torch import load_file, save_file
+
+    path = save_adapter(tmp_path / "a")
+    weights = path / "adapter_model.safetensors"
+    tensors = load_file(str(weights))
+    first = sorted(tensors)[0]
+    renamed = first.replace("base_model.model.", "base_model.model.student.", 1)
+    tensors[renamed] = tensors.pop(first)
+    save_file(tensors, str(weights))
+    with pytest.raises(AdapterError, match="does not fit the model"):
+        attach_adapter(Toy(), block(path), root=tmp_path)
+
+
+def test_step_must_be_an_integer(tmp_path, monkeypatch):
+    path = save_adapter(tmp_path / "a", step=None)
+    (path / "step.json").write_text(json.dumps({"step": "7"}), "utf-8")
+    with pytest.raises(AdapterError, match="integer `step`"):
+        attach_adapter(Toy(), block(path), root=tmp_path, require_step=True)
+    write_registry(tmp_path, monkeypatch, ft_entry(path))
+    with pytest.raises(AdapterError, match="integer `step`"):
+        verify_adapter_entry(FT)
 
 
 def test_fingerprint_covers_config(tmp_path):
@@ -326,7 +353,7 @@ def stub_weights(monkeypatch):
         loads.append(entry.get("adapter_key"))
         model = Model()
         if entry.get("adapter"):
-            model._dllm_adapter = {**entry["adapter"], "step": {"step": 7, "arm": "m1"}}
+            model._dllm_adapter = {**entry["adapter"], "step": 7}
         return model, NemTok()
 
     for module in (nemotron, nemotron_ar, nemotron_batch):
@@ -360,7 +387,7 @@ def test_manifest_records_adapter_fingerprint_and_step(tmp_path, monkeypatch, st
             "path": str(path),
             "fingerprint": adapter_fingerprint(path),
             "scope": ADAPTER_SCOPE,
-            "step": {"step": 7, "arm": "m1"},
+            "step": 7,
         }
 
 

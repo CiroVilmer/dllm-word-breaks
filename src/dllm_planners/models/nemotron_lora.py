@@ -226,15 +226,16 @@ def _adapter_dir(adapter: Mapping[str, Any] | None, root: Path, *, require_step:
     return adapter_dir
 
 
-def _read_step(adapter_dir: Path) -> dict[str, Any] | None:
-    """The content of `step.json` (the trainer writes {step, horizon, arm, ...}), or None."""
+def _read_step(adapter_dir: Path) -> int | None:
+    """The integer `step` of `step.json` (the trainer writes {step, horizon, arm, ...}; only
+    `step` is recorded), or None without the file."""
     path = adapter_dir / STEP_NAME
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("step"), int):
         raise AdapterError(f"{path} must be a JSON object with an integer `step`")
-    return data
+    return data["step"]
 
 
 def attach_adapter(
@@ -243,12 +244,21 @@ def attach_adapter(
     """Load the registry's adapter onto `model` and return the bare model with the LoRA layers
     injected (`PeftModel.from_pretrained(...).get_base_model()`). Fails closed (AdapterError) on
     an incomplete block, a scope other than bidirectional, a missing directory or file (with
-    `require_step`, also `step.json`), or a fingerprint mismatch. Sets `model._dllm_adapter`."""
+    `require_step`, also `step.json`), a `step.json` without an integer `step`, a fingerprint
+    mismatch, or saved tensor keys that do not match the model's LoRA layers one to one (PEFT's
+    `strict_adapter_check="error"`; its default only warns and leaves the layers at their init
+    weights [sourced: peft 0.22.0 peft_model.py L493, L1687-1706, read 2026-12-02]). On a key
+    mismatch `model` may already hold injected layers: discard it. Sets `model._dllm_adapter`."""
     adapter_dir = _adapter_dir(adapter, Path(root), require_step=require_step)
     step = _read_step(adapter_dir)
     peft = import_peft()
-    bare = peft.PeftModel.from_pretrained(model, str(adapter_dir), is_trainable=False)
-    bare = bare.get_base_model()
+    try:
+        wrapper = peft.PeftModel.from_pretrained(
+            model, str(adapter_dir), is_trainable=False, strict_adapter_check="error"
+        )
+    except RuntimeError as err:
+        raise AdapterError(f"adapter {adapter_dir} does not fit the model: {err}") from err
+    bare = wrapper.get_base_model()
     bare._dllm_adapter = {
         "path": str(adapter["path"]),
         "fingerprint": adapter["fingerprint"],
@@ -268,6 +278,9 @@ def verify_adapter_entry(
     if "adapter_of" not in entry:
         return
     try:
-        _adapter_dir(entry.get("adapter"), Path(root), require_step=requires_step(key))
+        adapter_dir = _adapter_dir(
+            entry.get("adapter"), Path(root), require_step=requires_step(key)
+        )
+        _read_step(adapter_dir)
     except AdapterError as err:
         raise AdapterError(f"{key}: {err}") from err

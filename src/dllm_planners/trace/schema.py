@@ -28,8 +28,8 @@ class AdapterInfo(TraceModel):
         )
     )
     scope: str = Field(description="Forwards the adapter runs in (bidirectional only).")
-    step: dict[str, Any] | None = Field(
-        description="Content of the adapter's step.json (training step and context), if any."
+    step: int | None = Field(
+        description="Training step from the adapter's step.json (`step`), null without the file."
     )
 
 

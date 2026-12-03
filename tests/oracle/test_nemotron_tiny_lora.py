@@ -224,7 +224,7 @@ def test_save_reload_roundtrip_through_peft_wrapper(tmp_path):
         "scope": ADAPTER_SCOPE,
     }
     reloaded = attach_adapter(tiny_base(), entry, root=tmp_path, require_step=True)
-    assert adapter_info(reloaded)["step"] == {"step": 3}
+    assert adapter_info(reloaded)["step"] == 3
     assert len(lora_layers(reloaded)) == 7 * N_LAYERS
     block = torch.tensor([[rand_prompt(5)[-1]] + [MASK_ID] * (BLOCK - 1)])
     with torch.no_grad():

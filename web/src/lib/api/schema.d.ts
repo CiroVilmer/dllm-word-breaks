@@ -480,11 +480,9 @@ export interface components {
             scope: string;
             /**
              * Step
-             * @description Content of the adapter's step.json (training step and context), if any.
+             * @description Training step from the adapter's step.json (`step`), null without the file.
              */
-            step: {
-                [key: string]: unknown;
-            } | null;
+            step: number | null;
         };
         /** AgentSessionDetail */
         AgentSessionDetail: {
