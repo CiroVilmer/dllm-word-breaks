@@ -608,3 +608,259 @@ def test_a_run_killed_before_the_step0_snapshot_says_so(data, tmp_path):
         train(replace(cfg, resume=False), hooks=hooks())
     with pytest.raises(FileNotFoundError, match="LATEST.*nothing was trained.*delete"):
         train(replace(cfg, resume=True), hooks=hooks())
+
+
+# --- data checks before the model loads ---------------------------------------------------------
+
+
+def _no_model() -> None:
+    raise AssertionError("the model must not be loaded when the data is refused")
+
+
+def _refused(cfg: TrainConfig, match: str) -> None:
+    with pytest.raises(ValueError, match=match):
+        train(cfg, hooks=TrainHooks(model_factory=_no_model))
+
+
+def _sidecar_copy(src: Path, dst: Path) -> Path:
+    dst.write_bytes(src.read_bytes())
+    dst.with_name(dst.name + ".sha256").write_text(f"{sha256_file(dst)}  {dst.name}\n", "utf-8")
+    return dst
+
+
+def test_val_file_equal_to_the_train_file_is_refused(data, tmp_path):
+    # the same file as validation passed every check and recorded the train hash as val_sha256
+    _refused(cfg_for(data, tmp_path / "o1", val_data=data), "is the training file")
+    copy = _sidecar_copy(data, tmp_path / "train-copy.jsonl")  # another path, the same bytes
+    _refused(cfg_for(data, tmp_path / "o2", val_data=copy), "same sha256")
+
+
+def test_swapped_split_files_are_refused(data, tmp_path):
+    val_path = data.with_name("val-t.jsonl")
+    _refused(cfg_for(val_path, tmp_path / "o1", val_data=data), "holds examples of split")
+    # a "val" file made of train examples (named val-, rows say split train) cannot be read at all
+    fake = _sidecar_copy(data, tmp_path / "val-fake.jsonl")
+    with pytest.raises(ValueError, match="in a val file"):
+        train(
+            cfg_for(data, tmp_path / "o2", val_data=fake),
+            hooks=TrainHooks(model_factory=_no_model),
+        )
+
+
+def test_an_example_id_in_both_files_is_refused(data, tmp_path):
+    leaked = TrainExample(
+        id="ex00",  # the id of a training example
+        split="val",
+        source="gsm8k-es",
+        prompt_ids=toks(4, 7),
+        target_ids=toks(24, 8) + [STOP_ID],
+    )
+    _, val_path = write_train([leaked], tmp_path / "other", tag="t")
+    _refused(cfg_for(data, tmp_path / "o1", val_data=val_path), "ids are in both")
+
+
+def test_an_empty_split_is_refused_even_with_max_steps(data, tmp_path):
+    only_val = [TrainExample("v1", "val", "gsm8k-es", toks(4, 1), toks(24, 2) + [STOP_ID])]
+    only_train = [TrainExample("t1", "train", "gsm8k-es", toks(4, 3), toks(24, 4) + [STOP_ID])]
+    empty_train = write_train(only_val, tmp_path / "a", tag="t")[0]
+    # max_steps is set: the explicit horizon used to return before any n_train check, and the
+    # sampler then looped forever on empty permutations
+    _refused(cfg_for(empty_train, tmp_path / "o1", max_steps=2), "training split is empty")
+    empty_val = write_train(only_train, tmp_path / "b", tag="t")[0]
+    _refused(cfg_for(empty_val, tmp_path / "o2", max_steps=2), "validation split is empty")
+    for max_steps in (None, 2):
+        with pytest.raises(ValueError, match="training split is empty"):
+            horizon(n_train=0, cfg=replace(cfg_for(data, tmp_path / "o3"), max_steps=max_steps))
+
+
+# --- a stop during a validation -----------------------------------------------------------------
+
+VAL_MAX = 3  # the data holds 3 val examples: two validation micro-batches (2 + 1)
+TIMING_KEYS = {"elapsed_s", "tokens_per_s", "peak_mem_gib"}
+
+
+@pytest.fixture(scope="module")
+def reference_val3(data, tmp_path_factory):
+    """The uninterrupted m2 run over H = 8 with a two-micro-batch validation."""
+    out = tmp_path_factory.mktemp("ref-val3")
+    return out, train(cfg_for(data, out, val_max=VAL_MAX), hooks=hooks())
+
+
+def stop_in_validation(event: threading.Event, step: int, micro: int):
+    def on_val_micro(s: int, m: int) -> None:
+        if (s, m) == (step, micro):
+            event.set()
+
+    return on_val_micro
+
+
+def val_rows(out: Path) -> list[dict]:
+    return [r for r in read_log(out) if r["kind"] == "val"]
+
+
+def untimed(rows: list[dict]) -> list[dict]:
+    return [{k: v for k, v in r.items() if k not in TIMING_KEYS} for r in rows]
+
+
+def assert_same_run(out: Path, summary, ref_out: Path, ref) -> None:
+    """Weights, train and val records, checkpoints and the summary of a stopped-and-resumed run
+    equal the uninterrupted run's (timings aside)."""
+    assert_same_weights(final_weights(out), final_weights(ref_out))
+    assert untimed(train_rows(out)) == untimed(train_rows(ref_out))
+    assert val_rows(out) == val_rows(ref_out)
+    assert replace(summary, final_ckpt=None) == replace(ref, final_ckpt=None)
+    assert summary.final_ckpt == out / "ckpt-p100"
+    for name in ("ckpt-p25", "ckpt-p50", "ckpt-p75", "ckpt-p100"):
+        meta = json.loads((out / name / "step.json").read_text("utf-8"))
+        assert meta == json.loads((ref_out / name / "step.json").read_text("utf-8"))
+
+
+def latest_state(out: Path) -> dict:
+    latest = (out / "state" / "LATEST").read_text("utf-8").strip()
+    return json.loads((out / "state" / latest / "state.json").read_text("utf-8"))
+
+
+def test_stop_during_the_step_zero_validation_leaves_a_resumable_run(
+    reference_val3, data, tmp_path
+):
+    ref_out, ref = reference_val3
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, val_max=VAL_MAX)
+    # the flag is set before validation micro-batch 1: micro-batch 0 is done, the rest abandoned
+    first = train(cfg, hooks=hooks(on_val_micro=stop_in_validation(stop, 0, 1)), stop=stop)
+    assert first.stopped and first.steps == 0 and first.val_fixed_start is None
+    assert val_rows(out) == []  # the abandoned validation writes no record
+    state = latest_state(out)
+    assert state["step"] == 0 and state["pending_validation"] is True
+    assert state["val_fixed_start"] is None
+    stop_record = read_log(out)[-1]
+    assert stop_record["kind"] == "stop" and stop_record["where"] == "validation"
+    assert stop_record["step"] == 0 and stop_record["pending_validation"] is True
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert second.val_fixed_start == ref.val_fixed_start
+    assert_same_run(out, second, ref_out, ref)
+    assert [r["from_step"] for r in read_log(out) if r["kind"] == "resume"] == [0]
+    assert latest_state(out)["pending_validation"] is False  # superseded by a regular snapshot
+
+
+@pytest.mark.parametrize("where", [(4, 1), (4, 0), (8, 0)])
+def test_stop_during_a_later_validation_resumes_to_the_uninterrupted_run(
+    reference_val3, data, tmp_path, where
+):
+    """(4, *): the step-4 validation, which precedes the p50 checkpoint; (8, 0): the final one,
+    which precedes the p100 checkpoint."""
+    ref_out, ref = reference_val3
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, val_max=VAL_MAX)
+    first = train(cfg, hooks=hooks(on_val_micro=stop_in_validation(stop, *where)), stop=stop)
+    step = where[0]
+    assert first.stopped and first.steps == step and first.final_ckpt is None
+    assert [r["step"] for r in val_rows(out)] == ([0] if step == 4 else [0, 4])
+    assert [r["step"] for r in train_rows(out)] == list(range(1, step + 1))
+    state = latest_state(out)
+    assert state["step"] == step and state["pending_validation"] is True
+    assert not (out / ("ckpt-p50" if step == 4 else "ckpt-p100")).exists()  # still to come
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert second.steps == H and not second.stopped
+    assert_same_run(out, second, ref_out, ref)
+    assert [r["from_step"] for r in read_log(out) if r["kind"] == "resume"] == [step]
+
+
+def test_stop_at_deadline_during_a_validation_is_checked_too(reference_val3, data, tmp_path):
+    ref_out, ref = reference_val3
+    out = tmp_path / "run"
+    clock = {"t": datetime(2026, 12, 3, 6, 0)}
+
+    def on_val_micro(step, micro):
+        if (step, micro) == (4, 1):  # the lab cut arrives in the middle of the validation
+            clock["t"] = datetime(2026, 12, 3, 6, 51)
+
+    cfg = cfg_for(data, out, val_max=VAL_MAX, stop_at="06:50")
+    first = train(cfg, hooks=hooks(now=lambda: clock["t"], on_val_micro=on_val_micro))
+    assert first.stopped and first.steps == 4
+    assert read_log(out)[-1]["reason"] == "stop_at"
+    second = train(replace(cfg, resume=True, stop_at=None), hooks=hooks())
+    assert_same_run(out, second, ref_out, ref)
+
+
+def test_a_resume_killed_after_the_pending_validation_does_not_log_it_twice(
+    reference_val3, data, tmp_path, monkeypatch
+):
+    """The resumed session logs the pending val record, then dies before its snapshot (the p50
+    checkpoint raises): the next resume starts again from the pending snapshot, and the val
+    record of that step appears once."""
+    ref_out, ref = reference_val3
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, val_max=VAL_MAX)
+    train(cfg, hooks=hooks(on_val_micro=stop_in_validation(stop, 4, 1)), stop=stop)
+    original = T._save_checkpoint
+
+    def crashing(*args, **kwargs):
+        raise SimulatedCrash("killed after the validation record")
+
+    monkeypatch.setattr(T, "_save_checkpoint", crashing)
+    with pytest.raises(SimulatedCrash):
+        train(replace(cfg, resume=True), hooks=hooks())
+    assert [r["step"] for r in val_rows(out)] == [0, 4]
+    assert latest_state(out)["pending_validation"] is True  # still the pending snapshot
+    monkeypatch.setattr(T, "_save_checkpoint", original)
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert_same_run(out, second, ref_out, ref)
+
+
+def test_validation_consumes_no_rng(data, tmp_path):
+    """The RNG states seen before, during and after the step-4 validation are all equal: the
+    validation consumes none of the python, numpy or torch generators the training path uses."""
+    import random
+
+    import numpy as np
+
+    def states():
+        return (random.getstate(), np.random.get_state()[1].tolist(), torch.get_rng_state())
+
+    seen: list = []
+
+    def on_val_micro(step, micro):
+        if step == 4:
+            seen.append(states())
+
+    def on_micro(step, micro):
+        if (step, micro) == (5, 0):
+            seen.append(states())
+
+    train(
+        cfg_for(data, tmp_path / "run", val_max=VAL_MAX, max_steps=5),
+        hooks=hooks(on_val_micro=on_val_micro, on_micro=on_micro),
+    )
+    assert len(seen) == 3  # two validation micro-batches, then the first micro-batch of update 5
+    for other in seen[1:]:
+        assert other[0] == seen[0][0] and other[1] == seen[0][1]
+        assert torch.equal(other[2], seen[0][2])
+
+
+def test_the_resumed_pending_validation_is_superseded_off_the_snapshot_cadence(
+    reference_val3, data, tmp_path
+):
+    """save_every = 3 does not hit step 4: after running the pending step-4 validation the resume
+    still publishes a snapshot, so a kill in update 5 resumes from a snapshot that is not
+    pending (the validation is not run, nor logged, a second time)."""
+    ref_out, ref = reference_val3
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, val_max=VAL_MAX, save_every=3)
+    train(cfg, hooks=hooks(on_val_micro=stop_in_validation(stop, 4, 1)), stop=stop)
+    assert latest_state(out)["pending_validation"] is True
+
+    def kill(step, micro):
+        if (step, micro) == (5, 0):
+            raise SimulatedCrash("killed in update 5")
+
+    with pytest.raises(SimulatedCrash):
+        train(replace(cfg, resume=True), hooks=hooks(on_micro=kill))
+    state = latest_state(out)
+    assert state["step"] == 4 and state["pending_validation"] is False
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert_same_run(out, second, ref_out, ref)

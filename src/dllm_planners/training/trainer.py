@@ -55,6 +55,18 @@ validation, so it holds `val_fixed_start`) makes a run killed before its first p
 resumable. The random draws are keyed and need no state;
 the python, numpy, torch CPU and CUDA RNGs are restored anyway.
 
+**A stop during a validation** (step 0 included) is checked at the validation's micro-batch
+boundaries, with the same flag and clock as the update loop: the validation is abandoned (it
+writes no `val` record and consumes no RNG), the snapshot of the last completed step is published
+with `pending_validation: true`, and the run exits with the graceful-stop code. A resume runs that
+pending step's post-update (the validation, the checkpoints of that step, a snapshot) before its
+next update, so its logs and weights equal an uninterrupted run's. Without this, a stop that
+arrives during a long validation would wait for it to end, and a stop during the step-0
+validation would leave no resumable run.
+
+**Data checks** (before the model loads): both splits non-empty, every example's `split` equal to
+its file's, no example id in both files, and the val file is not the train file (path or sha256).
+
 **Failure flags.** `nonfinite`: a NaN or inf block loss or gradient stops the run at once, before
 the optimizer step; a NaN or inf validation value (fixed-support CE or M2's native loss) stops it
 too. `diverged`: not (final fixed-support value <= the step-0 one) (S1's rule; a NaN never reads
@@ -69,8 +81,9 @@ the S1 smoke compares them.
 **Resume provenance.** `sessions.jsonl` records per session the torch, transformers and peft
 versions, the GPU name and the node. A resume refuses a changed model key, pinned revision or
 dtype; a changed package version or GPU only warns and is recorded in the `resume` log record
-(`provenance_changes`). A `manifest.json` without `state/LATEST` means a run killed during the
-step-0 validation (nothing trained): a fresh start and a resume both say so and refuse.
+(`provenance_changes`). A `manifest.json` without `state/LATEST` means a run killed (not
+gracefully stopped) during the step-0 validation (nothing trained): a fresh start and a resume
+both say so and refuse.
 """
 
 from __future__ import annotations
@@ -166,25 +179,29 @@ class TrainHooks:
     """Seams for tests and other callers. `model_factory()` returns the bare base model (default:
     the registry's base NLD in bf16 on CUDA); `now()` is the clock of `stop_at`; `on_micro(update,
     micro)` runs before each micro-batch's stop check (update is 1-based, micro 0-based);
-    `on_start(wrapper)` gets the PEFT wrapper once the adapter and optimizer are set up."""
+    `on_start(wrapper)` gets the PEFT wrapper once the adapter and optimizer are set up;
+    `on_val_micro(step, micro)` runs before each validation micro-batch's stop check (step is the
+    validation's step, 0 for the step-0 validation, micro 0-based)."""
 
     model_factory: Callable[[], Any] | None = None
     now: Callable[[], datetime] | None = None
     on_micro: Callable[[int, int], None] | None = None
     on_start: Callable[[Any], None] | None = None
+    on_val_micro: Callable[[int, int], None] | None = None
 
 
 # ---------------------------------------------------------------- small pure helpers
 
 
 def horizon(*, n_train: int, cfg: TrainConfig) -> int:
-    """H = `max_steps`, else ceil(epochs · n_train / effective_batch)."""
+    """H = `max_steps`, else ceil(epochs · n_train / effective_batch). An empty training split is
+    refused before either branch: the sampler of an empty split never fills an update."""
+    if n_train < 1:
+        raise ValueError("the training split is empty (no training examples)")
     if cfg.max_steps is not None:
         if cfg.max_steps < 1:
             raise ValueError(f"max_steps must be >= 1, got {cfg.max_steps}")
         return int(cfg.max_steps)
-    if n_train < 1:
-        raise ValueError("no training examples")
     return math.ceil(int(cfg.epochs) * n_train / cfg.effective_batch)
 
 
@@ -434,10 +451,11 @@ class _Log:
         with self.path.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(json.dumps(_jsonable(record), ensure_ascii=False, sort_keys=True) + "\n")
 
-    def truncate_after(self, step: int) -> None:
-        """Drop the train and val records past `step` (work a resume will redo). An unparsable
-        LAST line (torn by a kill mid-write) is dropped; an unparsable line anywhere else is an
-        error (ValueError)."""
+    def truncate_after(self, step: int, *, redo_val_at: int | None = None) -> None:
+        """Drop the train and val records past `step` (work a resume will redo), and the val
+        record at `redo_val_at` (the validation a snapshot marked pending: a resume that is killed
+        after logging it must not log it twice). An unparsable LAST line (torn by a kill
+        mid-write) is dropped; an unparsable line anywhere else is an error (ValueError)."""
         if not self.path.is_file():
             return
         lines = self.path.read_text("utf-8").splitlines()
@@ -450,6 +468,8 @@ class _Log:
                     break  # a torn final record
                 raise ValueError(f"{self.path}:{lineno}: unparsable log line: {err}") from err
             if rec.get("kind") in ("train", "val") and int(rec.get("step", 0)) > step:
+                continue
+            if rec.get("kind") == "val" and int(rec.get("step", 0)) == redo_val_at:
                 continue
             keep.append(line)
         tmp = self.path.with_name(self.path.name + ".tmp")
@@ -571,16 +591,38 @@ def _val_finite(val: dict[str, Any]) -> bool:
     return math.isfinite(val["val_fixed"]) and math.isfinite(val["m2_native"])
 
 
-def _validate(model: Any, vs: _ValSet, cfg: TrainConfig) -> dict[str, Any]:
+class _ValidationInterrupted(Exception):
+    """A stop was requested at a validation micro-batch boundary; the validation is abandoned."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _validate(
+    model: Any,
+    vs: _ValSet,
+    cfg: TrainConfig,
+    *,
+    interrupt: Callable[[int], str | None] | None = None,
+) -> dict[str, Any]:
     """Fixed-support CE (full vocabulary, mean over the fixed masked slots), M2's native loss
-    over the val set as one update, and the mean active-prefix length of its PARD blocks."""
+    over the val set as one update, and the mean active-prefix length of its PARD blocks.
+    `interrupt(micro)` is asked before each micro-batch (a stop check, like the update loop's):
+    a reason makes it abandon the validation with `_ValidationInterrupted`, the model's training
+    flag restored. It consumes no RNG: the draws are precomputed and keyed, and the passes run
+    in eval mode under no_grad (checked by `test_validation_consumes_no_rng`)."""
     was_training = model.training
     model.eval()
     counts = count_update(vs.batches, vs.m2)
     ce_sum, n_fixed, m2_loss, active, n_active_blocks = 0.0, 0, 0.0, 0, 0
     try:
         with torch.no_grad():
-            for batch, d_fix, d_m2 in zip(vs.batches, vs.fixed, vs.m2, strict=True):
+            for j, (batch, d_fix, d_m2) in enumerate(zip(vs.batches, vs.fixed, vs.m2, strict=True)):
+                if interrupt is not None:
+                    reason = interrupt(j)
+                    if reason is not None:
+                        raise _ValidationInterrupted(reason)
                 teacher = teacher_pass(model, batch)
                 for b in batch.blocks_with_loss():
                     x_fix = student_input(batch, d_fix, b)
@@ -679,6 +721,36 @@ def _check_lengths(examples: Sequence[TrainExample], max_len: int) -> None:
     if long:
         raise ValueError(
             f"{len(long)} examples exceed max_len {max_len} (never truncated): {long[:3]}"
+        )
+
+
+def _check_splits(
+    train_ex: Sequence[TrainExample],
+    val_ex: Sequence[TrainExample],
+    paths: tuple[Path, Path],
+    shas: tuple[str, str],
+) -> None:
+    """Refuse, before any model is loaded, a validation set that is not disjoint from the training
+    set: an empty split, the same file (path or sha256), an example whose `split` is not its
+    file's, or an example id present in both. A val file equal to the train file would otherwise
+    pass every check and record the training file's hash as `val_sha256`."""
+    if not train_ex:
+        raise ValueError(f"{paths[0]}: the training split is empty")
+    if not val_ex:
+        raise ValueError(f"{paths[1]}: the validation split is empty")
+    if paths[0].resolve() == paths[1].resolve() or shas[0] == shas[1]:
+        raise ValueError(
+            f"the validation file {paths[1]} is the training file {paths[0]} "
+            "(same path or same sha256)"
+        )
+    for name, examples, want in (("train", train_ex, "train"), ("val", val_ex, "val")):
+        wrong = sorted({e.split for e in examples if e.split != want})
+        if wrong:
+            raise ValueError(f"the {name} file holds examples of split {wrong}, not {want!r}")
+    shared = sorted({e.id for e in train_ex} & {e.id for e in val_ex})
+    if shared:
+        raise ValueError(
+            f"{len(shared)} example ids are in both the train and the val file: {shared[:3]}"
         )
 
 
@@ -908,6 +980,7 @@ def train(
         raise FileNotFoundError(f"validation file {val_path} does not exist")
     train_ex, val_ex = read_train(train_path), read_train(val_path)
     shas = (sha256_file(train_path), sha256_file(val_path))
+    _check_splits(train_ex, val_ex, (train_path, val_path), shas)
     _check_lengths([*train_ex, *val_ex], cfg.max_len)
     h = horizon(n_train=len(train_ex), cfg=cfg)
     warm = warmup_steps(cfg, h)
@@ -976,9 +1049,10 @@ def train(
         sampler.load(state["sampler"])
         _restore_rng(snap)
         step = int(state["step"])
+        pending = bool(state.get("pending_validation", False))
         val_start, val_last = state["val_fixed_start"], state.get("val_fixed_last")
         elapsed0, init_sha = float(state["elapsed_s"]), state["lora_init_sha256"]
-        log.truncate_after(step)
+        log.truncate_after(step, redo_val_at=step if pending else None)
         changes = _provenance_changes(_last_session(out, prev_manifest), _session_info())
         if changes:
             warnings.warn(
@@ -996,6 +1070,7 @@ def train(
         )
     else:
         step, elapsed0 = 0, 0.0
+        pending = True  # the step-0 validation is due
         init_sha = _sha_tensors(named)
         _write_json(
             out / "manifest.json",
@@ -1044,10 +1119,11 @@ def train(
             "val_fixed_last": val_last,
             "elapsed_s": elapsed(),
             "lora_init_sha256": init_sha,
+            "pending_validation": False,  # True only in the snapshot of a stop during a validation
         }
 
     def summary(**kw: Any) -> TrainSummary:
-        done = step == h
+        done = step == h and not kw.get("stopped", False)
         end = val_last if done else None
         return TrainSummary(
             steps=step,
@@ -1062,23 +1138,81 @@ def train(
             stopped=kw.get("stopped", False),
         )
 
-    if snap is None:
-        val = _validate(model, vs, cfg)
-        val_start = val_last = val["val_fixed"]
-        log.write({"kind": "val", "step": 0, **val})
-        if not _val_finite(val):
-            log.write({"kind": "nonfinite", "step": 0, "where": "validation"})
-            return summary(nonfinite=True)
-        # a run killed before its first periodic snapshot stays resumable
-        _save_snapshot(
-            out,
-            step=0,
-            wrapper=wrapper,
-            optimizer=optimizer,
-            scheduler=scheduler,
-            captured=_capture(sampler),
-            meta=meta(),
-        )
+    def validate_at(at: int) -> tuple[dict[str, Any] | None, str | None]:
+        """The validation of step `at`, or (None, reason) when a stop arrived at a micro-batch
+        boundary (the same flag and clock as the update loop's)."""
+
+        def interrupt(micro: int) -> str | None:
+            if hooks.on_val_micro is not None:
+                hooks.on_val_micro(at, micro)
+            return _stop_requested(stop, deadline, now)
+
+        try:
+            return _validate(model, vs, cfg, interrupt=interrupt), None
+        except _ValidationInterrupted as err:
+            return None, err.reason
+
+    def post_update(*, force_snapshot: bool = False) -> TrainSummary | None:
+        """What follows the update of `step` (step 0: the start): the validation when due, the
+        checkpoints of this step, the periodic snapshot. A stop during the validation abandons it
+        and publishes the snapshot of this (completed) step marked `pending_validation`; a resume
+        runs the pending post-update before its next update (`force_snapshot`: it then always
+        publishes a snapshot, so the one marked pending is superseded). Returns a summary when the
+        run ends."""
+        nonlocal val_start, val_last
+        captured = _capture(sampler)  # before the validation, so an abandoned one leaves no trace
+        if step % cfg.val_every == 0 or step == h:
+            val, reason = validate_at(step)
+            if reason is not None:
+                snap_dir = _save_snapshot(
+                    out,
+                    step=step,
+                    wrapper=wrapper,
+                    optimizer=optimizer,
+                    scheduler=scheduler,
+                    captured=captured,
+                    meta={**meta(), "pending_validation": True},
+                )
+                log.write(
+                    {
+                        "kind": "stop",
+                        "reason": reason,
+                        "where": "validation",
+                        "step": step,
+                        "saved_step": step,
+                        "snapshot": snap_dir.name,
+                        "pending_validation": True,
+                    }
+                )
+                return summary(stopped=True)
+            assert val is not None
+            val_last = val["val_fixed"]
+            if step == 0:
+                val_start = val_last
+            log.write({"kind": "val", "step": step, **val})
+            if not _val_finite(val):
+                log.write({"kind": "nonfinite", "step": step, "where": "validation"})
+                return summary(nonfinite=True)
+        for name, at in ckpts.items():
+            if at == step:
+                _save_checkpoint(out, name, wrapper, {"step": step, **step_meta})
+        # at step 0 too: a run killed before its first periodic snapshot stays resumable
+        if force_snapshot or step % cfg.save_every == 0 or step == h:
+            _save_snapshot(
+                out,
+                step=step,
+                wrapper=wrapper,
+                optimizer=optimizer,
+                scheduler=scheduler,
+                captured=_capture(sampler),
+                meta=meta(),
+            )
+        return None
+
+    if pending:  # a fresh start (step-0 validation) or a stop that abandoned a validation
+        ended = post_update(force_snapshot=True)
+        if ended is not None:
+            return ended
 
     model.train()
     while step < h:
@@ -1212,24 +1346,7 @@ def train(
                 "random_mask_sha256": mask_sha.hexdigest(),
             }
         )
-        if step % cfg.val_every == 0 or step == h:
-            val = _validate(model, vs, cfg)
-            val_last = val["val_fixed"]
-            log.write({"kind": "val", "step": step, **val})
-            if not _val_finite(val):
-                log.write({"kind": "nonfinite", "step": step, "where": "validation"})
-                return summary(nonfinite=True)
-        for name, at in ckpts.items():
-            if at == step:
-                _save_checkpoint(out, name, wrapper, {"step": step, **step_meta})
-        if step % cfg.save_every == 0 or step == h:
-            _save_snapshot(
-                out,
-                step=step,
-                wrapper=wrapper,
-                optimizer=optimizer,
-                scheduler=scheduler,
-                captured=_capture(sampler),
-                meta=meta(),
-            )
+        ended = post_update()
+        if ended is not None:
+            return ended
     return summary()
