@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import threading
 from dataclasses import fields, replace
 from datetime import datetime, timedelta
@@ -482,3 +483,128 @@ def test_straddling_micro_batch_draws_each_row_at_its_epoch():
             assert torch.equal(getattr(got, f.name)[row], getattr(want, f.name)[row]), f.name
     # row 1 is not drawn at row 0's epoch (p_mask is continuous: equal only by a keyed collision)
     assert got.p_mask[1] != draw(batch, arm="m2", seed=0, epoch=2).p_mask[1]
+
+
+# --- validation selection, tokens seen, resume provenance, kills before the step-0 snapshot -----
+
+
+def mixed_val_examples(n_general: int = 40, n_math: int = 10) -> list[TrainExample]:
+    """A val file as the data pipeline writes it: sorted by id, every `bx-` id before every
+    `gsm-` id."""
+    out = []
+    for source, prefix, n in (("bactrian-x", "bx", n_general), ("gsm8k-es", "gsm", n_math)):
+        for i in range(n):
+            out.append(
+                TrainExample(
+                    id=f"{prefix}-{i:03d}",
+                    split="val",
+                    source=source,
+                    prompt_ids=toks(3, 5000 + i),
+                    target_ids=toks(20, 6000 + i) + [STOP_ID],
+                )
+            )
+    return sorted(out, key=lambda e: e.id)
+
+
+def test_val_selection_is_per_source_round_robin_and_identical_across_arms(tmp_path):
+    exs = mixed_val_examples()
+    cfg_m1 = cfg_for(tmp_path / "t.jsonl", tmp_path / "o1", arm="m1", val_max=16)
+    cfg_m2 = replace(cfg_m1, arm="m2", out_dir=tmp_path / "o2")
+    by_id_prefix = sorted(exs, key=lambda e: e.id)[:16]
+    assert {e.source for e in by_id_prefix} == {"bactrian-x"}  # what the old rule would give
+    vs1, vs2 = T._val_set(exs, cfg_m1), T._val_set(exs, cfg_m2)
+    assert vs1.n_examples == 16 and vs1.source_counts == {"bactrian-x": 8, "gsm8k-es": 8}
+    ids1 = [i for b in vs1.batches for i in b.example_ids]
+    assert ids1 == [i for b in vs2.batches for i in b.example_ids]
+    assert vs1.fixed_sha256 == vs2.fixed_sha256 and vs2.source_counts == vs1.source_counts
+    assert ids1 == sorted(ids1)
+    assert any(i.startswith("gsm-") for i in ids1) and any(i.startswith("bx-") for i in ids1)
+    # deterministic, and independent of the order the file was read in
+    assert [e.id for e in T.select_val_examples(reversed(exs), 16)] == ids1
+    # a set that fits is taken whole
+    assert [e.id for e in T.select_val_examples(exs, 100)] == [e.id for e in exs]
+    # one source more than val_max allows is fine; a short source is exhausted, the other fills
+    few = mixed_val_examples(n_general=40, n_math=3)
+    assert T._val_set(few, cfg_m1).source_counts == {"bactrian-x": 13, "gsm8k-es": 3}
+
+
+def test_val_records_and_manifest_carry_the_source_counts(reference):
+    out, _ = reference
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert manifest["regime"]["validation"]["source_counts"] == {"gsm8k-es": 2}
+    for row in (r for r in read_log(out) if r["kind"] == "val"):
+        assert row["source_counts"] == {"gsm8k-es": 2}
+
+
+def test_tokens_are_real_prompt_plus_target_not_padded(reference, data):
+    out, _ = reference
+    lengths = {e.id: len(e.prompt_ids) + len(e.target_ids) for e in T.read_train(data)}
+    for row in train_rows(out):
+        assert row["tokens"] == sum(lengths[i] for i in row["example_ids"])
+        assert row["tokens_padded"] >= row["tokens"]
+    assert any(r["tokens_padded"] > r["tokens"] for r in train_rows(out))  # grouping pads
+
+
+def stopped_run(data, tmp_path, **kw):
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, max_steps=3, **kw)
+    train(cfg, hooks=hooks(on_micro=stop_at_hook(stop, 2, 0)), stop=stop)
+    return out, cfg
+
+
+def edit_json(path: Path, update) -> None:
+    obj = json.loads(path.read_text("utf-8"))
+    update(obj)
+    path.write_text(json.dumps(obj), "utf-8")
+
+
+def test_sessions_record_versions_gpu_and_machine(data, tmp_path):
+    out, _ = stopped_run(data, tmp_path)
+    (session,) = [json.loads(x) for x in (out / "sessions.jsonl").read_text("utf-8").splitlines()]
+    assert set(session["versions"]) == {"torch", "transformers", "peft"}
+    assert "gpu" in session and session["node"]
+
+
+@pytest.mark.parametrize("field", ["key", "revision", "dtype"])
+def test_resume_refuses_a_changed_model_key_revision_or_dtype(data, tmp_path, field):
+    out, cfg = stopped_run(data, tmp_path)
+    edit_json(out / "manifest.json", lambda m: m["model"].__setitem__(field, "changed"))
+    with pytest.raises(ValueError, match=f"cannot change the model {field}"):
+        train(replace(cfg, resume=True), hooks=hooks())
+
+
+def test_resume_warns_and_records_a_changed_version_or_gpu(data, tmp_path):
+    out, cfg = stopped_run(data, tmp_path)
+
+    def older(lines: list[dict]) -> None:
+        lines[-1]["versions"]["torch"] = "0.0.0"
+        lines[-1]["gpu"] = "Some Other GPU"
+
+    path = out / "sessions.jsonl"
+    rows = [json.loads(x) for x in path.read_text("utf-8").splitlines()]
+    older(rows)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), "utf-8")
+    with pytest.warns(UserWarning, match="different environment"):
+        summary = train(replace(cfg, resume=True), hooks=hooks())
+    assert summary.steps == 3  # not refused
+    (resume,) = [r for r in read_log(out) if r["kind"] == "resume"]
+    assert resume["provenance_changes"]["torch"][0] == "0.0.0"
+    assert resume["provenance_changes"]["gpu"][0] == "Some Other GPU"
+    assert len(path.read_text("utf-8").splitlines()) == 2  # the resume added its own session
+
+
+def test_unchanged_environment_records_no_provenance_change(data, tmp_path):
+    out, cfg = stopped_run(data, tmp_path)
+    train(replace(cfg, resume=True), hooks=hooks())
+    (resume,) = [r for r in read_log(out) if r["kind"] == "resume"]
+    assert resume["provenance_changes"] == {}
+
+
+def test_a_run_killed_before_the_step0_snapshot_says_so(data, tmp_path):
+    out, cfg = stopped_run(data, tmp_path)
+    shutil.rmtree(out / "state")  # manifest.json stays, state/LATEST never existed
+    with pytest.raises(FileExistsError, match="nothing was trained.*delete"):
+        train(replace(cfg, resume=False), hooks=hooks())
+    with pytest.raises(FileNotFoundError, match="LATEST.*nothing was trained.*delete"):
+        train(replace(cfg, resume=True), hooks=hooks())

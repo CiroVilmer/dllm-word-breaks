@@ -71,7 +71,8 @@ The agent's choices (not fixed by the spec, not reviewed):
   covers (its overlap), point estimates only, no interval: descriptive.
 - E7: step and horizon from the adapter's `step.json`, tokens seen = the sum of `tokens` of the
   trainer's `log.jsonl` train records up to that step (null when the training folder did not reach
-  the machine that runs the report).
+  the machine that runs the report). `tokens` is the real prompt + target token count of the
+  update's examples, not the padded count the trainer logs apart as `tokens_padded`.
 """
 
 from __future__ import annotations
@@ -433,11 +434,21 @@ def tpf_side(tpf_ci: CI) -> str:
     return "none"
 
 
+def check_delta(delta: float) -> float:
+    """`delta` is a proportion (0.05 = 5 pp): refuse anything outside the open interval (0, 1),
+    since `5` (meant as 5 pp) would read every accuracy loss as within margin. A non-finite value
+    is left to the verdict functions, which answer "undefined"."""
+    if math.isfinite(delta) and not 0.0 < delta < 1.0:
+        raise ValueError(f"delta is a proportion in (0, 1) (0.05 = 5 pp), got {delta!r}")
+    return delta
+
+
 def q2_verdict(tpf_ci: CI, acc_ci: CI, delta: float = DELTA) -> str:
     """Design §7 Q2 on the paired 95% CIs of M2 - M1: tokens per forward and accuracy (a
     proportion). Bounds and delta are rounded to `VERDICT_DECIMALS` decimals first, so the boundary
     -delta is within margin even when float arithmetic lands a hair below it. A NaN or missing
-    bound in either CI gives "undefined"."""
+    bound in either CI gives "undefined". `delta` outside (0, 1) raises ValueError."""
+    check_delta(delta)
     side = tpf_side(tpf_ci)
     acc = _bounds(acc_ci)
     if side == "undefined" or acc is None or not math.isfinite(delta):
@@ -511,7 +522,8 @@ Q3_VERDICTS = (Q3_NONE, Q3_NOT_RULED_OUT, Q2_UNDEFINED)
 def q3_verdict(acc_ci: CI, delta: float = DELTA) -> str:
     """Design §7 Q3: no detectable forgetting when the lower bound of the paired 95% CI of the
     English accuracy (arm - M0, a proportion) is >= -delta; the same rounding and NaN handling as
-    `q2_verdict`."""
+    `q2_verdict`, and a `delta` outside (0, 1) raises ValueError."""
+    check_delta(delta)
     b = _bounds(acc_ci)
     if b is None or not math.isfinite(delta):
         return Q2_UNDEFINED
@@ -802,8 +814,9 @@ def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> lis
 
 
 def tokens_seen(log_path: Path, step: int) -> int | None:
-    """Sum of `tokens` over the trainer's `train` records with step <= `step` (the last record of a
-    step wins); None when the log is missing or a step in 1..`step` has no record."""
+    """Sum of `tokens` (real prompt + target tokens; not `tokens_padded`) over the trainer's `train`
+    records with step <= `step` (the last record of a step wins); None when the log is missing or a
+    step in 1..`step` has no record."""
     log_path = Path(log_path)
     if not log_path.is_file():
         return None

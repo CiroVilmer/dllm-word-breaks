@@ -7,8 +7,11 @@ writes everything under `cfg.out_dir`:
 - `manifest.json` (fresh start only): config, data sha256s, seed, horizon, regime, model and LoRA
   dtypes, the LoRA init hash, git, versions, machine. `sessions.jsonl`: one line per session.
 - `log.jsonl`: one `train` record per optimizer update (loss, l_rand, l_pard, supervised tokens
-  per branch, lr, tokens/s, elapsed_s, peak memory, teacher_agree, the update's example ids and
-  a hash of its random masks), `val` records, and `stop`, `resume` and `nonfinite` events.
+  per branch, lr, `tokens` = real prompt + target tokens of the update's examples, `tokens_padded`
+  = the same with the EOS padding to each micro-batch's longest target (it depends on how the
+  update is grouped), tokens/s (of `tokens`), elapsed_s, peak memory, teacher_agree, the update's
+  example ids and a hash of its random masks), `val` records, and `stop`, `resume` and
+  `nonfinite` events.
 - `ckpt-p25`, `ckpt-p50`, `ckpt-p75`, `ckpt-p100`: PEFT adapters (`save_embedding_layers=False`)
   with `step.json` = {step, horizon, arm, train_sha256, val_sha256}; each loads through
   `nemotron_lora.attach_adapter(..., require_step=True)`.
@@ -29,10 +32,15 @@ first; then per micro-batch run the teacher pass once and, for each block with a
 the student forward and the backward of its `block_contribution`, the teacher cache a constant.
 The gradient summed over the update is the gradient of L_M1 or L_M2 however the update is split.
 
-**Validation** at step 0, every `val_every` updates and the final update, on the first `val_max`
-val examples by id. The fixed-support measure is the full-vocabulary CE of the student on the
-masked slots of M1 draws keyed by (VAL_SEED, VAL_EPOCH): the same positions in both arms and at
-every validation, whatever the model does. M2's native loss (its active set moves with the
+**Validation** at step 0, every `val_every` updates and the final update, on at most `val_max`
+val examples chosen by `select_val_examples`: a VAL_SEED-seeded shuffle per `source`, round-robin
+across sources (as `analysis/commit_diag.pard_canvases` does), because the val file sorted by id
+puts every Bactrian-X id before every GSM8K-es id and the first `val_max` by id would be almost
+only general prompts. The selection depends on the val file, `val_max` and VAL_SEED only, so it is
+the same in both arms; its per-source counts go to the manifest and to every `val` record. The
+fixed-support measure is the full-vocabulary CE of the student on the masked slots of M1 draws
+keyed by (VAL_SEED, VAL_EPOCH): the same positions in both arms and at every validation,
+whatever the model does. M2's native loss (its active set moves with the
 student) and the mean active-prefix length are recorded beside it, in both arms.
 
 **Snapshots** (resume). Each snapshot is written into a new directory `state/snap-<step>-<n>`
@@ -53,8 +61,16 @@ too. `diverged`: not (final fixed-support value <= the step-0 one) (S1's rule; a
 as "not diverged").
 
 Tested on the tiny real-code model on CPU in fp32 (tests/oracle/test_ft_trainer_tiny.py), where
-resumed and uninterrupted runs give bit-identical adapters [measured, 2026-12-03]. On CUDA in bf16
-bit-identity is not expected [hypothesis: non-deterministic kernels]; the S1 smoke compares them.
+resumed and uninterrupted runs give bit-identical adapters [measured:
+`test_resume_matches_uninterrupted_same_horizon`, CPU fp32, tiny random-weight model; not reviewed
+by a human]. On CUDA in bf16 bit-identity is not expected [hypothesis: non-deterministic kernels];
+the S1 smoke compares them.
+
+**Resume provenance.** `sessions.jsonl` records per session the torch, transformers and peft
+versions, the GPU name and the node. A resume refuses a changed model key, pinned revision or
+dtype; a changed package version or GPU only warns and is recorded in the `resume` log record
+(`provenance_changes`). A `manifest.json` without `state/LATEST` means a run killed during the
+step-0 validation (nothing trained): a fresh start and a resume both say so and refuse.
 """
 
 from __future__ import annotations
@@ -70,6 +86,7 @@ import shutil
 import sys
 import threading
 import time
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime, timedelta
@@ -81,7 +98,12 @@ import torch
 import torch.nn.functional as F
 
 from dllm_planners.models.nemotron import BLOCK, MASK_ID, PAD_ID, STOP_ID
-from dllm_planners.models.nemotron_lora import LORA_TARGETS, import_peft, lora_layers
+from dllm_planners.models.nemotron_lora import (
+    LORA_TARGETS,
+    cache_lora_layers,
+    import_peft,
+    lora_layers,
+)
 from dllm_planners.training.filter import TrainExample, read_train, sha256_file
 from dllm_planners.training.layout import Batch, pack_batch
 from dllm_planners.training.losses import block_contribution, block_terms
@@ -375,10 +397,25 @@ def _prune(state_dir: Path, keep: str) -> None:
             path.unlink()
 
 
+def _killed_before_step0(out_dir: Path) -> str:
+    """What a `manifest.json` without `state/LATEST` means: the run was killed during the step-0
+    validation, before its first snapshot, so nothing was trained."""
+    return (
+        f"{out_dir} holds a manifest.json but no state/LATEST: a previous run was killed before "
+        "its step-0 snapshot (during the step-0 validation), so nothing was trained; delete the "
+        "directory and start again"
+    )
+
+
 def _read_latest(out_dir: Path) -> tuple[Path, dict[str, Any]]:
     latest = out_dir / "state" / "LATEST"
     if not latest.is_file():
-        raise FileNotFoundError(f"{latest} does not exist: no snapshot to resume")
+        detail = (
+            _killed_before_step0(out_dir)
+            if (out_dir / "manifest.json").is_file()
+            else "no snapshot to resume"
+        )
+        raise FileNotFoundError(f"{latest} does not exist: {detail}")
     name = latest.read_text("utf-8").strip()
     snap = out_dir / "state" / name
     if not (snap / "state.json").is_file():
@@ -464,12 +501,41 @@ class _ValSet:
     m2: list[Draws]
     n_examples: int
     fixed_sha256: str
+    source_counts: dict[str, int]
+
+
+def select_val_examples(examples: Sequence[TrainExample], val_max: int) -> list[TrainExample]:
+    """At most `val_max` examples: all of them (by id) when the set is not larger, else a seeded
+    shuffle per `source` (`VAL_SEED`), round-robin across the sorted sources, returned sorted by
+    id. Deterministic and independent of the arm and of the training seed."""
+    ordered = sorted(examples, key=lambda e: e.id)
+    if len(ordered) <= val_max:
+        return ordered
+    by_source: dict[str, list[TrainExample]] = {}
+    for e in ordered:
+        by_source.setdefault(e.source, []).append(e)
+    queues = []
+    for source in sorted(by_source):
+        queue = list(by_source[source])
+        random.Random(f"val|{VAL_SEED}|{source}").shuffle(queue)
+        queues.append(queue)
+    chosen: list[TrainExample] = []
+    depth = 0
+    while len(chosen) < val_max:
+        for queue in queues:
+            if depth < len(queue) and len(chosen) < val_max:
+                chosen.append(queue[depth])
+        depth += 1
+    return sorted(chosen, key=lambda e: e.id)
 
 
 def _val_set(examples: Sequence[TrainExample], cfg: TrainConfig) -> _ValSet:
-    chosen = sorted(examples, key=lambda e: e.id)[: cfg.val_max]
+    chosen = select_val_examples(examples, cfg.val_max)
     if not chosen:
         raise ValueError("the validation set is empty")
+    source_counts: dict[str, int] = {}
+    for e in chosen:
+        source_counts[e.source] = source_counts.get(e.source, 0) + 1
     batches = [
         pack_batch(chosen[i : i + cfg.micro_batch], pad_id=PAD_ID, eos_id=STOP_ID, mask_id=MASK_ID)
         for i in range(0, len(chosen), cfg.micro_batch)
@@ -481,7 +547,9 @@ def _val_set(examples: Sequence[TrainExample], cfg: TrainConfig) -> _ValSet:
         h.update(json.dumps(b.example_ids).encode())
         h.update(b.target.numpy().tobytes())
         h.update(d.random_mask.numpy().tobytes())
-    return _ValSet(batches, fixed, m2, len(chosen), h.hexdigest())
+    return _ValSet(
+        batches, fixed, m2, len(chosen), h.hexdigest(), dict(sorted(source_counts.items()))
+    )
 
 
 def _draw_rows(batch: Batch, epochs: Sequence[int], *, arm: str, seed: int, rho: float) -> Draws:
@@ -548,6 +616,7 @@ def _validate(model: Any, vs: _ValSet, cfg: TrainConfig) -> dict[str, Any]:
         "m2_native": m2_loss,
         "active_len": active / n_active_blocks if n_active_blocks else None,
         "n_examples": vs.n_examples,
+        "source_counts": dict(vs.source_counts),
         "fixed_sha256": vs.fixed_sha256,
     }
 
@@ -715,6 +784,8 @@ def _manifest(
                 "epoch": VAL_EPOCH,
                 "val_every": cfg.val_every,
                 "val_max": cfg.val_max,
+                "selection": "seeded shuffle per source, round-robin (select_val_examples)",
+                "source_counts": dict(vs.source_counts),
                 "fixed_sha256": vs.fixed_sha256,
             },
         },
@@ -742,6 +813,85 @@ def _manifest(
         "hardware": hardware_info(),
         "machine": {"platform": platform.platform(), "processor": platform.processor()},
     }
+
+
+def _session_info() -> dict[str, Any]:
+    """Per-session provenance for `sessions.jsonl`: torch, transformers and peft versions, the
+    GPU name and the machine (a resume may land on another one)."""
+    import transformers
+
+    from dllm_planners.trace.manifest import hardware_info
+
+    return {
+        "versions": {
+            "torch": torch.__version__,
+            "transformers": transformers.__version__,
+            "peft": import_peft().__version__,
+        },
+        "gpu": hardware_info()["gpu"],
+        "node": platform.node(),
+    }
+
+
+def _last_session(out: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    """The previous session's provenance: the last `sessions.jsonl` line that carries it, else the
+    fresh-start manifest's versions and GPU."""
+    path = out / "sessions.jsonl"
+    if path.is_file():
+        for line in reversed(path.read_text("utf-8").splitlines()):
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if "versions" in rec:
+                return rec
+    versions = manifest.get("versions", {})
+    return {
+        "versions": {k: versions.get(k) for k in ("torch", "transformers", "peft")},
+        "gpu": manifest.get("hardware", {}).get("gpu"),
+    }
+
+
+def _provenance_changes(prev: dict[str, Any], cur: dict[str, Any]) -> dict[str, list[Any]]:
+    """`{name: [before, after]}` for a changed package version or GPU (warned and recorded, not
+    refused: the model identity and dtype are the refused ones)."""
+    out: dict[str, list[Any]] = {}
+    for name, now in cur["versions"].items():
+        before = prev["versions"].get(name)
+        if before != now:
+            out[name] = [before, now]
+    if prev.get("gpu") != cur["gpu"]:
+        out["gpu"] = [prev.get("gpu"), cur["gpu"]]
+    return out
+
+
+def _check_resume_model(out: Path) -> dict[str, Any]:
+    """Refuse a resume whose model key or pinned revision differs from the fresh start's."""
+    from dllm_planners.models.registry import get_entry
+
+    path = out / "manifest.json"
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} does not exist: cannot check the model of this run")
+    manifest = json.loads(path.read_text("utf-8"))
+    was = manifest["model"]
+    entry = get_entry(MODEL_KEY)
+    for name, now in (("key", MODEL_KEY), ("revision", entry["revision"])):
+        if was[name] != now:
+            raise ValueError(
+                f"a resume cannot change the model {name}: the run started with {was[name]!r}, "
+                f"this session has {now!r}"
+            )
+    return manifest
+
+
+def _check_resume_dtype(manifest: dict[str, Any], base: Any) -> None:
+    param = next(p for n, p in base.named_parameters() if "lora_" not in n)
+    now = str(param.dtype).removeprefix("torch.")
+    if manifest["model"]["dtype"] != now:
+        raise ValueError(
+            f"a resume cannot change the model dtype: the run started in "
+            f"{manifest['model']['dtype']!r}, this session loaded {now!r}"
+        )
 
 
 def train(
@@ -781,14 +931,19 @@ def train(
             if state[key] != want:
                 raise ValueError(f"snapshot {snap.name}: {key} {state[key]!r}, this run {want!r}")
     elif (out / "manifest.json").exists() or (out / "state").exists():
+        if (out / "manifest.json").exists() and not (out / "state" / "LATEST").is_file():
+            raise FileExistsError(_killed_before_step0(out))
         raise FileExistsError(f"{out} already holds a run; pass resume to continue it")
     out.mkdir(parents=True, exist_ok=True)
 
+    prev_manifest = _check_resume_model(out) if snap is not None else None
     now = hooks.now or datetime.now
     deadline = next_deadline(cfg.stop_at, now()) if cfg.stop_at else None
     factory = hooks.model_factory or default_model_factory
     peft = import_peft()
     base = factory()
+    if prev_manifest is not None:
+        _check_resume_dtype(prev_manifest, base)
     if snap is not None:
         wrapper = peft.PeftModel.from_pretrained(
             base, str(snap / "adapter"), is_trainable=True, strict_adapter_check="error"
@@ -796,6 +951,7 @@ def train(
     else:
         _seed_all(cfg.seed)  # the same LoRA init in both arms
         wrapper = peft.get_peft_model(base, _lora_config(cfg))
+    cache_lora_layers(wrapper)  # the per-forward adapter toggles reuse this list
     _check_lora_scope(wrapper)
     model = wrapper.get_base_model()
     assert_no_stock_checkpointing(model)
@@ -823,7 +979,21 @@ def train(
         val_start, val_last = state["val_fixed_start"], state.get("val_fixed_last")
         elapsed0, init_sha = float(state["elapsed_s"]), state["lora_init_sha256"]
         log.truncate_after(step)
-        log.write({"kind": "resume", "from_step": step, "snapshot": snap.name})
+        changes = _provenance_changes(_last_session(out, prev_manifest), _session_info())
+        if changes:
+            warnings.warn(
+                "resume on a different environment than the previous session: "
+                + "; ".join(f"{k} {a!r} -> {b!r}" for k, (a, b) in changes.items()),
+                stacklevel=2,
+            )
+        log.write(
+            {
+                "kind": "resume",
+                "from_step": step,
+                "snapshot": snap.name,
+                "provenance_changes": changes,
+            }
+        )
     else:
         step, elapsed0 = 0, 0.0
         init_sha = _sha_tensors(named)
@@ -854,6 +1024,7 @@ def train(
             "argv": sys.argv[1:],
             "git": git_info(),
             "machine": {"platform": platform.platform(), "node": platform.node()},
+            **_session_info(),
         }
         fh.write(json.dumps(session, sort_keys=True) + "\n")
     if hooks.on_start is not None:
@@ -938,7 +1109,7 @@ def train(
         ]
         counts = count_update(batches, draws)
         loss = rand_sum = pard_sum = 0.0
-        sup_pard = agree = sup = tokens = 0
+        sup_pard = agree = sup = tokens = tokens_padded = 0
         reason = None
         bad = False
         for j, (batch, d) in enumerate(zip(batches, draws, strict=True)):
@@ -975,7 +1146,14 @@ def train(
             if bad:
                 break
             sup += int(batch.loss_ok.sum())
-            tokens += int(batch.keep.sum())
+            # real tokens (prompt + target of each example), independent of how the update is
+            # grouped; the padded count (prompt + EOS padding to the micro-batch's longest
+            # target) is kept apart as `tokens_padded`
+            tokens += sum(
+                len(ex.prompt_ids) + len(ex.target_ids)
+                for ex in examples[j * cfg.micro_batch : (j + 1) * cfg.micro_batch]
+            )
+            tokens_padded += int(batch.keep.sum())
 
         if reason is not None:
             optimizer.zero_grad(set_to_none=True)  # drop the partial accumulation
@@ -1025,6 +1203,7 @@ def train(
                 "n_pard_blocks": n_p,
                 "lr": lr,
                 "tokens": tokens,
+                "tokens_padded": tokens_padded,
                 "tokens_per_s": tokens / wall if wall > 0 else None,
                 "elapsed_s": elapsed(),
                 "peak_mem_gib": _peak_mem_gib(),
