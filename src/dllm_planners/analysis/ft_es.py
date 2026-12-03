@@ -55,10 +55,17 @@ The agent's choices (not fixed by the spec, not reviewed):
   The gold answer, the extracted answers, the arms and the strata stay in the key. A human answer
   is correct when it equals the gold number (`same_number`); a human answer that differs from the
   extracted one is an extraction disagreement, reported apart from math errors.
-- Audit interval: two-phase bootstrap. Each replicate draws the stratum sizes from a multinomial
-  over the N paired items (the item sampling that formed the strata) and, within each stratum,
-  resamples its labelled items with replacement (the audit draw); the replicate is
-  sum_s N*_s mean*_s / N. Percentile 95% CI, 10,000 resamples, seed 0.
+- Audit interval: two-phase. Each replicate draws the stratum sizes from a multinomial over the N
+  paired items (the item sampling that formed the strata) and, within each stratum, the shares of
+  d = -1, 0, +1 from Dirichlet(label counts + 1/2) (the audit draw; non-degenerate when every
+  label is 0); the replicate is sum_s N*_s (share_+1 - share_-1) / N. Percentile 95% CI, 10,000
+  resamples, seed 0 (`audit_corrected_difference`).
+- Q3 (forgetting, MGSM-en): `no_detectable_forgetting` when the lower bound of the paired 95% CI
+  of arm - M0 accuracy is >= -delta (same rounding and NaN handling as Q2), else
+  `forgetting_not_ruled_out`; detection limit = the half-width of that paired CI (a difference
+  smaller than it cannot be told from 0 at this n).
+- Cells: `check_cells` refuses a model key or setting `cell_label` does not recognise, and cells
+  of one benchmark and language that do not cover the same items (design §6: one population).
 - E2 curves: points (tokens per forward, accuracy) per model and tau with marginal CIs; the
   comparison at equal tokens per forward is a linear interpolation inside the range every model
   covers (its overlap), point estimates only, no interval: descriptive.
@@ -86,6 +93,7 @@ DELTA = 0.05  # quality margin, a proportion (5 pp), design §7
 N_RESAMPLES = 10_000
 SEED = 0
 VERDICT_DECIMALS = 9  # bounds and delta are rounded to this before the Q2 comparisons
+DIRICHLET_PRIOR = 0.5  # pseudo-count per outcome in the audit interval's phase 2
 
 BASE_MODEL = "nemotron-labs-diffusion-3b"
 ARM_MODELS = {"M0": BASE_MODEL, "M1": f"{BASE_MODEL}-ft-m1", "M2": f"{BASE_MODEL}-ft-m2"}
@@ -479,6 +487,8 @@ def q2(
         "acc_ci_lo": acc["ci_lo"],
         "acc_ci_hi": acc["ci_hi"],
         "acc_n_paired": acc["n_paired"],
+        "unpaired_m1": acc["unpaired_b"],
+        "unpaired_m2": acc["unpaired_a"],
         "m2_only_correct": acc["a_only"],
         "m1_only_correct": acc["b_only"],
         "verdict": q2_verdict(tpf_ci, acc_ci, delta),
@@ -491,6 +501,96 @@ def q2(
         "n_resamples": n_resamples,
         "seed": seed,
     }
+
+
+Q3_NONE = "no_detectable_forgetting"
+Q3_NOT_RULED_OUT = "forgetting_not_ruled_out"
+Q3_VERDICTS = (Q3_NONE, Q3_NOT_RULED_OUT, Q2_UNDEFINED)
+
+
+def q3_verdict(acc_ci: CI, delta: float = DELTA) -> str:
+    """Design §7 Q3: no detectable forgetting when the lower bound of the paired 95% CI of the
+    English accuracy (arm - M0, a proportion) is >= -delta; the same rounding and NaN handling as
+    `q2_verdict`."""
+    b = _bounds(acc_ci)
+    if b is None or not math.isfinite(delta):
+        return Q2_UNDEFINED
+    return Q3_NONE if b[0] >= -round(float(delta), VERDICT_DECIMALS) else Q3_NOT_RULED_OUT
+
+
+def q3(
+    rows: Sequence[Row],
+    *,
+    arms: Sequence[str] = ("M1", "M2"),
+    base: str = "M0",
+    delta: float = DELTA,
+    acc_metric: str = "accuracy",
+    cell_key: CellKey = cell_label,
+    n_resamples: int = N_RESAMPLES,
+    seed: int = SEED,
+) -> list[dict[str, Any]]:
+    """Q3 per arm against M0 (MGSM-en rows): the paired accuracy difference, its CI and lower
+    bound, the label, the detection limit (our choice: the half-width of the paired 95% CI), the
+    items that improve and worsen, and, descriptive, the answer and identical-output agreement
+    with M0 (joined rows only; null otherwise)."""
+    rows = list(rows)
+    out = []
+    for arm in arms:
+        d = difference_row(
+            rows, arm, base, acc_metric, cell_key=cell_key, n_resamples=n_resamples, seed=seed
+        )
+        lo, hi = d["ci_lo"], d["ci_hi"]
+        limit = None if _bounds((lo, hi)) is None else (hi - lo) / 2
+        line = {
+            "comparison": d["comparison"],
+            "acc_metric": acc_metric,
+            "acc_base": d["value_b"],
+            "acc_arm": d["value_a"],
+            "acc_difference": d["difference"],
+            "acc_ci_lo": lo,
+            "acc_ci_hi": hi,
+            "lower_bound": lo,
+            "delta": delta,
+            "verdict": q3_verdict((lo, hi), delta),
+            "detection_limit": limit,
+            "n_paired": d["n_paired"],
+            "unpaired_arm": d["unpaired_a"],
+            "unpaired_base": d["unpaired_b"],
+            "improved": d["a_only"],
+            "worsened": d["b_only"],
+        }
+        rows_b = [r for r in rows if cell_key(r) == base and "output_ids" in r]
+        rows_a = [r for r in rows if cell_key(r) == arm and "output_ids" in r]
+        agree = agreement(rows_b, rows_a) if rows_a and rows_b else {}
+        for k in ("same_answer_rate", "identical_output_ids_rate", "identical_content_ids_rate"):
+            line[k] = agree.get(k)
+        line["n_resamples"], line["seed"] = n_resamples, seed
+        out.append(line)
+    return out
+
+
+def check_cells(rows: Sequence[Row], *, cell_key: CellKey = cell_label) -> list[str]:
+    """Problems that make a table fail open, one message each: a model key or setting that
+    `cell_label` does not recognise (its rows would silently drop out of the arms), and cells of
+    one (benchmark, language) whose item sets differ (design §6: one population)."""
+    problems = []
+    for model in sorted({str(r["model"]) for r in rows}):
+        if model_label(model) == model:
+            problems.append(f"unrecognised model key {model!r}")
+    for setting in sorted({str(r["setting"]) for r in rows}):
+        m = _SETTING_RE.match(setting)
+        if m is None or int(m.group("b")) != CORE_BATCH:
+            problems.append(f"unrecognised setting {setting!r} (expected ptau<t>-b32[-cs<s>])")
+    groups: dict[tuple[str, str], dict[Hashable, set[str]]] = {}
+    for r in rows:
+        g = groups.setdefault((str(r["benchmark"]), str(r["lang"])), {})
+        g.setdefault(cell_key(r), set()).add(str(r["item_id"]))
+    for (bench, lang), cells in sorted(groups.items()):
+        sets = {frozenset(v) for v in cells.values()}
+        if len(sets) > 1:
+            sizes = {str(c): len(v) for c, v in cells.items()}
+            problems.append(f"{bench}-{lang}: cells cover different item sets {sizes}")
+    return problems
 
 
 # --- empty outputs -------------------------------------------------------------------------------
@@ -900,10 +1000,14 @@ AUDIT_INSTRUCTIONS = """\
 Blinded audit of MGSM answers (Nemotron Spanish fine-tune, design section 4).
 
 Each row shows one question and two model outputs, in random order. For each output, write in
-human_answer_1 / human_answer_2 the final numeric answer that output gives (a number, e.g. 42 or
-3.5), or "none" if it gives no final answer. Do not judge whether it is right: write what it says.
+human_answer_1 / human_answer_2 the final numeric answer that output gives, or "none" if it gives
+no final answer. Do not judge whether it is right: write what it says.
+Number format: digits only, an optional leading "-", and "." as the decimal mark. No thousands
+separators and no commas: write 1600 (not 1.600 or 1,600) and 3.5 (not 3,5).
 Fill every row; leave no cell empty. Do not open the key folder.
 """
+_HUMAN_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
+_THOUSANDS_LIKE = re.compile(r"^-?\d{1,3}(?:[.,]\d{3})+$")
 
 
 def git_ignored(path: Path) -> bool:
@@ -952,13 +1056,16 @@ def export_eval_audit(
     key_dir: Path | None = None,
     cell_key: CellKey = cell_label,
     is_ignored: Callable[[Path], bool] | None = None,
+    inputs: Sequence[Mapping[str, Any]] | None = None,
 ) -> AuditPaths:
     """The blinded audit of cells a and b (joined MGSM rows): every discordant item (the automatic
     accuracy differs) and `n_concordant` concordant items drawn with `random.Random(seed)`. Writes
     `out_dir/sheet.csv` and `INSTRUCTIONS.txt`, and in `key_dir` (apart from the sheet, and
     ignored by git: the key un-blinds the sheet) `eval_audit_key.csv` and `inclusion.json` (stratum
     sizes and inclusion probabilities). Refuses existing files. `is_ignored` defaults to
-    `git_ignored`; `key_dir` to `<out_dir>-key/` (as `training/filter.py` `export_audit`)."""
+    `git_ignored`; `key_dir` to `<out_dir>-key/` (as `training/filter.py` `export_audit`).
+    `inclusion.json` also records what the key belongs to, for `check_audit_key`: the run ids of
+    a and b, the discordant item ids and `inputs` (e.g. the items.csv paths and sha256s)."""
     is_ignored = is_ignored or git_ignored
     out_dir = Path(out_dir)
     key_dir = Path(key_dir) if key_dir is not None else out_dir.with_name(out_dir.name + "-key")
@@ -1032,9 +1139,13 @@ def export_eval_audit(
     _write_new_csv(paths.key, AUDIT_KEY_FIELDS, key)
     with paths.instructions.open("x", encoding="utf-8", newline="\n") as fh:
         fh.write(AUDIT_INSTRUCTIONS)
+    runs = {c: sorted({str(r.get("run_id")) for r in by_cell[c].values()}) for c in (a, b)}
     inclusion = {
         "a": a,
         "b": b,
+        "run_ids": runs,
+        "inputs": [dict(x) for x in inputs] if inputs is not None else None,
+        "discordant_items": disc,
         "seed": seed,
         "n_concordant": n_concordant,
         "n_paired": len(common),
@@ -1059,6 +1170,8 @@ class AuditLabels:
     labels: list[dict[str, Any]]  # item_id, stratum, correct_a, correct_b
     inclusion: dict[str, dict[str, Any]]  # stratum -> population, sampled, probability
     extraction_disagreements: dict[str, int]  # cell -> human answer != extracted answer
+    meta: dict[str, Any] | None = None  # the whole inclusion.json
+    key_rows: list[dict[str, str]] | None = None
 
 
 def _human_answer(text: str, where: str) -> float | None:
@@ -1067,10 +1180,17 @@ def _human_answer(text: str, where: str) -> float | None:
         raise ValueError(f"{where}: unlabelled (write the answer, or {NO_ANSWER!r})")
     if t.lower() == NO_ANSWER:
         return None
-    try:
-        return float(t.replace(",", ""))
-    except ValueError as err:
-        raise ValueError(f"{where}: {text!r} is neither a number nor {NO_ANSWER!r}") from err
+    if _THOUSANDS_LIKE.fullmatch(t) or ("," in t and "." in t):
+        raise ValueError(
+            f"{where}: {text!r} is ambiguous (thousands separator or decimal mark?); write digits "
+            "only, '.' as the decimal mark and no thousands separators (1600, 3.5)"
+        )
+    if not _HUMAN_NUMBER.fullmatch(t):
+        raise ValueError(
+            f"{where}: {text!r} is neither {NO_ANSWER!r} nor a number written with digits only "
+            "and '.' as the decimal mark (1600, 3.5)"
+        )
+    return float(t)
 
 
 def read_audit_labels(sheet_path: Path, key_path: Path) -> AuditLabels:
@@ -1110,7 +1230,60 @@ def read_audit_labels(sheet_path: Path, key_path: Path) -> AuditLabels:
                 "correct_b": correct[b],
             }
         )
-    return AuditLabels(a, b, labels, inc["strata"], disagree)
+    return AuditLabels(a, b, labels, inc["strata"], disagree, meta=inc, key_rows=key)
+
+
+def _input_shas(xs: Sequence[Mapping[str, Any]]) -> list[str]:
+    return sorted(str(x.get("sha256")) for x in xs)
+
+
+def check_audit_key(
+    audit: AuditLabels,
+    joined: Sequence[Row],
+    *,
+    inputs: Sequence[Mapping[str, Any]] | None = None,
+    cell_key: CellKey = cell_label,
+) -> None:
+    """Refuse (ValueError) a key that does not belong to these rows: other run ids for a or b,
+    other recorded inputs (items.csv sha256s), another discordant set, or a key row whose item,
+    stratum or automatic correctness differs from the current rows. A key from an earlier
+    evaluation over the same items (a pilot, an older M2) therefore never corrects a new run."""
+    meta = audit.meta or {}
+    a, b = audit.a, audit.b
+    by_cell: dict[str, dict[str, Row]] = {a: {}, b: {}}
+    for r in joined:
+        cell = cell_key(r)
+        if cell in by_cell and _num(r.get("mgsm_final_correct")) is not None:
+            by_cell[cell][str(r["item_id"])] = r
+    runs = {c: sorted({str(r.get("run_id")) for r in by_cell[c].values()}) for c in (a, b)}
+    if meta.get("run_ids") != runs:
+        raise ValueError(f"the audit key was drawn from runs {meta.get('run_ids')}, not {runs}")
+    recorded = meta.get("inputs")
+    if inputs is not None and recorded is not None:
+        if _input_shas(recorded) != _input_shas(inputs):
+            raise ValueError("the audit key was drawn from other items.csv files (sha256 differ)")
+    common = sorted(set(by_cell[a]) & set(by_cell[b]))
+    disc = [
+        i
+        for i in common
+        if by_cell[a][i]["mgsm_final_correct"] != by_cell[b][i]["mgsm_final_correct"]
+    ]
+    if meta.get("discordant_items") != disc:
+        raise ValueError("the audit key's discordant items are not the rows' discordant set")
+    for k in audit.key_rows or []:
+        item = k["item_id"]
+        if item not in by_cell[a] or item not in by_cell[b]:
+            raise ValueError(f"key row {k['row_id']}: item {item!r} is not in the current rows")
+        want = DISCORDANT if item in set(disc) else CONCORDANT
+        if k["stratum"] != want:
+            raise ValueError(f"key row {k['row_id']}: stratum {k['stratum']!r}, rows say {want!r}")
+        for slot in ("1", "2"):
+            cell = k[f"output_{slot}_cell"]
+            now = _fmt_num(by_cell[cell][item].get("mgsm_final_correct"))
+            if k[f"auto_correct_{slot}"] != now:
+                raise ValueError(
+                    f"key row {k['row_id']}: automatic correctness of {cell} differs from the rows"
+                )
 
 
 def audit_corrected_difference(
@@ -1123,8 +1296,18 @@ def audit_corrected_difference(
 ) -> tuple[float, tuple[float, float]]:
     """The human-corrected paired accuracy difference a - b over the N paired items, stratum-
     weighted: sum_s (N_s / n_s) sum_{labelled i in s} (correct_a - correct_b) / N, with a two-phase
-    percentile CI (module doc) so the audit draw enters the interval. Every stratum with population
-    > 0 needs exactly its `sampled` labels."""
+    percentile CI so the audit draw enters the interval. Every stratum with population > 0 needs
+    exactly its `sampled` labels.
+
+    Interval (our choice, not reviewed by a human): each replicate draws the stratum sizes from
+    Multinomial(N, N_s / N) (phase 1, the item sampling that formed the strata) and, per stratum,
+    the shares of d = -1, 0, +1 from Dirichlet(label counts + 1/2) (phase 2, the audit draw); the
+    replicate is sum_s N*_s (share_+1 - share_-1) / N. A plain resample of the labels is
+    degenerate when a stratum's labels are all equal (the expected case: 20 concordant labels with
+    no flip give a concordant mean of exactly 0 in every replicate, so the audit would add no
+    width although 0 flips in 20 do not rule out a flip rate near 17 %). The 1/2 pseudo-counts
+    are the Jeffreys prior of a multinomial [hypothesis: a usual default for proportions, not
+    checked here against a source]; it keeps a zero-count outcome possible in every replicate."""
     import numpy as np
 
     strata = sorted(inclusion)
@@ -1151,9 +1334,13 @@ def audit_corrected_difference(
     sizes = rng.multinomial(n, probs, size=n_resamples)  # phase 1: stratum sizes [B, S]
     reps = np.zeros(n_resamples)
     for j, s in enumerate(used):
+        # phase 2: shares of d = -1, 0, +1 in the stratum ~ Dirichlet(label counts + 1/2)
         d = np.asarray(diffs[s])
-        means = d[rng.integers(0, d.size, size=(n_resamples, d.size))].mean(axis=1)  # phase 2
-        reps += sizes[:, j] * means
+        counts = np.array([np.sum(d == v) for v in (-1.0, 0.0, 1.0)], dtype=np.float64)
+        if counts.sum() != d.size:
+            raise ValueError(f"{s}: per-item differences must be -1, 0 or +1")
+        shares = rng.dirichlet(counts + DIRICHLET_PRIOR, size=n_resamples)
+        reps += sizes[:, j] * (shares[:, 2] - shares[:, 0])
     reps /= n
     alpha = (1 - ci_level) / 2
     lo, hi = np.quantile(reps, [alpha, 1 - alpha])
@@ -1399,9 +1586,12 @@ __all__ = [
     "DELTA",
     "METRICS",
     "Q2_VERDICTS",
+    "Q3_VERDICTS",
     "agreement",
     "audit_corrected_difference",
     "cell_label",
+    "check_audit_key",
+    "check_cells",
     "d2_table",
     "differences",
     "e2_curves",
@@ -1414,6 +1604,8 @@ __all__ = [
     "join_rows",
     "q2",
     "q2_verdict",
+    "q3",
+    "q3_verdict",
     "read_audit_labels",
     "side_by_side",
     "tokens_seen",

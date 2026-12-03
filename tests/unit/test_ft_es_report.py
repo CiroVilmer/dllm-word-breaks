@@ -502,19 +502,30 @@ def _load_script():
     return mod
 
 
-def _mgsm_fixture(root: Path) -> Path:
-    """MGSM-es: runs of M0, M1, M2, the E7 checkpoint M1-p50 (adapter with step.json and a
-    training log) and the D2 cell M1 at conf_scale 1.15, over 12 items, and their items.csv."""
+def _default_cells():
+    return [  # (model, setting, accuracy pattern, tpf, adapter)
+        (M0, F.CORE_SETTING, 0, 2.0, None),
+        (M1, F.CORE_SETTING, 0, 2.2, None),
+        (M2, F.CORE_SETTING, 1, 2.6, None),
+        (f"{M1}-p50", F.CORE_SETTING, 0, 2.1, "art/ft/m1/ckpt-p50"),
+        (M1, f"{F.CORE_SETTING}-cs1.15", 0, 2.4, None),
+    ]
+
+
+def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None) -> Path:
+    """MGSM (`lang`): runs of M0, M1, M2, the E7 checkpoint M1-p50 (adapter with step.json and a
+    training log) and the D2 cell M1 at conf_scale 1.15, over 12 items, and their items.csv.
+    `cells` replaces that list; `drop` = (cell index, item index) leaves one row out."""
     from dllm_planners.analysis.items import RESULTS_COLUMNS_V0, write_items_csv
     from dllm_planners.data.io import read_dataset
 
     ds_dir = root / "datasets"
     ds_dir.mkdir()
     ds_path = ds_dir / "mgsm-cot-0shot-v1-fx.jsonl"
-    ids = [f"mgsm-es-{k:03d}" for k in range(12)]
+    ids = [f"mgsm-{lang}-{k:03d}" for k in range(12)]
     with ds_path.open("w", encoding="utf-8") as fh:
         for k, i in enumerate(ids):
-            rec = {"id": i, "lang": "es", "text": f"Pregunta {k}", "source": "fx",
+            rec = {"id": i, "lang": lang, "text": f"Pregunta {k}", "source": "fx",
                    "license": "x", "author": "x", "answer": str(k)}  # fmt: skip
             fh.write(json.dumps(rec) + "\n")
     _, ds_sha = read_dataset(ds_path)
@@ -526,13 +537,7 @@ def _mgsm_fixture(root: Path) -> Path:
                 for s in (1, 2, 3)),
         "utf-8",
     )  # fmt: skip
-    cells = [  # (model, setting, accuracy pattern, tpf, adapter)
-        (M0, F.CORE_SETTING, 0, 2.0, None),
-        (M1, F.CORE_SETTING, 0, 2.2, None),
-        (M2, F.CORE_SETTING, 1, 2.6, None),
-        (f"{M1}-p50", F.CORE_SETTING, 0, 2.1, "art/ft/m1/ckpt-p50"),
-        (M1, f"{F.CORE_SETTING}-cs1.15", 0, 2.4, None),
-    ]
+    cells = _default_cells() if cells is None else cells
     rows = []
     for c, (model, setting, pattern, tpf, adapter) in enumerate(cells):
         run_id = f"fx-{c}"
@@ -548,11 +553,13 @@ def _mgsm_fixture(root: Path) -> Path:
             answer = float(k) if correct else float(k + 100)
             res = make_result([("La", 0), (" respuesta", 1), (f" {answer:g}.", 2)], sample_id=i)
             results.append(res)
+            if drop == (c, k):
+                continue
             row = dict.fromkeys(RESULTS_COLUMNS_V0)
             row.update(
                 schema_version="items/0", experiment="fx", spec_sha="s", cell_id=f"c{c}",
                 run_id=run_id, model=model, setting=setting, seed=0, dataset=ds_path.stem,
-                dataset_sha=ds_sha, benchmark="mgsm", item_id=i, pair=i, lang="es",
+                dataset_sha=ds_sha, benchmark="mgsm", item_id=i, pair=i, lang=lang,
                 gold_answer=str(k), mgsm_final_answer=answer, mgsm_final_correct=correct,
                 quality_primary=correct, n_content=4, nfe_total=3, nfe_gen=2, out_words=3,
                 bw_broken=0, bw_words=3, truncated=False, stopped_by="stop_token",
@@ -585,6 +592,7 @@ def test_ft_report_cli_writes_tables_audit_and_corrected_q2(tmp_path, monkeypatc
     assert p50 and {r["tokens_seen"] for r in p50} == {"3000"} and p50[0]["horizon"] == "4"
     q2 = read_csv(out / "q2.csv")[0]
     assert q2["verdict"] in F.Q2_VERDICTS and float(q2["tpf_ci_lo"]) > 0
+    assert q2["unpaired_m1"] == q2["unpaired_m2"] == "0"
     # label the sheet with what the extractor read: the corrected difference is then the
     # automatic one, and the corrected verdict sits next to the automatic verdict
     key_path = tmp_path / "audit-key" / F.AUDIT_KEY_NAME
@@ -606,3 +614,168 @@ def test_ft_report_cli_writes_tables_audit_and_corrected_q2(tmp_path, monkeypatc
     assert math.isclose(float(q2c["acc_difference_human_corrected"]), float(q2c["acc_difference"]))
     assert q2c["verdict_human_corrected"] in F.Q2_VERDICTS
     assert q2c["extraction_disagreements_m1"] == q2c["extraction_disagreements_m2"] == "0"
+
+
+# --- fix round 1 ---------------------------------------------------------------------------------
+
+
+def test_audit_interval_keeps_the_audit_width_when_no_concordant_label_flips():
+    # 200 items: 20 only M2 right, 10 only M1 right, 170 both right; the audit confirms the 30
+    # discordant items and finds no flip among the 20 sampled concordant ones
+    items = [f"i{k:03d}" for k in range(200)]
+    rows = []
+    for k, i in enumerate(items):
+        m2, m1 = (1.0, 0.0) if k < 20 else (0.0, 1.0) if k < 30 else (1.0, 1.0)
+        rows += [row(M2, i, mgsm_final_correct=m2), row(M1, i, mgsm_final_correct=m1)]
+    auto = F.differences(rows, [("M2", "M1")], ["accuracy"], n_resamples=2000, seed=0)[0]
+    labels = [{"stratum": "discordant", "correct_a": 1, "correct_b": 0}] * 20
+    labels += [{"stratum": "discordant", "correct_a": 0, "correct_b": 1}] * 10
+    labels += [{"stratum": "concordant", "correct_a": 1, "correct_b": 1}] * 20
+    inclusion = {
+        "discordant": {"population": 30, "sampled": 30},
+        "concordant": {"population": 170, "sampled": 20},
+    }
+    est, (lo, hi) = F.audit_corrected_difference(labels, inclusion, n_resamples=2000, seed=0)
+    assert math.isclose(est, auto["difference"]) and math.isclose(est, 0.05)
+    # 0 flips in 20 do not rule out flips among the other 150 concordant items: the corrected
+    # interval must be clearly wider than the automatic one, not about equal to it
+    assert hi - lo > 1.4 * (auto["ci_hi"] - auto["ci_lo"])
+    assert lo < auto["ci_lo"] and hi > auto["ci_hi"]
+
+
+def _fill_sheet(paths, out: Path) -> Path:
+    """The sheet labelled with what the extractor read (`none` where it read nothing)."""
+    key = {r["row_id"]: r for r in read_csv(paths.key)}
+    sheet = read_csv(paths.sheet)
+    for s in sheet:
+        for slot in ("1", "2"):
+            s[f"human_answer_{slot}"] = key[s["row_id"]][f"auto_answer_{slot}"] or "none"
+    with out.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_SHEET_FIELDS))
+        w.writeheader()
+        w.writerows(sheet)
+    return out
+
+
+def test_stale_audit_key_is_refused(tmp_path):
+    joined = _audit_joined()
+    inputs = [{"path": "items.csv", "sha256": "s1"}]
+    paths = F.export_eval_audit(
+        joined, "M2", "M1", n_concordant=3, out_dir=tmp_path / "s", key_dir=tmp_path / "k",
+        is_ignored=lambda _p: True, inputs=inputs,
+    )  # fmt: skip
+    meta = json.loads(paths.inclusion.read_text("utf-8"))
+    assert meta["discordant_items"] == ["mgsm-es-000", "mgsm-es-001", "mgsm-es-002"]
+    assert meta["run_ids"] == {"M2": [f"run-{M2}"], "M1": [f"run-{M1}"]}
+    assert meta["inputs"] == inputs
+    audit = F.read_audit_labels(_fill_sheet(paths, tmp_path / "l.csv"), paths.key)
+    F.check_audit_key(audit, joined, inputs=inputs)  # its own rows: accepted
+    # another evaluation over the same 10 items (same count, same strata sizes): refused
+    other_run = [{**r, "run_id": r["run_id"] + "-v2"} for r in joined]
+    with pytest.raises(ValueError, match="runs"):
+        F.check_audit_key(audit, other_run, inputs=inputs)
+    with pytest.raises(ValueError, match="sha256"):
+        F.check_audit_key(audit, joined, inputs=[{"path": "items.csv", "sha256": "s2"}])
+    flipped = [
+        {**r, "mgsm_final_correct": 0.0} if (r["item_id"], r["model"]) == ("mgsm-es-005", M2) else r
+        for r in joined
+    ]
+    with pytest.raises(ValueError, match="discordant"):
+        F.check_audit_key(audit, flipped, inputs=inputs)
+    # a sampled concordant item now wrong in both arms: same discordant set, other key row
+    drawn = next(r["item_id"] for r in read_csv(paths.key) if r["stratum"] == "concordant")
+    both = [{**r, "mgsm_final_correct": 0.0} if r["item_id"] == drawn else r for r in joined]
+    with pytest.raises(ValueError, match="automatic correctness"):
+        F.check_audit_key(audit, both, inputs=inputs)
+
+
+def test_human_answer_parser_refuses_ambiguous_number_formats():
+    where = "row r007 output 1"
+    assert F._human_answer("1600", where) == 1600.0
+    assert F._human_answer(" 3.5 ", where) == 3.5
+    assert F._human_answer("-2", where) == -2.0
+    assert F._human_answer("None", where) is None
+    for bad in ("1.600", "1,600", "12.345.678", "1.600,5", "1,600.5"):
+        with pytest.raises(ValueError, match=r"row r007 output 1: .*ambiguous"):
+            F._human_answer(bad, where)
+    for bad in ("3,5", "1e3", "3 500", "$40", "40 pesos"):
+        with pytest.raises(ValueError, match=r"row r007 output 1: .*digits only"):
+            F._human_answer(bad, where)
+    assert "1600" in F.AUDIT_INSTRUCTIONS and "not 1.600" in F.AUDIT_INSTRUCTIONS
+
+
+def test_q3_forgetting_rule_and_detection_limit():
+    items = [f"mgsm-en-{k:03d}" for k in range(10)]
+
+    def en(model, i, correct, ids):
+        r = row(model, i, lang="en", mgsm_final_correct=correct, mgsm_final_answer=5.0)
+        return {**r, "output_ids": ids, "stop_ids": [11]}
+
+    rows = [en(M0, i, 1.0, [1, 11]) for i in items]
+    rows += [en(M1, i, 0.95, [1, 11]) for i in items]  # the boundary, in floating point
+    rows += [en(M2, i, 0.94, [2, 11]) for i in items]
+    out = {r["comparison"]: r for r in F.q3(rows, **kw())}
+    m1, m2 = out["M1 - M0"], out["M2 - M0"]
+    assert m1["verdict"] == "no_detectable_forgetting" and math.isclose(m1["lower_bound"], -0.05)
+    assert m2["verdict"] == "forgetting_not_ruled_out"
+    assert m1["identical_output_ids_rate"] == 1.0 and m2["identical_output_ids_rate"] == 0.0
+    assert m1["same_answer_rate"] == 1.0
+    assert m1["worsened"] == 10 and m1["improved"] == 0
+    # the detection limit is the half-width of the paired CI
+    mixed = [en(M0, i, float(k % 2), [1, 11]) for k, i in enumerate(items)]
+    mixed += [en(M1, i, float(k % 3 == 0), [1, 11]) for k, i in enumerate(items)]
+    m = F.q3(mixed, arms=("M1",), **kw())[0]
+    assert m["detection_limit"] > 0
+    assert math.isclose(m["detection_limit"], (m["acc_ci_hi"] - m["acc_ci_lo"]) / 2)
+    assert F.q3(rows[:10], arms=("M2",), **kw())[0]["verdict"] == "undefined"
+    assert F.q3_verdict((float("nan"), 0.1)) == "undefined"
+    assert F.q3_verdict((-0.05, 0.1)) == "no_detectable_forgetting"
+    assert F.q3_verdict((-0.0500001, 0.1)) == "forgetting_not_ruled_out"
+
+
+def _run_cli(tmp_path, capsys, monkeypatch, **fixture) -> tuple[int, str, Path]:
+    items = _mgsm_fixture(tmp_path, **fixture)
+    script = _load_script()
+    monkeypatch.setattr(F, "git_ignored", lambda _p: True)
+    out = tmp_path / "out"
+    code = script.main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    return code, capsys.readouterr().err, out
+
+
+def test_ft_report_cli_writes_q3_for_mgsm_en(tmp_path, capsys, monkeypatch):
+    code, _err, out = _run_cli(tmp_path, capsys, monkeypatch, lang="en")
+    assert code == 0
+    q3 = read_csv(out / "mgsm-en_q3.csv")
+    assert [r["comparison"] for r in q3] == ["M1 - M0", "M2 - M0"]
+    assert all(r["verdict"] in F.Q3_VERDICTS and r["detection_limit"] for r in q3)
+    assert not (out / "q2.csv").exists()
+
+
+def test_ft_report_cli_refuses_an_unrecognised_setting(tmp_path, capsys, monkeypatch):
+    cells = _default_cells()
+    cells[2] = (M2, f"{F.CORE_SETTING}-lb", 1, 2.6, None)
+    code, err, out = _run_cli(tmp_path, capsys, monkeypatch, cells=cells)
+    assert code == 1 and "unrecognised setting 'ptau0.9-b32-lb'" in err
+    assert not out.exists()
+
+
+def test_ft_report_cli_refuses_mgsm_es_without_m2(tmp_path, capsys, monkeypatch):
+    cells = [c for c in _default_cells() if c[0] != M2]
+    code, err, out = _run_cli(tmp_path, capsys, monkeypatch, cells=cells)
+    assert code == 1 and "mgsm-es: no M2 cell" in err and not out.exists()
+
+
+def test_ft_report_cli_refuses_mgsm_en_without_m1(tmp_path, capsys, monkeypatch):
+    cells = [c for c in _default_cells() if c[0] not in (M1, f"{M1}-p50")]
+    code, err, out = _run_cli(tmp_path, capsys, monkeypatch, lang="en", cells=cells)
+    assert code == 1 and "mgsm-en: no M1 cell" in err and not out.exists()
+
+
+def test_ft_report_cli_refuses_cells_over_different_items(tmp_path, capsys, monkeypatch):
+    code, err, out = _run_cli(tmp_path, capsys, monkeypatch, drop=(2, 5))
+    assert code == 1 and "mgsm-es: cells cover different item sets" in err
+    assert not out.exists()

@@ -17,8 +17,12 @@ forward), `_agreement.csv` (same extracted answer, identical output ids, against
 M1), and when the cells exist `_e7.csv` (checkpoints against M0, with tokens seen), `_d2.csv` (the
 confidence-scale operating points against M2), `_e2_points.csv` and `_e2_overlap.csv` (tau
 curves; interpolation inside the overlapping tokens per forward only). MGSM-es also gets `q2.csv`
-(the design §7 verdict, delta a proportion). FLORES+ gets `_flores_rescore.csv` and
-`_flores_differences.csv` (chrF++, word breaks and forwards per word on the extracted translation).
+(the design §7 verdict, delta a proportion, with the unpaired items per arm) and MGSM-en
+`mgsm-en_q3.csv` (forgetting against M0, the detection limit and the agreement). FLORES+ gets
+`_flores_rescore.csv` and `_flores_differences.csv` (chrF++, word breaks and forwards per word on
+the extracted translation).
+It refuses (exit 1, nothing written) a model key or setting it does not recognise, cells of one
+benchmark and language over different item sets, and MGSM-es or MGSM-en without M0, M1 and M2.
 `manifest.json` records git SHA and dirty flag, the inputs and their sha256s, seed, resamples and
 delta.
 
@@ -26,7 +30,8 @@ delta.
 concordant ones drawn with the seed) to DIR, and its key and inclusion probabilities to
 `--audit-key-dir`, which must be ignored by git (the key un-blinds the sheet; never share or
 commit it). `--audit-labels SHEET.csv --audit-key KEY.csv` read the labelled sheet back (labels
-needed for both strata) and add the human-corrected paired accuracy difference, its interval and
+needed for both strata; a key drawn from other runs, other items.csv files or another
+discordant set is refused) and add the human-corrected paired accuracy difference, its interval and
 the resulting Q2 verdict next to the automatic one in `q2.csv`.
 Definitions: `dllm_planners.analysis.ft_es`. Not reviewed by a human.
 """
@@ -51,7 +56,36 @@ from dllm_planners.analysis.items import LATE_COLUMNS, items_csv_has_columns, re
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_KEY_DIR = ROOT / "artifacts" / "ft-es" / "eval-audit-key"
 Q2_GROUP = ("mgsm", "es")
+Q3_GROUP = ("mgsm", "en")
 ARMS = ("M0", "M1", "M2")
+# groups that must hold all three arms (design §7: Q1/Q2 on MGSM-es, Q3 on MGSM-en)
+REQUIRED_ARMS = {Q2_GROUP: ARMS, Q3_GROUP: ARMS}
+SRC_SHA = "_items_sha256"  # the items.csv each row came from (internal column)
+
+
+def check_inputs(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Reasons to refuse before any table is written (`ft_es.check_cells`, plus the arms each
+    required group must hold)."""
+    problems = F.check_cells(rows)
+    present: dict[tuple[str, str], set[str]] = {}
+    for r in rows:
+        present.setdefault((str(r["benchmark"]), str(r["lang"])), set()).add(F.cell_label(r))
+    for group, need in REQUIRED_ARMS.items():
+        if group in present:
+            missing = [a for a in need if a not in present[group]]
+            if missing:
+                problems.append(f"{group[0]}-{group[1]}: no {', '.join(missing)} cell")
+    return problems
+
+
+def q2_inputs(rows: Sequence[Mapping[str, Any]], inputs: Sequence[Mapping[str, Any]]) -> list:
+    """The items.csv files that hold the MGSM-es M1 and M2 rows (what an audit key belongs to)."""
+    shas = {
+        r[SRC_SHA]
+        for r in rows
+        if (r["benchmark"], r["lang"]) == Q2_GROUP and F.cell_label(r) in ("M1", "M2")
+    }
+    return [dict(x) for x in inputs if x["sha256"] in shas]
 
 
 def _sha256(path: Path) -> str:
@@ -133,8 +167,10 @@ def report_group(
         agree.append({"base": base, "other": other, **F.agreement(rows_b, rows_o)})
     out("agreement", agree)
     q2_row = None
-    if (bench, lang) == Q2_GROUP and {"M1", "M2"} <= set(arms):
+    if (bench, lang) == Q2_GROUP:
         q2_row = F.q2(joined, delta=delta, **kw)
+    if (bench, lang) == Q3_GROUP:
+        out("q3", F.q3(joined, delta=delta, **kw))
     if any("-p" in label and "@" not in label for label in labels):
         out("e7", F.e7_table(joined, artifacts_root=artifacts_root, **kw))
     if any("@cs" in label for label in labels):
@@ -151,15 +187,22 @@ def report_group(
 
 
 def add_audit_correction(
-    q2_row: dict[str, Any], audit: F.AuditLabels, n_paired: int, kw: dict[str, Any], delta: float
+    q2_row: dict[str, Any],
+    audit: F.AuditLabels,
+    joined: Sequence[Mapping[str, Any]],
+    inputs: Sequence[Mapping[str, Any]],
+    kw: dict[str, Any],
+    delta: float,
 ) -> dict[str, Any]:
+    """The corrected Q2 columns; ValueError when the key does not belong to these rows."""
     if (audit.a, audit.b) != ("M2", "M1"):
-        raise SystemExit(f"the audit key compares {audit.a} - {audit.b}, Q2 needs M2 - M1")
+        raise ValueError(f"the audit key compares {audit.a} - {audit.b}, Q2 needs M2 - M1")
     recorded = sum(int(s["population"]) for s in audit.inclusion.values())
-    if recorded != n_paired:
-        raise SystemExit(
-            f"the audit key covers {recorded} paired items, the rows {n_paired}: a stale key?"
+    if recorded != q2_row["acc_n_paired"]:
+        raise ValueError(
+            f"the audit key covers {recorded} paired items, the rows {q2_row['acc_n_paired']}"
         )
+    F.check_audit_key(audit, joined, inputs=inputs)
     est, (lo, hi) = F.audit_corrected_difference(
         audit.labels, audit.inclusion, n_resamples=kw["n_resamples"], seed=kw["seed"]
     )
@@ -201,8 +244,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{path}: no {', '.join(LATE_COLUMNS)} columns; rebuild it", file=sys.stderr)
             return 1
         file_rows = read_items_csv(path)
-        rows += file_rows
-        inputs.append({"path": str(path), "sha256": _sha256(path), "rows": len(file_rows)})
+        sha = _sha256(path)
+        rows += [{**r, SRC_SHA: sha} for r in file_rows]
+        inputs.append({"path": str(path), "sha256": sha, "rows": len(file_rows)})
+    problems = check_inputs(rows)
+    if problems:
+        for p in problems:
+            print(f"refused: {p}", file=sys.stderr)
+        return 1
     joined = F.join_rows(rows, args.runs_dir, datasets_dir=args.datasets_dir)
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in joined:
@@ -226,12 +275,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("--audit-out: no MGSM-es rows", file=sys.stderr)
             return 1
         paths = F.export_eval_audit(
-            q2_rows, "M2", "M1", seed=args.seed, out_dir=args.audit_out, key_dir=args.audit_key_dir
-        )
+            q2_rows, "M2", "M1", seed=args.seed, out_dir=args.audit_out,
+            key_dir=args.audit_key_dir, inputs=q2_inputs(rows, inputs),
+        )  # fmt: skip
         audit_record["export"] = {
             "sheet": str(paths.sheet),
             "sheet_sha256": _sha256(paths.sheet),
             "key": str(paths.key),
+            "inclusion_sha256": _sha256(paths.inclusion),
             "inclusion": json.loads(paths.inclusion.read_text("utf-8")),
         }
         print(f"{paths.sheet}: blinded audit sheet; key {paths.key} (never share or commit it)")
@@ -240,11 +291,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("--audit-labels: no Q2 (MGSM-es M1 and M2 rows)", file=sys.stderr)
             return 1
         audit = F.read_audit_labels(args.audit_labels, args.audit_key)
-        q2_row = add_audit_correction(q2_row, audit, q2_row["acc_n_paired"], kw, args.delta)
+        try:
+            q2_row = add_audit_correction(
+                q2_row, audit, q2_rows, q2_inputs(rows, inputs), kw, args.delta
+            )
+        except ValueError as err:
+            print(f"refused: {err}", file=sys.stderr)
+            return 1
         audit_record["labels"] = {
             "sheet": str(args.audit_labels),
             "sheet_sha256": _sha256(args.audit_labels),
             "key_sha256": _sha256(args.audit_key),
+            "inclusion_sha256": _sha256(args.audit_key.parent / F.AUDIT_INCLUSION_NAME),
         }
     if q2_row is not None:
         written.append(write_table(args.out_dir / "q2.csv", [q2_row]))
