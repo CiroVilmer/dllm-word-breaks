@@ -15,11 +15,18 @@ Sources (revisions pinned in `REVISIONS` from HF metadata on 2026-12-02 [measure
 answer". The data are not index-aligned [measured: 2026-12-02]: only 5,577 of the 7,473 rows share
 the `####` answer at the same index; the Spanish file is the English one with shifted blocks
 (28 offset changes, offsets from -1 to +46, e.g. es[45] is en[46]) and has 52 duplicate
-questions. So `alignment` pairs each Spanish row with the unique English train row that has the
-same final answer and the same multiset of numbers in the question, searched globally and
-one-to-one (controller ruling 2026-12-02). The goal is unchanged: identity of origin with GSM8K
-train (hence disjoint from MGSM, which is GSM8K test, by construction) plus number
-correspondence. Ciro reviews this rule at the data freeze before S2.
+questions. So `alignment` pairs Spanish and English train rows by key = (final answer, multiset
+of numbers in the question), searched globally (controller rulings 2026-12-02). Two modes:
+`strict` keeps only keys with exactly one row on each side; `ordered` (the default) first
+collapses identical Spanish texts within a key, then pairs the key's Spanish rows with its
+English rows in index order, up to min(m, k) (`tie_resolved` counts the pairs this recovers;
+the translation largely preserves order, so the pairing is deterministic and plausibly right,
+but the English index of a tied pair is unverified [hypothesis]). The goal is unchanged:
+identity of origin with GSM8K train (hence disjoint from MGSM, which is GSM8K test, by
+construction) plus number correspondence; it holds in both modes, since every candidate of a key
+is a GSM8K train row with the same answer and numbers. Ciro reviews both the alignment mode and
+the shape-based number rule below (a deviation from locale-specific rules) at the data freeze
+before S2.
 
 **Numbers** (`numbers`, `final_answer`). Only digit numbers count, never number words. The
 Spanish file mostly keeps the English conventions ("20,000", "2.5") [measured: 2026-12-02,
@@ -33,14 +40,17 @@ languages and resolves each token by its shape:
 - anything else ("1.2.3") is read as separate integers, the same on both sides;
 - values are canonical decimal strings ("3.50" -> "3.5", "1000").
 So "2,500" is 2500 in both languages (strict Spanish would read 2.5): the shape rule follows what
-the translation does. A sentence-final dot ("cuesta 5.") is not a decimal.
+the translation does. It fails safe: a misread number only breaks the key match, so the row is
+dropped as `unaligned`, never paired wrongly. A sentence-final dot ("cuesta 5.") is not a decimal.
 
 **Screens.** `screen_math` (order: answer_mismatch, numbers_mismatch, embedded_solution, too_long,
 not_spanish) and `screen_general` (too_long, not_spanish, overlap_eval). Language: fastText
 `lid.176` top-1 on the text joined into one line must be `es` with probability above
 `language_fidelity.THRESHOLD`, the line rule of `language_fidelity@1`. Evaluation overlap:
 8-grams of `norm_words` against all 250 MGSM test questions in es and en and the FLORES+ dev and
-devtest sentences in es and en (`eval_banned_ngrams` refuses an incomplete source set). Math
+devtest sentences in es and en (`eval_banned_ngrams` refuses an incomplete source set); an
+evaluation text shorter than 8 words is banned as a contiguous run anywhere in the prompt
+(`overlaps`). Math
 prompts are not 8-gram screened: their disjointness from MGSM comes from the alignment, and an
 8-gram check could not catch a second translation of the same English (design §4).
 
@@ -121,7 +131,8 @@ VAL_FRAC = 0.05
 PILOT_TRAIN = 1200
 PILOT_VAL = 100
 
-ALIGN_REASONS = ("unaligned", "ambiguous")
+ALIGN_MODES = ("ordered", "strict")
+ALIGN_REASONS = ("unaligned", "duplicate_es", "ambiguous")
 MATH_REASONS = (
     "answer_mismatch",
     "numbers_mismatch",
@@ -205,42 +216,84 @@ def _key(question: str, answer: str) -> tuple[str, tuple[str, ...]] | None:
 
 
 def alignment(
-    es_rows: Sequence[Mapping[str, str]], en_rows: Sequence[Mapping[str, str]]
+    es_rows: Sequence[Mapping[str, str]],
+    en_rows: Sequence[Mapping[str, str]],
+    *,
+    mode: str = "ordered",
 ) -> tuple[list[MathRow], Counter[str]]:
-    """One-to-one content alignment (module doc): each Spanish row maps to the unique English row
-    with its (final answer, number multiset). Dropped: `unaligned` (no English row, or no final
-    answer), `ambiguous` (several English rows match, or several Spanish rows claim the same
-    English row: all of them are dropped). Rows sorted by English index."""
-    index: dict[tuple[str, tuple[str, ...]], list[int]] = {}
+    """Content alignment by key = (final answer, number multiset) (module doc). Returns the rows
+    (sorted by English index) and a Counter with the drops `unaligned`, `duplicate_es`,
+    `ambiguous` and the non-drop count `tie_resolved`.
+
+    Both modes: a Spanish row without a final answer, or whose key no English row has, is
+    `unaligned`.
+    - `strict`: a Spanish row maps only to the unique English row with its key; a key with
+      several English rows makes its Spanish rows `ambiguous`, and Spanish rows that claim the
+      same English row are all `ambiguous`.
+    - `ordered` (default): within a key, Spanish rows with identical question text collapse to
+      the lowest Spanish index (the others are `duplicate_es`); then the key's m Spanish rows
+      (by Spanish index) pair in order with its k English rows (by English index), up to
+      min(m, k); excess Spanish rows are `ambiguous`. Pairs made in a key with m > 1 or k > 1
+      (after the collapse) count as `tie_resolved`: identity of origin (some GSM8K train row with
+      the same answer and numbers) holds for them; only which English index is uncertain."""
+    if mode not in ALIGN_MODES:
+        raise ValueError(f"alignment mode must be one of {ALIGN_MODES}, got {mode!r}")
+    en_by_key: dict[tuple[str, tuple[str, ...]], list[int]] = {}
     for j, row in enumerate(en_rows):
         key = _key(row["question"], row["answer"])
         if key is not None:
-            index.setdefault(key, []).append(j)
-    drops: Counter[str] = Counter()
-    claims: dict[int, list[int]] = {}
+            en_by_key.setdefault(key, []).append(j)
+    stats: Counter[str] = Counter()
+    es_by_key: dict[tuple[str, tuple[str, ...]], list[int]] = {}
     for i, row in enumerate(es_rows):
         key = _key(row["question"], row["answer"])
-        matches = index.get(key, []) if key is not None else []
-        if not matches:
-            drops["unaligned"] += 1
-        elif len(matches) > 1:
-            drops["ambiguous"] += 1
+        if key is None or key not in en_by_key:
+            stats["unaligned"] += 1
         else:
-            claims.setdefault(matches[0], []).append(i)
-    rows = []
-    for j in sorted(claims):
-        if len(claims[j]) > 1:
-            drops["ambiguous"] += len(claims[j])
+            es_by_key.setdefault(key, []).append(i)
+    pairs: list[tuple[int, int]] = []  # (English index, Spanish index)
+    for key, es_idx in es_by_key.items():
+        en_idx = en_by_key[key]
+        if mode == "strict":
+            if len(en_idx) == 1 and len(es_idx) == 1:
+                pairs.append((en_idx[0], es_idx[0]))
+            else:
+                stats["ambiguous"] += len(es_idx)
             continue
-        es, en = es_rows[claims[j][0]], en_rows[j]
-        rows.append(MathRow(j, es["question"], es["answer"], en["question"], en["answer"]))
-    return rows, drops
+        seen: set[str] = set()
+        unique = []
+        for i in es_idx:  # ascending Spanish index
+            text = es_rows[i]["question"].strip()
+            if text in seen:
+                stats["duplicate_es"] += 1
+            else:
+                seen.add(text)
+                unique.append(i)
+        n_pairs = min(len(unique), len(en_idx))
+        pairs.extend(zip(en_idx[:n_pairs], unique[:n_pairs], strict=True))
+        stats["ambiguous"] += len(unique) - n_pairs
+        if len(unique) > 1 or len(en_idx) > 1:
+            stats["tie_resolved"] += n_pairs
+    rows = [
+        MathRow(
+            j,
+            es_rows[i]["question"],
+            es_rows[i]["answer"],
+            en_rows[j]["question"],
+            en_rows[j]["answer"],
+        )
+        for j, i in sorted(pairs)
+    ]
+    return rows, stats
 
 
 def align_gsm8k(
-    es_rows: Sequence[Mapping[str, str]], en_rows: Sequence[Mapping[str, str]]
+    es_rows: Sequence[Mapping[str, str]],
+    en_rows: Sequence[Mapping[str, str]],
+    *,
+    mode: str = "ordered",
 ) -> list[MathRow]:
-    return alignment(es_rows, en_rows)[0]
+    return alignment(es_rows, en_rows, mode=mode)[0]
 
 
 # ---------------------------------------------------------------- screens
@@ -351,9 +404,22 @@ def screen_general(
         return "too_long"
     if not _is_spanish(text, identifier):
         return "not_spanish"
-    if any(g in banned for g in ngrams(norm_words(text), n)):
+    if overlaps(norm_words(text), banned, n):
         return "overlap_eval"
     return None
+
+
+def overlaps(words: Sequence[str], banned: set[tuple[str, ...]], n: int = NGRAM_N) -> bool:
+    """True when `words` contains a banned n-gram, or a banned evaluation text shorter than n
+    words as a contiguous run anywhere (every window of 1..n-1 words is looked up too; only the
+    short banned texts have those lengths), or is itself shorter than n and banned."""
+    if any(g in banned for g in ngrams(words, n)):
+        return True
+    for size in range(1, min(n, len(words) + 1)):
+        for start in range(len(words) - size + 1):
+            if tuple(words[start : start + size]) in banned:
+                return True
+    return False
 
 
 # ---------------------------------------------------------------- groups, split, pilot
@@ -458,13 +524,14 @@ def build_prompts(
     max_math_chars: int = MAX_MATH_CHARS,
     max_ratio: float = MAX_RATIO,
     max_general_chars: int = MAX_GENERAL_CHARS,
+    alignment_mode: str = "ordered",
 ) -> tuple[list[DatasetItem], dict[str, Any]]:
     """The full prompt set and its counts. Math: every aligned row that passes `screen_math`
     (id `gsm-<English index>`, answer = the English gold). General: Bactrian-X rows in the order
     of `random.Random(seed).shuffle`, screened until `n_general` pass (id `bx-<row index>`).
     Then the duplicate-group split over both sources together."""
-    math_rows, align_drops = alignment(es_rows, en_rows)
-    math_drops: Counter[str] = Counter(align_drops)
+    math_rows, align_stats = alignment(es_rows, en_rows, mode=alignment_mode)
+    math_drops: Counter[str] = Counter({r: align_stats[r] for r in ALIGN_REASONS})
     prompts: list[tuple[str, str, str, str | None]] = []  # id, text, source, answer
     for row in math_rows:
         reason = screen_math(
@@ -510,7 +577,9 @@ def build_prompts(
             SOURCE_GSM: {
                 "rows": len(es_rows),
                 "en_rows": len(en_rows),
+                "alignment_mode": alignment_mode,
                 "aligned": len(math_rows),
+                "tie_resolved": align_stats["tie_resolved"],
                 "dropped": _ordered(math_drops, ALIGN_REASONS + MATH_REASONS),
                 "kept": sum(1 for p in prompts if p[2] == SOURCE_GSM),
             },
@@ -535,6 +604,7 @@ def build_prompts(
             "max_math_chars": max_math_chars,
             "max_ratio": max_ratio,
             "max_general_chars": max_general_chars,
+            "alignment_mode": alignment_mode,
             "ngram_n": NGRAM_N,
             "lid_threshold": LID_THRESHOLD,
             "solution_re": SOLUTION_RE.pattern,

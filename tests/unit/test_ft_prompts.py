@@ -4,6 +4,7 @@ the pilot subset, and the written DatasetItem file. No network, no fastText mode
 
 from __future__ import annotations
 
+import random
 from collections import Counter
 
 import pytest
@@ -69,7 +70,7 @@ def _es(q: str, a: str) -> dict:
     return {"question": q, "answer": f"trabajo #### {a}"}
 
 
-def test_align_gsm8k_by_content_with_shifted_rows():
+def _shifted_fixture():
     en = [
         _en("Tom has 2 cats and 3 dogs.", "5"),  # 0
         _en("A box holds 12 pens; 4 are red.", "8"),  # 1
@@ -87,15 +88,72 @@ def test_align_gsm8k_by_content_with_shifted_rows():
         _es("Bob compra 6 manzanas a $1.50 cada una.", "9"),  # en 3 or 4: ambiguous
         _es("Lía tiene 99 globos.", "1"),  # no English row: unaligned
     ]
-    rows, drops = P.alignment(es, en)
+    return es, en
+
+
+def test_strict_alignment_keeps_only_unique_keys_with_shifted_rows():
+    es, en = _shifted_fixture()
+    rows, stats = P.alignment(es, en, mode="strict")
     assert sorted((r.idx, r.q_es) for r in rows) == [
         (0, "Tom tiene 2 gatos y 3 perros."),
         (1, "Una caja tiene 12 lápices; 4 son rojos."),
         (5, "Max corre 5 km durante 1.000 días."),
     ]
     assert {r.idx: r.q_en for r in rows}[5] == "Max runs 5 km on 1,000 days."
-    assert drops == Counter({"ambiguous": 3, "unaligned": 1})
+    assert stats == Counter({"ambiguous": 3, "unaligned": 1})
+    assert P.align_gsm8k(es, en, mode="strict") == rows
+    with pytest.raises(ValueError, match="mode"):
+        P.alignment(es, en, mode="window")
+
+
+def test_ordered_alignment_resolves_ties_in_index_order_with_shifted_rows():
+    es, en = _shifted_fixture()
+    rows, stats = P.alignment(es, en)  # ordered is the default
+    assert [(r.idx, r.q_es) for r in rows] == [
+        (0, "Tom tiene 2 gatos y 3 perros."),
+        (1, "Una caja tiene 12 lápices; 4 son rojos."),
+        (2, "Sue lee 10 páginas al día durante 7 días."),  # m = 2 > k = 1: lowest es index
+        (3, "Bob compra 6 manzanas a $1.50 cada una."),  # m = 1 < k = 2: lowest en index
+        (5, "Max corre 5 km durante 1.000 días."),
+    ]
+    assert stats == Counter({"ambiguous": 1, "unaligned": 1, "tie_resolved": 2})
     assert P.align_gsm8k(es, en) == rows
+
+
+def test_ordered_tie_break_cases():
+    # one key (numbers 2 and 7, the given answer) per case
+    def en_rows(answer, k):
+        return [_en(f"English {'ABC'[j]}: 2 and 7.", answer) for j in range(k)]
+
+    def es_rows(answer, m):
+        return [_es(f"Español {'ABC'[i]}: 2 y 7.", answer) for i in range(m)]
+
+    # m < k: the Spanish rows take the first English rows, in order
+    rows, stats = P.alignment(es_rows("9", 2), en_rows("9", 3))
+    assert [(r.idx, r.q_es) for r in rows] == [(0, "Español A: 2 y 7."), (1, "Español B: 2 y 7.")]
+    assert stats == Counter({"tie_resolved": 2})
+    # m = k: in order, never crossed
+    rows, stats = P.alignment(es_rows("9", 3), en_rows("9", 3))
+    assert [(r.idx, r.q_es[:9]) for r in rows] == [
+        (0, "Español A"),
+        (1, "Español B"),
+        (2, "Español C"),
+    ]
+    assert stats == Counter({"tie_resolved": 3})
+    # m > k: the excess Spanish rows (highest indices) are ambiguous
+    rows, stats = P.alignment(es_rows("9", 3), en_rows("9", 1))
+    assert [(r.idx, r.q_es) for r in rows] == [(0, "Español A: 2 y 7.")]
+    assert stats == Counter({"tie_resolved": 1, "ambiguous": 2})
+    # identical Spanish texts collapse to the lowest index before pairing; no tie after that
+    same = [_es("Igual: 2 y 7.", "9"), _es("Otra: 2 y 7.", "4"), _es(" Igual: 2 y 7.", "9")]
+    rows, stats = P.alignment(same, en_rows("9", 1))
+    assert [(r.idx, r.q_es) for r in rows] == [(0, "Igual: 2 y 7.")]
+    assert stats == Counter({"duplicate_es": 1, "unaligned": 1})
+    # strict mode drops every tie (the old behaviour)
+    rows, stats = P.alignment(es_rows("9", 2), en_rows("9", 3), mode="strict")
+    assert rows == [] and stats == Counter({"ambiguous": 2})
+    rows, stats = P.alignment(same, en_rows("9", 1), mode="strict")
+    assert rows == [] and stats == Counter({"ambiguous": 2, "unaligned": 1})
 
 
 def test_align_and_screen_math_reasons():
@@ -181,6 +239,27 @@ def test_overlap_eval_uses_every_banned_split():
         P.eval_banned_ngrams({"es": mgsm["es"][:1], "en": mgsm["en"]}, flores, mgsm_n=2)
 
 
+def test_short_eval_sentence_embedded_in_a_longer_prompt_is_overlap():
+    short_en = "No one was inside the apartment."  # 6 words: shorter than one 8-gram
+    short_es = "Él dijo que construyó un timbre wifi."  # 7 words
+    mgsm, flores = _eval_sources()
+    flores = {
+        "dev": {"es": flores["dev"]["es"], "en": [*flores["dev"]["en"], short_en]},
+        "devtest": {"es": [*flores["devtest"]["es"], short_es], "en": flores["devtest"]["en"]},
+    }
+    banned = P.eval_banned_ngrams(mgsm, flores, mgsm_n=2)
+    for prompt in (
+        f"Traduce al español la frase siguiente, por favor: {short_en}",
+        f"Explica qué quiso decir en la entrevista cuando {short_es.lower()} y por qué",
+    ):
+        assert P.screen_general(prompt, identifier=ID, banned=banned) == "overlap_eval", prompt
+    # a prompt sharing only part of the short sentence passes
+    partial = (
+        "Explica qué quiso decir en la entrevista cuando dijo que construyó una casa en el pueblo"
+    )
+    assert P.screen_general(partial, identifier=ID, banned=banned) is None
+
+
 def test_screen_general_reasons_and_prompt_format():
     assert P.bactrian_prompt("Resume el texto.", "") == "Resume el texto."
     assert (
@@ -224,38 +303,50 @@ def test_dedup_then_split_keeps_groups_together_and_is_seeded():
     assert P.split_by_group(ids, groups, val_frac=0.25, seed=1) != split
 
 
-def _items(n_gsm: int, n_bx: int, val_every: int):
-    items = []
-    for k in range(n_gsm + n_bx):
-        source = P.SOURCE_GSM if k < n_gsm else P.SOURCE_BX
-        split = "val" if k % val_every == 0 else "train"
-        items.append(
-            P.make_item(
-                f"{'gsm' if source == P.SOURCE_GSM else 'bx'}-{k}",
-                f"Texto de la pregunta {k}",
-                source=source,
-                split=split,
-                answer="1" if source == P.SOURCE_GSM else None,
-            )
-        )
-    return items
+def _grouped_items(seed: int = 0):
+    """Items built the way `build_prompts` builds them: texts with many duplicates, groups from
+    `dedup_groups`, splits from `split_by_group`."""
+    rng = random.Random(seed)
+    texts, sources = [], []
+    for k in range(400):  # 400 distinct texts, each repeated 1-5 times (varied case/punctuation)
+        source = P.SOURCE_GSM if k < 240 else P.SOURCE_BX
+        for r in range(rng.randint(1, 5)):
+            base = f"Texto de la pregunta número {k}"
+            texts.append(base.upper() + "!" if r % 2 else base)
+            sources.append(source)
+    ids = [f"{'gsm' if s == P.SOURCE_GSM else 'bx'}-{i}" for i, s in enumerate(sources)]
+    groups = P.dedup_groups(texts)
+    split = P.split_by_group(ids, groups, val_frac=0.2, seed=seed)
+    items = [
+        P.make_item(i, t, source=s, split=split[i], answer="1" if s == P.SOURCE_GSM else None)
+        for i, t, s in zip(ids, texts, sources, strict=True)
+    ]
+    return items, dict(zip(ids, groups, strict=True))
 
 
 def test_pilot_train_and_val_groups_are_disjoint():
-    items = _items(n_gsm=600, n_bx=400, val_every=10)
-    pilot = P.pilot_subset(items, n_train=120, n_val=10, seed=0)
+    items, group_of = _grouped_items()
+    assert max(Counter(group_of.values()).values()) > 1  # the fixture has real duplicate groups
+    pilot = P.pilot_subset(items, n_train=300, n_val=60, seed=0)
     train = [i for i in pilot if i.tags[1] == "train"]
     val = [i for i in pilot if i.tags[1] == "val"]
-    assert (len(train), len(val)) == (120, 10)
-    groups = dict(zip([i.id for i in items], P.dedup_groups([i.text for i in items]), strict=True))
-    assert not {groups[i.id] for i in train} & {groups[i.id] for i in val}
-    # proportional by source: 60/40 in the full set
-    assert Counter(i.tags[0] for i in train) == {P.SOURCE_GSM: 72, P.SOURCE_BX: 48}
-    assert Counter(i.tags[0] for i in val) == {P.SOURCE_GSM: 6, P.SOURCE_BX: 4}
+    assert (len(train), len(val)) == (300, 60)
+    assert not {group_of[i.id] for i in train} & {group_of[i.id] for i in val}
+    # negative control: the same draw sizes from splits that ignore groups do straddle groups,
+    # so the assertion above can fail
+    shuffled = random.Random(0).sample(items, len(items))
+    naive_train, naive_val = shuffled[:300], shuffled[300:360]
+    assert {group_of[i.id] for i in naive_train} & {group_of[i.id] for i in naive_val}
+    # proportional by source within each split, from the split's own shares
+    for split, chosen, n in (("train", train, 300), ("val", val, 60)):
+        pool = Counter(i.tags[0] for i in items if i.tags[1] == split)
+        got = Counter(i.tags[0] for i in chosen)
+        for source in pool:
+            assert abs(got[source] - n * pool[source] / sum(pool.values())) < 1
     assert {i.id for i in pilot} <= {i.id for i in items}
-    assert P.pilot_subset(items, n_train=120, n_val=10, seed=0) == pilot
+    assert P.pilot_subset(items, n_train=300, n_val=60, seed=0) == pilot
     with pytest.raises(ValueError, match="val"):
-        P.pilot_subset(items, n_train=120, n_val=1000, seed=0)
+        P.pilot_subset(items, n_train=300, n_val=10_000, seed=0)
 
 
 def test_prompts_written_as_valid_dataset_items(tmp_path):

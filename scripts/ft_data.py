@@ -3,7 +3,7 @@
 Usage:
     uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-v1.jsonl
     uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-pilot-v1.jsonl --pilot
-        [--seed 0] [--n-general 5000] [--offline]
+        [--seed 0] [--n-general 5000] [--alignment ordered|strict] [--offline]
 
 `prompts` builds the Spanish prompt set (`dllm_planners.training.prompts`): GSM8K-train math
 prompts from `Danielbrdz/gsm8k-ES` aligned by content to `openai/gsm8k`, plus Bactrian-X `es`
@@ -75,7 +75,7 @@ def _versions() -> dict:
     return out
 
 
-def cmd_prompts(out: Path, pilot: bool, seed: int, n_general: int) -> int:
+def cmd_prompts(out: Path, pilot: bool, seed: int, n_general: int, alignment: str) -> int:
     from dllm_planners.data.benchmarks import hf_file
     from dllm_planners.metrics.lid import get_identifier
     from dllm_planners.trace.manifest import git_info
@@ -114,6 +114,7 @@ def cmd_prompts(out: Path, pilot: bool, seed: int, n_general: int) -> int:
         identifier=identifier,
         n_general=n_general,
         seed=seed,
+        alignment_mode=alignment,
     )
     full_sha = P.dataset_sha256(items)
     record: dict = {"kind": "ft-es-prompts", "version": "v1", "pilot": pilot}
@@ -148,6 +149,7 @@ def cmd_prompts(out: Path, pilot: bool, seed: int, n_general: int) -> int:
                 "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
                 "argv": sys.argv[1:],
                 "seed": seed,
+                "alignment_mode": alignment,
                 "git": git_info(),
                 "versions": _versions(),
                 "lid": identifier.info(),
@@ -176,11 +178,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pilot", action="store_true", help="write the pilot subset instead")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--n-general", type=int, default=5000)
+    p.add_argument(
+        "--alignment",
+        choices=("ordered", "strict"),
+        default="ordered",
+        help="math alignment mode (training.prompts.alignment); default ordered",
+    )
     p.add_argument("--offline", action="store_true", help="read the HF cache only")
     args = parser.parse_args(argv)
     if args.offline:  # before huggingface_hub is imported
         os.environ["HF_HUB_OFFLINE"] = "1"
-    return cmd_prompts(args.out, args.pilot, args.seed, args.n_general)
+    return cmd_prompts(args.out, args.pilot, args.seed, args.n_general, args.alignment)
 
 
 if __name__ == "__main__":
