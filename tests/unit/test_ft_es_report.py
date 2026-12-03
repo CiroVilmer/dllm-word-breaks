@@ -1,0 +1,608 @@
+"""The Spanish fine-tune report layer (`analysis/ft_es.py`, plan 2026-12-02 Task 10): side-by-side
+tables and paired differences, the Q2 verdict in proportions, the empty-output sensitivity, output
+agreement, the blinded audit of discordant answers with its stratum-weighted correction, and the
+FLORES+ rescoring on the extracted translation span (checked against the checkpoint-1 script's own
+output on the same fixture). CPU only, no model, no dictionaries (fake lexicon), small resamples."""
+
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+from dllm_planners.analysis import ft_es as F
+from dllm_planners.scoring.flores import flores_text, score_hypotheses
+from tests.support.fake_lexicon import fake_lexicon
+from tests.support.word_traces import make_manifest, make_result, write_run
+
+ROOT = Path(__file__).resolve().parents[2]
+CP1 = ROOT / "reports" / "nemotron_checkpoint_1"
+B = 200  # bootstrap resamples in tests (production default: 10,000)
+M0, M1, M2 = F.ARM_MODELS["M0"], F.ARM_MODELS["M1"], F.ARM_MODELS["M2"]
+
+
+def row(model: str, item: str, **cols):
+    """A minimal items.csv-like row of the MGSM-es core cell."""
+    base = {
+        "model": model,
+        "setting": F.CORE_SETTING,
+        "benchmark": "mgsm",
+        "lang": "es",
+        "item_id": item,
+        "run_id": f"run-{model}",
+        "seed": 0,
+        "mgsm_final_correct": 1.0,
+        "mgsm_final_answer": 5.0,
+        "quality_primary": 1.0,
+        "tpf_content": 2.0,
+        "n_content": 100,
+        "nfe_total": 51,
+        "nfe_gen": 50,
+        "out_words": 40,
+        "bw_broken": 0,
+        "bw_words": 40,
+        "truncated": False,
+    }
+    base.update(cols)
+    return base
+
+
+def kw():
+    return {"n_resamples": B, "seed": 0}
+
+
+def read_csv(path: Path) -> list[dict]:
+    with Path(path).open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+# --- Q2 ------------------------------------------------------------------------------------------
+
+
+def test_q2_verdict_end_to_end_from_rows():
+    items = [f"i{k:02d}" for k in range(10)]
+
+    def rows_with(acc_m2: float, tpf_m2: float | None):
+        out = [row(M1, i, mgsm_final_correct=1.0, tpf_content=2.0) for i in items]
+        out += [row(M2, i, mgsm_final_correct=acc_m2, tpf_content=tpf_m2) for i in items]
+        return out
+
+    # every item gives the same M2 - M1, so every resample does: the CI bounds are the difference
+    # itself, computed in floating point (0.95 summed ten times, over 10, minus 1 is not -0.05)
+    within = F.q2(rows_with(0.95, 2.5), **kw())
+    assert within["tpf_ci_lo"] > 0
+    assert within["acc_ci_lo"] != -0.05 and math.isclose(within["acc_ci_lo"], -0.05)
+    assert within["verdict"] == "more_tpf_quality_within_margin"
+    loss = F.q2(rows_with(0.94, 2.5), **kw())
+    assert loss["verdict"] == "more_tpf_quality_loss_not_ruled_out"
+    # M2 has only empty outputs: no tokens per forward on any item, the CI is undefined
+    undefined = F.q2(rows_with(0.95, None), **kw())
+    assert undefined["verdict"] == "undefined"
+    # the rule itself, at the edges
+    assert F.q2_verdict((0.1, 0.3), (-0.05, 0.02)) == "more_tpf_quality_within_margin"
+    assert F.q2_verdict((0.1, 0.3), (-0.0500001, 0.02)) == "more_tpf_quality_loss_not_ruled_out"
+    assert F.q2_verdict((0.0, 0.3), (0.0, 0.1)) == "no_tpf_difference"
+    assert F.q2_verdict((-0.2, 0.3), (0.0, 0.1)) == "no_tpf_difference"
+    assert F.q2_verdict((-0.3, -0.1), (0.0, 0.1)) == "less_tpf"
+    assert F.q2_verdict((float("nan"), 0.3), (0.0, 0.1)) == "undefined"
+    assert F.q2_verdict((0.1, 0.3), (None, 0.1)) == "undefined"
+    assert F.q2_verdict(None, (0.0, 0.1)) == "undefined"
+    assert set(F.Q2_VERDICTS) == {
+        "more_tpf_quality_within_margin",
+        "more_tpf_quality_loss_not_ruled_out",
+        "no_tpf_difference",
+        "less_tpf",
+        "undefined",
+    }
+
+
+# --- tables --------------------------------------------------------------------------------------
+
+
+def test_differences_report_discordance_both_ways_and_denominators():
+    items = [f"i{k:02d}" for k in range(8)]
+    m1 = [1, 1, 1, 0, 0, 1, 1, 0]
+    m2 = [1, 0, 0, 1, 0, 1, 1, 1]  # M2 only: i03, i07; M1 only: i01, i02
+    rows = [row(M1, i, mgsm_final_correct=float(c)) for i, c in zip(items, m1, strict=True)]
+    rows += [row(M2, i, mgsm_final_correct=float(c)) for i, c in zip(items, m2, strict=True)]
+    rows[-1]["tpf_content"] = None  # an empty M2 output: no tokens per forward
+    rows.append(row(M1, "i99"))  # unpaired: M2 has no row for it
+    out = F.differences(rows, [("M2", "M1")], ["accuracy", "tpf"], **kw())
+    acc = next(r for r in out if r["metric"] == "accuracy")
+    assert acc["comparison"] == "M2 - M1" and (acc["a"], acc["b"]) == ("M2", "M1")
+    assert acc["n_paired"] == 8 and acc["unpaired_b"] == 1 and acc["unpaired_a"] == 0
+    assert (acc["a_only"], acc["b_only"]) == (2, 2)
+    assert math.isclose(acc["value_a"], 5 / 8) and math.isclose(acc["value_b"], 5 / 8)
+    assert math.isclose(acc["difference"], 0.0)
+    assert acc["ci_lo"] <= 0 <= acc["ci_hi"]
+    tpf = next(r for r in out if r["metric"] == "tpf")
+    assert tpf["null_a"] == 1 and tpf["n_paired"] == 7 and tpf["a_only"] is None
+
+    side = F.side_by_side(rows, ["M1", "M2"], ["accuracy"], **kw())
+    assert len(side) == 1 and side[0]["metric"] == "accuracy"
+    assert side[0]["M1_n"] == 9 and side[0]["M2_n"] == 8
+    assert math.isclose(side[0]["M1"], 6 / 9) and math.isclose(side[0]["M2"], 5 / 8)
+    assert side[0]["M1_ci_lo"] <= side[0]["M1"] <= side[0]["M1_ci_hi"]
+    with pytest.raises(ValueError, match="lang"):
+        F.differences([*rows, row(M1, "x", lang="en")], [("M2", "M1")], ["accuracy"], **kw())
+
+
+def test_empty_output_sensitivity_counts_zero():
+    items = [f"i{k}" for k in range(4)]
+    rows = [row(M1, i, n_content=100, nfe_total=50, tpf_content=2.0) for i in items]
+    rows += [row(M2, i, n_content=120, nfe_total=40, tpf_content=3.0) for i in items[:3]]
+    rows.append(row(M2, "i3", n_content=0, nfe_total=40, tpf_content=None))
+    out = F.empty_output_sensitivity(rows, pairs=[("M2", "M1")], **kw())
+    arms = {r["cell"]: r for r in out if r["kind"] == "arm"}
+    assert arms["M2"]["n_items"] == 4 and arms["M2"]["n_empty"] == 1
+    assert arms["M1"]["n_empty"] == 0
+    assert math.isclose(arms["M2"]["tpf"], 3.0) and arms["M2"]["tpf_n"] == 3
+    # all items: the empty output counts 0 content tokens over its 40 forwards
+    assert math.isclose(arms["M2"]["tpf_all_items"], (3 + 3 + 3 + 0) / 4)
+    assert math.isclose(arms["M1"]["tpf_all_items"], 2.0)
+    diff = next(r for r in out if r["kind"] == "difference")
+    assert diff["comparison"] == "M2 - M1"
+    assert diff["tpf_n_paired"] == 3 and diff["tpf_all_items_n_paired"] == 4
+    assert math.isclose(diff["tpf_difference"], 1.0)
+    assert math.isclose(diff["tpf_all_items_difference"], 0.25)
+
+
+def test_agreement_uses_output_ids():
+    def joined(model, item, ids, answer, text="same text"):
+        r = row(model, item, mgsm_final_answer=answer)
+        return {**r, "output_ids": ids, "output_text": text, "stop_ids": [11]}
+
+    base = [
+        joined(M0, "a", [1, 2, 11, 7], 5.0),
+        joined(M0, "b", [1, 2, 11], 3.0),
+        joined(M0, "c", [4, 11], None),
+        joined(M0, "d", [9, 11], 1.0),
+    ]
+    other = [
+        joined(M1, "a", [1, 2, 11, 8], 5.0),  # same content, other tokens after the stop
+        joined(M1, "b", [1, 3, 11], 3.0),  # same text and answer, other token ids
+        joined(M1, "c", [4, 11], None),  # identical, no answer in either
+    ]
+    out = F.agreement(base, other)
+    assert out["n_paired"] == 3 and out["n_unpaired_base"] == 1 and out["n_unpaired_other"] == 0
+    assert out["same_answer"] == 2 and out["both_no_answer"] == 1
+    assert out["identical_output_ids"] == 1  # only "c"; "b" has the same text, other ids
+    assert out["identical_content_ids"] == 2  # "a" and "c": equal through the first stop
+    assert math.isclose(out["identical_output_ids_rate"], 1 / 3)
+
+
+# --- audit ---------------------------------------------------------------------------------------
+
+
+TAG = {M1: "alfa", M2: "beta"}  # output texts that do not name the model
+
+
+def _audit_joined():
+    """10 MGSM-es items in M1 and M2; i0-i2 discordant, i3-i9 concordant."""
+    out = []
+    for k in range(10):
+        item = f"mgsm-es-{k:03d}"
+        c1, c2 = (1.0, 0.0) if k < 2 else (0.0, 1.0) if k == 2 else (1.0, 1.0)
+        for model, c in ((M1, c1), (M2, c2)):
+            answer = float(k) if c == 1.0 else float(k + 100)
+            r = row(model, item, mgsm_final_correct=c, mgsm_final_answer=answer, gold_answer=str(k))
+            out.append(
+                {
+                    **r,
+                    "prompt_text": f"Pregunta {k}",
+                    "output_text": f"respuesta {TAG[model]} {k}",
+                    "output_ids": [k, 11],
+                    "stop_ids": [11],
+                }
+            )
+    return out
+
+
+def test_eval_audit_blinded_with_inclusion_probabilities(tmp_path):
+    joined = _audit_joined()
+    paths = F.export_eval_audit(
+        joined,
+        "M2",
+        "M1",
+        n_concordant=3,
+        seed=0,
+        out_dir=tmp_path / "sheet",
+        key_dir=tmp_path / "key",
+        is_ignored=lambda _p: True,
+    )
+    sheet = read_csv(paths.sheet)
+    key = read_csv(paths.key)
+    assert list(sheet[0]) == list(F.AUDIT_SHEET_FIELDS)
+    assert len(sheet) == 6 and all(not r["human_answer_1"] for r in sheet)
+    text = paths.sheet.read_text("utf-8")
+    for leak in (M1, M2, "discordant", "concordant", "M1", "M2"):
+        assert leak not in text
+    assert paths.key.parent != paths.sheet.parent
+    by_stratum = {s: [r for r in key if r["stratum"] == s] for s in ("discordant", "concordant")}
+    assert sorted(r["item_id"] for r in by_stratum["discordant"]) == [
+        "mgsm-es-000",
+        "mgsm-es-001",
+        "mgsm-es-002",
+    ]
+    assert len(by_stratum["concordant"]) == 3
+    assert {float(r["inclusion_prob"]) for r in by_stratum["discordant"]} == {1.0}
+    assert {float(r["inclusion_prob"]) for r in by_stratum["concordant"]} == {3 / 7}
+    assert {r["output_1_cell"] for r in key} <= {"M1", "M2"}
+    for r in key:  # each sheet row shows the two arms' outputs, in the key's order
+        s = next(x for x in sheet if x["row_id"] == r["row_id"])
+        k = int(r["item_id"][-3:])
+        assert s["output_1"] == f"respuesta {TAG[F.ARM_MODELS[r['output_1_cell']]]} {k}"
+        assert s["output_2"] == f"respuesta {TAG[F.ARM_MODELS[r['output_2_cell']]]} {k}"
+    inclusion = json.loads(paths.inclusion.read_text("utf-8"))
+    assert inclusion["strata"]["discordant"] == {"population": 3, "sampled": 3, "probability": 1.0}
+    assert inclusion["strata"]["concordant"] == {
+        "population": 7,
+        "sampled": 3,
+        "probability": 3 / 7,
+    }
+    assert (inclusion["a"], inclusion["b"], inclusion["seed"]) == ("M2", "M1", 0)
+    # the same seed draws the same rows
+    again = F.export_eval_audit(
+        joined, "M2", "M1", n_concordant=3, seed=0, out_dir=tmp_path / "s2",
+        key_dir=tmp_path / "k2", is_ignored=lambda _p: True,
+    )  # fmt: skip
+    assert again.key.read_text("utf-8") == paths.key.read_text("utf-8")
+    # labels read back: the human answer of each output, mapped to its arm through the key. The
+    # human reads what the extractor read, except on i2, where M2's answer is really k + 100
+    auto = {(F.cell_label(r), r["item_id"]): r["mgsm_final_answer"] for r in joined}
+    filled = []
+    for s in sheet:
+        r = next(x for x in key if x["row_id"] == s["row_id"])
+        human = {c: auto[(c, r["item_id"])] for c in ("M1", "M2")}
+        if r["item_id"] == "mgsm-es-002":
+            human["M2"] = 102.0
+        filled.append({**s, "human_answer_1": f"{human[r['output_1_cell']]:g}",
+                       "human_answer_2": f"{human[r['output_2_cell']]:g}"})  # fmt: skip
+    labelled = tmp_path / "labelled.csv"
+    with labelled.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_SHEET_FIELDS))
+        w.writeheader()
+        w.writerows(filled)
+    audit = F.read_audit_labels(labelled, paths.key)
+    assert (audit.a, audit.b) == ("M2", "M1")
+    got = {x["item_id"]: (x["stratum"], x["correct_a"], x["correct_b"]) for x in audit.labels}
+    assert got["mgsm-es-000"] == got["mgsm-es-001"] == ("discordant", 0, 1)
+    assert got["mgsm-es-002"] == ("discordant", 0, 0)  # the extractor had M2 right
+    assert all(v == ("concordant", 1, 1) for i, v in got.items() if int(i[-3:]) > 2)
+    assert audit.extraction_disagreements == {"M2": 1, "M1": 0}
+    assert audit.inclusion["concordant"]["population"] == 7
+    # refusals: a key folder git does not ignore, the sheet's own folder, existing files
+    with pytest.raises(ValueError, match="ignore"):
+        F.export_eval_audit(
+            joined, "M2", "M1", out_dir=tmp_path / "s3", key_dir=tmp_path / "k3",
+            is_ignored=lambda _p: False,
+        )  # fmt: skip
+    with pytest.raises(ValueError, match="apart"):
+        F.export_eval_audit(
+            joined, "M2", "M1", out_dir=tmp_path / "s4", key_dir=tmp_path / "s4",
+            is_ignored=lambda _p: True,
+        )  # fmt: skip
+    with pytest.raises(FileExistsError):
+        F.export_eval_audit(
+            joined, "M2", "M1", n_concordant=3, out_dir=tmp_path / "sheet",
+            key_dir=tmp_path / "k5", is_ignored=lambda _p: True,
+        )  # fmt: skip
+
+
+def test_audit_corrected_difference_weights_strata():
+    labels = [{"stratum": "discordant", "correct_a": a, "correct_b": b}
+              for a, b in ((1, 0), (1, 0), (1, 0), (0, 1))]  # fmt: skip
+    labels += [
+        {"stratum": "concordant", "correct_a": 1, "correct_b": 1},
+        {"stratum": "concordant", "correct_a": 0, "correct_b": 1},
+    ]
+    inclusion = {
+        "discordant": {"population": 4, "sampled": 4},
+        "concordant": {"population": 96, "sampled": 2},
+    }
+    est, (lo, hi) = F.audit_corrected_difference(labels, inclusion, n_resamples=2000, seed=0)
+    # sum of the discordant differences (2) plus 96/2 times the sampled concordant sum (-1), over
+    # the 100 paired items; the unweighted mean of the six labels would be 1/6
+    assert math.isclose(est, (2 + 48 * -1) / 100)
+    assert lo < est < hi
+    # the concordant draw of 2 out of 96 widens the interval: a fully labelled concordant
+    # stratum with the same mean is narrower
+    full = labels[:4] + [
+        {"stratum": "concordant", "correct_a": int(k % 2 == 0), "correct_b": 1} for k in range(96)
+    ]
+    inc_full = {
+        "discordant": {"population": 4, "sampled": 4},
+        "concordant": {"population": 96, "sampled": 96},
+    }
+    est_f, (lo_f, hi_f) = F.audit_corrected_difference(full, inc_full, n_resamples=2000, seed=0)
+    assert math.isclose(est_f, est)
+    assert hi_f - lo_f < hi - lo
+    with pytest.raises(ValueError, match="concordant"):
+        F.audit_corrected_difference(labels[:4], inclusion, n_resamples=10)
+    with pytest.raises(ValueError, match="labels"):
+        F.audit_corrected_difference(labels[:5], inclusion, n_resamples=10)
+
+
+# --- FLORES+ -------------------------------------------------------------------------------------
+
+LEX = fake_lexicon()
+# (item, lang, source, reference, tokens)
+FLORES_ITEMS = [
+    ("flores-es-0000", "es", "The team won.", "El equipo ganó.",
+     [("**Spanish", 0), (" sentence:**", 1), ("\n", 2), ("El", 3), (" equipo", 4), (" ga", 5),
+      ("nó.", 5)]),
+    ("flores-es-0001", "es", "The big house.", "La casa grande.",
+     [("Spanish", 0), (" sentence:", 1), (" La", 2), (" casa", 3), (" grande.", 4)]),
+    ("flores-es-0002", "es", "Water rises.", "El agua sube.",
+     [("El", 0), (" agua", 1), (" su", 2), ("bió.", 2), ("\n", 3), ("\n", 3), ("**Expl", 4),
+      ("anation:**", 5), (" la", 6), (" part", 7), ("ícul", 7)]),
+    ("flores-en-0000", "en", "El equipo ganó.", "The team won.",
+     [("The", 0), (" team", 1), (" won.", 2)]),
+    ("flores-en-0001", "en", "La casa grande.", "The big house.",
+     [("**English", 0), (" sentence:**", 1), ("\n", 2), ("The", 3), (" big", 4), (" hou", 5),
+      ("ze.", 6)]),
+]  # fmt: skip
+FLORES_CELLS = {  # cell -> (model, run id, experiment of its items.csv)
+    "c-m0": (M0, "fx-m0", "fx-a"),
+    "c-m1": (M1, "fx-m1", "fx-b"),
+}
+
+
+def _flores_fixture(root: Path):
+    """Two runs (M0, M1) over five FLORES+ items, the dataset file and the items.csv files the
+    checkpoint-1 script reads, and the joined rows `ft_es.flores_rescore` reads."""
+    records = []
+    for item, lang, source, ref, _ in FLORES_ITEMS:
+        label = "English sentence" if lang == "es" else "Spanish sentence"
+        target = "Spanish sentence" if lang == "es" else "English sentence"
+        records.append(
+            {"id": item, "lang": lang, "text": f"{label}: {source}\n{target}:", "source": "fx",
+             "license": "x", "author": "x", "reference": ref, "pair": item.replace(f"-{lang}", "")}
+        )  # fmt: skip
+    gated = root / "datasets" / "gated"
+    gated.mkdir(parents=True)
+    with (gated / "flores-plus-devtest-v1-main.jsonl").open("w", encoding="utf-8") as fh:
+        for r in records:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    refs = {r["id"]: r["reference"] for r in records}
+    joined = []
+    for cell, (model, run_id, exp) in FLORES_CELLS.items():
+        manifest = make_manifest(run_id, model_key=model)
+        results = []
+        for k, (item, _lang, _src, _ref, tokens) in enumerate(FLORES_ITEMS):
+            toks = list(tokens)
+            stop = True
+            if cell == "c-m1" and k == 2:
+                toks = toks[:5]  # M1 stops at the cap inside its first line
+                stop = False
+            if cell == "c-m1" and k == 3:
+                toks = [("The", 0), (" teem", 1), (" won.", 1)]
+            results.append(make_result(toks, sample_id=item, stop=stop))
+        write_run(root / "runs" / run_id, manifest, results)
+        official = score_hypotheses(
+            {r["sample_id"]: flores_text(r, manifest).hypothesis for r in results}, refs
+        )
+        stats = {x.item_id: list(x.chrf_stats) for x in official.rows}
+        items_rows = []
+        for r in results:
+            nfe_decode = r["totals"]["nfe_decode"]
+            items_rows.append(
+                {"item_id": r["sample_id"], "setting": F.CORE_SETTING,
+                 "chrf_stats": json.dumps(stats[r["sample_id"]]), "nfe_decode": nfe_decode,
+                 "nfe_commit": 0, "bw_words": 0, "bw_non_word": 0, "bw_splice": 0,
+                 "out_words": 0}
+            )  # fmt: skip
+            rec = next(x for x in records if x["id"] == r["sample_id"])
+            joined.append(
+                {"model": model, "setting": F.CORE_SETTING, "benchmark": "flores",
+                 "lang": rec["lang"], "item_id": r["sample_id"], "run_id": run_id,
+                 "chrf_stats": stats[r["sample_id"]], "nfe_decode": nfe_decode, "nfe_commit": 0,
+                 "nfe_gen": nfe_decode, "stopped_by": r["stopped_by"],
+                 "truncated": r["stopped_by"] == "length", "result": r, "manifest": manifest,
+                 "record": rec}
+            )  # fmt: skip
+        out = root / "results" / exp / "items.csv"
+        out.parent.mkdir(parents=True)
+        with out.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(items_rows[0]))
+            w.writeheader()
+            w.writerows(items_rows)
+    return joined
+
+
+class _Lid:
+    def predict(self, text):
+        return ("es", 1.0)
+
+
+def _run_checkpoint1(root: Path, monkeypatch) -> list[dict]:
+    """Run `reports/nemotron_checkpoint_1/flores_rescore.py`'s own `main()` on the fixture (its
+    paths, cells, lid model and lexicon pointed at the fixture) and read its summary CSV."""
+    import dllm_planners.metrics.broken_words_v2 as bw
+
+    monkeypatch.setattr(sys, "path", [str(CP1), *sys.path])
+    monkeypatch.delitem(sys.modules, "flores_extract", raising=False)
+    monkeypatch.setattr(bw, "is_flores_item", bw.is_flores_item)  # main() reassigns it
+    monkeypatch.setattr(bw, "get_lexicon", lambda: LEX)
+    spec = importlib.util.spec_from_file_location("_cp1_flores_rescore", CP1 / "flores_rescore.py")
+    fr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fr)
+    monkeypatch.delitem(sys.modules, "flores_extract", raising=False)
+    monkeypatch.setattr(fr, "ROOT", root)
+    monkeypatch.setattr(fr, "OUT", root / "cp1-out")
+    monkeypatch.setattr(fr, "N_RES", 50)
+    monkeypatch.setattr(fr, "get_identifier", lambda: _Lid())
+    monkeypatch.setattr(
+        fr,
+        "CELLS",
+        {c: ("main", run, exp, F.CORE_SETTING, c) for c, (_m, run, exp) in FLORES_CELLS.items()},
+    )
+    monkeypatch.setattr(fr, "CONTRASTS", [("fixture", "c-m1", "c-m0")])
+    monkeypatch.setattr(
+        sys, "argv", ["flores_rescore.py", "--cp1-runs", str(root / "none"),
+                      "--ref-results", str(root / "none")]
+    )  # fmt: skip
+    fr.main()
+    with (root / "cp1-out" / "flores_rescore.csv").open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_flores_rescore_matches_checkpoint1_helper_on_fixture(tmp_path, monkeypatch, capsys):
+    joined = _flores_fixture(tmp_path)
+    expected = _run_checkpoint1(tmp_path, monkeypatch)
+    capsys.readouterr()
+    cell_of = {M0: "c-m0", M1: "c-m1"}
+    got = F.flores_rescore(joined, cell_key=lambda r: cell_of[r["model"]], lexicon=LEX, **kw())
+    assert len(got) == len(expected) == 4
+    for want in expected:
+        mine = next(r for r in got if (r["cell"], r["lang"]) == (want["cell"], want["lang"]))
+        assert mine["n"] == int(want["n"])
+        for kind in ("first_line", "after_label_line", "inline_label", "no_translation"):
+            assert mine[f"n_{kind}"] == int(want[f"n_{kind}"]), kind
+        assert mine["n_changed"] == int(want["n_changed"])
+        assert mine["n_span_cut"] == int(want["n_span_cut"])
+        for col in ("chrf_official", "chrf_extracted", "wb_official", "wb_extracted",
+                    "fpw_extracted"):  # fmt: skip
+            assert f"{mine[col]:.4f}" == want[col], (want["cell"], want["lang"], col)
+        assert mine["words_extracted"] == int(want["words_extracted"])
+    # the fixture exercises what the comparison is about
+    m1_es = next(r for r in got if (r["cell"], r["lang"]) == ("c-m1", "es"))
+    assert m1_es["n_cap_hits"] == 1 and m1_es["n_span_cut"] == 1
+    assert m1_es["n_after_label_line"] == 1 and m1_es["n_inline_label"] == 1
+    assert any(r["wb_extracted"] > 0 for r in got)
+    assert m1_es["chrf_extracted_ci_lo"] <= m1_es["chrf_extracted"] <= m1_es["chrf_extracted_ci_hi"]
+
+
+def test_flores_extract_shim_still_importable(capsys):
+    from dllm_planners.scoring import flores_extract as moved
+
+    spec = importlib.util.spec_from_file_location("_cp1_flores_extract", CP1 / "flores_extract.py")
+    shim = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shim)
+    assert shim.extract is moved.extract and shim.clean is moved.clean
+    assert shim.Extract is moved.Extract and shim._CASES is moved._CASES
+    shim._selfcheck()
+    assert "self-checks passed" in capsys.readouterr().out
+    got = moved.extract("**Spanish sentence:**\nHoy tenemos ratones.")
+    assert (got.kind, got.text) == ("after_label_line", "Hoy tenemos ratones.")
+
+
+# --- CLI -----------------------------------------------------------------------------------------
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("_ft_report", ROOT / "scripts" / "ft_report.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _mgsm_fixture(root: Path) -> Path:
+    """MGSM-es: runs of M0, M1, M2, the E7 checkpoint M1-p50 (adapter with step.json and a
+    training log) and the D2 cell M1 at conf_scale 1.15, over 12 items, and their items.csv."""
+    from dllm_planners.analysis.items import RESULTS_COLUMNS_V0, write_items_csv
+    from dllm_planners.data.io import read_dataset
+
+    ds_dir = root / "datasets"
+    ds_dir.mkdir()
+    ds_path = ds_dir / "mgsm-cot-0shot-v1-fx.jsonl"
+    ids = [f"mgsm-es-{k:03d}" for k in range(12)]
+    with ds_path.open("w", encoding="utf-8") as fh:
+        for k, i in enumerate(ids):
+            rec = {"id": i, "lang": "es", "text": f"Pregunta {k}", "source": "fx",
+                   "license": "x", "author": "x", "answer": str(k)}  # fmt: skip
+            fh.write(json.dumps(rec) + "\n")
+    _, ds_sha = read_dataset(ds_path)
+    ckpt = root / "art" / "ft" / "m1" / "ckpt-p50"
+    ckpt.mkdir(parents=True)
+    (ckpt / "step.json").write_text(json.dumps({"step": 2, "horizon": 4}), "utf-8")
+    (ckpt.parent / "log.jsonl").write_text(
+        "".join(json.dumps({"kind": "train", "step": s, "tokens": 1000 * s}) + "\n"
+                for s in (1, 2, 3)),
+        "utf-8",
+    )  # fmt: skip
+    cells = [  # (model, setting, accuracy pattern, tpf, adapter)
+        (M0, F.CORE_SETTING, 0, 2.0, None),
+        (M1, F.CORE_SETTING, 0, 2.2, None),
+        (M2, F.CORE_SETTING, 1, 2.6, None),
+        (f"{M1}-p50", F.CORE_SETTING, 0, 2.1, "art/ft/m1/ckpt-p50"),
+        (M1, f"{F.CORE_SETTING}-cs1.15", 0, 2.4, None),
+    ]
+    rows = []
+    for c, (model, setting, pattern, tpf, adapter) in enumerate(cells):
+        run_id = f"fx-{c}"
+        manifest = make_manifest(run_id, model_key=model)
+        if adapter:
+            manifest["model"]["adapter"] = {"path": adapter, "fingerprint": "f" * 64,
+                                            "scope": "bidirectional", "step": 2}  # fmt: skip
+        results = []
+        for k, i in enumerate(ids):
+            correct = 1.0 if (k % 3 or (pattern and k == 3)) else 0.0
+            if pattern and k == 4:
+                correct = 0.0
+            answer = float(k) if correct else float(k + 100)
+            res = make_result([("La", 0), (" respuesta", 1), (f" {answer:g}.", 2)], sample_id=i)
+            results.append(res)
+            row = dict.fromkeys(RESULTS_COLUMNS_V0)
+            row.update(
+                schema_version="items/0", experiment="fx", spec_sha="s", cell_id=f"c{c}",
+                run_id=run_id, model=model, setting=setting, seed=0, dataset=ds_path.stem,
+                dataset_sha=ds_sha, benchmark="mgsm", item_id=i, pair=i, lang="es",
+                gold_answer=str(k), mgsm_final_answer=answer, mgsm_final_correct=correct,
+                quality_primary=correct, n_content=4, nfe_total=3, nfe_gen=2, out_words=3,
+                bw_broken=0, bw_words=3, truncated=False, stopped_by="stop_token",
+                tpf_content=tpf + 0.01 * k,
+            )  # fmt: skip
+            rows.append(row)
+        write_run(root / "runs" / run_id, manifest, results)
+    return write_items_csv(root / "results" / "fx" / "items.csv", rows)
+
+
+def test_ft_report_cli_writes_tables_audit_and_corrected_q2(tmp_path, monkeypatch, capsys):
+    items = _mgsm_fixture(tmp_path)
+    script = _load_script()
+    monkeypatch.setattr(F, "git_ignored", lambda _p: True)
+    common = ["--items", str(items), "--runs-dir", str(tmp_path / "runs"),
+              "--datasets-dir", str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path),
+              "--n-resamples", "100"]  # fmt: skip
+    out = tmp_path / "out"
+    assert script.main([*common, "--out-dir", str(out), "--audit-out", str(tmp_path / "audit"),
+                        "--audit-key-dir", str(tmp_path / "audit-key")]) == 0  # fmt: skip
+    capsys.readouterr()
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert manifest["seed"] == 0 and manifest["n_resamples"] == 100 and manifest["delta"] == 0.05
+    assert manifest["inputs"]["items"][0]["sha256"] == script._sha256(items)
+    assert {"sha", "dirty"} <= set(manifest["git"])
+    for name in ("side_by_side", "differences", "empty_outputs", "agreement", "e7", "d2"):
+        assert (out / f"mgsm-es_{name}.csv").is_file(), name
+    e7 = read_csv(out / "mgsm-es_e7.csv")
+    p50 = [r for r in e7 if r["cell"] == "M1-p50"]
+    assert p50 and {r["tokens_seen"] for r in p50} == {"3000"} and p50[0]["horizon"] == "4"
+    q2 = read_csv(out / "q2.csv")[0]
+    assert q2["verdict"] in F.Q2_VERDICTS and float(q2["tpf_ci_lo"]) > 0
+    # label the sheet with what the extractor read: the corrected difference is then the
+    # automatic one, and the corrected verdict sits next to the automatic verdict
+    key_path = tmp_path / "audit-key" / F.AUDIT_KEY_NAME
+    key = {r["row_id"]: r for r in read_csv(key_path)}
+    sheet = read_csv(tmp_path / "audit" / "sheet.csv")
+    for s in sheet:
+        s["human_answer_1"] = key[s["row_id"]]["auto_answer_1"]
+        s["human_answer_2"] = key[s["row_id"]]["auto_answer_2"]
+    labelled = tmp_path / "labelled.csv"
+    with labelled.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(F.AUDIT_SHEET_FIELDS))
+        w.writeheader()
+        w.writerows(sheet)
+    out2 = tmp_path / "out2"
+    assert script.main([*common, "--out-dir", str(out2), "--audit-labels", str(labelled),
+                        "--audit-key", str(key_path)]) == 0  # fmt: skip
+    capsys.readouterr()
+    q2c = read_csv(out2 / "q2.csv")[0]
+    assert math.isclose(float(q2c["acc_difference_human_corrected"]), float(q2c["acc_difference"]))
+    assert q2c["verdict_human_corrected"] in F.Q2_VERDICTS
+    assert q2c["extraction_disagreements_m1"] == q2c["extraction_disagreements_m2"] == "0"
