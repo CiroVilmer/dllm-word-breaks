@@ -77,7 +77,7 @@ Per cell, raw and with a 95 % interval:
   - **M2 with fewer tokens per forward:** the CI lies entirely below 0.
   - Discordant items are reported in both directions.
   - **Scope:** the conclusions hold for these two checkpoints, trained with one seed, not for the recipe in general. Q2 compares the full recipes and does not attribute the difference to one ingredient of M2 (Codex review).
-  - **δ = 5 pp** (decided: Ciro), a proportion of 0.05 in the tool. With 200 items the 95 % CI of a score difference is about ±5 pp, so smaller quality differences cannot be claimed [hypothesis: computed with an assumed 15 % of discordant items]. In tokens per forward, M0's marginal CI is ±0.06 [measured]; the paired M2 − M1 CI is computed directly, not from that number.
+  - **δ = 5 pp** (decided: Ciro), a proportion of 0.05 in the tool. With 200 items the 95 % CI of a score difference is about ±5 pp, so smaller quality differences cannot be claimed [hypothesis: computed with an assumed 15 % of discordant items]. In tokens per forward, M0's marginal CI is ±0.06 [measured: `results/nemotron/checkpoint-1/RESULT.md`, MGSM es PARD τ 0.9, 2.290 [2.233, 2.346], half-width 0.057; not reviewed by a human]; the paired M2 − M1 CI is computed directly, not from that number.
   - **The reading is mostly qualitative** (Ciro): with one seed and a short training, Ciro expects small changes. The rules above order the reading; they do not test a general effect.
   - The automatic verdict is written by `scripts/ft_report.py` (`q2.csv`). The human-corrected one comes after the extractor audit (design §4: every M1/M2 discordant item plus 20 concordant ones drawn with a seed, blinded; `ft_report.py --audit-out`, then `--audit-labels ... --audit-key ...`), run by the humans, never by the worker.
 - **Q3 (E3).** On MGSM-en, what score, tokens per forward and agreement with M0 do M1 and M2 reach, next to M0? No detectable forgetting if the lower bound of the paired CI of the English score against M0 is ≥ −δ. Answer agreement and identical outputs are reported apart, as descriptive data (Codex recheck). The detection limit is reported. Items that improve, items that worsen and output drift are reported separately.
@@ -95,7 +95,7 @@ Per cell, raw and with a 95 % interval:
 
 **Claude Code's** (design §8), all [hypothesis]:
 - **Pr1.** M1 on MGSM-es: tokens per forward between 2.3 and 2.6 (M0: 2.29); score within ±3 pp of M0 (85.5).
-- **Pr2.** M2 on MGSM-es: more tokens per forward than M1, between 2.6 and 3.4 (1.15-1.5 times M0), and a score between 81 and 87. Confidence ~55 %. For an improvement: NVIDIA's LoRA raises self-speculation by 14 % on the 3B [sourced: 2607.05722 §3.3, Table 6, as cited in the design]. Reference ceiling: CForce reaches 1.8 times over a threshold, but with full fine-tuning on 64 GPUs [sourced via subagent]. Our budget and LoRA are small, so the low end is expected.
+- **Pr2.** M2 on MGSM-es: more tokens per forward than M1, between 2.6 and 3.4 (1.15-1.5 times M0), and a score between 81 and 87. Confidence ~55 %. For an improvement: NVIDIA's LoRA raises self-speculation by 14 % on the 3B [reported by the design, not rechecked here: it cites 2607.05722 §3.3, Table 6; read the paper before this goes in the report]. Reference ceiling: CForce reaches 1.8 times over a threshold, but with full fine-tuning on 64 GPUs [sourced via subagent]. Our budget and LoRA are small, so the low end is expected.
 - **Pr3.** Spanish forwards per word fall with M2, and the es/en gap in forwards per word stays above 20 %. Not predicted: that they fall in the same proportion as tokens per forward rises (the wording can change too: length, equations, EOS; Codex review).
 - **Pr4.** E3: on MGSM-en, M1 and M2 stay within ±3 pp of M0 (89.5). English tokens per forward also rise with M2, proportionally less than Spanish.
 - **Pr5.** E7: M2 reaches most of its speed gain before 50 % of the steps.
@@ -104,7 +104,11 @@ Per cell, raw and with a 95 % interval:
 
 **Ciro's** (written before S3, then frozen): HUMAN-FILL
 
+_Write the prediction on the line above, in place of the marker, on that same line: the checks read that line._
+
 **Juan's** (written before S3, then frozen): HUMAN-FILL
+
+_Write the prediction on the line above, in place of the marker, on that same line: the checks read that line._
 
 How each prediction is scored against the tables is not fixed by the design; the humans read it from `scripts/ft_report.py`'s outputs. The worker assigns no prediction a verdict.
 
