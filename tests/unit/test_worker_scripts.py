@@ -1929,3 +1929,447 @@ def test_nemotron_prompt_states_the_launch_prep_3_rules() -> None:
         assert needle in text, needle
     # the copied rule that suppressed unvalidated measurements is gone
     assert "not validated, or cut by the cap is listed as absent" not in text
+
+
+# --- experiment roots (experiments.sh): the ft-es fine-tune evaluation ----------
+
+FT_DIR = REPO / "specs" / "ft_es_experiment"
+FT_SRC = FT_DIR / "worker"
+FW = "specs/ft_es_experiment/worker"
+FT = {"WORKER_EXPERIMENT": "ft-es"}
+FT_SPECS = ("ft-es-c1-mgsm-es", "ft-es-c1-mgsm-en", "ft-es-c2-flores", "ft-es-c3-tau")
+# the checkpoint-1 gate: the trained adapters' acceptance tests with a strict record
+FT_GATE = (
+    "FT_REQUIRE_KEYS=1 FT_ADAPTER_KEYS=nemotron-labs-diffusion-3b-ft-m1,"
+    "nemotron-labs-diffusion-3b-ft-m2 FT_RECORD=results/ft-es/checkpoint-1/adapter_acceptance.json"
+    " uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py"
+)
+FT_ADAPTER_DIRS = tuple(
+    f"artifacts/ft-es/{arm}/ckpt-p{pct}" for arm in ("m1", "m2") for pct in (25, 50, 75, 100)
+)
+FT_CK1_FILES = (
+    "datasets/mgsm-cot-0shot-v1-main.jsonl",
+    "datasets/ft-es/val-v1.jsonl",
+    "datasets/ft-es/val-v1.jsonl.sha256",
+    "artifacts/ft-es/m1/log.jsonl",
+    "artifacts/ft-es/m1/manifest.json",
+    "artifacts/ft-es/m2/log.jsonl",
+    "artifacts/ft-es/m2/manifest.json",
+)
+FT_CK2_FILES = ("datasets/gated/flores-plus-devtest-v1-main.jsonl",)
+FT_CK3_FILES = ("datasets/mgsm-cot-0shot-v1-main.jsonl", "results/ft-es-c1-mgsm-es/items.csv")
+FT_FINAL_DIRS = ("artifacts/ft-es/m1/ckpt-p100", "artifacts/ft-es/m2/ckpt-p100")
+
+
+def _ft_repo(repo: Path) -> Path:
+    """The temp repo plus the ft-es worker folder, preregistration, specs and registry."""
+    shutil.copytree(FT_SRC, repo / FW)
+    shutil.copy(FT_DIR / "preregistration.md", repo / "specs" / "ft_es_experiment")
+    for name in FT_SPECS:
+        shutil.copy(REPO / f"configs/experiments/{name}.yaml", repo / "configs" / "experiments")
+    shutil.copy(REPO / "configs" / "models.yaml", repo / "configs" / "models.yaml")
+    return repo
+
+
+def _ft_filled_files() -> list[str]:
+    return [
+        f"{FW}/prompt.md",
+        "specs/ft_es_experiment/preregistration.md",
+        "configs/models.yaml",
+        "configs/experiments/ft-es-c1-mgsm-es.yaml",
+        "configs/experiments/ft-es-c1-mgsm-en.yaml",
+    ]
+
+
+def _ready_ft(repo: Path, *, fill: bool = True, smoke: bool = True) -> None:
+    """Dictionaries, every file the three checkpoints need and (optionally) the humans' fills
+    and the smoke approval."""
+    _ft_repo(repo)
+    _ready(repo)
+    for d in FT_ADAPTER_DIRS:
+        (repo / d).mkdir(parents=True, exist_ok=True)
+        (repo / d / "adapter_model.safetensors").write_text("x")
+    for f in FT_CK1_FILES + FT_CK2_FILES + FT_CK3_FILES:
+        (repo / f).parent.mkdir(parents=True, exist_ok=True)
+        (repo / f).write_text("{}\n")
+    if fill:
+        for f in _ft_filled_files():
+            _fill(repo / f)
+    if smoke:
+        (repo / "results" / "ft-es" / "smoke").mkdir(parents=True, exist_ok=True)
+        (repo / "results" / "ft-es" / "smoke" / "HUMAN_APPROVED").write_text("")
+
+
+def _set_ft_checkpoint(repo: Path, n: int = 1) -> Path:
+    (repo / ".worker_state" / "ft-es").mkdir(parents=True, exist_ok=True)
+    (repo / ".worker_state" / "ft-es" / "checkpoint").write_text(f"{n}\n")
+    ck = repo / "results" / "ft-es" / f"checkpoint-{n}"
+    ck.mkdir(parents=True, exist_ok=True)
+    return ck
+
+
+def _ft_state(repo: Path) -> str | None:
+    f = repo / ".worker_state" / "ft-es" / "checkpoint"
+    return f.read_text().strip() if f.exists() else None
+
+
+def _close_checkpoint(ck: Path) -> None:
+    """A finished launch of checkpoint `ck` (DONE, a LAUNCH END line an hour ago)."""
+    ck.mkdir(parents=True, exist_ok=True)
+    (ck / "DONE").write_text("")
+    end = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
+    (ck / "RUNLOG.md").write_text(f"- {end} LAUNCH END exit=0\n")
+
+
+def _away(repo: Path, rel: str) -> tuple[Path, Path]:
+    """Move `rel` aside (file or directory); returns (original, aside) for `aside.rename(...)`."""
+    path = repo / rel
+    aside = path.with_name(path.name + ".away")
+    path.rename(aside)
+    return path, aside
+
+
+def test_worker_refuses_ft_es_with_human_fill_and_has_three_gates(repo: Path) -> None:
+    # the committed files still hold their placeholders (fingerprints, predictions, caps): refused
+    _ready_ft(repo, fill=False)
+    r = _launch(repo, **FT)
+    assert r.returncode != 0 and "HUMAN-FILL" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists() and _ft_state(repo) is None
+    committed = {
+        f: "HUMAN-FILL" in (REPO / f).read_text(encoding="utf-8") for f in _ft_filled_files()
+    }
+    assert committed[f"{FW}/prompt.md"] and committed["configs/models.yaml"], committed
+    assert committed["specs/ft_es_experiment/preregistration.md"], committed
+    # each file of EXP_FILLED blocks the launch on its own
+    for f in _ft_filled_files():
+        _fill(repo / f)
+    for f in _ft_filled_files():
+        path = repo / f
+        original = path.read_text(encoding="utf-8")
+        path.write_text(original + "\n# HUMAN-FILL: x\n", encoding="utf-8")
+        r = _launch(repo, **FT)
+        assert r.returncode != 0 and Path(f).name in r.stdout, (f, r.stdout)
+        assert not (repo.parent / "argv.txt").exists() and _ft_state(repo) is None
+        path.write_text(original, encoding="utf-8")
+
+    # gate 1: the smoke approval
+    (repo / "results" / "ft-es" / "smoke" / "HUMAN_APPROVED").unlink()
+    r = _launch(repo, **FT)
+    assert r.returncode != 0 and "results/ft-es/smoke/HUMAN_APPROVED" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+    (repo / "results" / "ft-es" / "smoke" / "HUMAN_APPROVED").write_text("")
+    r = _launch(repo, **FT)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _ft_state(repo) == "1"
+    argv = _argv(repo)
+    assert argv[argv.index("--settings") + 1] == f"{FW}/settings.json"
+    assert argv[argv.index("--agents") + 1] == f"{FW}/agent.json"
+    joined = "\n".join(argv)
+    assert "This launch runs checkpoint 1; output folder results/ft-es/checkpoint-1/" in joined
+    prompt = (repo / FW / "prompt.md").read_text(encoding="utf-8").replace("\r", "")
+    assert prompt.strip()[:40] in joined
+    assert len(list((repo / "runs" / "worker").glob("*-ft-es-ckpt-1/session.jsonl"))) == 1
+    assert not (repo / "results" / "nemotron").exists()
+
+    # gates 2 and 3: HUMAN_APPROVED of the previous checkpoint, newer than its last launch
+    for n in (1, 2):
+        ck = repo / "results" / "ft-es" / f"checkpoint-{n}"
+        _close_checkpoint(ck)
+        (repo.parent / "argv.txt").unlink()
+        r = _launch(repo, **FT)
+        assert r.returncode == 0 and f"checkpoint-{n}/HUMAN_APPROVED" in r.stdout, r.stdout
+        assert not (repo.parent / "argv.txt").exists()
+        stale = _approve(ck, delta=-7200)  # older than the launch end: not a human's approval
+        r = _launch(repo, **FT)
+        assert r.returncode != 0 and "not newer" in r.stdout, r.stdout
+        stale.unlink()
+        _approve(ck)
+        r = _launch(repo, **FT)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert _ft_state(repo) == str(n + 1)
+        assert f"output folder results/ft-es/checkpoint-{n + 1}/" in "\n".join(_argv(repo))
+    _close_checkpoint(repo / "results" / "ft-es" / "checkpoint-3")
+    r = _launch(repo, **FT)
+    assert r.returncode == 0 and "(1 2 3)" in r.stdout and "DONE" in r.stdout, r.stdout
+
+
+def test_ft_es_filled_list_and_roots(repo: Path) -> None:
+    def var(name: str) -> str:
+        script = (
+            f". {W}/experiments.sh; WORKER_EXPERIMENT=ft-es worker_experiment; "
+            'printf "%s\\n" "$' + name + '"'
+        )
+        r = _bash(repo, "-c", script)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.removesuffix("\n")
+
+    assert var("EXP_FILLED").split() == _ft_filled_files()
+    assert var("EXP_CHECKPOINTS") == "1 2 3"
+    assert var("EXP_FIRST_GATE") == "results/ft-es/smoke/HUMAN_APPROVED"
+    assert var("EXP_RESULTS") == "results/ft-es" and var("EXP_STATE") == ".worker_state/ft-es"
+    assert var("EXP_SCRIPTS") == "bench|check_env|ft_diagnostics|ft_report"
+    assert var("EXP_GPU_SCRIPTS") == " check_env ft_diagnostics "
+    assert var("EXP_GPU_TESTS") == "test_ft_adapter_gpu"
+    assert var("EXP_PARITY_CMD") == FT_GATE
+    assert var("EXP_PREV_FILES") == "" and var("EXP_DECISION_FILE") == ""
+    assert "results/ft-es" in var("WORKER_GPU_ROOTS").split()
+
+
+def test_ft_es_required_files_are_per_checkpoint(repo: Path) -> None:
+    _ready_ft(repo)
+    # checkpoint 1: the eight adapters, the frozen validation file and its sidecar, the trainer
+    # logs and manifests (E7's tokens seen) and the MGSM main file
+    for f in FT_ADAPTER_DIRS + FT_CK1_FILES:
+        path, aside = _away(repo, f)
+        r = _launch(repo, **FT)
+        assert r.returncode != 0 and f in r.stdout, (f, r.stdout)
+        assert not (repo.parent / "argv.txt").exists() and _ft_state(repo) is None
+        aside.rename(path)
+    assert _launch(repo, **FT).returncode == 0
+    # checkpoint 2 (E5): the FLORES+ main file and the two final adapters only
+    _close_checkpoint(repo / "results" / "ft-es" / "checkpoint-1")
+    _approve(repo / "results" / "ft-es" / "checkpoint-1")
+    for f in FT_CK2_FILES + FT_FINAL_DIRS:
+        path, aside = _away(repo, f)
+        r = _launch(repo, **FT)
+        assert r.returncode != 0 and f in r.stdout, (f, r.stdout)
+        aside.rename(path)
+    for f in ("artifacts/ft-es/m1/ckpt-p25", "datasets/ft-es/val-v1.jsonl"):
+        _away(repo, f)  # checkpoint 2 does not need them
+    assert _launch(repo, **FT).returncode == 0 and _ft_state(repo) == "2"
+    # checkpoint 3 (E2): checkpoint 1's MGSM-es rows (ft_report needs M0, M1 and M2 there)
+    _close_checkpoint(repo / "results" / "ft-es" / "checkpoint-2")
+    _approve(repo / "results" / "ft-es" / "checkpoint-2")
+    (repo / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl").unlink()
+    for f in FT_CK3_FILES + FT_FINAL_DIRS:
+        path, aside = _away(repo, f)
+        r = _launch(repo, **FT)
+        assert r.returncode != 0 and f in r.stdout, (f, r.stdout)
+        aside.rename(path)
+    assert _launch(repo, **FT).returncode == 0 and _ft_state(repo) == "3"
+
+
+def test_ft_es_launcher_needs_the_dictionaries(repo: Path) -> None:
+    # FLORES+ rescoring (ft_report) and broken_words@2 read the Hunspell dictionaries
+    _ready_ft(repo)
+    shutil.rmtree(repo / ".cache" / "hunspell")
+    r = _launch(repo, **FT)
+    assert r.returncode != 0 and "fetch_dictionaries.py" in r.stdout, r.stdout
+    assert not (repo.parent / "argv.txt").exists()
+
+
+def test_ft_es_job_command_allowlist(repo: Path) -> None:
+    _ft_repo(repo)
+    ck = _set_ft_checkpoint(repo, 1)
+    spec = "configs/experiments/ft-es-c1-mgsm-es.yaml"
+    diag = "uv run python scripts/ft_diagnostics.py"
+    gpu_ok = [
+        FT_GATE,
+        FT_GATE + " -rA",
+        "uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py -rA",
+        f"{BENCH} run {spec} --only-cell abc123def456 --no-report",
+        "uv run python scripts/check_env.py --forward nemotron-labs-diffusion-3b-ft-m1",
+        f"{diag} commits --runs runs/a --out o.csv --ar-teacher",
+        f"{diag} argmax-compare --a a --b b --data v --n-blocks all --seed 0 --out o.csv",
+        f"{diag} timing --spec s.yaml --models a b --out o.csv",
+    ]
+    for i, cmd in enumerate(gpu_ok):
+        r = _bash(repo, JOB, "start", f"cpu{i}", "--", cmd, **FT)
+        assert r.returncode != 0 and "--gpu" in r.stderr, (cmd, r.stderr)
+        r = _bash(repo, JOB, "start", f"g{i}", "--gpu", "--", cmd, **FT)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert (ck / "jobs" / f"g{i}" / "gpu").exists()
+        # the stub uv reads its exit code from these arguments, so only the end matters here
+        assert _bash(repo, JOB, "wait", f"g{i}", "--max", "20", **FT).returncode in (0, 1), cmd
+    for i, cmd in enumerate(
+        (
+            f"{BENCH} plan {spec}",
+            f"{BENCH} report {spec}",
+            f"{BENCH} score {spec} --metric broken_words@2",
+            f"{BENCH} rows {spec} --complete-only",
+            "uv run python scripts/ft_report.py --items a.csv --runs-dir runs --out-dir o",
+        )
+    ):
+        r = _bash(repo, JOB, "start", f"c{i}", "--", cmd, **FT)
+        assert r.returncode == 0, (cmd, r.stderr)
+        assert not (ck / "jobs" / f"c{i}" / "gpu").exists(), cmd
+        _bash(repo, JOB, "wait", f"c{i}", "--max", "20", **FT)
+    n_lines = len(_runlog(ck))
+    refused = [
+        # the gate only in its exact form: other keys, another record path, no strict flag
+        FT_GATE.replace("-ft-m2 ", "-ft-m2-p75 "),
+        FT_GATE.replace("checkpoint-1/adapter_acceptance.json", "checkpoint-1/x.json"),
+        FT_GATE.replace("FT_REQUIRE_KEYS=1 ", ""),
+        FT_GATE.replace("FT_REQUIRE_KEYS=1", "FT_REQUIRE_KEYS=0"),
+        "env " + FT_GATE,
+        FT_GATE + " -k x1",
+        FT_GATE + " --basetemp=runs",
+        "FT_ADAPTER_KEYS=a uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py",
+        FT_GATE + "; rm -rf results",
+        # other experiments' tools
+        "uv run pytest -m gpu tests/gpu/test_nemotron_gpu.py",
+        "uv run python scripts/nemotron_report.py --no-figures --out-dir o --items i.csv",
+        "uv run python scripts/download_models.py nemotron-labs-diffusion-3b",
+        "uv run python scripts/speed_dllm.py --model m",
+        "uv run python -c 1",
+    ]
+    for i, cmd in enumerate(refused):
+        r = _bash(repo, JOB, "start", f"bad{i}", "--gpu", "--", cmd, **FT)
+        assert r.returncode != 0, cmd
+    assert len(_runlog(ck)) == n_lines
+    # experiments 1 and 2 accept neither the ft-es tools nor its gate
+    _set_checkpoint(repo)
+    _set_nemo_checkpoint(repo, 1)
+    for extra in ({}, NEMO):
+        for cmd in (
+            FT_GATE,
+            "uv run python scripts/ft_report.py --items a.csv --runs-dir r --out-dir o",
+            f"{diag} timing --spec s --models a --out o",
+        ):
+            r = _bash(repo, JOB, "start", "x", "--gpu", "--", cmd, **extra)
+            assert r.returncode != 0 and "not allowed" in r.stderr, (extra, cmd)
+
+
+def test_ft_es_gpu_jobs_share_the_vm_wide_check(repo: Path) -> None:
+    _ft_repo(repo)
+    ck = _set_ft_checkpoint(repo, 1)
+    _set_nemo_checkpoint(repo, 1)
+    gpu = ["--gpu", "--", "uv run python scripts/bench.py run x.yaml"]
+    pid = _running_gpu_job(ck, "ft-gpu")
+    try:
+        r = _bash(repo, JOB, "start", "nemo-gpu", *gpu, **NEMO)
+        assert r.returncode != 0 and "ft-gpu" in r.stderr, r.stderr
+        r = _bash(repo, JOB, "start", "ft-2", *gpu, **FT)
+        assert r.returncode != 0 and "ft-gpu" in r.stderr, r.stderr
+    finally:
+        subprocess.run([BASH, "-c", f"kill {pid}"], timeout=10)
+
+
+def test_ft_es_settings_json_policy() -> None:
+    cfg = json.loads((FT_SRC / "settings.json").read_text())
+    allow, deny = cfg["permissions"]["allow"], cfg["permissions"]["deny"]
+    assert "Bash(bash specs/comparison_experiment/worker/job.sh *)" in allow
+    assert "Bash" not in allow and "Bash(*)" not in allow
+    bash_allow = [a for a in allow if a.startswith("Bash(")]
+    spec = "configs/experiments/ft-es-c1-mgsm-es.yaml"
+    for cmd in (
+        f"{BENCH} run {spec}",
+        FT_GATE,
+        "uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py",
+        "uv run python scripts/ft_diagnostics.py timing --spec s --models a --out o",
+        "uv run python scripts/ft_report.py --items a --runs-dir r --out-dir o",
+        "uv run python scripts/check_env.py --forward m",
+        "uv run python scripts/ft_train.py --arm m1",
+        "uv run python -c 1",
+        "git push origin main",
+    ):
+        assert not any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    for cmd in (
+        f"{BENCH} plan {spec} --check-prompts",
+        f"{BENCH} status {spec}",
+        f"{BENCH} report {spec}",
+        f"{BENCH} rows {spec} --complete-only",
+        "uv run python scripts/fetch_dictionaries.py",
+        "git log -1 --format=%H",
+        "bash specs/comparison_experiment/worker/job.sh stop c1-m0",
+    ):
+        assert any(_bash_rule_matches(a, cmd) for a in bash_allow), cmd
+    assert all(a.endswith((" *)", "/*)", ".py*)")) or "*" not in a for a in bash_allow)
+    exp1 = json.loads((WORKER_SRC / "settings.json").read_text())["permissions"]["deny"]
+    for rule in exp1:
+        if not rule.startswith(("Edit(", "Write(")):
+            assert rule in deny, rule
+    for tool in ("Edit", "Write"):
+        for tail in (
+            "results/ft-es/*/HUMAN_APPROVED",
+            "results/ft-es/*/RUNLOG.md",
+            "results/ft-es/*/PROGRESS.md",
+            "results/ft-es/*/jobs/**",
+            "results/ft-es/*/adapter_acceptance.json",
+            "results/ft-es/smoke/**",
+            "results/nemotron/**",
+            "results/comparison-final/**",
+            ".worker_state/**",
+            "specs/ft_es_experiment/**",
+            "specs/nemotron_experiment/**",
+            "specs/comparison_experiment/**",
+            "configs/experiments/ft-es-*.yaml",
+            "configs/models.yaml",
+            "artifacts/**",
+            "datasets/**",
+        ):
+            assert f"{tool}(./{tail})" in deny, (tool, tail)
+    agent = json.loads((FT_SRC / "agent.json").read_text())
+    assert set(agent) == {"experiment-worker"}
+    text = agent["experiment-worker"]["prompt"]
+    assert "results/ft-es/" in text and "job.sh" in text and "HUMAN_APPROVED" in text
+
+
+def _ft_prompt() -> str:
+    return (FT_SRC / "prompt.md").read_text(encoding="utf-8")
+
+
+def test_ft_es_prompt_commands_are_allowed_and_use_real_flags() -> None:
+    commands = []
+    for c in re.findall(r"`([^`]+)`", _ft_prompt()):
+        c = c.split(" -- ")[-1]
+        if c.startswith("bench.py "):
+            c = "uv run python scripts/" + c
+        if c.startswith("uv run python scripts/"):
+            commands.append(c)
+    scripts = {re.match(r"uv run python scripts/(\w+)\.py", c).group(1) for c in commands}
+    assert {"bench", "ft_diagnostics", "ft_report"} <= scripts, scripts
+    allow = json.loads((FT_SRC / "settings.json").read_text())["permissions"]["allow"]
+    exp = (WORKER_SRC / "experiments.sh").read_text(encoding="utf-8")
+    job_scripts = set(
+        re.search(r"EXP_SCRIPTS='([^']+)'", exp.split("ft-es)")[1]).group(1).split("|")
+    )
+    for name in scripts:
+        assert any(f"scripts/{name}.py" in a for a in allow) or name in job_scripts, name
+    for cmd in commands:
+        name = re.match(r"uv run python scripts/(\w+)\.py", cmd).group(1)
+        source = (REPO / "scripts" / f"{name}.py").read_text(encoding="utf-8")
+        for flag in re.findall(r"(?<![\w-])(--[a-z][a-z0-9-]*)", cmd):
+            assert f'"{flag}"' in source, (cmd, flag)
+    # no audit export by the worker: the key un-blinds the sheet (humans only, S5)
+    assert "--audit-" not in "\n".join(c for c in commands if "ft_report" in c)
+
+
+def test_ft_es_prompt_states_the_gate_and_its_record_check() -> None:
+    text = _ft_prompt()
+    assert f"`{FT_GATE}`" in text  # the exact allowlisted command, verbatim
+    for needle in (
+        '`status` == "complete"',
+        "`all_passed` == true",
+        '`mode` == "trained"',
+        "`require_keys` == true",
+        "`adapter_keys`",
+        "`started_at`",
+        "`provenance.git.sha`",
+        "results/ft-es/smoke/HUMAN_APPROVED",
+        "WORKER_EXPERIMENT=ft-es",
+        "configs/experiments/ft-es-c1-mgsm-es.yaml",
+        "configs/experiments/ft-es-c1-mgsm-en.yaml",
+        "configs/experiments/ft-es-c2-flores.yaml",
+        "configs/experiments/ft-es-c3-tau.yaml",
+        "results/ft-es-c1-mgsm-es/items.csv",
+        "--only-cell <cell_id> --no-report",
+        "rows <spec> --complete-only",
+        "datasets/ft-es/val-v1.jsonl",
+        "COST.md",
+        "# Output contract",
+    ):
+        assert needle in text, needle
+    # the order of checkpoint 1: gate, cells, scoring, diagnostics, report
+    ck1 = text.split("# Checkpoint 1")[1].split("# Checkpoint 2")[0]
+    steps = (
+        FT_GATE,
+        "ft-es-c1-mgsm-es.yaml --only-cell",
+        "--metric broken_words@2",
+        "ft_diagnostics.py commits",
+        "ft_diagnostics.py argmax-compare",
+        "ft_diagnostics.py timing",
+        "ft_report.py",
+    )
+    order = [ck1.index(s) for s in steps]
+    assert order == sorted(order), order

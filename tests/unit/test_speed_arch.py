@@ -23,7 +23,12 @@ def load(key: str) -> ArchDims:
 
 
 def test_every_registry_model_has_a_fixture():
-    assert {p.stem for p in CONFIGS.glob("*.json")} == set(load_registry())
+    """Every base model has its config fixture; an adapter key (`adapter_of`, a LoRA over its
+    base's weights) has its base's architecture, so it needs none of its own."""
+    registry = load_registry()
+    bases = {k for k, e in registry.items() if "adapter_of" not in e}
+    assert {p.stem for p in CONFIGS.glob("*.json")} == bases
+    assert {e["adapter_of"] for e in registry.values() if "adapter_of" in e} <= bases
 
 
 @pytest.mark.parametrize(

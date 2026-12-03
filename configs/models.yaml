@@ -128,3 +128,62 @@ models:
     same_weights_as: nemotron-labs-diffusion-3b
     pairs:
       nemotron-labs-diffusion-3b: {stop_ids: [11], prompt: dllm-ids}
+
+  # The Spanish LoRA fine-tune of the diffusion key (plan docs/plans/2026-12-02-nemotron-spanish-finetune.md,
+  # design vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md): M1 (`-ft-m1`,
+  # standard loss) and M2 (`-ft-m2`, PARD-aligned loss), plus the E7 checkpoints at 25/50/75 % of the
+  # horizon. Each is a PEFT adapter over the base weights (`adapter_of`; models/registry.py merges the base
+  # entry under it), active only in the bidirectional forwards. `path` is the trainer's output
+  # (`ft_train.py --out artifacts/ft-es/<arm>`, checkpoints ckpt-p25..ckpt-p100; artifacts/ is
+  # gitignored). The fingerprint (sha256 over adapter_model.safetensors + the canonical
+  # adapter_config.json, models/nemotron_lora.py `adapter_fingerprint`) is a placeholder until
+  # training ends (S3): `bench.py plan` and `run` refuse these keys until a human fills it from the
+  # files on the L4, and the ft-es worker launch refuses while a placeholder is left (experiments.sh).
+  nemotron-labs-diffusion-3b-ft-m1:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m1/ckpt-p100
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m1-p25:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m1/ckpt-p25
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m1-p50:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m1/ckpt-p50
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m1-p75:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m1/ckpt-p75
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m2:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m2/ckpt-p100
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m2-p25:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m2/ckpt-p25
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m2-p50:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m2/ckpt-p50
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
+  nemotron-labs-diffusion-3b-ft-m2-p75:
+    adapter_of: nemotron-labs-diffusion-3b
+    adapter:
+      path: artifacts/ft-es/m2/ckpt-p75
+      fingerprint: HUMAN-FILL
+      scope: bidirectional
