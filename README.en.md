@@ -326,43 +326,48 @@ Every row carries the schema version; changes add fields and never reinterpret o
 
 A LoRA experiment on `nemotron-labs-diffusion-3b`: fine-tuning in Spanish by self-distillation from its own AR mode. Staged plan: `docs/plans/2026-12-02-nemotron-spanish-finetune.md` (S1 to S6, at the end). Design: `vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md`. The decision to put training in the project's scope is ADR-0016, **proposed, not accepted**.
 
-Status [measured: CPU tests, not reviewed by a human]: the data, training, diagnostics, report and the worker's `ft-es` case are built and tested on CPU with a tiny random-weight model. Nothing has run yet on real weights [not run]. The `fingerprint` of `-ft-m1` and `-ft-m2` in `configs/models.yaml` is `HUMAN-FILL` until S3; until then the loader rejects those keys [read from the code, not run].
+Status [measured: CPU tests, not reviewed by a human]: the data, training, diagnostics, report and the worker's `ft-es` case are built and tested on CPU with a tiny random-weight model. Nothing has run yet on real weights [not run]. Until S3 these are `HUMAN-FILL`: the 8 `fingerprint` values in `configs/models.yaml` (`-ft-m1`, `-ft-m2` and their `-p25`, `-p50`, `-p75`), the same 8 rows of `specs/ft_es_experiment/preregistration.md`, Ciro's and Juan's predictions in that preregistration, and the 3 cap rows of the worker's prompt. Until then the loader rejects the adapter keys and the worker refuses to start [read from the code, not run].
 
-Every command that loads weights on a GPU is human-run: ask the group first. Outputs go to `datasets/ft-es/` and `artifacts/ft-es/`, which git ignores. The audit key (`key.csv`) is never shared or committed.
+Execution rules: every command that loads weights on a GPU is human-run; ask the group first. The worker's steps (S4 and S6) run through `job.sh` on the L4 and are not repeated by hand unless asked. Data and adapter outputs go to `datasets/ft-es/` and `artifacts/ft-es/`, which git ignores. The audit key is never shared or committed.
 
 Workflow order:
 
-1. **S1, smoke on pilot data (GPU).** Generate the pilot, filter it, test the adapter on GPU, measure memory, throughput and resume, and decide the LR.
-2. **S2, full data.** Generate the full set, filter it, audit it (a person labels `sheet.csv`), and freeze `train-v1.jsonl` by sha256.
-3. **S3, training (GPU).** M1 and M2 from the same frozen initial adapter, with `--stop-at` and then `--resume`.
-4. **S4, worker checkpoint 1 (L4).** With `WORKER_EXPERIMENT=ft-es`, after `results/ft-es/smoke/HUMAN_APPROVED`.
-5. **S5, PDF report.** Models side by side with difference columns. The labelled audit adds the corrected Q2.
-6. **S6, worker checkpoints 2 (E5) and 3 (E2).** Each after its own `HUMAN_APPROVED`.
+1. **S1, smoke on pilot data (human, GPU).** Generate the pilot and filter it. Test the adapter on GPU with the default test, without `FT_RECORD`. Measure memory, throughput and resume with `ft_train.py` in a folder outside `artifacts/ft-es/m1` (that is the registry path). Decide the LR. Then a person reviews and creates `results/ft-es/smoke/HUMAN_APPROVED`.
+2. **S2, full data (human).** Generate the full set with `ft-es-gen.yaml`, filter it, audit it (a person labels `sheet.csv`), and freeze `train-v1.jsonl` by sha256.
+3. **S3, training (human, GPU).** Before starting: Ciro's and Juan's predictions, written and frozen. Then: M1 and M2 from the same frozen initial adapter, into `artifacts/ft-es/m1` and `artifacts/ft-es/m2`, with `--stop-at` and then `--resume`. Then: copy `artifacts/ft-es/` and `datasets/ft-es/val-v1.jsonl` (with its sha256) to the L4; compute the 8 fingerprints with `adapter_fingerprint` from `models/nemotron_lora.py` over each `ckpt-p*` (there is no script for this yet); replace the `HUMAN-FILL` values in `configs/models.yaml`, in the preregistration and in the prompt; and, on a clean L4 checkout, run `bench.py plan` for every ft-es spec.
+4. **S4, worker checkpoint 1 (L4, through `job.sh`).** After `results/ft-es/smoke/HUMAN_APPROVED`, the worker runs in order: the strict gate of the trained adapters, the two c1 specs, `bench.py score` and `rows`, D1 with `--ar-teacher`, D2b, the timing, and the checkpoint's `ft_report`. Everything lands under `results/ft-es/checkpoint-1/`. The gate accepts only its own record: a JSON written by hand in that folder does not count. A person reviews it and creates `results/ft-es/checkpoint-1/HUMAN_APPROVED`.
+5. **S5, PDF report (human).** Models side by side with difference columns. A person labels the MGSM-es audit sheet; then `ft_report` is run again with the labels, into a new output folder, to add the corrected Q2.
+6. **S6, worker checkpoints 2 (E5) and 3 (E2).** Checkpoint 2 needs `results/ft-es/checkpoint-1/HUMAN_APPROVED`; checkpoint 3 needs `results/ft-es/checkpoint-2/HUMAN_APPROVED`.
 
 Specs: `configs/experiments/ft-es-gen-pilot.yaml` and `ft-es-gen.yaml` (decode the data in AR mode), `ft-es-c1-mgsm-es.yaml`, `ft-es-c1-mgsm-en.yaml`, `ft-es-c2-flores.yaml` and `ft-es-c3-tau.yaml` (evaluation), and `specs/ft_es_experiment/preregistration.md`.
 
 ```bash
-# S1-S2: data (no GPU). --pilot: the pilot subset (S1); without --pilot, the full set (S2). --offline: HF cache only
+# S1-S2: data (no GPU). --offline: HF cache only
 uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-pilot-v1.jsonl --pilot
-uv run python scripts/bench.py run configs/experiments/ft-es-gen-pilot.yaml --no-report   # GPU: human-run, ask first; ft-es-gen.yaml for the full set
-uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset datasets/ft-es/prompts-pilot-v1.jsonl --out-dir datasets/ft-es --tag <tag>
-uv run python scripts/ft_data.py audit --run runs/<run_id> --dataset datasets/ft-es/prompts-pilot-v1.jsonl --out-dir datasets/ft-es/audit-<tag> --key-dir datasets/ft-es/audit-<tag>-key
+uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-v1.jsonl
+uv run python scripts/bench.py run configs/experiments/ft-es-gen-pilot.yaml --no-report   # GPU: human-run, ask first (S1); in S2, configs/experiments/ft-es-gen.yaml
+uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset datasets/ft-es/prompts-pilot-v1.jsonl --out-dir datasets/ft-es --tag pilot-v1
+uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset datasets/ft-es/prompts-v1.jsonl --out-dir datasets/ft-es --tag v1
+uv run python scripts/ft_data.py audit --run runs/<run_id> --dataset datasets/ft-es/prompts-v1.jsonl --out-dir datasets/ft-es/audit-v1 --key-dir datasets/ft-es/audit-v1-key
 
-# S1, S3: training. GPU: human-run, ask first. --arm m2 for M2; --resume continues with the same arguments
-uv run python scripts/ft_train.py --arm m1 --data datasets/ft-es/train-<tag>.jsonl --out artifacts/ft-es/<run> --lr LR --max-steps H --micro-batch N --stop-at HH:MM
+# S1, S3: training. GPU: human-run, ask first. --resume continues with the same arguments
+uv run python scripts/ft_train.py --arm m1 --data datasets/ft-es/train-pilot-v1.jsonl --out artifacts/ft-es/smoke-m1 --lr LR --max-steps H --micro-batch N --stop-at HH:MM   # S3: --data datasets/ft-es/train-v1.jsonl --out artifacts/ft-es/m1; M2: --arm m2 --out artifacts/ft-es/m2
 
-# Diagnostics (after training) and report (S5)
-uv run python scripts/ft_diagnostics.py commits --runs runs/<run_id> [runs/<run_id> ...] --out results/ft-es/commits.csv   # no GPU; with --ar-teacher: GPU, human-run, ask first
-uv run python scripts/ft_diagnostics.py argmax-compare --a KEY --b KEY --data datasets/ft-es/val-<tag>.jsonl --n-blocks N|all --seed S --out results/ft-es/argmax.csv   # GPU: human-run, ask first
-uv run python scripts/ft_diagnostics.py timing --spec SPEC --models KEY [KEY ...] --out results/ft-es/timing.csv   # GPU: human-run, ask first
-uv run python scripts/ft_report.py --items results/<exp>/items.csv [results/<exp>/items.csv ...] --runs-dir runs --out-dir results/ft-es/report   # no GPU; --audit-out DIR for the audit, and --audit-labels SHEET.csv --audit-key KEY.csv for the corrected Q2
-
-# S1, and from S3 on with trained adapters: adapter tests on GPU. GPU: human-run, ask first
+# S1: adapter test with the default (random adapter, no FT_RECORD). GPU: human-run, ask first
 uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py
-FT_REQUIRE_KEYS=1 FT_ADAPTER_KEYS=nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2 FT_RECORD=results/ft-es/checkpoint-1/adapter_acceptance.json uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py
 
-# S4, S6: worker. HUMAN-RUN on the L4 only; needs ANTHROPIC_API_KEY
+# S5: report and audit (no GPU). The audit outputs go to git-ignored paths
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/report-s5 --audit-out datasets/ft-es/audit-eval   # writes datasets/ft-es/audit-eval/sheet.csv; the key goes to artifacts/ft-es/eval-audit-key/
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/report-s5-q2 --audit-labels <labelled sheet>.csv --audit-key artifacts/ft-es/eval-audit-key/eval_audit_key.csv
+
+# S4, S6: worker, HUMAN-RUN on the L4 (job.sh). What follows is run by the worker; do not repeat it by hand unless asked
 WORKER_EXPERIMENT=ft-es bash specs/comparison_experiment/worker/run.sh
+# checkpoint 1 gate (job.sh start c1-gate --gpu -- ...): the only command that writes adapter_acceptance.json
+FT_REQUIRE_KEYS=1 FT_ADAPTER_KEYS=nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2 FT_RECORD=results/ft-es/checkpoint-1/adapter_acceptance.json uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py
+uv run python scripts/ft_diagnostics.py commits --runs <M0, M1 and M2 PARD tau 0.9 runs of ft-es-c1-mgsm-es> --out results/ft-es/checkpoint-1/tables/d1/commits.csv --ar-teacher
+uv run python scripts/ft_diagnostics.py argmax-compare --a nemotron-labs-diffusion-3b-ft-m1 --b nemotron-labs-diffusion-3b-ft-m2 --data datasets/ft-es/val-v1.jsonl --n-blocks all --seed 0 --out results/ft-es/checkpoint-1/tables/d2b/argmax.csv
+uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --models nemotron-labs-diffusion-3b nemotron-labs-diffusion-3b-ft-m1 nemotron-labs-diffusion-3b-ft-m2 --out results/ft-es/checkpoint-1/tables/timing/timing.csv
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-<UTC>
 ```
 
 `ft_train.py` exit codes: 0 finished normally (the summary says whether it diverged); 3 graceful stop (`--stop-at`, SIGTERM or SIGINT), continued with `--resume`; 4 non-finite loss or gradient. The full arguments of each script are in `--help`.
