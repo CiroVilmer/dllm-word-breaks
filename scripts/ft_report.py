@@ -234,6 +234,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=F.SEED)
     ap.add_argument("--delta", type=float, default=F.DELTA)
     args = ap.parse_args(argv)
+    if not 0.0 < args.delta < 1.0:  # also refuses nan
+        ap.error(f"--delta is a proportion in (0, 1) (0.05 = 5 pp), got {args.delta!r}")
     if (args.audit_labels is None) != (args.audit_key is None):
         ap.error("--audit-labels and --audit-key go together")
 

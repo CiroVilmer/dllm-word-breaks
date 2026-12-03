@@ -31,7 +31,9 @@ also split by frontier: f = 1 (where PARD opens every block) against the later o
 **D2b, argmax of two adapters on fixed PARD states.** From validation examples (Task 4's
 `TrainExample`s), `pard_canvases` draws, per (example, block), a frontier f uniform in {1..31}
 from `training.masks.block_generator(seed, D2B_EPOCH, example id, block, "frontier")` (epoch
-`D2B_EPOCH` = -1, a key no training draw uses) and masks the supervised slots >= f (never slot 0,
+`D2B_EPOCH` = -1, a key no training draw uses: the trainer's fixed validation (`VAL_SEED` 0,
+`VAL_EPOCH` -1) draws on the same key for the same examples, but validation never trains, so
+nothing leaks into the adapters) and masks the supervised slots >= f (never slot 0,
 never past the first EOS, as `training.layout.pack_batch`'s `loss_ok`); blocks with no such slot
 give no canvas. `pard_canvases` picks n of them by `SELECTION_RULE` (seeded, stratified by the
 example's `source`). `canvas_argmax` builds the canvas with `pack_batch`, runs the teacher pass
@@ -65,7 +67,7 @@ from dllm_planners.models.nemotron import BLOCK, MASK_ID, PAD_ID, STOP_ID, diffu
 from dllm_planners.trace import io as trace_io
 
 FORCED_LEFTMOST = "forced_leftmost"
-D2B_EPOCH = -1  # the epoch key of D2b's frontier draws: no training draw uses it
+D2B_EPOCH = -1  # the epoch key of D2b's frontier draws: no training draw uses it (validation does)
 F1 = "f1"
 LATER = "later"
 

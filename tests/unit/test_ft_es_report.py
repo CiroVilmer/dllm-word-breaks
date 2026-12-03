@@ -779,3 +779,20 @@ def test_ft_report_cli_refuses_cells_over_different_items(tmp_path, capsys, monk
     code, err, out = _run_cli(tmp_path, capsys, monkeypatch, drop=(2, 5))
     assert code == 1 and "mgsm-es: cells cover different item sets" in err
     assert not out.exists()
+
+
+@pytest.mark.parametrize("delta", [5, 5.0, 1.0, 0.0, -0.05, 1e9])
+def test_delta_outside_zero_one_is_refused(delta, tmp_path, capsys):
+    """delta is a proportion: `--delta 5` (meant as 5 pp) would read every loss as within margin."""
+    with pytest.raises(ValueError, match="proportion"):
+        F.q2_verdict((0.1, 0.3), (-0.5, 0.02), delta)
+    with pytest.raises(ValueError, match="proportion"):
+        F.q3_verdict((-0.5, 0.1), delta)
+    with pytest.raises(SystemExit) as err:
+        _load_script().main(
+            ["--items", "x.csv", "--runs-dir", str(tmp_path), "--out-dir", str(tmp_path / "o"),
+             "--delta", str(delta)]
+        )  # fmt: skip
+    assert err.value.code == 2
+    assert "proportion" in capsys.readouterr().err
+    assert F.q2_verdict((0.1, 0.3), (-0.05, 0.02), 0.05) == "more_tpf_quality_within_margin"
