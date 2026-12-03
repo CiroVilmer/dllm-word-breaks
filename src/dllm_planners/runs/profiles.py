@@ -441,6 +441,9 @@ def nemotron_regime(cfg) -> dict[str, Any]:
     }
     if getattr(cfg, "engine", "loop") != "batched":
         return regime  # loop manifests are as before
+    conf_scale = getattr(cfg, "conf_scale", None)
+    if conf_scale is not None:  # D2 cells only: every other manifest is as before
+        regime["conf_scale"] = conf_scale
     return {**regime, **nemotron_batched_engine(cfg, mode="diffusion")}
 
 

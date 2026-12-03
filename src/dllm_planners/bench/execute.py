@@ -63,7 +63,9 @@ wall clock over it.
 Engine `batched` on the Nemotron keys (both): the same rules, with the profile's `batch_decode`
 (`NemotronBatchAdapter.decode`, i.e. `decode_batch_nemotron` in the adapter's mode: diffusion or
 AR) in place of `decode_batch`, called with the same planner, `finished_rows="keep"`,
-`record_steps=True` and per-row seeds; it returns the same per-row result type. The batch loader
+`record_steps=True` and per-row seeds, plus the cell's `conf_scale` when it has one (D2: passed
+per call, so cells with different scales share one model load); it returns the same per-row result
+type. The batch loader
 gets the profile's `batch_loader_kwargs` (Fast-dLLM v2: the sub-block cache; Nemotron AR: the
 pair). A cell with `batching: length-bucketed` cuts its items with
 `speed.batching.length_bucketed_batches` instead of `canonical_batches` (recorded the same way).
@@ -840,6 +842,11 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
     items = {item.id: item for item in cell.items}
     special_ids = frozenset(adapter.spec.stop_ids)
     batch_decode = PROFILES[cell.model].batch_decode
+    # D2 (`conf_scale`, Nemotron diffusion only, checked by `plan`): passed per call, not through
+    # the loader, so cells with different scales share one load; absent, the call is as before
+    scale = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
+    if scale and batch_decode is None:
+        raise BenchError(f"{cell.run_id}: conf_scale needs the Nemotron batch decoder")
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()  # so oom.json reports this cell's peaks
     n = 0
@@ -877,6 +884,7 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
                     finished_rows=BATCHED_FINISHED_ROWS,
                     record_steps=True,
                     seeds=[sample_seed(cell.cell.seed, i) for i in batch],
+                    **scale,
                 )
 
         out = _decode_or_oom(cell, index, batch, decode, log)

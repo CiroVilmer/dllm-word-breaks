@@ -27,48 +27,11 @@ from dllm_planners.models.nemotron_lora import (
     adapter_forced_off,
     adapter_info,
     attach_adapter,
-    import_peft,
     lora_layers,
 )
-from tests.support.tiny_remote import tiny_remote_model
+from tests.support.tiny_nemotron import N_LAYERS, VOCAB, tiny_base, with_lora
 
-VOCAB = 512
 MAX_NEW = 64
-SHRINK = {
-    "num_hidden_layers": 2,
-    "hidden_size": 64,
-    "intermediate_size": 128,
-    "num_attention_heads": 4,
-    "num_key_value_heads": 2,
-    "head_dim": 16,
-    "vocab_size": VOCAB,
-}
-N_LAYERS = SHRINK["num_hidden_layers"]
-
-
-def tiny_base():
-    """A fresh tiny model (same weights every call: tiny_remote_model seeds 0)."""
-    model = tiny_remote_model("nemotron-labs-diffusion-3b", "AutoModel", SHRINK)
-    with torch.no_grad():  # as test_nemotron_tiny_batch.py: spread confidences, never reveal mask
-        model.diffusion_head.weight.mul_(40.0)
-        model.diffusion_head.weight[MASK_ID].zero_()
-    return model
-
-
-def with_lora():
-    """(PEFT wrapper, bare model) of a tiny model with a nonzero LoRA on the 7 targets."""
-    peft = import_peft()
-    torch.manual_seed(1)
-    cfg = peft.LoraConfig(
-        r=4,
-        lora_alpha=32,
-        lora_dropout=0.0,
-        target_modules=list(LORA_TARGETS),
-        init_lora_weights=False,
-    )
-    wrapper = peft.get_peft_model(tiny_base(), cfg)
-    wrapper.eval()
-    return wrapper, wrapper.get_base_model()
 
 
 class LoraSpy:

@@ -77,6 +77,7 @@ from dllm_planners.models.nemotron import (
     PAD_ID,
     STOP_ID,
     block_view,
+    check_conf_scale,
     diffusion_mode,
     load_nemotron,
 )
@@ -188,6 +189,7 @@ def decode_batch_nemotron(
     softmax_dtype: torch.dtype | None = None,
     top_k: int = TOP_K,
     left_pad: int = 0,
+    conf_scale: float = 1.0,
 ) -> BatchDecodeResult:
     """Decode `prompts` (token id lists or 1-D tensors) together, left-padded with `PAD_ID`; see
     the module doc. `mode="diffusion"` needs a `planner` (the count x grouping rule of the run) and
@@ -196,9 +198,15 @@ def decode_batch_nemotron(
     only sets each row's `DecodeState.seed` for the planner. `softmax_dtype`: as
     `NemotronAdapter` (diffusion confidences). `left_pad`: extra pad columns on the left of
     every row (0 everywhere except the smoke's artificial-padding test, which decodes one prompt
-    with N pads at B = 1). Rows of the result come in input order."""
+    with N pads at B = 1). `conf_scale`: diffusion mode only, the confidence scale of every
+    denoise view (`block_view`; the bench passes a cell's `conf_scale` per call, so cells with
+    different scales share one model load); 1.0 is the official softmax. Rows of the result come
+    in input order."""
     if mode not in ("diffusion", "ar"):
         raise ValueError(f"unknown mode {mode!r}")
+    check_conf_scale(conf_scale)
+    if mode == "ar" and conf_scale != 1.0:
+        raise ValueError("conf_scale applies to mode='diffusion' only (AR takes the argmax)")
     if finished_rows not in ("keep", "drop"):
         raise ValueError(f"unknown finished_rows {finished_rows!r}")
     if not prompts:
@@ -253,7 +261,14 @@ def decode_batch_nemotron(
         if mode == "diffusion":
             spec_mask = MASK_ID
             finals, batch_fwd = _diffusion(
-                model, batch, planner, max_new_tokens, softmax_dtype, top_k, *args
+                model,
+                batch,
+                planner,
+                max_new_tokens,
+                softmax_dtype,
+                top_k,
+                *args,
+                conf_scale=conf_scale,
             )
         else:
             spec_mask = int(model.config.vocab_size)  # the AR sentinel, never fed
@@ -365,6 +380,8 @@ def _diffusion(
     record: bool,
     clock: Any,
     finished_rows: str,
+    *,
+    conf_scale: float = 1.0,
 ) -> tuple[dict[int, torch.Tensor], int]:
     width = rows.width
     finals: dict[int, torch.Tensor] = {}
@@ -462,6 +479,7 @@ def _diffusion(
                     mask_id=MASK_ID,
                     softmax_dtype=softmax_dtype,
                     top_k=top_k,
+                    conf_scale=conf_scale,
                 )
                 state = DecodeState(
                     tokens=_row_canvas(batch, i, rows).clone(),

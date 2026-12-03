@@ -13,6 +13,7 @@ pinned config.json [sourced: same revision]; PAD_ID = 0 is the tokenizer's `<unk
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -95,6 +96,13 @@ MASK_TOKEN = "<SPECIAL_100>"
 STOP_TOKEN = "<|im_end|>"
 
 
+def check_conf_scale(conf_scale: float) -> None:
+    """Raise ValueError unless `conf_scale` is a finite number > 0 (a bool is refused)."""
+    ok = isinstance(conf_scale, int | float) and not isinstance(conf_scale, bool)
+    if not ok or not math.isfinite(conf_scale) or conf_scale <= 0:
+        raise ValueError(f"conf_scale must be a finite number > 0, got {conf_scale!r}")
+
+
 def block_view(
     logits: torch.Tensor,
     block: torch.Tensor,
@@ -104,16 +112,25 @@ def block_view(
     mask_id: int,
     softmax_dtype: torch.dtype | None,
     top_k: int,
+    conf_scale: float = 1.0,
 ) -> StepView:
     """The `StepView` of one denoise forward from the block's logits `[q, vocab]`: argmax over
     the logits, not the probabilities (L841-842); `conf` is the softmax probability of the argmax
     (L845-846) in the softmax dtype (the model dtype unless `softmax_dtype` is given); entropy and
     top-k over the masked candidates in float32. `start` is the absolute position of the block's
     first slot and `n_ctx` the cache length it is fed against. Shared by `NemotronAdapter` and the
-    batched decoder (`models/nemotron_batch.py`), so both build reveals the same way."""
+    batched decoder (`models/nemotron_batch.py`), so both build reveals the same way.
+
+    `conf_scale` s (the D2 diagnostic of the Spanish fine-tune design): `conf`, `top_p` and
+    `entropy` come from softmax(s * logits), the product taken in the softmax dtype; the token
+    stays the argmax of the raw logits (s > 0 does not move it). 1.0, the default, is the official
+    softmax: the logits are not multiplied at all. Forced reveals (prefill, commit) never see it."""
+    check_conf_scale(conf_scale)
     x0 = logits.argmax(dim=-1)
     if softmax_dtype is not None:
         logits = logits.to(softmax_dtype)
+    if conf_scale != 1.0:
+        logits = logits * conf_scale
     probs = torch.softmax(logits, dim=-1)
     x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
     cand = torch.nonzero(block == mask_id).flatten()
@@ -143,7 +160,8 @@ class NemotronAdapter:
     - `forward_window`: diffusion on, the block's 32 positions against the cache with
       `use_cache=False`, so the cache is not updated (L477-481). No logit shift: the logit at i
       predicts position i. `conf` is the softmax probability of the argmax (L845-846), in the
-      softmax dtype (the model dtype unless `softmax_dtype` is given).
+      softmax dtype (the model dtype unless `softmax_dtype` is given), of softmax(s * logits)
+      when `conf_scale` s is given (`block_view`; 1.0 is the official softmax).
     - `after_window`: causal pass over the committed block with diffusion off, cache updated
       (L502-511); the argmax of its last logit is forced at the next block's first position
       (L513-519). After the final block (block end at `prompt_len + max_new_tokens`) the
@@ -178,7 +196,9 @@ class NemotronAdapter:
         mask_id: int = MASK_ID,
         stop_id: int = STOP_ID,
         softmax_dtype: torch.dtype | None = None,
+        conf_scale: float = 1.0,
     ) -> None:
+        check_conf_scale(conf_scale)
         if max_new_tokens < BLOCK or max_new_tokens % BLOCK != 0:
             raise ValueError(
                 f"max_new_tokens must be a positive multiple of {BLOCK}, got {max_new_tokens}"
@@ -187,6 +207,7 @@ class NemotronAdapter:
         self.model = model
         self.top_k = top_k
         self.softmax_dtype = softmax_dtype
+        self.conf_scale = conf_scale
         self.spec = ModelSpec(
             name="nemotron-labs-diffusion",
             mask_id=mask_id,
@@ -262,6 +283,7 @@ class NemotronAdapter:
             mask_id=self.spec.mask_id,
             softmax_dtype=self.softmax_dtype,
             top_k=self.top_k,
+            conf_scale=self.conf_scale,
         )
 
     @torch.no_grad()

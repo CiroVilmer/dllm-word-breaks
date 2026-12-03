@@ -84,6 +84,11 @@ class RunConfig:
     # engine `batched` only: `padded` (canonical batches) or `length-bucketed` (batches of one
     # prompt length; profiles with `allows_length_bucketing`)
     batching: str = BATCHING_PADDED
+    # Nemotron-Labs-Diffusion diffusion key (and its adapter keys), engine `batched` only (`plan`
+    # checks both): the confidence scale s of the denoise views, softmax(s * logits) with the
+    # argmax token unchanged (D2; `models.nemotron.block_view`). None: the official softmax, and
+    # the field stays out of the cell id (`bench.spec.OMIT_WHEN_DEFAULT`)
+    conf_scale: float | None = None
 
 
 def _grouping_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
