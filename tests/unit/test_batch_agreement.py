@@ -479,6 +479,7 @@ def test_dllm_speed_json_vs_batched_run_dir(tmp_path):
         "block_cache",
         "small_block",
         "planner",
+        "conf_scale",  # both sides at 1.0: dLLM sides always carry it
     }
     assert len(report["notes"]) == 1 and "unmeasured on GPU" in report["notes"][0]
     assert report["other"]["settings"]["planner"]["params"] == {"tau": 0.9}  # run-dir fields echoed
@@ -953,3 +954,49 @@ def test_cli_replicate_flag(tmp_path, capsys):
     b1 = _rep_side(tmp_path, "b1.json", {"a": [1, 2], "b": [3]}, batches=(("a",), ("b",)))
     with pytest.raises(SystemExit, match="same realized batch size"):
         cli.main(["--reference", b1.path, "--other", other.path, "--replicate"])
+
+
+# --- conf_scale (D2): token-determining, compared on dLLM sides ------------------------------
+
+BATCHED_ENGINE = {
+    "name": "batched",
+    "finished_rows": "keep",
+    "batch_size": 2,
+    "batches": [["a", "b"]],
+}
+
+
+def _d2_side(tmp_path, name, scale=None, *, batch=2):
+    engine = {**BATCHED_ENGINE, "batch_size": batch, "batches": [["a", "b"]]}
+    if batch == 1:
+        engine["batches"] = [["a"], ["b"]]
+    regime = {} if scale is None else {"conf_scale": scale}
+    outs = {"a": [1, 2], "b": [3]}
+    return load_source(run_dir(tmp_path / name, outs, engine=engine, regime_extra=regime))
+
+
+def test_refuses_a_d2_run_against_an_unscaled_run(tmp_path):
+    unscaled = _d2_side(tmp_path, "b1", batch=1)
+    d2 = _d2_side(tmp_path, "b2-cs", 1.15)
+    with pytest.raises(ValueError, match=r"different settings \(conf_scale\)"):
+        compare(unscaled, d2)
+    other = _d2_side(tmp_path, "b2-cs13", 1.3)
+    with pytest.raises(ValueError, match=r"different settings \(conf_scale\)"):
+        replicate(d2, other)
+    with pytest.raises(ValueError, match=r"different settings \(conf_scale\)"):
+        replicate(_d2_side(tmp_path, "b2", None), d2)
+    timing = load_source(
+        speed_json(tmp_path / "t.json", "dllm-batched", [["a", "b"]], {"a": [1, 2], "b": [3]})
+    )
+    with pytest.raises(ValueError, match=r"different settings \(conf_scale\)"):
+        compare(timing, d2)  # a timing file is always at 1.0
+
+
+def test_accepts_runs_at_the_same_scale_or_both_unscaled(tmp_path):
+    report = compare(_d2_side(tmp_path, "b1-cs", 1.15, batch=1), _d2_side(tmp_path, "b2-cs", 1.15))
+    assert report["n_identical"] == 2 and report["settings_compared"].count("conf_scale") == 1
+    assert report["reference"]["settings"]["conf_scale"] == 1.15
+    plain = compare(_d2_side(tmp_path, "b1", batch=1), _d2_side(tmp_path, "b2"))
+    assert plain["n_identical"] == 2 and plain["reference"]["settings"]["conf_scale"] == 1.0
+    # an explicit 1.0 is the official softmax, the same as none
+    assert replicate(_d2_side(tmp_path, "x", 1.0), _d2_side(tmp_path, "y"))["n_identical"] == 2

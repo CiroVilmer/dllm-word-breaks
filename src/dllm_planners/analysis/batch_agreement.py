@@ -10,8 +10,11 @@ file or an `hf-generate` run directory} with each other. It refuses a loop-engin
 (`decode()` or the AR trace loop), a dLLM side against an AR side, two different model keys, and
 any token-determining setting that both sides record with different values
 (`compared_settings`: max_new_tokens, dtype, revision, stop_ids, block_cache, small_block,
-fixed_length, planner). The planner is the count rule with its params plus the grouping rule
-with its params (`co-reveal` when a side records none; E3b arms never compare with co-reveal).
+fixed_length, planner, and for dLLM sides conf_scale: a run directory's `regime.conf_scale`, the
+D2 confidence scale of the Nemotron batched decoder, 1.0 when the manifest has none; a timing file
+is always at 1.0, the speed scripts never scale). The planner is the count rule with its params
+plus the grouping rule with its params (`co-reveal` when a side records none; E3b arms never
+compare with co-reveal).
 The planner of a timing file is its vectorized `selection: threshold` with `tau`, mapped to count
 rule `threshold` with that tau and grouping `co-reveal`; that equivalence with the planner
 path of a run directory is tested on the CPU stub (Task 4) and unmeasured on GPU, and the report
@@ -135,6 +138,10 @@ def _dtype(value: Any) -> str | None:
 
 def _stop_ids(value: Any) -> list[int] | None:
     return None if value is None else sorted(int(i) for i in value)
+
+
+# `regime.conf_scale` of a run without one (`runs/profiles.nemotron_regime` writes it only when set)
+DEFAULT_CONF_SCALE = 1.0
 
 
 def _drop_none(values: dict[str, Any]) -> dict[str, Any]:
@@ -298,6 +305,8 @@ def _load_speed_json(path: Path) -> Source:
             "small_block": data.get("small_block"),
             "fixed_length": data.get("fixed_length"),
             "planner": planner,
+            # token-determining (D2): the speed scripts never scale, so a dLLM file is at 1.0
+            "conf_scale": data.get("conf_scale", DEFAULT_CONF_SCALE) if family == "dllm" else None,
         }
     )
     return Source(
@@ -388,6 +397,12 @@ def _load_run_dir(path: Path) -> Source:
                 }
                 if "rule" in count
                 else None
+            ),
+            # token-determining (D2, Nemotron PARD): recorded only when set; absent is the official
+            # softmax, written out so both sides always carry the key (a key on one side only
+            # would drop out of the shared keys and pass unchecked)
+            "conf_scale": (
+                regime.get("conf_scale", DEFAULT_CONF_SCALE) if family == "dllm" else None
             ),
         }
     )
