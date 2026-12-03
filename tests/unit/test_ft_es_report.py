@@ -542,7 +542,10 @@ def _mgsm_fixture(root: Path, *, lang: str = "es", cells=None, drop=None, tag: s
     rows = []
     for c, (model, setting, pattern, tpf, adapter) in enumerate(cells):
         run_id = f"fx{tag}-{c}"
-        manifest = make_manifest(run_id, model_key=model)
+        manifest = make_manifest(
+            run_id, model_key=model,
+            experiment={"name": "fx", "cell_id": f"c{c}", "spec_sha": "s"},
+        )  # fmt: skip
         if adapter:
             manifest["model"]["adapter"] = {"path": adapter, "fingerprint": "f" * 64,
                                             "scope": "bidirectional", "step": 2}  # fmt: skip
@@ -865,7 +868,13 @@ def test_ft_report_writes_complete_spanish_when_english_has_only_m0(tmp_path, ca
     assert not list(out.glob("mgsm-en_*"))
     manifest = json.loads((out / "manifest.json").read_text("utf-8"))
     assert manifest["incomplete_groups"] == [
-        {"benchmark": "mgsm", "lang": "en", "group": "mgsm-en", "missing_arms": ["M1", "M2"]}
+        {
+            "benchmark": "mgsm",
+            "lang": "en",
+            "group": "mgsm-en",
+            "missing_arms": ["M1", "M2"],
+            "tables": "none",
+        }
     ]
     assert all(not o.startswith("mgsm-en") for o in manifest["outputs"])
 
@@ -915,6 +924,115 @@ def test_ft_report_refuses_an_adapter_replaced_under_the_same_model_key(
          "--out-dir", str(out)]
     )  # fmt: skip
     assert code == 1 and "revision" in capsys.readouterr().err
+
+
+def test_ft_report_refuses_a_stale_items_csv_over_a_regenerated_run(tmp_path, capsys, monkeypatch):
+    """Replacing an adapter changes the cell id: an items.csv from the old cell joined to a run
+    directory regenerated under the same run id must not pass on the new manifest."""
+    items = _mgsm_fixture(tmp_path)
+    manifest_path = tmp_path / "runs" / "fx-2" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8"))
+    assert manifest["experiment"]["cell_id"] == "c2"
+    manifest["experiment"]["cell_id"] = "c2-regenerated"
+    manifest_path.write_text(json.dumps(manifest), "utf-8")
+    monkeypatch.setattr(F, "git_ignored", lambda _p: True)
+    out = tmp_path / "out"
+    code = _load_script().main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    err = capsys.readouterr().err
+    assert code == 1 and "refused:" in err and "fx-2" in err
+    assert "'c2'" in err and "'c2-regenerated'" in err
+    assert not out.exists()
+    # a manifest without an experiment block cannot vouch for the row either
+    del manifest["experiment"]
+    manifest_path.write_text(json.dumps(manifest), "utf-8")
+    code = _load_script().main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    assert code == 1 and "None" in capsys.readouterr().err
+
+
+def _flores_cli_fixture(root: Path, arms: tuple[str, ...]) -> Path:
+    """Runs of `arms` over the FLORES_ITEMS and their items.csv, for the CLI (FLORES+ group)."""
+    from dllm_planners.analysis.items import RESULTS_COLUMNS_V0, write_items_csv
+    from dllm_planners.data.io import read_dataset
+
+    records = []
+    for item, lang, source, ref, _ in FLORES_ITEMS:
+        label = "English sentence" if lang == "es" else "Spanish sentence"
+        target = "Spanish sentence" if lang == "es" else "English sentence"
+        records.append(
+            {"id": item, "lang": lang, "text": f"{label}: {source}\n{target}:", "source": "fx",
+             "license": "x", "author": "x", "reference": ref, "pair": item.replace(f"-{lang}", "")}
+        )  # fmt: skip
+    ds_path = root / "datasets" / "gated" / "flores-plus-devtest-v1-main.jsonl"
+    ds_path.parent.mkdir(parents=True)
+    with ds_path.open("w", encoding="utf-8") as fh:
+        for r in records:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    _, ds_sha = read_dataset(ds_path)
+    refs = {r["id"]: r["reference"] for r in records}
+    rows = []
+    for c, arm in enumerate(arms):
+        model, run_id = F.ARM_MODELS[arm], f"fl-{arm}"
+        manifest = make_manifest(
+            run_id, model_key=model, experiment={"name": "fl", "cell_id": f"c{c}", "spec_sha": "s"}
+        )
+        results = [make_result(list(t), sample_id=i) for i, _l, _s, _r, t in FLORES_ITEMS]
+        write_run(root / "runs" / run_id, manifest, results)
+        official = score_hypotheses(
+            {r["sample_id"]: flores_text(r, manifest).hypothesis for r in results}, refs
+        )
+        stats = {x.item_id: list(x.chrf_stats) for x in official.rows}
+        for k, r in enumerate(results):
+            row_ = dict.fromkeys(RESULTS_COLUMNS_V0)
+            row_.update(
+                schema_version="items/0", experiment="fl", spec_sha="s", cell_id=f"c{c}",
+                run_id=run_id, model=model, setting=F.CORE_SETTING, seed=0,
+                dataset=ds_path.stem, dataset_sha=ds_sha, benchmark="flores",
+                item_id=r["sample_id"], pair=FLORES_ITEMS[k][0].rsplit("-", 1)[0],
+                lang=FLORES_ITEMS[k][1], chrf_stats=stats[r["sample_id"]], n_content=7,
+                nfe_total=4, nfe_gen=3, out_words=4, bw_broken=0, bw_words=4, truncated=False,
+                stopped_by="stop_token", tpf_content=2.0 + 0.1 * c + 0.01 * k,
+            )  # fmt: skip
+            rows.append(row_)
+    return write_items_csv(root / "results" / "fl" / "items.csv", rows)
+
+
+def test_ft_report_flores_with_only_m0_and_m1_reports_the_arms_it_has(
+    tmp_path, capsys, monkeypatch
+):
+    """The budget cut M2 in checkpoint 2: FLORES+ M0 and M1 keep their side-by-side table and the
+    M1 - M0 difference; M2 is recorded as missing and the run still exits 0 (no MGSM-es)."""
+    items = _flores_cli_fixture(tmp_path, ("M0", "M1"))
+    script = _load_script()
+    for name in ("flores_items", "flores_rescore", "flores_differences"):
+        monkeypatch.setattr(F, name, lambda *a, **k: [])  # the dictionary-based rescore
+    out = tmp_path / "out"
+    code = script.main(
+        ["--items", str(items), "--runs-dir", str(tmp_path / "runs"), "--datasets-dir",
+         str(tmp_path / "datasets"), "--artifacts-root", str(tmp_path), "--n-resamples", "50",
+         "--out-dir", str(out)]
+    )  # fmt: skip
+    err = capsys.readouterr().err
+    assert code == 0, err
+    assert "warning: flores-es is incomplete (no M2 cell)" in err
+    assert (out / "flores-es_side_by_side.csv").is_file()
+    diffs = read_csv(out / "flores-es_differences.csv")
+    assert {r["comparison"] for r in diffs} == {"M1 - M0"}
+    side = read_csv(out / "flores-es_side_by_side.csv")
+    assert "M0_n" in side[0] and "M1_n" in side[0] and "M2_n" not in side[0]
+    assert "chrf" in {r["metric"] for r in side}
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert {g["group"] for g in manifest["incomplete_groups"]} == {"flores-es", "flores-en"}
+    assert all(g["missing_arms"] == ["M2"] and g["tables"] == "partial"
+               for g in manifest["incomplete_groups"])  # fmt: skip
+    assert manifest["exit_ok"] is True
 
 
 @pytest.mark.parametrize("delta", [5, 5.0, 1.0, 0.0, -0.05, 1e9])

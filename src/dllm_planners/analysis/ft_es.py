@@ -784,7 +784,8 @@ def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> lis
     first stop token, the text the bench scores), `prompt_text` and `batch_fwd` (the batch's
     forwards, `totals.batch.batch_fwd`, None outside batched engines). Refuses a result whose
     sample id, a manifest whose run id or model, or a dataset whose sha256 does not match the
-    row, and a model key with several base revisions or adapter fingerprints
+    row, a row whose `cell_id` differs from the manifest's `experiment.cell_id` (a stale
+    items.csv), and a model key with several base revisions or adapter fingerprints
     (`check_model_identity`)."""
     from dllm_planners.data.io import read_dataset
     from dllm_planners.metrics.words import cut_at_stop
@@ -800,6 +801,16 @@ def join_rows(rows: Iterable[Row], runs_dir: Path, *, datasets_dir: Path) -> lis
         manifest = manifests[run_id]
         if manifest.get("run_id") != run_id or manifest["model"]["key"] != r["model"]:
             raise ValueError(f"{run_id}: manifest run id or model does not match items.csv")
+        # a replaced adapter changes the cell id: a stale items.csv joined to a regenerated run
+        # directory under the same run id would pass the identity check on the new manifest
+        # while its metrics come from the old run
+        manifest_cell = (manifest.get("experiment") or {}).get("cell_id")
+        if manifest_cell is None or manifest_cell != r.get("cell_id"):
+            raise ValueError(
+                f"{run_id}: items.csv row has cell_id {r.get('cell_id')!r} but the run manifest "
+                f"has {manifest_cell!r} (a stale items.csv, or a run directory regenerated "
+                "under the same run id); rebuild items.csv"
+            )
         name = str(r["dataset"])
         if name not in datasets:
             items, sha = read_dataset(find_dataset(name, Path(datasets_dir)))
