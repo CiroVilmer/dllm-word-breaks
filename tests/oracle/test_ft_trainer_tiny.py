@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import threading
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,7 +24,7 @@ import pytest
 import torch
 from safetensors.torch import load_file
 
-from dllm_planners.models.nemotron import STOP_ID
+from dllm_planners.models.nemotron import PAD_ID, STOP_ID
 from dllm_planners.models.nemotron_lora import (
     ADAPTER_SCOPE,
     adapter_fingerprint,
@@ -34,10 +34,12 @@ from dllm_planners.models.nemotron_lora import (
 )
 from dllm_planners.training import trainer as T
 from dllm_planners.training.filter import TrainExample, sha256_file, write_train
+from dllm_planners.training.layout import pack_batch
+from dllm_planners.training.masks import Draws, draw
 from dllm_planners.training.trainer import TrainConfig, TrainHooks, horizon, next_deadline, train
 from tests.support.tiny_nemotron import N_LAYERS, VOCAB, tiny_base
 
-N_TRAIN = 11  # effective batch 6: updates of 6 and 5 examples per epoch, 3 micro-batches each
+N_TRAIN = 11  # effective batch 6 (3 micro-batches of 2): updates cross epoch boundaries
 H = 8
 
 
@@ -154,13 +156,21 @@ def test_m1_and_m2_share_init_order_and_random_masks(reference, m1_short):
 def test_horizon_drives_schedule_and_checkpoint_fractions(reference, data):
     out, summary = reference
     assert summary.horizon == H and summary.steps == H and not summary.stopped
-    assert horizon(n_train=N_TRAIN, cfg=replace(cfg_for(data, out), max_steps=None)) == 3 * 2
-    assert horizon(n_train=64, cfg=replace(cfg_for(data, out), max_steps=None)) == 3 * 11
+    # H = ceil(epochs · n_train / effective_batch) (design §9 S1)
+    assert horizon(n_train=N_TRAIN, cfg=replace(cfg_for(data, out), max_steps=None)) == 6
+    assert horizon(n_train=64, cfg=replace(cfg_for(data, out), max_steps=None)) == 32
+    assert horizon(n_train=1100, cfg=TrainConfig(arm="m1", data=data, out_dir=out)) == 104
     rows = train_rows(out)
     assert [r["step"] for r in rows] == list(range(1, H + 1))
-    # data cycles when H exceeds one pass: 2 updates per epoch, 4 epochs
-    assert [r["epoch"] for r in rows] == [0, 0, 1, 1, 2, 2, 3, 3]
-    assert [len(r["example_ids"]) for r in rows] == [6, 5] * 4
+    # every update has exactly effective_batch sequences; the stream of consecutive epoch
+    # permutations crosses epoch boundaries, each example keeping its own epoch
+    assert all(len(r["example_ids"]) == 6 == len(r["example_epochs"]) for r in rows)
+    pairs = [zip(r["example_epochs"], r["example_ids"], strict=True) for r in rows]
+    stream = [pair for row in pairs for pair in row]
+    assert [e for e, _ in stream] == [k // N_TRAIN for k in range(H * 6)]
+    for epoch in range(4):  # each full epoch is a permutation of the training set
+        ids = [i for e, i in stream if e == epoch]
+        assert sorted(ids) == [f"ex{k:02d}" for k in range(N_TRAIN)]
     # cosine with ceil(3% of H) warmup updates, over H (HF's get_cosine_schedule_with_warmup)
     warm = math.ceil(0.03 * H)
 
@@ -212,13 +222,16 @@ def test_resume_matches_uninterrupted_same_horizon(reference, data, tmp_path):
 def test_resume_after_sigterm_off_cadence_mid_accumulation(reference, data, tmp_path):
     """Review Focus 3: save_every = 2 (periodic snapshots at 2 and 4); the stop flag is set
     before micro-batch 2 of update 6, after micro-batches 0 and 1 were backpropagated. The
-    trainer drops that partial accumulation and saves the state of step 5 (off the cadence)."""
+    trainer drops that partial accumulation and saves the state of step 5 (off the cadence).
+    Update 6 straddles the boundary between epochs 2 and 3, so the restored sampler state is
+    mid-epoch and the resumed update crosses the boundary again."""
     ref_out, _ = reference
     out = tmp_path / "run"
     stop = threading.Event()
     cfg = cfg_for(data, out)
     first = train(cfg, hooks=hooks(on_micro=stop_at_hook(stop, 6, 2)), stop=stop)
     assert first.stopped and first.steps == 5
+    assert sorted(set(train_rows(ref_out)[5]["example_epochs"])) == [2, 3]
     latest = (out / "state" / "LATEST").read_text("utf-8").strip()
     assert latest.startswith("snap-000005-")
     assert len(list((out / "state").glob("snap-*"))) == 1  # older snapshots pruned
@@ -384,3 +397,88 @@ def test_refuses_a_missing_val_file_and_an_existing_run(data, tmp_path):
         train(cfg_for(lone, tmp_path / "o1"), hooks=hooks())
     with pytest.raises(FileNotFoundError, match="LATEST"):
         train(cfg_for(data, tmp_path / "o2", resume=True), hooks=hooks())
+
+
+def test_nonfinite_validation_stops(data, tmp_path):
+    """A NaN in the eval-mode student forward (validation only: training runs in train mode, the
+    teacher with diffusion off) at the step-4 validation stops the run as nonfinite."""
+    out = tmp_path / "run"
+    state = {"armed": False}
+
+    def factory():
+        m = tiny_base()
+
+        def poison(module, args, output):
+            diffusion = m.encoder.layers[0].self_attn.diffusion_lm
+            if state["armed"] and not module.training and diffusion:
+                return output * float("nan")
+            return output
+
+        m.encoder.norm.register_forward_hook(poison)
+        return m
+
+    def on_micro(step, micro):
+        if (step, micro) == (4, 0):
+            state["armed"] = True
+
+    summary = train(cfg_for(data, out), hooks=TrainHooks(model_factory=factory, on_micro=on_micro))
+    assert summary.nonfinite and summary.steps == 4 and not summary.diverged
+    rows = read_log(out)
+    assert rows[-1] == {"kind": "nonfinite", "step": 4, "where": "validation"}
+    assert [r["step"] for r in rows if r["kind"] == "train"] == [1, 2, 3, 4]
+    assert not (out / "ckpt-p50").exists()
+
+
+def test_kill_after_step_zero_snapshot_resumes(reference, data, tmp_path):
+    """A kill (no graceful save) before the first periodic snapshot: the step-0 snapshot,
+    written after the step-0 validation, makes the run resumable, bit-identically."""
+    ref_out, ref = reference
+    out = tmp_path / "run"
+
+    def kill(step, micro):
+        if (step, micro) == (1, 1):
+            raise SimulatedCrash("killed")
+
+    cfg = cfg_for(data, out)
+    with pytest.raises(SimulatedCrash):
+        train(cfg, hooks=hooks(on_micro=kill))
+    assert (out / "state" / "LATEST").read_text("utf-8").strip().startswith("snap-000000-")
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert second.steps == H and second.val_fixed_start == ref.val_fixed_start
+    assert [r["from_step"] for r in read_log(out) if r["kind"] == "resume"] == [0]
+    assert_same_weights(final_weights(out), final_weights(ref_out))
+
+
+def test_torn_final_log_line_is_dropped_on_resume(data, tmp_path):
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, max_steps=2)
+    train(cfg, hooks=hooks(on_micro=stop_at_hook(stop, 2, 0)), stop=stop)
+    log = out / "log.jsonl"
+    good = log.read_bytes()
+    # a torn line in the middle is corruption, not a kill mid-write: refused
+    log.write_bytes(b'{"kind": "tr\n' + good)
+    with pytest.raises(ValueError, match="unparsable"):
+        train(replace(cfg, resume=True), hooks=hooks())
+    log.write_bytes(good + b'{"kind": "train", "st')  # torn by a kill mid-write
+    summary = train(replace(cfg, resume=True), hooks=hooks())
+    assert summary.steps == 2
+    raw = log.read_bytes()
+    assert b"\r" not in raw
+    rows = [json.loads(x) for x in raw.decode().splitlines()]
+    assert [r["step"] for r in rows if r["kind"] == "train"] == [1, 2]
+
+
+def test_straddling_micro_batch_draws_each_row_at_its_epoch():
+    exs = [
+        TrainExample("a", "train", "s", toks(4, 1), toks(40, 2) + [STOP_ID]),
+        TrainExample("b", "train", "s", toks(6, 3), toks(20, 4) + [STOP_ID]),
+    ]
+    batch = pack_batch(exs, pad_id=PAD_ID)
+    got = T._draw_rows(batch, [2, 3], arm="m2", seed=0, rho=0.5)
+    for row, epoch in ((0, 2), (1, 3)):
+        want = draw(batch, arm="m2", seed=0, epoch=epoch)
+        for f in fields(Draws):
+            assert torch.equal(getattr(got, f.name)[row], getattr(want, f.name)[row]), f.name
+    # row 1 is not drawn at row 0's epoch (p_mask is continuous: equal only by a keyed collision)
+    assert got.p_mask[1] != draw(batch, arm="m2", seed=0, epoch=2).p_mask[1]

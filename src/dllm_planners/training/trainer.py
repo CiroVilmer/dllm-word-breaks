@@ -14,11 +14,14 @@ writes everything under `cfg.out_dir`:
   `nemotron_lora.attach_adapter(..., require_step=True)`.
 - `state/snap-<step:06d>-<n>/` and `state/LATEST` (the resumable snapshot, below).
 
-**Horizon.** H = `max_steps`, else `epochs × ceil(n_train / effective_batch)` optimizer updates.
-The cosine schedule and its warmup (ceil(warmup_frac·H) updates), the checkpoint fractions and the
-final validation all derive from H; a resume refuses any change of H or of another training
-field. The sampler walks a fresh seeded permutation per epoch in updates of `effective_batch`
-examples (the last update of an epoch is partial), and cycles over epochs until H.
+**Horizon.** H = `max_steps`, else ceil(epochs · n_train / effective_batch) optimizer updates
+(design §9 S1: H = ceil(3 × retained / 32)). The cosine schedule and its warmup
+(ceil(warmup_frac·H) updates), the checkpoint fractions and the final validation all derive from
+H; a resume refuses any change of H or of another training field. The sampler streams
+consecutive seeded epoch permutations and takes exactly `effective_batch` sequences per update,
+crossing epoch boundaries when needed: no update is partial, so no sequence weighs more in the
+per-update loss reduction. Each example keeps the epoch of the permutation it came from, which
+keys its draws (Task 5); a micro-batch that straddles two epochs draws each row with its own.
 
 **Update loop** (design §5.1, "la reducción se define sobre una actualización"): pack the update's
 examples into micro-batches, draw every keyed draw (Task 5) and `count_update` the whole update
@@ -39,11 +42,15 @@ crash at any point leaves LATEST naming a complete snapshot. Snapshots are writt
 `save_every` updates, at the final update, and when a stop is requested (the stop `Event`, which
 the CLI's SIGTERM handler sets, or the `stop_at` deadline): the stop is checked at every
 micro-batch boundary; the partial accumulation is dropped and the state at the start of the
-current update (the last completed step) is saved. The random draws are keyed and need no state;
+current update (the last completed step) is saved. A step-0 snapshot (after the step-0
+validation, so it holds `val_fixed_start`) makes a run killed before its first periodic snapshot
+resumable. The random draws are keyed and need no state;
 the python, numpy, torch CPU and CUDA RNGs are restored anyway.
 
 **Failure flags.** `nonfinite`: a NaN or inf block loss or gradient stops the run at once, before
-the optimizer step. `diverged`: the final fixed-support value exceeds the step-0 one (S1's rule).
+the optimizer step; a NaN or inf validation value (fixed-support CE or M2's native loss) stops it
+too. `diverged`: not (final fixed-support value <= the step-0 one) (S1's rule; a NaN never reads
+as "not diverged").
 
 Tested on the tiny real-code model on CPU in fp32 (tests/oracle/test_ft_trainer_tiny.py), where
 resumed and uninterrupted runs give bit-identical adapters [measured, 2026-12-03]. On CUDA in bf16
@@ -64,7 +71,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -149,14 +156,14 @@ class TrainHooks:
 
 
 def horizon(*, n_train: int, cfg: TrainConfig) -> int:
-    """H = `max_steps`, else `epochs × ceil(n_train / effective_batch)`."""
+    """H = `max_steps`, else ceil(epochs · n_train / effective_batch)."""
     if cfg.max_steps is not None:
         if cfg.max_steps < 1:
             raise ValueError(f"max_steps must be >= 1, got {cfg.max_steps}")
         return int(cfg.max_steps)
     if n_train < 1:
         raise ValueError("no training examples")
-    return int(cfg.epochs) * math.ceil(n_train / cfg.effective_batch)
+    return math.ceil(int(cfg.epochs) * n_train / cfg.effective_batch)
 
 
 def warmup_steps(cfg: TrainConfig, h: int) -> int:
@@ -232,9 +239,10 @@ def _sha_tensors(named: Sequence[tuple[str, torch.Tensor]]) -> str:
 
 
 class Sampler:
-    """Seeded per-epoch permutations of the training examples, walked in updates of
-    `effective_batch`; the last update of an epoch is partial. The permutation is keyed by
-    (seed, epoch) only, so both arms see the same order. State: epoch, permutation, cursor."""
+    """A stream of consecutive seeded per-epoch permutations of the training examples, cut into
+    updates of exactly `effective_batch` sequences (an update crosses an epoch boundary when
+    needed). A permutation is keyed by (seed, epoch) only, so both arms see the same order.
+    State: the current epoch, its permutation and the cursor in it."""
 
     def __init__(self, n: int, seed: int, effective_batch: int) -> None:
         self.n, self.seed, self.eb = n, seed, effective_batch
@@ -245,13 +253,17 @@ class Sampler:
         value = int.from_bytes(hashlib.sha256(key).digest()[:8], "little") & ((1 << 63) - 1)
         return torch.randperm(self.n, generator=torch.Generator().manual_seed(value)).tolist()
 
-    def next_update(self) -> tuple[int, list[int]]:
-        if self.cursor >= self.n:
-            self.epoch += 1
-            self.perm, self.cursor = self._perm(self.epoch), 0
-        idx = self.perm[self.cursor : self.cursor + self.eb]
-        self.cursor += len(idx)
-        return self.epoch, idx
+    def next_update(self) -> list[tuple[int, int]]:
+        """`effective_batch` pairs (epoch, example index), in stream order."""
+        out: list[tuple[int, int]] = []
+        while len(out) < self.eb:
+            if self.cursor >= self.n:
+                self.epoch += 1
+                self.perm, self.cursor = self._perm(self.epoch), 0
+            take = self.perm[self.cursor : self.cursor + self.eb - len(out)]
+            out.extend((self.epoch, i) for i in take)
+            self.cursor += len(take)
+        return out
 
     def state(self) -> dict[str, Any]:
         return {"epoch": self.epoch, "perm": list(self.perm), "cursor": self.cursor}
@@ -386,17 +398,26 @@ class _Log:
             fh.write(json.dumps(_jsonable(record), ensure_ascii=False, sort_keys=True) + "\n")
 
     def truncate_after(self, step: int) -> None:
-        """Drop the train and val records past `step` (work a resume will redo)."""
+        """Drop the train and val records past `step` (work a resume will redo). An unparsable
+        LAST line (torn by a kill mid-write) is dropped; an unparsable line anywhere else is an
+        error (ValueError)."""
         if not self.path.is_file():
             return
+        lines = self.path.read_text("utf-8").splitlines()
         keep = []
-        for line in self.path.read_text("utf-8").splitlines():
-            rec = json.loads(line)
+        for lineno, line in enumerate(lines, start=1):
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError as err:
+                if lineno == len(lines):
+                    break  # a torn final record
+                raise ValueError(f"{self.path}:{lineno}: unparsable log line: {err}") from err
             if rec.get("kind") in ("train", "val") and int(rec.get("step", 0)) > step:
                 continue
             keep.append(line)
         tmp = self.path.with_name(self.path.name + ".tmp")
-        tmp.write_text("".join(x + "\n" for x in keep), "utf-8")
+        with tmp.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write("".join(x + "\n" for x in keep))
         os.replace(tmp, self.path)
 
 
@@ -461,6 +482,25 @@ def _val_set(examples: Sequence[TrainExample], cfg: TrainConfig) -> _ValSet:
         h.update(b.target.numpy().tobytes())
         h.update(d.random_mask.numpy().tobytes())
     return _ValSet(batches, fixed, m2, len(chosen), h.hexdigest())
+
+
+def _draw_rows(batch: Batch, epochs: Sequence[int], *, arm: str, seed: int, rho: float) -> Draws:
+    """The draws of `batch` with row i keyed by `epochs[i]` (a micro-batch may straddle two
+    epochs). Each draw is per (row, block) and keyed, so row i equals `draw(...)[i]` at its
+    epoch whatever the other rows are."""
+    per = {e: draw(batch, arm=arm, seed=seed, epoch=e, rho=rho) for e in sorted(set(epochs))}
+    if len(per) == 1:
+        return next(iter(per.values()))
+    return Draws(
+        **{
+            f.name: torch.stack([getattr(per[e], f.name)[i] for i, e in enumerate(epochs)])
+            for f in fields(Draws)
+        }
+    )
+
+
+def _val_finite(val: dict[str, Any]) -> bool:
+    return math.isfinite(val["val_fixed"]) and math.isfinite(val["m2_native"])
 
 
 def _validate(model: Any, vs: _ValSet, cfg: TrainConfig) -> dict[str, Any]:
@@ -652,7 +692,13 @@ def _manifest(
             "max_len": cfg.max_len,
             "epochs": cfg.epochs,
             "max_steps": cfg.max_steps,
-            "updates_per_epoch": math.ceil(n_train / cfg.effective_batch),
+            "sampler": {
+                "kind": "stream of seeded per-epoch permutations keyed by (seed, epoch)",
+                "sequences_per_update": cfg.effective_batch,
+                "partial_updates": False,
+                "crosses_epochs": True,
+                "passes_per_example": h * cfg.effective_batch / n_train,
+            },
             "loss": {
                 "arm": cfg.arm,
                 "reduction": "per optimizer update, fp32",
@@ -838,7 +884,9 @@ def train(
             final_ckpt=(out / "ckpt-p100") if done and (out / "ckpt-p100").is_dir() else None,
             val_fixed_start=val_start,
             val_fixed_end=end,
-            diverged=bool(done and end is not None and val_start is not None and end > val_start),
+            diverged=bool(
+                done and not (end is not None and val_start is not None and end <= val_start)
+            ),
             nonfinite=kw.get("nonfinite", False),
             stopped=kw.get("stopped", False),
         )
@@ -847,13 +895,27 @@ def train(
         val = _validate(model, vs, cfg)
         val_start = val_last = val["val_fixed"]
         log.write({"kind": "val", "step": 0, **val})
+        if not _val_finite(val):
+            log.write({"kind": "nonfinite", "step": 0, "where": "validation"})
+            return summary(nonfinite=True)
+        # a run killed before its first periodic snapshot stays resumable
+        _save_snapshot(
+            out,
+            step=0,
+            wrapper=wrapper,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            captured=_capture(sampler),
+            meta=meta(),
+        )
 
     model.train()
     while step < h:
         upd = step + 1
         captured = _capture(sampler)  # the state of the last completed step
-        epoch, idx = sampler.next_update()
-        examples = [train_ex[i] for i in idx]
+        pairs = sampler.next_update()
+        examples = [train_ex[i] for _, i in pairs]
+        epochs = [e for e, _ in pairs]
         t_upd = time.perf_counter()
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
@@ -864,7 +926,16 @@ def train(
             )
             for i in range(0, len(examples), cfg.micro_batch)
         ]
-        draws = [draw(b, arm=cfg.arm, seed=cfg.seed, epoch=epoch, rho=cfg.rho) for b in batches]
+        draws = [
+            _draw_rows(
+                b,
+                epochs[i * cfg.micro_batch : (i + 1) * cfg.micro_batch],
+                arm=cfg.arm,
+                seed=cfg.seed,
+                rho=cfg.rho,
+            )
+            for i, b in enumerate(batches)
+        ]
         counts = count_update(batches, draws)
         loss = rand_sum = pard_sum = 0.0
         sup_pard = agree = sup = tokens = 0
@@ -944,7 +1015,7 @@ def train(
             {
                 "kind": "train",
                 "step": step,
-                "epoch": epoch,
+                "example_epochs": epochs,
                 "loss": loss,
                 "l_rand": rand_sum / m_r if m_r else None,
                 "l_pard": pard_sum / n_p if (cfg.arm == "m2" and n_p) else None,
@@ -966,6 +1037,9 @@ def train(
             val = _validate(model, vs, cfg)
             val_last = val["val_fixed"]
             log.write({"kind": "val", "step": step, **val})
+            if not _val_finite(val):
+                log.write({"kind": "nonfinite", "step": step, "where": "validation"})
+                return summary(nonfinite=True)
         for name, at in ckpts.items():
             if at == step:
                 _save_checkpoint(out, name, wrapper, {"step": step, **step_meta})
