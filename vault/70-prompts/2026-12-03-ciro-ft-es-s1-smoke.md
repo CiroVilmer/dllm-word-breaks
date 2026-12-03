@@ -31,18 +31,19 @@ Then write the smoke note. A human runs every GPU job; ask before each one.
 
 ### Current state
 
-- **Code.** The full implementation is on `cv/feat-ft-es`, in PR #38 against `main` (https://github.com/CiroVilmer/dllm-planners/pull/38). Check whether it has been merged.
+- **Code.** The full implementation is on `main`, merged from PR #38 (https://github.com/CiroVilmer/dllm-planners/pull/38) on 2026-12-03 at Ciro's request, without a second reviewer and before any GPU run. Expect S1 to surface bugs: fix them on a branch.
 - **Tests.** CPU tests pass: full suite at `a2dff00`, 3973 passed, 49 skipped, 3 xfailed. Nothing has run on GPU or on real weights.
 - **ADR-0016** (training in scope) is still `proposed`.
 - **Pilot prompts.** They exist locally on Ciro's laptop only, in `datasets/ft-es/prompts-pilot-v1.jsonl` (1,200 train + 100 val; gitignored). On another machine, regenerate them with `uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-pilot-v1.jsonl --pilot` (CPU; it downloads small public datasets and needs an HF token with FLORES+ access in `.env`).
-- **Decisions pending from Ciro before S1** (ask if not yet answered):
-  - gradient clipping, of which there is none today: proposal clip at 1.0 plus logging the grad norm;
-  - accept `weight_decay` = 0.0;
-  - accept that update 1 runs at lr 0 under HF's warmup convention.
+- **Decided by Ciro on 2026-12-03, before S1:**
+  - gradient clipping at L2 norm 1.0 by default (`--max-grad-norm`, `--no-grad-clip`), with the pre-clip `grad_norm` and `grad_clipped` logged per update (on `main`);
+  - `weight_decay` = 0.0 accepted;
+  - update 1 at lr 0 under HF's warmup convention accepted.
+- **Machine (Ciro, 2026-12-03):** S1 runs on Franco's VM, not the lab 4090 or the L4. Its GPU and software are not recorded in the vault: check them first (step 1).
 
 ### Branch and files
 
-- Branch: `main` if PR #38 is merged, else `cv/feat-ft-es`. Run `git pull` first.
+- Branch: `main` (PR #38 merged on 2026-12-03). Run `git pull` first, then work on a new branch such as `cv/exp-ft-es-s1` for the smoke note and any fix.
 - Read:
   - `README.md` / `README.en.md`, the ft-es section (S1-S6 commands and prerequisites);
   - `docs/plans/2026-12-02-nemotron-spanish-finetune.md`, section "Stages after the code", S1;
@@ -63,7 +64,9 @@ Then write the smoke note. A human runs every GPU job; ask before each one.
 
 ### Next steps
 
-1. **Machine setup** (lab `labo-s004-12` RTX 4090, or the GCP L4):
+1. **Machine setup on Franco's VM.** Coordinate with Franco: it is his machine, so ask before every GPU job and do not disturb his work.
+   - Run `nvidia-smi` and record the GPU model, total and free VRAM, driver and CUDA version. The training estimate is ~11-14 GB peak at micro-batch 4 [hypothesis: session arithmetic]; with less free memory, plan on `--micro-batch 2` or 1. If the GPU has under ~16 GB, stop and ask Ciro.
+   - Record the OS, Python, torch and transformers versions, and whether jobs can be cut (sessions, preemption). If the VM can be preempted, use `--stop-at` and `--resume` as at the lab.
    - `uv sync`;
    - HF cache on `/scratch` at the lab;
    - `.env` with an HF token;

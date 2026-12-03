@@ -222,8 +222,8 @@ De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó
   - La regla de números se basa en la forma del número, no en el idioma; si lee mal, descarta la fila.
 - **Antes de la generación completa: salidas sin línea de 5 palabras o más.** El filtro las rechaza como `not_spanish_unidentified`, mientras que `language_fidelity@1` las saltearía. Hay que mirar el conteo en el piloto: si es alto, sesga los datos generales hacia respuestas largas.
 - **Antes de S1:**
-  - **Clipping.** Hoy no hay gradient clipping ni log de la norma del gradiente. La propuesta es recortar a 1,0 y loguear la norma.
-  - **`weight_decay` = 0,0 y lr 0 en la primera actualización** (convención de warmup de HF). Hay que aceptarlos o cambiarlos.
+  - ~~**Clipping.** Hoy no hay gradient clipping ni log de la norma del gradiente.~~ Resuelta (Ciro, 2026-12-03): se recorta a norma L2 1,0 por defecto y se loguea la norma previa al recorte; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
+  - ~~**`weight_decay` = 0,0 y lr 0 en la primera actualización** (convención de warmup de HF).~~ Resuelta (Ciro, 2026-12-03): se aceptan los dos; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
   - **Tolerancias de los tests GPU.** 1e-2 / 2,5 / 0,1 y los umbrales del índice del maestro (0,9 / +0,5) son conjeturas sin calibrar. S1 las mide.
 - **Antes de S3: cambiar `micro_batch` al retomar.** El trainer lo rechaza, aunque el gradiente no depende de cómo se parta la actualización `[medido: test de invariancia en CPU]`. ¿Se permite?
 - **Antes de S4: tamaño de la auditoría.** Con 20 concordantes y prior Dirichlet ½, el Q2 corregido por humanos casi nunca puede dar "dentro del margen": ~±0,08 solo por ese estrato con n ≈ 200 `[hipótesis: aritmética del revisor]`. Hay que decidir `n_concordant` (~90 lo bajaría a ~±0,02 `[hipótesis]`) o el prior.

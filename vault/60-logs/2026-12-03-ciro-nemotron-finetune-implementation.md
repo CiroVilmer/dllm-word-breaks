@@ -61,7 +61,10 @@ Implementar las 12 tareas del plan `docs/plans/2026-12-02-nemotron-spanish-finet
 Decisiones de Ciro (2026-12-03):
 - un solo PR con las ramas de docs incluidas;
 - volver a correr la suite completa;
-- agregar `pytest-xdist`.
+- agregar `pytest-xdist`;
+- gradient clipping a norma L2 1,0 por defecto, logueando la norma previa al recorte;
+- aceptar `weight_decay` 0 y lr 0 en la primera actualización;
+- mergear el PR #38 a `main` sin esperar a otro revisor ni a S1, y correr el smoke S1 en la VM de Franco.
 
 Decisiones tomadas en la sesión, a revisar por Ciro (motivo y costo en el ledger de la sesión; las de más peso):
 - **GSM8K-es se alinea por contenido**, no por índice: misma respuesta y mismo multiconjunto de números, uno a uno, global. El motivo es que los datos no están alineados por índice: solo 5.577 de 7.473 filas comparten la respuesta en el mismo índice `[medido, 2026-12-02]`. El objetivo del diseño (§4), identidad de origen y disjunción con MGSM, se mantiene.
@@ -124,11 +127,9 @@ Decisiones tomadas en la sesión, a revisar por Ciro (motivo y costo en el ledge
 ## Próximos pasos
 
 Prompt de relevo: [[2026-12-03-ciro-ft-es-s1-smoke]].
-1. **Revisar y mergear el PR #38**, y decidir ADR-0016.
-2. **Decisiones antes de S1:**
-   - gradient clipping (hoy no hay) y log de la norma del gradiente;
-   - aceptar `weight_decay` 0 y lr 0 en la primera actualización.
-3. **S1 en el laboratorio o la L4** (con OK antes de cada job de GPU):
+1. **PR #38:** mergeado a `main` el 2026-12-03 a pedido de Ciro. Falta decidir ADR-0016 (sigue `proposed`).
+2. **Decisiones antes de S1:** tomadas por Ciro el 2026-12-03 (ver Decisiones).
+3. **S1 en la VM de Franco** (con OK antes de cada job de GPU):
    - generación del piloto (~0,6 h de L4 `[hipótesis]`) y filtro, mirando el conteo `not_spanish_unidentified`;
    - `pytest -m gpu tests/gpu/test_ft_adapter_gpu.py` (calibra las tolerancias);
    - smoke de memoria y velocidad;
