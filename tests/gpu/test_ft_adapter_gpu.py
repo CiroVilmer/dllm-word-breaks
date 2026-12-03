@@ -5,11 +5,15 @@ CUDA), the exactness tests of the Spanish fine-tune design (vault/10-research/in
   B = 32 on all 32 as one real batch) and the LoRA layers are never called;
 - X2: with the adapter loaded but forced off (`adapter_forced_off` around the whole decode), PARD
   gives exactly M0's tokens at B = 1 and B = 32, and hooks on every `lora_A` count zero calls;
-- X4: the Task 6 cache-leak and prefix-sensitivity checks on real weights, bf16, train mode;
+- X4: the Task 6 checks on real weights, bf16, train mode: cache leak, prefix-only reference,
+  prefix sensitivity, the partial last block on the decoder's own canvas, the teacher index (the
+  AR logit at j - 1 teaches j), the teacher pass with zero LoRA calls and the student block with
+  exactly one call per LoRA layer;
 - reload: the adapter saved and reloaded onto a FRESH base load has the same LoRA tensors as its
   file and as the original, the same denoise logits and PARD tokens, and passes X1 and X2 at B = 1;
 - the adapter, when enabled, changes PARD's denoise logits (a silently disabled or zero adapter
-  fails), and its LoRA layers are called in denoise forwards.
+  fails), and in enabled PARD decodes (B = 1 and B = 32) every denoise forward calls each LoRA
+  layer exactly once while no causal forward (prefill, commit) calls any.
 X1 and X2 also run a positive control: a denoise forward with the adapter enabled must call the
 LoRA layers, so identity is never explained by an adapter that is not there.
 
@@ -26,9 +30,14 @@ Adapters under test:
 - `FT_REQUIRE_KEYS=1`: a missing or empty `FT_ADAPTER_KEYS` fails every test (no fallback to the
   random adapter), and so does a missing GPU or missing weights (no skip: a skipped gate is not a
   passed gate).
-- `FT_RECORD=<path>`: at module teardown, once, even when tests fail, one JSON with each adapter
-  (key, path, registry and loaded fingerprint, step) and every test's outcome (X1 and X2 per
-  adapter and batch size, with the mismatching item ids).
+- `FT_RECORD=<path>`: one JSON, written atomically (temp file + `os.replace`) twice: at module
+  setup a stub (`status: running`, start time, git SHA and dirty flag, model revision, GPU,
+  versions) that replaces any earlier record, so a crash cannot leave a stale passing one; at
+  teardown, even when tests fail, the final record (`status: complete`, each adapter's key, path,
+  registry and loaded fingerprint and step, every test's outcome with X1 and X2 per adapter and
+  batch size and the mismatching item ids, peak memory per phase, `expected_tests` and
+  `all_passed`, true only when every expected test passed). A reader must require
+  `status == "complete"` and `all_passed`.
 
 Settings are the evaluation's (configs/experiments/nemo-a-mgsm.yaml and the ft-es specs): bf16,
 greedy, PARD = threshold-prefix tau 0.9 in blocks of 32, max_new_tokens 512. Prompts: the first 32
@@ -37,7 +46,10 @@ Spanish items of datasets/mgsm-cot-0shot-v1-main.jsonl in the bench's determinis
 max_new_tokens 64 (two blocks: it only needs noisy canvases, as the CPU oracle does).
 
 One model is resident at a time (about 8 GB of bf16 weights [hypothesis: ~4B parameters x 2
-bytes]); M0's tokens are computed once, first, and kept on the CPU.
+bytes]); M0's tokens are computed once, first, and kept on the CPU. The tests never bind a model
+in their own frame (per-label work runs in `run_*` helpers) and `outcome` clears the locals of
+finished frames on an exception, so the session's reference is the only one when it switches
+adapters; the record keeps the allocated memory just before each load as evidence.
 
 HUMAN RUNS THIS (S1 on the lab 4090 or the L4; again with FT_ADAPTER_KEYS before evaluation):
   uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py -v -s
@@ -51,9 +63,11 @@ from __future__ import annotations
 import gc
 import json
 import os
+import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -131,6 +145,12 @@ CROSS_PATH_ATOL = 2.5
 # - MOVE_MIN: the least change that counts as "the logits moved" (prefix sensitivity, adapter
 #   on vs forced off). Above SAME_PATH_ATOL by a wide margin.
 MOVE_MIN = 0.1
+# Teacher index (X4): agreement of argmax(teacher AR logits) with M0's own greedy AR tokens. Not
+# 1.0: the teacher is one padded bf16 forward over the whole sequence, M0 decoded token by token
+# at B = 1, so near ties can flip [hypothesis]. An off-by-one index agrees only where the text
+# repeats a token, expected far below [hypothesis]. Both numbers are OUR CHOICE.
+TEACHER_ALIGN_MIN = 0.9
+TEACHER_ALIGN_MARGIN = 0.5  # aligned minus each of the +-1 shifts
 
 
 # --------------------------------------------------------------------------------------------
@@ -153,11 +173,59 @@ def unavailable(reason: str) -> None:
     pytest.skip(reason)
 
 
+# record key -> test function: a record is `all_passed` only when every one of them passed
+EXPECTED_TESTS = {
+    "x1": "test_x1_ar_mode_identical_with_adapter",
+    "x2": "test_x2_pard_identical_when_forced_off",
+    "x4": "test_x4_no_leak_and_prefix_sensitivity_bf16",
+    "reload": "test_reload_roundtrip_on_fresh_base",
+    "changes": "test_adapter_changes_pard_when_enabled",
+}
+
+
+def write_record(rec: dict[str, Any]) -> None:
+    """Write FT_RECORD atomically (temp file in the same directory, then `os.replace`)."""
+    path = os.environ.get("FT_RECORD")
+    if not path:
+        return
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f".{out.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(rec, indent=2, sort_keys=True, default=str), "utf-8")
+    os.replace(tmp, out)
+
+
+def provenance() -> dict[str, Any]:
+    """Git SHA and dirty flag, the base model's pinned revision, GPU and versions."""
+    from importlib import metadata
+
+    from dllm_planners.trace.manifest import git_info, hardware_info, version_info
+
+    try:
+        peft_version = metadata.version("peft")
+    except metadata.PackageNotFoundError:
+        peft_version = None
+    entry = get_entry(S.DLLM_KEY)
+    return {
+        "git": git_info(),
+        "model": {"key": S.DLLM_KEY, "hf_id": entry["hf_id"], "revision": entry["revision"]},
+        "hardware": hardware_info(),
+        "versions": {**version_info(), "peft": peft_version},
+    }
+
+
 @pytest.fixture(scope="module", autouse=True)
 def record() -> Iterator[dict[str, Any]]:
-    """The FT_RECORD JSON, filled by the session and the tests, written once at teardown."""
+    """The FT_RECORD JSON. At setup a stub (`status: running`, start time, provenance) replaces
+    any earlier record, so a crash or a module that never runs cannot leave a stale passing one;
+    at teardown the final record (`status: complete`, outcomes, `all_passed`) replaces the stub.
+    Both writes are atomic."""
     rec: dict[str, Any] = {
+        "status": "running",
+        "started_at": datetime.now(UTC).isoformat(),
         "module": "tests/gpu/test_ft_adapter_gpu.py",
+        "expected_tests": dict(EXPECTED_TESTS),
+        "all_passed": False,
         "adapter_keys": requested_keys(),
         "require_keys": keys_required(),
         "mode": "trained" if requested_keys() else "random",
@@ -171,21 +239,32 @@ def record() -> Iterator[dict[str, Any]]:
             "n_b1": N_B1,
         },
         "adapters": {},
+        "peak_allocated_gib": {},  # per phase: "m0" and each adapter label
         "tests": {},
     }
     try:
+        rec["provenance"] = provenance()
+    except Exception as err:  # never lose the stub over a provenance failure; record it
+        rec["provenance_error"] = f"{type(err).__name__}: {err}"
+    write_record(rec)
+    try:
         yield rec
     finally:
-        path = os.environ.get("FT_RECORD")
-        if path:
-            out = Path(path)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(rec, indent=2, sort_keys=True, default=str), "utf-8")
+        rec["status"] = "complete"
+        rec["finished_at"] = datetime.now(UTC).isoformat()
+        rec["all_passed"] = all(
+            rec["tests"].get(key, {}).get("status") == "passed" for key in EXPECTED_TESTS
+        )
+        write_record(rec)
 
 
 @contextmanager
 def outcome(rec: dict[str, Any], name: str) -> Iterator[dict[str, Any]]:
-    """`rec["tests"][name]`, with `status` running -> passed | failed | error."""
+    """`rec["tests"][name]`, with `status` running -> passed | failed | error. On an exception the
+    locals of the finished frames in its traceback are cleared (`traceback.clear_frames`): pytest
+    keeps the traceback, and a frame holding a model would keep it resident beside the next one.
+    The tests never bind a model in their own (still running) frame; per-label work runs in
+    helper functions."""
     entry: dict[str, Any] = {"status": "running"}
     rec["tests"][name] = entry
     try:
@@ -193,10 +272,12 @@ def outcome(rec: dict[str, Any], name: str) -> Iterator[dict[str, Any]]:
     except AssertionError as err:
         entry["status"] = "failed"
         entry["message"] = str(err)[:2000]
+        traceback.clear_frames(err.__traceback__)
         raise
     except BaseException as err:  # also pytest's fail / skip outcomes
         entry["status"] = f"error: {type(err).__name__}"
         entry["message"] = str(err)[:2000]
+        traceback.clear_frames(err.__traceback__)
         raise
     else:
         entry["status"] = "passed"
@@ -214,7 +295,10 @@ def release() -> None:
 
 class LoraCalls:
     """Counts forward calls of every `lora_A` module of the model (a disabled LoRA layer never
-    calls `lora_A`: nemotron_lora module doc)."""
+    calls `lora_A`: nemotron_lora module doc), and splits them per model forward: every forward
+    (the full model or the encoder alone, as the AR path calls it) enters encoder layer 0 once,
+    so a pre-hook there opens a new forward and records its mode (layer 0's `diffusion_lm`, as
+    the CPU oracle's `LoraSpy` does). `per_forward()` gives (bidirectional, lora calls) pairs."""
 
     def __init__(self, model: Any) -> None:
         self.n = 0
@@ -225,13 +309,52 @@ class LoraCalls:
         ]
         if not self.handles:
             raise AssertionError("the model holds no LoRA layer to hook")
+        self.layer0_attn = model.encoder.layers[0].self_attn
+        self.starts: list[tuple[bool, int]] = []  # (mode, self.n when the forward began)
+        self.handles.append(model.encoder.layers[0].register_forward_pre_hook(self._forward))
 
     def _pre(self, *_: Any) -> None:
         self.n += 1
 
+    def _forward(self, *_: Any) -> None:
+        self.starts.append((bool(self.layer0_attn.diffusion_lm), self.n))
+
+    def mark(self) -> int:
+        """The index of the next forward (slice `per_forward()[mark:]` for a later phase)."""
+        return len(self.starts)
+
+    def per_forward(self) -> list[tuple[bool, int]]:
+        ends = [n for _, n in self.starts[1:]] + [self.n]
+        return [(mode, end - n) for (mode, n), end in zip(self.starts, ends, strict=True)]
+
     def close(self) -> None:
         for h in self.handles:
             h.remove()
+
+
+def forward_profile(forwards: list[tuple[bool, int]], n_lora: int) -> dict[str, Any]:
+    """Counts of causal and bidirectional forwards, and how many break the adapter scope: a
+    causal forward with any LoRA call, a bidirectional one without exactly `n_lora` calls (one
+    per LoRA layer)."""
+    causal = [c for mode, c in forwards if not mode]
+    bidir = [c for mode, c in forwards if mode]
+    return {
+        "n_causal": len(causal),
+        "n_bidirectional": len(bidir),
+        "causal_with_lora": sum(c != 0 for c in causal),
+        "bidirectional_not_n_lora": sum(c != n_lora for c in bidir),
+        "lora_calls": sum(causal) + sum(bidir),
+    }
+
+
+def scope_ok(profile: dict[str, Any]) -> bool:
+    """Both kinds of forward ran, and none broke the adapter scope."""
+    return (
+        profile["n_causal"] > 0
+        and profile["n_bidirectional"] > 0
+        and profile["causal_with_lora"] == 0
+        and profile["bidirectional_not_n_lora"] == 0
+    )
 
 
 @contextmanager
@@ -411,7 +534,16 @@ class Session:
         else:
             self._make_random(base)
         del base, loaded
+        self._note_peak("m0")  # the base, M0's decodes and (random mode) the LoRA creation
         release()
+
+    def _note_peak(self, phase: str) -> None:
+        """Record the peak allocated memory since the last reset under `phase` (the max over
+        every residency of that phase), then reset the peak counter."""
+        peak = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+        table = self.rec["peak_allocated_gib"]
+        table[phase] = max(peak, table.get(phase, 0.0))
+        torch.cuda.reset_peak_memory_stats()
 
     def _make_random(self, base: Any) -> None:
         """The random nonzero LoRA on the resident base: probe it in memory, save it, register it
@@ -465,8 +597,15 @@ class Session:
         a fresh load with `fresh`). The first load of a trained key records its probe."""
         if self.label == label and not fresh:
             return self.model
+        if self.label is not None:
+            self._note_peak(self.label)
         self.model, self.label = None, None
         release()
+        # nothing else may hold a model now: the tests never keep one across labels (see
+        # `outcome`), so the allocator should be near empty before the next load
+        self.rec.setdefault("allocated_before_load_gib", []).append(
+            {"label": label, "gib": round(torch.cuda.memory_allocated() / 2**30, 2)}
+        )
         src = self.sources[label]
         if src["key"] is None:
             model, _tok = load_nemotron(get_entry(S.DLLM_KEY), torch.bfloat16, device="cuda")
@@ -496,6 +635,8 @@ class Session:
         return model
 
     def close(self) -> None:
+        if self.label is not None:
+            self._note_peak(self.label)
         self.model, self.label = None, None
         release()
 
@@ -506,14 +647,13 @@ def session(record, tmp_path_factory) -> Iterator[Session]:
         s = Session(record, tmp_path_factory.mktemp("ft-adapters"))
     except BaseException as err:
         record["session_error"] = f"{type(err).__name__}: {err}"[:2000]
+        traceback.clear_frames(err.__traceback__)  # do not keep the base load alive
         raise
     try:
         yield s
     finally:
         s.close()
-        peak = torch.cuda.max_memory_allocated() / 2**30
-        record["peak_allocated_gib"] = round(peak, 2)
-        print(f"\npeak_allocated={peak:.2f} GiB")
+        print(f"\npeak_allocated_gib={record['peak_allocated_gib']}")
 
 
 # --------------------------------------------------------------------------------------------
@@ -623,6 +763,28 @@ def block_input_for(batch: Any, b: int) -> torch.Tensor:
     return x
 
 
+def teacher_index(batch: Any, teacher: Any) -> dict[str, float]:
+    """The teacher index on real weights (design §6.1 X4: the AR logit at j - 1 teaches j). The X4
+    targets are M0's own greedy AR outputs, so `argmax(ar_logits[r, t]) == target[r, t]` on
+    nearly every real slot (t before the appended EOS) at the stated alignment; at shifts of -1
+    (`== target[t - 1]`) and +1 (`== target[t + 1]`) agreement is only chance repetition.
+    Returns the three agreement rates over both rows."""
+    pred = teacher.ar_logits.argmax(dim=-1).cpu()  # [B, T]
+    hits = {"aligned": [0, 0], "shift_minus1": [0, 0], "shift_plus1": [0, 0]}
+    for r in range(pred.shape[0]):
+        tgt = batch.target[r].flatten()
+        eos = int((tgt == batch.eos_id).nonzero()[0])  # the appended EOS: real slots are < eos
+        p, t = pred[r, :eos], tgt[:eos]
+        for name, a, c in (
+            ("aligned", p, t),
+            ("shift_minus1", p[1:], t[:-1]),
+            ("shift_plus1", p[:-1], t[1:]),
+        ):
+            hits[name][0] += int((a == c).sum())
+            hits[name][1] += int(a.numel())
+    return {f"teacher_index_{k}": ok / max(n, 1) for k, (ok, n) in hits.items()}
+
+
 def prefix_only_reference(m: Any, batch: Any, b: int, block_input: torch.Tensor) -> torch.Tensor:
     """A harness forward that receives only the prefix: causal pass over the first P + 32·b
     columns (diffusion off, cache kept), then the block's denoise forward against that cache, as
@@ -683,12 +845,19 @@ def x4_leak_and_prefix(s: Session, m: Any) -> dict[str, Any]:
     b = 1
     x = block_input_for(batch, b)
     res: dict[str, Any] = {"rows": batch.example_ids, "block": b}
+    n_lora = check_lora_layout(m)
     m.train()
     try:
         assert m.training
-        teacher = teacher_pass(m, batch)
-        with torch.no_grad():
-            base = student_block(m, batch, teacher, b, x).float()
+        with lora_calls(m) as spy:
+            teacher = teacher_pass(m, batch)
+            res["teacher_lora_calls"] = spy.n  # the teacher is the base model: adapter off
+            before = spy.n
+            with torch.no_grad():
+                base = student_block(m, batch, teacher, b, x).float()
+            res["student_lora_calls"] = spy.n - before  # live in train mode: one per LoRA layer
+        res["n_lora_layers"] = n_lora
+        res.update(teacher_index(batch, teacher))
 
         # clean tokens of block b and later changed, the noisy input fixed
         start = batch.prompt_len + BLOCK * b
@@ -698,9 +867,27 @@ def x4_leak_and_prefix(s: Session, m: Any) -> dict[str, Any]:
         )
         batch2 = replace(batch, input_ids=changed)
         teacher2 = teacher_pass(m, batch2)
-        k1, k2 = teacher.cache.layers[0].keys, teacher2.cache.layers[0].keys
-        res["teacher_saw_change"] = max_delta(k1[:, :, start:], k2[:, :, start:])
-        res["teacher_prefix_delta"] = max_delta(k1[:, :, :start], k2[:, :, :start])
+        # every layer's keys and values: deep layers mix positions through attention, so a
+        # teacher whose causal mask let the prefix see later tokens shows here (layer 0 alone
+        # depends only on each position's own token and could not fail)
+        pairs = [
+            (t1, t2)
+            for l1, l2 in zip(teacher.cache.layers, teacher2.cache.layers, strict=True)
+            for t1, t2 in ((l1.keys, l2.keys), (l1.values, l2.values))
+        ]
+        res["teacher_saw_change"] = max(
+            max_delta(a[:, :, start:], c[:, :, start:]) for a, c in pairs
+        )
+        res["teacher_prefix_delta"] = max(
+            max_delta(a[:, :, :start], c[:, :, :start]) for a, c in pairs
+        )
+        last = teacher.cache.layers[-1]
+        last2 = teacher2.cache.layers[-1]
+        res["teacher_prefix_delta_last_layer"] = max(
+            max_delta(last.keys[:, :, :start], last2.keys[:, :, :start]),
+            max_delta(last.values[:, :, :start], last2.values[:, :, :start]),
+        )
+        del pairs, last, last2
         with torch.no_grad():
             after = student_block(m, batch2, teacher2, b, x).float()
         res["leak_delta"] = max_delta(after, base)
@@ -734,7 +921,12 @@ def x4_leak_and_prefix(s: Session, m: Any) -> dict[str, Any]:
         m.eval()
         release()
     res["pass"] = (
-        res["teacher_saw_change"] > 0
+        res["teacher_lora_calls"] == 0
+        and res["student_lora_calls"] == n_lora
+        and res["teacher_index_aligned"] >= TEACHER_ALIGN_MIN
+        and res["teacher_index_aligned"] - res["teacher_index_shift_minus1"] >= TEACHER_ALIGN_MARGIN
+        and res["teacher_index_aligned"] - res["teacher_index_shift_plus1"] >= TEACHER_ALIGN_MARGIN
+        and res["teacher_saw_change"] > 0
         and res["teacher_prefix_delta"] <= SAME_PATH_ATOL
         and res["leak_delta"] <= SAME_PATH_ATOL
         and res["prefix_only_delta"] <= CROSS_PATH_ATOL
@@ -764,11 +956,13 @@ def x4_partial_block(s: Session, m: Any) -> dict[str, Any]:
     out1 = list(free.rows[1].output_ids[len(pb) :])
     assert len(out0) == len(out1) == X4_MAX_NEW
     assert MASK_ID not in out0 + out1
+    # k in (32, 62]: row 0 then holds k + 1 in [34, 63] tokens, so block 1 is partial (k = 63
+    # would fill block 1 and fail the partial-block assertion below)
     stop = next(
         (
             t
             for k, t in enumerate(out0)
-            if k > BLOCK and t not in out0[:k] and t not in out1 and t != MASK_ID
+            if BLOCK < k < 2 * BLOCK - 1 and t not in out0[:k] and t not in out1 and t != MASK_ID
         ),
         None,
     )
@@ -840,6 +1034,16 @@ def x4_partial_block(s: Session, m: Any) -> dict[str, Any]:
     return res
 
 
+def run_x4(s: Session, label: str) -> dict[str, Any]:
+    m = s.adapted(label)
+    res = {
+        "leak_and_prefix": x4_leak_and_prefix(s, m),
+        "partial_block": x4_partial_block(s, m),
+    }
+    res["pass"] = all(v["pass"] for v in res.values())
+    return res
+
+
 def test_x4_no_leak_and_prefix_sensitivity_bf16(session, record):
     """X4 on real weights, bf16, train mode: changing the clean tokens of the evaluated and later
     blocks leaves the student logits unchanged and equal to a prefix-only harness forward;
@@ -847,107 +1051,116 @@ def test_x4_no_leak_and_prefix_sensitivity_bf16(session, record):
     noisy canvas gives the decoder's logits."""
     with outcome(record, "x4") as rec:
         for label in session.labels():
-            m = session.adapted(label)
-            rec[label] = {
-                "leak_and_prefix": x4_leak_and_prefix(session, m),
-                "partial_block": x4_partial_block(session, m),
-            }
-            rec[label]["pass"] = all(v["pass"] for v in rec[label].values())
+            rec[label] = run_x4(session, label)
             print(f"X4 {label}: {rec[label]}")
         bad = failures({k: v for k, v in rec.items() if isinstance(v, dict)})
         assert not bad, f"X4 failed: {bad}"
+
+
+def run_reload(s: Session, label: str) -> dict[str, Any]:
+    from safetensors.torch import load_file
+
+    s.adapted(label)  # the original probe exists (trained: recorded at first load)
+    orig = s.probes[label]
+    model = s.adapted(label, fresh=True)
+    path = Path(s.rec["adapters"][label]["path"])
+    path = path if path.is_absolute() else ROOT / path
+    on_file = {
+        file_tensor_name(n): t
+        for n, t in load_file(str(path / "adapter_model.safetensors")).items()
+    }
+    now = lora_tensors(model)
+    r: dict[str, Any] = {
+        "n_tensors": len(now),
+        "names_match_file": set(on_file) == set(now),
+        "names_match_original": set(orig.lora) == set(now),
+    }
+    r["tensors_equal_file"] = r["names_match_file"] and all(
+        torch.equal(now[n].float(), on_file[n].float()) for n in now
+    )
+    r["tensors_equal_original"] = r["names_match_original"] and all(
+        torch.equal(now[n].float(), orig.lora[n].float()) for n in now
+    )
+    del on_file, now
+    r["logits_delta"] = max(
+        max_delta(denoise_logits(model, p), want)
+        for p, want in zip(s.ids[:N_LOGIT_PROBE], orig.logits, strict=True)
+    )
+    r["pard"] = compare(
+        s.item_ids[:N_PROBE], orig.pard, [pard_b1(model, p) for p in s.ids[:N_PROBE]]
+    )
+    r["x1_b1"] = run_x1(s, model, ("b1",))
+    r["x2_b1"] = run_x2(s, model, ("b1",))
+    r["pass"] = (
+        r["tensors_equal_file"]
+        and r["tensors_equal_original"]
+        and r["logits_delta"] <= SAME_PATH_ATOL
+        and not r["pard"]["mismatches"]
+        and r["x1_b1"]["pass"]
+        and r["x2_b1"]["pass"]
+    )
+    return r
 
 
 def test_reload_roundtrip_on_fresh_base(session, record):
     """The adapter reloaded onto a fresh base load: LoRA tensors equal to its file and to the
     original (random: the in-memory adapter before saving; trained: the first load), the same
     denoise logits and PARD tokens, and X1 and X2 at B = 1 on the reloaded model."""
-    from safetensors.torch import load_file
-
     with outcome(record, "reload") as rec:
         for label in session.labels():
-            session.adapted(label)  # the original probe exists (trained: recorded at first load)
-            orig = session.probes[label]
-            model = session.adapted(label, fresh=True)
-            path = Path(record["adapters"][label]["path"])
-            path = path if path.is_absolute() else ROOT / path
-            on_file = {
-                file_tensor_name(n): t
-                for n, t in load_file(str(path / "adapter_model.safetensors")).items()
-            }
-            now = lora_tensors(model)
-            r: dict[str, Any] = {
-                "n_tensors": len(now),
-                "names_match_file": set(on_file) == set(now),
-                "names_match_original": set(orig.lora) == set(now),
-            }
-            r["tensors_equal_file"] = r["names_match_file"] and all(
-                torch.equal(now[n].float(), on_file[n].float()) for n in now
-            )
-            r["tensors_equal_original"] = r["names_match_original"] and all(
-                torch.equal(now[n].float(), orig.lora[n].float()) for n in now
-            )
-            r["logits_delta"] = max(
-                max_delta(denoise_logits(model, p), want)
-                for p, want in zip(session.ids[:N_LOGIT_PROBE], orig.logits, strict=True)
-            )
-            r["pard"] = compare(
-                session.item_ids[:N_PROBE],
-                orig.pard,
-                [pard_b1(model, p) for p in session.ids[:N_PROBE]],
-            )
-            r["x1_b1"] = run_x1(session, model, ("b1",))
-            r["x2_b1"] = run_x2(session, model, ("b1",))
-            r["pass"] = (
-                r["tensors_equal_file"]
-                and r["tensors_equal_original"]
-                and r["logits_delta"] <= SAME_PATH_ATOL
-                and not r["pard"]["mismatches"]
-                and r["x1_b1"]["pass"]
-                and r["x2_b1"]["pass"]
-            )
-            rec[label] = r
-            print(f"reload {label}: {r}")
+            rec[label] = run_reload(session, label)
+            print(f"reload {label}: {rec[label]}")
         bad = failures({k: v for k, v in rec.items() if isinstance(v, dict)})
         assert not bad, f"reload roundtrip failed: {bad}"
 
 
+def run_changes(s: Session, label: str) -> dict[str, Any]:
+    m = s.adapted(label)
+    n_lora = check_lora_layout(m)
+    deltas = []
+    with lora_calls(m) as spy:
+        for p in s.ids[:N_PROBE]:
+            before = spy.n
+            off = denoise_logits(m, p, forced_off=True)
+            calls_off = spy.n - before
+            on = denoise_logits(m, p)
+            calls_on = spy.n - before - calls_off
+            deltas.append(
+                {"delta": max_delta(on, off), "calls_off": calls_off, "calls_on": calls_on}
+            )
+        mark = spy.mark()
+        got_b1 = [pard_b1(m, p) for p in s.ids[:N_B1]]
+        mark_b32 = spy.mark()
+        got_b32 = pard_b32(m, s.ids)
+        forwards = spy.per_forward()
+    r: dict[str, Any] = {
+        "logits": deltas,
+        "n_lora_layers": n_lora,
+        # every forward of the enabled PARD decodes: the causal prefill and commits without any
+        # LoRA call, every denoise forward with exactly one call per LoRA layer
+        "pard_b1_forwards": forward_profile(forwards[mark:mark_b32], n_lora),
+        "pard_b32_forwards": forward_profile(forwards[mark_b32:], n_lora),
+        "pard_b1_vs_m0": compare(s.item_ids[:N_B1], s.refs["pard_b1"], got_b1),  # recorded only
+        "pard_b32_vs_m0": compare(s.item_ids, s.refs["pard_b32"], got_b32),  # recorded only
+    }
+    r["pass"] = (
+        all(d["delta"] > MOVE_MIN for d in deltas)
+        and all(d["calls_off"] == 0 and d["calls_on"] == n_lora for d in deltas)
+        and scope_ok(r["pard_b1_forwards"])
+        and scope_ok(r["pard_b32_forwards"])
+    )
+    return r
+
+
 def test_adapter_changes_pard_when_enabled(session, record):
-    """Enabled, the adapter changes PARD's denoise logits (vs forced off on the same model) and
-    its LoRA layers run in every denoise forward (7 x layers calls each), never while forced off.
-    A silently disabled, missing or zero adapter fails here. PARD tokens vs M0 are recorded."""
+    """Enabled, the adapter changes PARD's denoise logits (vs forced off on the same model), and
+    in the enabled PARD decodes at B = 1 and B = 32 every denoise forward calls each LoRA layer
+    exactly once while no causal forward (prefill, commit) calls any; forced off, zero calls. A
+    silently disabled, missing or zero adapter fails here, and so does one that leaks into the
+    causal forwards. PARD tokens vs M0 are recorded, not asserted."""
     with outcome(record, "changes") as rec:
         for label in session.labels():
-            m = session.adapted(label)
-            n_lora = check_lora_layout(m)
-            deltas = []
-            with lora_calls(m) as spy:
-                for p in session.ids[:N_PROBE]:
-                    before = spy.n
-                    off = denoise_logits(m, p, forced_off=True)
-                    calls_off = spy.n - before
-                    on = denoise_logits(m, p)
-                    calls_on = spy.n - before - calls_off
-                    deltas.append(
-                        {"delta": max_delta(on, off), "calls_off": calls_off, "calls_on": calls_on}
-                    )
-                before = spy.n
-                got = [pard_b1(m, p) for p in session.ids[:N_B1]]
-                pard_calls = spy.n - before
-            tokens = compare(session.item_ids[:N_B1], session.refs["pard_b1"], got)
-            r = {
-                "logits": deltas,
-                "pard_lora_calls": pard_calls,
-                "pard_vs_m0": tokens,
-                "n_lora_layers": n_lora,
-            }
-            r["pass"] = (
-                all(d["delta"] > MOVE_MIN for d in deltas)
-                and all(d["calls_off"] == 0 and d["calls_on"] == n_lora for d in deltas)
-                and pard_calls > 0
-                and pard_calls % n_lora == 0
-            )
-            rec[label] = r
-            print(f"changes {label}: {r}")
+            rec[label] = run_changes(session, label)
+            print(f"changes {label}: {rec[label]}")
         bad = failures({k: v for k, v in rec.items() if isinstance(v, dict)})
         assert not bad, f"the adapter does not change PARD when enabled: {bad}"
