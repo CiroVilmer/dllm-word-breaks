@@ -110,9 +110,11 @@ def teacher_pass(model: Any, batch: Batch) -> TeacherOut:
     if cache is None or int(cache.get_seq_length()) != total:
         found = None if cache is None else int(cache.get_seq_length())
         raise RuntimeError(f"teacher cache holds {found} positions, expected P + T = {total}")
-    # the logit at P + t - 1 predicts target slot t (no logit shift in the model's head)
-    # a view: it keeps the whole [B, P + T, V] logits alive while the TeacherOut lives
-    ar_logits = out.logits[:, p - 1 : p - 1 + t_len]
+    # the logit at P + t - 1 predicts target slot t (no logit shift in the model's head). A copy,
+    # not a view: a view would keep the whole [B, P + T, V] logits alive through every student
+    # forward and backward of the micro-batch (as `nemotron_batch` copies its prefill logits).
+    ar_logits = out.logits[:, p - 1 : p - 1 + t_len].clone()
+    del out
     return TeacherOut(cache=cache, ar_logits=ar_logits)
 
 
@@ -137,13 +139,23 @@ def student_block(
     """Pass B for block `b`: `[B, 32, V]` logits (the logit at slot k predicts slot k), on the
     model's device, with grad if grad is enabled. `block_input` is the block's noisy canvas,
     `masks.student_input(batch, draws, b)`. Runs in whatever mode the model is in (train mode
-    for training: the inference path either way, see the module doc)."""
+    for training: the inference path either way, see the module doc). Refuses (ValueError) a
+    `teacher` whose cache length is not the batch's width P + T or whose AR logits are not
+    `[B, T, ...]`: the teacher of another batch (a same-shape one cannot be told apart)."""
     assert_no_stock_checkpointing(model)
     if not 0 <= b < batch.n_blocks:
         raise ValueError(f"block {b} outside [0, {batch.n_blocks})")
     blk = batch.block
-    if tuple(block_input.shape) != (batch.input_ids.shape[0], blk):
+    n, total = batch.input_ids.shape
+    if tuple(block_input.shape) != (n, blk):
         raise ValueError(f"block_input {tuple(block_input.shape)} is not [B, {blk}]")
+    cached = int(teacher.cache.get_seq_length())
+    t_len = blk * batch.n_blocks
+    if cached != total or tuple(teacher.ar_logits.shape[:2]) != (n, t_len):
+        raise ValueError(
+            f"the teacher does not belong to this batch: cache of {cached} positions and AR "
+            f"logits {tuple(teacher.ar_logits.shape[:2])}, expected {total} and ({n}, {t_len})"
+        )
     device = _device(model)
     start = batch.prompt_len + blk * b
     cache = cropped_cache(teacher.cache, start)

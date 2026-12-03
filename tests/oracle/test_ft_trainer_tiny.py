@@ -1,0 +1,386 @@
+"""The LoRA trainer (Task 7) on a tiny random-weight Nemotron built from the REAL remote code of the
+pinned revision (CPU, fp32, LoRA r = 4): shared init, data order and random masks across arms, the
+horizon-driven schedule and checkpoints, exact resume (also after a stop in the middle of a
+gradient accumulation, off the save cadence: Review Focus 3), atomic snapshot publication, the
+fixed-support validation, the non-finite stop and the manifest.
+
+Stops are injected through the same `threading.Event` the CLI's SIGTERM handler sets (or through
+the injected clock for `stop_at`), never with a real signal: the tests run on Windows too.
+
+Skipped when the config and code files of the pinned revision are not in the local HF cache.
+Random weights check the mechanics, not quality.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+from dataclasses import replace
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+import torch
+from safetensors.torch import load_file
+
+from dllm_planners.models.nemotron import STOP_ID
+from dllm_planners.models.nemotron_lora import (
+    ADAPTER_SCOPE,
+    adapter_fingerprint,
+    adapter_info,
+    attach_adapter,
+    lora_layers,
+)
+from dllm_planners.training import trainer as T
+from dllm_planners.training.filter import TrainExample, sha256_file, write_train
+from dllm_planners.training.trainer import TrainConfig, TrainHooks, horizon, next_deadline, train
+from tests.support.tiny_nemotron import N_LAYERS, VOCAB, tiny_base
+
+N_TRAIN = 11  # effective batch 6: updates of 6 and 5 examples per epoch, 3 micro-batches each
+H = 8
+
+
+def toks(n: int, seed: int) -> list[int]:
+    gen = torch.Generator().manual_seed(seed)
+    return torch.randint(200, VOCAB, (n,), generator=gen).tolist()
+
+
+def make_data(folder: Path) -> Path:
+    exs = []
+    for i in range(N_TRAIN + 3):
+        split = "train" if i < N_TRAIN else "val"
+        n_target = 20 + (7 * i) % 41  # 20..60 tokens: one or two blocks, some partial
+        exs.append(
+            TrainExample(
+                id=f"ex{i:02d}",
+                split=split,
+                source="gsm8k-es",
+                prompt_ids=toks(3 + i % 5, 1000 + i),
+                target_ids=toks(n_target - 1, 2000 + i) + [STOP_ID],
+            )
+        )
+    train_path, _ = write_train(exs, folder, tag="t")
+    return train_path
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory):
+    pytest.importorskip("peft")
+    tiny_base()  # skips the module when the remote code is not cached
+    return make_data(tmp_path_factory.mktemp("data"))
+
+
+def cfg_for(data: Path, out: Path, **kw) -> TrainConfig:
+    base = {
+        "arm": "m2",
+        "data": data,
+        "out_dir": out,
+        "lr": 1e-3,
+        "max_steps": H,
+        "micro_batch": 2,
+        "effective_batch": 6,
+        "lora_r": 4,
+        "lora_alpha": 8,
+        "save_every": 2,
+        "val_every": 4,
+        "val_max": 2,
+    }
+    base.update(kw)
+    return TrainConfig(**base)
+
+
+def hooks(**kw) -> TrainHooks:
+    return TrainHooks(model_factory=tiny_base, **kw)
+
+
+def stop_at_hook(event: threading.Event, step: int, micro: int):
+    def on_micro(s: int, m: int) -> None:
+        if (s, m) == (step, micro):
+            event.set()
+
+    return on_micro
+
+
+def read_log(out: Path) -> list[dict]:
+    return [json.loads(x) for x in (out / "log.jsonl").read_text("utf-8").splitlines()]
+
+
+def train_rows(out: Path) -> list[dict]:
+    return [r for r in read_log(out) if r["kind"] == "train"]
+
+
+def final_weights(out: Path) -> dict[str, torch.Tensor]:
+    return load_file(str(out / "ckpt-p100" / "adapter_model.safetensors"))
+
+
+def assert_same_weights(a: dict, b: dict) -> None:
+    assert a.keys() == b.keys()
+    diff = [k for k in a if not torch.equal(a[k], b[k])]
+    assert not diff, f"{len(diff)} tensors differ, e.g. {diff[:2]}"
+
+
+@pytest.fixture(scope="module")
+def reference(data, tmp_path_factory):
+    """The uninterrupted m2 run over the horizon H = 8."""
+    out = tmp_path_factory.mktemp("ref")
+    summary = train(cfg_for(data, out), hooks=hooks())
+    return out, summary
+
+
+@pytest.fixture(scope="module")
+def m1_short(data, tmp_path_factory):
+    out = tmp_path_factory.mktemp("m1")
+    summary = train(cfg_for(data, out, arm="m1", max_steps=2), hooks=hooks())
+    return out, summary
+
+
+def test_m1_and_m2_share_init_order_and_random_masks(reference, m1_short):
+    ref_out, _ = reference
+    m1_out, _ = m1_short
+    man_ref = json.loads((ref_out / "manifest.json").read_text("utf-8"))
+    man_m1 = json.loads((m1_out / "manifest.json").read_text("utf-8"))
+    assert man_ref["model"]["lora_init_sha256"] == man_m1["model"]["lora_init_sha256"]
+    rows_ref, rows_m1 = train_rows(ref_out)[:2], train_rows(m1_out)
+    assert len(rows_m1) == 2
+    for a, b in zip(rows_ref, rows_m1, strict=True):
+        assert a["example_ids"] == b["example_ids"]
+        assert a["random_mask_sha256"] == b["random_mask_sha256"]
+        assert b["n_pard_blocks"] == 0 and b["l_pard"] is None
+    assert sum(r["n_pard_blocks"] for r in train_rows(ref_out)) > 0  # m2 has a PARD branch
+    assert sum(r["n_rand_blocks"] for r in train_rows(ref_out)) > 0
+
+
+def test_horizon_drives_schedule_and_checkpoint_fractions(reference, data):
+    out, summary = reference
+    assert summary.horizon == H and summary.steps == H and not summary.stopped
+    assert horizon(n_train=N_TRAIN, cfg=replace(cfg_for(data, out), max_steps=None)) == 3 * 2
+    assert horizon(n_train=64, cfg=replace(cfg_for(data, out), max_steps=None)) == 3 * 11
+    rows = train_rows(out)
+    assert [r["step"] for r in rows] == list(range(1, H + 1))
+    # data cycles when H exceeds one pass: 2 updates per epoch, 4 epochs
+    assert [r["epoch"] for r in rows] == [0, 0, 1, 1, 2, 2, 3, 3]
+    assert [len(r["example_ids"]) for r in rows] == [6, 5] * 4
+    # cosine with ceil(3% of H) warmup updates, over H (HF's get_cosine_schedule_with_warmup)
+    warm = math.ceil(0.03 * H)
+
+    def factor(s):
+        if s < warm:
+            return s / max(1, warm)
+        return 0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, H - warm)))
+
+    for r in rows:
+        assert r["lr"] == pytest.approx(1e-3 * factor(r["step"] - 1), abs=1e-12)
+    for frac, step in (("p25", 2), ("p50", 4), ("p75", 6), ("p100", 8)):
+        meta = json.loads((out / f"ckpt-{frac}" / "step.json").read_text("utf-8"))
+        assert meta["step"] == step and meta["horizon"] == H and meta["arm"] == "m2"
+        assert meta["train_sha256"] == sha256_file(data)
+        assert meta["val_sha256"] == sha256_file(data.with_name("val-t.jsonl"))
+    assert summary.final_ckpt == out / "ckpt-p100"
+    # each checkpoint loads through the harness loader (step.json required)
+    entry = {
+        "path": "ckpt-p25",
+        "fingerprint": adapter_fingerprint(out / "ckpt-p25"),
+        "scope": ADAPTER_SCOPE,
+    }
+    loaded = attach_adapter(tiny_base(), entry, root=out, require_step=True)
+    assert adapter_info(loaded)["step"] == 2
+    assert len(lora_layers(loaded)) == 7 * N_LAYERS
+
+
+def test_resume_matches_uninterrupted_same_horizon(reference, data, tmp_path):
+    ref_out, _ = reference
+    out = tmp_path / "run"
+    clock = {"t": datetime(2026, 12, 3, 6, 0)}
+
+    def on_micro(step, micro):
+        if (step, micro) == (4, 0):  # the lab cut arrives before update 4 starts
+            clock["t"] = datetime(2026, 12, 3, 6, 51)
+
+    cfg = cfg_for(data, out, stop_at="06:50")
+    first = train(cfg, hooks=hooks(now=lambda: clock["t"], on_micro=on_micro))
+    assert first.stopped and first.steps == 3 and first.final_ckpt is None
+    with pytest.raises(ValueError, match="max_steps"):  # a resume never changes the horizon
+        train(replace(cfg, resume=True, stop_at=None, max_steps=H + 1), hooks=hooks())
+    second = train(replace(cfg, resume=True, stop_at=None), hooks=hooks())
+    assert second.steps == H and not second.stopped
+    assert second.val_fixed_start == reference[1].val_fixed_start
+    assert_same_weights(final_weights(out), final_weights(ref_out))
+    assert [r["lr"] for r in train_rows(out)] == [r["lr"] for r in train_rows(ref_out)]
+
+
+def test_resume_after_sigterm_off_cadence_mid_accumulation(reference, data, tmp_path):
+    """Review Focus 3: save_every = 2 (periodic snapshots at 2 and 4); the stop flag is set
+    before micro-batch 2 of update 6, after micro-batches 0 and 1 were backpropagated. The
+    trainer drops that partial accumulation and saves the state of step 5 (off the cadence)."""
+    ref_out, _ = reference
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out)
+    first = train(cfg, hooks=hooks(on_micro=stop_at_hook(stop, 6, 2)), stop=stop)
+    assert first.stopped and first.steps == 5
+    latest = (out / "state" / "LATEST").read_text("utf-8").strip()
+    assert latest.startswith("snap-000005-")
+    assert len(list((out / "state").glob("snap-*"))) == 1  # older snapshots pruned
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert second.steps == H
+    resumes = [r for r in read_log(out) if r["kind"] == "resume"]
+    assert [r["from_step"] for r in resumes] == [5]
+    assert [r["step"] for r in train_rows(out)] == list(range(1, H + 1))
+    assert_same_weights(final_weights(out), final_weights(ref_out))
+
+
+class SimulatedCrash(RuntimeError):
+    pass
+
+
+@pytest.mark.parametrize("where", ["before_latest", "while_writing"])
+def test_interrupted_publication_keeps_previous_snapshot(
+    reference, data, tmp_path, monkeypatch, where
+):
+    """A crash while the snapshot of step 4 is published (its directory complete but LATEST not
+    yet replaced, or the directory still being written): LATEST keeps naming the step-2
+    snapshot, and the resume from it ends with the uninterrupted weights."""
+    ref_out, _ = reference
+    out = tmp_path / "run"
+    target = "_publish_latest" if where == "before_latest" else "_write_state_json"
+    original = getattr(T, target)
+
+    def crashing(*args, **kwargs):
+        if "snap-000004-" in str(args[1] if target == "_publish_latest" else args[0]):
+            raise SimulatedCrash(where)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(T, target, crashing)
+    cfg = cfg_for(data, out)
+    with pytest.raises(SimulatedCrash):
+        train(cfg, hooks=hooks())
+    monkeypatch.setattr(T, target, original)
+    assert (out / "state" / "LATEST").read_text("utf-8").strip().startswith("snap-000002-")
+    assert (out / "state" / (out / "state" / "LATEST").read_text("utf-8").strip()).is_dir()
+    second = train(replace(cfg, resume=True), hooks=hooks())
+    assert second.steps == H
+    assert [r["from_step"] for r in read_log(out) if r["kind"] == "resume"] == [2]
+    assert_same_weights(final_weights(out), final_weights(ref_out))
+    snaps = sorted(p.name for p in (out / "state").glob("snap-*"))
+    assert snaps == [(out / "state" / "LATEST").read_text("utf-8").strip()]
+
+
+def test_resume_loads_adapter_trainable(data, tmp_path):
+    out = tmp_path / "run"
+    stop = threading.Event()
+    cfg = cfg_for(data, out, max_steps=3)
+    train(cfg, hooks=hooks(on_micro=stop_at_hook(stop, 2, 1)), stop=stop)
+    snap = out / "state" / (out / "state" / "LATEST").read_text("utf-8").strip()
+    saved = load_file(str(snap / "adapter" / "adapter_model.safetensors"))
+    seen = {}
+
+    def on_start(wrapper):
+        peft = pytest.importorskip("peft")
+        assert isinstance(wrapper, peft.PeftModel)
+        params = dict(wrapper.named_parameters())
+        trainable = {n for n, p in params.items() if p.requires_grad}
+        assert trainable and all("lora_" in n for n in trainable)
+        assert trainable == {n for n in params if "lora_" in n}
+        state = wrapper.state_dict()
+        for key, value in saved.items():
+            match = [k for k in state if k.replace(".default", "") == key]
+            assert len(match) == 1, key
+            assert torch.equal(state[match[0]], value)
+        seen["start"] = {n: p.detach().clone() for n, p in params.items() if p.requires_grad}
+        seen["wrapper"] = wrapper
+
+    summary = train(replace(cfg, resume=True), hooks=hooks(on_start=on_start))
+    assert summary.steps == 3
+    now = dict(seen["wrapper"].named_parameters())
+    moved = [n for n, v in seen["start"].items() if not torch.equal(v, now[n].detach())]
+    assert moved, "the resumed adapter did not train"
+
+
+def test_fixed_validation_identical_across_arms_at_step_zero(reference, m1_short):
+    ref_out, ref = reference
+    m1_out, m1 = m1_short
+    assert ref.val_fixed_start == m1.val_fixed_start
+    assert math.isfinite(ref.val_fixed_start) and ref.val_fixed_start > 0
+    vals_ref = [r for r in read_log(ref_out) if r["kind"] == "val"]
+    vals_m1 = [r for r in read_log(m1_out) if r["kind"] == "val"]
+    assert [r["step"] for r in vals_ref] == [0, 4, 8]
+    assert [r["step"] for r in vals_m1] == [0, 2]  # step 0 and the final update
+    a, b = vals_ref[0], vals_m1[0]
+    assert a["n_examples"] == b["n_examples"] == 2  # val_max
+    assert a["fixed_sha256"] == b["fixed_sha256"]
+    for key in ("val_fixed", "m2_native", "active_len", "n_fixed"):
+        assert a[key] == b[key], key  # identical models at step 0, identical support
+    assert ref.diverged == (ref.val_fixed_end > ref.val_fixed_start)
+
+
+def test_nonfinite_stops_immediately(data, tmp_path):
+    out = tmp_path / "run"
+    state = {"armed": False}
+
+    def factory():
+        m = tiny_base()
+
+        def poison(module, args, output):
+            if state["armed"] and module.training:
+                return output * float("nan")
+            return output
+
+        m.encoder.norm.register_forward_hook(poison)
+        return m
+
+    def on_micro(step, micro):
+        if (step, micro) == (2, 1):
+            state["armed"] = True
+
+    summary = train(cfg_for(data, out), hooks=TrainHooks(model_factory=factory, on_micro=on_micro))
+    assert summary.nonfinite and summary.steps == 1 and summary.final_ckpt is None
+    rows = read_log(out)
+    assert rows[-1]["kind"] == "nonfinite" and rows[-1]["step"] == 2
+    assert [r["step"] for r in rows if r["kind"] == "train"] == [1]
+    assert not (out / "ckpt-p25").exists()
+
+
+def test_manifest_has_data_sha_seed_horizon_and_regime(reference, data):
+    out, _ = reference
+    man = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert man["kind"] == "ft-train"
+    assert man["data"]["train"]["sha256"] == sha256_file(data)
+    assert man["data"]["val"]["sha256"] == sha256_file(data.with_name("val-t.jsonl"))
+    assert man["data"]["n_train"] == N_TRAIN and man["data"]["n_val_used"] == 2
+    assert man["seed"] == 0 and man["arm"] == "m2"
+    assert man["horizon"] == H
+    regime = man["regime"]
+    assert regime["optimizer"]["name"] == "AdamW" and regime["optimizer"]["lr"] == 1e-3
+    assert regime["schedule"] == {"name": "cosine", "warmup_steps": 1, "horizon": H}
+    assert regime["effective_batch"] == 6 and regime["micro_batch"] == 2
+    assert regime["max_len"] == 1024
+    assert regime["stock_gradient_checkpointing"] is False
+    assert man["model"]["dtype"] == "float32" and man["model"]["lora_dtype"] == "float32"
+    assert man["model"]["lora"]["r"] == 4 and man["model"]["lora"]["dropout"] == 0.0
+    assert sorted(man["model"]["lora"]["targets"]) == sorted(
+        ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+    )
+    assert man["git"]["sha"] and "versions" in man and "machine" in man
+    assert man["config"]["arm"] == "m2"
+
+
+def test_stop_at_deadline_is_the_next_occurrence():
+    evening = datetime(2026, 12, 3, 20, 0)
+    assert next_deadline("06:50", evening) == datetime(2026, 12, 4, 6, 50)
+    morning = datetime(2026, 12, 3, 5, 0)
+    assert next_deadline("06:50", morning) == datetime(2026, 12, 3, 6, 50)
+    assert next_deadline("06:50", morning) - morning == timedelta(hours=1, minutes=50)
+    for bad in ("6:5", "25:00", "06:60", "x"):
+        with pytest.raises(ValueError):
+            next_deadline(bad, morning)
+
+
+def test_refuses_a_missing_val_file_and_an_existing_run(data, tmp_path):
+    lone = tmp_path / "train-x.jsonl"
+    lone.write_bytes(data.read_bytes())
+    (tmp_path / "train-x.jsonl.sha256").write_text(f"{sha256_file(lone)}  train-x.jsonl\n")
+    with pytest.raises(FileNotFoundError, match="val-x.jsonl"):
+        train(cfg_for(lone, tmp_path / "o1"), hooks=hooks())
+    with pytest.raises(FileNotFoundError, match="LATEST"):
+        train(cfg_for(data, tmp_path / "o2", resume=True), hooks=hooks())

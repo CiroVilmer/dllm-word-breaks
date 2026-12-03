@@ -396,3 +396,35 @@ def test_stock_checkpointing_is_refused():
     m2.encoder.layers[1].gradient_checkpointing = True  # one layer, set by hand
     with pytest.raises(RuntimeError, match="checkpointing"):
         assert_no_stock_checkpointing(m2)
+
+
+def test_teacher_ar_logits_own_their_storage(model):
+    """`ar_logits` is a copy of the [B, T, V] slice: it must not keep the whole [B, P + T, V]
+    logits alive through every student forward and backward."""
+    batch = three_block_batch()
+    teacher = teacher_pass(model, batch)
+    logits = teacher.ar_logits
+    assert logits.is_contiguous()
+    assert logits.untyped_storage().nbytes() == logits.numel() * logits.element_size()
+
+
+def test_student_refuses_a_teacher_of_another_batch(model):
+    batch = three_block_batch()
+    shorter = pack_batch(
+        [
+            Ex("a", toks(6, 1), toks(44, 2) + [STOP_ID]),
+            Ex("c", toks(4, 5), toks(20, 6) + [STOP_ID]),
+        ],
+        pad_id=PAD_ID,
+    )
+    one_row = pack_batch([Ex("b", toks(10, 3), toks(69, 4) + [STOP_ID])], pad_id=PAD_ID)
+    x = block_input_for(batch, 0)
+    for other in (shorter, one_row):
+        foreign = teacher_pass(model, other)
+        with pytest.raises(ValueError, match="teacher"):
+            student_block(model, batch, foreign, 0, x)
+    # same width, wrong rows: the cache length matches, the logits' batch size does not
+    own = teacher_pass(model, batch)
+    cut = TeacherOut(cache=own.cache, ar_logits=own.ar_logits[:1])
+    with pytest.raises(ValueError, match="teacher"):
+        student_block(model, batch, cut, 0, x)
