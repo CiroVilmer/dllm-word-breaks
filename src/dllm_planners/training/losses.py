@@ -91,7 +91,7 @@ def ce_on_union(
     Eq. 7]. CE is 0 where the target is outside the union."""
     s = student.float()
     u = _union(teacher, s, k)
-    tgt = targets.long()[..., None]
+    tgt = targets.to(s.device).long()[..., None]
     in_union = u.gather(-1, tgt).squeeze(-1)
     lq = torch.log_softmax(s.masked_fill(~u, float("-inf")), dim=-1).masked_fill(~u, 0.0)
     ce = -lq.gather(-1, tgt).squeeze(-1)
@@ -101,9 +101,12 @@ def ce_on_union(
 def active_set(student_logits: torch.Tensor, batch: Batch, draws: Draws, b: int) -> torch.Tensor:
     """`[B, 32]` bool: the PARD active set A = {f, ..., j*} of block `b`, where j* is the first
     slot >= f whose student argmax differs from the saved target (the last supervised slot if
-    none). Empty for random-branch rows and when f is not a supervised slot."""
-    pm = draws.pard_mask[:, b]
-    wrong = student_logits.detach().argmax(dim=-1) != batch.target[:, b]
+    none). Empty for random-branch rows and when f is not a supervised slot.
+
+    Device contract: as `block_terms`; the result is on the logits' device."""
+    dev = student_logits.device
+    pm = draws.pard_mask[:, b].to(dev)
+    wrong = student_logits.detach().argmax(dim=-1) != batch.target[:, b].to(dev)
     err = (pm & wrong).long()
     before_or_at_first = (err.cumsum(dim=-1) - err) == 0
     return pm & before_or_at_first
@@ -137,38 +140,54 @@ def block_terms(
     slot k). The teacher is never differentiated.
 
     `argmax_agree` counts, over the block's `loss_ok` slots, where the recomputed teacher argmax
-    equals the saved target (its denominator is `batch.loss_ok[:, b].sum(-1)`)."""
+    equals the saved target (its denominator is `batch.loss_ok[:, b].sum(-1)`).
+
+    Device contract: `Batch` and `Draws` may live on any device (`pack_batch` and `draw` build
+    them on the CPU). Only their small `[B, 32]` / `[B]` slices of block `b` are moved to the
+    logits' device; the `[B, 32, V]` logits never move, and every returned tensor is on their
+    device. Student and teacher logits must share one device.
+
+    Deterministic: per-row sums scatter the per-slot values into a zero `[B, 32]` buffer
+    (`masked_scatter`, in row-major order of the active slots) and reduce with `.sum(-1)`; no
+    atomic `index_add`, so the result does not depend on CUDA's deterministic-algorithms flag."""
     n, blk = batch.target.shape[0], batch.target.shape[2]
     if student_logits.shape[:2] != (n, blk) or teacher_logits.shape != student_logits.shape:
         raise ValueError(
             f"logits must be [B={n}, {blk}, V] and equal in shape, got "
             f"{tuple(student_logits.shape)} and {tuple(teacher_logits.shape)}"
         )
+    if teacher_logits.device != student_logits.device:
+        raise ValueError(
+            f"student logits on {student_logits.device}, teacher logits on "
+            f"{teacher_logits.device}: they must share one device"
+        )
+    dev = student_logits.device
     s = student_logits.float()
     t = teacher_logits.detach().float()
-    tgt = batch.target[:, b]
+    tgt = batch.target[:, b].to(dev)
+    loss_ok = batch.loss_ok[:, b].to(dev)
     v = s.shape[-1]
 
     # random branch (all of M1): sum CE / p_mask over the masked slots
-    rm = draws.random_mask[:, b] & ~draws.is_pard[:, b, None]
+    rm = (draws.random_mask[:, b] & ~draws.is_pard[:, b, None]).to(dev)
     ce_full = F.cross_entropy(s.reshape(-1, v), tgt.reshape(-1), reduction="none").view(n, blk)
     rand_ce_sum = torch.where(rm, ce_full, torch.zeros_like(ce_full)).sum(dim=-1)
-    rand_ce_sum = rand_ce_sum / draws.p_mask.to(rand_ce_sum.device)
+    rand_ce_sum = rand_ce_sum / draws.p_mask.to(dev)
 
     # PARD branch: LK-hybrid + CE on the active set, only on the active positions
     a = active_set(s, batch, draws, b)
     n_active = a.sum(dim=-1)
-    rows = a.nonzero()[:, 0]
     lk = lk_hybrid(t[a], s[a], k=k, temp=temp, eta=eta)
     ce, in_union = ce_on_union(t[a], s[a], tgt[a], k=k)
-    zeros = torch.zeros(n, dtype=torch.float32, device=s.device)
-    lk_sum = zeros.index_add(0, rows, lk)
-    ce_sum = zeros.index_add(0, rows, ce)
-    n_in = zeros.index_add(0, rows, in_union.float())
+    buf = torch.zeros(n, blk, dtype=torch.float32, device=dev)
+    lk_sum = buf.masked_scatter(a, lk).sum(dim=-1)
+    ce_sum = buf.masked_scatter(a, ce).sum(dim=-1)
+    n_in = buf.masked_scatter(a, in_union.float()).sum(dim=-1)
+    zeros = torch.zeros(n, dtype=torch.float32, device=dev)
     pard_loss = torch.where(n_active > 0, lk_sum / n_active.clamp(min=1), zeros)
     pard_loss = pard_loss + torch.where(n_in > 0, ce_sum / n_in.clamp(min=1), zeros)
 
-    agree = (t.argmax(dim=-1) == tgt) & batch.loss_ok[:, b]
+    agree = (t.argmax(dim=-1) == tgt) & loss_ok
     return BlockTerms(
         rand_ce_sum=rand_ce_sum,
         pard_loss=pard_loss,
