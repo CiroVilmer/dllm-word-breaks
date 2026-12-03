@@ -16,6 +16,20 @@ versions, machine). Sources are read from the HF cache or downloaded at the pinn
 (`--offline`: cache only); FLORES+ is gated (HF token in .env). Loads the fastText `lid.176`
 model (`scripts/fetch_lid.py`); no GPU. Output goes under datasets/ft-es/ (gitignored): never
 commit it.
+
+    uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset PROMPTS_JSONL
+        [--out-dir datasets/ft-es] [--tag v1] [--allow-partial]
+    uv run python scripts/ft_data.py audit --run runs/<run_id> --dataset PROMPTS_JSONL
+        --out-dir datasets/ft-es/audit-v1 --key-dir datasets/ft-es/audit-v1-key [--n 50] [--seed 0]
+
+`filter` turns an AR-mode generation run (`configs/experiments/ft-es-gen.yaml`, model
+`nemotron-labs-diffusion-3b-ar`) into `train-<tag>.jsonl` / `val-<tag>.jsonl` with sha256
+sidecars (`dllm_planners.training.filter`: too_long, capped, empty, not_spanish, wrong_answer, in
+that order) and `filter-<tag>.manifest.json` (counts by source and reason, the input run and its
+model revision, input sha256s, git, versions). It refuses a partial run unless `--allow-partial`.
+`audit` writes the blinded math-extractor sheet (sheet.csv, INSTRUCTIONS.txt and
+audit.manifest.json in `--out-dir`) and key.csv in `--key-dir`, which must be gitignored: the key
+un-blinds the sheet; never share or commit it. Both load fastText `lid.176`; no GPU, no model.
 """
 
 import argparse
@@ -170,6 +184,151 @@ def cmd_prompts(out: Path, pilot: bool, seed: int, n_general: int, alignment: st
     return 0
 
 
+AR_MODEL_KEY = "nemotron-labs-diffusion-3b-ar"
+
+
+def _load_inputs(run: Path, dataset: Path) -> tuple[list, dict]:
+    """The prompt items, and the provenance block `filter` and `audit` record. Refuses a run of
+    another model than the AR key."""
+    from dllm_planners.data.io import read_dataset
+    from dllm_planners.trace import io as trace_io
+
+    manifest = trace_io.read_manifest(run)
+    model = manifest["model"]
+    if model["key"] != AR_MODEL_KEY:
+        raise SystemExit(
+            f"{run}: model {model['key']!r}; training answers come from {AR_MODEL_KEY}"
+        )
+    items, items_sha = read_dataset(dataset)
+    results = hashlib.sha256()  # over "<sample id>  <sha256 of its result.json>" lines, by id
+    for path in sorted((run / "samples").glob("*/result.json")):
+        results.update(f"{path.parent.name}  {_sha256(path)}\n".encode())
+    inputs = {
+        "run_id": manifest["run_id"],
+        "run_dir": str(run),
+        "run_manifest_sha256": _sha256(run / "manifest.json"),
+        "run_results_sha256": results.hexdigest(),
+        "run_git": manifest.get("git"),
+        "run_experiment": manifest.get("experiment"),
+        "run_seed": (manifest.get("sampling") or {}).get("seed"),
+        "model": {k: model.get(k) for k in ("key", "hf_id", "revision", "stop_ids", "mask_id")},
+        "dataset": {
+            "path": str(dataset),
+            "file_sha256": _sha256(dataset),
+            "items_sha256": items_sha,
+        },
+    }
+    return items, inputs
+
+
+def _manifest(kind: str, inputs: dict, identifier, **extra) -> dict:
+    from dllm_planners.trace.manifest import git_info
+
+    return {
+        "kind": kind,
+        "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "argv": sys.argv[1:],
+        "inputs": inputs,
+        **extra,
+        "git": git_info(),
+        "versions": _versions(),
+        "lid": identifier.info(),
+        "machine": {"platform": platform.platform(), "processor": platform.processor()},
+    }
+
+
+def _write_json(path: Path, obj: dict) -> None:
+    with path.open("x", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+
+
+def cmd_filter(run: Path, dataset: Path, out_dir: Path, tag: str, allow_partial: bool) -> int:
+    from dllm_planners.metrics.lid import get_identifier
+    from dllm_planners.training import filter as F
+
+    items, inputs = _load_inputs(run, dataset)
+    manifest_path = out_dir / f"filter-{tag}.manifest.json"
+    if manifest_path.exists():
+        print(f"{manifest_path} exists; the training files are frozen", file=sys.stderr)
+        return 1
+    identifier = get_identifier()
+    result = F.filter_run(run, items, identifier=identifier)
+    counts = result.counts
+    if counts["n_missing"] and not allow_partial:
+        print(
+            f"{run}: {counts['n_missing']} items have no sample (a partial run); "
+            "finish the run or pass --allow-partial",
+            file=sys.stderr,
+        )
+        return 1
+    paths = F.write_train(result.examples, out_dir, tag=tag)
+    files = {
+        p.name: {"sha256": F.sha256_file(p), "n_examples": len(p.read_bytes().splitlines())}
+        for p in paths
+    }
+    record = _manifest(
+        "ft-es-filter",
+        inputs,
+        identifier,
+        tag=tag,
+        allow_partial=allow_partial,
+        params={"eos_id": F.EOS_ID, "max_len": F.MAX_LEN, "order": list(F.REASONS)},
+        counts=counts,
+        files=files,
+    )
+    _write_json(manifest_path, record)
+    for src, c in counts["by_source"].items():
+        print(f"{src}: {c['samples']} samples, kept {c['kept']}, rejected {c['rejected']}")
+    for name, info in files.items():
+        print(f"{out_dir / name}: {info['n_examples']} examples, sha256 {info['sha256']}")
+    print(f"manifest: {manifest_path}")
+    return 0
+
+
+def _is_gitignored(folder: Path) -> bool:
+    import subprocess
+
+    probe = subprocess.run(
+        ["git", "check-ignore", "-q", str(Path(folder).resolve() / "key.csv")],
+        cwd=ROOT,
+        capture_output=True,
+        check=False,
+    )
+    return probe.returncode == 0
+
+
+def cmd_audit(run: Path, dataset: Path, out_dir: Path, key_dir: Path, n: int, seed: int) -> int:
+    from dllm_planners.metrics.lid import get_identifier
+    from dllm_planners.training import filter as F
+
+    if not _is_gitignored(key_dir):
+        print(f"{key_dir} is not gitignored, and key.csv un-blinds the sheet", file=sys.stderr)
+        return 1
+    items, inputs = _load_inputs(run, dataset)
+    identifier = get_identifier()
+    result = F.filter_run(run, items, identifier=identifier)
+    pools = {s: len(p) for s, p in F.audit_pools(result.kept, result.rejected).items()}
+    sheet, key = F.export_audit(
+        result.kept, result.rejected, n=n, seed=seed, out_dir=out_dir, key_dir=key_dir
+    )
+    drawn = {s: min(n, size) for s, size in pools.items()}
+    record = _manifest(
+        "ft-es-extractor-audit",
+        inputs,
+        identifier,
+        seed=seed,
+        n=n,
+        pools=pools,
+        drawn=drawn,
+        inclusion_probability={s: (drawn[s] / size if size else None) for s, size in pools.items()},
+        files={"sheet.csv": F.sha256_file(sheet), "key.csv": F.sha256_file(key)},
+        key_path=str(key),
+    )
+    _write_json(out_dir / "audit.manifest.json", record)
+    print(f"{sheet}: {sum(drawn.values())} rows {drawn}; key {key} (never share or commit it)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -185,7 +344,24 @@ def main(argv: list[str] | None = None) -> int:
         help="math alignment mode (training.prompts.alignment); default ordered",
     )
     p.add_argument("--offline", action="store_true", help="read the HF cache only")
+    f = sub.add_parser("filter", help="AR generation run -> train / val files")
+    f.add_argument("--run", type=Path, required=True)
+    f.add_argument("--dataset", type=Path, required=True, help="the prompt set the run decoded")
+    f.add_argument("--out-dir", type=Path, default=ROOT / "datasets" / "ft-es")
+    f.add_argument("--tag", default="v1")
+    f.add_argument("--allow-partial", action="store_true", help="accept items with no sample")
+    a = sub.add_parser("audit", help="blinded sheet of the math extractor's verdicts")
+    a.add_argument("--run", type=Path, required=True)
+    a.add_argument("--dataset", type=Path, required=True)
+    a.add_argument("--out-dir", type=Path, required=True, help="sheet.csv (give it to labellers)")
+    a.add_argument("--key-dir", type=Path, required=True, help="key.csv (gitignored, never share)")
+    a.add_argument("--n", type=int, default=50, help="kept and rejected rows, each")
+    a.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
+    if args.cmd == "filter":
+        return cmd_filter(args.run, args.dataset, args.out_dir, args.tag, args.allow_partial)
+    if args.cmd == "audit":
+        return cmd_audit(args.run, args.dataset, args.out_dir, args.key_dir, args.n, args.seed)
     if args.offline:  # before huggingface_hub is imported
         os.environ["HF_HUB_OFFLINE"] = "1"
     return cmd_prompts(args.out, args.pilot, args.seed, args.n_general, args.alignment)
