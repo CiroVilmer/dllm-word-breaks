@@ -47,6 +47,8 @@ __all__ = [
     "adapter_fingerprint",
     "adapter_forced_off",
     "adapter_info",
+    "cache_lora_layers",
+    "invalidate_lora_layers",
     "apply_adapter_mode",
     "attach_adapter",
     "lora_layers",
@@ -61,6 +63,7 @@ CONFIG_NAME = "adapter_config.json"
 STEP_NAME = "step.json"
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 _FORCED_OFF_ATTR = "_dllm_adapter_forced_off"
+_LAYERS_ATTR = "_dllm_lora_layers"
 
 
 def import_peft() -> Any:
@@ -85,14 +88,42 @@ def _bare(model: Any) -> Any:
     return model
 
 
-def lora_layers(model: Any) -> list[Any]:
-    """Every PEFT LoRA layer of the model (a PEFT wrapper or the bare model). Without peft
-    imported no LoRA layer can exist, so a plain model costs no import and no module walk."""
+def _walk_lora_layers(bare: Any) -> list[Any]:
     lora = sys.modules.get("peft.tuners.lora")
-    bare = _bare(model)
     if lora is None or not isinstance(bare, nn.Module):  # test stubs are not modules
         return []
     return [m for m in bare.modules() if isinstance(m, lora.LoraLayer)]
+
+
+def cache_lora_layers(model: Any) -> list[Any]:
+    """Walk the module tree once and keep the LoRA layer list on the bare model, so the per-forward
+    `diffusion_mode` toggles do not walk every module (harness overhead that would show in the
+    timing diagnostic of the adapter models only). `attach_adapter` calls it, and so does the
+    trainer after `get_peft_model`. Call it again (or `invalidate_lora_layers`) after anything
+    that changes the module tree (unload, merge, a second adapter)."""
+    bare = _bare(model)
+    layers = _walk_lora_layers(bare)
+    if layers:
+        object.__setattr__(bare, _LAYERS_ATTR, layers)
+    return layers
+
+
+def invalidate_lora_layers(model: Any) -> None:
+    """Drop the cached layer list: `lora_layers` walks the tree again until the next cache."""
+    bare = _bare(model)
+    if _LAYERS_ATTR in getattr(bare, "__dict__", {}):
+        object.__delattr__(bare, _LAYERS_ATTR)
+
+
+def lora_layers(model: Any) -> list[Any]:
+    """Every PEFT LoRA layer of the model (a PEFT wrapper or the bare model): the list cached by
+    `cache_lora_layers` when present, else a walk of the module tree. Without peft imported no
+    LoRA layer can exist, so a plain model costs no import and no module walk."""
+    bare = _bare(model)
+    cached = getattr(bare, "__dict__", {}).get(_LAYERS_ATTR)
+    if cached is not None:
+        return list(cached)
+    return _walk_lora_layers(bare)
 
 
 def _check_unmerged(layers: list[Any]) -> None:
@@ -248,7 +279,8 @@ def attach_adapter(
     mismatch, or saved tensor keys that do not match the model's LoRA layers one to one (PEFT's
     `strict_adapter_check="error"`; its default only warns and leaves the layers at their init
     weights [sourced: peft 0.22.0 peft_model.py L493, L1687-1706, read 2026-12-02]). On a key
-    mismatch `model` may already hold injected layers: discard it. Sets `model._dllm_adapter`."""
+    mismatch `model` may already hold injected layers: discard it. Sets `model._dllm_adapter`,
+    caches the LoRA layer list and leaves the adapter disabled (see `apply_adapter_mode`)."""
     adapter_dir = _adapter_dir(adapter, Path(root), require_step=require_step)
     step = _read_step(adapter_dir)
     peft = import_peft()
@@ -265,6 +297,10 @@ def attach_adapter(
         "scope": adapter["scope"],
         "step": step,
     }
+    cache_lora_layers(bare)
+    # Off outside `diffusion_mode`: an unwrapped forward (causal, AR, a plain call) runs M0;
+    # `apply_adapter_mode` enables the adapter only inside the bidirectional forwards.
+    set_adapter_enabled(bare, False)
     return bare
 
 

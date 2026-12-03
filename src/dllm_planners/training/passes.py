@@ -34,9 +34,13 @@ What the remote forward does in `train()` mode, checked at the same revision:
   checkpointing enabled and the module training, transformers 4.57.6 sets `past_key_values=None`
   (and `use_cache=False`) before the layer runs (`modeling_layers.py` L60-93), so pass B would
   silently lose its prefix. `assert_no_stock_checkpointing` refuses such a model and
-  `student_block` calls it first. [measured: tiny NLD, CPU fp32, 2026-12-02: in train mode with
+  `student_block` calls it first. [measured: a one-off check on the tiny NLD, CPU fp32,
+  2026-12-02, that is not kept as a test and whose output was not saved: in train mode with
   checkpointing enabled and the guard bypassed, changing a prompt token moved the student logits
-  by 0.0; in eval mode by 1.31]
+  by 0.0; in eval mode by 1.31. What the tests keep: `test_stock_checkpointing_is_refused` (the
+  guard refuses) and `test_prefix_change_moves_student_logits_in_train_mode` (without
+  checkpointing, a prefix change does move the logits), both in tests/oracle/
+  test_ft_passes_tiny.py; not reviewed by a human]
 
 Tested on the tiny real-code model only (tests/oracle/test_ft_passes_tiny.py, CPU fp32); the
 same equalities on the real weights in bf16 are not checked here [hypothesis: they hold up to

@@ -114,7 +114,7 @@ from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.ar_generate import generate_batch
-from dllm_planners.models.nemotron_lora import AdapterError, verify_adapter_entry
+from dllm_planners.models.nemotron_lora import AdapterError, adapter_info, verify_adapter_entry
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one, replay_one
 from dllm_planners.runs import (
@@ -533,6 +533,21 @@ def _run(
     return RunReport(decoded=decoded, loads=loads, stopped_by=stopped_by, oom=tuple(oom))
 
 
+def _check_adapter_loaded(key: str, entry, adapter) -> None:
+    """Fail closed: an adapter key must have loaded exactly the registry's adapter. A loader that
+    ignored it would evaluate the base weights under the adapter key (and fingerprint)."""
+    block = entry.get("adapter")
+    if block is None:
+        return
+    info = adapter_info(adapter.model)
+    if info is None or info.get("fingerprint") != block["fingerprint"]:
+        raise BenchError(
+            f"{key}: the loaded model does not carry the registry's adapter (registry "
+            f"fingerprint {block['fingerprint']!r}, loaded "
+            f"{None if info is None else info.get('fingerprint')!r}); refusing to decode"
+        )
+
+
 def _run_groups(
     spec,
     cells,
@@ -564,6 +579,7 @@ def _run_groups(
         adapter, tokenizer = loader(first.model, entry, first.cell.run_config)
         counts["loads"] += 1
         try:
+            _check_adapter_loaded(first.model, entry, adapter)
             ids = _encode_all(spec, first, adapter, tokenizer, tokenizer_loader)
             for cell in group:
                 if not todo_ids[cell.run_id]:

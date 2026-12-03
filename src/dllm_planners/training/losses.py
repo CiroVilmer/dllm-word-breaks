@@ -147,9 +147,13 @@ def block_terms(
     logits' device; the `[B, 32, V]` logits never move, and every returned tensor is on their
     device. Student and teacher logits must share one device.
 
-    Deterministic: per-row sums scatter the per-slot values into a zero `[B, 32]` buffer
-    (`masked_scatter`, in row-major order of the active slots) and reduce with `.sum(-1)`; no
-    atomic `index_add`, so the result does not depend on CUDA's deterministic-algorithms flag."""
+    Reduction: per-row sums scatter the per-slot values into a zero `[B, 32]` buffer
+    (`masked_scatter`, in row-major order of the active slots) and reduce with `.sum(-1)`; the
+    per-row reduction uses no atomic `index_add` [read from the code, not proven for every CUDA
+    kernel upstream of it, e.g. the full-vocabulary softmax and top-k]. What a test shows:
+    `test_block_terms_on_cuda_logits_match_cpu` (tests/gpu/test_ft_losses_gpu.py) checks that a
+    repeated call on the same CUDA logits gives bit-identical terms (forward only; not the
+    gradients, and not across devices or runs); not reviewed by a human."""
     n, blk = batch.target.shape[0], batch.target.shape[2]
     if student_logits.shape[:2] != (n, blk) or teacher_logits.shape != student_logits.shape:
         raise ValueError(

@@ -25,7 +25,9 @@ from dllm_planners.models.nemotron_lora import (
     adapter_forced_off,
     adapter_info,
     attach_adapter,
+    cache_lora_layers,
     import_peft,
+    invalidate_lora_layers,
     lora_layers,
     resolve_base,
     set_adapter_enabled,
@@ -159,6 +161,25 @@ def test_forced_off_beats_diffusion_mode():
         assert disabled(bare) == [False, False]
 
 
+def test_lora_layer_list_is_cached_and_gives_the_same_layers(monkeypatch):
+    wrapper, bare = lora_toy()
+    walked = lora_layers(bare)  # no cache yet: the fallback walk
+    assert len(walked) == 2 and not hasattr(bare, "_dllm_lora_layers")
+    cached = cache_lora_layers(wrapper)  # a wrapper caches on its bare model
+    assert cached == walked and hasattr(bare, "_dllm_lora_layers")
+
+    def no_walk(self, *_a, **_k):
+        raise AssertionError("module tree walked despite the cache")
+
+    monkeypatch.setattr(nn.Module, "modules", no_walk)
+    assert lora_layers(bare) == walked and lora_layers(wrapper) == walked
+    with diffusion_mode(bare, on=True):
+        assert disabled(bare) == [False, False]
+    monkeypatch.undo()
+    invalidate_lora_layers(wrapper)
+    assert not hasattr(bare, "_dllm_lora_layers") and lora_layers(bare) == walked
+
+
 # --- loading and identity --------------------------------------------------------------------
 
 
@@ -191,7 +212,14 @@ def test_attach_adapter_loads_the_weights_and_records_the_step(tmp_path):
     expected = wrapper(x)
     relative = block(path) | {"path": "a"}  # resolved against root
     model = attach_adapter(Toy(), relative, root=tmp_path, require_step=True)
-    assert len(lora_layers(model)) == 2 and torch.allclose(model(x), expected)
+    assert len(lora_layers(model)) == 2
+    assert disabled(model) == [True, True]  # an unwrapped forward runs M0
+    with diffusion_mode(model, on=False):
+        assert not torch.allclose(model(x), expected)
+    with diffusion_mode(model, on=True):  # enabled in the bidirectional forwards
+        assert disabled(model) == [False, False]
+        assert torch.allclose(model(x), expected)
+    assert disabled(model) == [True, True]
     assert adapter_info(model) == {
         "path": "a",
         "fingerprint": adapter_fingerprint(path),
@@ -302,6 +330,52 @@ def test_adapter_of_without_adapter_block_is_rejected(tmp_path, monkeypatch):
         write_registry(tmp_path, monkeypatch, entry, register=False)
         with pytest.raises(AdapterError):
             registry.load_registry()
+
+
+def test_adapter_over_a_base_other_than_the_nemotron_diffusion_key_is_refused(
+    tmp_path, monkeypatch
+):
+    """Only `load_nemotron` attaches adapters: any other base would evaluate its own weights
+    under the adapter key, and the `-ar` key never runs the bidirectional LoRA."""
+    path = save_adapter(tmp_path / "a")
+    for other in ("fast-dllm-v2-1.5b", "qwen3-0.6b-ar", f"{BASE}-ar"):
+        write_registry(
+            tmp_path, monkeypatch, {"adapter_of": other, "adapter": block(path)}, register=False
+        )
+        with pytest.raises(AdapterError, match=f"only supported over '{BASE}'"):
+            registry.load_registry()
+
+
+def test_adapter_chain_and_orphan_adapter_block_are_refused(tmp_path, monkeypatch):
+    path = save_adapter(tmp_path / "a")
+    data = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text("utf-8"))
+    data["models"]["ft-a"] = ft_entry(path)
+    data["models"]["ft-b"] = {"adapter_of": "ft-a", "adapter": block(path)}  # adapter of an adapter
+    reg = tmp_path / "chain.yaml"
+    reg.write_text(yaml.safe_dump(data), "utf-8")
+    monkeypatch.setattr(registry, "REGISTRY_PATH", reg)
+    with pytest.raises(AdapterError, match="ft-b"):
+        registry.load_registry()
+
+    orphan = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text("utf-8"))
+    orphan["models"]["orphan"] = {**orphan["models"][BASE], "adapter": block(path)}
+    reg.write_text(yaml.safe_dump(orphan), "utf-8")
+    with pytest.raises(AdapterError, match="needs `adapter_of"):
+        registry.load_registry()
+
+
+def test_bench_refuses_a_loader_that_ignored_the_adapter(tmp_path, monkeypatch, stub_weights):
+    """Fail closed after the load: the model must carry the registry's fingerprint."""
+    path = save_adapter(tmp_path / "a")
+    write_registry(tmp_path, monkeypatch, ft_entry(path))
+
+    def ignoring_load(entry, dtype, *, device="cuda"):
+        return Model(), NemTok()  # no `_dllm_adapter`: the base weights under the adapter key
+
+    for module in (nemotron, nemotron_ar, nemotron_batch):
+        monkeypatch.setattr(module, "load_nemotron", ignoring_load)
+    with pytest.raises(BenchError, match="does not carry the registry's adapter"):
+        run(make(tmp_path, FT_CELLS[:1]), runs_dir=tmp_path / "runs")
 
 
 def ft_cell_id(revision: str) -> str:

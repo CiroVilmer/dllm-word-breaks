@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[3]
 REGISTRY_PATH = ROOT / "configs" / "models.yaml"
 
 ADAPTER_SCOPE = "bidirectional"
+# The only base an adapter may sit on: `load_nemotron` is the only loader that attaches adapters
+# (models/nemotron_lora.py). Any other base would ignore the adapter and evaluate the base
+# weights under the adapter key, and the `-ar` key never runs the bidirectional LoRA.
+ADAPTER_BASE = "nemotron-labs-diffusion-3b"
 ADAPTER_FIELDS = ("path", "fingerprint", "scope")
 # Fields the base entry owns: an adapter entry may not restate them (single source).
 BASE_ONLY_FIELDS = ("hf_id", "revision", "loader", "paradigm", "trust_remote_code", "adapter_key")
@@ -48,6 +52,11 @@ def _resolve_adapters(raw: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any
         if adapter["scope"] != ADAPTER_SCOPE:
             raise AdapterError(
                 f"{key}: adapter scope must be {ADAPTER_SCOPE!r}, got {adapter['scope']!r}"
+            )
+        if base_key != ADAPTER_BASE:
+            raise AdapterError(
+                f"{key}: adapters are only supported over {ADAPTER_BASE!r} (the only loader "
+                f"that attaches them), got adapter_of {base_key!r}"
             )
         base = raw.get(base_key)
         if base is None:
