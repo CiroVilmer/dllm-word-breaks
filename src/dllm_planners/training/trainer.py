@@ -72,6 +72,13 @@ the optimizer step; a NaN or inf validation value (fixed-support CE or M2's nati
 too. `diverged`: not (final fixed-support value <= the step-0 one) (S1's rule; a NaN never reads
 as "not diverged").
 
+**Gradient clip** (Ciro, 2026-12-03). Before each optimizer step the total L2 norm of the LoRA
+gradients is taken; a non-finite norm is the `nonfinite` stop (a NaN or inf loss or gradient, as
+before). Otherwise, when `max_grad_norm` is set (default 1.0, `None` = no clip), the gradients are
+clipped with `torch.nn.utils.clip_grad_norm_`. Each `train` record carries `grad_norm` (before the
+clip) and `grad_clipped`; the manifest regime records `grad_clip` = {max_norm, norm_type 2} or
+None. `max_grad_norm` is a training field: a resume cannot change it.
+
 Tested on the tiny real-code model on CPU in fp32 (tests/oracle/test_ft_trainer_tiny.py), where
 resumed and uninterrupted runs give bit-identical adapters [measured:
 `test_resume_matches_uninterrupted_same_horizon`, CPU fp32, tiny random-weight model; not reviewed
@@ -160,6 +167,7 @@ class TrainConfig:
     val_max: int = 256
     stop_at: str | None = None  # HH:MM local time: a graceful stop before the lab cut
     resume: bool = False
+    max_grad_norm: float | None = 1.0  # L2 clip of the LoRA gradients per update; None = no clip
 
 
 @dataclass(frozen=True)
@@ -238,6 +246,12 @@ def _check_cfg(cfg: TrainConfig) -> None:
     for name in ("val_every", "val_max", "lora_r", "lora_alpha"):
         if int(getattr(cfg, name)) < 1:
             raise ValueError(f"{name} must be >= 1")
+    if cfg.max_grad_norm is not None and not (
+        math.isfinite(cfg.max_grad_norm) and cfg.max_grad_norm > 0
+    ):
+        raise ValueError(
+            f"max_grad_norm must be a finite number > 0 or None, got {cfg.max_grad_norm}"
+        )
     if cfg.stop_at is not None:
         next_deadline(cfg.stop_at, datetime(2000, 1, 1))
 
@@ -764,8 +778,11 @@ def _stop_requested(
     return None
 
 
-def _grads_finite(params: Sequence[torch.nn.Parameter]) -> bool:
-    return all(bool(torch.isfinite(p.grad).all()) for p in params if p.grad is not None)
+def _grad_norm(params: Sequence[torch.nn.Parameter]) -> torch.Tensor:
+    """The total L2 norm of the gradients (a 0-d tensor; NaN or inf when any entry is). One host
+    sync by the caller replaces a per-tensor finiteness check."""
+    grads = [p.grad for p in params if p.grad is not None]
+    return torch.nn.utils.get_total_norm(grads, norm_type=2.0)
 
 
 def _peak_mem_gib() -> float | None:
@@ -826,7 +843,11 @@ def _manifest(
                 "eps": group["eps"],
                 "weight_decay": group["weight_decay"],
             },
-            "grad_clip": None,
+            "grad_clip": (
+                None
+                if cfg.max_grad_norm is None
+                else {"max_norm": cfg.max_grad_norm, "norm_type": 2}
+            ),
             "schedule": {"name": "cosine", "warmup_steps": warm, "horizon": h},
             "effective_batch": cfg.effective_batch,
             "micro_batch": cfg.micro_batch,
@@ -1311,10 +1332,14 @@ def train(
                 }
             )
             return summary(stopped=True)
-        if bad or not _grads_finite(params):
+        grad_norm = float("nan") if bad else float(_grad_norm(params))
+        if bad or not math.isfinite(grad_norm):
             optimizer.zero_grad(set_to_none=True)
             log.write({"kind": "nonfinite", "step": upd, "where": "loss" if bad else "gradient"})
             return summary(nonfinite=True)
+        grad_clipped = cfg.max_grad_norm is not None and grad_norm > cfg.max_grad_norm
+        if cfg.max_grad_norm is not None:
+            torch.nn.utils.clip_grad_norm_(params, cfg.max_grad_norm)
 
         lr = optimizer.param_groups[0]["lr"]
         optimizer.step()
@@ -1336,6 +1361,8 @@ def train(
                 "n_rand_blocks": counts.n_rand_blocks,
                 "n_pard_blocks": n_p,
                 "lr": lr,
+                "grad_norm": grad_norm,  # total L2 norm before the clip
+                "grad_clipped": grad_clipped,
                 "tokens": tokens,
                 "tokens_padded": tokens_padded,
                 "tokens_per_s": tokens / wall if wall > 0 else None,

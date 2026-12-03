@@ -864,3 +864,94 @@ def test_the_resumed_pending_validation_is_superseded_off_the_snapshot_cadence(
     assert state["step"] == 4 and state["pending_validation"] is False
     second = train(replace(cfg, resume=True), hooks=hooks())
     assert_same_run(out, second, ref_out, ref)
+
+
+# ---------------------------------------------------------------- gradient clip (2026-12-03)
+
+
+@pytest.fixture
+def step_norms():
+    """The total L2 norm of the gradients seen by each optimizer step (after any clip)."""
+    from torch.optim.optimizer import register_optimizer_step_pre_hook
+
+    seen: list[float] = []
+
+    def pre(optimizer, args, kwargs):
+        grads = [p.grad for g in optimizer.param_groups for p in g["params"] if p.grad is not None]
+        seen.append(float(torch.nn.utils.get_total_norm(grads)))
+
+    handle = register_optimizer_step_pre_hook(pre)
+    yield seen
+    handle.remove()
+
+
+def test_a_tiny_max_grad_norm_clips_every_update(data, tmp_path, step_norms):
+    out = tmp_path / "run"
+    clip = 1e-6
+    train(cfg_for(data, out, max_steps=3, max_grad_norm=clip), hooks=hooks())
+    rows = train_rows(out)
+    assert len(rows) == 3 and len(step_norms) == 3
+    for r, post in zip(rows, step_norms, strict=True):
+        assert isinstance(r["grad_norm"], float) and r["grad_norm"] > clip
+        assert r["grad_clipped"] is True
+        assert post == pytest.approx(clip, rel=1e-4)  # the step sees the clipped gradient
+
+
+def test_no_clip_matches_a_huge_max_grad_norm_and_logs_the_norm(data, tmp_path, step_norms):
+    a, b = tmp_path / "none", tmp_path / "huge"
+    train(cfg_for(data, a, max_steps=3, max_grad_norm=None), hooks=hooks())
+    train(cfg_for(data, b, max_steps=3, max_grad_norm=1e12), hooks=hooks())
+    assert_same_weights(final_weights(a), final_weights(b))
+    ra, rb = train_rows(a), train_rows(b)
+    assert [r["grad_norm"] for r in ra] == [r["grad_norm"] for r in rb]
+    assert not any(r["grad_clipped"] for r in ra + rb)
+    assert all(r["grad_norm"] > 0 for r in ra)
+    # without a clip the step sees exactly the logged norm
+    assert step_norms[:3] == pytest.approx([r["grad_norm"] for r in ra], rel=1e-6)
+
+
+def test_the_default_clips_at_one_and_the_manifest_records_it(reference):
+    out, _ = reference
+    man = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert man["regime"]["grad_clip"] == {"max_norm": 1.0, "norm_type": 2}
+    assert man["config"]["max_grad_norm"] == 1.0
+    rows = train_rows(out)
+    assert all(r["grad_clipped"] == (r["grad_norm"] > 1.0) for r in rows)
+
+
+def test_the_manifest_records_no_clip_as_none(data, tmp_path):
+    out = tmp_path / "run"
+    train(cfg_for(data, out, max_steps=1, max_grad_norm=None), hooks=hooks())
+    man = json.loads((out / "manifest.json").read_text("utf-8"))
+    assert man["regime"]["grad_clip"] is None
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_max_grad_norm_must_be_finite_and_positive(data, tmp_path, bad):
+    _refused(cfg_for(data, tmp_path / "run", max_grad_norm=bad), "max_grad_norm")
+
+
+def test_resume_refuses_a_changed_max_grad_norm(data, tmp_path):
+    out, cfg = stopped_run(data, tmp_path)
+    with pytest.raises(ValueError, match="max_grad_norm"):
+        train(replace(cfg, resume=True, max_grad_norm=0.5), hooks=hooks())
+
+
+def test_a_nonfinite_gradient_with_a_finite_loss_stops_as_nonfinite(data, tmp_path, monkeypatch):
+    out = tmp_path / "run"
+    real = T._grad_norm
+
+    def poisoned(params):
+        norm = real(params)
+        return norm * float("nan") if hooks_state["step"] == 2 else norm
+
+    hooks_state = {"step": 0}
+    monkeypatch.setattr(T, "_grad_norm", poisoned)
+
+    def on_micro(step, micro):
+        hooks_state["step"] = step
+
+    summary = train(cfg_for(data, out), hooks=hooks(on_micro=on_micro))
+    assert summary.nonfinite and summary.steps == 1
+    last = read_log(out)[-1]
+    assert last["kind"] == "nonfinite" and last["step"] == 2 and last["where"] == "gradient"

@@ -330,6 +330,8 @@ Estado [medido: tests en CPU, sin revisión humana]: los datos, el entrenamiento
 
 Reglas de ejecución: cada comando que carga pesos en GPU es human-run; pedir permiso al grupo antes. Los pasos del worker (S4 y S6) corren por `job.sh` en la L4 y no se repiten a mano salvo pedido. Las salidas de datos y adapters van a `datasets/ft-es/` y `artifacts/ft-es/`, ignoradas por git. La clave de la auditoría no se comparte ni se commitea.
 
+Los gradientes se recortan por defecto a norma L2 1.0 (`--max-grad-norm`, Ciro 2026-12-03); se registra la norma previa al recorte.
+
 Orden del flujo:
 
 1. **S1, smoke con datos piloto (humano, GPU).** Generar el piloto y filtrarlo. Probar el adapter en GPU con el test por defecto, sin `FT_RECORD`. Medir memoria, throughput y resume con `ft_train.py` en una carpeta fuera de `artifacts/ft-es/m1` (esa es la ruta del registro). Decidir el LR. Requisitos de S1 y S2: el modelo fastText de `scripts/fetch_lid.py`; un token de HF con acceso a FLORES+ en `.env` (dataset gated); los diccionarios Hunspell de `scripts/fetch_dictionaries.py` (`ft_report` re-puntúa FLORES con ellos); y los pesos de NLD (unos 7,76 GB, pedir permiso al grupo antes de bajarlos). Después una persona revisa y crea `results/ft-es/smoke/HUMAN_APPROVED`.

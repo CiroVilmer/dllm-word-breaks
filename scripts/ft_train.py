@@ -2,7 +2,7 @@
 
     uv run python scripts/ft_train.py --arm m1|m2 --data datasets/ft-es/train-<tag>.jsonl \
         --out artifacts/ft-es/<run> [--val-data PATH] [--lr F] [--max-steps N] \
-        [--micro-batch N] [--stop-at HH:MM] [--resume]
+        [--micro-batch N] [--max-grad-norm F | --no-grad-clip] [--stop-at HH:MM] [--resume]
 
 GPU job: human-run, ask the group first. Loads the base model (bf16, CUDA) from the local HF
 cache; the data files are checked against their sha256 sidecars. Writes manifest.json, log.jsonl,
@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--max-steps", type=int, help="the horizon in optimizer updates")
     ap.add_argument("--micro-batch", type=int, default=4)
+    ap.add_argument("--max-grad-norm", type=float, default=1.0, help="L2 clip (default 1.0)")
+    ap.add_argument("--no-grad-clip", action="store_true", help="no gradient clipping")
     ap.add_argument("--stop-at", help="HH:MM local time: stop gracefully (exit 3)")
     ap.add_argument("--resume", action="store_true", help="continue from out/state/LATEST")
     args = ap.parse_args(argv)
@@ -59,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         lr=args.lr,
         max_steps=args.max_steps,
         micro_batch=args.micro_batch,
+        max_grad_norm=None if args.no_grad_clip else args.max_grad_norm,
         stop_at=args.stop_at,
         resume=args.resume,
     )

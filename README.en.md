@@ -330,6 +330,8 @@ Status [measured: CPU tests, not reviewed by a human]: the data, training, diagn
 
 Execution rules: every command that loads weights on a GPU is human-run; ask the group first. The worker's steps (S4 and S6) run through `job.sh` on the L4 and are not repeated by hand unless asked. Data and adapter outputs go to `datasets/ft-es/` and `artifacts/ft-es/`, which git ignores. The audit key is never shared or committed.
 
+Gradients are clipped at L2 norm 1.0 by default (`--max-grad-norm`, Ciro 2026-12-03); the pre-clip norm is logged.
+
 Workflow order:
 
 1. **S1, smoke on pilot data (human, GPU).** Generate the pilot and filter it. Test the adapter on GPU with the default test, without `FT_RECORD`. Measure memory, throughput and resume with `ft_train.py` in a folder outside `artifacts/ft-es/m1` (that is the registry path). Decide the LR. Prerequisites for S1 and S2: the fastText model from `scripts/fetch_lid.py`; an HF token with FLORES+ access in `.env` (gated dataset); the Hunspell dictionaries from `scripts/fetch_dictionaries.py` (`ft_report` rescores FLORES with them); and the NLD weights (about 7.76 GB, ask the group before downloading). Then a person reviews and creates `results/ft-es/smoke/HUMAN_APPROVED`.
