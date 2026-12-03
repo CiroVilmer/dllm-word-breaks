@@ -1,0 +1,322 @@
+"""PEFT LoRA adapters on Nemotron-Labs-Diffusion-3B, active only in bidirectional forwards.
+
+An adapter is trained for the diffusion (bidirectional) forwards only, so it must never touch the
+causal forwards: the prefill, the commit and the AR mode. `diffusion_mode` (models/nemotron.py)
+calls `apply_adapter_mode` on every forward: when the model holds at least one PEFT LoRA layer and
+no `adapter_forced_off` is active, the adapter is enabled iff the forward is bidirectional, and
+the previous state is restored on exit. The toggle sets each LoRA layer's `_disable_adapters`
+directly; PEFT's `enable_adapters` / `disable_adapter_layers` also flip `requires_grad`, which a
+trainer must not see [sourced: peft 0.22.0 tuners/tuners_utils.py L2093-2110, read 2026-12-02].
+A disabled LoRA layer runs only its base layer and never calls `lora_A` [sourced: peft 0.22.0
+tuners/lora/layer.py L1182-1185]. Merged adapters are refused: disabling a merged layer makes
+PEFT unmerge it inside the forward.
+
+Identity: `adapter_fingerprint` is the sha256 over the `adapter_model.safetensors` bytes followed
+by the canonical JSON (sorted keys, compact separators, UTF-8) of `adapter_config.json`, so a
+change of the weights or of a config value such as `lora_alpha` changes it. The registry records
+it; `attach_adapter` and `verify_adapter_entry` recompute it from the files and refuse a mismatch.
+peft is imported lazily, so models without an adapter never import it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+import warnings
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from torch import nn
+
+from dllm_planners.models.registry import (
+    ADAPTER_FIELDS,
+    ADAPTER_SCOPE,
+    ROOT,
+    AdapterError,
+    load_registry,
+    resolve_base,
+)
+
+__all__ = [
+    "ADAPTER_SCOPE",
+    "LORA_TARGETS",
+    "AdapterError",
+    "adapter_fingerprint",
+    "adapter_forced_off",
+    "adapter_info",
+    "cache_lora_layers",
+    "invalidate_lora_layers",
+    "apply_adapter_mode",
+    "attach_adapter",
+    "lora_layers",
+    "requires_step",
+    "resolve_base",
+    "set_adapter_enabled",
+    "verify_adapter_entry",
+]
+
+WEIGHTS_NAME = "adapter_model.safetensors"
+CONFIG_NAME = "adapter_config.json"
+STEP_NAME = "step.json"
+LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
+_FORCED_OFF_ATTR = "_dllm_adapter_forced_off"
+_LAYERS_ATTR = "_dllm_lora_layers"
+
+
+def import_peft() -> Any:
+    """`import peft` without its FutureWarning about transformers < 5.6 (the repo pins 4.57.6)."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*Transformers < 5.6.*", category=FutureWarning)
+        import peft
+        import peft.tuners.lora  # noqa: F401
+    return peft
+
+
+def requires_step(key: str) -> bool:
+    """Keys of the Spanish fine-tune experiment (`*-ft-*`) must ship a `step.json`."""
+    return "-ft-" in key
+
+
+def _bare(model: Any) -> Any:
+    """The model under a PEFT wrapper (`PeftModel.get_base_model()`); any other model as given."""
+    peft = sys.modules.get("peft")
+    if peft is not None and isinstance(model, peft.PeftModel):
+        return model.get_base_model()
+    return model
+
+
+def _walk_lora_layers(bare: Any) -> list[Any]:
+    lora = sys.modules.get("peft.tuners.lora")
+    if lora is None or not isinstance(bare, nn.Module):  # test stubs are not modules
+        return []
+    return [m for m in bare.modules() if isinstance(m, lora.LoraLayer)]
+
+
+def cache_lora_layers(model: Any) -> list[Any]:
+    """Walk the module tree once and keep the LoRA layer list on the bare model, so the per-forward
+    `diffusion_mode` toggles do not walk every module (harness overhead that would show in the
+    timing diagnostic of the adapter models only). `attach_adapter` calls it, and so does the
+    trainer after `get_peft_model`. Call it again (or `invalidate_lora_layers`) after anything
+    that changes the module tree (unload, merge, a second adapter)."""
+    bare = _bare(model)
+    layers = _walk_lora_layers(bare)
+    if layers:
+        object.__setattr__(bare, _LAYERS_ATTR, layers)
+    return layers
+
+
+def invalidate_lora_layers(model: Any) -> None:
+    """Drop the cached layer list: `lora_layers` walks the tree again until the next cache."""
+    bare = _bare(model)
+    if _LAYERS_ATTR in getattr(bare, "__dict__", {}):
+        object.__delattr__(bare, _LAYERS_ATTR)
+
+
+def lora_layers(model: Any) -> list[Any]:
+    """Every PEFT LoRA layer of the model (a PEFT wrapper or the bare model): the list cached by
+    `cache_lora_layers` when present, else a walk of the module tree. Without peft imported no
+    LoRA layer can exist, so a plain model costs no import and no module walk."""
+    bare = _bare(model)
+    cached = getattr(bare, "__dict__", {}).get(_LAYERS_ATTR)
+    if cached is not None:
+        return list(cached)
+    return _walk_lora_layers(bare)
+
+
+def _check_unmerged(layers: list[Any]) -> None:
+    if any(layer.merged for layer in layers):
+        raise AdapterError("a merged LoRA adapter cannot be toggled per forward; unmerge it")
+
+
+def set_adapter_enabled(model: Any, enabled: bool) -> None:
+    """Set `_disable_adapters = not enabled` on every LoRA layer (requires_grad untouched)."""
+    layers = lora_layers(model)
+    _check_unmerged(layers)
+    for layer in layers:
+        layer._disable_adapters = not enabled
+
+
+def _forced_off(model: Any) -> bool:
+    return getattr(_bare(model), _FORCED_OFF_ATTR, 0) > 0
+
+
+@contextmanager
+def adapter_forced_off(model: Any) -> Iterator[None]:
+    """Disable the adapter for the body: `diffusion_mode` never enables it meanwhile. Nests; on
+    exit the depth and every layer's previous state are restored, also when the body raises."""
+    bare = _bare(model)
+    layers = lora_layers(bare)
+    _check_unmerged(layers)
+    previous = [layer._disable_adapters for layer in layers]
+    setattr(bare, _FORCED_OFF_ATTR, getattr(bare, _FORCED_OFF_ATTR, 0) + 1)
+    for layer in layers:
+        layer._disable_adapters = True
+    try:
+        yield
+    finally:
+        setattr(bare, _FORCED_OFF_ATTR, getattr(bare, _FORCED_OFF_ATTR) - 1)
+        for layer, value in zip(layers, previous, strict=True):
+            layer._disable_adapters = value
+
+
+@contextmanager
+def apply_adapter_mode(model: Any, bidirectional: bool) -> Iterator[None]:
+    """The adapter part of `diffusion_mode`: enabled iff `bidirectional` (and not forced off),
+    every layer's previous state restored on exit. No-op on a model without LoRA layers."""
+    layers = lora_layers(model)
+    if not layers:
+        yield
+        return
+    _check_unmerged(layers)
+    previous = [layer._disable_adapters for layer in layers]
+    disabled = not bidirectional or _forced_off(model)
+    for layer in layers:
+        layer._disable_adapters = disabled
+    try:
+        yield
+    finally:
+        for layer, value in zip(layers, previous, strict=True):
+            layer._disable_adapters = value
+
+
+def adapter_info(model: Any) -> dict[str, Any] | None:
+    """`{path, fingerprint, scope, step}` of the adapter `attach_adapter` loaded, else None."""
+    info = getattr(_bare(model), "_dllm_adapter", None)
+    return dict(info) if info is not None else None
+
+
+def _canonical_json(path: Path) -> bytes:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def adapter_fingerprint(adapter_dir: Path) -> str:
+    """sha256 hex over the safetensors bytes, then the canonical JSON of the adapter config."""
+    adapter_dir = Path(adapter_dir)
+    digest = hashlib.sha256()
+    with (adapter_dir / WEIGHTS_NAME).open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    digest.update(_canonical_json(adapter_dir / CONFIG_NAME))
+    return digest.hexdigest()
+
+
+def _tensor_names(weights: Path) -> list[str]:
+    """Tensor names from the safetensors header (8-byte little-endian length, then JSON)."""
+    with weights.open("rb") as f:
+        size = int.from_bytes(f.read(8), "little")
+        header = json.loads(f.read(size))
+    return [name for name in header if name != "__metadata__"]
+
+
+def _check_lora_only(adapter_dir: Path) -> None:
+    """Refuse anything but plain LoRA matrices: saved embeddings or `modules_to_save` would
+    replace base weights that the causal forwards use too, outside the bidirectional scope."""
+    config = json.loads((adapter_dir / CONFIG_NAME).read_text(encoding="utf-8"))
+    if config.get("peft_type") != "LORA" or config.get("modules_to_save"):
+        raise AdapterError(
+            f"{adapter_dir}: only plain LoRA adapters are allowed (peft_type "
+            f"{config.get('peft_type')!r}, modules_to_save {config.get('modules_to_save')!r})"
+        )
+    other = [
+        n
+        for n in _tensor_names(adapter_dir / WEIGHTS_NAME)
+        if ".lora_A." not in n and ".lora_B." not in n
+    ]
+    if other:
+        raise AdapterError(
+            f"{adapter_dir}: tensors other than lora_A / lora_B ({', '.join(other[:3])}): they "
+            "would change the causal forwards too"
+        )
+
+
+def _adapter_dir(adapter: Mapping[str, Any] | None, root: Path, *, require_step: bool) -> Path:
+    """Check the registry block and the files; return the adapter directory."""
+    if not isinstance(adapter, Mapping) or any(not adapter.get(f) for f in ADAPTER_FIELDS):
+        raise AdapterError(f"incomplete adapter block {adapter!r}: needs {list(ADAPTER_FIELDS)}")
+    if adapter["scope"] != ADAPTER_SCOPE:
+        raise AdapterError(f"adapter scope must be {ADAPTER_SCOPE!r}, got {adapter['scope']!r}")
+    path = Path(adapter["path"])
+    adapter_dir = path if path.is_absolute() else Path(root) / path
+    if not adapter_dir.is_dir():
+        raise AdapterError(f"adapter directory {adapter_dir} does not exist")
+    names = (WEIGHTS_NAME, CONFIG_NAME) + ((STEP_NAME,) if require_step else ())
+    missing = [n for n in names if not (adapter_dir / n).is_file()]
+    if missing:
+        raise AdapterError(f"adapter directory {adapter_dir} lacks {', '.join(missing)}")
+    found = adapter_fingerprint(adapter_dir)
+    if found != adapter["fingerprint"]:
+        raise AdapterError(
+            f"adapter fingerprint mismatch in {adapter_dir}: the files hash to {found}, the "
+            f"registry says {adapter['fingerprint']}"
+        )
+    _check_lora_only(adapter_dir)
+    return adapter_dir
+
+
+def _read_step(adapter_dir: Path) -> int | None:
+    """The integer `step` of `step.json` (the trainer writes {step, horizon, arm, ...}; only
+    `step` is recorded), or None without the file."""
+    path = adapter_dir / STEP_NAME
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("step"), int):
+        raise AdapterError(f"{path} must be a JSON object with an integer `step`")
+    return data["step"]
+
+
+def attach_adapter(
+    model: Any, adapter: Mapping[str, Any] | None, *, root: Path, require_step: bool = False
+) -> Any:
+    """Load the registry's adapter onto `model` and return the bare model with the LoRA layers
+    injected (`PeftModel.from_pretrained(...).get_base_model()`). Fails closed (AdapterError) on
+    an incomplete block, a scope other than bidirectional, a missing directory or file (with
+    `require_step`, also `step.json`), a `step.json` without an integer `step`, a fingerprint
+    mismatch, or saved tensor keys that do not match the model's LoRA layers one to one (PEFT's
+    `strict_adapter_check="error"`; its default only warns and leaves the layers at their init
+    weights [sourced: peft 0.22.0 peft_model.py L493, L1687-1706, read 2026-12-02]). On a key
+    mismatch `model` may already hold injected layers: discard it. Sets `model._dllm_adapter`,
+    caches the LoRA layer list and leaves the adapter disabled (see `apply_adapter_mode`)."""
+    adapter_dir = _adapter_dir(adapter, Path(root), require_step=require_step)
+    step = _read_step(adapter_dir)
+    peft = import_peft()
+    try:
+        wrapper = peft.PeftModel.from_pretrained(
+            model, str(adapter_dir), is_trainable=False, strict_adapter_check="error"
+        )
+    except RuntimeError as err:
+        raise AdapterError(f"adapter {adapter_dir} does not fit the model: {err}") from err
+    bare = wrapper.get_base_model()
+    bare._dllm_adapter = {
+        "path": str(adapter["path"]),
+        "fingerprint": adapter["fingerprint"],
+        "scope": adapter["scope"],
+        "step": step,
+    }
+    cache_lora_layers(bare)
+    # Off outside `diffusion_mode`: an unwrapped forward (causal, AR, a plain call) runs M0;
+    # `apply_adapter_mode` enables the adapter only inside the bidirectional forwards.
+    set_adapter_enabled(bare, False)
+    return bare
+
+
+def verify_adapter_entry(
+    key: str, *, root: Path = ROOT, registry: dict[str, dict[str, Any]] | None = None
+) -> None:
+    """Recompute the on-disk fingerprint of an adapter key and compare it with the registry, so
+    files changed under an unchanged registry entry are refused. No-op for other keys."""
+    registry = load_registry() if registry is None else registry
+    entry = registry.get(key) or {}
+    if "adapter_of" not in entry:
+        return
+    try:
+        adapter_dir = _adapter_dir(
+            entry.get("adapter"), Path(root), require_step=requires_step(key)
+        )
+        _read_step(adapter_dir)
+    except AdapterError as err:
+        raise AdapterError(f"{key}: {err}") from err

@@ -61,6 +61,14 @@ model with a `rate` (how fast it reveals) that expands into one cell per rate va
   `allows_length_bucketing` (Nemotron; `plan` checks it). It adds `-lb` after the batch marker
   (`k2-b32-lb`); `padded`, explicit or absent, is the same cell (same slug and id). The tag
   `lb` / `lb-...` is reserved only on a profile with `allows_length_bucketing`.
+- Group key `conf_scale: <s>` (a finite number > 0; `plan` allows it only on the
+  Nemotron-Labs-Diffusion diffusion key or an adapter key of it, engine `batched`): the D2 cell,
+  whose denoise confidences come from softmax(s * logits) with the argmax token unchanged
+  (`models.nemotron.block_view`), passed to each batched decode call (cells with different scales
+  share one model load). It adds `-cs<s>` after the batch markers (`ptau0.9-b32-cs1.15`; an int is
+  written as its float, `cs2.0`), so the scorer's tag (`b32-cs1.15`) keeps D2 cells out of the
+  paired groups of the unscaled cells. No tag can fake the marker: tags hold no `.`. Absent, the
+  cell and its id are as before (`OMIT_WHEN_DEFAULT`).
 
 Optional per group: `block_size`, `sampling` ({alg, temperature, top_p}, Dream only), `seeds`
 (replaces the default), `limit` (decode only N dataset items: a tag-stratified subset, see
@@ -98,6 +106,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, fields, replace
@@ -137,6 +146,7 @@ CELL_KEYS = {
     "eos_suppress",
     "derive_from",
     "grouping",
+    "conf_scale",
 }
 SAMPLING_KEYS = {"alg", "temperature", "top_p"}
 RATE_KEYS = {
@@ -155,6 +165,7 @@ TAU_KINDS = ("threshold", PREFIX_KIND)
 BATCHED_KINDS = (*TAU_KINDS, TOPK_KIND)  # rate kinds that take engine batched
 NO_EOS_SLUG = "noeos"  # slug marker of a cell with the EOS-confidence suppression off
 LENGTH_BUCKETED_SLUG = "lb"  # slug marker of `batching: length-bucketed`, after `-b<B>`
+CONF_SCALE_SLUG = "cs"  # slug marker of `conf_scale: s` (`-cs1.15`), after the batch markers
 CELL_ID_LEN = 12
 
 
@@ -181,6 +192,7 @@ class CellGroup:
     batches: tuple[int, ...] = ()  # engine batched: one cell per batch size
     grouping: str = CO_REVEAL  # rate kind topk only
     batching: str = BATCHING_PADDED  # engine batched only
+    conf_scale: float | None = None  # None: the key is absent (the official softmax)
 
 
 @dataclass(frozen=True)
@@ -456,6 +468,18 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         where,
         f"eos_suppress must be true or false, got {eos_suppress!r}",
     )
+    conf_scale = raw.get("conf_scale")
+    _require(
+        "conf_scale" not in raw
+        or (
+            isinstance(conf_scale, int | float)
+            and not isinstance(conf_scale, bool)
+            and math.isfinite(conf_scale)
+            and conf_scale > 0
+        ),
+        where,
+        f"conf_scale must be a finite number > 0, got {conf_scale!r}",
+    )
     seeds = _int_list(raw["seeds"], f"{where}.seeds") if "seeds" in raw else None
     _require(
         kind != AR_KIND or len(seeds or default_seeds) == 1,
@@ -479,6 +503,7 @@ def _parse_group(raw: Any, index: int, max_new: int, default_seeds: tuple[int, .
         batches=batches,
         grouping=grouping,
         batching=batching,
+        conf_scale=None if conf_scale is None else float(conf_scale),
     )
 
 
@@ -606,6 +631,8 @@ def _slug(group: CellGroup, value: float, max_new: int, batch: int | None = None
         slug = f"{slug}-b{batch}"
         if group.batching != BATCHING_PADDED:
             slug = f"{slug}-{LENGTH_BUCKETED_SLUG}"
+    if group.conf_scale is not None:
+        slug = f"{slug}-{CONF_SCALE_SLUG}{group.conf_scale}"
     if group.eos_suppress is False:
         slug = f"{slug}-{NO_EOS_SLUG}"
     return f"{slug}-{group.tag}" if group.tag else slug
@@ -640,6 +667,7 @@ def _config(
         # absent and `true` are the RunConfig default (the same cell); `plan` rejects the key on a
         # model whose profile has no suppression
         no_eos_suppress=group.eos_suppress is False,
+        conf_scale=group.conf_scale,
     )
 
 
@@ -653,6 +681,7 @@ OMIT_WHEN_DEFAULT = (
     "derive_from",
     "grouping",
     "batching",
+    "conf_scale",
 )
 
 
@@ -685,7 +714,10 @@ def make_cell_id(
     so possibly the outputs, depend on the item set; at batch 1 raising it resumes the cell.
     `langs` (the spec key) enters it, sorted, whenever it is present: it changes the item set, the
     manifest's recorded prompt ids and the batches, so a run started with another language set is
-    another cell; absent, the payload and every earlier id are unchanged."""
+    another cell; absent, the payload and every earlier id are unchanged. An adapter key
+    (registry `adapter_of`) adds `adapter_fingerprint` and `adapter_scope` from its registry
+    `adapter` block, so new adapter weights or config under the same key make a new cell; other
+    models' payloads (and ids) are unchanged."""
     resolved = asdict(resolve_defaults(cfg))
     seed = resolved.pop("seed")
     defaults = {f.name: f.default for f in fields(RunConfig)}
@@ -706,6 +738,10 @@ def make_cell_id(
         payload["limit"] = limit
     if langs is not None:
         payload["langs"] = sorted(langs)
+    adapter = (load_registry().get(model) or {}).get("adapter")
+    if adapter:
+        payload["adapter_fingerprint"] = adapter["fingerprint"]
+        payload["adapter_scope"] = adapter["scope"]
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:CELL_ID_LEN]
 

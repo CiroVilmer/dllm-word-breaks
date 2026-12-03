@@ -47,7 +47,7 @@ now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 . "$HERE/experiments.sh"
 worker_experiment 2> /dev/null || die "unknown WORKER_EXPERIMENT '${WORKER_EXPERIMENT:-}'"
 # The only env prefix allowed, if any: the experiment's GPU parity command (experiment 1: the v2-7B test, which reads
-# DLLM_PARITY_MODEL).
+# DLLM_PARITY_MODEL; ft-es: the trained adapters' acceptance gate, `FT_REQUIRE_KEYS=1 ... uv run pytest -m gpu ...`).
 PARITY_CMD="$EXP_PARITY_CMD"
 PARITY_RE="${PARITY_CMD//./\.}"
 # GPU tests: only these exact files, optionally with -rA and nothing else (no --basetemp, --junitxml, -k, ...): pytest deletes an
@@ -57,6 +57,8 @@ CMD_ALLOW_RE='^(uv run python scripts/('"$EXP_SCRIPTS"')\.py( |$)|'"$GPU_TESTS_R
 if [ -n "$PARITY_CMD" ]; then CMD_ALLOW_RE="$CMD_ALLOW_RE"'|'"$PARITY_RE"'( -rA)?$'; fi
 CMD_ALLOW_RE="$CMD_ALLOW_RE)"
 GPU_SCRIPTS="$EXP_GPU_SCRIPTS"
+# The root's job environment (experiments.sh EXP_JOB_ENV), inherited by the detached job.
+for kv in $EXP_JOB_ENV; do export "$kv"; done
 
 if [ -n "${WORKER_STATUS_CHECKPOINT:-}" ] && { [ "${1:-}" = status ] || [ "${1:-}" = list ]; }; then
   N="$WORKER_STATUS_CHECKPOINT"
@@ -110,6 +112,8 @@ job_names() {
 # True when the (already allowlisted) command needs the GPU: a GPU script, `bench.py run`, or `pytest -m gpu`.
 needs_gpu() {
   local t
+  # the experiment's env-prefixed GPU command (its `VAR=x ...` form does not start with `env`)
+  if [ -n "$PARITY_CMD" ] && [[ "$1" =~ ^${PARITY_RE}( -rA)?$ ]]; then return 0; fi
   read -ra t <<< "$1"   # whitespace-split, so extra spaces cannot hide the subcommand
   case "${t[0]:-}" in
     env) return 0 ;;   # the only env prefix is the GPU parity test

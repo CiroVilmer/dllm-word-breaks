@@ -1,0 +1,30 @@
+# ft-es worker, checkpoint 3 (E2): MGSM-es, the tau sweep, PARD at tau 0.7, 0.8 and 0.95 (tau 0.9 is in
+# ft-es-c1-mgsm-es.yaml). Cells, in the worker's order: M0, M1 (-ft-m1), M2 (-ft-m2), each at
+# tau 0.7, 0.8, 0.95 (slugs ptau0.7-b32, ptau0.8-b32, ptau0.95-b32).
+# One Spanish population: the same dataset and `langs: [es]` as ft-es-c1-mgsm-es.yaml, so the same 200 item ids
+# and the same B = 32 batch composition (tests/unit/test_ft_es_specs.py checks it with the tokenizer);
+# scripts/ft_report.py reads this spec's rows together with checkpoint 1's MGSM-es rows.
+# Settings (plan docs/plans/2026-12-02-nemotron-spanish-finetune.md, Global Constraints, Evaluation; design
+# vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md §6): greedy, seed 0, bf16 (the
+# registry default), PARD = threshold-prefix x co-reveal, engine batched, batch 32, padded (the default of
+# `batching`, so no `batching` key), finished rows keep (the bench default). No `tag`, no `eos_suppress` and no
+# AR key: scripts/ft_report.py (analysis/ft_es.py `check_cells`) recognises only the base key, the -ft- keys and
+# the settings ptau<t>-b32[-cs<s>].
+# The adapter keys (configs/models.yaml) carry placeholder fingerprints until training ends (S3), and their
+# files live in the gitignored artifacts/: `bench.py plan` refuses every adapter cell of this spec until a human
+# fills the fingerprints from the files on the L4. That refusal is expected before S3
+# (tests/unit/test_ft_es_specs.py checks it, and validates the spec against fixture adapters).
+# Plan: uv run python scripts/bench.py plan configs/experiments/ft-es-c3-tau.yaml --check-prompts
+name: ft-es-c3-tau
+description: ft-es checkpoint 3 (E2), mgsm es, 200 main items, Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.7, 0.8, 0.95, batched 32.
+dataset: datasets/mgsm-cot-0shot-v1-main.jsonl
+max_new_tokens: 512
+seeds: [0]
+langs: [es]
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.7, 0.8, 0.95], engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b-ft-m1
+    rate: {kind: threshold-prefix, tau: [0.7, 0.8, 0.95], engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b-ft-m2
+    rate: {kind: threshold-prefix, tau: [0.7, 0.8, 0.95], engine: batched, batch: [32]}

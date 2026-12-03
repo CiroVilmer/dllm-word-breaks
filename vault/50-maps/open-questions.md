@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-11-28
+updated: 2026-12-03
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -179,3 +179,55 @@ De [[2026-11-28-nemotron-smoke]]. Ninguna tiene respuesta; nada tiene revisión 
 - **Paridad de GPU del refactor de `ARAdapter`** (afecta a los baselines AR del experimento 1): `tests/gpu/test_parity_ar_gpu.py` usa Qwen 0.6B y 1.5B, que no están en la VM; bajar el 1.5B (~3 GB) necesita OK. Hasta ahora, solo verificado en CPU.
 - **Lock de GPU de `job.sh`** (Codex): la reserva termina antes que el job y no ve los resultados de otro checkout en la misma VM. Solo importa con jobs lanzados desde dos checkouts a la vez. ¿Se arregla antes de lanzar el worker de Nemotron?
 - **Criterio de padding en bf16** (Codex no está de acuerdo con el criterio en fp32 que se eligió): ¿alcanza la prueba en fp32 más el acuerdo contra el control al mismo B, o se quiere un criterio explícito en bf16?
+
+## Experimento Nemotron, checkpoints 1 y 2 (2026-11-28/29)
+
+De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2-report]] y [[2026-12-01-training-data-nemotron-fastdllm]]. Nada tiene revisión humana.
+
+- **Qué pasó con las preguntas del smoke** (sección anterior; no se editó):
+  - el extractor de MGSM se decidió (`final_answer`, Ciro, 2026-11-28);
+  - el tope de FLORES+ en→es se explica por una etiqueta que Nemotron repite del prompt más una explicación final `[medido]`;
+  - en suajili, el 55-62 % de las salidas llega al tope de 512 tokens con mucha repetición `[medido]`.
+- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/nemotron_checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
+- **Telugu.** Nemotron corta sus salidas en telugu: mediana de ~20 tokens y más de la mitad sin respuesta `[medido]`. ¿Es el modelo, el prompt nativo o cómo se arma el prompt? Sin investigar.
+- **Extractores sin validar contra etiquetas humanas:** el de MGSM (`final_answer`), sobre todo en escrituras no latinas, y el de FLORES+.
+- **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.
+- **Mezcla de datos de NLD por etapa:** no está publicada, ni en el paper ni en la receta de Megatron-Bridge.
+- **Acceso a `nvidia/Nemotron-CC-v2`:** pedido y pendiente de revisión de NVIDIA (gating manual). Con acceso se puede contar el reparto por idioma de Translated-Diverse-QA.
+
+## Fine-tuning de Nemotron 3B en español (diseño del 2026-12-01)
+
+De [[2026-12-01-nemotron-spanish-finetune-research]] y [[2026-12-01-nemotron-spanish-finetune-design]]. Nada tiene revisión humana.
+
+- **El LoRA publicado por NVIDIA** (`linear_spec_lora`, r 128 en `o_proj`). ¿Con qué datos y cuántos pasos se entrenó? No está en el paper `[medido: búsqueda en la extracción del PDF]`.
+- **El modo AR con el adapter cargado.** Por construcción, con el adapter apagado en las pasadas causales, el modo AR no cambia `[hipótesis]`. NVIDIA no lo midió. El test X1 del diseño lo verifica.
+- **Prompts de matemática en español.** `Danielbrdz/gsm8k-ES` conserva la respuesta final (`#### N`), pero tiene filas mal formadas, con preguntas de hasta 26.910 caracteres `[medido: viewer de HF]`. El chequeo contra MGSM pasa a ser por identidad de origen (diseño §4).
+- **Mix-FT (2611.02666)**, "Train the Sampler You Run", lo encontró Codex. Es el trabajo más cercano a entrenar para el sampler. Solo se leyó el abstract; hay que leerlo antes de implementar M2.
+- **Versión de transformers para entrenar.** La inferencia corre con 4.57.6; la config remota declara 5.0.0. Sin probar.
+- **Tokens necesarios.** ¿Cuántos tokens de entrenamiento hacen falta para mover los tokens por forward de un 3B? Ningún paper lo reporta para este tamaño; E7 lo mide.
+- **Resueltas el 2026-12-01 (Ciro):**
+  - δ = 5 pp, con lectura sobre todo cualitativa;
+  - una sola semilla por brazo;
+  - ADR del cambio de alcance: [[ADR-0016-training-in-scope]], propuesto.
+- **GPUs de la facultad para S2 y S3.** Las notas de tpf-vision registran una sola máquina: `labo-s004-12`, con una RTX 4090 compartida y corte diario a las 07:00 (detalle en el §9 del diseño). ¿Hay otras? No están registradas la versión de CUDA ni la de torch del laboratorio.
+
+## Fine-tuning de Nemotron 3B en español (implementación del 2026-12-03)
+
+De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó solo en CPU, y nada tiene revisión humana. Cada pregunta indica la etapa antes de la cual la decide Ciro.
+
+- **Antes del congelamiento de S2: alineación de GSM8K-es.** `gsm8k-ES` no está alineado por índice con `openai/gsm8k`: solo 5.577 de 7.473 filas comparten la respuesta en el mismo índice `[medido, 2026-12-02]`. Se alinea por contenido (misma respuesta y mismo multiconjunto de números, uno a uno).
+  - Con `--alignment ordered` (por defecto) quedan 6.587 filas, 562 de ellas resueltas por desempate. Pero el 2,1 % de los pares desempatados falla la razón de largos, contra el 0,2 % de los estrictos, así que algunos `gsm-<idx>` pueden nombrar a un problema hermano `[hipótesis]`.
+  - `strict` deja ~6,0 k filas.
+  - El origen en el train de GSM8K, y por lo tanto la disjunción con MGSM, vale en los dos modos.
+  - La regla de números se basa en la forma del número, no en el idioma; si lee mal, descarta la fila.
+- **Antes de la generación completa: salidas sin línea de 5 palabras o más.** El filtro las rechaza como `not_spanish_unidentified`, mientras que `language_fidelity@1` las saltearía. Hay que mirar el conteo en el piloto: si es alto, sesga los datos generales hacia respuestas largas.
+- **Antes de S1:**
+  - ~~**Clipping.** Hoy no hay gradient clipping ni log de la norma del gradiente.~~ Resuelta (Ciro, 2026-12-03): se recorta a norma L2 1,0 por defecto y se loguea la norma previa al recorte; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
+  - ~~**`weight_decay` = 0,0 y lr 0 en la primera actualización** (convención de warmup de HF).~~ Resuelta (Ciro, 2026-12-03): se aceptan los dos; ver [[2026-12-03-ciro-nemotron-finetune-implementation]].
+  - **Tolerancias de los tests GPU.** 1e-2 / 2,5 / 0,1 y los umbrales del índice del maestro (0,9 / +0,5) son conjeturas sin calibrar. S1 las mide.
+- **Antes de S3: cambiar `micro_batch` al retomar.** El trainer lo rechaza, aunque el gradiente no depende de cómo se parta la actualización `[medido: test de invariancia en CPU]`. ¿Se permite?
+- **Antes de S4: tamaño de la auditoría.** Con 20 concordantes y prior Dirichlet ½, el Q2 corregido por humanos casi nunca puede dar "dentro del margen": ~±0,08 solo por ese estrato con n ≈ 200 `[hipótesis: aritmética del revisor]`. Hay que decidir `n_concordant` (~90 lo bajaría a ~±0,02 `[hipótesis]`) o el prior.
+- **`conf_scale` en bf16.** `s · logits` se redondea a bf16 antes del softmax, y no está medido cuánto mueve la confianza de D2 `[hipótesis]`.
+- **Mix-FT (2611.02666).** M2 quedó implementado como dice el diseño, sin leer el paper completo. ¿Cambia algo de M2 antes de S3?
+- **Topes de presupuesto por checkpoint del worker.** Están en `HUMAN-FILL`; la propuesta es 6,0 / 2,5 / 2,5 L4-h. `argmax-compare --n-blocks all` no tiene costo medido.
+- **Huellas de los adapters.** No hay un script que las calcule; el README indica llamar a `adapter_fingerprint` a mano.

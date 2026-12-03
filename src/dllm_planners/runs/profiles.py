@@ -441,6 +441,9 @@ def nemotron_regime(cfg) -> dict[str, Any]:
     }
     if getattr(cfg, "engine", "loop") != "batched":
         return regime  # loop manifests are as before
+    conf_scale = getattr(cfg, "conf_scale", None)
+    if conf_scale is not None:  # D2 cells only: every other manifest is as before
+        regime["conf_scale"] = conf_scale
     return {**regime, **nemotron_batched_engine(cfg, mode="diffusion")}
 
 
@@ -610,6 +613,22 @@ PROFILES = {
     "llama-3-8b-instruct-ar": AR_PROFILE,
     "nemotron-labs-diffusion-3b-ar": NEMOTRON_AR_PROFILE,
 }
+
+
+def adapter_profiles(
+    profiles: dict[str, ModelProfile], registry: dict[str, dict[str, Any]]
+) -> dict[str, ModelProfile]:
+    """The profile of every registry adapter key (`adapter_of`): its base key's. The loaders
+    attach the adapter from the (merged) registry entry, so the profile needs no other change."""
+    return {
+        key: profiles[entry["adapter_of"]]
+        for key, entry in registry.items()
+        if "adapter_of" in entry and entry["adapter_of"] in profiles
+    }
+
+
+# Adapter keys resolve to their base profile wherever a profile is looked up or listed.
+PROFILES.update(adapter_profiles(PROFILES, load_registry()))
 
 # The chat server (serving/) is Fast-dLLM v2 and Qwen only: it caches one adapter per model, and
 # the Nemotron adapter keeps the first request's `max_new_tokens` (it decides where the final

@@ -1,0 +1,25 @@
+# Nemotron Spanish fine-tune, pilot (design
+# vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md §4, "Respuestas";
+# plan Task 4): the training answers of the pilot prompt set (scripts/ft_data.py prompts --pilot:
+# 1,200 train + 100 val prompts from disjoint duplicate groups, both splits in one file;
+# gitignored, never committed). Same settings as ft-es-gen.yaml: the AR mode of
+# Nemotron-Labs-Diffusion-3B (nemotron-labs-diffusion-3b-ar, the same weights decoded causally),
+# greedy, seed 0, up to 512 new tokens, cut at EOS 11, engine batched, B = 32 padded (the
+# `batching` default), the batching Ciro approved for this key on 2026-11-28 (nemo-a-mgsm.yaml).
+# The AR key resolves its sole registry pair (nemotron-labs-diffusion-3b, stop id 11, prompt
+# dllm-ids) without `pairs_with`. Run with --no-report: these outputs are training data, not
+# results; nothing is scored here.
+# GPU job, human-run, ask first:
+#   uv run python scripts/bench.py run configs/experiments/ft-es-gen-pilot.yaml --no-report
+# Then:
+#   uv run python scripts/ft_data.py filter --run runs/<run_id>
+#       --dataset datasets/ft-es/prompts-pilot-v1.jsonl --tag pilot-v1
+# Plan: uv run python scripts/bench.py plan configs/experiments/ft-es-gen-pilot.yaml --check-prompts
+name: ft-es-gen-pilot
+description: Nemotron Spanish fine-tune pilot, training answers, AR mode of Nemotron-Labs-Diffusion-3B over the pilot prompt set (prompts-pilot-v1, 1200 train + 100 val), greedy, 512 tokens, batched B=32 padded.
+dataset: datasets/ft-es/prompts-pilot-v1.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b-ar
+    rate: {kind: autoregressive, engine: batched, batch: [32]}

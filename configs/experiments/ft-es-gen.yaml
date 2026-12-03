@@ -1,0 +1,25 @@
+# Nemotron Spanish fine-tune (design
+# vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md §4, "Respuestas";
+# plan Task 4): the training answers. The AR mode of Nemotron-Labs-Diffusion-3B
+# (nemotron-labs-diffusion-3b-ar, the same weights decoded causally) answers every prompt of the
+# Spanish prompt set (scripts/ft_data.py prompts: GSM8K-train math in Spanish plus Bactrian-X es
+# general prompts, train and val splits in one file; gitignored, never committed): greedy, seed 0,
+# up to 512 new tokens, cut at EOS 11, engine batched, B = 32 padded (the `batching` default), the
+# batching Ciro approved for this key on 2026-11-28 (nemo-a-mgsm.yaml). The AR key resolves its
+# sole registry pair (nemotron-labs-diffusion-3b, stop id 11, prompt dllm-ids) without
+# `pairs_with`. Run with --no-report: these outputs are training data, not results; nothing is
+# scored here. The pilot (ft-es-gen-pilot.yaml) runs first.
+# GPU job, human-run, ask first:
+#   uv run python scripts/bench.py run configs/experiments/ft-es-gen.yaml --no-report
+# Then:
+#   uv run python scripts/ft_data.py filter --run runs/<run_id>
+#       --dataset datasets/ft-es/prompts-v1.jsonl
+# Plan: uv run python scripts/bench.py plan configs/experiments/ft-es-gen.yaml --check-prompts
+name: ft-es-gen
+description: Nemotron Spanish fine-tune, training answers, AR mode of Nemotron-Labs-Diffusion-3B over the full Spanish prompt set (prompts-v1), greedy, 512 tokens, batched B=32 padded.
+dataset: datasets/ft-es/prompts-v1.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b-ar
+    rate: {kind: autoregressive, engine: batched, batch: [32]}

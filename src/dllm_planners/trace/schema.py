@@ -19,6 +19,20 @@ class TraceModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class AdapterInfo(TraceModel):
+    path: str = Field(description="Adapter directory as the registry gives it.")
+    fingerprint: str = Field(
+        description=(
+            "sha256 of adapter_model.safetensors followed by the canonical JSON of "
+            "adapter_config.json."
+        )
+    )
+    scope: str = Field(description="Forwards the adapter runs in (bidirectional only).")
+    step: int | None = Field(
+        description="Training step from the adapter's step.json (`step`), null without the file."
+    )
+
+
 class ModelInfo(TraceModel):
     key: str
     hf_id: str
@@ -28,6 +42,9 @@ class ModelInfo(TraceModel):
     mask_token: str
     stop_ids: list[int]
     vocab_size: int
+    adapter: AdapterInfo | None = Field(
+        default=None, description="PEFT adapter on the base weights (absent without one)."
+    )
 
 
 class GitInfo(TraceModel):

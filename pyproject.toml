@@ -15,6 +15,7 @@ dependencies = [
     "wordfreq>=3.1.1",
     "numpy>=2.4.6",  # analysis/contrasts.py at runtime (approved by Ciro, 2026-11-02)
     "mcp==2.3.0",
+    "peft>=0.22.0",  # LoRA adapters for Nemotron (approved by Ciro, 2026-12-02)
 ]
 
 [dependency-groups]
@@ -23,6 +24,7 @@ dev = [
     "ruff",
     "pre-commit",
     "httpx>=0.28.1",
+    "pytest-xdist>=3.8.0",
 ]
 api = [
     "fastapi",

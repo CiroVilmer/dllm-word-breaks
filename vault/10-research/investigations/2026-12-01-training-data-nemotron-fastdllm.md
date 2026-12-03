@@ -1,0 +1,163 @@
+---
+type: research
+status: draft
+created: 2026-12-01
+updated: 2026-12-01
+author: ciro
+written_by: claude-code
+tags: [research, training-data, tokens, multilingual, nemotron, fast-dllm-v2, ministral3, qwen2.5]
+stage: 2
+related: ["[[nemotron-labs-diffusion-paper]]", "[[fast-dllm-v2-paper]]", "[[nemotron-labs-diffusion-3b]]", "[[2026-11-26-nemotron-language-curve-design]]", "[[2026-11-25-nemotron-next-steps]]"]
+---
+
+# Datos de entrenamiento de Nemotron-Labs-Diffusion-3B y Fast-dLLM v2 7B, y cuánto español vio cada uno
+
+> Investigación del 2026-12-01 a pedido de Ciro. Las etiquetas:
+> - `[verificado]`: lo leyó Claude Code en la fuente (texto del PDF local, HTML de arXiv, figuras rasterizadas, API de HF);
+> - `[fuente vía subagente]`: lo leyó un subagente `paper-researcher` en el HTML de arXiv o en una card de HF, a través de un extractor que resume; conviene recotejarlo antes de citarlo en el paper;
+> - `[medido]`: lo medimos nosotros;
+> - `[hipótesis]`.
+>
+> Sin revisión humana.
+
+## Pregunta
+
+1. ¿Cuántos tokens de entrenamiento declaran Nemotron-Labs-Diffusion-3B (NLD) y Fast-dLLM v2 7B (FDv2), sumando el modelo base, la adaptación a difusión y el post-training?
+2. ¿Sobre qué datos se hizo la adaptación de NLD, y se puede calcular cuántos tokens de cada idioma usó?
+
+## Respuesta corta
+
+- **Tokens:** los dos papers declaran los de su propia etapa. FDv2 ~1,31 B de adaptación; NLD 1 T + 300 B + 45 B. Las bases solo dan cifras gruesas: Qwen2.5 18 T, y la familia Ministral 3 «entre 1 y 3 T». El post-training de las bases no está en tokens.
+- **Datos de NLD:** el pretraining de Nemotron Nano 2 y el SFT de Nemotron 3 Super. Las figuras de mezcla de Nano 2 dan la parte multilingüe: 5,0 % en las fases 1 y 2 y 4,4 % en la fase 3, sobre 15 idiomas que incluyen el español y no incluyen bn, sw ni te.
+- **Por idioma:** no se puede calcular con lo público.
+  - NLD no dice qué mezcla usó; tampoco lo dice su receta liberada en Megatron-Bridge.
+  - Ninguna fuente da conteos por idioma.
+  - El dataset clave (`nvidia/Nemotron-CC-v2`) tiene gating manual y nuestro token no tiene acceso.
+  - Bajo supuestos explícitos se puede dar un orden de magnitud: alrededor de 1 B de tokens en español en la etapa con pérdida de difusión de NLD, contra menos de unos 2,5 M en la adaptación de FDv2 `[hipótesis]`.
+
+## Tokens declarados por etapa
+
+**Fast-dLLM v2 7B**
+
+| Etapa | Tokens | Datos | Fuente |
+|---|---|---|---|
+| Pretraining de Qwen2.5 | 18 T | Web filtrada, math, code y sintéticos; sin porcentajes ni idiomas | Qwen2.5 tech report (arXiv 2412.15115), abstract y §3.1 `[fuente vía subagente]` |
+| Post-training de Qwen2.5-7B-Instruct | No está en tokens: SFT con más de 1 M ejemplos, DPO con ~150 k pares, GRPO sin tamaño | §4.1 (7) menciona «cross-lingual transfer» por traducción, sin idiomas ni tamaño | §4.1-4.3 `[fuente vía subagente]` |
+| Adaptación a difusión (block diffusion, solo pérdida de difusión) | ≈ 1,31 B (2.500 pasos × 524.288) | «a subset» de Llama-Nemotron-Post-Training-Dataset | FDv2 §4.1 y A.1 `[verificado 2026-11-25]` |
+
+**Nemotron-Labs-Diffusion-3B**
+
+| Etapa | Tokens | Datos | Fuente |
+|---|---|---|---|
+| Mistral Small 3.1 (el padre de Ministral 3) | No declarado | — | Ministral 3 (arXiv 2601.08584) §3.1 `[fuente vía subagente]` |
+| Ministral 3 base (cascade distillation 14B → 8B → 3B desde Mistral Small 3.1) | «between 1 and 3 trillion tokens» para la familia; el 3B no está desglosado | Texto e imagen intercalados, sin fuentes ni idiomas | Ministral 3 §1 y §3.1 `[fuente vía subagente]` |
+| NLD etapa 1 (solo AR) | 1 T | «the pretraining dataset in [22]» = Nemotron Nano 2 (arXiv 2508.14444) | NLD §5.1 y referencias `[verificado: PDF local]` |
+| NLD etapa 2 (AR + difusión, α = 0,3) | 300 B | El mismo | NLD §5.1 `[verificado]` |
+| NLD SFT (AR + difusión) | 45 B | «the SFT dataset of [24]» = Nemotron 3 Super (arXiv 2604.12374) | NLD §5.2 y referencias `[verificado]` |
+
+Notas:
+- **La etapa 1 no es difusión.** NLD usa L = L_AR + α · L_difusión. En la etapa 1, α = 0: es pretraining continuado autoregresivo común sobre los datos de Nano 2, «which anchors the representation to the language's inherent left-to-right inductive bias». La difusión se prende recién en la etapa 2 (α = 0,3) y sigue en el SFT, «so that diffusion gradients complement rather than overwrite the AR priors» `[verificado: §2.1, Ec. 3; §5.1]`. Las dos etapas suman +5,74 puntos en la ablación del 8B (Tabla 1, §2.3) `[verificado]`. La conversión a difusión propiamente dicha son 300 B + 45 B. FDv2 no tiene una etapa así: convierte Qwen2.5-7B-Instruct directamente.
+- **Tamaños:** §5.1 describe un solo procedimiento para la familia de 3B, 8B y 14B. Que el 3B haya visto exactamente 1 T + 300 B + 45 B es lo más probable, pero no está dicho por tamaño `[hipótesis]`.
+- **Base del 3B:** que haya partido de `Ministral-3-3B-Base-2512` no lo dice ninguna fuente leída `[hipótesis]`.
+- **Pérdida de difusión:** FDv2 tuvo 1,31 B tokens con pérdida de difusión. NLD tuvo 345 B (etapa 2 más SFT), unas 260 veces más, siempre junto a la pérdida AR.
+
+## Datos de la adaptación de NLD y su parte multilingüe
+
+**Nemotron Nano 2 (pretraining)** `[verificado: HTML de arXiv v4, §2.2-2.3 y Figura 3]`:
+- **Volumen:** 20 T tokens para el base de 12B, en tres fases: la 2 empieza al 60 % y la 3 al 90 %.
+- **Idiomas:** «Our multilingual data has fifteen languages: Arabic, Danish, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Swedish, Thai, Chinese, Japanese, Korean, and Russian.»
+- **Fuentes multilingües:**
+  - Common Crawl con pipeline propio, más Wikipedia y FineWeb-2 de esos 15 idiomas;
+  - DiverseQA-wiki: QA sintético escrito en cada idioma a partir de Wikipedia;
+  - DiverseQA-crawl: el Diverse QA en inglés traducido con Qwen3-30B-A3B;
+  - un subconjunto de GSM8K aumentado y traducido, con la frase final «La respuesta es …» en español.
+- **Pesos dentro de lo multilingüe:** «we assigned a much higher weight to the DiverseQA-crawl data than the other categories when deciding our multilingual data mixture» (§2.3.1). No hay porcentajes por idioma.
+- **Share de «multilingual» en cada fase** (Figura 3, leída de los SVG rasterizados):
+
+| Fase | Tramo del entrenamiento | Multilingual | Otras categorías (para orientarse) |
+|---|---|---|---|
+| 1 | 0-60 % | **5,0 %** | code 20,0; crawl-medium 18,3; syn-crawl-high 16,2; crawl-medium-high 14,8; crawl-high 11,1 |
+| 2 | 60-90 % | **5,0 %** | syn-crawl-high 21,0; code 20,0; crawl-high 16,0; stem-sft 14,5; math 9,5 |
+| 3 | 90-100 % | **4,4 %** | stem-sft 32,0; code 16,0; syn-crawl-high 12,7; math 11,0; code-sft 10,9 |
+
+**Nemotron 3 Super (SFT)** `[verificado: HTML de arXiv v1, §3.1.1 y Figura 16]`:
+- **Parte multilingüe:** traducciones de ejemplos SFT en inglés «into six languages (German, Spanish, French, Italian, Japanese, and Chinese)», más un corpus paralelo por oraciones.
+- **Mezcla del SFT** (Figura 16): Agent 36 %, Reasoning 31 %, Chat 23 %, Long context 8 % y Misc 2 %. No hay una categoría multilingüe con porcentaje propio, así que la parte multilingüe del SFT no se puede cuantificar.
+
+**Qué no dice NLD:** qué fase o mezcla de Nano 2 usó en cada etapa, si re-muestreó, y qué subconjunto del SFT de Super usó.
+- **Receta liberada:** `NVIDIA-NeMo/Megatron-Bridge`, `examples/models/nemotron_labs_diffusion/`. Solo trae un placeholder (`--data-paths /path/to/dclm/merged_tokenized_text_document`), así que tampoco fija la mezcla `[verificado: README del repo]`.
+
+## ¿Se puede contar por idioma? Lo que existe en Hugging Face
+
+Estado de los datasets `[medido: API de HF, 2026-12-01, con el token del proyecto]`:
+
+| Dataset | Gating | Nuestro acceso | Qué tiene |
+|---|---|---|---|
+| `nvidia/Nemotron-CC-v2` | manual | no | Carpetas por calidad y tipo, entre ellas **Translated-Diverse-QA** (543 parquet, 708 GB). Los archivos no están separados por idioma |
+| `nvidia/Nemotron-Pretraining-SFT-v1` | manual | no | Nemotron-SFT-MATH, -General y -Code |
+| `nvidia/Nemotron-Pretraining-Dataset-sample` | abierto | sí | Una muestra por componente, incluido Translated-Diverse-QA |
+| `nvidia/Nemotron-Post-Training-Dataset-v1` | abierto | sí | — |
+| `nvidia/Nemotron-Post-Training-Dataset-v2` | automático | no (habría que aceptarlo) | Según una búsqueda, multilingüe (es, fr, de, it, ja); no leído |
+
+- **Tokens por categoría en la card de Nemotron-CC-v2:** Translated Diverse QA 558,2 B, Diverse QA 692,9 B, English Common Crawl 3.359,8 B, y otras, sobre un total de 6.585,8 B `[fuente vía subagente: card de HF; también está en el README de la muestra, verificado]`. No hay conteos por idioma.
+- **Muestra abierta de Translated-Diverse-QA** `[medido: parquet de 15.441 filas]`:
+  - tiene una columna `language` con los 15 idiomas, de 1.021 a 1.031 filas cada uno (~6,7 %);
+  - el español es el 6,7 % de las filas y el 8,3 % de los caracteres.
+
+  Si el dataset completo está balanceado así, o si la muestra se estratificó a propósito, no se sabe `[hipótesis]`.
+- **Web multilingüe curada** (Common Crawl propio, FineWeb-2, Wikipedia): no aparece como dataset liberado por idioma.
+
+## Estimación de orden de magnitud `[hipótesis]`
+
+Supuestos:
+- (S1) NLD muestreó con las mezclas de Nano 2, con una parte multilingüe del 4,4-5,0 %;
+- (S2) dentro de lo multilingüe, el español pesa 1/15 (o el 8,3 % de los caracteres de la muestra), lo que es razonable si domina DiverseQA-crawl traducido y balanceado;
+- (S3) los tokens de NLD son los de §5.1 para el 3B.
+
+| Etapa | Tokens totales | Multilingüe (4,4-5,0 %) | Español (1/15 a 8,3 %) |
+|---|---|---|---|
+| NLD etapa 1 (AR) | 1 T | 44-50 B | 2,9-4,2 B |
+| NLD etapa 2 (AR + difusión) | 300 B | 13-15 B | **0,9-1,2 B** |
+| NLD SFT | 45 B | no se puede (Figura 16 sin categoría multilingüe) | sí hay español (traducciones a 6 idiomas), sin cantidad |
+| FDv2, adaptación a difusión | 1,31 B | — | 0 en 1.600 registros muestreados `[medido]`; con la regla del tres, cota del 95 % de 3/1.600 ≈ 0,19 %, o sea **≲ 2,5 M** (si la muestra representa el subconjunto que usó FDv2, que no se conoce) |
+
+**Lectura `[hipótesis]`:** durante la etapa con pérdida de difusión, NLD vio del orden de 1 B tokens en español; FDv2, del orden de 0. Es más de 300 veces. Los dos parten de bases que dicen soportar español (Qwen2.5 y Ministral 3), pero ninguna declara cuánto. Es consistente con lo medido (brecha del español de ~4 pp en Nemotron contra 18,5 en FDv2), pero no lo prueba: cambian a la vez el tamaño, la base, los datos y la receta.
+
+## Exposición declarada por idioma (los 11 de MGSM)
+
+| Idioma | Card de Ministral 3 Base (11 idiomas) | Pretraining de Nano 2 (15 idiomas) | SFT de Super (6 idiomas) | Nivel del diseño |
+|---|---|---|---|---|
+| en | sí | (inglés, principal) | (inglés, principal) | ref. |
+| de, es, fr, ja, zh | sí | sí | sí | 2 |
+| ru, th | no | sí | no | 1 |
+| bn, sw, te | no | no | no | 0 |
+
+- **Fuentes:** card de `mistralai/Ministral-3-3B-Base-2512` `[fuente vía subagente]`; Nano 2 §2.3 y Super §3.1.1 `[verificado]`.
+- **Qué muestra:** los niveles del diseño coinciden exactamente con cuántas de estas fuentes declaran cada idioma. Sigue siendo exposición declarada, no un conteo de tokens.
+
+## Qué haría falta para un conteo real
+
+1. **Acceso a `nvidia/Nemotron-CC-v2`.** Tiene gating manual: Ciro lo pide desde su cuenta de HF y lo aprueba NVIDIA.
+   - Con acceso, se puede contar la columna `language` de Translated-Diverse-QA leyendo solo esa columna de los parquet (proyección de columnas, sin bajar 708 GB).
+   - Después se estiman los tokens por idioma con una muestra del texto y el tokenizer.
+   - Eso daría el reparto del componente multilingüe más pesado, no el de NLD.
+2. **La mezcla que usó NLD.** No está en el paper ni en la receta; habría que preguntarles a los autores.
+3. **La web multilingüe curada.** FineWeb-2 publica tamaños por idioma, pero no sabemos cuánto tomó Nano 2.
+4. **El SFT de Super.** Su parte multilingüe no está cuantificada; `Nemotron-Post-Training-Dataset-v2` (gating automático) podría tener conteos por idioma.
+
+## Fuentes leídas
+
+- NLD, arXiv 2607.05722: PDF local `literature/pdfs/2607.05722-nemotron-labs-diffusion.pdf` (texto extraído con pymupdf, §5.1-5.2 y referencias [21], [22] y [24]).
+- Nemotron Nano 2, https://arxiv.org/html/2508.14444 (v4): §2.2-2.3 en el HTML; Figura 3 desde `pretraining-phase{1,2,3}-mix.svg`, rasterizada.
+- Nemotron 3 Super, https://arxiv.org/html/2604.12374 (v1): §3.1.1; Figura 16 (`figures/super_sft_blend.jpg`).
+- Megatron-Bridge, `examples/models/nemotron_labs_diffusion/README.md`, vía API de GitHub.
+- API de Hugging Face: gating, acceso y árbol de archivos de los datasets de NVIDIA; muestra abierta `nvidia/Nemotron-Pretraining-Dataset-sample` (README y parquet de Translated-Diverse-QA).
+- Leídos vía subagente: Ministral 3 (https://arxiv.org/abs/2601.08584), Qwen2.5 (https://arxiv.org/html/2412.15115), cards de `mistralai/Ministral-3-3B-Base-2512`, `Qwen/Qwen2.5-7B-Instruct`, `nvidia/Llama-Nemotron-Post-Training-Dataset`, `nvidia/Nemotron-CC-v2`, `-CC-Math-v1`, `-Pretraining-Code-v1`, `-Pretraining-SFT-v1` y `-CC-v2.1`.
+- FDv2, arXiv 2509.26328: ver [[fast-dllm-v2-paper]] (verificado el 2026-11-25).
+
+## Preguntas abiertas
+
+- ¿Qué mezcla de Nano 2 usó NLD en cada etapa? Preguntar a los autores.
+- ¿El dataset completo de Translated-Diverse-QA está balanceado por idioma como la muestra? Con acceso a Nemotron-CC-v2 se puede medir.
+- ¿Las cifras 1 T, 300 B y 45 B son las del 3B?
+- ¿Cuánto español vieron las bases (Qwen2.5 y Ministral 3 / Mistral Small 3.1)? No está declarado.

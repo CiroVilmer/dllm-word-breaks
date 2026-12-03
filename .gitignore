@@ -19,6 +19,9 @@ htmlcov/
 # Runs, data, model artifacts
 /runs/
 /data/
+# Nemotron Spanish fine-tune: adapters and checkpoints, generated training data
+/artifacts/
+/datasets/ft-es/
 .cache/
 huggingface/
 hf-cache/

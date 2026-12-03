@@ -123,10 +123,13 @@ def build_manifest(
     dataset: dict[str, Any],
     prompt: dict[str, Any] | None = None,
     experiment: dict[str, Any] | None = None,
+    adapter: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """`dataset` may carry an optional `sha256`. `experiment` ({name, cell_id, spec_sha}) marks a
-    bench cell; it is emitted only when given, so CLI manifests keep their key set."""
+    bench cell; it is emitted only when given, so CLI manifests keep their key set. `adapter`
+    ({path, fingerprint, scope, step}, `nemotron_lora.adapter_info`) goes to `model.adapter`, also
+    only when given: manifests of models without an adapter keep their model block."""
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
@@ -154,6 +157,8 @@ def build_manifest(
         "prompt": prompt,
         "oracle": {"checked": False, "against": None},
     }
+    if adapter is not None:
+        manifest["model"]["adapter"] = adapter
     if experiment is not None:
         manifest["experiment"] = experiment
     return manifest

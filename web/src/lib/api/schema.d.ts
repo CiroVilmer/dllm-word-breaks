@@ -461,6 +461,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdapterInfo */
+        AdapterInfo: {
+            /**
+             * Fingerprint
+             * @description sha256 of adapter_model.safetensors followed by the canonical JSON of adapter_config.json.
+             */
+            fingerprint: string;
+            /**
+             * Path
+             * @description Adapter directory as the registry gives it.
+             */
+            path: string;
+            /**
+             * Scope
+             * @description Forwards the adapter runs in (bidirectional only).
+             */
+            scope: string;
+            /**
+             * Step
+             * @description Training step from the adapter's step.json (`step`), null without the file.
+             */
+            step: number | null;
+        };
         /** AgentSessionDetail */
         AgentSessionDetail: {
             /** Answer Md */
@@ -1038,6 +1061,8 @@ export interface components {
         };
         /** ModelInfo */
         ModelInfo: {
+            /** @description PEFT adapter on the base weights (absent without one). */
+            adapter?: components["schemas"]["AdapterInfo"] | null;
             /** Hf Id */
             hf_id: string;
             /** Key */

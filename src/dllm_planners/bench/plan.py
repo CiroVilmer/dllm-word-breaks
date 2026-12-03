@@ -57,7 +57,8 @@ from dllm_planners.bench.spec import (
 from dllm_planners.data.schema import DatasetItem
 from dllm_planners.ids import SAMPLE_ID_PATTERN
 from dllm_planners.models import dream
-from dllm_planners.models.registry import ROOT, load_registry
+from dllm_planners.models.nemotron_lora import AdapterError, verify_adapter_entry
+from dllm_planners.models.registry import ROOT, load_registry, resolve_base
 from dllm_planners.runs import PROFILES, build_planner_for, prompt_encoder, validate_config
 from dllm_planners.runs.config import BATCH_ENGINES, DTYPES, ENGINE_BATCHED
 from dllm_planners.speed.batching import batches_for
@@ -415,7 +416,8 @@ def fallback_s_per_sample(cell: Cell) -> float:
     [hypothesis: forwards ~ tokens / k; more when k does not divide the window]; threshold cells
     use the reference constant."""
     cfg = cell.config
-    base = FALLBACK_S_PER_SAMPLE.get(cell.model, UNKNOWN_MODEL_S_PER_SAMPLE)
+    # an adapter key takes its base's placeholder [hypothesis: the unmerged LoRA adds little]
+    base = FALLBACK_S_PER_SAMPLE.get(resolve_base(cell.model), UNKNOWN_MODEL_S_PER_SAMPLE)
     if cfg.steps is not None:
         work = cfg.steps
     elif cfg.planner == "topk" and cfg.k is not None:
@@ -432,6 +434,26 @@ def _eos_problems(cell: Cell) -> list[str]:
     if cell.eos_suppress is None or profile is None or profile.supports_eos_suppress:
         return []
     return [f"eos_suppress does not apply to {cell.model} (it has no EOS-confidence suppression)"]
+
+
+CONF_SCALE_BASE = "nemotron-labs-diffusion-3b"  # the only base key whose decoder takes conf_scale
+
+
+def _conf_scale_problems(cell: Cell, registry: dict) -> list[str]:
+    """`conf_scale` is the D2 key of the Nemotron diffusion decoder (or an adapter key of it), and
+    only its batched engine takes it per call (`decode_batch_nemotron`); the loop engine's adapter
+    is built by the loader, so a loop cell would silently decode with the official softmax."""
+    cfg = cell.config
+    if cfg.conf_scale is None:
+        return []
+    if resolve_base(cell.model, registry) != CONF_SCALE_BASE:
+        return [
+            f"conf_scale does not apply to {cell.model} (the {CONF_SCALE_BASE} diffusion decoder "
+            "and its adapter keys only)"
+        ]
+    if cfg.engine != ENGINE_BATCHED:
+        return [f"conf_scale needs engine {ENGINE_BATCHED} (it is passed per batched decode call)"]
+    return []
 
 
 def _rate_problems(cell: Cell) -> list[str]:
@@ -505,9 +527,14 @@ def _cell_problems(cell: Cell, run_dir: Path, registry: dict, n_items: int) -> l
     # validate_config compares numbers, so it runs only once the types are right.
     # The rate first, then the EOS key, so a cell wrong in both reports both.
     found = _sampling_problems(cell) or (_rate_problems(cell) + _eos_problems(cell))
+    found += _conf_scale_problems(cell, registry)
     problems = [f"{cell.run_id}: {p}" for p in found]
     if cell.model not in registry:
         problems.append(f"{cell.run_id}: model {cell.model!r} is not in configs/models.yaml")
+    try:  # an adapter key: the files on disk must still hash to the registry fingerprint
+        verify_adapter_entry(cell.model, registry=registry)
+    except AdapterError as err:
+        problems.append(f"{cell.run_id}: {err}")
     profile = PROFILES.get(cell.model)
     if profile is not None and profile.autoregressive != (cell.rate_kind == AR_KIND):
         problems.append(
@@ -566,7 +593,7 @@ def plan(
             s_per_sample, source = 0.0, "derived"
         elif times:
             s_per_sample, source = statistics.median(times), "measured"
-        elif cell.rate_kind == AR_KIND and cell.model not in FALLBACK_S_PER_SAMPLE:
+        elif cell.rate_kind == AR_KIND and resolve_base(cell.model) not in FALLBACK_S_PER_SAMPLE:
             s_per_sample, source = None, "unmeasured"
         else:
             s_per_sample, source = fallback_s_per_sample(cell), "fallback"

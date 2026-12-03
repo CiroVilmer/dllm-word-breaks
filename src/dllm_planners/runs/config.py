@@ -13,6 +13,7 @@ from dllm_planners.decoding.planners.planner import build_planner
 from dllm_planners.decoding.protocols import Planner, WindowPolicy
 from dllm_planners.decoding.windows import GenerationBlocks
 from dllm_planners.models.ar import ar_pair
+from dllm_planners.models.nemotron_lora import adapter_info
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runs.profiles import (
     BATCHING_LENGTH_BUCKETED,
@@ -83,6 +84,11 @@ class RunConfig:
     # engine `batched` only: `padded` (canonical batches) or `length-bucketed` (batches of one
     # prompt length; profiles with `allows_length_bucketing`)
     batching: str = BATCHING_PADDED
+    # Nemotron-Labs-Diffusion diffusion key (and its adapter keys), engine `batched` only (`plan`
+    # checks both): the confidence scale s of the denoise views, softmax(s * logits) with the
+    # argmax token unchanged (D2; `models.nemotron.block_view`). None: the official softmax, and
+    # the field stays out of the cell id (`bench.spec.OMIT_WHEN_DEFAULT`)
+    conf_scale: float | None = None
 
 
 def _grouping_problem(cfg: RunConfig, profile: ModelProfile | None) -> str | None:
@@ -423,4 +429,5 @@ def make_manifest(
         ),
         prompt=prompt_manifest(cfg, chat_kwargs_for(cfg)),
         experiment=experiment,
+        adapter=adapter_info(adapter.model),
     )

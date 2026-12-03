@@ -63,7 +63,9 @@ wall clock over it.
 Engine `batched` on the Nemotron keys (both): the same rules, with the profile's `batch_decode`
 (`NemotronBatchAdapter.decode`, i.e. `decode_batch_nemotron` in the adapter's mode: diffusion or
 AR) in place of `decode_batch`, called with the same planner, `finished_rows="keep"`,
-`record_steps=True` and per-row seeds; it returns the same per-row result type. The batch loader
+`record_steps=True` and per-row seeds, plus the cell's `conf_scale` when it has one (D2: passed
+per call, so cells with different scales share one model load); it returns the same per-row result
+type. The batch loader
 gets the profile's `batch_loader_kwargs` (Fast-dLLM v2: the sub-block cache; Nemotron AR: the
 pair). A cell with `batching: length-bucketed` cuts its items with
 `speed.batching.length_bucketed_batches` instead of `canonical_batches` (recorded the same way).
@@ -112,6 +114,7 @@ from dllm_planners.metrics.base import DEFAULT_RESULTS_ROOT
 from dllm_planners.metrics.broken_words import score_experiment, spec_cells
 from dllm_planners.models.ar import ar_pair
 from dllm_planners.models.ar_generate import generate_batch
+from dllm_planners.models.nemotron_lora import AdapterError, adapter_info, verify_adapter_entry
 from dllm_planners.models.registry import get_entry
 from dllm_planners.runner import ProvenanceChanged, RunWriter, decode_one, replay_one
 from dllm_planners.runs import (
@@ -530,6 +533,21 @@ def _run(
     return RunReport(decoded=decoded, loads=loads, stopped_by=stopped_by, oom=tuple(oom))
 
 
+def _check_adapter_loaded(key: str, entry, adapter) -> None:
+    """Fail closed: an adapter key must have loaded exactly the registry's adapter. A loader that
+    ignored it would evaluate the base weights under the adapter key (and fingerprint)."""
+    block = entry.get("adapter")
+    if block is None:
+        return
+    info = adapter_info(adapter.model)
+    if info is None or info.get("fingerprint") != block["fingerprint"]:
+        raise BenchError(
+            f"{key}: the loaded model does not carry the registry's adapter (registry "
+            f"fingerprint {block['fingerprint']!r}, loaded "
+            f"{None if info is None else info.get('fingerprint')!r}); refusing to decode"
+        )
+
+
 def _run_groups(
     spec,
     cells,
@@ -549,14 +567,19 @@ def _run_groups(
     """Decode the model-loading cells group by group; returns "done" or "max_hours"."""
     for group in _groups(cells):
         todo_ids = {cell.run_id: todo[cell.run_id] for cell in group}
+        first = group[0]
+        try:  # before a completed adapter cell is skipped: changed files are refused
+            verify_adapter_entry(first.model)
+        except AdapterError as err:
+            raise BenchError(str(err)) from err
         if not any(todo_ids.values()):
             continue
-        first = group[0]
         entry = get_entry(first.model)
         log(f"loading {first.model} for {len(group)} cell(s)")
         adapter, tokenizer = loader(first.model, entry, first.cell.run_config)
         counts["loads"] += 1
         try:
+            _check_adapter_loaded(first.model, entry, adapter)
             ids = _encode_all(spec, first, adapter, tokenizer, tokenizer_loader)
             for cell in group:
                 if not todo_ids[cell.run_id]:
@@ -835,6 +858,11 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
     items = {item.id: item for item in cell.items}
     special_ids = frozenset(adapter.spec.stop_ids)
     batch_decode = PROFILES[cell.model].batch_decode
+    # D2 (`conf_scale`, Nemotron diffusion only, checked by `plan`): passed per call, not through
+    # the loader, so cells with different scales share one load; absent, the call is as before
+    scale = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
+    if scale and batch_decode is None:
+        raise BenchError(f"{cell.run_id}: conf_scale needs the Nemotron batch decoder")
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()  # so oom.json reports this cell's peaks
     n = 0
@@ -872,6 +900,7 @@ def _run_batched_cell(cell, writer, adapter, tokenizer, ids, limit, start, max_h
                     finished_rows=BATCHED_FINISHED_ROWS,
                     record_steps=True,
                     seeds=[sample_seed(cell.cell.seed, i) for i in batch],
+                    **scale,
                 )
 
         out = _decode_or_oom(cell, index, batch, decode, log)

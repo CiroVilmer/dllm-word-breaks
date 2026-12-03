@@ -252,13 +252,19 @@ DLLM_KV_POLICIES = {
 
 
 def kv_policy_for(key: str, *, paradigm: str | None = None) -> str:
-    """KV policy of a registry model. `paradigm` defaults to the registry's."""
+    """KV policy of a registry model. `paradigm` defaults to the registry's. An adapter key
+    (registry `adapter_of`) has its base's policy: a LoRA adapter does not change cache use
+    (its extra matmuls are not costed here). The registry is read only for a key not listed."""
     if key in DLLM_KV_POLICIES:
         return DLLM_KV_POLICIES[key]
-    if paradigm is None:
-        from dllm_planners.models.registry import get_entry
+    if paradigm != "autoregressive":
+        from dllm_planners.models.registry import get_entry, resolve_base
 
-        paradigm = get_entry(key)["paradigm"]
+        base = resolve_base(key)
+        if base in DLLM_KV_POLICIES:
+            return DLLM_KV_POLICIES[base]
+        if paradigm is None:
+            paradigm = get_entry(key)["paradigm"]
     if paradigm == "autoregressive":
         return KV_AR_DYNAMIC_CACHE
     raise KeyError(f"no KV policy for dLLM {key!r}; add it to DLLM_KV_POLICIES")

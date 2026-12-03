@@ -13,6 +13,7 @@ pinned config.json [sourced: same revision]; PAD_ID = 0 is the tokenizer's `<unk
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -32,6 +33,8 @@ from dllm_planners.decoding.types import (
     StepView,
     Window,
 )
+from dllm_planners.models.nemotron_lora import apply_adapter_mode, attach_adapter, requires_step
+from dllm_planners.models.registry import ROOT
 
 BLOCK = 32
 MASK_ID = 100
@@ -43,20 +46,34 @@ PAD_ID = 0
 def load_nemotron(
     entry: dict[str, Any], dtype: torch.dtype, *, device: str = "cuda"
 ) -> tuple[Any, PreTrainedTokenizerBase]:
-    """Load tokenizer and weights pinned by the registry entry; the model is in eval mode."""
+    """Load tokenizer and weights pinned by the registry entry; the model is in eval mode. An
+    adapter entry (`adapter_of`, resolved by the registry) also gets its PEFT adapter attached
+    (`models/nemotron_lora.py`): fingerprint checked, `step.json` required for `*-ft-*` keys."""
     import transformers
 
     common = {"revision": entry["revision"], "trust_remote_code": entry["trust_remote_code"]}
     tokenizer = transformers.AutoTokenizer.from_pretrained(entry["hf_id"], **common)
     loader = getattr(transformers, entry["loader"])
-    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device).eval()
-    return model, tokenizer
+    model = loader.from_pretrained(entry["hf_id"], dtype=dtype, **common).to(device)
+    if "adapter_of" in entry:
+        model = attach_adapter(
+            model,
+            entry.get("adapter"),
+            root=ROOT,
+            require_step=requires_step(entry["adapter_key"]),
+        )
+    return model.eval(), tokenizer
 
 
 @contextmanager
 def diffusion_mode(model: Any, on: bool) -> Iterator[None]:
     """Set `self_attn.diffusion_lm = on` on every encoder layer that has the attribute, and
-    restore each layer's previous value on exit, also when the body raises."""
+    restore each layer's previous value on exit, also when the body raises.
+
+    A model holding PEFT LoRA layers (an attached adapter, or a fresh LoRA a trainer made) also
+    gets its adapter enabled iff `on`, unless `adapter_forced_off` is active, and restored on exit
+    (`nemotron_lora.apply_adapter_mode`): the adapter runs only in bidirectional forwards. Takes
+    the bare model or its PEFT wrapper. Models without LoRA layers are untouched."""
     attns = [
         layer.self_attn
         for layer in model.encoder.layers
@@ -66,7 +83,8 @@ def diffusion_mode(model: Any, on: bool) -> Iterator[None]:
     for attn in attns:
         attn.diffusion_lm = on
     try:
-        yield
+        with apply_adapter_mode(model, on):
+            yield
     finally:
         for attn, value in zip(attns, previous, strict=True):
             attn.diffusion_lm = value
@@ -78,6 +96,13 @@ MASK_TOKEN = "<SPECIAL_100>"
 STOP_TOKEN = "<|im_end|>"
 
 
+def check_conf_scale(conf_scale: float) -> None:
+    """Raise ValueError unless `conf_scale` is a finite number > 0 (a bool is refused)."""
+    ok = isinstance(conf_scale, int | float) and not isinstance(conf_scale, bool)
+    if not ok or not math.isfinite(conf_scale) or conf_scale <= 0:
+        raise ValueError(f"conf_scale must be a finite number > 0, got {conf_scale!r}")
+
+
 def block_view(
     logits: torch.Tensor,
     block: torch.Tensor,
@@ -87,16 +112,25 @@ def block_view(
     mask_id: int,
     softmax_dtype: torch.dtype | None,
     top_k: int,
+    conf_scale: float = 1.0,
 ) -> StepView:
     """The `StepView` of one denoise forward from the block's logits `[q, vocab]`: argmax over
     the logits, not the probabilities (L841-842); `conf` is the softmax probability of the argmax
     (L845-846) in the softmax dtype (the model dtype unless `softmax_dtype` is given); entropy and
     top-k over the masked candidates in float32. `start` is the absolute position of the block's
     first slot and `n_ctx` the cache length it is fed against. Shared by `NemotronAdapter` and the
-    batched decoder (`models/nemotron_batch.py`), so both build reveals the same way."""
+    batched decoder (`models/nemotron_batch.py`), so both build reveals the same way.
+
+    `conf_scale` s (the D2 diagnostic of the Spanish fine-tune design): `conf`, `top_p` and
+    `entropy` come from softmax(s * logits), the product taken in the softmax dtype; the token
+    stays the argmax of the raw logits (s > 0 does not move it). 1.0, the default, is the official
+    softmax: the logits are not multiplied at all. Forced reveals (prefill, commit) never see it."""
+    check_conf_scale(conf_scale)
     x0 = logits.argmax(dim=-1)
     if softmax_dtype is not None:
         logits = logits.to(softmax_dtype)
+    if conf_scale != 1.0:
+        logits = logits * conf_scale
     probs = torch.softmax(logits, dim=-1)
     x0_p = torch.gather(probs, -1, x0.unsqueeze(-1)).squeeze(-1)
     cand = torch.nonzero(block == mask_id).flatten()
@@ -126,7 +160,8 @@ class NemotronAdapter:
     - `forward_window`: diffusion on, the block's 32 positions against the cache with
       `use_cache=False`, so the cache is not updated (L477-481). No logit shift: the logit at i
       predicts position i. `conf` is the softmax probability of the argmax (L845-846), in the
-      softmax dtype (the model dtype unless `softmax_dtype` is given).
+      softmax dtype (the model dtype unless `softmax_dtype` is given), of softmax(s * logits)
+      when `conf_scale` s is given (`block_view`; 1.0 is the official softmax).
     - `after_window`: causal pass over the committed block with diffusion off, cache updated
       (L502-511); the argmax of its last logit is forced at the next block's first position
       (L513-519). After the final block (block end at `prompt_len + max_new_tokens`) the
@@ -161,7 +196,9 @@ class NemotronAdapter:
         mask_id: int = MASK_ID,
         stop_id: int = STOP_ID,
         softmax_dtype: torch.dtype | None = None,
+        conf_scale: float = 1.0,
     ) -> None:
+        check_conf_scale(conf_scale)
         if max_new_tokens < BLOCK or max_new_tokens % BLOCK != 0:
             raise ValueError(
                 f"max_new_tokens must be a positive multiple of {BLOCK}, got {max_new_tokens}"
@@ -170,6 +207,7 @@ class NemotronAdapter:
         self.model = model
         self.top_k = top_k
         self.softmax_dtype = softmax_dtype
+        self.conf_scale = conf_scale
         self.spec = ModelSpec(
             name="nemotron-labs-diffusion",
             mask_id=mask_id,
@@ -245,6 +283,7 @@ class NemotronAdapter:
             mask_id=self.spec.mask_id,
             softmax_dtype=self.softmax_dtype,
             top_k=self.top_k,
+            conf_scale=self.conf_scale,
         )
 
     @torch.no_grad()

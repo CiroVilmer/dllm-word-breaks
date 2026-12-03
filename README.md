@@ -322,6 +322,58 @@ Cada fila lleva la versión del esquema; los cambios agregan campos y nunca rein
 
 </details>
 
+## Fine-tune ft-es (Nemotron en español)
+
+Un experimento de LoRA sobre `nemotron-labs-diffusion-3b`: se entrena en español por autodestilación desde su propio modo AR. Plan por etapas: `docs/plans/2026-12-02-nemotron-spanish-finetune.md` (S1 a S6, al final). Diseño: `vault/10-research/investigations/2026-12-01-nemotron-spanish-finetune-design.md`. La decisión de incluir entrenamiento en el alcance del proyecto es ADR-0016, **propuesto, no aceptado**.
+
+Estado [medido: tests en CPU, sin revisión humana]: los datos, el entrenamiento, los diagnósticos, el reporte y el caso `ft-es` del worker están construidos y probados en CPU con un modelo chico de pesos aleatorios. Nada corrió todavía con pesos reales [no ejecutado]. Hasta S3 quedan en `HUMAN-FILL`: los 8 `fingerprint` de `configs/models.yaml` (`-ft-m1`, `-ft-m2` y sus `-p25`, `-p50`, `-p75`), esas mismas 8 filas de `specs/ft_es_experiment/preregistration.md`, las predicciones de Ciro y Juan en esa preregistración, y las 3 filas de tope del prompt del worker. Mientras tanto el loader rechaza las claves de adapter y el worker se niega a arrancar [hipótesis: leído del código, no ejecutado].
+
+Reglas de ejecución: cada comando que carga pesos en GPU es human-run; pedir permiso al grupo antes. Los pasos del worker (S4 y S6) corren por `job.sh` en la L4 y no se repiten a mano salvo pedido. Las salidas de datos y adapters van a `datasets/ft-es/` y `artifacts/ft-es/`, ignoradas por git. La clave de la auditoría no se comparte ni se commitea.
+
+Los gradientes se recortan por defecto a norma L2 1.0 (`--max-grad-norm`, Ciro 2026-12-03); se registra la norma previa al recorte.
+
+Orden del flujo:
+
+1. **S1, smoke con datos piloto (humano, GPU).** Generar el piloto y filtrarlo. Probar el adapter en GPU con el test por defecto, sin `FT_RECORD`. Medir memoria, throughput y resume con `ft_train.py` en una carpeta fuera de `artifacts/ft-es/m1` (esa es la ruta del registro). Decidir el LR. Requisitos de S1 y S2: el modelo fastText de `scripts/fetch_lid.py`; un token de HF con acceso a FLORES+ en `.env` (dataset gated); los diccionarios Hunspell de `scripts/fetch_dictionaries.py` (`ft_report` re-puntúa FLORES con ellos); y los pesos de NLD (unos 7,76 GB, pedir permiso al grupo antes de bajarlos). Después una persona revisa y crea `results/ft-es/smoke/HUMAN_APPROVED`.
+2. **S2, datos completos (humano).** Generar el set completo con `ft-es-gen.yaml`, filtrar, auditar (una persona etiqueta `sheet.csv`) y congelar `train-v1.jsonl` por sha256.
+3. **S3, entrenamiento (humano, GPU).** Antes de empezar: las predicciones de Ciro y Juan, escritas y congeladas. Después: M1 y M2 desde el mismo adapter inicial congelado, en `artifacts/ft-es/m1` y `artifacts/ft-es/m2`, con `--stop-at` y luego `--resume`; en el laboratorio, correrlo dentro de tmux con `--stop-at`, porque SIGHUP no se maneja y un segundo Ctrl-C se absorbe. Antes de evaluar, comparar `lora_init_sha256` en el `manifest.json` de ambos brazos: tienen que ser iguales. Luego: copiar `artifacts/ft-es/` y `datasets/ft-es/val-v1.jsonl` (con su sha256) a la L4; calcular los 8 fingerprints con `adapter_fingerprint` de `models/nemotron_lora.py` sobre cada `ckpt-p*` (todavía no hay script para eso); reemplazar los `HUMAN-FILL` de `configs/models.yaml`, de la preregistración y del prompt; y, en un checkout limpio de la L4, correr `bench.py plan` para cada spec de ft-es. Commitear el registro, la preregistración y el prompt ya completos antes del primer lanzamiento del worker: el launcher registra el flag dirty de git, y un commit posterior bloquea retomar celdas a medio correr. Antes de S4, como ensayo en la VM, correr `bench.py score` sobre una spec de Nemotron existente con `HF_HUB_OFFLINE=1`, para comprobar que el scoring anda offline (los jobs del worker corren así).
+4. **S4, worker checkpoint 1 (L4, vía `job.sh`).** Después de `results/ft-es/smoke/HUMAN_APPROVED`, el worker corre en orden: el gate estricto de los adapters entrenados, las dos specs c1, `bench.py score` y `rows`, D1 con `--ar-teacher`, D2b, el timing y el `ft_report` del checkpoint. Todo queda bajo `results/ft-es/checkpoint-1/`. El gate solo acepta su propio registro: un JSON escrito a mano en esa carpeta no cuenta. Una persona revisa y crea `results/ft-es/checkpoint-1/HUMAN_APPROVED`.
+5. **S5, informe en PDF (humano).** Modelos lado a lado con columnas de diferencia. Una persona etiqueta la hoja de auditoría de MGSM-es; después se vuelve a correr `ft_report` con las etiquetas, en una carpeta de salida nueva, para agregar la Q2 corregida.
+6. **S6, worker checkpoints 2 (E5) y 3 (E2).** El checkpoint 2 necesita `results/ft-es/checkpoint-1/HUMAN_APPROVED`; el 3, `results/ft-es/checkpoint-2/HUMAN_APPROVED`.
+
+Specs: `configs/experiments/ft-es-gen-pilot.yaml` y `ft-es-gen.yaml` (decodifican los datos en modo AR), `ft-es-c1-mgsm-es.yaml`, `ft-es-c1-mgsm-en.yaml`, `ft-es-c2-flores.yaml` y `ft-es-c3-tau.yaml` (evaluación), y `specs/ft_es_experiment/preregistration.md`.
+
+```bash
+# S1-S2: datos (sin GPU). --offline: solo caché de HF
+uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-pilot-v1.jsonl --pilot
+uv run python scripts/ft_data.py prompts --out datasets/ft-es/prompts-v1.jsonl
+uv run python scripts/bench.py run configs/experiments/ft-es-gen-pilot.yaml --no-report   # GPU: humano, pedir permiso (S1); en S2, configs/experiments/ft-es-gen.yaml
+uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset datasets/ft-es/prompts-pilot-v1.jsonl --out-dir datasets/ft-es --tag pilot-v1
+uv run python scripts/ft_data.py filter --run runs/<run_id> --dataset datasets/ft-es/prompts-v1.jsonl --out-dir datasets/ft-es --tag v1
+uv run python scripts/ft_data.py audit --run runs/<run_id> --dataset datasets/ft-es/prompts-v1.jsonl --out-dir datasets/ft-es/audit-v1 --key-dir datasets/ft-es/audit-v1-key
+
+# S1, S3: entrenamiento. GPU: humano, pedir permiso. --resume continúa con los mismos argumentos
+uv run python scripts/ft_train.py --arm m1 --data datasets/ft-es/train-pilot-v1.jsonl --out artifacts/ft-es/smoke-m1 --lr LR --max-steps H --micro-batch N --stop-at HH:MM   # S3: --data datasets/ft-es/train-v1.jsonl --out artifacts/ft-es/m1; M2: --arm m2 --out artifacts/ft-es/m2
+
+# S1: test del adapter con el default (adapter aleatorio, sin FT_RECORD). GPU: humano, pedir permiso
+uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py
+
+# S5: informe y auditoría (sin GPU). Las salidas de auditoría van a rutas ignoradas por git
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/report-s5 --audit-out datasets/ft-es/audit-eval   # escribe datasets/ft-es/audit-eval/sheet.csv; la clave va a artifacts/ft-es/eval-audit-key/
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/report-s5-q2 --audit-labels <hoja etiquetada>.csv --audit-key artifacts/ft-es/eval-audit-key/eval_audit_key.csv
+
+# S4, S6: worker, HUMAN-RUN en la L4 (job.sh). Lo que sigue lo corre el worker; no repetirlo a mano sin pedido
+WORKER_EXPERIMENT=ft-es bash specs/comparison_experiment/worker/run.sh
+# gate del checkpoint 1 (job.sh start c1-gate --gpu -- ...): el único comando que escribe adapter_acceptance.json
+FT_REQUIRE_KEYS=1 FT_ADAPTER_KEYS=nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2 FT_RECORD=results/ft-es/checkpoint-1/adapter_acceptance.json uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py
+uv run python scripts/ft_diagnostics.py commits --runs <corridas M0, M1 y M2 PARD tau 0.9 de ft-es-c1-mgsm-es> --out results/ft-es/checkpoint-1/tables/d1/commits.csv --ar-teacher
+uv run python scripts/ft_diagnostics.py argmax-compare --a nemotron-labs-diffusion-3b-ft-m1 --b nemotron-labs-diffusion-3b-ft-m2 --data datasets/ft-es/val-v1.jsonl --n-blocks all --seed 0 --out results/ft-es/checkpoint-1/tables/d2b/argmax.csv
+uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --models nemotron-labs-diffusion-3b nemotron-labs-diffusion-3b-ft-m1 nemotron-labs-diffusion-3b-ft-m2 --out results/ft-es/checkpoint-1/tables/timing/timing.csv
+uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-<UTC>
+```
+
+Códigos de salida de `ft_train.py`: 0 termina normal (el resumen dice si divergió); 3 parada ordenada (`--stop-at`, SIGTERM o SIGINT), que se continúa con `--resume`; 4 pérdida o gradiente no finito. Los argumentos completos de cada script están en `--help`.
+
 ## Mapa del repo
 
 `ARCHITECTURE.md` tiene el codemap y la intención de diseño; `scripts/README.md` documenta los scripts (incluido `scripts/speed_ar.py`, la velocidad de los baselines AR, que corre una persona en GPU); `docs/plans/2026-10-19-harness-core.md` registra qué se construyó y por qué. `web/` contiene el trace viewer en Next.js (ver `web/README.md` y `web/AGENTS.md`); la API local de solo lectura que lo alimenta está en `src/dllm_planners/api/` (ADR-0012). Las reglas para agentes están en `AGENTS.md` (Claude Code lee `CLAUDE.md`, que lo importa).

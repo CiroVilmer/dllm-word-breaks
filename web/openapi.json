@@ -1,6 +1,46 @@
 {
   "components": {
     "schemas": {
+      "AdapterInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "sha256 of adapter_model.safetensors followed by the canonical JSON of adapter_config.json.",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "path": {
+            "description": "Adapter directory as the registry gives it.",
+            "title": "Path",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Forwards the adapter runs in (bidirectional only).",
+            "title": "Scope",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Training step from the adapter's step.json (`step`), null without the file.",
+            "title": "Step"
+          }
+        },
+        "required": [
+          "path",
+          "fingerprint",
+          "scope",
+          "step"
+        ],
+        "title": "AdapterInfo",
+        "type": "object"
+      },
       "AgentSessionDetail": {
         "properties": {
           "answer_md": {
@@ -1576,6 +1616,17 @@
       "ModelInfo": {
         "additionalProperties": false,
         "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdapterInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PEFT adapter on the base weights (absent without one)."
+          },
           "hf_id": {
             "title": "Hf Id",
             "type": "string"

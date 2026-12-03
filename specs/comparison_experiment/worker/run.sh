@@ -144,6 +144,8 @@ for req in $(exp_required_files "$N"); do
   case "$req" in
     datasets/gated/flores-plus-devtest-v1*)
       echo "$req is missing. Put HF_TOKEN (with FLORES+ access) in .env and run: set -a; . ./.env; set +a; uv run python scripts/build_benchmarks.py build flores-plus-devtest" ;;
+    datasets/ft-es/*|artifacts/*)
+      echo "$req is missing (checkpoint $N needs it). Copy it from the training machine after S3 (artifacts/ft-es/, and datasets/ft-es/val-v1.jsonl with its .sha256 sidecar)." ;;
     datasets/*) echo "$req is missing (checkpoint $N needs it). Build it with: uv run python scripts/build_benchmarks.py build" ;;
     *) echo "$req is missing (checkpoint $N needs it; it comes from the earlier checkpoint's items rows: uv run python scripts/bench.py rows <spec>)." ;;
   esac

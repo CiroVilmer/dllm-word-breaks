@@ -117,7 +117,8 @@ def run_forward(model_id: str, entry: dict) -> None:
 
 def main() -> None:
     registry = yaml.safe_load((ROOT / "configs" / "models.yaml").read_text(encoding="utf-8"))
-    models = registry["models"]
+    # adapter keys (`adapter_of`) have no weights of their own: their base key covers them
+    models = {k: e for k, e in registry["models"].items() if "adapter_of" not in e}
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--forward", choices=sorted(models), help="run one forward on this model")
     args = parser.parse_args()
