@@ -154,3 +154,30 @@ def test_cpu_device_defaults_to_bf16(monkeypatch, tmp_path):
     except SystemExit:
         pass
     assert made[-1]["dtype"] == "bf16"
+
+
+def test_failures_flags_every_reply_from_the_chat_store(tmp_path, capsys):
+    from dllm_planners.agents.failures import Scorers
+
+    session = Path(run_once(tmp_path)["session"])
+    scorers = Scorers(
+        text=lambda result, manifest: "dos dos palabras",
+        broken=lambda result, manifest, lang: [
+            {
+                "kind": "word",
+                "word": "dos",
+                "context": "dos dos",
+                "subtype": "duplicate",
+                "broken": True,
+            }
+        ],
+        language=lambda result, manifest, lang: {"response_pass": True},
+    )
+    out = load().main(
+        ["failures", str(session), "--chat-dir", str(tmp_path / "chat")], scorers=scorers
+    )
+    failures = json.loads((session / "failures.json").read_text(encoding="utf-8"))
+    assert failures["counts"]["replies"] == 3 and failures["counts"]["scored"] == 3
+    assert failures["counts"]["by_kind"]["broken_word"] == 3
+    assert out[str(session)]["flagged"] == 3
+    assert "3 of 3 replies flagged" in capsys.readouterr().out

@@ -57,6 +57,11 @@ export default async function PersonasPage() {
                   <span>{s.rounds ?? "—"} rondas</span>
                   <span>{s.answered ?? "—"} respuestas</span>
                   {(s.missing ?? 0) > 0 ? <span>{s.missing} sin respuesta</span> : null}
+                  {s.flagged != null && s.scored != null ? (
+                    <span title="Detectores automáticos, sin revisión humana">
+                      {s.flagged} de {s.scored} con marcas de los detectores
+                    </span>
+                  ) : null}
                   <span>servidor: {s.server_model ?? "—"}</span>
                   <span>personas con: {s.persona_model ?? "—"}</span>
                 </p>

@@ -2,7 +2,8 @@
  * messages and the server's replies, each reply with its latency and failure marks read from the
  * stored records (design 2026-12-04). Pure: the page fetches the bundles and animates them. */
 
-export type ThreadEvent = { kind: string; data: Record<string, unknown> };
+/** `index`: the event's number in the session (the sessions API's), keys persona flags. */
+export type ThreadEvent = { kind: string; data: Record<string, unknown>; index?: number };
 
 export type MarkKind = "error" | "missing" | "limit" | "truncated" | "empty" | "ended";
 export type Mark = { kind: MarkKind; label: string };
@@ -19,7 +20,7 @@ export type TurnStats = {
   tokPerS: number | null;
 };
 
-export type PersonaTurn = { role: "persona"; text: string };
+export type PersonaTurn = { role: "persona"; text: string; index: number | null };
 export type ModelTurn = {
   role: "model";
   requestId: string | null;
@@ -54,10 +55,10 @@ function stats(record: Record<string, unknown>, tokens: number | null): TurnStat
 export function buildTurns(events: ThreadEvent[], maxNewTokens: number | null): ReplayTurn[] {
   const turns: ReplayTurn[] = [];
   const byRequest = new Map<string, ModelTurn>();
-  for (const { kind, data } of events) {
+  for (const { kind, data, index } of events) {
     if (kind === "message") {
       const text = str(data.text);
-      if (text !== null) turns.push({ role: "persona", text });
+      if (text !== null) turns.push({ role: "persona", text, index: index ?? null });
     } else if (kind === "posted") {
       const rid = str(data.request_id);
       const turn: ModelTurn = {

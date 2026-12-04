@@ -81,12 +81,16 @@ class PersonaSessionSummary(BaseModel):
     stub: bool = False  # the server ran `--chat-stub`: noise text, never data
     persona_model: str | None = None
     warnings: list[str] = []  # the run's warning messages, in order (why it stopped early)
+    # replies flagged / scored by `personas.py failures` (automatic detectors), None if not run
+    flagged: int | None = None
+    scored: int | None = None
 
 
 class PersonaSessionDetail(BaseModel):
     summary: PersonaSessionSummary
     run: dict[str, Any] | None
     load: dict[str, Any] | None
+    failures: dict[str, Any] | None = None  # failures.json (`personas.py failures`), if written
     threads: list[PersonaThread]
     events: list[SessionEvent]
     corrupt_lines: int
@@ -271,8 +275,19 @@ def _persona_ids(root: Path) -> list[str]:
     ]
 
 
+def _failure_counts(failures: Any) -> tuple[int | None, int | None]:
+    counts = failures.get("counts") if isinstance(failures, dict) else None
+    if not isinstance(counts, dict):
+        return None, None
+    return _int(counts.get("flagged")), _int(counts.get("scored"))
+
+
 def _persona_summary(
-    session_id: str, events: list[dict], run: dict | None, load: dict | None
+    session_id: str,
+    events: list[dict],
+    run: dict | None,
+    load: dict | None,
+    failures: Any = None,
 ) -> PersonaSessionSummary:
     end = _last(events, "end") or {}
     start = _last(events, "start") or {}
@@ -283,6 +298,7 @@ def _persona_summary(
     server = server if isinstance(server, dict) else {}
     persona_model = run.get("persona_model")
     persona_model = persona_model if isinstance(persona_model, dict) else {}
+    flagged, scored = _failure_counts(failures)
     return PersonaSessionSummary(
         id=session_id,
         stop_reason=_str(run.get("stop_reason", end.get("stop_reason"))),
@@ -294,6 +310,8 @@ def _persona_summary(
         stub=server.get("stub") is True,
         persona_model=_str(persona_model.get("model_key")),
         warnings=[m for e in events if e["kind"] == "warning" and (m := _str(e.get("message")))],
+        flagged=flagged,
+        scored=scored,
     )
 
 
@@ -304,7 +322,11 @@ def list_persona_sessions(root: Path) -> list[PersonaSessionSummary]:
         events, _ = _read_events(path / PERSONA_FILE)
         out.append(
             _persona_summary(
-                session_id, events, _read_json(path / "run.json"), _read_json(path / "load.json")
+                session_id,
+                events,
+                _read_json(path / "run.json"),
+                _read_json(path / "load.json"),
+                _read_json(path / "failures.json"),
             )
         )
     return out
@@ -315,6 +337,8 @@ def persona_session(root: Path, session_id: str) -> PersonaSessionDetail:
     events, corrupt = _read_events(path / PERSONA_FILE)
     run = _read_json(path / "run.json")
     load = _read_json(path / "load.json")
+    failures = _read_json(path / "failures.json")
+    failures = failures if isinstance(failures, dict) else None
     start = _last(events, "start") or {}
     personas = start.get("personas") or (run or {}).get("personas") or []
     threads: dict[str, PersonaThread] = {}
@@ -337,9 +361,10 @@ def persona_session(root: Path, session_id: str) -> PersonaSessionDetail:
         else:
             run_events.append(out)
     return PersonaSessionDetail(
-        summary=_persona_summary(session_id, events, run, load),
+        summary=_persona_summary(session_id, events, run, load, failures),
         run=run if isinstance(run, dict) else None,
         load=load if isinstance(load, dict) else None,
+        failures=failures,
         threads=list(threads.values()),
         events=run_events,
         corrupt_lines=corrupt,
