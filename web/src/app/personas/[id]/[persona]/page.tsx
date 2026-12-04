@@ -12,6 +12,8 @@ import { decodeSegment, personaSessionHref } from "@/lib/routes";
  * session and the chat store's traces: works with no model loaded (design 2026-12-04). */
 export default async function PersonaReplayPage(props: PageProps<"/personas/[id]/[persona]">) {
   const params = await props.params;
+  const search = await props.searchParams;
+  const complete = search.vista === "completa";
   const sessionId = decodeSegment(params.id);
   const personaId = decodeSegment(params.persona);
   const api = apiForServer();
@@ -46,6 +48,10 @@ export default async function PersonaReplayPage(props: PageProps<"/personas/[id]
           {persona?.style ? ` · ${persona.style}` : ""} ·{" "}
           <Link href={personaSessionHref(sessionId)} prefetch={false}>
             corrida {sessionId}
+          </Link>{" "}
+          ·{" "}
+          <Link href={complete ? "?" : "?vista=completa"} prefetch={false}>
+            {complete ? "ver la animación" : "ver toda la conversación sin animación"}
           </Link>
         </p>
       </header>
@@ -63,6 +69,7 @@ export default async function PersonaReplayPage(props: PageProps<"/personas/[id]
         endMark={endMark(thread.ended)}
         personaLabel={`Persona ${thread.id}`}
         failures={forPersona(session.data.failures, thread.id)}
+        startComplete={complete}
       />
     </div>
   );

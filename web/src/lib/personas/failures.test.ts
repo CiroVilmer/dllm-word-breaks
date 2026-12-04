@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flaggedReplies, forPersona, personaMarks, replyMarks, summarize } from "./failures.ts";
+import {
+  flaggedReplies,
+  forPersona,
+  personaMarks,
+  personaRanges,
+  replyHighlight,
+  replyMarks,
+  segments,
+  summarize,
+} from "./failures.ts";
 
 const failures = {
   note: "detectores automáticos, sin revisión humana",
@@ -73,4 +82,55 @@ test("forPersona keeps only that persona's replies and messages", () => {
   assert.deepEqual(Object.keys(only.replies), ["r3"]);
   assert.deepEqual(only.persona_messages, {});
   assert.equal(forPersona(null, "x"), null);
+});
+
+test("segments cut the text at every range and stack overlaps", () => {
+  const text = "la ecuación dos dos soluciones";
+  const segs = segments(text, [
+    { start: 16, end: 19, kind: "broken_word", label: "Palabra repetida" },
+    { start: 12, end: 30, kind: "loop", label: "bucle" },
+    { start: 100, end: 120, kind: "loop", label: "fuera" },
+  ]);
+  assert.equal(segs.map((s) => s.text).join(""), text);
+  assert.deepEqual(
+    segs.map((s) => [s.text, s.kinds]),
+    [
+      ["la ecuación ", []],
+      ["dos ", ["loop"]],
+      ["dos", ["broken_word", "loop"]],
+      [" soluciones", ["loop"]],
+    ],
+  );
+  assert.deepEqual(segments("abc", []), [{ text: "abc", kinds: [], labels: [] }]);
+});
+
+test("reply highlight reads the stored text, word and span positions", () => {
+  const f = {
+    replies: {
+      r1: {
+        text: "la ecuación dos dos",
+        flags: [
+          { kind: "limit", label: "cortada" },
+          { kind: "broken_word", label: "x", words: [{ word: "dos", subtype: "duplicate", start: 16, end: 19 }] },
+          { kind: "wrong_language", label: "y", spans: [[0, 2]] },
+        ],
+      },
+      r2: { flags: [] },
+    },
+    persona_messages: { "3": { flags: [{ kind: "persona_echo", label: "z", spans: [[4, 9]] }] } },
+  };
+  const h = replyHighlight(f, "r1");
+  assert.ok(h);
+  assert.equal(h.cut, true);
+  assert.deepEqual(
+    h.ranges.map((r) => [r.start, r.end, r.kind, r.label]),
+    [
+      [16, 19, "broken_word", "Palabra repetida"],
+      [0, 2, "wrong_language", "líneas en otro idioma"],
+    ],
+  );
+  assert.equal(replyHighlight(f, "r2"), null);
+  assert.equal(replyHighlight(null, "r1"), null);
+  assert.deepEqual(personaRanges(f, 3).map((r) => [r.start, r.end, r.kind]), [[4, 9, "persona_echo"]]);
+  assert.deepEqual(personaRanges(f, 4), []);
 });

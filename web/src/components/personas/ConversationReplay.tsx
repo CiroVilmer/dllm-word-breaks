@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import type { SampleBundle } from "@/lib/api/client";
 import { initialLive, liveReduce, liveSegments, replayEvents, type LiveState } from "@/lib/chat/live";
-import { personaMarks, replyMarks, type DetectorMark } from "@/lib/personas/failures";
+import { personaMarks, personaRanges, replyHighlight, replyMarks, type DetectorMark } from "@/lib/personas/failures";
+import { HighlightLegend, HighlightedText } from "./HighlightedText";
 import { truncated, type Mark, type ModelTurn, type ReplayTurn } from "@/lib/personas/replay";
 import { chatRequestHref } from "@/lib/routes";
 import styles from "./Replay.module.css";
@@ -22,6 +23,8 @@ type Props = {
   bundles: Record<string, SampleBundle | null>;
   endMark: Mark | null;
   personaLabel: string;
+  /** open with every turn shown and no animation (`?vista=completa`) */
+  startComplete?: boolean;
   /** failures.json of the session (`personas.py failures`), or null when it was not run */
   failures: unknown;
 };
@@ -64,9 +67,9 @@ function DetectorMarks({ marks }: { marks: DetectorMark[] }) {
   );
 }
 
-export function ConversationReplay({ turns, bundles, endMark, personaLabel, failures }: Props) {
-  const [shown, setShown] = useState(0); // turns fully shown
-  const [playing, setPlaying] = useState(true);
+export function ConversationReplay({ turns, bundles, endMark, personaLabel, failures, startComplete = false }: Props) {
+  const [shown, setShown] = useState(startComplete ? turns.length : 0); // turns fully shown
+  const [playing, setPlaying] = useState(!startComplete);
   const [speed, setSpeed] = useState<number>(1);
   // the reveal of the reply at turn index `turn` (always `shown` while it plays)
   const [live, setLive] = useState<{ turn: number; state: LiveState } | null>(null);
@@ -171,6 +174,7 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel, fail
           ? " Las marcas «detector» salen de detectores automáticos (palabras rotas, idioma, bucles, persona que copia): sin revisión humana, no ven errores de contenido."
           : ""}
       </p>
+      {failures ? <HighlightLegend /> : null}
 
       <ol className={styles.turns}>
         {turns.slice(0, revealing !== null ? revealing + 1 : shown).map((turn, i) => {
@@ -178,7 +182,7 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel, fail
             return (
               <li key={i} className={styles.turn} data-role="persona">
                 <span className={styles.role}>{personaLabel}</span>
-                <p className={styles.content}>{turn.text}</p>
+                <HighlightedText text={turn.text} ranges={personaRanges(failures, turn.index)} />
                 <DetectorMarks marks={personaMarks(failures, turn.index)} />
               </li>
             );
@@ -197,7 +201,14 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel, fail
               {animating ? (
                 <TokenCanvas segments={live ? liveSegments(live.state) : []} animate label="Respuesta revelándose paso a paso" />
               ) : (
-                <p className={styles.content}>{turn.text ?? "(sin respuesta)"}</p>
+                (() => {
+                  const h = replyHighlight(failures, turn.requestId);
+                  return h ? (
+                    <HighlightedText text={h.text} ranges={h.ranges} cut={h.cut} />
+                  ) : (
+                    <p className={styles.content}>{turn.text ?? "(sin respuesta)"}</p>
+                  );
+                })()
               )}
               {marks.length > 0 ? (
                 <ul className={styles.marks}>

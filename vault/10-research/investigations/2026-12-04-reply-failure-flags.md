@@ -46,6 +46,10 @@ Franco quiere contar y anotar de forma sistemática las fallas de todas las resp
 - `persona_echo` no ve la persona que continúa el texto del modelo sin copiarlo (el caso de la smoke, es-estudiante).
 - Ningún detector ve errores de contenido.
 
+## Resaltado en el texto (2026-12-04)
+
+`failures.json` guarda, por respuesta, el texto revisado (`text`: el de la traza antes del token de fin) y las posiciones de cada marca: `start`/`end` de cada palabra rota (las de `broken_words@2`), `spans` de cada aparición del bucle, de cada línea en otro idioma (cada línea se vuelve a pasar sola por `language_fidelity.score_text`; una fórmula matemática que cruza líneas puede hacer que no coincida con el veredicto de la respuesta entera) y del tramo copiado por la persona. En las 4 sesiones, las 170 posiciones de palabras y tramos de la de tope 512 caen sobre el texto esperado `[medido: 0 desalineadas]`. La web solo corta el texto en esos tramos y los pinta (`web/src/lib/personas/failures.ts`, `HighlightedText`); `?vista=completa` muestra la conversación entera sin animación.
+
 ## Preguntas abiertas
 
 - ¿Validar con una planilla humana (opción C) antes de citar porcentajes en la presentación?

@@ -125,6 +125,50 @@
   color: var(--text-muted, inherit);
 }
 
+.hl {
+  padding: 0 1px;
+  border-radius: 3px;
+  color: inherit;
+  background: oklch(70% 0.12 300 / 0.25);
+  cursor: help;
+}
+
+.hl[data-kind="broken_word"] {
+  background: oklch(68% 0.19 25 / 0.35);
+  text-decoration: underline wavy oklch(68% 0.19 25);
+  text-underline-offset: 3px;
+}
+
+.hl[data-kind="loop"] {
+  background: oklch(78% 0.15 75 / 0.3);
+}
+
+.hl[data-kind="wrong_language"] {
+  background: oklch(70% 0.13 240 / 0.28);
+}
+
+.hl[data-kind="persona_echo"] {
+  background: oklch(72% 0.14 150 / 0.3);
+}
+
+.hl[data-kind="limit"] {
+  background: oklch(80% 0.14 80 / 0.22);
+  font-weight: 600;
+}
+
+.hl[data-stack="yes"] {
+  outline: 1px solid oklch(68% 0.19 25);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 12px;
+  font-size: var(--text-xs);
+}
+
 .link {
   color: var(--text);
   font-size: var(--text-xs);

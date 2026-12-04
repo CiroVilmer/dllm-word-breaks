@@ -128,3 +128,84 @@ export function forPersona(failures: unknown, personaId: string): unknown {
     Object.fromEntries(Object.entries(obj(v) ?? {}).filter(([, e]) => obj(e)?.persona === personaId));
   return { note: f.note, replies: pick(f.replies), persona_messages: pick(f.persona_messages) };
 }
+
+/** A stretch of text to highlight, with the flag kind and a tooltip. Positions come from Python
+ * (failures.json): character offsets into the stored text, end exclusive. */
+export type Range = { start: number; end: number; kind: string; label: string };
+export type Segment = { text: string; kinds: string[]; labels: string[] };
+
+function rangesOf(flags: unknown): Range[] {
+  if (!Array.isArray(flags)) return [];
+  const out: Range[] = [];
+  for (const f of flags) {
+    const o = obj(f);
+    const kind = str(o?.kind);
+    if (!o || !kind) continue;
+    if (Array.isArray(o.words)) {
+      for (const w of o.words) {
+        const ow = obj(w);
+        const start = ow?.start;
+        const end = ow?.end;
+        if (typeof start === "number" && typeof end === "number" && end > start) {
+          const sub = SUBTYPES[str(ow?.subtype) ?? ""] ?? str(ow?.subtype) ?? "rota";
+          out.push({ start, end, kind, label: `Palabra ${sub}` });
+        }
+      }
+    }
+    if (Array.isArray(o.spans)) {
+      for (const sp of o.spans) {
+        if (Array.isArray(sp) && typeof sp[0] === "number" && typeof sp[1] === "number" && sp[1] > sp[0]) {
+          out.push({ start: sp[0], end: sp[1], kind, label: KIND_NAMES[kind] ?? kind });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The stored text of a reply and where its flags fall in it, or null without failures.json. */
+export function replyHighlight(
+  failures: unknown,
+  requestId: string | null,
+): { text: string; ranges: Range[]; cut: boolean } | null {
+  if (requestId === null) return null;
+  const entry = obj(obj(obj(failures)?.replies)?.[requestId]);
+  const text = str(entry?.text);
+  if (!entry || text === null) return null;
+  const cut = flagsOf(entry).some((f) => f.kind === "limit");
+  return { text, ranges: rangesOf(entry.flags), cut };
+}
+
+/** Where a persona message's flags fall in its text (the session event's text). */
+export function personaRanges(failures: unknown, eventIndex: number | null): Range[] {
+  if (eventIndex === null) return [];
+  return rangesOf(obj(obj(obj(failures)?.persona_messages)?.[String(eventIndex)])?.flags);
+}
+
+/** `text` cut at every range boundary; overlapping ranges stack their kinds. Ranges outside the
+ * text are clipped. */
+export function segments(text: string, ranges: Range[]): Segment[] {
+  const clipped = ranges
+    .map((r) => ({ ...r, start: Math.max(0, r.start), end: Math.min(text.length, r.end) }))
+    .filter((r) => r.end > r.start);
+  const cuts = new Set<number>([0, text.length]);
+  for (const r of clipped) {
+    cuts.add(r.start);
+    cuts.add(r.end);
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out: Segment[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b] = [points[i], points[i + 1]];
+    const on = clipped.filter((r) => r.start <= a && r.end >= b);
+    const kinds = [...new Set(on.map((r) => r.kind))];
+    const labels = [...new Set(on.map((r) => r.label))];
+    const prev = out[out.length - 1];
+    if (prev && prev.kinds.join() === kinds.join() && prev.labels.join() === labels.join()) {
+      prev.text += text.slice(a, b);
+    } else {
+      out.push({ text: text.slice(a, b), kinds, labels });
+    }
+  }
+  return out;
+}

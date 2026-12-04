@@ -52,7 +52,15 @@ def test_limit_flags_a_reply_cut_by_max_new_tokens():
 def test_broken_words_are_listed_with_their_context():
     flags = reply_flags(result(), {}, "es", fake_scorers(broken=[("dos", "duplicate")]))
     assert kinds(flags) == ["broken_word"]
-    assert flags[0]["words"] == [{"word": "dos", "context": "... dos ...", "subtype": "duplicate"}]
+    assert flags[0]["words"] == [
+        {
+            "word": "dos",
+            "context": "... dos ...",
+            "subtype": "duplicate",
+            "start": None,
+            "end": None,
+        }
+    ]
 
 
 def test_wrong_language_when_fidelity_fails():
@@ -133,3 +141,47 @@ def test_session_failures_counts_replies_and_persona_echoes(tmp_path):
     assert out["persona_messages"]["5"]["flags"][0]["kind"] == "persona_echo"
     assert out["persona_counts"] == {"messages": 3, "flagged": 1, "by_kind": {"persona_echo": 1}}
     assert "sin revisión humana" in out["note"]
+
+
+def test_flags_carry_the_spans_to_highlight():
+    seq = "uno dos tres cuatro cinco seis"
+    text = f"Primero. {seq} {seq}, y {seq}."
+    loop = loop_flag(text)
+    assert [text[a:b] for a, b in loop["spans"]] == [seq, seq, seq]
+    reply = "La ecuación tiene dos soluciones reales cuando el discriminante es positivo."
+    message = "Ok: soluciones reales cuando el discriminante es positivo. Y si no"
+    a, b = echo_flag(message, reply)["spans"][0]
+    assert message[a:b] in reply and b - a >= 40
+
+
+def test_wrong_language_spans_are_the_failing_lines():
+    text = "Hola, ¿cómo estás hoy?\nThis line is English text.\n\nOtra línea en castellano."
+    scorers = fake_scorers(passes=False)
+    scorers = Scorers(
+        text=lambda result, manifest: text,
+        broken=scorers.broken,
+        language=scorers.language,
+        line_fails=lambda line, lang: line.startswith("This"),
+    )
+    (flag,) = reply_flags(result(text), {}, "es", scorers)
+    assert [text[a:b] for a, b in flag["spans"]] == ["This line is English text."]
+
+
+def test_broken_word_spans_come_from_the_detector_rows():
+    def broken(result, manifest, lang):
+        return [
+            {
+                "kind": "word",
+                "word": "dos",
+                "context": "c",
+                "subtype": "duplicate",
+                "broken": True,
+                "char_start": 12,
+                "char_end": 15,
+            }
+        ]
+
+    base = fake_scorers()
+    scorers = Scorers(text=base.text, broken=broken, language=base.language)
+    (flag,) = reply_flags(result("la ecuación dos dos"), {}, "es", scorers)
+    assert (flag["words"][0]["start"], flag["words"][0]["end"]) == (12, 15)

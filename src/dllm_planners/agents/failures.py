@@ -52,6 +52,8 @@ class Scorers:
     text: Callable[[Mapping, Mapping], str]  # the reply's text before the stop token
     broken: Callable[[Mapping, Mapping, str], list[dict]]  # broken_words@2 rows
     language: Callable[[Mapping, Mapping, str], dict]  # the language_fidelity@1 row
+    # whether one line of the reply fails language_fidelity@1 on its own (to place the flag)
+    line_fails: Callable[[str, str], bool] | None = None
 
 
 class TraceSource(Protocol):
@@ -73,6 +75,12 @@ def default_scorers() -> Scorers:
         language=lambda result, manifest, lang: language_fidelity.score_sample(
             result, manifest, lang=lang, meta={}, identifier=identifier
         )[0],
+        line_fails=lambda line, lang: (
+            language_fidelity.score_text(line, lang, identifier, reading=language_fidelity.PRIMARY)[
+                "n_line_errors"
+            ]
+            > 0
+        ),
     )
 
 
@@ -95,10 +103,20 @@ def loop_flag(text: str) -> dict | None:
     gram, n = grams.most_common(1)[0]
     if n < LOOP_MIN:
         return None
+    matches = list(_WORD.finditer(text))
+    spans = []
+    i = 0
+    while i <= len(matches) - LOOP_N:
+        if tuple(m.group(0).lower() for m in matches[i : i + LOOP_N]) == gram:
+            spans.append([matches[i].start(), matches[i + LOOP_N - 1].end()])
+            i += LOOP_N
+        else:
+            i += 1
     return {
         "kind": "loop",
         "phrase": " ".join(gram),
         "repeats": n,
+        "spans": spans,
         "label": f"Bucle: «{' '.join(gram)}» se repite {n} veces",
     }
 
@@ -116,8 +134,22 @@ def echo_flag(message: str, previous_reply: str | None) -> dict | None:
         "kind": "persona_echo",
         "chars": m.size,
         "shared": shared,
+        "spans": [[m.a, m.a + m.size]],
         "label": f"La persona copia {m.size} caracteres de la respuesta anterior",
     }
+
+
+def _line_spans(text: str, lang: str, scorers: Scorers) -> list[list[int]]:
+    """Character spans of the reply's lines that fail on their own: where to show the flag. A math
+    span across lines can make this differ from the whole-reply verdict."""
+    if scorers.line_fails is None:
+        return []
+    spans, start = [], 0
+    for line in text.split("\n"):
+        if line.strip() and scorers.line_fails(line, lang):
+            spans.append([start, start + len(line)])
+        start += len(line) + 1
+    return spans
 
 
 def reply_flags(result: Mapping, manifest: Mapping, lang: str | None, scorers: Scorers) -> list:
@@ -131,7 +163,13 @@ def reply_flags(result: Mapping, manifest: Mapping, lang: str | None, scorers: S
         return flags
     if lang is not None:
         words = [
-            {"word": r["word"], "context": r.get("context"), "subtype": r.get("subtype")}
+            {
+                "word": r["word"],
+                "context": r.get("context"),
+                "subtype": r.get("subtype"),
+                "start": r.get("char_start"),
+                "end": r.get("char_end"),
+            }
             for r in scorers.broken(result, manifest, lang)
             if r.get("kind") == "word" and r.get("broken") is True
         ]
@@ -153,6 +191,7 @@ def reply_flags(result: Mapping, manifest: Mapping, lang: str | None, scorers: S
                     "lines": row.get("n_lines"),
                     "label": f"Líneas en otro idioma: {row.get('n_line_errors')} de "
                     f"{row.get('n_lines')}",
+                    "spans": _line_spans(text, lang, scorers),
                 }
             )
     loop = loop_flag(text)
@@ -183,7 +222,7 @@ def session_failures(session: Path, store: TraceSource, scorers: Scorers) -> dic
         persona = e.get("persona")
         if e["kind"] == "message":
             n_messages += 1
-            flag = echo_flag(str(e.get("text") or ""), last_reply.get(persona))
+            flag = echo_flag(str(e.get("text") or ""), last_reply.get(persona))  # spans: event text
             if flag:
                 persona_messages[str(index)] = {"persona": persona, "flags": [flag]}
         elif e["kind"] == "reply" and isinstance(e.get("request_id"), str):
@@ -195,6 +234,7 @@ def session_failures(session: Path, store: TraceSource, scorers: Scorers) -> dic
             if trace is not None:
                 result, manifest = trace
                 entry["flags"] = reply_flags(result, manifest, lang, scorers)
+                entry["text"] = scorers.text(result, manifest)  # the text the spans index
                 entry["stopped_by"] = result.get("stopped_by")
             replies[rid] = entry
     scored = [r for r in replies.values() if not r["missing_trace"]]
