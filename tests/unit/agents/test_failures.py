@@ -1,0 +1,135 @@
+"""Failure flags of recorded persona replies, with fake detectors (no dictionaries, no fastText)."""
+
+import json
+
+from dllm_planners.agents.failures import (
+    Scorers,
+    echo_flag,
+    loop_flag,
+    reply_flags,
+    session_failures,
+)
+
+
+def fake_scorers(*, broken=(), passes=True):
+    """`broken`: (word, subtype) pairs the broken-word detector reports for any reply."""
+
+    def broken_rows(result, manifest, lang):
+        rows = [{"kind": "sample"}]
+        rows += [
+            {"kind": "word", "word": w, "context": f"... {w} ...", "subtype": s, "broken": True}
+            for w, s in broken
+        ]
+        rows.append({"kind": "word", "word": "bien", "broken": False, "subtype": None})
+        return rows
+
+    def language_row(result, manifest, lang):
+        return {"response_pass": passes, "skipped": False, "n_lines": 1, "n_line_errors": 0}
+
+    return Scorers(
+        text=lambda result, manifest: result["output_text"],
+        broken=broken_rows,
+        language=language_row,
+    )
+
+
+def result(text="Hola, todo bien.", stopped_by="stop_token"):
+    return {"output_text": text, "stopped_by": stopped_by}
+
+
+def kinds(flags):
+    return [f["kind"] for f in flags]
+
+
+def test_a_clean_reply_has_no_flags():
+    assert reply_flags(result(), {}, "es", fake_scorers()) == []
+
+
+def test_limit_flags_a_reply_cut_by_max_new_tokens():
+    assert kinds(reply_flags(result(stopped_by="length"), {}, "es", fake_scorers())) == ["limit"]
+
+
+def test_broken_words_are_listed_with_their_context():
+    flags = reply_flags(result(), {}, "es", fake_scorers(broken=[("dos", "duplicate")]))
+    assert kinds(flags) == ["broken_word"]
+    assert flags[0]["words"] == [{"word": "dos", "context": "... dos ...", "subtype": "duplicate"}]
+
+
+def test_wrong_language_when_fidelity_fails():
+    flags = reply_flags(result(), {}, "es", fake_scorers(passes=False))
+    assert kinds(flags) == ["wrong_language"]
+
+
+def test_empty_reply_skips_the_other_detectors():
+    flags = reply_flags(result(text="  \n "), {}, "es", fake_scorers(broken=[("x", "non_word")]))
+    assert kinds(flags) == ["empty"]
+
+
+def test_loop_needs_the_same_six_words_three_times():
+    seq = "uno dos tres cuatro cinco seis "
+    assert loop_flag(seq * 2) is None
+    flag = loop_flag("Primero. " + seq * 3)
+    assert flag["kind"] == "loop" and flag["repeats"] == 3
+    assert flag["phrase"] == "uno dos tres cuatro cinco seis"
+
+
+def test_echo_needs_forty_shared_characters():
+    reply = "La ecuación tiene dos soluciones reales cuando el discriminante es positivo."
+    assert echo_flag("Gracias, ¿y si es negativo?", reply) is None
+    flag = echo_flag("soluciones reales cuando el discriminante es positivo. Y si no", reply)
+    assert flag["kind"] == "persona_echo" and flag["chars"] >= 40
+
+
+def write_session(tmp_path, events):
+    session = tmp_path / "s1"
+    session.mkdir()
+    with (session / "personas.jsonl").open("w", encoding="utf-8") as fh:
+        for e in events:
+            fh.write(json.dumps(e) + "\n")
+        fh.write("{not json\n")
+    return session
+
+
+class FakeStore:
+    def __init__(self, results):
+        self.results = results
+
+    def trace(self, request_id):
+        return self.results.get(request_id)
+
+
+def test_session_failures_counts_replies_and_persona_echoes(tmp_path):
+    reply_text = (
+        "Una respuesta larga del modelo que la persona va a copiar entera sin cambiar nada."
+    )
+    events = [
+        {"kind": "start", "personas": [{"id": "es-a", "lang": "es"}, {"id": "en-b", "lang": "en"}]},
+        {"kind": "message", "persona": "es-a", "text": "Hola"},
+        {"kind": "message", "persona": "en-b", "text": "Hi"},
+        {"kind": "reply", "persona": "es-a", "request_id": "r1", "text": reply_text},
+        {"kind": "reply", "persona": "en-b", "request_id": "r2", "text": "Hello"},
+        {"kind": "message", "persona": "es-a", "text": reply_text[10:70]},
+        {"kind": "reply", "persona": "en-b", "request_id": "r3", "text": "gone"},
+    ]
+    session = write_session(tmp_path, events)
+    store = FakeStore(
+        {
+            "r1": (result(reply_text, "length"), {}),
+            "r2": (result("Hello"), {}),
+        }
+    )
+    out = session_failures(session, store, fake_scorers())
+    assert out["replies"]["r1"]["flags"][0]["kind"] == "limit"
+    assert out["replies"]["r1"]["lang"] == "es"
+    assert out["replies"]["r2"]["flags"] == []
+    assert out["replies"]["r3"]["flags"] == [] and out["replies"]["r3"]["missing_trace"] is True
+    assert out["counts"]["replies"] == 3
+    assert out["counts"]["scored"] == 2
+    assert out["counts"]["flagged"] == 1
+    assert out["counts"]["by_kind"]["limit"] == 1
+    assert out["counts"]["by_lang"]["es"]["by_kind"] == {"limit": 1}
+    # the echo is keyed by the event's index among the valid lines, as the sessions API numbers them
+    assert list(out["persona_messages"]) == ["5"]
+    assert out["persona_messages"]["5"]["flags"][0]["kind"] == "persona_echo"
+    assert out["persona_counts"] == {"messages": 3, "flagged": 1, "by_kind": {"persona_echo": 1}}
+    assert "sin revisión humana" in out["note"]

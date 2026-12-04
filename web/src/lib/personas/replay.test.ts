@@ -25,7 +25,7 @@ test("a persona message, its post and its reply make two turns with stats", () =
     128,
   );
   assert.equal(turns.length, 2);
-  assert.deepEqual(turns[0], { role: "persona", text: "Hola" });
+  assert.deepEqual(turns[0], { role: "persona", text: "Hola", index: null });
   const model = turns[1];
   assert.equal(model.role, "model");
   if (model.role !== "model") return;
@@ -99,4 +99,9 @@ test("endMark: normal ends are not failures", () => {
   assert.equal(endMark("max_turns"), null);
   assert.equal(endMark(null), null);
   assert.equal(endMark("error")?.kind, "ended");
+});
+
+test("a persona turn keeps its event index, which keys its detector flags", () => {
+  const turns = buildTurns([{ kind: "message", data: { text: "Hola" }, index: 7 }], 128);
+  assert.deepEqual(turns[0], { role: "persona", text: "Hola", index: 7 });
 });

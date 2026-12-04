@@ -3,11 +3,13 @@ import { EventList } from "@/components/agents/EventList";
 import { LoadCard } from "@/components/agents/LoadCard";
 import { Stat } from "@/components/agents/Stat";
 import styles from "@/components/agents/Sessions.module.css";
+import { FailureCard } from "@/components/personas/FailureCard";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
 import Link from "next/link";
 import { formatStamp, personaEndInfo, stopInfo } from "@/lib/agents/stops";
+import { flaggedReplies, summarize } from "@/lib/personas/failures";
 import { decodeSegment, personaReplayHref } from "@/lib/routes";
 
 export default async function PersonaSessionPage(props: PageProps<"/personas/[id]">) {
@@ -27,6 +29,7 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
   const missing = (s.run?.missing as unknown[] | undefined) ?? [];
   const stop = stopInfo("persona", s.summary.stop_reason);
   const when = formatStamp(s.summary.id);
+  const failureSummary = summarize(s.failures);
   return (
     <div className="page page-wide">
       <header className="page-head">
@@ -72,6 +75,7 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
         <Stat label="Rondas" value={s.summary.rounds} />
         <Stat label="Personas" value={s.summary.n_personas} />
       </div>
+      {failureSummary ? <FailureCard summary={failureSummary} /> : null}
       {s.load ? <LoadCard load={s.load} /> : null}
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>Conversaciones</h2>
@@ -84,6 +88,15 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
               <span className={styles.flag} data-tone={personaEndInfo(thread.ended).tone}>
                 {personaEndInfo(thread.ended).label}
               </span>
+              {failureSummary ? (
+                <span
+                  className={styles.flag}
+                  data-tone={flaggedReplies(s.failures, thread.id) > 0 ? "limit" : "ok"}
+                  title="Respuestas con alguna marca de los detectores automáticos"
+                >
+                  {flaggedReplies(s.failures, thread.id)} respuesta(s) marcadas
+                </span>
+              ) : null}
               <Link href={personaReplayHref(sessionId, thread.id)} prefetch={false} className={styles.chip}>
                 ▶ Reproducir la conversación
               </Link>

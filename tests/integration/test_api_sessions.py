@@ -84,6 +84,21 @@ def test_persona_threads(tmp_path):
     assert "multi-agent" in all_concepts(a["events"])
 
 
+def test_persona_failures_are_served_when_written(tmp_path):
+    import json
+
+    client, _, personas = app_for(tmp_path)
+    sid, _ = make_persona_session(personas, tmp_path)
+    (summary,) = client.get("/api/persona-sessions").json()
+    assert summary["flagged"] is None and summary["scored"] is None
+    assert client.get(f"/api/persona-sessions/{sid}").json()["failures"] is None
+    failures = {"counts": {"flagged": 1, "scored": 3}, "replies": {"r": {"flags": []}}}
+    (personas / sid / "failures.json").write_text(json.dumps(failures), encoding="utf-8")
+    (summary,) = client.get("/api/persona-sessions").json()
+    assert (summary["flagged"], summary["scored"]) == (1, 3)
+    assert client.get(f"/api/persona-sessions/{sid}").json()["failures"] == failures
+
+
 @pytest.mark.parametrize("bad", ["..", "a/../b", "/etc", "a//b", "a/b/c", "", "a b"])
 def test_bad_session_ids_are_refused(bad):
     with pytest.raises(InvalidRequest):

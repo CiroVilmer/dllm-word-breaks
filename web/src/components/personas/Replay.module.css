@@ -107,6 +107,24 @@
   background: oklch(80% 0.14 80 / 0.14);
 }
 
+.mark[data-kind="detector"] {
+  background: oklch(70% 0.12 300 / 0.12);
+}
+
+.detectorTag {
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+
+.detail {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted, inherit);
+}
+
 .link {
   color: var(--text);
   font-size: var(--text-xs);

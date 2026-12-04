@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import type { SampleBundle } from "@/lib/api/client";
 import { initialLive, liveReduce, liveSegments, replayEvents, type LiveState } from "@/lib/chat/live";
+import { personaMarks, replyMarks, type DetectorMark } from "@/lib/personas/failures";
 import { truncated, type Mark, type ModelTurn, type ReplayTurn } from "@/lib/personas/replay";
 import { chatRequestHref } from "@/lib/routes";
 import styles from "./Replay.module.css";
@@ -21,6 +22,8 @@ type Props = {
   bundles: Record<string, SampleBundle | null>;
   endMark: Mark | null;
   personaLabel: string;
+  /** failures.json of the session (`personas.py failures`), or null when it was not run */
+  failures: unknown;
 };
 
 function marksOf(turn: ModelTurn, bundle: SampleBundle | null | undefined): Mark[] {
@@ -40,7 +43,28 @@ const fmt = (v: number | null | undefined, digits = 1) =>
 /** A whole persona conversation replayed turn by turn: each persona message, then the dLLM reply
  * revealed step by step from its stored trace (a replay, not live decoding), with its latency,
  * NFE and failure marks. */
-export function ConversationReplay({ turns, bundles, endMark, personaLabel }: Props) {
+function DetectorMarks({ marks }: { marks: DetectorMark[] }) {
+  if (marks.length === 0) return null;
+  return (
+    <ul className={styles.marks}>
+      {marks.map((m, j) => (
+        <li key={`${m.flag}-${j}`} className={styles.mark} data-kind="detector" title="Detector automático, sin revisión humana">
+          <span className={styles.detectorTag}>detector</span> {m.label}
+          {m.detail.length > 0 ? (
+            <ul className={styles.detail}>
+              {m.detail.slice(0, 8).map((d, k) => (
+                <li key={k}>{d}</li>
+              ))}
+              {m.detail.length > 8 ? <li>… y {m.detail.length - 8} más</li> : null}
+            </ul>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ConversationReplay({ turns, bundles, endMark, personaLabel, failures }: Props) {
   const [shown, setShown] = useState(0); // turns fully shown
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<number>(1);
@@ -97,13 +121,19 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel }: Pr
     setShown(turns.length);
   };
 
-  const failures = useMemo(
+  const marked = useMemo(
     () =>
       turns.reduce(
-        (n, t) => n + (t.role === "model" && marksOf(t, t.requestId ? bundles[t.requestId] : null).length > 0 ? 1 : 0),
+        (n, t) =>
+          n +
+          (t.role === "model" &&
+          (marksOf(t, t.requestId ? bundles[t.requestId] : null).length > 0 ||
+            replyMarks(failures, t.requestId).length > 0)
+            ? 1
+            : 0),
         0,
       ),
-    [turns, bundles],
+    [turns, bundles, failures],
   );
   const replies = turns.filter((t) => t.role === "model").length;
 
@@ -130,13 +160,16 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel }: Pr
           </select>
         </label>
         <span className={styles.progress} role="status">
-          turno {Math.min(shown + 1, turns.length)} de {turns.length} · {replies} respuestas · {failures} con
+          turno {Math.min(shown + 1, turns.length)} de {turns.length} · {replies} respuestas · {marked} con
           marcas
         </span>
       </div>
       <p className={styles.note}>
         Repetición de trazas guardadas: el revelado se anima desde lo que el servidor grabó, no se
         decodifica en vivo. Los tiempos son los de la corrida original.
+        {failures
+          ? " Las marcas «detector» salen de detectores automáticos (palabras rotas, idioma, bucles, persona que copia): sin revisión humana, no ven errores de contenido."
+          : ""}
       </p>
 
       <ol className={styles.turns}>
@@ -146,12 +179,14 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel }: Pr
               <li key={i} className={styles.turn} data-role="persona">
                 <span className={styles.role}>{personaLabel}</span>
                 <p className={styles.content}>{turn.text}</p>
+                <DetectorMarks marks={personaMarks(failures, turn.index)} />
               </li>
             );
           }
           const bundle = turn.requestId ? bundles[turn.requestId] : null;
           const marks = marksOf(turn, bundle);
           const animating = i === revealing;
+          const detected = animating ? [] : replyMarks(failures, turn.requestId);
           const nfe = bundle?.result.totals.nfe_total;
           return (
             <li key={i} className={styles.turn} data-role="model" data-tone={marks.length ? "fail" : undefined}>
@@ -173,6 +208,7 @@ export function ConversationReplay({ turns, bundles, endMark, personaLabel }: Pr
                   ))}
                 </ul>
               ) : null}
+              <DetectorMarks marks={detected} />
               {turn.stats ? (
                 <p className={styles.stats}>
                   cola {fmt(turn.stats.queueS)} s · decodificación {fmt(turn.stats.runS)} s (batch de{" "}

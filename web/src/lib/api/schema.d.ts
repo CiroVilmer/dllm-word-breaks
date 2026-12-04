@@ -1408,6 +1408,10 @@ export interface components {
             corrupt_lines: number;
             /** Events */
             events: components["schemas"]["SessionEvent"][];
+            /** Failures */
+            failures?: {
+                [key: string]: unknown;
+            } | null;
             /** Load */
             load: {
                 [key: string]: unknown;
@@ -1424,6 +1428,8 @@ export interface components {
         PersonaSessionSummary: {
             /** Answered */
             answered: number | null;
+            /** Flagged */
+            flagged?: number | null;
             /** Id */
             id: string;
             /** Missing */
@@ -1434,6 +1440,8 @@ export interface components {
             persona_model?: string | null;
             /** Rounds */
             rounds: number | null;
+            /** Scored */
+            scored?: number | null;
             /** Server Model */
             server_model?: string | null;
             /** Stop Reason */

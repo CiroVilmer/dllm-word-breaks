@@ -2749,6 +2749,18 @@
             "title": "Events",
             "type": "array"
           },
+          "failures": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failures"
+          },
           "load": {
             "anyOf": [
               {
@@ -2808,6 +2820,17 @@
             ],
             "title": "Answered"
           },
+          "flagged": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagged"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2848,6 +2871,17 @@
               }
             ],
             "title": "Rounds"
+          },
+          "scored": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored"
           },
           "server_model": {
             "anyOf": [

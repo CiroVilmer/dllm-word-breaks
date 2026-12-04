@@ -4,6 +4,7 @@ import { ConversationReplay } from "@/components/personas/ConversationReplay";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load, type SampleBundle } from "@/lib/api/client";
+import { forPersona } from "@/lib/personas/failures";
 import { buildTurns, endMark } from "@/lib/personas/replay";
 import { decodeSegment, personaSessionHref } from "@/lib/routes";
 
@@ -61,6 +62,7 @@ export default async function PersonaReplayPage(props: PageProps<"/personas/[id]
         bundles={bundles}
         endMark={endMark(thread.ended)}
         personaLabel={`Persona ${thread.id}`}
+        failures={forPersona(session.data.failures, thread.id)}
       />
     </div>
   );

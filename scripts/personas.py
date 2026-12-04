@@ -10,6 +10,7 @@ the chat server running:
 Usage:
     uv run python scripts/personas.py run [--personas FILE] [options]
     uv run python scripts/personas.py load <session>   # recompute load.json; no server, no GPU
+    uv run python scripts/personas.py failures <session>... [--chat-dir runs/chat]   # failures.json
 
 Each run writes `<sessions-dir>/<UTC stamp>/` with `personas.jsonl` (every persona message, post,
 reply with its server record, warning and end, appended as it happens), `run.json` (config,
@@ -35,6 +36,7 @@ from dllm_planners.runs.config import CO_REVEAL
 from dllm_planners.trace.manifest import ROOT, git_info
 
 DEFAULT_SESSIONS = ROOT / "runs" / "persona-sessions"
+DEFAULT_CHAT_DIR = ROOT / "runs" / "chat"
 DEFAULT_PERSONAS = ROOT / "configs" / "personas" / "starter.yaml"
 
 
@@ -83,6 +85,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ld = sub.add_parser("load", help="recompute load.json of a session (no server, no GPU)")
     ld.add_argument("session", type=Path)
+    fl = sub.add_parser(
+        "failures",
+        help="flag every recorded reply with automatic detectors, write <session>/failures.json "
+        "(no server, no GPU; needs fetch_dictionaries.py and fetch_lid.py)",
+    )
+    fl.add_argument("sessions", type=Path, nargs="+")
+    fl.add_argument("--chat-dir", type=Path, default=DEFAULT_CHAT_DIR, help="the chat store")
     return parser
 
 
@@ -114,8 +123,35 @@ def write_load(session: Path) -> dict:
     return metrics
 
 
-def main(argv: list[str] | None = None, *, model: ChatModel | None = None, http=None) -> dict:
+def write_failures(sessions: list[Path], chat_dir: Path, *, scorers=None) -> dict:
+    from dllm_planners.agents.failures import StoreTraces, default_scorers, session_failures
+
+    scorers = scorers or default_scorers()
+    traces = StoreTraces(chat_dir)
+    out = {}
+    for session in sessions:
+        failures = session_failures(session, traces, scorers)
+        _dump(session / "failures.json", failures)
+        c = failures["counts"]
+        print(
+            f"{session}: {c['flagged']} of {c['scored']} replies flagged {c['by_kind']}; "
+            f"{failures['persona_counts']['flagged']} persona echoes"
+            + (
+                f"; {c['replies'] - c['scored']} without a trace"
+                if c["replies"] > c["scored"]
+                else ""
+            )
+        )
+        out[str(session)] = c
+    return out
+
+
+def main(
+    argv: list[str] | None = None, *, model: ChatModel | None = None, http=None, scorers=None
+) -> dict:
     args = build_parser().parse_args(argv)
+    if args.command == "failures":
+        return write_failures(args.sessions, args.chat_dir, scorers=scorers)
     if args.command == "load":
         write_load(args.session)
         print(args.session / "load.json")
