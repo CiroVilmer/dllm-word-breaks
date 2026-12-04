@@ -6,7 +6,8 @@ import styles from "@/components/agents/Sessions.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
-import { decodeSegment } from "@/lib/routes";
+import Link from "next/link";
+import { decodeSegment, personaReplayHref } from "@/lib/routes";
 
 export default async function PersonaSessionPage(props: PageProps<"/personas/[id]">) {
   const params = await props.params;
@@ -60,6 +61,9 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
               {thread.lang ? <span className={styles.flag}>{thread.lang}</span> : null}
               {thread.topic ? <span className={styles.meta}>{thread.topic}</span> : null}
               <span className={styles.flag}>fin: {thread.ended ?? "activa"}</span>
+              <Link href={personaReplayHref(sessionId, thread.id)} prefetch={false} className={styles.link}>
+                Reproducir la conversación
+              </Link>
             </summary>
             <EventList events={thread.events} concepts={conceptList} />
           </details>

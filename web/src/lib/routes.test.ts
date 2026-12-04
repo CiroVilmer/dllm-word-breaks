@@ -4,6 +4,7 @@ import {
   agentSessionHref,
   chatConversationHref,
   chatRequestHref,
+  personaReplayHref,
   personaSessionHref,
   benchmarkHref,
   benchmarkPromptHref,
@@ -50,4 +51,8 @@ test("session and chat hrefs", () => {
   assert.equal(personaSessionHref("2026 1"), "/personas/2026%201");
   assert.equal(chatRequestHref("a b"), "/chat/requests/a%20b");
   assert.equal(chatConversationHref("c1"), "/chat/c1");
+});
+
+test("personaReplayHref encodes both segments", () => {
+  assert.equal(personaReplayHref("2026 1", "es/x"), "/personas/2026%201/es%2Fx");
 });
