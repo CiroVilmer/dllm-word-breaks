@@ -60,10 +60,17 @@ uv run python scripts/personas.py run --persona-model qwen2.5-7b-instruct-ar \
 
 Optionally a second run with another planner (for example `--tau 0.7`) to show a contrast.
 
-## 6. Agent session (open: which server model)
+## 6. Agent session (Franco chose option A, 2026-12-04)
 
 The agent loop has no swap: Qwen 7B as agent next to Fast-dLLM v2 7B probably does not fit
-[hypothesis]. Option: the server on `fast-dllm-v2-1.5b` for the agent sessions only.
+[hypothesis]. For the agent sessions only, the server runs `fast-dllm-v2-1.5b` (about 3 GB more
+to download, deleted at the end too) and the agent is `qwen2.5-7b-instruct-ar`:
+
+```
+uv run python scripts/download_models.py fast-dllm-v2-1.5b
+uv run python scripts/serve.py --chat-model fast-dllm-v2-1.5b
+uv run python scripts/agent.py eval --model qwen2.5-7b-instruct-ar --approve-via web
+```
 
 ## 7. Bring back, then delete the weights
 
