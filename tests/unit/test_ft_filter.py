@@ -369,3 +369,128 @@ def test_cli_filter_and_audit_write_manifests(tmp_path, monkeypatch):
     assert record["pools"] == {"kept": 1, "wrong_answer": 1} and record["seed"] == 0
     assert record["inclusion_probability"] == {"kept": 1.0, "wrong_answer": 1.0}
     assert (tmp_path / "audit-key" / "key.csv").is_file()
+
+
+# ---------------------------------------------------------------- audit scoring
+
+KEY_ROWS = [
+    # row_id, status, gold, extracted
+    ("r000", "kept", "18", "18"),
+    ("r001", "wrong_answer", "18", "17"),
+    ("r002", "kept", "5", "5"),
+    ("r003", "wrong_answer", "3.5", ""),
+    ("r004", "kept", "1600", "1600"),
+    ("r005", "wrong_answer", "7", "8"),
+]
+
+
+def write_labelled(tmp_path, human: dict[str, str]):
+    """A labelled sheet and its key, in the export's formats (filter.SHEET_FIELDS, KEY_FIELDS)."""
+    from dllm_planners.training.filter import KEY_FIELDS, SHEET_FIELDS
+
+    sheet, key = tmp_path / "sheet.csv", tmp_path / "key.csv"
+    with sheet.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=SHEET_FIELDS, lineterminator="\n")
+        w.writeheader()
+        for row_id, *_ in KEY_ROWS:
+            w.writerow(
+                {
+                    "row_id": row_id,
+                    "question": "q",
+                    "output_text": "o",
+                    "human_answer": human[row_id],
+                }
+            )
+    with key.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=KEY_FIELDS, lineterminator="\n")
+        w.writeheader()
+        for i, (row_id, status, gold, extracted) in enumerate(KEY_ROWS):
+            w.writerow(
+                {
+                    "row_id": row_id,
+                    "item_id": f"gsm-{i}",
+                    "split": "train",
+                    "source": SOURCE_GSM,
+                    "status": status,
+                    "gold_answer": gold,
+                    "extracted_answer": extracted,
+                }
+            )
+    return sheet, key
+
+
+ALL_LABELLED = {
+    "r000": "18",  # kept, right: true accept
+    "r001": "18",  # rejected, but the output does give the gold: false reject
+    "r002": "4",  # kept, but the output commits to 4: false accept
+    "r003": "none",  # rejected, no final answer: true reject, extractor agrees (nothing)
+    "r004": "1600.0",  # kept, right (same number)
+    "r005": "8",  # rejected, right: true reject
+}
+
+
+def test_score_audit_counts_false_accepts_and_rejects(tmp_path):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    s = score_audit(sheet, key, max_false_accept_rate=0.5)
+    kept, rej = s["strata"]["kept"], s["strata"]["wrong_answer"]
+    assert (kept["n_rows"], kept["n_labelled"], kept["n_unlabelled"]) == (3, 3, 0)
+    assert kept["n_false"] == 1 and kept["false_rows"] == ["r002"]
+    assert kept["rate"] == pytest.approx(1 / 3)
+    lo, hi = kept["wilson_95"]
+    assert 0 < lo < 1 / 3 < hi < 1
+    assert rej["n_false"] == 1 and rej["false_rows"] == ["r001"]
+    assert rej["n_no_answer"] == 1
+    # extraction disagreements: human vs extractor, apart from correctness
+    assert kept["n_extraction_disagree"] == 1  # r002 (4 vs 5)
+    assert rej["n_extraction_disagree"] == 1  # r001 (18 vs 17); r003 none vs nothing agrees
+    assert s["verdict"] == "pass"  # 1/3 <= 0.5
+    assert score_audit(sheet, key, max_false_accept_rate=0.10)["verdict"] == "block"
+
+
+def test_score_audit_incomplete_sheet_scores_the_labelled_rows(tmp_path):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, {**ALL_LABELLED, "r002": "", "r005": " "})
+    s = score_audit(sheet, key, max_false_accept_rate=0.10)
+    assert s["verdict"] == "incomplete"
+    assert s["strata"]["kept"]["n_labelled"] == 2 and s["strata"]["kept"]["n_unlabelled"] == 1
+    assert s["strata"]["kept"]["n_false"] == 0
+    assert s["strata"]["wrong_answer"]["n_unlabelled"] == 1
+
+
+@pytest.mark.parametrize("bad", ["1,600", "1.600.000", "dieciocho", "$18"])
+def test_score_audit_refuses_ambiguous_answers(tmp_path, bad):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, {**ALL_LABELLED, "r000": bad})
+    with pytest.raises(ValueError, match="r000"):
+        score_audit(sheet, key)
+
+
+def test_score_audit_refuses_a_sheet_from_another_export(tmp_path):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    lines = sheet.read_text("utf-8").splitlines()
+    sheet.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")  # drop r005
+    with pytest.raises(ValueError, match="rows"):
+        score_audit(sheet, key)
+
+
+def test_cli_audit_score_writes_the_report(tmp_path, capsys):
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    cli = load_cli()
+    out = tmp_path / "score.json"
+    args = ["audit-score", "--sheet", str(sheet), "--key", str(key), "--out", str(out)]
+    assert cli.main(args) == 0
+    report = json.loads(out.read_text("utf-8"))
+    assert report["verdict"] == "block"  # default threshold 0.10: 1/3 false accepts
+    assert report["max_false_accept_rate"] == 0.10
+    assert report["inputs"]["sheet"]["sha256"] and report["inputs"]["key"]["sha256"]
+    assert "block" in capsys.readouterr().out
+    assert cli.main(args) == 1  # never overwritten
+    bad = tmp_path / "bad.csv"
+    bad.write_text("row_id,question,output_text,human_answer\nr999,q,o,1\n", encoding="utf-8")
+    assert cli.main(["audit-score", "--sheet", str(bad), "--key", str(key)]) == 1

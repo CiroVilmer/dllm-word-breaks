@@ -440,3 +440,87 @@ def export_audit(
     _write_csv(key_path, KEY_FIELDS, key)
     (out_dir / "INSTRUCTIONS.txt").write_text(AUDIT_INSTRUCTIONS, encoding="utf-8")
     return sheet_path, key_path
+
+
+def _read_csv(path: Path, what: str) -> dict[str, dict[str, str]]:
+    with Path(path).open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    ids = [r.get("row_id", "") for r in rows]
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        raise ValueError(f"the {what} repeats row ids {dup[:5]}")
+    return {r["row_id"]: r for r in rows}
+
+
+def score_audit(
+    sheet_path: Path, key_path: Path, *, max_false_accept_rate: float = 0.10
+) -> dict[str, Any]:
+    """Un-blind a labelled extractor sheet (`export_audit`) through its key. Per stratum, on the
+    labelled rows: a `kept` row whose human answer is not the gold one is a false accept (a wrong
+    answer in the training data); a `wrong_answer` row whose human answer is the gold one is a
+    false reject (good data lost). Rows whose human answer differs from the extractor's are
+    extraction disagreements, counted apart (`none` against nothing extracted agrees).
+    `verdict`: `incomplete` while any row is unlabelled, else `block` when false accepts over
+    labelled kept rows exceed `max_false_accept_rate` (Ciro, 2026-12-04: 0.10, i.e. more than 5
+    of 50), else `pass`. Human answers follow the sheet's INSTRUCTIONS.txt: digits with '.' as
+    the decimal mark, or `none`; anything ambiguous is refused."""
+    from dllm_planners.analysis.ft_es import _human_answer
+    from dllm_planners.scoring.extractors import wilson_ci
+
+    sheet, key = _read_csv(sheet_path, "sheet"), _read_csv(key_path, "key")
+    if set(sheet) != set(key):
+        raise ValueError(
+            f"the sheet's rows are not the key's rows ({len(sheet)} vs {len(key)}): "
+            "they come from different exports"
+        )
+    strata: dict[str, dict[str, Any]] = {}
+    for status in AUDIT_STATUSES:
+        strata[status] = {
+            "n_rows": 0,
+            "n_labelled": 0,
+            "n_unlabelled": 0,
+            "n_no_answer": 0,
+            "n_false": 0,
+            "false_rows": [],
+            "n_extraction_disagree": 0,
+            "extraction_disagree_rows": [],
+        }
+    for row_id in sorted(key):
+        k, status = key[row_id], key[row_id]["status"]
+        if status not in strata:
+            raise ValueError(f"row {row_id}: unknown status {status!r} in the key")
+        st = strata[status]
+        st["n_rows"] += 1
+        text = sheet[row_id].get("human_answer") or ""
+        if not text.strip():
+            st["n_unlabelled"] += 1
+            continue
+        human = _human_answer(text, f"row {row_id}")
+        st["n_labelled"] += 1
+        st["n_no_answer"] += human is None
+        gold = float(k["gold_answer"])
+        right = same_number(human, gold)
+        if (status == KEPT and not right) or (status != KEPT and right):
+            st["n_false"] += 1
+            st["false_rows"].append(row_id)
+        auto = float(k["extracted_answer"]) if k["extracted_answer"].strip() else None
+        if not ((human is None and auto is None) or same_number(human, auto)):
+            st["n_extraction_disagree"] += 1
+            st["extraction_disagree_rows"].append(row_id)
+    for st in strata.values():
+        n = st["n_labelled"]
+        st["rate"] = st["n_false"] / n if n else None
+        st["wilson_95"] = list(wilson_ci(st["n_false"], n)) if n else None
+    kept = strata[KEPT]
+    if any(st["n_unlabelled"] for st in strata.values()):
+        verdict = "incomplete"
+    elif kept["n_labelled"] and kept["rate"] > max_false_accept_rate:
+        verdict = "block"
+    else:
+        verdict = "pass"
+    return {
+        "verdict": verdict,
+        "max_false_accept_rate": max_false_accept_rate,
+        "false_meaning": {KEPT: "false accept", "wrong_answer": "false reject"},
+        "strata": strata,
+    }
