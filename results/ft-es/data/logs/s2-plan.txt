@@ -1,0 +1,7 @@
+experiment ft-es-gen  spec sha256 bb68b799df46
+dataset prompts-v1.jsonl: 11587 items, sha256 056a603e232a
+cell_id            done  s/sample  source      run_id
+48ab9380590c     0/11587       1.6  measured    ft-es-gen-nemotron-labs-diffusion-3b-ar-ar-b32-s0  batch=32
+cells 1, model loads 1, samples left 11587, estimated 5.24 h [hypothesis: fallback constants are rough extrapolations]
+note: a session --limit N on an hf-generate or batched cell with batch size B > 1 runs its first ceil(N / B) canonical batches, i.e. the longest prompts (mostly Spanish): not a stratified subset, so not a pilot
+no problems

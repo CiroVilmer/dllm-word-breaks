@@ -1,0 +1,2 @@
+11587/11587 ft-es-gen-nemotron-labs-diffusion-3b-ar-ar-b32-s0  /home/franco/dllm-ft-es/runs/ft-es-gen-nemotron-labs-diffusion-3b-ar-ar-b32-s0
+done 11587/11587 samples

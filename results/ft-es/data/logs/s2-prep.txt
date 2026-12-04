@@ -1,0 +1,13 @@
+[2026-12-04T01:25:47Z] franco checkout HEAD 9f8992bf, status lines: 0
+[2026-12-04T01:25:49Z] worktree before: cv/exp-ft-es-s1 54c6cba8, dirty lines: 0
+[2026-12-04T01:25:49Z] worktree after: cv/exp-ft-es-data db29adce
+[2026-12-04T01:25:49Z] uv.lock and pyproject unchanged since 54c6cba8a56880ed27521c52cf65d23768a2cdd3: no uv sync
+[2026-12-04T01:25:49Z] prompts-v1 sha256 056a603e232ab02f12fa7a2867c2f63b991f6ec58a65913505d47e885b815362 lines 11587
+[2026-12-04T01:25:49Z] datasets/ft-es is gitignored
+[2026-12-04T01:25:49Z] bench plan --check-prompts
+[2026-12-04T01:26:05Z] plan exit=0
+[2026-12-04T01:26:05Z] pilot audit export
+[2026-12-04T01:26:13Z] pilot audit exit=0
+[2026-12-04T01:26:13Z] disk: /dev/root       145G  109G   36G  76% /
+[2026-12-04T01:26:13Z] gpu: NVIDIA L4, 0 MiB, 23034 MiB
+[2026-12-04T01:26:13Z] prep done

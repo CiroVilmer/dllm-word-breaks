@@ -1,0 +1,2 @@
+Warning : `load_model` does not return WordVectorModel or SupervisedModel any more, but a `FastText` object which is very similar.
+datasets/ft-es/audit-pilot-v1/sheet.csv: 100 rows {'kept': 50, 'wrong_answer': 50}; key datasets/ft-es/audit-pilot-v1-key/key.csv (never share or commit it)

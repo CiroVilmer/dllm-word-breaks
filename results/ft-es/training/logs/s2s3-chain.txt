@@ -1,0 +1,22 @@
+[2026-12-04T01:26:41Z] chain start cv/exp-ft-es-data db29adce dirty_lines=0 start=gen
+[2026-12-04T01:26:41Z] gen start
+[2026-12-04T05:41:22Z] gen exit=0 (decoded 11587 sample(s), 1 model load(s), done)
+[2026-12-04T05:41:51Z] gen status: 11587/11587 ft-es-gen-nemotron-labs-diffusion-3b-ar-ar-b32-s0  /home/franco/dllm-ft-es/runs/ft-es-gen-nemotron-labs-diffusion-3b-ar-ar-b32-s0 done 11587/11587 samples
+[2026-12-04T05:41:51Z] filter start
+[2026-12-04T05:42:47Z] filter train=7206 val=397
+[2026-12-04T05:42:47Z] audit export start
+[2026-12-04T05:43:43Z] freeze train-v1 sha256 4d0d71d72d0689bb32c727084c4a6e79d5c6b68d5d02e4e9017fb4c1ae791fdf val-v1 sha256 e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b
+[2026-12-04T05:43:43Z] train m1 start attempt=1
+[2026-12-04T09:53:51Z] train m1 exit=0 diverged=True {"steps": 676, "horizon": 676, "final_ckpt": "artifacts/ft-es/m1/ckpt-p100", "val_fixed_start": 1.0942348960212593, "val_fixed_end": 1.0996331367465402, "diverged": true, "nonfinite": false, "stopped": false}
+[2026-12-04T09:53:54Z] fingerprint artifacts/ft-es/m1/ckpt-p100 fca0f00aa34cde3f4b9bdd596b851034f9a4ec5c2acccab5dfcbcb40403478c8
+[2026-12-04T09:53:56Z] fingerprint artifacts/ft-es/m1/ckpt-p25 18b56cedfdf2fe1e970cf90fa40f0fd2f072f779605de23599f8b996b8649ae2
+[2026-12-04T09:53:59Z] fingerprint artifacts/ft-es/m1/ckpt-p50 3d62e20214870c4bf02dfe0113cd68f9e2156fb972da23e08573450e517f8a82
+[2026-12-04T09:54:01Z] fingerprint artifacts/ft-es/m1/ckpt-p75 0f98c054bd8ddfa267e462d4fcc9c72ce1a6a95f220bcaf1d6034bda2a4ae3fe
+[2026-12-04T09:54:01Z] train m2 start attempt=1
+[2026-12-04T14:06:24Z] train m2 exit=0 diverged=True {"steps": 676, "horizon": 676, "final_ckpt": "artifacts/ft-es/m2/ckpt-p100", "val_fixed_start": 1.0942348960212593, "val_fixed_end": 1.1062431305814988, "diverged": true, "nonfinite": false, "stopped": false}
+[2026-12-04T14:06:27Z] fingerprint artifacts/ft-es/m2/ckpt-p100 c3ec7263f7ccf4d77bf43e7129cfaee2125803c0ddc6e54865e92bf61fe1bb85
+[2026-12-04T14:06:29Z] fingerprint artifacts/ft-es/m2/ckpt-p25 f3dfd111dacc055c2a20adc1cfbf32a9c0686941eeaa2286ff677ebb96fe14f5
+[2026-12-04T14:06:32Z] fingerprint artifacts/ft-es/m2/ckpt-p50 185a10b9e75100ec56c003189eead0860a60e8d5e7ce9ed536cea706ce421d2c
+[2026-12-04T14:06:34Z] fingerprint artifacts/ft-es/m2/ckpt-p75 60868d01378bbc6b53318a877b9254977313752a6e49ea91c1f747d11255ba23
+[2026-12-04T14:06:34Z] DONE
+[2026-12-04T14:06:34Z] shutting the VM down (exit 0)

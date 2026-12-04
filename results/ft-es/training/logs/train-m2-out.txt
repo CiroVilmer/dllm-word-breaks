@@ -1,0 +1,1 @@
+{"steps": 676, "horizon": 676, "final_ckpt": "artifacts/ft-es/m2/ckpt-p100", "val_fixed_start": 1.0942348960212593, "val_fixed_end": 1.1062431305814988, "diverged": true, "nonfinite": false, "stopped": false}
