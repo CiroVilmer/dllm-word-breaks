@@ -110,3 +110,47 @@ def test_model_is_never_downloaded_without_the_flag(monkeypatch, tmp_path):
             pass
         assert made[-1][0] == "qwen2.5-1.5b-instruct-ar"
         assert made[-1][1]["allow_download"] is expected
+
+
+def test_swap_models_records_swaps_and_releases_the_server(tmp_path):
+    http, worker = make_server(tmp_path)
+    try:
+        out = load().main(
+            [
+                "run",
+                "--personas",
+                str(personas_file(tmp_path)),
+                "--sessions-dir",
+                str(tmp_path / "s"),
+                "--swap-models",
+            ],
+            model=ScriptedChatModel(["¿Y?"]),
+            http=http,
+        )
+    finally:
+        worker.stop()
+    session = Path(out["session"])
+    events = [json.loads(line) for line in (session / "personas.jsonl").read_text().splitlines()]
+    steps = [e["step"] for e in events if e["kind"] == "swap"]
+    assert steps[0] == "server_release" and "server_load" in steps
+    assert worker.backend.loaded is False  # the run ends with the server's model released
+    run = json.loads((session / "run.json").read_text(encoding="utf-8"))
+    assert run["swap_models"] is True
+
+
+def test_cpu_device_defaults_to_bf16(monkeypatch, tmp_path):
+    from dllm_planners.agents import hf_chat
+
+    made = []
+
+    class Spy:
+        def __init__(self, key, **kwargs):
+            made.append(kwargs)
+            raise SystemExit(0)
+
+    monkeypatch.setattr(hf_chat, "HFChatModel", Spy)
+    try:
+        load().main(["run", "--sessions-dir", str(tmp_path), "--device", "cpu"])
+    except SystemExit:
+        pass
+    assert made[-1]["dtype"] == "bf16"

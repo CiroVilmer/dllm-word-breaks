@@ -6,6 +6,7 @@ The model loads on the first job, never at construction (ADR-0012)."""
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -18,7 +19,7 @@ from dllm_planners.runner import decode_one
 from dllm_planners.runs.config import build_planner_for, build_windows_for, make_manifest
 from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS, PROFILES, chat_kwargs_for
 from dllm_planners.serving.store import Generation
-from dllm_planners.serving.types import GenerationRequest, is_batched_model
+from dllm_planners.serving.types import DecodeSettings, GenerationRequest, is_batched_model
 from dllm_planners.trace.sample import build_result
 
 Loader = Callable[[], tuple[Any, Any]]
@@ -62,6 +63,21 @@ class HarnessBackend:
             else:
                 self._loaded = default_loader(self.model_key, self.entry, cfg)
         return self._loaded
+
+    @property
+    def loaded(self) -> bool:
+        return self._loaded is not None
+
+    def load(self, settings: DecodeSettings) -> None:
+        """Load now, so the first job of a round does not pay the load (design 2026-12-04)."""
+        self._load(settings.to_run_config(self.model_key, batch_size=1))
+
+    def release(self) -> None:
+        """Drop the model and give its cached CUDA memory back; the next job reloads it."""
+        self._loaded = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     def run(self, requests: Sequence[GenerationRequest]) -> list[Generation]:
         if not requests:

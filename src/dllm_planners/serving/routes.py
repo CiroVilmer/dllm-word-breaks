@@ -37,6 +37,19 @@ class ChatInfo(BaseModel):
     model_key: str
     max_batch: int
     stub: bool = False  # True under `serve.py --chat-stub`: noise text, never data
+    loaded: bool | None = None  # whether the model is in memory now (None: unknown)
+
+
+class ModelControlBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    settings: SettingsBody
+
+
+class ModelControlOut(BaseModel):
+    action: str  # load | release
+    seconds: float
+    loaded: bool | None
 
 
 class PlannersOut(BaseModel):
@@ -188,7 +201,18 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
             "model_key": service.model_key,
             "max_batch": service.worker.max_batch,
             "stub": service.stub,
+            "loaded": service.loaded,
         }
+
+    @router.post("/model/load", response_model=ModelControlOut)
+    def model_load(body: ModelControlBody) -> dict:
+        seconds = service.load_model(DecodeSettings(**body.settings.model_dump()))
+        return {"action": "load", "seconds": seconds, "loaded": service.loaded}
+
+    @router.post("/model/release", response_model=ModelControlOut)
+    def model_release() -> dict:
+        seconds = service.release_model()
+        return {"action": "release", "seconds": seconds, "loaded": service.loaded}
 
     @router.get("/planners", response_model=PlannersOut)
     def planners() -> dict:

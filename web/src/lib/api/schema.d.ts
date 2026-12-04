@@ -209,6 +209,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat/model/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Model Load */
+        post: operations["model_load_api_chat_model_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/model/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Model Release */
+        post: operations["model_release_api_chat_model_release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat/planners": {
         parameters: {
             query?: never;
@@ -728,6 +762,8 @@ export interface components {
         };
         /** ChatInfo */
         ChatInfo: {
+            /** Loaded */
+            loaded?: boolean | null;
             /** Max Batch */
             max_batch: number;
             /** Model Key */
@@ -1138,6 +1174,19 @@ export interface components {
             /** Trace Level */
             trace_level: number;
             versions: components["schemas"]["VersionInfo"];
+        };
+        /** ModelControlBody */
+        ModelControlBody: {
+            settings: components["schemas"]["SettingsBody"];
+        };
+        /** ModelControlOut */
+        ModelControlOut: {
+            /** Action */
+            action: string;
+            /** Loaded */
+            loaded: boolean | null;
+            /** Seconds */
+            seconds: number;
         };
         /** ModelInfo */
         ModelInfo: {
@@ -2596,6 +2645,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatInfo"];
+                };
+            };
+        };
+    };
+    model_load_api_chat_model_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelControlBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelControlOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_release_api_chat_model_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelControlOut"];
                 };
             };
         };

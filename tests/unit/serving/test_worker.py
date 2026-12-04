@@ -108,3 +108,71 @@ def test_stop_wakes_waiters_of_unfinished_requests(tmp_path):
     t0 = time.monotonic()
     assert worker.wait("r1", timeout=5) is None
     assert time.monotonic() - t0 < 1.0
+
+
+# ---- model control (load / release between jobs, design 2026-12-04) ----------------------------
+
+
+def test_control_runs_on_the_worker_thread_and_returns_seconds(tmp_path):
+    import threading
+
+    store = ServerStore(tmp_path)
+    worker = Worker(FakeBackend(), store, max_batch=8, window_s=0.0)
+    seen = []
+    worker.start()
+    try:
+        seconds = worker.control(lambda: seen.append(threading.current_thread().name), timeout=5)
+    finally:
+        worker.stop()
+    assert seen == ["serving-worker"]
+    assert seconds >= 0.0
+
+
+def test_control_runs_before_queued_jobs(tmp_path):
+    backend = FakeBackend()
+    store = ServerStore(tmp_path)
+    worker = Worker(backend, store, max_batch=8, window_s=0.0)
+    order = []
+    worker.submit(req(1))
+    import threading
+
+    box = {}
+    t = threading.Thread(target=lambda: box.update(s=worker.control(lambda: order.append("ctl"))))
+    t.start()
+    while not worker._controls:  # the control is queued before the thread starts
+        pass
+    worker.start()
+    t.join(timeout=5)
+    worker.wait("r1", timeout=5)
+    worker.stop()
+    order.extend(c for call in backend.calls for c in call)
+    assert order == ["ctl", "r1"]
+
+
+def test_control_error_reaches_the_caller_and_the_worker_survives(tmp_path):
+    import pytest
+
+    store = ServerStore(tmp_path)
+    worker = Worker(FakeBackend(), store, max_batch=8, window_s=0.0, clock=lambda: 1.0)
+    worker.start()
+    try:
+
+        def boom():
+            raise RuntimeError("no memory")
+
+        with pytest.raises(RuntimeError, match="no memory"):
+            worker.control(boom, timeout=5)
+        worker.submit(req(1))
+        assert worker.wait("r1", timeout=5).status == "ok"
+    finally:
+        worker.stop()
+
+
+def test_control_on_a_stopped_worker_fails_fast(tmp_path):
+    import pytest
+
+    worker = Worker(FakeBackend(), ServerStore(tmp_path), max_batch=8, window_s=0.0)
+    worker.start()
+    worker.stop()
+    with pytest.raises(RuntimeError, match="stopped"):
+        worker.control(lambda: None, timeout=1)

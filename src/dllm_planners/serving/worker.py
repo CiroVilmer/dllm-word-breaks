@@ -32,6 +32,25 @@ class Backend(Protocol):
         ...
 
 
+class _Control:
+    """One call to run on the worker thread between jobs, and its outcome."""
+
+    def __init__(self, fn: Callable[[], None]) -> None:
+        self.fn = fn
+        self.done = threading.Event()
+        self.seconds = 0.0
+        self.error: BaseException | None = None
+
+    def run(self) -> None:
+        t0 = time.perf_counter()
+        try:
+            self.fn()
+        except Exception as exc:  # the caller re-raises it; the thread keeps serving
+            self.error = exc
+        self.seconds = time.perf_counter() - t0
+        self.done.set()
+
+
 class Worker:
     def __init__(
         self,
@@ -53,6 +72,7 @@ class Worker:
         self._running = False
         self._stopped = False
         self._thread: threading.Thread | None = None
+        self._controls: list[_Control] = []  # model load / release, run before the next job
 
     def submit(self, req: GenerationRequest) -> None:
         with self._cond:
@@ -78,6 +98,21 @@ class Worker:
             )
         return self.store.record(request_id)
 
+    def control(self, fn: Callable[[], None], timeout: float | None = None) -> float:
+        """Run `fn` on the worker thread (the only one that touches the backend, ADR-0012) after
+        the running job and before any queued one; its seconds. Re-raises what `fn` raised."""
+        item = _Control(fn)
+        with self._cond:
+            if self._stopped:
+                raise RuntimeError("the worker has stopped")
+            self._controls.append(item)
+            self._cond.notify_all()
+        if not item.done.wait(timeout):
+            raise TimeoutError(f"model control did not run within {timeout} s")
+        if item.error is not None:
+            raise item.error
+        return item.seconds
+
     def start(self) -> None:
         with self._cond:
             self._running = True
@@ -88,14 +123,21 @@ class Worker:
         with self._cond:
             self._running = False
             self._stopped = True
+            controls, self._controls = self._controls, []
             self._cond.notify_all()
+        for item in controls:  # never ran: their callers must not wait forever
+            item.error = RuntimeError("the worker has stopped")
+            item.done.set()
         if self._thread is not None:
             self._thread.join()
 
-    def _take_job(self) -> list[GenerationRequest] | None:
-        """The next job, or None once stopped. Waits for requests or for the window to close."""
+    def _take_job(self) -> list[GenerationRequest] | _Control | None:
+        """The next control or job, or None once stopped. Waits for requests or for the window
+        to close."""
         with self._cond:
             while self._running:
+                if self._controls:
+                    return self._controls.pop(0)
                 job = next_batch(
                     self._queue,
                     max_batch=self.max_batch,
@@ -112,6 +154,9 @@ class Worker:
 
     def _loop(self) -> None:
         while (job := self._take_job()) is not None:
+            if isinstance(job, _Control):
+                job.run()
+                continue
             try:
                 self._run_job(job)
             except Exception as exc:  # the thread must outlive any job

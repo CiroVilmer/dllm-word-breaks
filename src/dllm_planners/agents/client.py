@@ -73,6 +73,16 @@ class ServerClient:
                 raise TimeoutError(f"request {rid} still pending after {timeout_s} s")
             time.sleep(poll_s)
 
+    def load_model(self, settings: dict, *, timeout_s: float = 1800) -> float:
+        """Ask the server to load its model now; the seconds it took there."""
+        body = {"settings": settings}
+        out = self._json("POST", "/api/chat/model/load", json=body, timeout=timeout_s)
+        return float(out["seconds"])
+
+    def release_model(self, *, timeout_s: float = 600) -> float:
+        """Ask the server to drop its model and free the GPU; the seconds it took there."""
+        return float(self._json("POST", "/api/chat/model/release", timeout=timeout_s)["seconds"])
+
     def bundle(self, rid: str) -> dict:
         resp = self._request("GET", f"/api/chat/requests/{rid}/bundle")
         if resp.status_code != 200:  # 202: still queued or running

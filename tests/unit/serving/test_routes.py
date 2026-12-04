@@ -256,6 +256,7 @@ def test_info_reports_the_model(chat):
         "model_key": "fast-dllm-v2-1.5b",
         "max_batch": 8,
         "stub": False,
+        "loaded": False,
     }
 
 
@@ -302,3 +303,25 @@ def test_invalid_approval_bodies_are_422(chat):
     aid = client.post("/api/chat/approvals", json=APPROVAL).json()["id"]
     bad = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": "yes"})
     assert bad.status_code == 422
+
+
+# ---- model load / release (design 2026-12-04) ---------------------------------------------------
+
+
+def test_model_load_then_release(chat):
+    client, backend, _, _ = chat
+    resp = client.post("/api/chat/model/load", json={"settings": SETTINGS})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["action"] == "load" and body["loaded"] is True and body["seconds"] >= 0
+    assert client.get("/api/chat/info").json()["loaded"] is True
+    body = client.post("/api/chat/model/release").json()
+    assert body["action"] == "release" and body["loaded"] is False
+    assert backend.controls == ["load", "release"]
+
+
+def test_model_load_rejects_invalid_settings(chat):
+    client, backend, _, _ = chat
+    resp = client.post("/api/chat/model/load", json={"settings": {"planner": "threshold-prefix"}})
+    assert resp.status_code == 422
+    assert backend.controls == []

@@ -98,6 +98,23 @@ class ChatService:
             self._last[conversation_id] = request.request_id
         return request.request_id
 
+    @property
+    def loaded(self) -> bool | None:
+        """Whether the backend holds its model (None if it cannot say)."""
+        return getattr(self.worker.backend, "loaded", None)
+
+    def load_model(self, settings: DecodeSettings, timeout_s: float = 1800) -> float:
+        """Load the model now, on the worker thread; its seconds. The persona runner calls it
+        before posting a round, so no request's record includes the load (design 2026-12-04)."""
+        problems = validate_settings(self.model_key, settings)
+        if problems:
+            raise InvalidSettings(problems)
+        return self.worker.control(lambda: self.worker.backend.load(settings), timeout_s)
+
+    def release_model(self, timeout_s: float = 600) -> float:
+        """Drop the model and free its GPU memory, after the running job; its seconds."""
+        return self.worker.control(self.worker.backend.release, timeout_s)
+
     def known(self, request_id: str) -> bool:
         return self.worker.is_pending(request_id) or self.store.record(request_id) is not None
 

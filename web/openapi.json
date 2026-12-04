@@ -536,6 +536,17 @@
       },
       "ChatInfo": {
         "properties": {
+          "loaded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded"
+          },
           "max_batch": {
             "title": "Max Batch",
             "type": "integer"
@@ -1692,6 +1703,49 @@
           "oracle"
         ],
         "title": "Manifest",
+        "type": "object"
+      },
+      "ModelControlBody": {
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/SettingsBody"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "ModelControlBody",
+        "type": "object"
+      },
+      "ModelControlOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "loaded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds",
+          "loaded"
+        ],
+        "title": "ModelControlOut",
         "type": "object"
       },
       "ModelInfo": {
@@ -5819,6 +5873,62 @@
           }
         },
         "summary": "Info"
+      }
+    },
+    "/api/chat/model/load": {
+      "post": {
+        "operationId": "model_load_api_chat_model_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelControlBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelControlOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Load"
+      }
+    },
+    "/api/chat/model/release": {
+      "post": {
+        "operationId": "model_release_api_chat_model_release_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelControlOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Model Release"
       }
     },
     "/api/chat/planners": {

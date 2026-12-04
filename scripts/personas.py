@@ -47,7 +47,19 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--base-url", default=DEFAULT_BASE_URL)
     run.add_argument("--persona-model", default="qwen2.5-1.5b-instruct-ar")
     run.add_argument("--device", default="cuda")
-    run.add_argument("--dtype", default="auto", choices=["auto", "fp16", "bf16"])
+    run.add_argument(
+        "--dtype",
+        default="auto",
+        choices=["auto", "fp16", "bf16"],
+        help="auto picks from the GPU; with --device cpu it means bf16",
+    )
+    run.add_argument(
+        "--swap-models",
+        action="store_true",
+        help="the persona model and the server's model take turns on the GPU each round, for "
+        "two models that do not fit together (the server loads before each round's posts, so "
+        "no reply's latency includes the load)",
+    )
     run.add_argument("--max-new-tokens", type=int, default=256, help="per persona message")
     run.add_argument("--max-rounds", type=int, default=b.max_rounds)
     run.add_argument("--max-turns-total", type=int, default=b.max_turns_total)
@@ -116,7 +128,7 @@ def main(argv: list[str] | None = None, *, model: ChatModel | None = None, http=
         model = HFChatModel(
             args.persona_model,
             device=args.device,
-            dtype=args.dtype,
+            dtype="bf16" if args.device == "cpu" and args.dtype == "auto" else args.dtype,
             max_new_tokens=args.max_new_tokens,
             allow_download=args.allow_download,
         )
@@ -134,7 +146,14 @@ def main(argv: list[str] | None = None, *, model: ChatModel | None = None, http=
     transcript = Transcript(session / "personas.jsonl")
     settings = _settings(args)
     orch = Orchestrator(
-        model, client, personas, settings, budget=budget, transcript=transcript, seed=args.seed
+        model,
+        client,
+        personas,
+        settings,
+        budget=budget,
+        transcript=transcript,
+        seed=args.seed,
+        swap=args.swap_models,
     )
     result = orch.run()
     describe = getattr(model, "describe", None)
@@ -143,6 +162,7 @@ def main(argv: list[str] | None = None, *, model: ChatModel | None = None, http=
         "settings": settings,
         "budget": asdict(budget),
         "seed": args.seed,
+        "swap_models": args.swap_models,
         "personas_file": str(args.personas),
         "personas": [asdict(p) for p in personas],
         "persona_model": describe() if describe else {"model_key": type(model).__name__},

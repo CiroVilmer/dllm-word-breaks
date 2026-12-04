@@ -140,3 +140,13 @@ def test_default_loader_never_downloads(monkeypatch):
     with pytest.raises(OSError):
         hf_chat.load_pretrained(entry, "bf16", "cpu", allow_download=True)
     assert seen[-1]["local_files_only"] is False
+
+
+def test_release_drops_the_model_and_the_next_call_reloads(fake):
+    loads, _tok, _model, loader = fake
+    chat = HFChatModel("qwen2.5-1.5b-instruct-ar", loader=loader, device="cpu", dtype="bf16")
+    chat.count_tokens([{"role": "user", "content": "hola"}], [])
+    chat.release()
+    chat.release()  # harmless when nothing is loaded
+    chat.count_tokens([{"role": "user", "content": "hola"}], [])
+    assert len(loads) == 2
