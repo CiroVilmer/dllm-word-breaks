@@ -88,3 +88,15 @@ Serve on the laptop: `uv run python scripts/serve.py --chat-dir runs/s004/chat
 
 `vault/30-experiments/2026-12-0X-s004-demo-run.md`: peak memory, swap seconds, load.json, what
 failed, n. Labelled exploratory.
+
+## What happened on 2026-12-04 (run done; notes for a rerun)
+
+Results: `vault/30-experiments/2026-12-04-s004-demo-run.md`.
+
+- `$W = /scratch/fsandri/dllm`: the NFS home is over quota, so also `export UV_CACHE_DIR=$W/uv-cache`.
+- s004 downloads from Hugging Face at about 240 KB/s. Download on the laptop instead
+  (`HF_HOME=~/hf-s004-staging uv run python scripts/download_models.py ...`) and
+  `rsync -a ~/hf-s004-staging/hub/ s004:$W/hf/hub/` (about 1 h for 32 GB over the VPN).
+- Both 7B do not fit together: always `--swap-models`.
+- Use `--server-max-new-tokens 512` for the demo (at 256 about half the replies hit the limit).
+- Agent eval ran with `--yes` (logged as yes-flag) rather than approving on the web on Franco's behalf.
