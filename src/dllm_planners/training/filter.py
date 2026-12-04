@@ -443,8 +443,15 @@ def export_audit(
 
 
 def _read_csv(path: Path, what: str) -> dict[str, dict[str, str]]:
-    with Path(path).open(encoding="utf-8", newline="") as fh:
-        rows = list(csv.DictReader(fh))
+    """Rows by row_id. Also reads a sheet saved back by a Spanish-locale spreadsheet: a UTF-8
+    BOM, and `;` as the delimiter when the header line uses it and has no comma."""
+    with Path(path).open(encoding="utf-8-sig", newline="") as fh:
+        header = fh.readline()
+        fh.seek(0)  # resets the decoder: utf-8-sig skips the BOM again
+        delimiter = ";" if ";" in header and "," not in header else ","
+        rows = list(csv.DictReader(fh, delimiter=delimiter))
+    if rows and "row_id" not in rows[0]:
+        raise ValueError(f"the {what} has no row_id column (header {header.strip()!r})")
     ids = [r.get("row_id", "") for r in rows]
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if dup:

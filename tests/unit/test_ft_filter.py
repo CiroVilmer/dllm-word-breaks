@@ -494,3 +494,20 @@ def test_cli_audit_score_writes_the_report(tmp_path, capsys):
     bad = tmp_path / "bad.csv"
     bad.write_text("row_id,question,output_text,human_answer\nr999,q,o,1\n", encoding="utf-8")
     assert cli.main(["audit-score", "--sheet", str(bad), "--key", str(key)]) == 1
+
+
+def test_score_audit_reads_a_sheet_saved_by_a_spanish_spreadsheet(tmp_path):
+    """Excel in a Spanish locale saves CSV with a UTF-8 BOM and `;` as the delimiter."""
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    with sheet.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    rows[1][1] = "¿Cuántos huevos, en total?"  # a comma inside a quoted field
+    excel = tmp_path / "sheet-excel.csv"
+    with excel.open("w", encoding="utf-8-sig", newline="") as fh:
+        csv.writer(fh, delimiter=";", lineterminator="\r\n").writerows(rows)
+    assert excel.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert score_audit(excel, key, max_false_accept_rate=0.5) == score_audit(
+        sheet, key, max_false_accept_rate=0.5
+    )
