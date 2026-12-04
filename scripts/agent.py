@@ -11,6 +11,10 @@ Usage:
     uv run python scripts/agent.py run --task TEXT [options]
     uv run python scripts/agent.py eval [--tasks FILE] [--only ID] [options]
 
+A `generate` past the free quota waits for a person: in this terminal (`--approve-via cli`, the
+default) or on the web page's Agentes list (`--approve-via web`, through the chat server's
+approval queue; no answer within `--approval-timeout-s` is a no). `--yes` approves everything.
+
 Each session writes `<sessions-dir>/<UTC stamp>-<task id or adhoc>/` with `transcript.jsonl`
 (every model input and output, tool call and result, token counts), `calls.jsonl` (the tool log)
 and `answer.md`. `eval` puts its sessions under `<UTC stamp>-eval/` next to `grades.json`.
@@ -28,7 +32,7 @@ from pathlib import Path
 from dllm_planners.agents.chat import ChatModel
 from dllm_planners.agents.client import DEFAULT_BASE_URL, ServerClient
 from dllm_planners.agents.evaluation import grade, load_tasks
-from dllm_planners.agents.guards import Limits, always, cli_approval
+from dllm_planners.agents.guards import Limits, always, cli_approval, web_approval
 from dllm_planners.agents.loop import AgentLoop, AgentResult
 from dllm_planners.agents.tools import Budget, ToolBox
 from dllm_planners.agents.transcript import Transcript
@@ -53,6 +57,15 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--max-generations", type=int, default=20)
     common.add_argument("--max-gpu-s", type=float, default=600.0)
     common.add_argument("--yes", action="store_true", help="approve every generate (logged)")
+    common.add_argument(
+        "--approve-via",
+        choices=["cli", "web"],
+        default="cli",
+        help="where a person approves a generate past the free quota: this terminal, or the "
+        "Agentes page (needs serve.py with a chat model)",
+    )
+    common.add_argument("--approval-timeout-s", type=float, default=300.0)
+    common.add_argument("--approval-poll-s", type=float, default=1.0)
     common.add_argument(
         "--allow-download",
         action="store_true",
@@ -91,13 +104,23 @@ def run_session(
     )
     transcript = Transcript(session_dir / "transcript.jsonl")
     limits = Limits(max_turns=args.max_turns, free_generations=args.free_generations)
+    if args.yes:
+        approve, how = always(True), "yes-flag"
+    elif args.approve_via == "web":
+        session_id = session_dir.relative_to(args.sessions_dir).as_posix()
+        approve = web_approval(
+            client, session_id, timeout_s=args.approval_timeout_s, poll_s=args.approval_poll_s
+        )
+        how = "web"
+    else:
+        approve, how = cli_approval(), "cli"
     loop = AgentLoop(
         model,
         toolbox,
         limits=limits,
-        approve=always(True) if args.yes else cli_approval(),
+        approve=approve,
         transcript=transcript,
-        session_info={"approve": "yes-flag" if args.yes else "cli"},
+        session_info={"approve": how},
     )
     result = loop.run(task)
     (session_dir / "answer.md").write_text(_answer_md(task, result), encoding="utf-8")

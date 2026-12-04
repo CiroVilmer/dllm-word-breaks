@@ -50,3 +50,38 @@ def test_nemotron_chat_models_are_refused(tmp_path):
     for key in ("nemotron-labs-diffusion-3b", "nemotron-labs-diffusion-3b-ar"):
         with pytest.raises(SystemExit, match="cannot be served"):
             module.main(["--chat-model", key, "--chat-dir", str(tmp_path)])
+
+
+def test_chat_stub_uses_its_own_store_by_default(tmp_path):
+    """`--chat-stub` chats go to `runs/chat-stub` unless `--chat-dir` says otherwise."""
+    module = load_serve_script()
+    args = module.build_parser().parse_args(["--chat-stub"])
+    assert module.chat_dir_for(args).parts[-2:] == ("runs", "chat-stub")
+    args = module.build_parser().parse_args(["--chat-stub", "--chat-dir", str(tmp_path)])
+    assert module.chat_dir_for(args) == tmp_path
+    args = module.build_parser().parse_args([])
+    assert module.chat_dir_for(args).parts[-2:] == ("runs", "chat")
+
+
+def test_chat_stub_info_says_stub(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from tests.support.serving_fakes import FakeBackend
+
+    module = load_serve_script()
+    served = {}
+    monkeypatch.setattr(module.uvicorn, "run", lambda app, **kw: served.update(app=app, **kw))
+    monkeypatch.setattr(module, "stub_backend", lambda delay_s: FakeBackend())
+    module.main(["--chat-stub", "--chat-dir", str(tmp_path)])
+    info = TestClient(served["app"]).get("/api/chat/info").json()
+    assert info["stub"] is True and info["model_key"] == "fast-dllm-v2-1.5b"
+
+
+def test_chat_stub_and_chat_model_are_exclusive(tmp_path):
+    import pytest
+
+    module = load_serve_script()
+    with pytest.raises(SystemExit):
+        module.main(
+            ["--chat-stub", "--chat-model", "fast-dllm-v2-1.5b", "--chat-dir", str(tmp_path)]
+        )

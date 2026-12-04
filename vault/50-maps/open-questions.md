@@ -165,6 +165,7 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - Fase 5 ([[2026-11-26-simulated-users]]): ¿el modelo de personas (Qwen2.5-1.5B-Instruct) entra en la 4090 junto a Fast-dLLM v2? ¿Cuántos turnos sostiene una persona antes de repetirse o salirse del rol? `[hipótesis: pocos]`, sin medir. Se mide con `scripts/personas.py run` en GPU (lo corre un humano).
 - Fase 2 ([[2026-11-26-chat-and-agent-pages]]): ¿la lista de conceptos de `api/concepts.py` coincide con el programa de la materia? La escribimos a partir del spec, sin el programa. `[hipótesis: cubre lo central]`
 - Fase 2: la página de chat solo se probó en CPU, con un backend falso y sin ejecutar el JavaScript en un navegador. Falta probarla con un modelo real (en GPU, lo corre un humano).
+- Seguimiento del spec ([[2026-11-27-engineering-spec-followups]]): el revelado en vivo quedó descartado porque pedía tocar los loops de decodificación (Franco, 2026-11-27: no se modifica el proyecto de investigación); la página anima el replay. ¿El equipo quiere alguna vez un gancho de observación en los loops? Lo decidiría el equipo de investigación. El JavaScript de la animación y del panel de aprobaciones no corrió en un navegador real. ¿Hace falta una compuerta de aprobación también para las personas?
 - Next.js 16.4.2: `pnpm build` avisó de una vulnerabilidad de seguridad conocida (2026-11-26). Actualizar es un cambio de dependencia: lo decide el equipo.
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.
 

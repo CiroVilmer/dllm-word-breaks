@@ -84,6 +84,7 @@ class Orchestrator:
         seed: int = 0,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        swap: bool = False,
     ) -> None:
         self.model = model
         self.client = client
@@ -100,6 +101,10 @@ class Orchestrator:
         self.persona_tokens = 0
         self.interrupted = False
         self.slots: list[_Slot] = []
+        # --swap-models: the persona model and the server's model take turns on the GPU each
+        # round, for two models that do not fit together (design 2026-12-04)
+        self.swap = swap
+        self.round: int | None = None
 
     # ---- run ----------------------------------------------------------------------------------
 
@@ -112,6 +117,7 @@ class Orchestrator:
                 reason = self._stop_reason(rounds)
                 if reason:
                     break
+                self.round = rounds
                 self._round()
                 rounds += 1
         except _HardStop as stop:
@@ -169,6 +175,8 @@ class Orchestrator:
                 self._write("warning", message=f"cannot create a conversation: {exc}")
                 raise _HardStop("server_error") from exc
             self.slots.append(_Slot(i, PersonaState(p), cid))
+        if self.swap:  # the persona model writes first: the server must not hold its model
+            self._swap("server_release", self.client.release_model)
 
     def _settings_problems(self, model_key: str) -> list[str]:
         """The server's own checks, run before anything is posted (same `validate_settings`)."""
@@ -214,8 +222,31 @@ class Orchestrator:
         to_post = self._generate()
         if self.interrupted:
             return
+        if self.swap and to_post:
+            self._swap("persona_release", getattr(self.model, "release", lambda: None))
+            self._swap("server_load", lambda: self.client.load_model(self.settings))
         posted = self._post(to_post)
         self._wait(posted)
+        if self.swap and to_post:
+            self._swap("server_release", self.client.release_model)
+
+    def _swap(self, step: str, fn: Callable[[], float | None]) -> None:
+        """One model load or release. `seconds` is wall time here; `server_s` is what the server
+        measured on its worker thread. A failure ends the run: the next step would not fit."""
+        t0 = self.clock()
+        try:
+            server_s = fn()
+        except (ServerError, ServerUnavailable, TimeoutError, RuntimeError) as exc:
+            self._write("warning", message=f"{step} failed: {exc}")
+            raise _HardStop("swap_failed") from exc
+        seconds = self.clock() - t0
+        self._write(
+            "swap",
+            step=step,
+            round=self.round,
+            seconds=server_s if server_s is not None else seconds,
+            wall_s=seconds,
+        )
 
     def _generate(self) -> list[tuple[_Slot, PersonaMessage]]:
         out: list[tuple[_Slot, PersonaMessage]] = []

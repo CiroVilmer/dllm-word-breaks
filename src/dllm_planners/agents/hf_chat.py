@@ -10,6 +10,7 @@ own parser before it is used here."""
 
 from __future__ import annotations
 
+import gc
 from collections.abc import Callable
 from typing import Any
 
@@ -101,6 +102,14 @@ class HFChatModel:
                 raise ValueError(f"{IM_END} is not id {IM_END_ID} in this tokenizer")
             self._loaded = tokenizer, model
         return self._loaded
+
+    def release(self) -> None:
+        """Drop the model and give its cached CUDA memory back; the next call reloads it (the
+        persona and server models take turns on the GPU, design 2026-12-04)."""
+        self._loaded = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     def _render(self, messages: list[dict], tools: list[dict]) -> list[int]:
         tokenizer, _model = self._load()

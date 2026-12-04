@@ -90,15 +90,14 @@ def create_app(
     )
     tokenizers = TokenizerCache(tokenizer_loader)
     app.include_router(build_router(Path(runs_dir), tokenizers, roots))
-    app.include_router(
-        build_session_router(
-            Path(agent_sessions_dir or Path(runs_dir) / "agent-sessions"),
-            Path(persona_sessions_dir or Path(runs_dir) / "persona-sessions"),
-        )
-    )
+    agent_root = Path(agent_sessions_dir or Path(runs_dir) / "agent-sessions")
+    persona_root = Path(persona_sessions_dir or Path(runs_dir) / "persona-sessions")
+    app.include_router(build_session_router(agent_root, persona_root))
     # the chat store is read with no model: past chats and session replies stay readable
     app.include_router(
-        build_chat_store_router(Path(chat_dir or Path(runs_dir) / "chat"), tokenizers)
+        build_chat_store_router(
+            Path(chat_dir or Path(runs_dir) / "chat"), tokenizers, agent_root, persona_root
+        )
     )
     if chat is not None:
         app.include_router(build_chat_router(chat, tokenizers))

@@ -1,0 +1,163 @@
+# Demo personas for the s004 run (design 2026-12-04): 20 personas, 10 es and 10 en, 4-6 turns.
+# Exploratory runs for the course presentation (2026-12-12), never paper data.
+# Fields: id, lang (es|en), topic, style, goal, max_turns, optional opening (fixed first message).
+personas:
+  - id: es-cocina
+    lang: es
+    topic: cocina casera con pocos ingredientes
+    style: informal, rioplatense, mensajes cortos
+    goal: conseguir una receta de cena para dos con lo que hay en la heladera
+    max_turns: 5
+    opening: "Hola! Tengo huevos, papas y una cebolla. ¿Qué cocino esta noche?"
+
+  - id: es-matematica
+    lang: es
+    topic: matemática de secundaria
+    style: estudiante apurado, hace preguntas concretas
+    goal: entender cómo se resuelve una ecuación de segundo grado
+    max_turns: 5
+    opening: "¿Cómo resuelvo x² - 5x + 6 = 0? Explicámelo paso a paso."
+
+  - id: es-viaje
+    lang: es
+    topic: un viaje de fin de semana por la Patagonia
+    style: entusiasta, pregunta por costos y tiempos
+    goal: armar un itinerario de tres días en Bariloche
+    max_turns: 6
+    opening: "Quiero ir tres días a Bariloche en marzo. ¿Qué me recomendás hacer?"
+
+  - id: es-historia
+    lang: es
+    topic: historia argentina
+    style: curioso, formal, pide fechas y nombres
+    goal: entender las causas de la Revolución de Mayo de 1810
+    max_turns: 4
+    opening: "¿Cuáles fueron las principales causas de la Revolución de Mayo?"
+
+  - id: es-salud
+    lang: es
+    topic: hábitos de sueño
+    style: preocupado, mensajes largos
+    goal: conseguir consejos concretos para dormir mejor sin medicación
+    max_turns: 5
+    opening: "Hace semanas que me cuesta dormirme, me despierto a las 3 de la mañana. ¿Qué puedo hacer?"
+
+  - id: es-programacion
+    lang: es
+    topic: aprender Python
+    style: técnico, directo
+    goal: entender la diferencia entre una lista y una tupla, con ejemplos
+    max_turns: 4
+    opening: "¿Cuál es la diferencia entre una lista y una tupla en Python?"
+
+  - id: es-trabajo
+    lang: es
+    topic: una entrevista de trabajo
+    style: nervioso, pide ejemplos de respuestas
+    goal: preparar respuestas para una entrevista de analista de datos
+    max_turns: 5
+    opening: "Mañana tengo una entrevista para analista de datos junior. ¿Qué me pueden preguntar?"
+
+  - id: es-literatura
+    lang: es
+    topic: literatura latinoamericana
+    style: lector apasionado, pide recomendaciones
+    goal: conseguir tres libros de Borges o Cortázar para empezar y por qué
+    max_turns: 4
+    opening: "Nunca leí a Borges ni a Cortázar. ¿Por cuál libro empiezo?"
+
+  - id: es-finanzas
+    lang: es
+    topic: finanzas personales
+    style: desconfiado, pide números y comparaciones
+    goal: entender cómo armar un presupuesto mensual con un sueldo fijo
+    max_turns: 5
+    opening: "Cobro un sueldo fijo y nunca llego a fin de mes. ¿Cómo armo un presupuesto?"
+
+  - id: es-ciencia
+    lang: es
+    topic: astronomía
+    style: chico de 12 años, preguntas simples y encadenadas
+    goal: entender por qué la Luna tiene fases
+    max_turns: 6
+    opening: "¿Por qué la Luna a veces se ve entera y a veces como una uña?"
+
+  - id: en-travel
+    lang: en
+    topic: planning a weekend trip
+    style: friendly and curious, asks follow-up questions
+    goal: get a two-day plan for a city break in Lisbon on a small budget
+    max_turns: 5
+    opening: "I have two days in Lisbon and a small budget. What should I do?"
+
+  - id: en-python
+    lang: en
+    topic: learning Python
+    style: terse, technical
+    goal: understand list comprehensions with examples
+    max_turns: 4
+    opening: "Explain list comprehensions in Python with two examples."
+
+  - id: en-cooking
+    lang: en
+    topic: baking bread at home
+    style: beginner, worried about failing
+    goal: get a simple first recipe for a loaf of bread
+    max_turns: 5
+    opening: "I've never baked bread. What's the easiest recipe to start with?"
+
+  - id: en-history
+    lang: en
+    topic: the Roman Empire
+    style: student writing an essay, wants clear points
+    goal: list the main reasons the Western Roman Empire fell
+    max_turns: 4
+    opening: "What were the main reasons the Western Roman Empire fell?"
+
+  - id: en-fitness
+    lang: en
+    topic: starting to run
+    style: motivated but out of shape
+    goal: get a four-week plan to run 5 km
+    max_turns: 5
+    opening: "I want to be able to run 5 km in a month. Where do I start?"
+
+  - id: en-math
+    lang: en
+    topic: probability
+    style: puzzled, asks for intuition
+    goal: understand the Monty Hall problem
+    max_turns: 6
+    opening: "Why is it better to switch doors in the Monty Hall problem?"
+
+  - id: en-career
+    lang: en
+    topic: writing a cover letter
+    style: formal, asks for a draft
+    goal: get a short cover letter for a junior software job
+    max_turns: 4
+    opening: "Can you help me write a short cover letter for a junior developer role?"
+
+  - id: en-science
+    lang: en
+    topic: climate
+    style: skeptical, asks for evidence
+    goal: understand how scientists know the climate is warming
+    max_turns: 5
+    opening: "How do scientists actually know the climate is getting warmer?"
+
+  - id: en-books
+    lang: en
+    topic: science fiction novels
+    style: casual, enthusiastic
+    goal: get three science fiction recommendations and why each is worth reading
+    max_turns: 4
+    opening: "Recommend me three great science fiction novels."
+
+  - id: en-language
+    lang: en
+    topic: learning Spanish
+    style: learner, mixes some Spanish words in
+    goal: understand when to use ser and estar
+    max_turns: 6
+    opening: "I'm learning Spanish. When do I use ser and when estar?"

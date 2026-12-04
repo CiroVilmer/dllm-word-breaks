@@ -9,7 +9,6 @@ import {
   IconChat,
   IconClose,
   IconCompare,
-  IconConcepts,
   IconEye,
   IconPersonas,
   IconRuns,
@@ -98,9 +97,6 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
               icon={<IconPersonas />}
               activePrefixes={["/personas/"]}
             />
-          </li>
-          <li>
-            <NavLink href="/concepts" label="Conceptos" icon={<IconConcepts />} />
           </li>
         </ul>
       </nav>

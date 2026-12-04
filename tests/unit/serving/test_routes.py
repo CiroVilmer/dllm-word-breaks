@@ -252,4 +252,76 @@ def test_chat_runs_stay_out_of_the_api_runs_dir(chat, tmp_path):
 
 def test_info_reports_the_model(chat):
     client, _, _, _ = chat
-    assert client.get("/api/chat/info").json() == {"model_key": "fast-dllm-v2-1.5b", "max_batch": 8}
+    assert client.get("/api/chat/info").json() == {
+        "model_key": "fast-dllm-v2-1.5b",
+        "max_batch": 8,
+        "stub": False,
+        "loaded": False,
+    }
+
+
+APPROVAL = {
+    "session": "20261127-adhoc",
+    "tool": "generate",
+    "arguments": {"prompt": "hola"},
+    "number": 4,
+    "timeout_s": 60,
+}
+
+
+def test_approval_round_trip(chat):
+    client, _, _, store = chat
+    created = client.post("/api/chat/approvals", json=APPROVAL)
+    assert created.status_code == 201
+    aid = created.json()["id"]
+    pending = client.get("/api/chat/approvals", params={"status": "pending"}).json()
+    assert [a["id"] for a in pending] == [aid]
+    decided = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": True})
+    assert decided.status_code == 200 and decided.json()["status"] == "approved"
+    assert client.get(f"/api/chat/approvals/{aid}").json()["status"] == "approved"
+    assert (store.root / "approvals.jsonl").exists()
+
+
+def test_a_second_decision_is_409(chat):
+    client, _, _, _ = chat
+    aid = client.post("/api/chat/approvals", json=APPROVAL).json()["id"]
+    client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": False})
+    again = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": True})
+    assert again.status_code == 409
+
+
+def test_unknown_approval_is_404_and_bad_ids_400(chat):
+    client, _, _, _ = chat
+    assert client.get("/api/chat/approvals/nope123").status_code == 404
+    assert client.get("/api/chat/approvals/..%2Fx").status_code in (400, 404)
+
+
+def test_invalid_approval_bodies_are_422(chat):
+    client, _, _, _ = chat
+    assert client.post("/api/chat/approvals", json={**APPROVAL, "timeout_s": 0}).status_code == 422
+    assert client.post("/api/chat/approvals", json={**APPROVAL, "extra": 1}).status_code == 422
+    aid = client.post("/api/chat/approvals", json=APPROVAL).json()["id"]
+    bad = client.post(f"/api/chat/approvals/{aid}/decision", json={"approved": "yes"})
+    assert bad.status_code == 422
+
+
+# ---- model load / release (design 2026-12-04) ---------------------------------------------------
+
+
+def test_model_load_then_release(chat):
+    client, backend, _, _ = chat
+    resp = client.post("/api/chat/model/load", json={"settings": SETTINGS})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["action"] == "load" and body["loaded"] is True and body["seconds"] >= 0
+    assert client.get("/api/chat/info").json()["loaded"] is True
+    body = client.post("/api/chat/model/release").json()
+    assert body["action"] == "release" and body["loaded"] is False
+    assert backend.controls == ["load", "release"]
+
+
+def test_model_load_rejects_invalid_settings(chat):
+    client, backend, _, _ = chat
+    resp = client.post("/api/chat/model/load", json={"settings": {"planner": "threshold-prefix"}})
+    assert resp.status_code == 422
+    assert backend.controls == []

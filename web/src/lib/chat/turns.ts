@@ -62,3 +62,25 @@ export function requestState(record: "pending" | { status: string }): RequestSta
   if (record === "pending") return "queued-or-running";
   return record.status === "ok" ? "ok" : "error";
 }
+
+type TurnLike = { role: string; request_id: string | null; status: string | null };
+
+/** The request a reloaded page should reattach to: the last user turn, when it has no assistant
+ * reply and did not fail. Null when the conversation is settled. */
+export function pendingRequestId(turns: readonly TurnLike[]): string | null {
+  const last = turns.at(-1);
+  if (!last || last.role !== "user" || last.request_id === null || last.status === "error") {
+    return null;
+  }
+  const replied = turns.some((t) => t.role === "assistant" && t.request_id === last.request_id);
+  return replied ? null : last.request_id;
+}
+
+/** What the page says when posting a turn fails. The server answers 409 while the conversation's
+ * previous turn still runs (turns of one conversation never race). */
+export function postErrorMessage(status: number | null, message: string): string {
+  if (status === 409) {
+    return "la conversación todavía tiene un turno en curso: esperá a que termine";
+  }
+  return message;
+}

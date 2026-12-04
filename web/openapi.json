@@ -169,6 +169,17 @@
             "title": "Kind",
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "passed": {
             "anyOf": [
               {
@@ -225,6 +236,108 @@
           "passed"
         ],
         "title": "AgentSessionSummary",
+        "type": "object"
+      },
+      "ApprovalBody": {
+        "additionalProperties": false,
+        "description": "An agent asks a person to approve one costly call (`agents/guards.py` `web_approval`).",
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "number": {
+            "minimum": 1.0,
+            "title": "Number",
+            "type": "integer"
+          },
+          "session": {
+            "maxLength": 200,
+            "title": "Session",
+            "type": "string"
+          },
+          "timeout_s": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 3600.0,
+            "title": "Timeout S",
+            "type": "number"
+          },
+          "tool": {
+            "maxLength": 100,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "tool",
+          "arguments",
+          "number",
+          "timeout_s"
+        ],
+        "title": "ApprovalBody",
+        "type": "object"
+      },
+      "ApprovalOut": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "session",
+          "tool",
+          "arguments",
+          "number",
+          "status",
+          "created_at",
+          "expires_at",
+          "decided_at"
+        ],
+        "title": "ApprovalOut",
         "type": "object"
       },
       "BatchStats": {
@@ -474,6 +587,17 @@
       },
       "ChatInfo": {
         "properties": {
+          "loaded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded"
+          },
           "max_batch": {
             "title": "Max Batch",
             "type": "integer"
@@ -481,6 +605,11 @@
           "model_key": {
             "title": "Model Key",
             "type": "string"
+          },
+          "stub": {
+            "default": false,
+            "title": "Stub",
+            "type": "boolean"
           }
         },
         "required": [
@@ -700,6 +829,20 @@
             "title": "Corrupt Lines",
             "type": "integer"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
           "turns": {
             "items": {
               "$ref": "#/components/schemas/ChatTurn"
@@ -710,10 +853,39 @@
         },
         "required": [
           "conversation_id",
+          "title",
+          "origin",
           "turns",
           "corrupt_lines"
         ],
         "title": "ConversationDetail",
+        "type": "object"
+      },
+      "ConversationOrigin": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "persona",
+              "agent"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "session",
+          "label"
+        ],
+        "title": "ConversationOrigin",
         "type": "object"
       },
       "ConversationSummary": {
@@ -737,6 +909,20 @@
             "title": "N Turns",
             "type": "integer"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
           "updated": {
             "title": "Updated",
             "type": "number"
@@ -746,6 +932,8 @@
           "conversation_id",
           "n_turns",
           "last_content",
+          "title",
+          "origin",
           "updated"
         ],
         "title": "ConversationSummary",
@@ -845,6 +1033,20 @@
           "prompt_ids"
         ],
         "title": "DatasetInfo",
+        "type": "object"
+      },
+      "DecisionBody": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approved"
+        ],
+        "title": "DecisionBody",
         "type": "object"
       },
       "DefinitionColumns": {
@@ -1611,6 +1813,49 @@
           "oracle"
         ],
         "title": "Manifest",
+        "type": "object"
+      },
+      "ModelControlBody": {
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/SettingsBody"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "ModelControlBody",
+        "type": "object"
+      },
+      "ModelControlOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "loaded": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loaded"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "seconds",
+          "loaded"
+        ],
+        "title": "ModelControlOut",
         "type": "object"
       },
       "ModelInfo": {
@@ -2582,6 +2827,17 @@
             "title": "N Personas",
             "type": "integer"
           },
+          "persona_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona Model"
+          },
           "rounds": {
             "anyOf": [
               {
@@ -2593,6 +2849,17 @@
             ],
             "title": "Rounds"
           },
+          "server_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Model"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -2603,6 +2870,19 @@
               }
             ],
             "title": "Stop Reason"
+          },
+          "stub": {
+            "default": false,
+            "title": "Stub",
+            "type": "boolean"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -5453,6 +5733,180 @@
         "summary": "Get Bundle"
       }
     },
+    "/api/chat/approvals": {
+      "get": {
+        "operationId": "list_approvals_api_chat_approvals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalOut"
+                  },
+                  "title": "Response List Approvals Api Chat Approvals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Approvals"
+      },
+      "post": {
+        "operationId": "create_approval_api_chat_approvals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Approval"
+      }
+    },
+    "/api/chat/approvals/{approval_id}": {
+      "get": {
+        "operationId": "get_approval_api_chat_approvals__approval_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approval"
+      }
+    },
+    "/api/chat/approvals/{approval_id}/decision": {
+      "post": {
+        "operationId": "decide_approval_api_chat_approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Approval"
+      }
+    },
     "/api/chat/conversations": {
       "post": {
         "operationId": "new_conversation_api_chat_conversations_post",
@@ -5575,6 +6029,62 @@
           }
         },
         "summary": "Info"
+      }
+    },
+    "/api/chat/model/load": {
+      "post": {
+        "operationId": "model_load_api_chat_model_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelControlBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelControlOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Load"
+      }
+    },
+    "/api/chat/model/release": {
+      "post": {
+        "operationId": "model_release_api_chat_model_release_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelControlOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Model Release"
       }
     },
     "/api/chat/planners": {

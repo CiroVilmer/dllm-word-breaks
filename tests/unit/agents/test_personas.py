@@ -118,3 +118,11 @@ def test_prompt_limit_stops_before_generating():
     model = Counting(["x"])
     assert next_message(model, PersonaState(persona()), max_prompt_tokens=100) == "prompt_limit"
     assert model.seen == []
+
+
+def test_demo_20_has_ten_per_language_and_four_to_six_turns():
+    personas = load_personas(STARTER.parent / "demo-20.yaml")
+    assert len(personas) == 20
+    assert sum(p.lang == "es" for p in personas) == 10
+    assert all(4 <= p.max_turns <= 6 for p in personas)
+    assert all(p.opening for p in personas)

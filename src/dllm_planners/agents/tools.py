@@ -26,7 +26,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from dllm_planners.agents.client import ServerClient, ServerError, ServerUnavailable
-from dllm_planners.analysis.aggregate import _word_counts  # the reports' own OOV counting
+from dllm_planners.analysis.aggregate import (
+    _word_counts,  # the reports' own OOV counting
+    bootstrap_replicates,
+    percentile_ci,
+)
 from dllm_planners.metrics.broken_words import score_sample
 
 logger = logging.getLogger(__name__)
@@ -100,6 +104,17 @@ class Budget:
                 budget.used_generations += 1
                 budget.used_batch_gpu_s += float(entry["charged_gpu_s"])
         return budget
+
+
+def _units(row: dict) -> dict[str, float]:
+    """One generation's counters, the bootstrap unit of `compare`."""
+    return {k: float(row[k]) for k in ("n_kept", "n_kept_fwds", "oov", "multi_scored")}
+
+
+COMPARE_STATS = {
+    "kept_tokens_per_reveal_fwd": lambda t: _ratio(t["n_kept"], t["n_kept_fwds"]),
+    "broken_word_rate": lambda t: _ratio(t["oov"], t["multi_scored"]),
+}
 
 
 class _Input(BaseModel):
@@ -297,18 +312,21 @@ class ToolBox:
         return self._scored(inp.request_id)[1]
 
     def compare(self, inp: CompareInput) -> dict:
-        sides = {
-            side: [self._scored(r)[1] for r in ids] for side, ids in (("a", inp.a), ("b", inp.b))
-        }
+        side_ids = {"a": inp.a, "b": inp.b}
+        sides = {side: [self._scored(r)[1] for r in ids] for side, ids in side_ids.items()}
         models = {row["model"] for rows in sides.values() for row in rows}
         if len(models) > 1:
             raise ToolError(
                 f"the two sides mix models {sorted(models)}: compare one model at a time"
             )
         out: dict[str, Any] = {}
-        for side, rows in sides.items():
+        reps: dict[str, list[list[float | None]]] = {}
+        for seed, (side, rows) in enumerate(sides.items()):
             kept = sum(r["n_kept"] for r in rows)
             fwds = sum(r["n_kept_fwds"] for r in rows)
+            pairs = enumerate(zip(side_ids[side], rows, strict=True))
+            units = {f"{i}:{rid}": _units(r) for i, (rid, r) in pairs}  # a repeated id: 2 units
+            reps[side] = bootstrap_replicates(units, list(COMPARE_STATS.values()), seed=seed)
             out[side] = {
                 "model": rows[0]["model"] if rows else None,
                 "n": len(rows),
@@ -319,9 +337,24 @@ class ToolBox:
                     sum(r["oov"] for r in rows), sum(r["multi_scored"] for r in rows)
                 ),
             }
+            for j, name in enumerate(COMPARE_STATS):
+                out[side][f"{name}_ci95"] = list(percentile_ci(reps[side][j]))
+        out["b_minus_a"] = {}
+        for j, name in enumerate(COMPARE_STATS):
+            pa, pb = out["a"][name], out["b"][name]
+            diffs = [
+                None if x is None or y is None else y - x
+                for x, y in zip(reps["a"][j], reps["b"][j], strict=True)
+            ]
+            out["b_minus_a"][name] = {
+                "estimate": None if pa is None or pb is None else pb - pa,
+                "ci95": list(percentile_ci(diffs)),
+            }
         out["note"] = (
-            f"exploratory: n = {len(inp.a)} vs {len(inp.b)}, no confidence intervals; "
-            "kept_tokens_per_reveal_fwd is pooled sum/sum as in the committed reports"
+            f"exploratory: n = {len(inp.a)} vs {len(inp.b)} generations; rates pooled sum/sum as "
+            "in the committed reports; 95% CIs by percentile bootstrap with each generation as "
+            "one unit, the two sides resampled independently (not paired: they are different "
+            "generations); with few generations the CIs are wide and unreliable"
         )
         return out
 
@@ -403,8 +436,9 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "compare",
         "Compare two groups of finished generations (request ids) of the same model: pooled "
-        "kept_tokens_per_reveal_fwd (as in the committed reports) and broken-word rate, with n "
-        f"and no confidence intervals. Free. {EXPLORATORY}",
+        "kept_tokens_per_reveal_fwd (as in the committed reports) and broken-word rate, with n, "
+        "95% bootstrap CIs per side and of the difference b - a (not paired). Free. "
+        f"{EXPLORATORY}",
         CompareInput,
     ),
     ToolSpec(

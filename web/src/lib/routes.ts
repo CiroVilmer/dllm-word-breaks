@@ -53,6 +53,11 @@ export function personaSessionHref(sessionId: string): string {
   return `/personas/${encodeURIComponent(sessionId)}`;
 }
 
+/** One persona's conversation of a simulated-users session, replayed turn by turn. */
+export function personaReplayHref(sessionId: string, personaId: string): string {
+  return `/personas/${encodeURIComponent(sessionId)}/${encodeURIComponent(personaId)}`;
+}
+
 /** One chat reply, replayed from the local chat store. */
 export function chatRequestHref(requestId: string): string {
   return `/chat/requests/${encodeURIComponent(requestId)}`;

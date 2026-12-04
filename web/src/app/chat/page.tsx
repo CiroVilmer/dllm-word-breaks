@@ -4,8 +4,8 @@ import { NewConversationButton } from "@/components/chat/NewConversationButton";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { apiForServer, load } from "@/lib/api/client";
-import { chatConversationHref } from "@/lib/routes";
-import { ServerNotice } from "./ServerNotice";
+import { agentSessionHref, chatConversationHref, personaSessionHref } from "@/lib/routes";
+import { ServerNotice, StubNotice } from "./ServerNotice";
 
 export default async function ChatPage() {
   const api = apiForServer();
@@ -23,6 +23,7 @@ export default async function ChatPage() {
           {info.ok ? ` Modelo cargado: ${info.data.model_key}.` : ""}
         </p>
       </header>
+      {info.ok && info.data.stub ? <StubNotice /> : null}
       {info.ok ? <NewConversationButton /> : <ServerNotice />}
       {!conversations.ok ? (
         <LoadFailure failure={conversations} />
@@ -38,13 +39,29 @@ export default async function ChatPage() {
                 <Link
                   href={chatConversationHref(c.conversation_id)}
                   prefetch={false}
-                  className={`${styles.id} ${styles.link}`}
+                  className={`${styles.title} ${styles.link}`}
                 >
-                  {c.conversation_id}
+                  {c.title}
                 </Link>
+                {c.origin ? (
+                  <Link
+                    href={
+                      c.origin.kind === "persona"
+                        ? personaSessionHref(c.origin.session)
+                        : agentSessionHref(c.origin.session)
+                    }
+                    prefetch={false}
+                    className={styles.chip}
+                  >
+                    {c.origin.kind === "persona" ? "de una corrida de personas" : "de una sesión de agente"}
+                  </Link>
+                ) : (
+                  <span className={styles.flag}>chat manual</span>
+                )}
                 <span className={styles.meta}>{c.n_turns} turnos</span>
               </div>
-              {c.last_content ? <p className={styles.text}>{c.last_content}</p> : null}
+              {c.last_content ? <p className={styles.help}>Último: {c.last_content.slice(0, 160)}</p> : null}
+              <span className={styles.sub}>{c.conversation_id}</span>
             </li>
           ))}
         </ul>

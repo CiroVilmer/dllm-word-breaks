@@ -231,3 +231,30 @@ def test_timed_out_generate_is_charged(tmp_path):
 def test_unknown_conversation_is_not_charged(box):
     out = box.call("generate", {**GEN, "conversation_id": "nope123"})
     assert "error" in out and box.budget.used_generations == 0
+
+
+def test_compare_gives_bootstrap_cis_and_the_difference(box):
+    """Spec phase 3: compare reports CIs (from analysis/). Each request is one bootstrap unit;
+    the two sides are resampled independently (they are not paired)."""
+    a = [box.call("generate", {**GEN, "seed": s})["request_id"] for s in (1, 2, 3)]
+    b = [box.call("generate", {**GEN, "seed": s})["request_id"] for s in (4, 5, 6)]
+    out = box.call("compare", {"a": a, "b": b})
+    for side in ("a", "b"):
+        point = out[side]["kept_tokens_per_reveal_fwd"]
+        lo, hi = out[side]["kept_tokens_per_reveal_fwd_ci95"]
+        assert lo <= point <= hi
+    diff = out["b_minus_a"]["kept_tokens_per_reveal_fwd"]
+    assert diff["estimate"] == pytest.approx(
+        out["b"]["kept_tokens_per_reveal_fwd"] - out["a"]["kept_tokens_per_reveal_fwd"]
+    )
+    lo, hi = diff["ci95"]
+    assert lo <= diff["estimate"] <= hi
+    assert "bootstrap" in out["note"] and "not paired" in out["note"]
+    assert box.call("compare", {"a": a, "b": b}) == out  # seeded: the same twice
+
+
+def test_compare_ci_of_a_single_request_is_degenerate(box):
+    a = [box.call("generate", {**GEN, "seed": 1})["request_id"]]
+    out = box.call("compare", {"a": a, "b": a})
+    point = out["a"]["kept_tokens_per_reveal_fwd"]
+    assert out["a"]["kept_tokens_per_reveal_fwd_ci95"] == [point, point]

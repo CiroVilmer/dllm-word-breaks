@@ -86,3 +86,62 @@ def test_model_is_never_downloaded_without_the_flag(monkeypatch, tmp_path):
         except SystemExit:
             pass
         assert made[-1]["allow_download"] is expected
+
+
+def test_approve_via_web_waits_for_the_page(tmp_path):
+    """`--approve-via web`: a generate past the free quota waits for a decision on the chat
+    server's approval queue; here a "person" approves it through the same HTTP route the page
+    uses, and the generate runs."""
+    import threading
+
+    http, worker = make_server(tmp_path)
+    settings = {"planner": "threshold-prefix", "tau": 0.9, "max_new_tokens": 64, "seed": 0}
+    model = ScriptedChatModel(
+        ["Plan.\n" + call("generate", {"prompt": "hola", **settings}), "Done."]
+    )
+    stop = threading.Event()
+
+    def person():
+        while not stop.is_set():
+            pending = http.get("/api/chat/approvals", params={"status": "pending"}).json()
+            for item in pending:
+                http.post(f"/api/chat/approvals/{item['id']}/decision", json={"approved": True})
+                return
+            stop.wait(0.02)
+
+    t = threading.Thread(target=person)
+    t.start()
+    try:
+        out = load().main(
+            [
+                "run",
+                "--task",
+                "Generate once.",
+                "--sessions-dir",
+                str(tmp_path / "s"),
+                "--free-generations",
+                "0",
+                "--approve-via",
+                "web",
+                "--approval-poll-s",
+                "0.02",
+            ],
+            model=model,
+            http=http,
+        )
+    finally:
+        stop.set()
+        t.join(timeout=5)
+        worker.stop()
+    session = Path(out["sessions"][0])
+    events = [json.loads(line) for line in (session / "transcript.jsonl").read_text().splitlines()]
+    assert events[0]["approve"] == "web"
+    guard = next(e for e in events if e["kind"] == "guard")
+    assert guard["approved"] is True
+    approvals = http.get("/api/chat/approvals").json()
+    assert [a["session"] for a in approvals] == [session.name]
+
+
+def test_approve_via_defaults_to_cli():
+    args = load().build_parser().parse_args(["run", "--task", "q"])
+    assert args.approve_via == "cli" and args.approval_timeout_s == 300.0

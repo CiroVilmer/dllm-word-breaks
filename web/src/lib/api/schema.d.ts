@@ -89,6 +89,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Approvals */
+        get: operations["list_approvals_api_chat_approvals_get"];
+        put?: never;
+        /** Create Approval */
+        post: operations["create_approval_api_chat_approvals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/approvals/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Approval */
+        get: operations["get_approval_api_chat_approvals__approval_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/approvals/{approval_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Approval */
+        post: operations["decide_approval_api_chat_approvals__approval_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat/conversations": {
         parameters: {
             query?: never;
@@ -151,6 +203,40 @@ export interface paths {
         get: operations["info_api_chat_info_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/model/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Model Load */
+        post: operations["model_load_api_chat_model_load_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/model/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Model Release */
+        post: operations["model_release_api_chat_model_release_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -521,6 +607,8 @@ export interface components {
              * @enum {string}
              */
             kind: "adhoc" | "eval";
+            /** Model */
+            model?: string | null;
             /** Passed */
             passed: boolean | null;
             /** Stop Reason */
@@ -529,6 +617,47 @@ export interface components {
             task: string | null;
             /** Turns */
             turns: number | null;
+        };
+        /**
+         * ApprovalBody
+         * @description An agent asks a person to approve one costly call (`agents/guards.py` `web_approval`).
+         */
+        ApprovalBody: {
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Number */
+            number: number;
+            /** Session */
+            session: string;
+            /** Timeout S */
+            timeout_s: number;
+            /** Tool */
+            tool: string;
+        };
+        /** ApprovalOut */
+        ApprovalOut: {
+            /** Arguments */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** Created At */
+            created_at: number;
+            /** Decided At */
+            decided_at: number | null;
+            /** Expires At */
+            expires_at: number;
+            /** Id */
+            id: string;
+            /** Number */
+            number: number;
+            /** Session */
+            session: string;
+            /** Status */
+            status: string;
+            /** Tool */
+            tool: string;
         };
         /**
          * BatchStats
@@ -658,10 +787,17 @@ export interface components {
         };
         /** ChatInfo */
         ChatInfo: {
+            /** Loaded */
+            loaded?: boolean | null;
             /** Max Batch */
             max_batch: number;
             /** Model Key */
             model_key: string;
+            /**
+             * Stub
+             * @default false
+             */
+            stub: boolean;
         };
         /** ChatTurn */
         ChatTurn: {
@@ -740,8 +876,23 @@ export interface components {
             conversation_id: string;
             /** Corrupt Lines */
             corrupt_lines: number;
+            origin: components["schemas"]["ConversationOrigin"] | null;
+            /** Title */
+            title: string;
             /** Turns */
             turns: components["schemas"]["ChatTurn"][];
+        };
+        /** ConversationOrigin */
+        ConversationOrigin: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "persona" | "agent";
+            /** Label */
+            label: string;
+            /** Session */
+            session: string;
         };
         /** ConversationSummary */
         ConversationSummary: {
@@ -751,6 +902,9 @@ export interface components {
             last_content: string | null;
             /** N Turns */
             n_turns: number;
+            origin: components["schemas"]["ConversationOrigin"] | null;
+            /** Title */
+            title: string;
             /** Updated */
             updated: number;
         };
@@ -787,6 +941,11 @@ export interface components {
             sha256?: string | null;
             /** Split */
             split: string | null;
+        };
+        /** DecisionBody */
+        DecisionBody: {
+            /** Approved */
+            approved: boolean;
         };
         /** DefinitionColumns */
         DefinitionColumns: {
@@ -1059,6 +1218,19 @@ export interface components {
             trace_level: number;
             versions: components["schemas"]["VersionInfo"];
         };
+        /** ModelControlBody */
+        ModelControlBody: {
+            settings: components["schemas"]["SettingsBody"];
+        };
+        /** ModelControlOut */
+        ModelControlOut: {
+            /** Action */
+            action: string;
+            /** Loaded */
+            loaded: boolean | null;
+            /** Seconds */
+            seconds: number;
+        };
         /** ModelInfo */
         ModelInfo: {
             /** @description PEFT adapter on the base weights (absent without one). */
@@ -1258,10 +1430,24 @@ export interface components {
             missing: number | null;
             /** N Personas */
             n_personas: number;
+            /** Persona Model */
+            persona_model?: string | null;
             /** Rounds */
             rounds: number | null;
+            /** Server Model */
+            server_model?: string | null;
             /** Stop Reason */
             stop_reason: string | null;
+            /**
+             * Stub
+             * @default false
+             */
+            stub: boolean;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /** PersonaThread */
         PersonaThread: {
@@ -2286,6 +2472,136 @@ export interface operations {
             };
         };
     };
+    list_approvals_api_chat_approvals_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_approval_api_chat_approvals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_approval_api_chat_approvals__approval_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_approval_api_chat_approvals__approval_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     new_conversation_api_chat_conversations_post: {
         parameters: {
             query?: never;
@@ -2388,6 +2704,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatInfo"];
+                };
+            };
+        };
+    };
+    model_load_api_chat_model_load_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelControlBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelControlOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_release_api_chat_model_release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelControlOut"];
                 };
             };
         };

@@ -45,3 +45,11 @@ def test_wait_record_times_out(tmp_path):
     with pytest.raises(TimeoutError):
         client.wait_record(rid, poll_s=0.05, timeout_s=0.3)
     worker.stop()
+
+
+def test_model_load_and_release_return_server_seconds(server):
+    client, worker = server
+    assert client.load_model({"planner": "threshold-prefix", "tau": 0.9}) >= 0
+    assert client.info()["loaded"] is True
+    assert client.release_model() >= 0
+    assert client.info()["loaded"] is False

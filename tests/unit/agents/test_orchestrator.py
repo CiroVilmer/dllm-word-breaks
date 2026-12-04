@@ -310,3 +310,87 @@ def test_invalid_settings_end_the_run_before_posting(tmp_path):
     ).run()
     assert result.stop_reason == "invalid_settings" and client.posts == []
     assert any("needs k" in w["message"] for w in kinds(transcript.events(), "warning"))
+
+
+# ---- models take turns on the GPU (--swap-models, design 2026-12-04) ---------------------------
+
+
+class SwapClient(FakeClient):
+    """FakeClient that logs model load / release into a shared list."""
+
+    def __init__(self, log, *, fail_load=False, **kw):
+        super().__init__(**kw)
+        self.log = log
+        self.fail_load = fail_load
+
+    def load_model(self, settings):
+        self.log.append("server_load")
+        if self.fail_load:
+            raise ServerError(500, "CUDA out of memory")
+        return 2.5
+
+    def release_model(self):
+        self.log.append("server_release")
+        return 0.5
+
+    def post_turn(self, cid, content, settings, isolated=False):
+        self.log.append("post")
+        return super().post_turn(cid, content, settings, isolated)
+
+
+def swap_run(tmp_path, client, log, personas):
+    model = ScriptedChatModel(["msg"])
+    model.release = lambda: log.append("persona_release")
+    orig_chat = model.chat
+
+    def chat(messages, tools):
+        log.append("persona_chat")
+        return orig_chat(messages, tools)
+
+    model.chat = chat
+    transcript = Transcript(tmp_path / "personas.jsonl")
+    orch = Orchestrator(
+        model, client, personas, SETTINGS, transcript=transcript, sleep=lambda s: None, swap=True
+    )
+    return orch.run(), transcript.events()
+
+
+def test_swap_order_each_round(tmp_path):
+    log = []
+    result, events = swap_run(tmp_path, SwapClient(log), log, [persona(0, max_turns=1)])
+    assert result.stop_reason == "all_ended"
+    # start: the server releases whatever it held; round 1: persona writes, then the swap
+    assert log[:6] == [
+        "server_release",
+        "persona_chat",
+        "persona_release",
+        "server_load",
+        "post",
+        "server_release",
+    ]
+    swaps = kinds(events, "swap")
+    assert [s["step"] for s in swaps[:4]] == [
+        "server_release",
+        "persona_release",
+        "server_load",
+        "server_release",
+    ]
+    load = next(s for s in swaps if s["step"] == "server_load")
+    assert load["seconds"] == 2.5 and load["round"] == 0
+
+
+def test_swap_off_by_default_never_calls_load(tmp_path):
+    log = []
+    client = SwapClient(log)
+    run(tmp_path, [persona(0, max_turns=1)], client)
+    assert "server_load" not in log and "server_release" not in log
+
+
+def test_failed_server_load_stops_the_run_with_a_warning(tmp_path):
+    log = []
+    result, events = swap_run(tmp_path, SwapClient(log, fail_load=True), log, [persona(0)])
+    assert result.stop_reason == "swap_failed"
+    assert "post" not in log
+    assert any("CUDA out of memory" in w["message"] for w in kinds(events, "warning"))
+    # the persona message written before the failure is still on disk
+    assert kinds(events, "message")

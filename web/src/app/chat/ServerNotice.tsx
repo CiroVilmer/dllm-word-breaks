@@ -12,3 +12,16 @@ export function ServerNotice() {
     </Notice>
   );
 }
+
+/** Shown when the server runs `serve.py --chat-stub`: no model, the replies are noise. */
+export function StubNotice() {
+  return (
+    <Notice title="Modo stub: no hay modelo" tone="info">
+      <p>
+        El servidor corre con <code>--chat-stub</code>: el loop de decodificación y los planners son
+        los reales, pero las respuestas son ruido hecho de pedazos de palabras, sin GPU y sin pesos.
+        Sirve para probar la página; nada de lo que sale es un dato.
+      </p>
+    </Notice>
+  );
+}
