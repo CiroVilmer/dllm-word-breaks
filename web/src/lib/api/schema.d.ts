@@ -584,6 +584,8 @@ export interface components {
              * @enum {string}
              */
             kind: "adhoc" | "eval";
+            /** Model */
+            model?: string | null;
             /** Passed */
             passed: boolean | null;
             /** Stop Reason */
@@ -851,8 +853,23 @@ export interface components {
             conversation_id: string;
             /** Corrupt Lines */
             corrupt_lines: number;
+            origin: components["schemas"]["ConversationOrigin"] | null;
+            /** Title */
+            title: string;
             /** Turns */
             turns: components["schemas"]["ChatTurn"][];
+        };
+        /** ConversationOrigin */
+        ConversationOrigin: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "persona" | "agent";
+            /** Label */
+            label: string;
+            /** Session */
+            session: string;
         };
         /** ConversationSummary */
         ConversationSummary: {
@@ -862,6 +879,9 @@ export interface components {
             last_content: string | null;
             /** N Turns */
             n_turns: number;
+            origin: components["schemas"]["ConversationOrigin"] | null;
+            /** Title */
+            title: string;
             /** Updated */
             updated: number;
         };
@@ -1385,10 +1405,24 @@ export interface components {
             missing: number | null;
             /** N Personas */
             n_personas: number;
+            /** Persona Model */
+            persona_model?: string | null;
             /** Rounds */
             rounds: number | null;
+            /** Server Model */
+            server_model?: string | null;
             /** Stop Reason */
             stop_reason: string | null;
+            /**
+             * Stub
+             * @default false
+             */
+            stub: boolean;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
         };
         /** PersonaThread */
         PersonaThread: {

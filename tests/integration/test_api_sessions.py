@@ -191,3 +191,29 @@ def test_malformed_end_counters_do_not_break_the_list(tmp_path):
     resp = client.get("/api/agent-sessions")
     assert resp.status_code == 200
     assert resp.json()[0]["turns"] is None and resp.json()[0]["stop_reason"] is None
+
+
+def test_summaries_say_which_models_ran_and_why_a_run_failed(tmp_path):
+    import json
+
+    client, agents, personas = app_for(tmp_path)
+    sid, _ = make_persona_session(personas, tmp_path)
+    (summary,) = client.get("/api/persona-sessions").json()
+    assert summary["server_model"] == "fast-dllm-v2-1.5b" and summary["stub"] is False
+    assert summary["persona_model"] == "ScriptedChatModel"
+    assert summary["warnings"] == []
+    bad = personas / "20991231T000000Z"
+    bad.mkdir()
+    (bad / "personas.jsonl").write_text(
+        json.dumps({"kind": "warning", "message": "invalid decode settings: got 48"})
+        + "\n"
+        + json.dumps({"kind": "end", "stop_reason": "invalid_settings", "rounds": 0})
+        + "\n",
+        encoding="utf-8",
+    )
+    first = client.get("/api/persona-sessions").json()[0]
+    assert first["id"] == "20991231T000000Z"
+    assert first["warnings"] == ["invalid decode settings: got 48"]
+    make_agent_session(agents, tmp_path)
+    (agent,) = client.get("/api/agent-sessions").json()
+    assert agent["model"] == "ScriptedChatModel"

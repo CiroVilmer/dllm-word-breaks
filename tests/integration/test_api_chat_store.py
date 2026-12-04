@@ -105,3 +105,73 @@ def test_truncated_records_and_conversation_lines_are_tolerated(tmp_path):
     detail = client.get(f"/api/chat-store/conversations/{cid}").json()
     assert detail["corrupt_lines"] == 2 and [t["status"] for t in detail["turns"]] == ["ok", "ok"]
     assert client.get(f"/api/chat-store/requests/{rid}/bundle").status_code == 200
+
+
+# ---- conversation titles and origins (2026-12-04) -----------------------------------------------
+
+
+def _jsonl(path, rows):
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_title_is_the_first_user_message(tmp_path):
+    cid, _, _ = one_turn(tmp_path)
+    (summary,) = store_app(tmp_path).get("/api/chat-store/conversations").json()
+    assert summary["title"] == "hola"
+    assert summary["origin"] is None
+
+
+def test_persona_and_agent_conversations_name_their_origin(tmp_path):
+    cid, rid, _ = one_turn(tmp_path)
+    _jsonl(
+        tmp_path / "runs" / "persona-sessions" / "20261204T000000Z" / "personas.jsonl",
+        [
+            {"kind": "posted", "persona": "es-cocina", "request_id": rid},
+            {
+                "kind": "reply",
+                "persona": "es-cocina",
+                "request_id": rid,
+                "record": {"conversation_id": cid, "status": "ok"},
+            },
+        ],
+    )
+    client = store_app(tmp_path)
+    (summary,) = client.get("/api/chat-store/conversations").json()
+    assert summary["origin"] == {
+        "kind": "persona",
+        "session": "20261204T000000Z",
+        "label": "es-cocina",
+    }
+    assert summary["title"] == "Persona es-cocina: hola"
+    detail = client.get(f"/api/chat-store/conversations/{cid}").json()
+    assert detail["title"] == "Persona es-cocina: hola"
+
+
+def test_agent_generate_names_the_agent_session(tmp_path):
+    cid, rid, _ = one_turn(tmp_path)
+    _jsonl(
+        tmp_path / "runs" / "agent-sessions" / "20261204T000000Z-adhoc" / "transcript.jsonl",
+        [
+            {"kind": "start", "task": "compará dos umbrales"},
+            {
+                "kind": "tool_result",
+                "tool": "generate",
+                "result": {"request_id": rid, "conversation_id": cid},
+            },
+        ],
+    )
+    (summary,) = store_app(tmp_path).get("/api/chat-store/conversations").json()
+    assert summary["origin"]["kind"] == "agent"
+    assert summary["origin"]["session"] == "20261204T000000Z-adhoc"
+    assert summary["title"] == "Agente: hola"
+
+
+def test_long_first_message_is_shortened(tmp_path):
+    from dllm_planners.api.chat_store import title_for
+
+    assert title_for([{"role": "user", "content": "a" * 200}], None).endswith("…")
+    assert len(title_for([{"role": "user", "content": "a" * 200}], None)) <= 81
+    assert title_for([], None) == "Conversación vacía"

@@ -47,6 +47,7 @@ class AgentSessionSummary(BaseModel):
     agent_tokens: int | None
     generations: int | None
     passed: bool | None
+    model: str | None = None  # the agent's model (its `start` event)
 
 
 class AgentSessionDetail(BaseModel):
@@ -76,6 +77,10 @@ class PersonaSessionSummary(BaseModel):
     n_personas: int
     answered: int | None
     missing: int | None
+    server_model: str | None = None
+    stub: bool = False  # the server ran `--chat-stub`: noise text, never data
+    persona_model: str | None = None
+    warnings: list[str] = []  # the run's warning messages, in order (why it stopped early)
 
 
 class PersonaSessionDetail(BaseModel):
@@ -218,6 +223,7 @@ def _agent_summary(session_id: str, events: list[dict], grade: dict | None) -> A
         agent_tokens=_int(end.get("agent_tokens")),
         generations=_int(end.get("generations")),
         passed=_bool(grade.get("passed")) if grade else None,
+        model=_str(start.get("model")),
     )
 
 
@@ -273,6 +279,10 @@ def _persona_summary(
     run = run if isinstance(run, dict) else {}
     requests = (load if isinstance(load, dict) else {}).get("requests") or {}
     personas = run.get("personas") or start.get("personas") or []
+    server = run.get("server") or start.get("info") or {}
+    server = server if isinstance(server, dict) else {}
+    persona_model = run.get("persona_model")
+    persona_model = persona_model if isinstance(persona_model, dict) else {}
     return PersonaSessionSummary(
         id=session_id,
         stop_reason=_str(run.get("stop_reason", end.get("stop_reason"))),
@@ -280,6 +290,10 @@ def _persona_summary(
         n_personas=len(personas) if isinstance(personas, list) else 0,
         answered=_int(requests.get("answered")) if isinstance(requests, dict) else None,
         missing=_int(requests.get("missing")) if isinstance(requests, dict) else None,
+        server_model=_str(server.get("model_key")),
+        stub=server.get("stub") is True,
+        persona_model=_str(persona_model.get("model_key")),
+        warnings=[m for e in events if e["kind"] == "warning" and (m := _str(e.get("message")))],
     )
 
 
@@ -330,6 +344,40 @@ def persona_session(root: Path, session_id: str) -> PersonaSessionDetail:
         events=run_events,
         corrupt_lines=corrupt,
     )
+
+
+# ---- which session a chat-store conversation came from -----------------------------------------
+
+
+class ConversationOrigin(BaseModel):
+    kind: Literal["persona", "agent"]
+    session: str  # the session id under its root
+    label: str  # the persona id, or the agent's task
+
+
+def conversation_origins(
+    agent_root: Path | None, persona_root: Path | None
+) -> dict[str, ConversationOrigin]:
+    """conversation id -> the persona or agent session that wrote it: a persona reply's record
+    names its conversation; an agent's `generate` result does too. Unreadable lines are skipped."""
+    out: dict[str, ConversationOrigin] = {}
+    for sid in _persona_ids(persona_root) if persona_root is not None else []:
+        events, _ = _read_events(Path(persona_root) / sid / PERSONA_FILE)
+        for e in events:
+            record = e.get("record")
+            cid = record.get("conversation_id") if isinstance(record, dict) else None
+            persona = e.get("persona")
+            if e["kind"] == "reply" and isinstance(cid, str) and isinstance(persona, str):
+                out.setdefault(cid, ConversationOrigin(kind="persona", session=sid, label=persona))
+    for sid in _agent_ids(agent_root) if agent_root is not None else []:
+        events, _ = _read_events(Path(agent_root) / sid / AGENT_FILE)
+        task = _str((_last(events, "start") or {}).get("task")) or sid
+        for e in events:
+            result = e.get("result")
+            cid = result.get("conversation_id") if isinstance(result, dict) else None
+            if e["kind"] == "tool_result" and isinstance(cid, str):
+                out.setdefault(cid, ConversationOrigin(kind="agent", session=sid, label=task))
+    return out
 
 
 # ---- concept map ------------------------------------------------------------------------------

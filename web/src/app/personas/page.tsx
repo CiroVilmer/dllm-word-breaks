@@ -2,6 +2,7 @@ import Link from "next/link";
 import styles from "@/components/agents/Sessions.module.css";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
+import { formatStamp, stopInfo } from "@/lib/agents/stops";
 import { apiForServer, load } from "@/lib/api/client";
 import { personaSessionHref } from "@/lib/routes";
 
@@ -12,9 +13,9 @@ export default async function PersonasPage() {
       <header className="page-head">
         <h1 className="page-title">Personas</h1>
         <p className="page-sub">
-          Corridas de usuarios simulados (fase 5, multiagente): varias personas charlan con el
-          servidor por rondas. Cada corrida muestra las conversaciones y la carga que generaron. Son
-          corridas exploratorias, no datos del paper.
+          Corridas de usuarios simulados (multiagente): varias personas, cada una con su idioma, tema
+          y estilo, charlan con el servidor de dLLMs por rondas. Entrá a una corrida para ver sus
+          conversaciones y reproducirlas paso a paso. Son corridas exploratorias, no datos del paper.
         </p>
       </header>
       {!sessions.ok ? (
@@ -30,21 +31,36 @@ export default async function PersonasPage() {
       ) : (
         <ul className={styles.list}>
           {sessions.data.map((s) => {
-            const failed = s.stop_reason !== "all_ended" || (s.missing ?? 0) > 0;
+            const stop = stopInfo("persona", s.stop_reason);
+            const when = formatStamp(s.id);
             return (
-              <li key={s.id} className={styles.card} data-tone={failed ? "error" : undefined}>
+              <li key={s.id} className={styles.card} data-tone={stop.tone === "error" ? "error" : undefined}>
                 <div className={styles.head}>
-                  <Link href={personaSessionHref(s.id)} prefetch={false} className={`${styles.id} ${styles.link}`}>
-                    {s.id}
+                  <Link href={personaSessionHref(s.id)} prefetch={false} className={`${styles.title} ${styles.link}`}>
+                    {when ? `Corrida del ${when}` : s.id}
                   </Link>
+                  <span className={styles.flag} data-tone={stop.tone}>
+                    {stop.label}
+                  </span>
+                  {s.stub ? (
+                    <span className={styles.flag} data-tone="stub" title="serve.py --chat-stub: sin modelo">
+                      stub: texto de ruido
+                    </span>
+                  ) : null}
                 </div>
+                <p className={styles.help}>{stop.help}</p>
+                {stop.tone === "error" && s.warnings.length > 0 ? (
+                  <p className={styles.text}>{s.warnings[s.warnings.length - 1]}</p>
+                ) : null}
                 <p className={styles.meta}>
-                  <span>fin: {s.stop_reason ?? "sin fin registrado"}</span>
-                  <span>rondas: {s.rounds ?? "—"}</span>
-                  <span>personas: {s.n_personas}</span>
-                  <span>respuestas: {s.answered ?? "—"}</span>
-                  <span>sin respuesta: {s.missing ?? "—"}</span>
+                  <span>{s.n_personas} personas</span>
+                  <span>{s.rounds ?? "—"} rondas</span>
+                  <span>{s.answered ?? "—"} respuestas</span>
+                  {(s.missing ?? 0) > 0 ? <span>{s.missing} sin respuesta</span> : null}
+                  <span>servidor: {s.server_model ?? "—"}</span>
+                  <span>personas con: {s.persona_model ?? "—"}</span>
                 </p>
+                <span className={styles.sub}>{s.id}</span>
               </li>
             );
           })}

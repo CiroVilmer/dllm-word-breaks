@@ -18,6 +18,7 @@ from dllm_planners.api.models import SampleBundle
 from dllm_planners.api.paths import check_run_id
 from dllm_planners.api.routes import BAD_REQUEST, CONFLICT, NOT_FOUND, _errors
 from dllm_planners.api.service import load_manifest, load_sample
+from dllm_planners.api.sessions import ConversationOrigin, conversation_origins
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.serving.store import ServerStore
 
@@ -26,6 +27,8 @@ class ConversationSummary(BaseModel):
     conversation_id: str
     n_turns: int
     last_content: str | None
+    title: str  # a readable name: its origin and its first user message
+    origin: ConversationOrigin | None  # the persona or agent session that wrote it, if any
     updated: float  # mtime of the conversation file, seconds since the epoch
 
 
@@ -39,6 +42,8 @@ class ChatTurn(BaseModel):
 
 class ConversationDetail(BaseModel):
     conversation_id: str
+    title: str
+    origin: ConversationOrigin | None
     turns: list[ChatTurn]
     corrupt_lines: int  # unreadable lines skipped in the conversation file and records.jsonl
 
@@ -64,16 +69,38 @@ def _records(store: ServerStore) -> tuple[dict[str, dict], int]:
     return records, corrupt
 
 
-def list_conversations(store: ServerStore) -> list[ConversationSummary]:
+TITLE_CHARS = 80
+
+
+def title_for(turns: list[dict], origin: ConversationOrigin | None) -> str:
+    """The conversation's name: who wrote it (persona or agent) and its first user message."""
+    first = next((t["content"] for t in turns if t.get("role") == "user"), None)
+    if first is None:
+        return "Conversación vacía"
+    first = " ".join(first.split())
+    prefix = ""
+    if origin is not None:
+        prefix = f"Persona {origin.label}: " if origin.kind == "persona" else "Agente: "
+    title = prefix + first
+    return title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1].rstrip() + "…"
+
+
+def list_conversations(
+    store: ServerStore, origins: dict[str, ConversationOrigin] | None = None
+) -> list[ConversationSummary]:
+    origins = origins or {}
     directory = store.conversations_dir
     if not directory.is_dir():
         return []
     out = []
     for path in directory.glob("*.jsonl"):
         turns, _ = _turns(store, path.stem)
+        origin = origins.get(path.stem)
         out.append(
             ConversationSummary(
                 conversation_id=path.stem,
+                title=title_for(turns, origin),
+                origin=origin,
                 n_turns=len(turns),
                 last_content=turns[-1].get("content") if turns else None,
                 updated=path.stat().st_mtime,
@@ -83,7 +110,11 @@ def list_conversations(store: ServerStore) -> list[ConversationSummary]:
     return out
 
 
-def conversation(store: ServerStore, conversation_id: str) -> ConversationDetail:
+def conversation(
+    store: ServerStore,
+    conversation_id: str,
+    origins: dict[str, ConversationOrigin] | None = None,
+) -> ConversationDetail:
     check_run_id(conversation_id)
     if not store.has_conversation(conversation_id):
         raise NotFound(f"conversation {conversation_id!r} not found")
@@ -102,8 +133,13 @@ def conversation(store: ServerStore, conversation_id: str) -> ConversationDetail
                 error=record.get("error") if record else None,
             )
         )
+    origin = (origins or {}).get(conversation_id)
     return ConversationDetail(
-        conversation_id=conversation_id, turns=turns, corrupt_lines=corrupt + corrupt_records
+        conversation_id=conversation_id,
+        title=title_for(rows, origin),
+        origin=origin,
+        turns=turns,
+        corrupt_lines=corrupt + corrupt_records,
     )
 
 
@@ -120,13 +156,21 @@ def bundle(store: ServerStore, request_id: str, tokenizers: TokenizerCache) -> S
     return load_sample(run_dir, request_id, load_manifest(run_dir), tokenizers)
 
 
-def build_chat_store_router(chat_dir: Path, tokenizers: TokenizerCache) -> APIRouter:
+def build_chat_store_router(
+    chat_dir: Path,
+    tokenizers: TokenizerCache,
+    agent_root: Path | None = None,
+    persona_root: Path | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/chat-store")
     store = ServerStore(Path(chat_dir))  # construction writes nothing; only reads are called
 
+    def origins() -> dict[str, ConversationOrigin]:
+        return conversation_origins(agent_root, persona_root)
+
     @router.get("/conversations", response_model=list[ConversationSummary])
     def conversations() -> list[ConversationSummary]:
-        return list_conversations(store)
+        return list_conversations(store, origins())
 
     @router.get(
         "/conversations/{conversation_id}",
@@ -134,7 +178,7 @@ def build_chat_store_router(chat_dir: Path, tokenizers: TokenizerCache) -> APIRo
         responses=_errors(BAD_REQUEST, NOT_FOUND),
     )
     def get_conversation(conversation_id: str) -> ConversationDetail:
-        return conversation(store, conversation_id)
+        return conversation(store, conversation_id, origins())
 
     @router.get(
         "/requests/{request_id}/bundle",

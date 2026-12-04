@@ -3,6 +3,7 @@ import { ApprovalsPanel } from "@/components/agents/ApprovalsPanel";
 import styles from "@/components/agents/Sessions.module.css";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
+import { formatStamp, stopInfo } from "@/lib/agents/stops";
 import { apiForServer, load } from "@/lib/api/client";
 import { agentSessionHref } from "@/lib/routes";
 
@@ -13,9 +14,11 @@ export default async function AgentsPage() {
       <header className="page-head">
         <h1 className="page-title">Agentes</h1>
         <p className="page-sub">
-          Sesiones de nuestro agente de investigación (fase 4): un modelo local en un loop explícito
-          sobre las tools del servidor. Cada sesión muestra el plan, las llamadas a tools, los
-          guardrails y la respuesta. Los números de los agentes son exploratorios.
+          Sesiones de nuestro agente de investigación: un modelo local que recibe una tarea, arma un
+          plan y llama a las tools del servidor (generar, leer trazas, comparar planners) dentro de
+          un loop con límites. Las generaciones que pasan la cuota gratis esperan tu aprobación acá
+          abajo. Entrá a una sesión para ver el plan, cada llamada y la respuesta. Los números son
+          exploratorios.
         </p>
       </header>
       <ApprovalsPanel />
@@ -32,27 +35,39 @@ export default async function AgentsPage() {
       ) : (
         <ul className={styles.list}>
           {sessions.data.map((s) => {
-            const failed = s.stop_reason !== "answered" || s.passed === false;
+            const stop = stopInfo("agent", s.stop_reason);
+            const when = formatStamp(s.id);
+            const failed = stop.tone === "error" || s.passed === false;
             return (
               <li key={s.id} className={styles.card} data-tone={failed ? "error" : undefined}>
                 <div className={styles.head}>
-                  <Link href={agentSessionHref(s.id)} prefetch={false} className={`${styles.id} ${styles.link}`}>
-                    {s.id}
+                  <Link href={agentSessionHref(s.id)} prefetch={false} className={`${styles.title} ${styles.link}`}>
+                    {s.task ?? s.id}
                   </Link>
+                  <span className={styles.flag} data-tone={stop.tone}>
+                    {stop.label}
+                  </span>
                   <span className={styles.flag}>{s.kind === "eval" ? "evaluación" : "tarea libre"}</span>
                   {s.passed !== null ? (
                     <span className={styles.flag} data-tone={s.passed ? "ok" : "error"}>
-                      {s.passed ? "aprobó" : "no aprobó"}
+                      {s.passed ? "aprobó la evaluación" : "no aprobó la evaluación"}
+                    </span>
+                  ) : null}
+                  {s.model === "ScriptedChatModel" ? (
+                    <span className={styles.flag} data-tone="stub" title="sin modelo: respuestas guionadas">
+                      demo guionada
                     </span>
                   ) : null}
                 </div>
-                {s.task ? <p className={styles.text}>{s.task}</p> : null}
+                <p className={styles.help}>{stop.help}</p>
                 <p className={styles.meta}>
-                  <span>fin: {s.stop_reason ?? "sin fin registrado"}</span>
-                  <span>turnos: {s.turns ?? "—"}</span>
-                  <span>tokens del agente: {s.agent_tokens ?? "—"}</span>
-                  <span>generaciones: {s.generations ?? "—"}</span>
+                  {when ? <span>{when}</span> : null}
+                  <span>modelo: {s.model ?? "—"}</span>
+                  <span>{s.turns ?? "—"} turnos</span>
+                  <span>{s.generations ?? "—"} generaciones</span>
+                  <span>{s.agent_tokens ?? "—"} tokens del agente</span>
                 </p>
+                <span className={styles.sub}>{s.id}</span>
               </li>
             );
           })}

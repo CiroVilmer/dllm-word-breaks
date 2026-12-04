@@ -167,3 +167,30 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+/* How a session ended (lib/agents/stops.ts): ok, a budget limit, or a failure. */
+.flag[data-tone="limit"] {
+  border-color: oklch(80% 0.14 80 / 0.5);
+  background: oklch(40% 0.08 80 / 0.2);
+  color: var(--text);
+}
+
+.flag[data-tone="ok"] {
+  border-color: oklch(75% 0.15 150 / 0.45);
+}
+
+.flag[data-tone="stub"] {
+  border-style: dashed;
+}
+
+.help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.sub {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}

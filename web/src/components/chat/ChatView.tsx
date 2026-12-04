@@ -44,6 +44,8 @@ type Props = {
   initialTurns: ChatTurn[];
   /** False when /api/chat/info did not answer: the conversation is read from the store only. */
   serverReady: boolean;
+  /** Who wrote the user turns: "Vos" by default, a persona or the agent for their chats. */
+  userLabel?: string;
 };
 
 class Stopped extends Error {}
@@ -61,7 +63,7 @@ function sleep(ms: number, signal: AbortSignal) {
 /** One conversation: its turns, a form to post the next one with planner settings, a status
  * while the server works, then the finished reply revealed step by step (an animation of its
  * stored trace, not live decoding) above the trace viewer. */
-export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
+export function ChatView({ conversationId, initialTurns, serverReady, userLabel = "Vos" }: Props) {
   const [turns, setTurns] = useState(initialTurns);
   const [form, setForm] = useState(DEFAULT_FORM);
   const [content, setContent] = useState("");
@@ -225,7 +227,7 @@ export function ChatView({ conversationId, initialTurns, serverReady }: Props) {
               data-tone={turn.status === "error" ? "error" : undefined}
             >
               <span className={styles.role}>
-                {turn.role === "user" ? "Vos" : "dLLM"}
+                {turn.role === "user" ? userLabel : "dLLM"}
                 {turn.status === "error" ? ` · falló: ${turn.error ?? "sin detalle"}` : ""}
               </span>
               <p className={styles.content}>{turn.content}</p>

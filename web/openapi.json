@@ -129,6 +129,17 @@
             "title": "Kind",
             "type": "string"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "passed": {
             "anyOf": [
               {
@@ -778,6 +789,20 @@
             "title": "Corrupt Lines",
             "type": "integer"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
           "turns": {
             "items": {
               "$ref": "#/components/schemas/ChatTurn"
@@ -788,10 +813,39 @@
         },
         "required": [
           "conversation_id",
+          "title",
+          "origin",
           "turns",
           "corrupt_lines"
         ],
         "title": "ConversationDetail",
+        "type": "object"
+      },
+      "ConversationOrigin": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "persona",
+              "agent"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "session": {
+            "title": "Session",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "session",
+          "label"
+        ],
+        "title": "ConversationOrigin",
         "type": "object"
       },
       "ConversationSummary": {
@@ -815,6 +869,20 @@
             "title": "N Turns",
             "type": "integer"
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConversationOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
           "updated": {
             "title": "Updated",
             "type": "number"
@@ -824,6 +892,8 @@
           "conversation_id",
           "n_turns",
           "last_content",
+          "title",
+          "origin",
           "updated"
         ],
         "title": "ConversationSummary",
@@ -2706,6 +2776,17 @@
             "title": "N Personas",
             "type": "integer"
           },
+          "persona_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona Model"
+          },
           "rounds": {
             "anyOf": [
               {
@@ -2717,6 +2798,17 @@
             ],
             "title": "Rounds"
           },
+          "server_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Model"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -2727,6 +2819,19 @@
               }
             ],
             "title": "Stop Reason"
+          },
+          "stub": {
+            "default": false,
+            "title": "Stub",
+            "type": "boolean"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
