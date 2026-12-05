@@ -22,8 +22,8 @@ related: ["[[2026-12-05-ft-es-lora-forward-cost]]", "[[2026-12-05-ft-es-eval]]",
 
 Hay dos palancas distintas y conviene ordenarlas por separado (crítica 2 de Codex):
 
-- **Segundos absolutos de M2.** Lo que más pesa no es el adapter sino el batch: dos tercios de cada forward de decode se gastan en filas que no avanzan. **Correr cada forward de decode solo con las filas activas** (compactación; idea de Codex) bajaría M2 de 547 s a ~207 s con el adapter de hoy, y ~173 s con LoRA fusionado `[hipótesis: proyección de las trazas]`. Es un cambio del motor, no del adapter, y le sirve también a M0 (444 → ~203 s).
-- **Relación M2/M0 a igual protocolo** (lo que cuesta el adapter). **LoRA fusionado en el lugar en bf16** saca ~84 % del costo extra: 1,23 → ~0,96 con `keep` y ~0,85 con compactación `[hipótesis]`. Su salida queda cerca de la actual (difiere en ~2,7 % de los elementos por capa `[medido, CPU]`). **Pesos fusionados** sacan el 100 % (~0,90 y ~0,82), pero su salida se aleja de la actual tanto como un ruido independiente (49 % de los elementos) y usan +6 GB.
+- **Segundos absolutos de M2.** Lo que más pesa no es el adapter sino el batch: dos tercios de cada forward de decode se gastan en filas que no avanzan. **Correr cada forward de decode solo con las filas activas** (compactación; idea de Codex) bajaría M2 de 547 s a ~207 s con el adapter de hoy, y ~173 s con LoRA fusionado `[hipótesis: proyección de las trazas]`. Es un cambio del motor, no del adapter, y le sirve también a M0 (444 → ~203 s). Es la proyección más débil: con compactación el 64 % de los forwards de M2 tendrían menos de 8 filas, donde el ajuste no tiene datos.
+- **Relación M2/M0 a igual protocolo** (lo que cuesta el adapter). **LoRA fusionado en el lugar en bf16** saca ~84 % del costo extra: 1,23 → ~0,96 con `keep` y ~0,85 con compactación `[hipótesis]`. Su salida queda cerca de la actual (difiere en ~2,7 % de los elementos por capa `[medido, CPU]`). **Pesos fusionados** sacan el 100 % (~0,90 y ~0,82), pero su salida se aleja de la actual tanto como un ruido independiente (49 % de los elementos) y usan +6 GB. Con pocas filas por forward el costo del adapter es chico y pueden pesar más los lanzamientos de kernels, así que este orden se decide con tiempos a B chico.
 
 Orden propuesto para implementar y medir:
 
@@ -36,7 +36,7 @@ Orden propuesto para implementar y medir:
 
 Quedan afuera: `torch.compile`, LoRA en menos módulos (reentrenar), bloques asíncronos por fila y un kernel de atención para batches con padding.
 
-Plan en la L4: ~2,7 L4-h (~3,5 con margen), **~2,0-3,0 USD** `[hipótesis: precio 0,74-0,85 USD/h]`. Versión mínima: ~1,4 L4-h, ~1,0-1,2 USD.
+Plan en la L4: ~3,0 L4-h (~3,9 con margen), **~2,2-3,3 USD** `[hipótesis: precio 0,74-0,85 USD/h]`. Versión mínima: ~1,5 L4-h, ~1,1-1,3 USD.
 
 ## Notas del vault y código existente consultados
 
@@ -116,6 +116,7 @@ Proyecciones con el ajuste de §2 `[hipótesis: data/projections.csv; cada polí
 
 - Con compactación el tiempo sigue a las filas activas, así que el −22 % de forwards por fila de M2 llega al reloj: es la única política que cambia la relación M2/M0 sin tocar el adapter.
 - El ajuste mezcla dos tamaños de batch con prompts distintos (el batch de 8 tiene prompts más cortos; crítica 5 de Codex). La medición de punta a punta decide; los números de esta tabla solo ordenan.
+- La columna de compactación es la más extrapolada `[medido: conteo de filas activas por forward de decode en las trazas]`: el 57 % de los forwards de M0 y el 64 % de los de M2 tendrían menos de 8 filas activas, y el 21 % y el 26 % una sola (media 10,3 y 8,7). El ajuste no tiene datos por debajo de B = 8. Ahí el forward está más limitado por leer los pesos y por lanzar kernels, así que el costo del adapter por fila pesa menos y el orden entre variantes puede cambiar (segunda ronda de Codex, crítica 3).
 
 ### 4. Fusionar el delta en bf16: tan exacto como hoy, pero lejos de la salida actual
 
@@ -153,7 +154,7 @@ Proyecciones con el ajuste de §2 `[hipótesis: data/projections.csv; cada polí
 | # | Opción | Palanca | Esperable `[hipótesis: data/projections.csv]` | Riesgo | Código |
 |---|---|---|---|---|---|
 | 1 | **Compactación de filas activas** en los forwards de decode (`decode_rows: all\|active`): se copian las filas de caché de las activas, se recorta la máscara, se corre el forward y se devuelven los logits a sus filas. Commits sin cambio. | motor, todos los modelos | M2 hoy: 547 → ~207 s; M0: 444 → ~203 s; M2/M0 1,23 → 1,02 | Las filas son independientes por diseño, pero en bf16 cambiar la composición del batch puede mover tokens en empates (como el padding: 45/100 idénticas en el smoke de Nemotron, `results/nemotron/smoke/report.md` §4). Cambia el protocolo de tiempo: lectura aparte. El costo de copiar la caché es una estimación. | ~60 líneas + tests en CPU |
-| 2 | **LoRA fusionado en el lugar, bf16**: `out = base(x)`; `out.view(-1, d_out).addmm_(x @ Aᵀ, (s·B)ᵀ)`; sin cast de `x`. Respeta `_disable_adapters`. | adapter | `keep`: M2/M0 ~0,96; con la 1: ~0,85 | Numérico: cerca de la salida actual en CPU (§4). Sin memoria extra; sirve para el 8B. | ~40 líneas + tests |
+| 2 | **LoRA fusionado en el lugar, bf16**: `out = base(x)`; con `x2 = x.reshape(-1, d_in)` (x es [B, 32, d_in]), `out.view(-1, d_out).addmm_(x2 @ Aᵀ, (s·B)ᵀ)`; sin cast de `x`. Respeta `_disable_adapters`. | adapter | `keep`: M2/M0 ~0,96; con la 1: ~0,85 | Numérico: cerca de la salida actual en CPU (§4). Sin memoria extra; sirve para el 8B. | ~40 líneas + tests |
 | 3 | **Pesos fusionados para las pasadas bidireccionales**: W' = bf16(W + s·BA) calculado en fp32 al cargar y guardado al lado de W; el forward usa W' con el adapter prendido y W si no. | adapter | `keep`: ~0,90; con la 1: ~0,82 | Salida lejos de la actual (49 % de los elementos por capa, §4): de punta a punta puede cambiar muchas salidas. +6,05 GB `[hipótesis: cuenta, data/lora_cost_summary.csv del checkpoint 1]`, pico ~16 GiB de 22. No entraría con el 8B en 24 GB `[hipótesis]`. | ~40 líneas + tests |
 | 4 | **Adapter en bf16 con PEFT** (`autocast_adapter_dtype=False`). | adapter | `keep`: ~1,03 | Valida el modelo de tráfico: si no da ~32 ms extra por forward, el modelo está mal y hay que revisar el orden. | 1 línea |
 | 5 | **`finished_rows: drop`** con el adapter de hoy. | motor | M2: 547 → ~361 s; M2/M0 sin cambio | Ya implementado; cambia el protocolo de tiempo. Lo supera la 1 si funciona. | ya existe |
@@ -174,13 +175,13 @@ Por qué este orden:
 
 1. `lora_impl` en `models/nemotron_lora.py`: `peft-fp32` (hoy, por defecto), `peft-bf16`, `fused-bf16` y `merged-bf16`. Las variantes respetan `_disable_adapters`, `adapter_forced_off` y la huella del adapter; con el adapter apagado el forward es el del base bit a bit, así que X1 y X2 siguen valiendo.
 2. `decode_rows: all|active` en `models/nemotron_batch.py` (`all` por defecto): selección no destructiva de las filas activas de la caché y de la máscara de padding para el forward de decode.
-3. Tests en CPU con el modelo chico de código real (`tests/oracle/`): con el adapter prendido, cada variante coincide con `peft-fp32` dentro de una tolerancia de bf16; con el adapter apagado, igualdad exacta con el base; `merged-bf16` nunca usa W' en un forward causal; `decode_rows: active` da los mismos tokens que `all` en fp32.
+3. Tests en CPU con el modelo chico de código real (`tests/oracle/`): con el adapter prendido, cada variante coincide con `peft-fp32` dentro de una tolerancia de bf16, con entradas de 3 dimensiones [B, 32, d] (el `addmm_` aplana `x`); con el adapter apagado, igualdad exacta con el base; `merged-bf16` nunca usa W' en un forward causal; `decode_rows: active` da los mismos tokens que `all` en fp32, incluido un batch donde sobreviven filas no consecutivas con padding izquierdo distinto.
 4. `ft_diagnostics.py timing`: `--lora-impl`, `--decode-rows`, `--finished-rows`, `--batch-size` (otro B, los mismos ítems), `--limit`, `--repeats`, y que guarde por ítem los ids de salida y los contadores (NFE, tokens) para puntuar sin otra corrida.
 5. `ft_diagnostics.py fwd-bench` (nuevo):
    - estados reales de PARD fijos, incluidos estados con confianzas cerca de τ;
    - forwards de decode repetidos con eventos de CUDA (mediana y rango intercuartil);
    - fidelidad contra `peft-fp32`: la decisión del planner de producción (`threshold-prefix`, τ 0,9) sobre la salida de cada variante, comparada en posiciones y tokens revelados (crítica 3 de Codex), más la diferencia máxima de logits;
-   - el costo de copiar las filas activas de la caché, para la 1;
+   - para la 1, una prueba pareada `all` contra `active` sobre los mismos estados, con sobrevivientes no consecutivas y padding distinto: decisiones de PARD comparadas por id de fila original, y el tiempo de la selección de caché, el forward y la vuelta de los logits medidos juntos (segunda ronda de Codex, crítica 3);
    - opcional: `--profile` con `torch.profiler`.
 
 ### Límites de aceptación, fijados antes de medir (crítica 1 de Codex)
@@ -189,16 +190,21 @@ Propuesta; decide Ciro:
 
 - **Repetibilidad:** las dos pasadas de M2 `peft-fp32` con `keep` y B = 32 tienen que dar salidas idénticas. Si no, esa divergencia es el piso y se reporta.
 - **Decisiones (fase 1):** la selección de PARD difiere de `peft-fp32` en ≤ 5 % de los estados fijos.
-- **De punta a punta (fase 2), mismos batches, B = 32, pareado contra M2 `peft-fp32` de la misma sesión, n = 200:** tokens por forward con IC 95 % dentro de ±0,10 (M2 − M1 fue +0,34); aciertos con cota inferior del IC 95 % ≥ −0,05 (el δ del preregistro). La tasa de salidas idénticas se reporta, sin umbral.
-- `drop` y la compactación se juzgan igual, contra `keep`.
+- **Métricas de punta a punta (fase 2), mismos batches, B = 32, pareado contra M2 `peft-fp32` de la misma sesión, n = 200:** tokens por forward con IC 95 % dentro de ±0,10 (M2 − M1 fue +0,34); aciertos con cota inferior del IC 95 % ≥ −0,05 (el δ del preregistro).
+- **Divergencia de las salidas, a igual batch (segunda ronda de Codex, crítica 1):** con las métricas solas, una variante podría cambiar el texto de los 200 ítems y pasar igual. Dos niveles:
+  - *reemplazo directo*: ≥ 90 % de salidas idénticas a M2 `peft-fp32` de la misma sesión, además de las métricas;
+  - *mismas métricas agregadas*: cumple las métricas pero no el 90 %. Se puede usar, pero se describe así ("conserva la velocidad y los aciertos agregados"), no como el mismo modelo.
+- `drop` y la compactación se juzgan igual, contra `keep` del mismo modelo y variante.
 - La diferencia entre B = 1 y B = 32 se reporta aparte, como deriva por batch, no como límite.
+- **Velocidad:** cada decisión tiene un comparador fijo: una variante contra M2 `peft-fp32` con la misma política; una política contra `keep` del mismo modelo y variante. Gana si el total de los mismos batches es menor en las dos pasadas de B = 32; si gana en una sola, es inconcluso (segunda ronda de Codex, crítica 5).
 
-### Fase 1: microbenchmark en la L4 (~30 min)
+### Fase 1: microbenchmark en la L4 (~35 min)
 
 - Variantes: M0 (modelo base cargado aparte), `peft-fp32`, `peft-bf16`, `fused-bf16`, `merged-bf16`.
-- B ∈ {1, 8, 32} × 2 largos de caché (~150 y ~450) × 10 forwards de calentamiento + 50 medidos. B = 8 queda exploratorio.
-- Fidelidad de decisiones como arriba; profiler de un forward a B = 32 para M0 y `peft-fp32`.
-- Pasa a la fase 2 la variante más rápida que cumpla el límite de decisiones, y queda de reserva la siguiente. Si ninguna cumple, se para y se le pregunta a Ciro.
+- B ∈ {1, 2, 4, 8, 16, 32} × 2 largos de caché (~150 y ~450) × 10 forwards de calentamiento + 50 medidos. Los B chicos importan porque con compactación la mayoría de los forwards tienen menos de 8 filas.
+- Fidelidad de decisiones como arriba; prueba pareada de la compactación; profiler de un forward a B = 32 para M0 y `peft-fp32`.
+- Elección de la variante del adapter: la más rápida que cumpla el límite de decisiones, en dos rankings: a B = 32 (para `keep`) y con los tiempos por B pesados por la distribución de filas activas de las trazas (para la compactación). Puede ganar una distinta en cada uno. Queda de reserva la siguiente.
+- Si ninguna variante cumple, se cancelan solo sus corridas: las de `keep`, `drop` y compactación con el adapter de hoy se hacen igual (segunda ronda de Codex, crítica 2). Si la compactación falla su prueba pareada, se cancelan sus corridas y se pregunta a Ciro.
 
 ### Fase 2: de punta a punta en la L4
 
@@ -209,14 +215,15 @@ Los ítems de MGSM-es, PARD τ 0,9, los mismos batches congelados, salidas guard
 | M0, `keep` | 32 | 200 | ~7,4 |
 | M2 `peft-fp32`, `keep` | 32 | 200 | ~9,1 |
 | M2 mejor variante, `keep` | 32 | 200 | ~7,1 |
+| M0, `drop` | 32 | 200 | ~4,9 |
 | M2 `peft-fp32`, `drop` | 32 | 200 | ~6,0 |
 | M0, compactación | 32 | 200 | ~3,4 |
 | M2 `peft-fp32`, compactación | 32 | 200 | ~3,5 |
-| M2 mejor variante, compactación | 32 | 200 | ~2,9 |
+| M2 mejor variante para compactación | 32 | 200 | ~2,9 |
 | M0, M2 `peft-fp32`, M2 mejor variante | 1 | 100 | ~5 cada uno `[hipótesis: ~100 forwards × ~25-30 ms]` |
 
-- B = 32: ~39 min por pasada, ~79 min las dos. B = 1: ~15 min por pasada, ~30 min las dos.
-- La decisión de adoptar algo se toma a B = 32 (dos pasadas); B = 1 también tiene dos pasadas, así que su lectura de tiempo vale, pero no se usa para la fidelidad.
+- B = 32: ~44 min por pasada, ~88 min las dos. B = 1: ~15 min por pasada, ~30 min las dos.
+- La decisión de adoptar algo se toma a B = 32 (dos pasadas, regla de velocidad de arriba); B = 1 también tiene dos pasadas, así que su lectura de tiempo vale, pero no se usa para la fidelidad.
 
 ### Fase 3: lectura, sin GPU
 
@@ -229,12 +236,12 @@ Los ítems de MGSM-es, PARD τ 0,9, los mismos batches congelados, salidas guard
 | | L4-h |
 |---|---|
 | arranque, `git pull`, cargas y calentamientos | ~0,4 |
-| fase 1 | ~0,5 |
-| fase 2, B = 32 | ~1,3 |
+| fase 1 | ~0,6 |
+| fase 2, B = 32 | ~1,5 |
 | fase 2, B = 1 | ~0,5 |
-| total | ~2,7 (~3,5 con 30 % de margen) |
+| total | ~3,0 (~3,9 con 30 % de margen) |
 
-A 0,74-0,85 USD/h: **~2,0-3,0 USD** `[hipótesis: precio, como en [[2026-12-05-ft-es-eval]]]`. Quedan ~12 USD de crédito. Versión mínima (~1,4 L4-h, ~1,0-1,2 USD): fase 1 completa más una sola pasada a B = 32 de M0 y M2 `peft-fp32` con `keep` y con compactación, y de M2 con la mejor variante y `keep`; sin B = 1 ni repetición.
+A 0,74-0,85 USD/h: **~2,2-3,3 USD** `[hipótesis: precio, como en [[2026-12-05-ft-es-eval]]]`. Quedan ~12 USD de crédito. Versión mínima (~1,5 L4-h, ~1,1-1,3 USD): fase 1 completa más una sola pasada a B = 32 de M0 y M2 `peft-fp32` con `keep` y con compactación, y de M2 con la mejor variante y `keep`; sin `drop`, sin B = 1 y sin repetición, así que no puede aplicar la regla de velocidad de dos pasadas: solo ordena.
 
 ### Lo que no cambia
 
@@ -259,6 +266,18 @@ Codex (GPT-6.2-Astra, esfuerzo high, del archivo personal `~/.claude/codex-revie
 | 9 | B = 1 tenía una sola pasada y B = 8 solo estados fijos, así que no podían cumplir el criterio de velocidad. | B = 1 con dos pasadas sobre 100 ítems; B = 8 queda exploratorio. |
 | 10 | La "mediana de \|ΔW\|/\|W\|" era una razón de medianas. | Ahora se mide elemento por elemento, en unidades de la grilla de bf16 de cada peso (mediana 2,5). |
 
+Segunda ronda (la única recheck que permite la skill), sobre `c3bdf21`: Codex reprodujo las seis tablas de `analyze_traces.py` desde las trazas y dio por resueltos los 10 hallazgos; `VERDICT: needs-attention` por 7 nuevos. Los confirmé y los resolví sin otra vuelta de Codex: estos cambios no los revisó.
+
+| # | Hallazgo de Codex | Cómo se resolvió |
+|---|---|---|
+| 1 | Los límites de punta a punta dejan pasar una variante que cambie el texto de los 200 ítems con las mismas métricas. | Límite de divergencia a igual batch: "reemplazo directo" con ≥ 90 % de salidas idénticas; si no, "mismas métricas agregadas", descrito así. El 90 % es propuesta: decide Ciro. |
+| 2 | Si ninguna variante del adapter pasa la fase 1, el plan se paraba antes de medir la compactación y `drop`, que usan el adapter de hoy. | Solo se cancelan las corridas de la variante; `keep`, `drop` y compactación con el adapter de hoy se hacen siempre. |
+| 3 | Con compactación, 1.119 de 1.762 forwards de decode de M2 tienen menos de 8 filas activas (460 con una); faltaba una prueba pareada de la compactación y la variante elegida a B = 32 puede perder ahí. | Confirmado (M0: 57 % con menos de 8, 21 % con una). Prueba pareada `all` contra `active` por id de fila original; B ∈ {1, 2, 4, 8, 16, 32} en la fase 1 y un segundo ranking pesado por las filas activas. |
+| 4 | Faltaba M0 con `drop`, así que la relación M2/M0 con `drop` no se podía medir. | Agregado a la fase 2 (~4,9 min por pasada). |
+| 5 | Con dos pasadas no había regla de velocidad: un resultado partido no tenía salida. | Comparador fijo por decisión; gana si es más rápida en las dos pasadas, si no es inconcluso. |
+| 6 | El `addmm_` propuesto falla con `x` de 3 dimensiones. | Fórmula corregida (`x.reshape(-1, d_in)`) y test en CPU con entradas [B, 32, d]. |
+| 7 | Redondeo: la misma relación salía 0,904 y 0,903. | Las relaciones salen de los totales sin redondear. |
+
 ## Preguntas abiertas
 
 - ¿El error de §4 se mantiene con activaciones reales (outliers) y de punta a punta? Lo responde la fase 1.
@@ -266,4 +285,4 @@ Codex (GPT-6.2-Astra, esfuerzo high, del archivo personal `~/.claude/codex-revie
 - ¿A B = 1 qué pesa más: leer los pesos, los lanzamientos de kernels de LoRA o el arnés? Lo diría el profiler a B = 1, si se agrega.
 - ¿Por qué el decode de M0 crece de 173 a 273 ms con la caché? `[hipótesis: SDPA con máscara explícita]`. No es del adapter; afecta todas las mediciones de velocidad del proyecto.
 - ¿Conviene, para el paper, reportar la velocidad con compactación o a B = 1 además de la del protocolo? Decide Ciro después de la fase 2.
-- Límites de aceptación: ¿5 % de decisiones y ±0,10 de tokens por forward están bien? Decide Ciro.
+- Límites de aceptación: ¿5 % de decisiones, ±0,10 de tokens por forward y 90 % de salidas idénticas para "reemplazo directo" están bien? Decide Ciro.

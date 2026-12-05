@@ -297,8 +297,8 @@ def main() -> None:
                     "ratio_to_m0_keep_now": round(total / timing["M0"], 3),
                 }
             )
-        for r in proj[-len(variants) :]:
-            r["ratio_to_m0_same_policy"] = round(r["total_s"] / totals["M0"], 3)
+        for r in proj[-len(variants) :]:  # from the unrounded totals
+            r["ratio_to_m0_same_policy"] = round(totals[r["variant"]] / totals["M0"], 3)
 
     write("forward_times.csv", times)
     write("decode_by_ctx.csv", ctx_rows)
