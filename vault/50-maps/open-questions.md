@@ -169,6 +169,7 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - Next.js 16.4.2: `pnpm build` avisó de una vulnerabilidad de seguridad conocida (2026-11-26). Actualizar es un cambio de dependencia: lo decide el equipo.
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.
 - Presupuesto de GPU del MCP y del agente (2026-12-05, [[2026-12-05-mcp-real-model]]): la primera generación se cobra la carga del modelo (69 s con el 1.5B en la laptop) porque el servidor carga diferido. ¿Se descuenta la carga, o se carga el modelo al arrancar `serve.py`? Sin decidir.
+- Marcas de fallas de la demo ([[2026-12-04-reply-failure-flags]]): ¿cuántos falsos positivos tienen los detectores (palabras rotas, idioma, bucles) sobre las respuestas de s004? Sin anotación humana no se sabe; si se van a citar porcentajes en la presentación, haría falta una planilla ciega (opción C).
 
 ## Experimento Nemotron (smoke del 2026-11-28)
 
