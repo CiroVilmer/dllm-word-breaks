@@ -75,9 +75,18 @@ class HarnessBackend:
         self.entry = get_entry(model_key)
         self._loader = loader
         self._loaded: tuple[Any, Any] | None = None
+        # True after a release with hold (persona run with --swap-models): the GPU is lent to
+        # another model, so a job must not reload this one behind its back (OOM). Only an
+        # explicit load gives it back.
+        self.held = False
 
     def _load(self, cfg) -> tuple[Any, Any]:
         if self._loaded is None:
+            if self.held:
+                raise RuntimeError(
+                    "the model was released to free the GPU (a persona run with --swap-models "
+                    "is using it): try again when the run ends"
+                )
             if self._loader is not None:
                 self._loaded = self._loader()
             else:
@@ -90,10 +99,13 @@ class HarnessBackend:
 
     def load(self, settings: DecodeSettings) -> None:
         """Load now, so the first job of a round does not pay the load (design 2026-12-04)."""
+        self.held = False
         self._load(settings.to_run_config(self.model_key, batch_size=1))
 
-    def release(self) -> None:
-        """Drop the model and give its cached CUDA memory back; the next job reloads it."""
+    def release(self, hold: bool = True) -> None:
+        """Drop the model and give its cached CUDA memory back. With `hold`, jobs fail until the
+        next explicit `load` (see `held`); without it, the next job reloads the model."""
+        self.held = hold
         self._loaded = None
         gc.collect()
         if torch.cuda.is_available():

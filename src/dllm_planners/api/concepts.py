@@ -36,10 +36,11 @@ CONCEPTS: tuple[Concept, ...] = (
     ),
     Concept(
         "agent-loop",
-        "Loop de agente (ReAct)",
-        "Agent loop (ReAct)",
-        "El modelo razona, pide una tool, el harness la ejecuta, el resultado vuelve al modelo, y "
-        "se repite hasta que responde sin pedir tools.",
+        "Loop de agente",
+        "Agent loop",
+        "El modelo pide una tool, el harness la ejecuta, el resultado vuelve al modelo, y se "
+        "repite hasta que responde sin pedir tools. Es de la familia ReAct, pero sin un paso de "
+        "razonamiento explícito obligatorio entre acciones.",
         ("src/dllm_planners/agents/loop.py", "src/dllm_planners/agents/qwen_format.py"),
     ),
     Concept(
@@ -55,15 +56,17 @@ CONCEPTS: tuple[Concept, ...] = (
         "MCP",
         "MCP",
         "Model Context Protocol: una forma estándar de exponer tools a cualquier cliente de "
-        "agente (por ejemplo Claude Code).",
+        "agente. Probado el 2026-12-05 con Fast-dLLM v2 1.5B real y Claude Code como agente "
+        "(vault/30-experiments/2026-12-05-mcp-real-model.md).",
         ("src/dllm_planners/agents/mcp_server.py", "scripts/mcp_server.py"),
     ),
     Concept(
         "memory-state",
         "Memoria / estado",
         "Memory / state",
-        "Lo que persiste entre pasos (el historial de la conversación, los resultados de las "
-        "tools) y entre sesiones (los transcripts guardados).",
+        "Lo que persiste entre pasos de una sesión: el historial de la conversación y los "
+        "resultados de las tools. Los transcripts se guardan, pero ningún agente los relee: no "
+        "hay memoria entre sesiones.",
         ("src/dllm_planners/agents/loop.py", "src/dllm_planners/agents/personas.py"),
     ),
     Concept(
@@ -90,7 +93,9 @@ CONCEPTS: tuple[Concept, ...] = (
         "planning",
         "Planificación",
         "Planning",
-        "El agente escribe un plan antes de actuar, y el plan queda registrado.",
+        "El agente escribe un plan antes de actuar, y el plan queda registrado. Implementación "
+        "mínima: el prompt lo pide y el loop guarda el texto del primer turno; nada obliga a "
+        "seguirlo.",
         ("src/dllm_planners/agents/loop.py",),
     ),
     Concept(
@@ -98,7 +103,8 @@ CONCEPTS: tuple[Concept, ...] = (
         "Evaluación",
         "Evaluation",
         "Medir si el agente hizo bien la tarea: tareas con respuesta conocida, calificadas por "
-        "conclusión, trazabilidad y presupuesto.",
+        "conclusión, trazabilidad (incluye que las tools que cita hayan respondido sin error) y "
+        "presupuesto.",
         ("src/dllm_planners/agents/evaluation.py", "configs/agent_eval/tasks.yaml"),
     ),
     Concept(

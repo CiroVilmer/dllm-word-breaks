@@ -185,3 +185,20 @@ def test_broken_word_spans_come_from_the_detector_rows():
     scorers = Scorers(text=base.text, broken=broken, language=base.language)
     (flag,) = reply_flags(result("la ecuación dos dos"), {}, "es", scorers)
     assert (flag["words"][0]["start"], flag["words"][0]["end"]) == (12, 15)
+
+
+def test_loop_label_matches_the_highlight_when_occurrences_overlap():
+    """Inspector finding 2026-12-05: "la" x 14 said "se repite 9 veces" but highlighted 2 spans.
+    Now the unit is "la", one span covers the run, and the count is 14."""
+    text = "Dijo " + " ".join(["la"] * 14) + " y se fue."
+    flag = loop_flag(text)
+    assert flag["phrase"] == "la" and flag["repeats"] == 14
+    assert [text[a:b] for a, b in flag["spans"]] == [" ".join(["la"] * 14)]
+    no = loop_flag(" ".join(["no"] * 8))
+    assert (no["phrase"], no["repeats"], len(no["spans"])) == ("no", 8, 1)
+
+
+def test_loop_of_a_two_word_unit():
+    text = " ".join(["muy bien"] * 5)
+    flag = loop_flag(text)
+    assert flag["phrase"] == "muy bien" and flag["repeats"] == 5 and len(flag["spans"]) == 1

@@ -134,6 +134,7 @@ def test_swap_models_records_swaps_and_releases_the_server(tmp_path):
     steps = [e["step"] for e in events if e["kind"] == "swap"]
     assert steps[0] == "server_release" and "server_load" in steps
     assert worker.backend.loaded is False  # the run ends with the server's model released
+    assert worker.backend.held is False  # and without hold: the next web chat reloads it
     run = json.loads((session / "run.json").read_text(encoding="utf-8"))
     assert run["swap_models"] is True
 

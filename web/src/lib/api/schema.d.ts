@@ -235,7 +235,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Model Release */
+        /**
+         * Model Release
+         * @description `hold=false`: the next request reloads the model (the end of a persona run).
+         */
         post: operations["model_release_api_chat_model_release_post"];
         delete?: never;
         options?: never;
@@ -2751,7 +2754,9 @@ export interface operations {
     };
     model_release_api_chat_model_release_post: {
         parameters: {
-            query?: never;
+            query?: {
+                hold?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2765,6 +2770,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelControlOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

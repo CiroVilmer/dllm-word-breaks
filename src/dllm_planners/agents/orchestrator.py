@@ -105,6 +105,7 @@ class Orchestrator:
         # round, for two models that do not fit together (design 2026-12-04)
         self.swap = swap
         self.round: int | None = None
+        self.info: dict | None = None
 
     # ---- run ----------------------------------------------------------------------------------
 
@@ -124,7 +125,40 @@ class Orchestrator:
             reason = stop.reason
         except KeyboardInterrupt:  # any window not handled below still ends with a record
             reason = "interrupted"
+        if self.swap:
+            self._restore_gpu()
         return self._finish(reason, rounds)
+
+    def _restore_gpu(self) -> None:
+        """With --swap-models, a run can stop anywhere in a round (a limit, an error, Ctrl-C).
+        Whatever the point, end in one state: the persona model released and the server's model
+        released without hold, so the GPU is free and the next web chat reloads it (mid-round the
+        server's model could be left loaded, or held so that chats fail). Best effort: a failure
+        is a warning, never a crash."""
+        if self.info is None:
+            return  # the run never reached the server
+        steps = (
+            ("final_persona_release", getattr(self.model, "release", lambda: None)),
+            ("final_server_release", lambda: self.client.release_model(hold=False)),
+        )
+        for step, fn in steps:
+            t0 = self.clock()
+            try:
+                server_s = fn()
+            except KeyboardInterrupt:
+                self._write("warning", message=f"{step} skipped: interrupted")
+                return
+            except Exception as exc:
+                self._write("warning", message=f"{step} failed: {exc}")
+                return
+            seconds = self.clock() - t0
+            self._write(
+                "swap",
+                step=step,
+                round=self.round,
+                seconds=server_s if server_s is not None else seconds,
+                wall_s=seconds,
+            )
 
     def _start(self) -> None:
         try:

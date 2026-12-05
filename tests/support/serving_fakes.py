@@ -63,14 +63,17 @@ class FakeBackend:
         self.requests: dict = {}  # request_id -> the GenerationRequest the backend received
         self.controls: list[str] = []  # "load" / "release", in order
         self.loaded = False
+        self.held = False
 
     def load(self, settings) -> None:
         self.controls.append("load")
         self.loaded = True
+        self.held = False
 
-    def release(self) -> None:
+    def release(self, hold: bool = True) -> None:
         self.controls.append("release")
         self.loaded = False
+        self.held = hold
 
     def run(self, requests):
         index = len(self.calls)

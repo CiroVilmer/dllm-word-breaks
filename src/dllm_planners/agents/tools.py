@@ -57,14 +57,17 @@ class Budget:
     max_gpu_s: float = 600.0
     used_generations: int = 0
     used_batch_gpu_s: float = 0.0
+    hint: str = ""  # appended to "budget spent" (MCP: how a person resets it)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def spent(self) -> str | None:
         if self.used_generations >= self.max_generations:
-            return f"budget spent: {self.used_generations} of {self.max_generations} generations"
-        if self.used_batch_gpu_s >= self.max_gpu_s:
-            return f"budget spent: {self.used_batch_gpu_s:.1f} of {self.max_gpu_s} GPU seconds"
-        return None
+            problem = f"budget spent: {self.used_generations} of {self.max_generations} generations"
+        elif self.used_batch_gpu_s >= self.max_gpu_s:
+            problem = f"budget spent: {self.used_batch_gpu_s:.1f} of {self.max_gpu_s} GPU seconds"
+        else:
+            return None
+        return f"{problem}{self.hint}"
 
     def reserve(self) -> str | None:
         """Take one generation, or say why not. Check and take under one lock, so concurrent
@@ -86,9 +89,11 @@ class Budget:
 
     @classmethod
     def from_log(cls, log_path: Path, max_generations: int, max_gpu_s: float) -> Budget:
-        """The budget a previous session left: every logged `charged_gpu_s` is one generation. A
-        line that does not parse (a crash mid-write) is charged one generation if it mentions
-        generate, with no GPU seconds: conservative, and the server still starts."""
+        """The budget a previous session left: every logged `charged_gpu_s` is one generation,
+        and a `gpu_s_correction` (a timed-out generation that finished later) adjusts its GPU
+        seconds. Only lines after the last `budget_reset` count (`reset_log`). A line that does
+        not parse (a crash mid-write) is charged one generation if it mentions generate, with no
+        GPU seconds: conservative, and the server still starts."""
         budget = cls(max_generations=max_generations, max_gpu_s=max_gpu_s)
         if not Path(log_path).exists():
             return budget
@@ -100,10 +105,27 @@ class Budget:
                 if '"generate"' in line:
                     budget.used_generations += 1
                 continue
+            if not isinstance(entry, dict):
+                continue
+            if "budget_reset" in entry:
+                budget.used_generations, budget.used_batch_gpu_s = 0, 0.0
             if "charged_gpu_s" in entry:
                 budget.used_generations += 1
                 budget.used_batch_gpu_s += float(entry["charged_gpu_s"])
+            if "gpu_s_correction" in entry:
+                budget.used_batch_gpu_s += float(entry["gpu_s_correction"])
+        budget.used_batch_gpu_s = max(0.0, budget.used_batch_gpu_s)
         return budget
+
+    @staticmethod
+    def reset_log(log_path: Path, reason: str = "") -> None:
+        """Start a new budget: earlier generations in the log no longer count (a person's
+        decision, e.g. `scripts/mcp_server.py --reset-budget`). The log itself is kept."""
+        path = Path(log_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {"budget_reset": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "reason": reason}
+        with path.open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def _units(row: dict) -> dict[str, float]:
@@ -137,7 +159,7 @@ class GenerateInput(_Input):
 
 
 class RequestRef(_Input):
-    request_id: str
+    request_id: str  # the request_id generate returned (its run_id is accepted too)
 
 
 class CompareInput(_Input):
@@ -179,7 +201,7 @@ class ToolBox:
         budget: Budget,
         log_path: Path | None = None,
         *,
-        wait_timeout_s: float = 600.0,
+        wait_timeout_s: float = 300.0,
     ):
         self.client = client
         self.budget = budget
@@ -187,6 +209,33 @@ class ToolBox:
         self.wait_timeout_s = wait_timeout_s
         self._local = threading.local()  # per-call charge: calls may run in parallel threads
         self._log_lock = threading.Lock()
+        # run_id -> request_id of the generations this toolbox (or its log) has seen: agents
+        # mix the two ids up, so the read tools accept either
+        self._aliases: dict[str, str] = {}
+        # request_id -> GPU seconds charged provisionally when the wait timed out; corrected
+        # to the real batch time once the server finishes it (`_reconcile`)
+        self._pending: dict[str, float] = {}
+        self._state_lock = threading.Lock()
+        self._load_log_state()
+
+    def _load_log_state(self) -> None:
+        if self.log_path is None or not self.log_path.exists():
+            return
+        for line in self.log_path.read_text(encoding="utf-8").splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            out = entry.get("output")
+            if entry.get("tool") == "generate" and isinstance(out, dict):
+                if out.get("run_id") and out.get("request_id"):
+                    self._aliases[out["run_id"]] = out["request_id"]
+            if entry.get("pending_request_id") and "charged_gpu_s" in entry:
+                self._pending[entry["pending_request_id"]] = float(entry["charged_gpu_s"])
+            if entry.get("tool") == "_reconcile":
+                self._pending.pop((entry.get("input") or {}).get("request_id"), None)
 
     # --- dispatch -----------------------------------------------------------------------------
 
@@ -194,6 +243,7 @@ class ToolBox:
         """Validate, run, map errors to `{"error": ...}`, log. Never raises for agent mistakes."""
         start = time.monotonic()
         self._local.charged = None
+        self._local.pending = None
         spec = SPECS.get(name)
         try:
             if spec is None:
@@ -219,6 +269,14 @@ class ToolBox:
         charged = getattr(self._local, "charged", None)
         if charged is not None:
             entry["charged_gpu_s"] = charged
+        pending = getattr(self._local, "pending", None)
+        if pending is not None:
+            entry["pending_request_id"] = pending
+        self._append(entry)
+
+    def _append(self, entry: dict) -> None:
+        if self.log_path is None:
+            return
         line = json.dumps(entry, ensure_ascii=False, default=str) + "\n"
         with self._log_lock:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -227,12 +285,49 @@ class ToolBox:
 
     # --- helpers ------------------------------------------------------------------------------
 
+    def _bundle(self, ref: str) -> dict:
+        """The bundle of a finished generation, by its request_id or its run_id (agents confuse
+        them: generate returns both). An unknown id says which id to pass."""
+        request_id = self._aliases.get(ref, ref)
+        try:
+            return self.client.bundle(request_id)
+        except ServerError as exc:
+            hint = ""
+            if exc.status_code in (404, 422):
+                hint = " (pass the request_id or run_id that generate returned)"
+            raise ToolError(f"request {ref}: {exc}{hint}") from exc
+
+    def _reconcile(self) -> None:
+        """Correct the provisional charge of timed-out generations the server has since
+        finished: the budget then holds their real batch time."""
+        with self._state_lock:
+            pending = list(self._pending.items())
+        for rid, provisional in pending:
+            try:
+                record = self.client.finished_record(rid)
+            except (ServerUnavailable, ServerError):
+                continue
+            if record is None:
+                continue  # still queued or running: the provisional charge stands
+            actual = max(0.0, float(record["finished_at"]) - float(record["started_at"]))
+            with self._state_lock:
+                if self._pending.pop(rid, None) is None:
+                    continue  # another thread did it
+            self.budget.add_gpu(actual - provisional)
+            if record.get("run_id"):
+                self._aliases[record["run_id"]] = rid
+            self._append(
+                {
+                    "tool": "_reconcile",
+                    "input": {"request_id": rid},
+                    "output": {"provisional_gpu_s": provisional, "gpu_s": actual},
+                    "gpu_s_correction": actual - provisional,
+                }
+            )
+
     def _scored(self, request_id: str) -> tuple[dict, dict]:
         """(bundle, sample row with the word counts the reports pool)."""
-        try:
-            bundle = self.client.bundle(request_id)
-        except ServerError as exc:
-            raise ToolError(f"request {request_id}: {exc}") from exc
+        bundle = self._bundle(request_id)
         rows = score_sample(bundle["result"], bundle["manifest"])
         sample = next(r for r in rows if r["kind"] == "sample")
         counts = Counter()
@@ -248,6 +343,7 @@ class ToolBox:
         return {**self.client.planners(), "model": self.client.info()["model_key"]}
 
     def generate(self, inp: GenerateInput) -> dict:
+        self._reconcile()
         problem = self.budget.reserve()
         if problem:
             raise ToolError(problem)
@@ -263,15 +359,23 @@ class ToolBox:
         try:
             record = self.client.wait_record(rid, timeout_s=self.wait_timeout_s)
         except TimeoutError as exc:
+            # Unknown GPU time so far: charge the wait, provisionally. The next generate or
+            # budget_status replaces it with the real batch time once the server finishes it.
             self._local.charged = self.wait_timeout_s
+            self._local.pending = rid
+            with self._state_lock:
+                self._pending[rid] = self.wait_timeout_s
             self.budget.add_gpu(self.wait_timeout_s)
             raise ToolError(
                 f"generation {rid} still pending or running after {self.wait_timeout_s} s; charged "
-                f"one generation and {self.wait_timeout_s} GPU seconds"
+                f"one generation and {self.wait_timeout_s} GPU seconds for now (corrected to the "
+                "real time when it finishes; check budget_status later)"
             ) from exc
         gpu_s = max(0.0, record["finished_at"] - record["started_at"])
         self._local.charged = gpu_s
         self.budget.add_gpu(gpu_s)
+        if record.get("run_id"):
+            self._aliases[record["run_id"]] = rid
         if record["status"] != "ok":
             raise ToolError(f"generation {rid} failed: {record['error']}")
         bundle, row = self._scored(rid)
@@ -291,10 +395,7 @@ class ToolBox:
         }
 
     def get_trace_summary(self, inp: RequestRef) -> dict:
-        try:
-            bundle = self.client.bundle(inp.request_id)
-        except ServerError as exc:
-            raise ToolError(f"request {inp.request_id}: {exc}") from exc
+        bundle = self._bundle(inp.request_id)
         sizes = [len(row["chosen"]) for row in bundle["steps"] if row["chosen"]]
         summary = bundle["summary"]
         return {
@@ -397,12 +498,19 @@ class ToolBox:
         return {**head, "rows": rows}
 
     def budget_status(self, _: NoInput) -> dict:
+        self._reconcile()
         b = self.budget
-        return {
+        out = {
             "generations": {"used": b.used_generations, "max": b.max_generations},
             "batch_gpu_s": {"used": round(b.used_batch_gpu_s, 3), "max": b.max_gpu_s},
             "caveats": BUDGET_CAVEATS,
         }
+        if self._pending:
+            out["provisional"] = {
+                "request_ids": sorted(self._pending),
+                "note": "timed out: charged the wait until the server finishes them",
+            }
+        return out
 
 
 EXPLORATORY = "Numbers are exploratory, never paper results."
@@ -424,7 +532,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ToolSpec(
         "get_trace_summary",
         "How a finished generation was revealed: tokens revealed per step, co-revealed tokens, "
-        f"forced reveals, mean confidence. Free. {EXPLORATORY}",
+        "forced reveals, mean confidence. Pass the request_id generate returned (its run_id also "
+        f"works). Free. {EXPLORATORY}",
         RequestRef,
     ),
     ToolSpec(
@@ -435,7 +544,8 @@ TOOLS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         "compare",
-        "Compare two groups of finished generations (request ids) of the same model: pooled "
+        "Compare two groups of finished generations (the request_ids generate returned; run_ids "
+        "also work) of the same model: pooled "
         "kept_tokens_per_reveal_fwd (as in the committed reports) and broken-word rate, with n, "
         "95% bootstrap CIs per side and of the difference b - a (not paired). Free. "
         f"{EXPLORATORY}",

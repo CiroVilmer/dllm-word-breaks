@@ -3,6 +3,7 @@
 # (results/cp4-dllm-mgsm/report.json, results/cp3-dllm-mgsm/report.json); numbers to 2 decimals.
 # expected_answer: alternatives for the final 'ANSWER:' line the system prompt asks for.
 # A must_mention entry may list alternatives separated by "|" (the model may answer in Spanish).
+# must_call: tools that must return a result without error (a name twice: two calls).
 # Agent numbers are exploratory, never paper results.
 tasks:
   - id: cp4-pard-language-gap
@@ -37,3 +38,7 @@ tasks:
     must_mention: []
     must_cite: []
     max_generations: 2
+    # its numbers are new, so the grade checks where they came from: both generations and the
+    # comparison must have succeeded (added 2026-12-05 after the s004 session passed with every
+    # compare call failing)
+    must_call: [generate, generate, compare]
