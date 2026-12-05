@@ -1,0 +1,7 @@
+kind,variant,extra_ms_per_decode_fwd_b32,m2_timing_s,ratio_to_m0
+"adapter path (B = 32, keep)",peft-fp32 (now),87.3,546.9,1.232
+"adapter path (B = 32, keep)",peft-bf16,36.5,462.7,1.042
+"adapter path (B = 32, keep)",fused-bf16,15.3,427.7,0.963
+"adapter path (B = 32, keep)",merged-bf16,0.0,402.3,0.906
+finished_rows drop (decode model time),M0,,keep 393.6 -> drop 254.6,"x0.65 (c0 12.5 ms, c1 6.30 ms/row)"
+finished_rows drop (decode model time),M2,,keep 501.1 -> drop 324.4,"x0.65 (c0 11.7 ms, c1 9.06 ms/row)"
