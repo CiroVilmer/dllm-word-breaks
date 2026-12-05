@@ -3,11 +3,13 @@
 # (specs/comparison_experiment/worker/run.sh, experiments.sh), without launching anything and without writing
 # under results/, plus `bench.py plan` on every ft-es spec (preregistration §9). Run as franco in ~/dllm-ft-es.
 # Prints PASS / FAIL / INFO per check and exits 1 if any check fails. MIN_DISK_GB (default 40, run.sh's default)
-# is the floor the launch will use (WORKER_MIN_DISK_GB).
+# is the floor the launch will use (WORKER_MIN_DISK_GB). CKPT (default 1) is the checkpoint to launch; for
+# CKPT > 1 it also checks the previous checkpoint's DONE and its HUMAN_APPROVED, newer than its LAUNCH END.
 set -u
 cd /home/franco/dllm-ft-es || exit 1
 export PATH="$HOME/.local/bin:$PATH"
 MIN_DISK_GB="${MIN_DISK_GB:-40}"
+CKPT="${CKPT:-1}"
 fail=0
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; fail=1; }
@@ -23,9 +25,19 @@ for f in $EXP_FILLED; do
   else ok "$f has no placeholders"; fi
 done
 [ -f "$EXP_FIRST_GATE" ] && ok "$EXP_FIRST_GATE exists" || bad "$EXP_FIRST_GATE is missing (a human creates it)"
-[ -e "$EXP_RESULTS/checkpoint-1/DONE" ] && bad "$EXP_RESULTS/checkpoint-1/DONE already exists" || ok "checkpoint-1 not done"
-[ -e "$EXP_RESULTS/checkpoint-1/RUNLOG.md" ] && info "checkpoint-1 RUNLOG.md exists: $(wc -l < "$EXP_RESULTS/checkpoint-1/RUNLOG.md") lines" || info "no checkpoint-1 RUNLOG.md yet"
-for req in $(exp_required_files 1); do
+CK="$EXP_RESULTS/checkpoint-$CKPT"
+[ -e "$CK/DONE" ] && bad "$CK/DONE already exists" || ok "checkpoint-$CKPT not done"
+[ -e "$CK/RUNLOG.md" ] && info "checkpoint-$CKPT RUNLOG.md exists: $(wc -l < "$CK/RUNLOG.md") lines" || info "no checkpoint-$CKPT RUNLOG.md yet"
+if [ "$CKPT" -gt 1 ]; then
+  PREV="$EXP_RESULTS/checkpoint-$((CKPT - 1))"
+  [ -f "$PREV/DONE" ] && ok "$PREV/DONE exists" || bad "$PREV/DONE is missing"
+  le=$(grep -E ' LAUNCH END ' "$PREV/RUNLOG.md" 2> /dev/null | tail -n 1 | awk '{print $2}')
+  if [ ! -f "$PREV/HUMAN_APPROVED" ]; then bad "$PREV/HUMAN_APPROVED is missing (a human creates it)"
+  elif [ -z "$le" ]; then bad "$PREV/RUNLOG.md has no LAUNCH END"
+  elif [ "$(stat -c %Y "$PREV/HUMAN_APPROVED")" -gt "$(date -u -d "$le" +%s)" ]; then ok "$PREV/HUMAN_APPROVED is newer than its LAUNCH END ($le)"
+  else bad "$PREV/HUMAN_APPROVED is not newer than its LAUNCH END ($le)"; fi
+fi
+for req in $(exp_required_files "$CKPT"); do
   # shellcheck disable=SC2086
   ls $req > /dev/null 2>&1 && ok "required $req" || bad "required $req is missing"
 done
