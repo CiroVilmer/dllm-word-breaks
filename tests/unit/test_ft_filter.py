@@ -384,19 +384,24 @@ KEY_ROWS = [
 ]
 
 
-def write_labelled(tmp_path, human: dict[str, str]):
-    """A labelled sheet and its key, in the export's formats (filter.SHEET_FIELDS, KEY_FIELDS)."""
+def question_of(i: int) -> str:
+    return f"¿pregunta número {i}?\nCon dos líneas."
+
+
+def write_labelled(tmp_path, human: dict[str, str], *, item_of=lambda i: f"gsm-{i}", name="key"):
+    """A labelled sheet and its key, in the export's formats (filter.SHEET_FIELDS, KEY_FIELDS):
+    row i holds the question of item gsm-i; `item_of` maps row i to the item the key names."""
     from dllm_planners.training.filter import KEY_FIELDS, SHEET_FIELDS
 
-    sheet, key = tmp_path / "sheet.csv", tmp_path / "key.csv"
+    sheet, key = tmp_path / "sheet.csv", tmp_path / f"{name}.csv"
     with sheet.open("w", encoding="utf-8", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=SHEET_FIELDS, lineterminator="\n")
         w.writeheader()
-        for row_id, *_ in KEY_ROWS:
+        for i, (row_id, *_) in enumerate(KEY_ROWS):
             w.writerow(
                 {
                     "row_id": row_id,
-                    "question": "q",
+                    "question": question_of(i),
                     "output_text": "o",
                     "human_answer": human[row_id],
                 }
@@ -408,7 +413,7 @@ def write_labelled(tmp_path, human: dict[str, str]):
             w.writerow(
                 {
                     "row_id": row_id,
-                    "item_id": f"gsm-{i}",
+                    "item_id": item_of(i),
                     "split": "train",
                     "source": SOURCE_GSM,
                     "status": status,
@@ -417,6 +422,20 @@ def write_labelled(tmp_path, human: dict[str, str]):
                 }
             )
     return sheet, key
+
+
+def export_record(key, items_sha: str = "items") -> dict:
+    """The parts of audit.manifest.json that score_audit and the CLI read."""
+    from dllm_planners.training.filter import sha256_file
+
+    return {
+        "inputs": {"dataset": {"items_sha256": items_sha}},
+        "drawn": {"kept": 3, "wrong_answer": 3},
+        "files": {"key.csv": sha256_file(key)},
+    }
+
+
+QUESTIONS = {f"gsm-{i}": question_of(i) for i in range(len(KEY_ROWS))}
 
 
 ALL_LABELLED = {
@@ -473,27 +492,90 @@ def test_score_audit_refuses_a_sheet_from_another_export(tmp_path):
     from dllm_planners.training.filter import score_audit
 
     sheet, key = write_labelled(tmp_path, ALL_LABELLED)
-    lines = sheet.read_text("utf-8").splitlines()
-    sheet.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")  # drop r005
+    with sheet.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    with sheet.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows(rows[:-1])  # drop r005
     with pytest.raises(ValueError, match="rows"):
         score_audit(sheet, key)
 
 
 def test_cli_audit_score_writes_the_report(tmp_path, capsys):
     sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    items = [
+        make_item(i, q, source=SOURCE_GSM, split="train", answer="1") for i, q in QUESTIONS.items()
+    ]
+    dataset = tmp_path / "prompts.jsonl"
+    write_items(items, dataset)
+    manifest = tmp_path / "audit.manifest.json"
+    manifest.write_text(json.dumps(export_record(key, dataset_sha256(items))), encoding="utf-8")
     cli = load_cli()
     out = tmp_path / "score.json"
-    args = ["audit-score", "--sheet", str(sheet), "--key", str(key), "--out", str(out)]
-    assert cli.main(args) == 0
+    base = ["audit-score", "--sheet", str(sheet), "--key", str(key)]
+    base += ["--manifest", str(manifest), "--dataset", str(dataset)]
+    assert cli.main([*base, "--out", str(out)]) == 0
     report = json.loads(out.read_text("utf-8"))
     assert report["verdict"] == "block"  # default threshold 0.10: 1/3 false accepts
     assert report["max_false_accept_rate"] == 0.10
+    assert report["bound"] == {"manifest": True, "questions": True}
     assert report["inputs"]["sheet"]["sha256"] and report["inputs"]["key"]["sha256"]
+    assert report["inputs"]["dataset"]["items_sha256"] == dataset_sha256(items)
     assert "block" in capsys.readouterr().out
-    assert cli.main(args) == 1  # never overwritten
+    assert cli.main([*base, "--out", str(out)]) == 1  # never overwritten
+    assert cli.main([*base, "--max-false-accept-rate", "nan"]) == 1
+    other = tmp_path / "other.jsonl"
+    write_items(items[:-1], other)
+    assert cli.main([*base[:-1], str(other)]) == 1  # not the dataset the export read
     bad = tmp_path / "bad.csv"
     bad.write_text("row_id,question,output_text,human_answer\nr999,q,o,1\n", encoding="utf-8")
-    assert cli.main(["audit-score", "--sheet", str(bad), "--key", str(key)]) == 1
+    assert cli.main(["audit-score", "--sheet", str(bad), *base[3:]]) == 1
+
+
+def test_score_audit_binds_the_key_to_its_export_and_items(tmp_path):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    record = export_record(key)
+    s = score_audit(sheet, key, max_false_accept_rate=0.5, manifest=record, questions=QUESTIONS)
+    assert s["verdict"] == "pass" and s["bound"] == {"manifest": True, "questions": True}
+    # another export of the same size: the same row ids, other items behind them
+    _, pilot = write_labelled(tmp_path, ALL_LABELLED, item_of=lambda i: f"gsm-{5 - i}", name="p")
+    with pytest.raises(ValueError, match="question"):
+        score_audit(sheet, pilot, questions=QUESTIONS)
+    with pytest.raises(ValueError, match="not the key"):
+        score_audit(sheet, pilot, manifest=record)
+    with pytest.raises(ValueError, match="per stratum"):
+        score_audit(sheet, key, manifest={**record, "drawn": {"kept": 50, "wrong_answer": 50}})
+    # a spreadsheet's line endings and trimmed blanks do not break the binding
+    text = sheet.read_text("utf-8").replace("\nCon dos", "\r\n  Con dos")
+    sheet.write_text(text, encoding="utf-8")
+    assert score_audit(sheet, key, questions=QUESTIONS, max_false_accept_rate=0.5)["verdict"] == (
+        "pass"
+    )
+
+
+@pytest.mark.parametrize("rate", [float("nan"), -0.1, 1.5])
+def test_score_audit_refuses_a_threshold_outside_0_1(tmp_path, rate):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    with pytest.raises(ValueError, match=r"\[0, 1\]"):
+        score_audit(sheet, key, max_false_accept_rate=rate)
+
+
+def test_score_audit_refuses_a_key_without_kept_rows(tmp_path):
+    from dllm_planners.training.filter import score_audit
+
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    key.write_text(key.read_text("utf-8").replace(",kept,", ",wrong_answer,"), encoding="utf-8")
+    with pytest.raises(ValueError, match="no kept row"):
+        score_audit(sheet, key)
+    header_only = tmp_path / "empty.csv"
+    header_only.write_text("row_id,question,output_text,human_answer\n", encoding="utf-8")
+    empty_key = tmp_path / "empty-key.csv"
+    empty_key.write_text(key.read_text("utf-8").splitlines()[0] + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no kept row"):
+        score_audit(header_only, empty_key)
 
 
 def test_score_audit_reads_a_sheet_saved_by_a_spanish_spreadsheet(tmp_path):

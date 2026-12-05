@@ -37,8 +37,19 @@ done
 command -v claude > /dev/null 2>&1 && ok "claude $(claude --version 2>&1 | head -n 1)" || bad "claude not on PATH"
 command -v uv > /dev/null 2>&1 && ok "uv $(command -v uv)" || bad "uv not on PATH"
 nvidia-smi > /dev/null 2>&1 && ok "nvidia-smi: $(nvidia-smi --query-gpu=name,memory.used --format=csv,noheader)" || bad "nvidia-smi fails"
-n_key=$(grep -c -E '^ANTHROPIC_API_KEY=.+' .env 2> /dev/null || true)
-[ "${n_key:-0}" -ge 1 ] && ok ".env has an ANTHROPIC_API_KEY line (value not printed)" || bad ".env has no ANTHROPIC_API_KEY line"
+# The launcher's precedence (run.sh): the environment, then WORKER_KEY_FILE (default
+# ~/.config/dllm-worker/anthropic.env), then the repo .env; quotes and CR stripped; must be non-empty.
+key_src=""
+if [ -n "${ANTHROPIC_API_KEY:-}" ]; then key_src="environment"
+else
+  for f in "${WORKER_KEY_FILE:-$HOME/.config/dllm-worker/anthropic.env}" .env; do
+    [ -f "$f" ] || continue
+    v="$(grep -E '^ANTHROPIC_API_KEY=' "$f" | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true)"
+    if [ -n "$v" ]; then key_src="$f"; break; fi
+  done
+  unset v
+fi
+[ -n "$key_src" ] && ok "ANTHROPIC_API_KEY found (from $key_src; value not printed)" || bad "no non-empty ANTHROPIC_API_KEY where run.sh looks"
 FREE_GB=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1048576 ))
 [ "$FREE_GB" -ge "$MIN_DISK_GB" ] && ok "free disk ${FREE_GB} GB >= ${MIN_DISK_GB}" || bad "free disk ${FREE_GB} GB < ${MIN_DISK_GB} (run.sh refuses unless WORKER_MIN_DISK_GB is lowered)"
 if [ -f "$EXP_STATE/lock" ] && kill -0 "$(cat "$EXP_STATE/lock")" 2> /dev/null; then bad "a worker holds $EXP_STATE/lock"; else ok "no live worker lock"; fi

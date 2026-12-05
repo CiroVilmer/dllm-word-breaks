@@ -32,13 +32,18 @@ audit.manifest.json in `--out-dir`) and key.csv in `--key-dir`, which must be gi
 un-blinds the sheet; never share or commit it. Both load fastText `lid.176`; no GPU, no model.
 
     uv run python scripts/ft_data.py audit-score --sheet datasets/ft-es/audit-v1/sheet.csv
-        --key datasets/ft-es/audit-v1-key/key.csv [--max-false-accept-rate 0.10] [--out F.json]
+        --key datasets/ft-es/audit-v1-key/key.csv
+        --manifest datasets/ft-es/audit-v1/audit.manifest.json
+        --dataset datasets/ft-es/prompts-v1.jsonl [--max-false-accept-rate 0.10] [--out F.json]
 
 `audit-score` un-blinds a labelled sheet through its key (`training.filter.score_audit`): false
 accepts among kept rows (human answer is not the gold), false rejects among `wrong_answer` rows
 (human answer is the gold), extraction disagreements, Wilson 95 % intervals, and a verdict for
 the data freeze: `incomplete` while a row is unlabelled, `block` above the false-accept rate,
-else `pass`. Its output names row ids only; the key itself stays private. No GPU, no model.
+else `pass`. It refuses a key that is not the export's (sha256 in the manifest), stratum counts
+that differ from the export's, a sheet row whose question is not the text of the item the key
+names, and a dataset other than the one the export read. Its output names row ids only; the key
+itself stays private. No GPU, no model.
 """
 
 import argparse
@@ -338,20 +343,36 @@ def cmd_audit(run: Path, dataset: Path, out_dir: Path, key_dir: Path, n: int, se
     return 0
 
 
-def cmd_audit_score(sheet: Path, key: Path, max_rate: float, out: Path | None) -> int:
+def cmd_audit_score(
+    sheet: Path, key: Path, manifest: Path, dataset: Path, max_rate: float, out: Path | None
+) -> int:
+    from dllm_planners.data.io import read_dataset
     from dllm_planners.training import filter as F
 
     if out is not None and out.exists():
         print(f"{out} exists: refusing to overwrite it", file=sys.stderr)
         return 1
     try:
-        report = F.score_audit(sheet, key, max_false_accept_rate=max_rate)
-    except (ValueError, KeyError) as exc:
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        items, items_sha = read_dataset(dataset)
+        want = ((record.get("inputs") or {}).get("dataset") or {}).get("items_sha256")
+        if want != items_sha:
+            raise ValueError(f"{dataset} is not the dataset this export read ({manifest})")
+        report = F.score_audit(
+            sheet,
+            key,
+            max_false_accept_rate=max_rate,
+            manifest=record,
+            questions={item.id: item.text for item in items},
+        )
+    except (ValueError, KeyError, OSError) as exc:
         print(f"audit-score: {exc}", file=sys.stderr)
         return 1
     report["inputs"] = {
         "sheet": {"path": str(sheet), "sha256": F.sha256_file(sheet)},
         "key": {"path": str(key), "sha256": F.sha256_file(key)},
+        "manifest": {"path": str(manifest), "sha256": F.sha256_file(manifest)},
+        "dataset": {"path": str(dataset), "items_sha256": items_sha},
     }
     report["created_utc"] = datetime.now(UTC).isoformat(timespec="seconds")
     if out is not None:
@@ -399,6 +420,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("audit-score", help="un-blind a labelled audit sheet and score it")
     s.add_argument("--sheet", type=Path, required=True, help="the labelled sheet.csv")
     s.add_argument("--key", type=Path, required=True, help="its key.csv")
+    s.add_argument("--manifest", type=Path, required=True, help="the export's audit.manifest.json")
+    s.add_argument("--dataset", type=Path, required=True, help="the prompt set the export read")
     s.add_argument(
         "--max-false-accept-rate",
         type=float,
@@ -408,7 +431,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", type=Path, help="write the report as JSON (never overwritten)")
     args = parser.parse_args(argv)
     if args.cmd == "audit-score":
-        return cmd_audit_score(args.sheet, args.key, args.max_false_accept_rate, args.out)
+        return cmd_audit_score(
+            args.sheet, args.key, args.manifest, args.dataset, args.max_false_accept_rate, args.out
+        )
     if args.cmd == "filter":
         return cmd_filter(args.run, args.dataset, args.out_dir, args.tag, args.allow_partial)
     if args.cmd == "audit":

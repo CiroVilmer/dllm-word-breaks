@@ -459,8 +459,18 @@ def _read_csv(path: Path, what: str) -> dict[str, dict[str, str]]:
     return {r["row_id"]: r for r in rows}
 
 
+def _norm_text(text: str) -> str:
+    """Whitespace-insensitive form of a cell, so a spreadsheet's line endings and trims match."""
+    return " ".join(text.split())
+
+
 def score_audit(
-    sheet_path: Path, key_path: Path, *, max_false_accept_rate: float = 0.10
+    sheet_path: Path,
+    key_path: Path,
+    *,
+    max_false_accept_rate: float = 0.10,
+    manifest: Mapping[str, Any] | None = None,
+    questions: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Un-blind a labelled extractor sheet (`export_audit`) through its key. Per stratum, on the
     labelled rows: a `kept` row whose human answer is not the gold one is a false accept (a wrong
@@ -470,16 +480,45 @@ def score_audit(
     `verdict`: `incomplete` while any row is unlabelled, else `block` when false accepts over
     labelled kept rows exceed `max_false_accept_rate` (Ciro, 2026-12-04: 0.10, i.e. more than 5
     of 50), else `pass`. Human answers follow the sheet's INSTRUCTIONS.txt: digits with '.' as
-    the decimal mark, or `none`; anything ambiguous is refused."""
+    the decimal mark, or `none`; anything ambiguous is refused.
+
+    Binding checks (every export names its rows r000.., so row ids alone cannot tell two exports
+    apart): with `manifest` (the export's audit.manifest.json) the key must be the file that
+    export wrote (its sha256) and hold the drawn count of each stratum; with `questions` (item id
+    -> prompt text of the dataset the export read) each sheet row's question must be the text of
+    the item the key names for that row. A key with no kept row is refused: it cannot judge
+    false accepts."""
+    import math
+
     from dllm_planners.analysis.ft_es import _human_answer
     from dllm_planners.scoring.extractors import wilson_ci
 
+    rate = float(max_false_accept_rate)
+    if math.isnan(rate) or not 0.0 <= rate <= 1.0:
+        raise ValueError(f"max_false_accept_rate must be in [0, 1], got {max_false_accept_rate!r}")
+    if manifest is not None:
+        want = (manifest.get("files") or {}).get("key.csv")
+        if want != sha256_file(key_path):
+            raise ValueError(
+                f"{key_path} is not the key this export wrote (its sha256 differs from the "
+                "manifest's key.csv)"
+            )
     sheet, key = _read_csv(sheet_path, "sheet"), _read_csv(key_path, "key")
     if set(sheet) != set(key):
         raise ValueError(
             f"the sheet's rows are not the key's rows ({len(sheet)} vs {len(key)}): "
             "they come from different exports"
         )
+    if questions is not None:
+        for row_id in sorted(key):
+            item_id = key[row_id]["item_id"]
+            if item_id not in questions:
+                raise ValueError(f"row {row_id}: item {item_id!r} is not in the dataset")
+            if _norm_text(questions[item_id]) != _norm_text(sheet[row_id].get("question") or ""):
+                raise ValueError(
+                    f"row {row_id}: the sheet's question is not item {item_id}'s: the sheet and "
+                    "the key come from different exports"
+                )
     strata: dict[str, dict[str, Any]] = {}
     for status in AUDIT_STATUSES:
         strata[status] = {
@@ -518,16 +557,24 @@ def score_audit(
         n = st["n_labelled"]
         st["rate"] = st["n_false"] / n if n else None
         st["wilson_95"] = list(wilson_ci(st["n_false"], n)) if n else None
+    if manifest is not None:
+        drawn = {s: int(n) for s, n in (manifest.get("drawn") or {}).items()}
+        rows = {s: st["n_rows"] for s, st in strata.items()}
+        if drawn != rows:
+            raise ValueError(f"the key's rows per stratum {rows} are not the export's {drawn}")
     kept = strata[KEPT]
+    if kept["n_rows"] == 0:
+        raise ValueError("the key has no kept row: the audit cannot judge false accepts")
     if any(st["n_unlabelled"] for st in strata.values()):
         verdict = "incomplete"
-    elif kept["n_labelled"] and kept["rate"] > max_false_accept_rate:
+    elif kept["rate"] > rate:
         verdict = "block"
     else:
         verdict = "pass"
     return {
         "verdict": verdict,
-        "max_false_accept_rate": max_false_accept_rate,
+        "max_false_accept_rate": rate,
+        "bound": {"manifest": manifest is not None, "questions": questions is not None},
         "false_meaning": {KEPT: "false accept", "wrong_answer": "false reject"},
         "strata": strata,
     }
