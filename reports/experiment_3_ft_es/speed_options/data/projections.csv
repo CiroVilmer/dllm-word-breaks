@@ -1,7 +1,16 @@
-kind,variant,extra_ms_per_decode_fwd_b32,m2_timing_s,ratio_to_m0
-"adapter path (B = 32, keep)",peft-fp32 (now),87.3,546.9,1.232
-"adapter path (B = 32, keep)",peft-bf16,36.5,462.7,1.042
-"adapter path (B = 32, keep)",fused-bf16,15.3,427.7,0.963
-"adapter path (B = 32, keep)",merged-bf16,0.0,402.3,0.906
-finished_rows drop (decode model time),M0,,keep 393.6 -> drop 254.6,"x0.65 (c0 12.5 ms, c1 6.30 ms/row)"
-finished_rows drop (decode model time),M2,,keep 501.1 -> drop 324.4,"x0.65 (c0 11.7 ms, c1 9.06 ms/row)"
+policy,variant,decode_s,total_s,ratio_to_m0_same_policy,ratio_to_m0_keep_now
+keep,M0,393.6,443.9,1.0,1.0
+keep,M2 peft-fp32 (now),501.1,546.9,1.232,1.232
+keep,M2 peft-bf16,409.5,455.2,1.025,1.025
+keep,M2 fused-bf16,378.3,424.0,0.955,0.955
+keep,M2 merged-bf16,355.3,401.1,0.904,0.903
+drop,M0,243.4,293.8,1.0,0.662
+drop,M2 peft-fp32 (now),315.2,360.9,1.228,0.813
+drop,M2 peft-bf16,257.4,303.1,1.032,0.683
+drop,M2 fused-bf16,237.7,283.4,0.965,0.638
+drop,M2 merged-bf16,223.2,269.0,0.916,0.606
+compact,M0,152.4,202.8,1.0,0.457
+compact,M2 peft-fp32 (now),161.6,207.4,1.023,0.467
+compact,M2 peft-bf16,136.0,181.7,0.896,0.409
+compact,M2 fused-bf16,127.2,173.0,0.853,0.39
+compact,M2 merged-bf16,120.8,166.6,0.822,0.375

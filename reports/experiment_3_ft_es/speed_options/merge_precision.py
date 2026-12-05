@@ -50,13 +50,27 @@ def read_tensor(f, header: dict, base: int, name: str) -> torch.Tensor:
     return torch.frombuffer(bytearray(raw), dtype=DTYPES[meta["dtype"]]).reshape(meta["shape"])
 
 
+def bf16_ulp(w: torch.Tensor) -> torch.Tensor:
+    """Spacing of the bf16 grid at each (nonzero, normal) bf16 value: 2^(floor(log2|w|) - 7)."""
+    _, e = torch.frexp(w)  # w = m * 2^e, 0.5 <= |m| < 1, so floor(log2|w|) = e - 1
+    return torch.ldexp(torch.ones_like(w), e - 8)
+
+
 def compare(W: torch.Tensor, A: torch.Tensor, B: torch.Tensor, s: float) -> dict:
     W, A, B = W.double(), A.double(), B.double()
     dW = s * (B @ A)
     merged = (W + dW).to(torch.bfloat16).double()
     eff = merged - W
+    nz = W != 0
+    in_ulps = (dW[nz].abs() / bf16_ulp(W[nz])).float()
+    q = torch.quantile(
+        in_ulps[torch.randperm(in_ulps.numel())[:1_000_000]], torch.tensor([0.1, 0.5, 0.9])
+    )
     row = {
-        "median_dW_over_W": (dW.abs().median() / W.abs().median()).item(),
+        # |dW| in units of the bf16 spacing of its own base weight (elementwise; zeros excluded)
+        "dW_ulps_p10": q[0].item(),
+        "dW_ulps_median": q[1].item(),
+        "dW_ulps_p90": q[2].item(),
         "delta_rel_err": ((eff - dW).norm() / dW.norm()).item(),
         "delta_cos": torch.nn.functional.cosine_similarity(eff.flatten(), dW.flatten(), 0).item(),
         "delta_lost_share": ((eff == 0) & (dW != 0)).double().mean().item(),
@@ -67,15 +81,24 @@ def compare(W: torch.Tensor, A: torch.Tensor, B: torch.Tensor, s: float) -> dict
     base_out = bf((x @ W.T).float())
     lora32 = ((x.float() @ A.float().T) @ B.float().T) * s
     lora16 = bf(bf(bf(x.float() @ bf(A.float()).T) @ bf(B.float()).T) * s)
+    xa16 = bf(x.float() @ bf(A.float()).T)  # first GEMM, bf16 output
     paths = {
         "peft_fp32": bf(base_out + lora32).double(),
         "peft_bf16": bf(base_out + lora16).double(),
+        # addmm_ into the bf16 base output: fp32 accumulation, one rounding at the end
+        "fused_bf16": bf(base_out + xa16 @ bf(s * B.float()).T).double(),
         "merged_bf16": bf((x @ merged.T).float()).double(),
     }
+    ref = paths["peft_fp32"]
+    ref_err = (ref - exact).norm()
     for tag, y in paths.items():
         err = (y - exact).norm()
         row[f"{tag}_err_over_lora"] = (err / lora.norm()).item()
         row[f"{tag}_err_over_out"] = (err / exact.norm()).item()
+        if tag != "peft_fp32":
+            # replacement error: how far the candidate lands from the current path's output
+            row[f"{tag}_vs_fp32_over_fp32_err"] = ((y - ref).norm() / ref_err).item()
+            row[f"{tag}_vs_fp32_diff_share"] = (y != ref).double().mean().item()
     return row
 
 
