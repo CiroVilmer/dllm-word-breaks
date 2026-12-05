@@ -126,6 +126,10 @@ No se copiaron todavía a `configs/models.yaml` ni al preregistro §2 (siguen `H
 ## Decisiones
 
 - **Ciro** (2026-12-04): entrenar sin esperar la auditoría; dejar que la VM se apague sola al final; prenderla de nuevo solo para bajar todos los resultados y volver a apagarla.
+- **Ciro** (2026-12-04, después de ver los resultados):
+  - **M1 queda como control** tal como está, sin reentrenar ni correr antes el desglose: S4 dice si se separa de M0. Si está mal: si M1 empeora a M0 por el paso de optimización y no por el piso de la tarea, el contraste M1 vs M2 mezcla las dos cosas.
+  - Topes del worker de evaluación: 6,0 / 2,5 / 2,5 L4-h por checkpoint (la propuesta del orquestador).
+  - X4 en GPU y el lanzamiento del worker S4 van en el mismo arranque de la VM, para no arriesgar dos stockouts.
 - **Claude Code**, con lo que cuesta si está mal:
   - El encadenado siguió a M2 aunque M1 quedó `diverged`: la regla de S1 no frena S3, y M2 tiene su propio objetivo. Si está mal: nada, la decisión de qué hacer con M1 sigue abierta.
   - Las huellas no se pasan todavía a `configs/models.yaml` (arriba).
