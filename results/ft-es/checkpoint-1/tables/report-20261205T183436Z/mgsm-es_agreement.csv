@@ -1,0 +1,4 @@
+base,other,n_paired,n_unpaired_base,n_unpaired_other,same_answer,same_answer_rate,both_no_answer,identical_output_ids,identical_output_ids_rate,identical_content_ids,identical_content_ids_rate
+M0,M1,200,0,0,167,0.835,0,4,0.02,4,0.02
+M0,M2,200,0,0,169,0.845,0,0,0.0,0,0.0
+M1,M2,200,0,0,161,0.805,0,4,0.02,4,0.02

@@ -1,0 +1,46 @@
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 469.47it/s] 48%|████▊     | 95/200 [00:00<00:00, 470.94it/s] 72%|███████▏  | 143/200 [00:00<00:00, 469.16it/s] 95%|█████████▌| 190/200 [00:00<00:00, 468.95it/s]100%|██████████| 200/200 [00:00<00:00, 469.01it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 461.64it/s] 47%|████▋     | 94/200 [00:00<00:00, 463.46it/s] 70%|███████   | 141/200 [00:00<00:00, 462.89it/s] 94%|█████████▍| 188/200 [00:00<00:00, 462.86it/s]100%|██████████| 200/200 [00:00<00:00, 462.65it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 454.33it/s] 46%|████▌     | 92/200 [00:00<00:00, 457.32it/s] 70%|██████▉   | 139/200 [00:00<00:00, 458.96it/s] 92%|█████████▎| 185/200 [00:00<00:00, 459.31it/s]100%|██████████| 200/200 [00:00<00:00, 458.50it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 453.38it/s] 46%|████▋     | 93/200 [00:00<00:00, 457.50it/s] 70%|███████   | 140/200 [00:00<00:00, 458.77it/s] 94%|█████████▎| 187/200 [00:00<00:00, 459.41it/s]100%|██████████| 200/200 [00:00<00:00, 458.56it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 453.57it/s] 46%|████▌     | 92/200 [00:00<00:00, 456.02it/s] 69%|██████▉   | 138/200 [00:00<00:00, 457.02it/s] 92%|█████████▏| 184/200 [00:00<00:00, 456.44it/s]100%|██████████| 200/200 [00:00<00:00, 456.06it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 458.03it/s] 46%|████▌     | 92/200 [00:00<00:00, 453.75it/s] 69%|██████▉   | 138/200 [00:00<00:00, 455.00it/s] 92%|█████████▎| 185/200 [00:00<00:00, 457.53it/s]100%|██████████| 200/200 [00:00<00:00, 456.68it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 458.64it/s] 46%|████▌     | 92/200 [00:00<00:00, 458.40it/s] 70%|██████▉   | 139/200 [00:00<00:00, 460.04it/s] 93%|█████████▎| 186/200 [00:00<00:00, 460.42it/s]100%|██████████| 200/200 [00:00<00:00, 459.92it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 462.66it/s] 47%|████▋     | 94/200 [00:00<00:00, 462.40it/s] 70%|███████   | 141/200 [00:00<00:00, 460.09it/s] 94%|█████████▍| 188/200 [00:00<00:00, 459.12it/s]100%|██████████| 200/200 [00:00<00:00, 459.85it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 24%|██▎       | 47/200 [00:00<00:00, 462.65it/s] 47%|████▋     | 94/200 [00:00<00:00, 459.63it/s] 70%|███████   | 141/200 [00:00<00:00, 461.01it/s] 94%|█████████▍| 188/200 [00:00<00:00, 461.22it/s]100%|██████████| 200/200 [00:00<00:00, 461.15it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 459.36it/s] 46%|████▌     | 92/200 [00:00<00:00, 459.31it/s] 70%|██████▉   | 139/200 [00:00<00:00, 461.08it/s] 93%|█████████▎| 186/200 [00:00<00:00, 462.02it/s]100%|██████████| 200/200 [00:00<00:00, 461.24it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'es' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/es/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:38 2026).
+Overwriting default num_fewshot of mgsm_native_cot_es from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 458.30it/s] 46%|████▌     | 92/200 [00:00<00:00, 456.51it/s] 69%|██████▉   | 138/200 [00:00<00:00, 456.03it/s] 92%|█████████▏| 184/200 [00:00<00:00, 457.32it/s]100%|██████████| 200/200 [00:00<00:00, 457.15it/s]
+wrote /home/franco/dllm-ft-es/results/ft-es-c1-mgsm-es/items.csv: 2200 row(s) from 11 cell(s)
+excluded 0 cell(s) (no rows):

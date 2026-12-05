@@ -1,0 +1,13 @@
+Q2: more_tpf_quality_loss_not_ruled_out
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_side_by_side.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_differences.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_empty_outputs.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_agreement.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_q3.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_side_by_side.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_differences.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_empty_outputs.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_agreement.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_e7.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_d2.csv
+wrote results/ft-es/checkpoint-1/tables/report-20261205T183436Z/q2.csv

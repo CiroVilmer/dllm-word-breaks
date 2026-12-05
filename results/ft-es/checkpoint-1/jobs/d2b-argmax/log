@@ -1,0 +1,6 @@
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+Unrecognized keys in `rope_scaling` for 'rope_type'='yarn': {'rope_theta', 'llama_4_scaling_beta'}
+D2b nemotron-labs-diffusion-3b-ft-m1 vs nemotron-labs-diffusion-3b-ft-m2 [all]: 9378 / 41699 masked slots differ (0.22489747955586464) on 2689 canvases
+D2b nemotron-labs-diffusion-3b-ft-m1 vs nemotron-labs-diffusion-3b-ft-m2 [bactrian-x]: 3791 / 15120 masked slots differ (0.25072751322751324) on 980 canvases
+D2b nemotron-labs-diffusion-3b-ft-m1 vs nemotron-labs-diffusion-3b-ft-m2 [gsm8k-es]: 5587 / 26579 masked slots differ (0.21020354415139772) on 1709 canvases
+-> results/ft-es/checkpoint-1/tables/d2b/argmax.csv

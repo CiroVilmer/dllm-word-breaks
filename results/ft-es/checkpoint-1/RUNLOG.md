@@ -1,0 +1,57 @@
+- 2026-12-05T14:46:33Z START c1-gate :: FT_REQUIRE_KEYS=1 FT_ADAPTER_KEYS=nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2 FT_RECORD=results/ft-es/checkpoint-1/adapter_acceptance.json uv run pytest -m gpu tests/gpu/test_ft_adapter_gpu.py -rA
+- 2026-12-05T15:26:07Z END c1-gate exit=0 elapsed=2374s
+- 2026-12-05T15:26:22Z START es-m0 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell 335791aa0556 --no-report
+- 2026-12-05T15:34:54Z END es-m0 exit=0 elapsed=512s
+- 2026-12-05T15:35:44Z START es-m1 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell 6b6a1168690b --no-report
+- 2026-12-05T15:45:46Z END es-m1 exit=0 elapsed=602s
+- 2026-12-05T15:46:32Z START es-m2 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell e7ceab68a4b8 --no-report
+- 2026-12-05T15:56:47Z END es-m2 exit=0 elapsed=615s
+- 2026-12-05T15:57:39Z START es-m1-p25 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell a2b086436396 --no-report
+- 2026-12-05T16:06:58Z END es-m1-p25 exit=0 elapsed=559s
+- 2026-12-05T16:07:43Z START es-m1-p50 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell c196d8b3ccb9 --no-report
+- 2026-12-05T16:17:22Z END es-m1-p50 exit=0 elapsed=579s
+- 2026-12-05T16:18:13Z START es-m1-p75 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell 6376124d36df --no-report
+- 2026-12-05T16:28:21Z END es-m1-p75 exit=0 elapsed=608s
+- 2026-12-05T16:29:16Z START es-m2-p25 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell dd8185f9aedc --no-report
+- 2026-12-05T16:39:22Z END es-m2-p25 exit=0 elapsed=606s
+- 2026-12-05T16:40:20Z START es-m2-p50 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell 3b9310216e4c --no-report
+- 2026-12-05T16:50:11Z END es-m2-p50 exit=0 elapsed=591s
+- 2026-12-05T16:51:04Z START es-m2-p75 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell c99266854004 --no-report
+- 2026-12-05T17:00:50Z END es-m2-p75 exit=0 elapsed=586s
+- 2026-12-05T17:01:50Z START es-m1-cs1.15 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell dd676ce46daa --no-report
+- 2026-12-05T17:11:08Z END es-m1-cs1.15 exit=0 elapsed=558s
+- 2026-12-05T17:12:01Z START es-m1-cs1.3 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell cc000e0c17ab --no-report
+- 2026-12-05T17:21:00Z END es-m1-cs1.3 exit=0 elapsed=539s
+- 2026-12-05T17:21:52Z START en-m0 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-en.yaml --only-cell ad6f450329c5 --no-report
+- 2026-12-05T17:21:53Z START es-report :: uv run python scripts/bench.py report configs/experiments/ft-es-c1-mgsm-es.yaml
+- 2026-12-05T17:22:38Z END es-report exit=0 elapsed=45s
+- 2026-12-05T17:22:57Z START es-bw-score :: uv run python scripts/bench.py score configs/experiments/ft-es-c1-mgsm-es.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-12-05T17:24:05Z END es-bw-score exit=0 elapsed=68s
+- 2026-12-05T17:24:22Z START es-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/ft-es-c1-mgsm-es.yaml --metric broken_words@2
+- 2026-12-05T17:24:45Z END es-bw-agg exit=0 elapsed=23s
+- 2026-12-05T17:25:06Z START es-rows :: uv run python scripts/bench.py rows configs/experiments/ft-es-c1-mgsm-es.yaml --complete-only
+- 2026-12-05T17:26:21Z END es-rows exit=0 elapsed=75s
+- 2026-12-05T17:31:07Z END en-m0 exit=0 elapsed=555s
+- 2026-12-05T17:31:52Z START en-m1 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-en.yaml --only-cell a23edea6f13b --no-report
+- 2026-12-05T17:31:58Z START report-es-interim :: uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-20261205T173156Z
+- 2026-12-05T17:32:14Z END report-es-interim exit=0 elapsed=16s
+- 2026-12-05T17:43:08Z END en-m1 exit=0 elapsed=676s
+- 2026-12-05T17:44:06Z START en-m2 :: uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-en.yaml --only-cell a29bb2882d2b --no-report
+- 2026-12-05T17:55:09Z END en-m2 exit=0 elapsed=663s
+- 2026-12-05T17:56:00Z START d1-commits :: uv run python scripts/ft_diagnostics.py commits --runs runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ptau0.9-b32-s0 runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b32-s0 runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0 --out results/ft-es/checkpoint-1/tables/d1/commits.csv --ar-teacher
+- 2026-12-05T17:56:00Z START en-report :: uv run python scripts/bench.py report configs/experiments/ft-es-c1-mgsm-en.yaml
+- 2026-12-05T17:56:17Z END en-report exit=0 elapsed=17s
+- 2026-12-05T17:56:24Z START en-bw-score :: uv run python scripts/bench.py score configs/experiments/ft-es-c1-mgsm-en.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-12-05T17:57:04Z END d1-commits exit=0 elapsed=64s
+- 2026-12-05T17:57:20Z END en-bw-score exit=0 elapsed=56s
+- 2026-12-05T17:57:28Z START en-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/ft-es-c1-mgsm-en.yaml --metric broken_words@2
+- 2026-12-05T17:57:38Z END en-bw-agg exit=0 elapsed=10s
+- 2026-12-05T17:57:52Z START en-rows :: uv run python scripts/bench.py rows configs/experiments/ft-es-c1-mgsm-en.yaml --complete-only
+- 2026-12-05T17:58:23Z END en-rows exit=0 elapsed=31s
+- 2026-12-05T17:58:42Z START d2b-argmax :: uv run python scripts/ft_diagnostics.py argmax-compare --a nemotron-labs-diffusion-3b-ft-m1 --b nemotron-labs-diffusion-3b-ft-m2 --data datasets/ft-es/val-v1.jsonl --n-blocks all --seed 0 --out results/ft-es/checkpoint-1/tables/d2b/argmax.csv
+- 2026-12-05T18:03:04Z END d2b-argmax exit=0 elapsed=262s
+- 2026-12-05T18:03:16Z START timing :: uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --models nemotron-labs-diffusion-3b nemotron-labs-diffusion-3b-ft-m1 nemotron-labs-diffusion-3b-ft-m2 --out results/ft-es/checkpoint-1/tables/timing/timing.csv
+- 2026-12-05T18:34:28Z END timing exit=0 elapsed=1872s
+- 2026-12-05T18:34:38Z START report-final :: uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-20261205T183436Z
+- 2026-12-05T18:34:59Z END report-final exit=0 elapsed=21s
+- 2026-12-05T18:39:40Z LAUNCH END exit=0
