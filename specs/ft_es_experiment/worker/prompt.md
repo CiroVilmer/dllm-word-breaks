@@ -54,9 +54,9 @@ List every dependency you add, with its version (none is expected).
 
 | Checkpoint | Content (L4-hours estimated in the design §10, a hypothesis) | Cap |
 |---|---|---|
-| 1 | gate; MGSM-es 11 cells × 200 and MGSM-en 3 cells × 200 (~2.1); D1, D2b, timing (~1, the orchestrator's hypothesis) | HUMAN-FILL (proposal of the orchestrator: 6.0, about twice the estimate) |
-| 2 | E5: FLORES+ en→es, 3 cells × 962 at 256 tokens (~1.2) | HUMAN-FILL (proposal: 2.5) |
-| 3 | E2: MGSM-es, 9 cells × 200 (~1.3) | HUMAN-FILL (proposal: 2.5) |
+| 1 | gate; MGSM-es 11 cells × 200 and MGSM-en 3 cells × 200 (~2.1); D1, D2b, timing (~1, the orchestrator's hypothesis) | 6.0 (decided: Ciro, 2026-12-04: the orchestrator's proposal, about twice the design §10 estimate) |
+| 2 | E5: FLORES+ en→es, 3 cells × 962 at 256 tokens (~1.2) | 2.5 (decided: Ciro, 2026-12-04: the orchestrator's proposal) |
+| 3 | E2: MGSM-es, 9 cells × 200 (~1.3) | 2.5 (decided: Ciro, 2026-12-04: the orchestrator's proposal) |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
