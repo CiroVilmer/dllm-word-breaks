@@ -8,10 +8,9 @@ and this folder's data/*.csv; writes figures/*.png:
 - fig-puntaje-tpf.png: accuracy against tokens per forward, M0, M1, M2, MGSM-es and MGSM-en (Q1, Q3);
 - fig-dif-aciertos.png: paired accuracy differences with their 95 % CI and the margin -delta (Q2, Q3);
 - fig-e7.png: tokens per forward and accuracy at 25/50/75/100 % of the training steps (Q4, E7);
-- fig-tiempo.png: seconds per sample and per batch forward, and seconds per batch (timing);
-- fig-d2.png: M1 at confidence scales 1, 1.15 and 1.3 next to M2 (D2);
-- fig-d1.png: PARD commit length and agreement with the AR mode (D1);
-- fig-entrenamiento.png: validation every 100 updates and the per-epoch train loss (S3 context).
+- fig-costo-forward.png: seconds per batch forward (with the arithmetic estimate of the adapter's
+  extra memory traffic, hatched) and the time ratio to M0 split into seconds per forward x batch
+  forwards (timing).
 Colors per model, the same in every figure: M0 #257de0, M1 #f47230, M2 #00b894 (the dataviz
 reference palette's first three slots; validated all-pairs, light mode: CVD dE 12.6, normal-vision
 dE 23.0; orange and aqua below 3:1 on white, so every point also has a marker shape and a direct
@@ -311,337 +310,89 @@ def fig_e7() -> None:
     save(fig, "fig-e7.png")
 
 
-# ------------------------------------------------------------------ timing
-def fig_timing() -> None:
+# ------------------------------------------------------------------ timing: cost per forward
+def fig_forward_cost() -> None:
     tm = {r["model"]: r for r in rows(DATA / "timing_models.csv")}
-    tb = rows(DATA / "timing_batches.csv")
-    fig = plt.figure(figsize=(8.2, 5.6))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.15], hspace=0.55, wspace=0.35)
-    axa, axb, axc = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])
+    td = {r["model"]: r for r in rows(DATA / "time_decomposition.csv")}
+    lc = rows(DATA / "lora_cost_summary.csv")[0]
+    fig, (axa, axb) = plt.subplots(
+        1, 2, figsize=(8.2, 3.5), gridspec_kw={"width_ratios": [1, 1.55], "wspace": 0.32}
+    )
     models = ("M0", "M1", "M2")
-    for ax, col, title, d in (
-        (axa, "s_per_sample", "Segundos por muestra (7 batches / 200)", 2),
-        (axb, "s_per_fwd", "Segundos por forward del batch", 3),
-    ):
-        vals = [float(tm[m][col]) for m in models]
-        ax.bar(
-            models,
-            vals,
-            color=[COLOR[m] for m in models],
-            width=0.6,
-            edgecolor="white",
-            linewidth=1.5,
-        )
-        for i, v in enumerate(vals):
-            ax.text(i, v, es_num(v, d), ha="center", va="bottom", fontsize=8.5, color=INK)
-        ax.set_title(title, loc="left")
-        ax.set_ylim(0, max(vals) * 1.22)
-        grid(ax)
-        comma_axis(ax, dy=2 if d == 3 else 1)
-    axb.text(
-        0.0,
-        -0.30,
-        "tiempo del job de timing / forwards del batch en la corrida del bench",
-        transform=axb.transAxes,
-        fontsize=7.2,
-        color=MUTED,
+    vals = [float(tm[m]["s_per_fwd"]) for m in models]
+    axa.bar(models, vals, color=[COLOR[m] for m in models], width=0.62, edgecolor="white")
+    est = float(tm["M0"]["s_per_fwd"]) + float(lc["ms_estimate"]) / 1000
+    axa.bar(
+        [3],
+        [est],
+        width=0.62,
+        color="white",
+        edgecolor=MUTED,
+        hatch="///",
+        linewidth=1.0,
     )
-    w = 0.27
-    for k, m in enumerate(models):
-        xs, ys = [], []
-        for r in tb:
-            if r["model"] == m:
-                xs.append(int(r["batch"]) + (k - 1) * w)
-                ys.append(float(r["elapsed_s"]))
-        axc.bar(xs, ys, width=w, color=COLOR[m], label=m, edgecolor="white", linewidth=1.2)
-    n = {int(r["batch"]): int(r["n_samples"]) for r in tb if r["model"] == "M0"}
-    axc.set_xticks(range(len(n)))
-    axc.set_xticklabels([f"b{b}\n({n[b]} filas)" for b in sorted(n)])
-    axc.set_ylabel("segundos")
-    axc.set_title("Segundos por batch (una medición por batch, sin repeticiones)", loc="left")
-    axc.legend(ncol=3, loc="upper right")
-    grid(axc)
-    comma_axis(axc, dy=0)
-    save(fig, "fig-tiempo.png")
-
-
-# ------------------------------------------------------------------ D2
-def fig_d2() -> None:
-    d2 = {r["cell"]: r for r in rows(REC / "mgsm-es_d2.csv")}
-    s = sbs("es")
-    pts = {
-        "M0": (s["tpf"], s["accuracy"], "M0"),
-    }
-    fig, ax = plt.subplots(figsize=(6.0, 3.6))
-
-    def get(cell):
-        r = d2[cell]
-        x, xl, xh = float(r["tpf"]), float(r["tpf_ci_lo"]), float(r["tpf_ci_hi"])
-        y, yl, yh = (100 * float(r[k]) for k in ("accuracy", "accuracy_ci_lo", "accuracy_ci_hi"))
-        return x, xl, xh, y, yl, yh
-
-    x, xl, xh = (float(pts["M0"][0][k]) for k in ("M0", "M0_ci_lo", "M0_ci_hi"))
-    y, yl, yh = (100 * float(pts["M0"][1][k]) for k in ("M0", "M0_ci_lo", "M0_ci_hi"))
-    ax.errorbar(
-        x,
-        y,
-        xerr=[[x - xl], [xh - x]],
-        yerr=[[y - yl], [yh - y]],
-        fmt="o",
-        ms=8,
-        color=COLOR["M0"],
-        mec="white",
-        mew=0.8,
-        elinewidth=1.2,
-        label="M0",
-        zorder=3,
+    for i, v in enumerate([*vals, est]):
+        axa.text(i, v, es_num(v, 3), ha="center", va="bottom", fontsize=8.3, color=INK)
+    axa.set_xticks(range(4))
+    axa.set_xticklabels(["M0", "M1", "M2", "M0 +\nestimación"])
+    axa.set_title("Segundos por forward del batch", loc="left")
+    axa.set_ylim(0, est * 1.2)
+    grid(axa)
+    comma_axis(axa, dy=1)
+    groups = (
+        ("ratio_s_per_fwd", "s por forward\ndel batch"),
+        ("ratio_fwd_sum", "forwards\ndel batch"),
+        ("ratio_time", "tiempo\n(producto)"),
+        ("product_nfe", "tiempo si bajaran\ncomo el NFE\npor fila"),
     )
-    ax.annotate(
-        "M0",
-        (x, y),
-        xytext=(7, 6),
-        textcoords="offset points",
-        fontsize=8.5,
-        fontweight="bold",
-        color=INK,
-    )
-    path = []
-    for cell, lab, filled in (
-        ("M1", "M1, s = 1", True),
-        ("M1@cs1.15", "M1, s = 1,15", False),
-        ("M1@cs1.3", "M1, s = 1,3", False),
-    ):
-        x, xl, xh, y, yl, yh = get(cell)
-        path.append((x, y))
-        ax.errorbar(
-            x, y, xerr=[[x - xl], [xh - x]], yerr=[[y - yl], [yh - y]], fmt="s", ms=8,
-            color=COLOR["M1"], mfc=COLOR["M1"] if filled else "white", mec=COLOR["M1"], mew=1.4,
-            elinewidth=1.2, label=lab, zorder=3,
-        )  # fmt: skip
-        off, ha = {
-            "M1": ((6, 7), "left"),
-            "M1@cs1.15": ((-7, -15), "right"),
-            "M1@cs1.3": ((7, -15), "left"),
-        }[cell]
-        ax.annotate(
-            lab, (x, y), xytext=off, textcoords="offset points", fontsize=8, color=INK, ha=ha
-        )
-    ax.plot(*zip(*path, strict=True), color=COLOR["M1"], lw=0.9, zorder=2)
-    x, xl, xh, y, yl, yh = get("M2")
-    ax.errorbar(
-        x,
-        y,
-        xerr=[[x - xl], [xh - x]],
-        yerr=[[y - yl], [yh - y]],
-        fmt="^",
-        ms=8.5,
-        color=COLOR["M2"],
-        mec="white",
-        mew=0.8,
-        elinewidth=1.2,
-        label="M2",
-        zorder=4,
-    )
-    ax.annotate(
-        "M2",
-        (x, y),
-        xytext=(7, 6),
-        textcoords="offset points",
-        fontsize=8.5,
-        fontweight="bold",
-        color=INK,
-    )
-    ax.set_xlabel("tokens por forward (MGSM-es)")
-    ax.set_ylabel("aciertos, final_answer (%)")
-    ax.set_ylim(76, 92)
-    ax.set_xlim(2.15, 3.3)
-    grid(ax, "both")
-    comma_axis(ax, dx=1, dy=0)
-    ax.legend(loc="upper left", bbox_to_anchor=(1.0, 1.0), fontsize=8)
-    ax.set_title("D2: M1 con la confianza afilada (softmax(s · logits)) junto a M2", loc="left")
-    save(fig, "fig-d2.png")
-
-
-# ------------------------------------------------------------------ D1
-def fig_d1() -> None:
-    d1 = rows(DATA / "d1_boot.csv")
-
-    def val(metric, model):
-        r = next(
-            x
-            for x in d1
-            if x["metric"] == metric and x["model"] == model and x["row_kind"] == "model"
-        )
-        return float(r["value"]), float(r["ci_lo"]), float(r["ci_hi"])
-
-    models = ("M0", "M1", "M2")
-    fig, axes = plt.subplots(
-        1, 3, figsize=(8.2, 3.0), gridspec_kw={"width_ratios": [0.8, 1.2, 1.2]}
-    )
-    ax = axes[0]
-    for i, m in enumerate(models):
-        v, lo, hi = val("commit_len", m)
-        ax.bar(i, v, color=COLOR[m], width=0.62, edgecolor="white", linewidth=1.5)
-        ax.errorbar(i, v, yerr=[[v - lo], [hi - v]], color=INK, elinewidth=1.1)
-    ax.set_xticks(range(3))
-    ax.set_xticklabels(models)
-    ax.set_title("Largo medio de commit", loc="left")
-    ax.set_ylabel("tokens por commit")
-    grid(ax)
-    comma_axis(ax, dy=1)
-    w = 0.26
-    for ax, (m1, m2), title, ylab, scale, d in (
-        (
-            axes[1],
-            ("f1_ar_disagree", "later_ar_disagree"),
-            "Commits en desacuerdo con el AR",
-            "% de commits",
-            100.0,
-            0,
-        ),
-        (
-            axes[2],
-            ("f1_ar_prefix", "later_ar_prefix"),
-            "Prefijo que coincide con el AR",
-            "tokens",
-            1.0,
-            0,
-        ),
-    ):
-        for k, m in enumerate(models):
-            for g, metric in enumerate((m1, m2)):
-                v, lo, hi = (scale * x for x in val(metric, m))
-                x = g + (k - 1) * w
-                ax.bar(
-                    x,
-                    v,
-                    width=w,
-                    color=COLOR[m],
-                    edgecolor="white",
-                    linewidth=1.2,
-                    label=m if g == 0 else None,
-                )
-                ax.errorbar(x, v, yerr=[[v - lo], [hi - v]], color=INK, elinewidth=1.0)
-        ax.set_xticks([0, 1])
-        ax.set_xticklabels(["f = 1", "f > 1"])
-        ax.set_xlabel("frontera del bloque")
-        ax.set_title(title, loc="left")
-        ax.set_ylabel(ylab)
-        grid(ax)
-        comma_axis(ax, dy=d)
-    axes[2].legend(loc="upper right", fontsize=8)
+    w = 0.4
+    for k, m in enumerate(("M1", "M2")):
+        for g, (col, _lab) in enumerate(groups):
+            v = float(td[m][col])
+            hyp = col == "product_nfe"
+            axb.bar(
+                g + (k - 0.5) * w,
+                v,
+                width=w,
+                color="white" if hyp else COLOR[m],
+                edgecolor=COLOR[m] if hyp else "white",
+                hatch="///" if hyp else None,
+                linewidth=1.0,
+                label=m if g == 0 else None,
+            )
+            axb.text(
+                g + (k - 0.5) * w,
+                v,
+                es_num(v, 3),
+                ha="center",
+                va="bottom",
+                fontsize=6.9,
+                color=INK,
+            )
+    axb.axhline(1.0, color="#999999", lw=0.9)
+    axb.set_xticks(range(len(groups)))
+    axb.set_xticklabels([lab for _c, lab in groups], fontsize=7.8)
+    axb.set_ylim(0.6, 1.5)
+    axb.set_title("Relación con M0 (M0 = 1)", loc="left")
+    axb.legend(loc="upper right", ncol=2)
+    grid(axb)
+    comma_axis(axb, dy=1)
     fig.text(
         0.5,
-        -0.06,
-        "Barras de error: IC 95 % por bootstrap sobre los 200 ítems (pareado entre modelos), calculado por este reporte; la herramienta no da IC.",
+        -0.1,
+        "Rayado: cuenta hipotética, no medida. Tiempo = (s por forward) × (forwards del batch), sumas de los 7 batches del timing.",
         ha="center",
         color=MUTED,
         fontsize=7.6,
     )
-    fig.tight_layout()
-    save(fig, "fig-d1.png")
-
-
-# ------------------------------------------------------------------ training
-def fig_training() -> None:
-    val = rows(DATA / "training_val.csv")
-    ep = rows(DATA / "training_epochs.csv")
-    fig, axes = plt.subplots(2, 3, figsize=(8.2, 5.4))
-    for ax, col, title, d in (
-        (axes[0, 0], "val_fixed", "val_fixed (val)", 3),
-        (axes[0, 1], "m2_native", "m2_native (val)", 2),
-        (axes[0, 2], "active_len", "active_len (val)", 1),
-    ):
-        for arm in ("M1", "M2"):
-            pts = sorted((int(r["step"]), float(r[col])) for r in val if r["arm"] == arm)
-            ax.plot(
-                *zip(*pts[1:], strict=True),
-                MARK[arm] + "-",
-                color=COLOR[arm],
-                ms=5,
-                mec="white",
-                mew=0.6,
-                label=arm,
-            )
-            ax.plot([pts[0][0], pts[1][0]], [pts[0][1], pts[1][1]], color=COLOR[arm], lw=1.1)
-        p0 = next(float(r[col]) for r in val if r["arm"] == "M1" and r["step"] == "0")
-        ax.plot(
-            0,
-            p0,
-            "o",
-            color=COLOR["M0"],
-            ms=6.5,
-            mec="white",
-            mew=0.6,
-            label="paso 0 = M0",
-            zorder=4,
-        )
-        if col == "val_fixed":  # the S1 rule: `diverged` when the final value is above step 0's
-            ax.axhline(p0, color=COLOR["M0"], lw=0.8, zorder=1)
-            ax.text(
-                690,
-                p0 + 0.0006,
-                "nivel del paso 0",
-                color=MUTED,
-                fontsize=7,
-                ha="right",
-                va="bottom",
-            )
-        ax.set_title(title, loc="left", fontsize=8.6)
-        ax.set_xlabel("actualización")
-        grid(ax)
-        comma_axis(ax, dy=d)
-    for ax, col, arms, title in (
-        (axes[1, 0], "l_rand", ("M1", "M2"), "l_rand (train)"),
-        (axes[1, 1], "l_pard", ("M2",), "l_pard (train, solo M2)"),
-    ):
-        for k, arm in enumerate(arms):
-            pts = [r for r in ep if r["arm"] == arm]
-            xs = [int(r["epoch"]) + (k - (len(arms) - 1) / 2) * 0.08 for r in pts]
-            ys = [float(r[col]) for r in pts]
-            se = [float(r[f"{col}_se"]) for r in pts]
-            ax.errorbar(
-                xs,
-                ys,
-                yerr=se,
-                fmt=MARK[arm] + "-",
-                color=COLOR[arm],
-                ms=6,
-                mec="white",
-                mew=0.6,
-                elinewidth=1.1,
-                label=arm,
-            )
-        ax.set_xticks([1, 2, 3])
-        ax.set_xlabel("época (unas 225 actualizaciones)")
-        ax.set_title(title, loc="left", fontsize=8.6)
-        grid(ax)
-        comma_axis(ax, dy=2)
-    axes[1, 1].set_ylim(0.98, 1.14)
-    axes[1, 2].axis("off")
-    h, lab = axes[0, 0].get_legend_handles_labels()
-    axes[1, 2].legend(h, lab, loc="upper left", fontsize=8.5)
-    axes[1, 2].text(
-        0.0,
-        0.45,
-        "Barras de la fila de abajo: error estándar\nde la media por actualización.\nUna corrida por rama; el ruido entre\ncorridas no se midió.",
-        fontsize=7.6,
-        color=MUTED,
-        va="top",
-        transform=axes[1, 2].transAxes,
-    )
-    fig.tight_layout()
-    save(fig, "fig-entrenamiento.png")
+    save(fig, "fig-costo-forward.png")
 
 
 def main() -> None:
     fig_score_tpf()
     fig_acc_differences()
     fig_e7()
-    fig_timing()
-    fig_d2()
-    fig_d1()
-    fig_training()
+    fig_forward_cost()
 
 
 if __name__ == "__main__":

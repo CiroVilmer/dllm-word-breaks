@@ -25,7 +25,13 @@ any value or interval differs from the report of record. Then:
   project's bootstrap (dllm_planners.analysis.contrasts), 10,000 resamples, seed 0;
 - m0_fpw_item.csv: M0's forwards per word as a per-item mean, the aggregation of the Nemotron
   experiment's T2, for the reproducibility table;
-- training_val.csv, training_epochs.csv: validation every 100 updates and the per-epoch train loss.
+- training_val.csv, training_epochs.csv: validation every 100 updates and the per-epoch train loss;
+- lora_cost.csv, lora_cost_summary.csv: the M2 adapter's safetensors header (tensors, dtypes,
+  shapes; artifacts/ft-es/m2/ckpt-p100/, gitignored, must be local) and an arithmetic estimate of
+  the extra memory traffic of the unmerged fp32 LoRA layers per batch forward (a hypothesis, not
+  profiled; byte model in `lora_bytes`);
+- time_decomposition.csv: the time ratio to M0 split into seconds per batch forward x batch
+  forwards, with the per-row batch forwards and NFE as alternatives.
 Not reviewed by a human.
 """
 
@@ -494,6 +500,121 @@ def training() -> None:
     write_csv("training_epochs.csv", ep)
 
 
+# ------------------------------------------------------------------ why a forward costs more
+ADAPTER = ROOT / "artifacts" / "ft-es" / "m2" / "ckpt-p100"
+BLOCK, BATCH = 32, 32  # tokens of a block and rows of a batch (spec ft-es-c1-mgsm-es.yaml)
+L4_GBS = 300.0  # L4 memory bandwidth, vault/10-research/investigations/2026-11-02-analytic-forward-cost.md
+
+
+def lora_bytes(t: int, d_in: int, d_out: int, r: int) -> int:
+    """Extra memory traffic (bytes) of one unmerged PEFT LoRA linear on t bf16 tokens, adapter in
+    float32 (peft 0.22.0 tuners/lora/layer.py L1177-1218), one read or write per element and step:
+    cast x bf16 -> fp32 (read 2, write 4 per input element); lora_A reads x (4) and writes t x r
+    (4); lora_B reads t x r (4) and writes t x d_out (4); `* scaling` reads and writes it (8);
+    `result +` reads the bf16 base output and the fp32 term and writes fp32 (2 + 4 + 4); the cast
+    back to bf16 reads 4 and writes 2; plus one read of A and B (fp32). A hypothesis, not profiled."""
+    per_token = 10 * d_in + 28 * d_out + 8 * r
+    return t * per_token + 4 * r * (d_in + d_out)
+
+
+def adapter_cost() -> None:
+    raw = (ADAPTER / "adapter_model.safetensors").read_bytes()
+    n = int.from_bytes(raw[:8], "little")
+    head = json.loads(raw[8 : 8 + n])
+    head.pop("__metadata__", None)
+    shapes: dict[str, dict] = defaultdict(lambda: {"layers": set()})
+    for k, v in head.items():
+        parts = k.split(".")
+        proj, ab, layer = parts[-3], parts[-2], int(parts[parts.index("layers") + 1])
+        d = shapes[proj]
+        d["layers"].add(layer)
+        if ab == "lora_A":
+            d["r"], d["d_in"] = v["shape"]
+        else:
+            d["d_out"], d["r_b"] = v["shape"]
+        d.setdefault("dtypes", set()).add(v["dtype"])
+    t = BATCH * BLOCK
+    proj_rows = []
+    for proj in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"):
+        d = shapes[proj]
+        if d["r"] != d["r_b"]:
+            raise SystemExit(f"{proj}: rank mismatch")
+        proj_rows.append(
+            {
+                "proj": proj,
+                "mlp": proj in ("gate_proj", "up_proj", "down_proj"),
+                "n_layers": len(d["layers"]),
+                "d_in": d["d_in"],
+                "d_out": d["d_out"],
+                "r": d["r"],
+                "dtype": "/".join(sorted(d["dtypes"])),
+                "bytes_per_layer": lora_bytes(t, d["d_in"], d["d_out"], d["r"]),
+                "lora_flops_per_token": 2 * d["r"] * (d["d_in"] + d["d_out"]),
+                "base_flops_per_token": 2 * d["d_in"] * d["d_out"],
+            }
+        )
+    write_csv("lora_cost.csv", proj_rows)
+    n_layers = {p["n_layers"] for p in proj_rows}
+    if len(n_layers) != 1:
+        raise SystemExit("adapter: projections on different layer counts")
+    layers = n_layers.pop()
+    per_layer = sum(p["bytes_per_layer"] for p in proj_rows)
+    cfg = json.loads((ADAPTER / "adapter_config.json").read_text("utf-8"))
+    write_csv(
+        "lora_cost_summary.csv",
+        [
+            {
+                "n_tensors": len(head),
+                "dtypes": "/".join(sorted({v["dtype"] for v in head.values()})),
+                "n_params": sum(math.prod(v["shape"]) for v in head.values()),
+                "n_lora_layers": len(proj_rows) * layers,
+                "n_layers": layers,
+                "r": cfg["r"],
+                "lora_alpha": cfg["lora_alpha"],
+                "tokens_per_forward": t,
+                "bytes_per_layer": per_layer,
+                "mlp_share": sum(p["bytes_per_layer"] for p in proj_rows if p["mlp"]) / per_layer,
+                "bytes_per_forward": per_layer * layers,
+                "l4_gbs": L4_GBS,
+                "ms_estimate": per_layer * layers / (L4_GBS * 1e9) * 1000,
+                "lora_flop_share": sum(p["lora_flops_per_token"] for p in proj_rows)
+                / sum(p["base_flops_per_token"] for p in proj_rows),
+                "merged_copy_gb": 2 * layers * sum(p["d_in"] * p["d_out"] for p in proj_rows) / 1e9,
+            }
+        ],
+    )
+
+
+def time_decomposition() -> None:
+    """Time ratio to M0 = (seconds per batch forward ratio) x (batch forward ratio). With the sums of
+    the 7 timing batches the product is the time ratio by construction; with the per-row mean of
+    the batch forwards (the report of record's batch_forwards) or with the per-row NFE it is not."""
+    tm = {r["model"]: r for r in read_csv(OUT / "timing_models.csv")}
+    sb = {r["metric"]: r for r in read_csv(REC / "mgsm-es_side_by_side.csv")}
+    out = []
+    for arm in ("M1", "M2"):
+        per_fwd = float(tm[arm]["ratio_s_per_fwd_to_M0"])
+        fwd_sum = float(tm[arm]["ratio_fwd_to_M0"])
+        fwd_row = float(sb["batch_forwards"][arm]) / float(sb["batch_forwards"]["M0"])
+        nfe = float(sb["nfe"][arm]) / float(sb["nfe"]["M0"])
+        out.append(
+            {
+                "model": arm,
+                "ratio_time": float(tm[arm]["ratio_s_to_M0"]),
+                "ratio_s_per_fwd": per_fwd,
+                "ratio_fwd_sum": fwd_sum,
+                "product_sum": per_fwd * fwd_sum,
+                "ratio_fwd_row": fwd_row,
+                "product_row": per_fwd * fwd_row,
+                "ratio_nfe": nfe,
+                "product_nfe": per_fwd * nfe,
+                "extra_ms_per_fwd": 1000
+                * (float(tm[arm]["s_per_fwd"]) - float(tm["M0"]["s_per_fwd"])),
+            }
+        )
+    write_csv("time_decomposition.csv", out)
+
+
 def main() -> None:
     es, en = items("es"), items("en")
     check_record(es, en)
@@ -505,6 +626,8 @@ def main() -> None:
     d2b()
     m0_fpw_item(es, en)
     training()
+    adapter_cost()
+    time_decomposition()
 
 
 if __name__ == "__main__":

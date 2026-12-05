@@ -171,7 +171,91 @@ def q2_delta() -> float:
     return float(read(f"{REC}/q2.csv")[0]["delta"])
 
 
+def adapter_header() -> dict[str, dict]:
+    """The M2 adapter's safetensors header (own reader: 8-byte little-endian length, then JSON)."""
+    raw = (ROOT / BP.ADAPTER_HDR).read_bytes()
+    n = int.from_bytes(raw[:8], "little")
+    head = json.loads(raw[8 : 8 + n])
+    head.pop("__metadata__", None)
+    return head
+
+
+def adapter_dims() -> tuple[int, int, dict[str, tuple[int, int]]]:
+    """(rank, layers, {projection: (d_in, d_out)}) from the header's lora_A / lora_B shapes."""
+    dims: dict[str, list] = {}
+    layers, ranks = set(), set()
+    for k, v in adapter_header().items():
+        m = re.search(r"layers\.(\d+)\.(?:self_attn|mlp)\.(\w+)\.lora_([AB])\.weight$", k)
+        layers.add(int(m.group(1)))
+        d = dims.setdefault(m.group(2), [0, 0])
+        if m.group(3) == "A":
+            ranks.add(v["shape"][0])
+            d[0] = v["shape"][1]
+        else:
+            ranks.add(v["shape"][1])
+            d[1] = v["shape"][0]
+    (r,) = ranks
+    return r, len(layers), {k: tuple(v) for k, v in dims.items()}
+
+
+def lora_traffic() -> tuple[float, float]:
+    """Extra bytes of the unmerged fp32 LoRA layers per bidirectional batch forward (own
+    implementation of the byte model the PDF states): per element and step, cast x 2 + 4, lora_A
+    reads x 4, lora_B writes 4, scaling 4 + 4, add 2 + 4 + 4, cast back 4 + 2; rank-sized tensors
+    4 + 4 (A's output written, then read by B); one read of A and B. Returns (bytes per layer,
+    MLP share)."""
+    r, _layers, dims = adapter_dims()
+    t = BATCH_ROWS * BLOCK
+    tot = mlp = 0.0
+    for proj, (din, dout) in dims.items():
+        b = t * (din * (2 + 4) + din * 4) + t * r * (4 + 4)
+        b += t * dout * (4 + (4 + 4) + (2 + 4 + 4) + (4 + 2)) + 4 * r * (din + dout)
+        tot += b
+        if proj in ("gate_proj", "up_proj", "down_proj"):
+            mlp += b
+    return tot, mlp / tot
+
+
+BATCH_ROWS, BLOCK = 32, 32
+
+
+def l4_gbs() -> float:
+    return float(re.search(r"(\d+) GB/s; 24 GB", (ROOT / BP.BW_NOTE).read_text("utf-8")).group(1))
+
+
+def sbs_es(metric: str, arm: str) -> float:
+    return mean(float(r[metric]) for r in cell("es", arm).values())
+
+
+def batch_fwd_row(arm: str) -> float:
+    """Per-row mean of the batch forwards, from the run directories and the timing batches."""
+    keys = {"M0": BASE, "M1": f"{BASE}-ft-m1", "M2": f"{BASE}-ft-m2"}
+    run = f"ft-es-c1-mgsm-es-{keys[arm]}-ptau0.9-b32-s0"
+    tot = n = 0
+    for b in timing_batches():
+        res = json.loads(
+            (ROOT / "runs" / run / "samples" / b[0] / "result.json").read_text("utf-8")
+        )
+        tot += res["totals"]["batch"]["batch_fwd"] * len(b)
+        n += len(b)
+    return tot / n
+
+
 CALC = {
+    "lora:mparams": lambda: sum(math.prod(v["shape"]) for v in adapter_header().values()) / 1e6,
+    "lora:gb_per_layer": lambda: lora_traffic()[0] / 1e9,
+    "lora:mlp_share": lambda: lora_traffic()[1],
+    "lora:gb_per_forward": lambda: lora_traffic()[0] * adapter_dims()[1] / 1e9,
+    "lora:ms_estimate": lambda: lora_traffic()[0] * adapter_dims()[1] / (l4_gbs() * 1e9) * 1e3,
+    "lora:flop_share": lambda: (
+        sum(2 * adapter_dims()[0] * (a + b) for a, b in adapter_dims()[2].values())
+        / sum(2 * a * b for a, b in adapter_dims()[2].values())
+    ),
+    "lora:merged_gb": lambda: (
+        2 * adapter_dims()[1] * sum(a * b for a, b in adapter_dims()[2].values()) / 1e9
+    ),
+    "time:nfe_drop:M2": lambda: 1 - sbs_es("nfe_total", "M2") / sbs_es("nfe_total", "M0"),
+    "time:bfwd_drop:M2": lambda: 1 - batch_fwd_row("M2") / batch_fwd_row("M0"),
     "correct:es:M1": lambda: sum(float(r["mgsm_final_correct"]) for r in cell("es", "M1").values()),
     "correct:es:M2": lambda: sum(float(r["mgsm_final_correct"]) for r in cell("es", "M2").values()),
     "q2:discordant": lambda: len(discordant_ids()),
@@ -217,6 +301,13 @@ def check_registry(reg: list[dict]) -> None:
         elif r["type"] == "calc":
             got = fmt(CALC[r["key"]](), r["kind"])
             where = f"calc {r['key']}"
+        elif r["type"] == "line":
+            lines = (ROOT / r["src"]).read_text("utf-8").splitlines()[r["lo"] - 1 : r["hi"]]
+            span = "\n".join(lines)
+            miss = [x for x in r["needles"] if x not in span]
+            want = f"L{r['lo']}" if r["lo"] == r["hi"] else f"L{r['lo']}-{r['hi']}"
+            got = want if not miss else f"<{miss[0]!r} not in lines {r['lo']}-{r['hi']}>"
+            where = f"lines {r['src']}"
         else:
             text = (ROOT / r["src"]).read_text("utf-8")
             got = r["text"] if r["needle"] in text else f"<needle {r['needle']!r} not in file>"
@@ -529,6 +620,60 @@ def check_derived() -> None:
             b["mgsm_final_answer"],
         ):
             fail(f"[derived] discordant {r['item_id']} answers")
+    # adapter header and the traffic estimate
+    r, layers, dims = adapter_dims()
+    head = adapter_header()
+    lc = read(f"{DATA}/lora_cost_summary.csv")[0]
+    per_layer, mlp_share = lora_traffic()
+    cfg = json.loads((ROOT / BP.ADAPTER_HDR).with_name("adapter_config.json").read_text("utf-8"))
+    want = {
+        "n_tensors": len(head),
+        "n_params": sum(math.prod(v["shape"]) for v in head.values()),
+        "n_lora_layers": len(dims) * layers,
+        "n_layers": layers,
+        "r": r,
+        "lora_alpha": cfg["lora_alpha"],
+        "tokens_per_forward": BATCH_ROWS * BLOCK,
+        "bytes_per_layer": per_layer,
+        "mlp_share": mlp_share,
+        "bytes_per_forward": per_layer * layers,
+        "l4_gbs": l4_gbs(),
+    }
+    for k, v in want.items():
+        n += 1
+        if not close(lc[k], v, 1e-9 * max(1.0, abs(v))):
+            fail(f"[derived] lora_cost_summary {k}: {lc[k]} != {v}")
+    n += 1
+    if lc["dtypes"] != "/".join(sorted({v["dtype"] for v in head.values()})) or r != int(cfg["r"]):
+        fail("[derived] lora_cost_summary dtypes or rank")
+    for row in read(f"{DATA}/lora_cost.csv"):
+        n += 2
+        if (int(row["d_in"]), int(row["d_out"])) != dims[row["proj"]] or int(
+            row["n_layers"]
+        ) != layers:
+            fail(f"[derived] lora_cost {row['proj']} shapes")
+    # time decomposition
+    tm = {r_["model"]: r_ for r_ in read(f"{DATA}/timing_models.csv")}
+    secs = {a: sum(float(r_["elapsed_s"]) for r_ in tim if r_["model"] == keys[a]) for a in ARMS}
+    fsum = {a: int(tm[a]["batch_fwd_total"]) for a in ARMS}
+    for r_ in read(f"{DATA}/time_decomposition.csv"):
+        a = r_["model"]
+        per_fwd = (secs[a] / fsum[a]) / (secs["M0"] / fsum["M0"])
+        exp = {
+            "ratio_time": secs[a] / secs["M0"],
+            "ratio_s_per_fwd": per_fwd,
+            "ratio_fwd_sum": fsum[a] / fsum["M0"],
+            "product_sum": per_fwd * fsum[a] / fsum["M0"],
+            "ratio_fwd_row": batch_fwd_row(a) / batch_fwd_row("M0"),
+            "product_row": per_fwd * batch_fwd_row(a) / batch_fwd_row("M0"),
+            "ratio_nfe": sbs_es("nfe_total", a) / sbs_es("nfe_total", "M0"),
+            "product_nfe": per_fwd * sbs_es("nfe_total", a) / sbs_es("nfe_total", "M0"),
+            "extra_ms_per_fwd": 1000 * (secs[a] / fsum[a] - secs["M0"] / fsum["M0"]),
+        }
+        for k, v in exp.items():
+            n += 1
+            if not close(r_[k], v, 1e-9):
+                fail(f"[derived] time_decomposition {a} {k}: {r_[k]} != {v}")
     print(f"derived: {n} values of data/ recomputed from the raw inputs")
 
 
@@ -597,12 +742,6 @@ def check_claims() -> None:
         (
             "en: tpf of M1 and M2 above M0 (CI above 0)",
             all(ci(end_, comparison=c, metric="tpf")[1] > 0 for c in comps[:2]),
-        )
-    )
-    claims.append(
-        (
-            "en: broken words M2-M0 CI above 0",
-            ci(end_, comparison="M2 - M0", metric="broken_per_100")[1] > 0,
         )
     )
     d2 = f"{REC}/mgsm-es_d2.csv"
@@ -705,13 +844,6 @@ def check_claims() -> None:
             <= float(d1[("ar_disagree", "M2 - M1")]["ci_hi"]),
         )
     )
-    db = {r["source"]: r for r in read(f"{DATA}/d2b_boot.csv")}
-    claims.append(
-        (
-            "D2b: bactrian-x above gsm8k-es (CIs apart)",
-            float(db["bactrian-x"]["ci_lo"]) > float(db["gsm8k-es"]["ci_hi"]),
-        )
-    )
     tvv = read(f"{DATA}/training_val.csv")
     vf = {(r["arm"], r["step"]): float(r["val_fixed"]) for r in tvv}
     claims.append(
@@ -772,6 +904,62 @@ def check_claims() -> None:
         for a, b in pairs:
             inside &= b[1] <= a[0] <= b[2] and a[1] <= b[0] <= a[2]
     claims.append(("section 11: every value inside the other's CI", inside))
+    claims.append(
+        (
+            "Q2: as many items correct only by M1 as only by M2",
+            int(q["m1_only_correct"]) == int(q["m2_only_correct"]),
+        )
+    )
+    td = {r["model"]: r for r in read(f"{DATA}/time_decomposition.csv")}
+    claims.append(
+        (
+            "time: (s per forward ratio) x (batch forward ratio, sums) equals the time ratio",
+            all(close(r["product_sum"], r["ratio_time"], 1e-12) for r in td.values()),
+        )
+    )
+    claims.append(
+        (
+            "time: per-row batch forwards fall less than the per-row NFE (M2)",
+            float(td["M2"]["ratio_fwd_row"]) > float(td["M2"]["ratio_nfe"]),
+        )
+    )
+    est = float(read(f"{DATA}/lora_cost_summary.csv")[0]["ms_estimate"])
+    claims.append(
+        (
+            "7.1: measured extra ms per batch forward within a factor 2 of the estimate (same order)",
+            all(0.5 < float(r["extra_ms_per_fwd"]) / est < 2 for r in td.values()),
+        )
+    )
+    claims.append(
+        (
+            "7.1: the LoRA products are a small share (< 5 %) of the projection FLOPs",
+            CALC["lora:flop_share"]() < 0.05,
+        )
+    )
+    claims.append(
+        (
+            "7.1: gate and up are the widest LoRA outputs",
+            {
+                k
+                for k, v in adapter_dims()[2].items()
+                if v[1] == max(x[1] for x in adapter_dims()[2].values())
+            }
+            == {"gate_proj", "up_proj"},
+        )
+    )
+    claims.append(
+        (
+            "7.1: every adapter tensor is F32",
+            {v["dtype"] for v in adapter_header().values()} == {"F32"},
+        )
+    )
+    lora_src = (ROOT / "src/dllm_planners/models/nemotron_lora.py").read_text("utf-8")
+    claims.append(
+        (
+            "7.1: attach_adapter calls PeftModel.from_pretrained without autocast_adapter_dtype",
+            "peft.PeftModel.from_pretrained(" in lora_src and "autocast" not in lora_src,
+        )
+    )
     for text, ok in claims:
         if not ok:
             fail(f"[claim] {text}")

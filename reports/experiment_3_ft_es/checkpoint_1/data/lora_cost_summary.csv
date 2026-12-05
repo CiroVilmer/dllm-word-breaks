@@ -1,0 +1,2 @@
+n_tensors,dtypes,n_params,n_lora_layers,n_layers,r,lora_alpha,tokens_per_forward,bytes_per_layer,mlp_share,bytes_per_forward,l4_gbs,ms_estimate,lora_flop_share,merged_copy_gb
+364,F32,49414144,182,26,32,64,1024,1183842304,0.658325952170062,30779899904,300.0,102.59966634666667,0.01632882882882883,6.052380672
