@@ -64,3 +64,19 @@ async def test_unknown_field_is_rejected_over_mcp(server):
     assert generate.input_schema.get("additionalProperties") is False
     assert result.is_error
     assert "kk" in " ".join(getattr(c, "text", "") for c in result.content)
+
+
+@pytest.mark.anyio
+async def test_a_tool_error_is_an_mcp_error(tmp_path):
+    """Budget refusals and unknown ids reach an MCP client as is_error=True with the message, not
+    as a successful result carrying {"error": ...} (seen with the real 1.5B model, 2026-12-05)."""
+    http, worker = make_server(tmp_path)
+    toolbox = ToolBox(ServerClient(http), Budget(max_generations=0))
+    try:
+        async with Client(build_mcp_server(toolbox), raise_exceptions=True) as client:
+            refused = await client.call_tool("generate", GEN)
+            missing = await client.call_tool("get_trace_summary", {"request_id": "nope00000000"})
+    finally:
+        worker.stop()
+    assert refused.is_error and "budget spent" in refused.content[0].text
+    assert missing.is_error and "generate returned" in missing.content[0].text

@@ -8,6 +8,7 @@ import inspect
 from typing import Any
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.tools.base import Tool
 from pydantic import ConfigDict
 
@@ -23,7 +24,8 @@ INSTRUCTIONS = (
 
 def _tool_function(toolbox: ToolBox, spec: ToolSpec):
     """A function whose signature is the input model's fields, so the SDK derives the same JSON
-    schema the phase 4 loop sees (`ToolSpec.json_schema`), and whose body is `ToolBox.call`."""
+    schema the phase 4 loop sees (`ToolSpec.json_schema`), and whose body is `ToolBox.call`. An
+    `{"error": ...}` result becomes an MCP tool error (`is_error=True`, the message as text)."""
     params, annotations = [], {}
     for name, field in spec.input_model.model_fields.items():
         default = inspect.Parameter.empty if field.is_required() else field.default
@@ -35,7 +37,12 @@ def _tool_function(toolbox: ToolBox, spec: ToolSpec):
         annotations[name] = field.annotation
 
     def run(**arguments: Any) -> dict[str, Any]:
-        return toolbox.call(spec.name, arguments)
+        out = toolbox.call(spec.name, arguments)  # validated, run and logged once, as for phase 4
+        if "error" in out:
+            # an MCP client reads is_error, not our payload: a budget refusal or a 404 must not
+            # look like a successful call (found testing with the real 1.5B model, 2026-12-05)
+            raise ToolError(out["error"])
+        return out
 
     run.__name__ = spec.name
     run.__doc__ = spec.description
