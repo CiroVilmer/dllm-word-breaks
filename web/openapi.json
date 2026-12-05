@@ -6105,7 +6105,20 @@
     },
     "/api/chat/model/release": {
       "post": {
+        "description": "`hold=false`: the next request reloads the model (the end of a persona run).",
         "operationId": "model_release_api_chat_model_release_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hold",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Hold",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6116,6 +6129,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Model Release"

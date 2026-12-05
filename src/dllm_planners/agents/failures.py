@@ -9,7 +9,8 @@ Per dLLM reply (read from the chat store's trace):
   a splice of two words or a non-word; the word and its context are listed;
 - `wrong_language`: `language_fidelity@1` fails (a line of 5+ words not identified as the
   persona's language with probability > 0.3);
-- `loop`: the same `LOOP_N` words `LOOP_MIN` times or more;
+- `loop`: the same `LOOP_N` words `LOOP_MIN` times or more (overlapping runs are one span, and
+  the label counts the repeated unit: "«la» se repite 14 veces");
 - `empty`: no letter in the reply (the other detectors are skipped).
 Per persona message: `persona_echo`, the message repeats `ECHO_CHARS` or more characters of the
 previous reply to that persona (the simulator continues the model's text instead of answering as
@@ -95,29 +96,44 @@ def detectors() -> dict[str, Any]:
     }
 
 
+def _period(gram: tuple[str, ...]) -> int:
+    """The shortest unit the phrase repeats: ("la",) * 6 -> 1, ("a", "b") * 3 -> 2."""
+    return next(
+        p
+        for p in range(1, len(gram) + 1)
+        if all(gram[i] == gram[i + p] for i in range(len(gram) - p))
+    )
+
+
 def loop_flag(text: str) -> dict | None:
-    words = [w.lower() for w in _WORD.findall(text)]
+    """A `LOOP_N`-word phrase found `LOOP_MIN` times or more. Its occurrences may overlap ("la la
+    la ..."), so the flag reports the repeated unit ("la") and each run of overlapping
+    occurrences as one span: the label's count is the unit's repeats inside the spans, so it
+    always matches what is highlighted."""
+    matches = list(_WORD.finditer(text))
+    words = [m.group(0).lower() for m in matches]
     grams = Counter(tuple(words[i : i + LOOP_N]) for i in range(len(words) - LOOP_N + 1))
     if not grams:
         return None
     gram, n = grams.most_common(1)[0]
     if n < LOOP_MIN:
         return None
-    matches = list(_WORD.finditer(text))
-    spans = []
-    i = 0
-    while i <= len(matches) - LOOP_N:
-        if tuple(m.group(0).lower() for m in matches[i : i + LOOP_N]) == gram:
-            spans.append([matches[i].start(), matches[i + LOOP_N - 1].end()])
-            i += LOOP_N
+    starts = [i for i in range(len(words) - LOOP_N + 1) if tuple(words[i : i + LOOP_N]) == gram]
+    regions: list[list[int]] = []  # word index ranges [first, last], overlapping runs merged
+    for i in starts:
+        if regions and i <= regions[-1][1]:
+            regions[-1][1] = i + LOOP_N - 1
         else:
-            i += 1
+            regions.append([i, i + LOOP_N - 1])
+    period = _period(gram)
+    unit = " ".join(gram[:period])
+    repeats = sum((last - first + 1) // period for first, last in regions)
     return {
         "kind": "loop",
-        "phrase": " ".join(gram),
-        "repeats": n,
-        "spans": spans,
-        "label": f"Bucle: «{' '.join(gram)}» se repite {n} veces",
+        "phrase": unit,
+        "repeats": repeats,
+        "spans": [[matches[a].start(), matches[b].end()] for a, b in regions],
+        "label": f"Bucle: «{unit}» se repite {repeats} veces",
     }
 
 

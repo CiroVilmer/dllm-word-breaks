@@ -210,8 +210,9 @@ def build_chat_router(service: ChatService, tokenizers: TokenizerCache) -> APIRo
         return {"action": "load", "seconds": seconds, "loaded": service.loaded}
 
     @router.post("/model/release", response_model=ModelControlOut)
-    def model_release() -> dict:
-        seconds = service.release_model()
+    def model_release(hold: bool = True) -> dict:
+        """`hold=false`: the next request reloads the model (the end of a persona run)."""
+        seconds = service.release_model(hold=hold)
         return {"action": "release", "seconds": seconds, "loaded": service.loaded}
 
     @router.get("/planners", response_model=PlannersOut)

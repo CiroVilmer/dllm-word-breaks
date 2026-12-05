@@ -66,11 +66,15 @@ def web_approval(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     print_fn: Callable[..., Any] = print,
+    grace_s: float | None = None,
 ) -> ApprovalGate:
     """Ask on the web page: create an approval on the chat server (`server` is the agent's
     `ServerClient`), then poll it until a person approves or rejects it on `/agents`. Fails
-    closed: a rejection, an expiry (the server's, or this gate's own deadline), an unreachable
-    server or any error is a no."""
+    closed: a rejection, an expiry, an unreachable server or any error is a no.
+
+    The server's status is the verdict. This gate polls a little past the server's own expiry
+    (`grace_s`) and reads the status once more before giving up, so a click just before the
+    expiry is never "approved" on the queue but a no for the agent."""
 
     def gate(name: str, arguments: dict, number: int) -> bool:
         try:
@@ -85,11 +89,15 @@ def web_approval(
                 f"\nThe agent asks for {name} (generation {number} of this session): approve or "
                 f"reject it at {WEB_PAGE} within {timeout_s:g} s (approval {item['id']})."
             )
-            deadline = clock() + timeout_s
+            deadline = clock() + timeout_s + (2 * poll_s if grace_s is None else grace_s)
             status = item["status"]
             while status == "pending" and clock() < deadline:
                 sleep(poll_s)
                 status = server.approval(item["id"])["status"]
+            if status == "pending":  # our deadline passed first: the server decides
+                status = server.approval(item["id"])["status"]
+            if status == "pending":
+                log.warning("approval %s still pending past its expiry: a no", item["id"])
         except Exception:
             log.exception("web approval failed: counted as a rejection")
             return False

@@ -130,3 +130,38 @@ def test_web_approval_tells_the_operator_where_to_answer():
     shown = []
     web_gate(FakeApprovals(["approved"]), print_fn=shown.append)("generate", {}, 4)
     assert any("/agents" in str(line) for line in shown)
+
+
+def test_web_approval_honours_a_click_just_before_the_expiry():
+    """The queue's verdict wins: an approval clicked between the gate's last poll and the
+    server's expiry reads as approved on the queue, so the agent must run it too (the gate polls
+    a little past its own deadline and reads the status once more)."""
+    from dllm_planners.agents.guards import web_approval
+
+    t = {"now": 0.0}
+
+    def sleep(s):
+        t["now"] += 10
+
+    # pending at t=10, 20, 30; the person clicked at t=29.9; the read after the deadline sees it
+    server = FakeApprovals(["pending", "pending", "pending", "approved"])
+    gate = web_approval(
+        server, "s1", timeout_s=30, poll_s=1, sleep=sleep, clock=lambda: t["now"], grace_s=0
+    )
+    assert gate("generate", {}, 4) is True
+    assert server.statuses == []
+
+
+def test_web_approval_still_pending_after_the_final_read_is_a_no():
+    from dllm_planners.agents.guards import web_approval
+
+    t = {"now": 0.0}
+
+    def sleep(s):
+        t["now"] += 10
+
+    server = FakeApprovals(["pending"] * 5)
+    gate = web_approval(
+        server, "s1", timeout_s=30, poll_s=1, sleep=sleep, clock=lambda: t["now"], grace_s=0
+    )
+    assert gate("generate", {}, 4) is False

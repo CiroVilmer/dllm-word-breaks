@@ -258,3 +258,67 @@ def test_compare_ci_of_a_single_request_is_degenerate(box):
     out = box.call("compare", {"a": a, "b": a})
     point = out["a"]["kept_tokens_per_reveal_fwd"]
     assert out["a"]["kept_tokens_per_reveal_fwd_ci95"] == [point, point]
+
+
+def test_read_tools_accept_the_run_id(box):
+    """Agents confuse the two ids generate returns (s004 eval session, 2026-12-04): the read
+    tools take either."""
+    out = box.call("generate", GEN)
+    by_rid = box.call("get_trace_summary", {"request_id": out["request_id"]})
+    by_run = box.call("get_trace_summary", {"request_id": out["run_id"]})
+    assert "error" not in by_run and by_run == by_rid
+    cmp = box.call("compare", {"a": [out["run_id"]], "b": [out["request_id"]]})
+    assert "error" not in cmp, cmp
+
+
+def test_run_ids_are_remembered_across_a_restart(tmp_path):
+    http, worker = make_server(tmp_path)
+    log = tmp_path / "calls.jsonl"
+    out = ToolBox(ServerClient(http), Budget(), log_path=log).call("generate", GEN)
+    restarted = ToolBox(ServerClient(http), Budget(), log_path=log)
+    summary = restarted.call("score_broken_words", {"request_id": out["run_id"]})
+    worker.stop()
+    assert "error" not in summary, summary
+
+
+def test_unknown_id_says_which_id_to_pass(box):
+    out = box.call("get_trace_summary", {"request_id": "deadbeef1234"})
+    assert "request_id or run_id that generate returned" in out["error"]
+
+
+def test_timed_out_generate_is_corrected_once_it_finishes(tmp_path):
+    """A timeout charges the wait provisionally; once the server finishes the request, the next
+    budget check replaces it with the real batch time (it no longer eats the whole budget)."""
+    http, worker = make_server(tmp_path, start=False)
+    log = tmp_path / "calls.jsonl"
+    toolbox = ToolBox(ServerClient(http), Budget(max_gpu_s=1.0), log_path=log, wait_timeout_s=0.2)
+    out = toolbox.call("generate", GEN)
+    assert "still" in out["error"] and toolbox.budget.used_batch_gpu_s == 0.2
+    status = toolbox.call("budget_status", {})
+    assert status["provisional"]["request_ids"]  # not finished yet: the charge stands
+    worker.start()
+    rid = status["provisional"]["request_ids"][0]
+    toolbox.client.wait_record(rid, timeout_s=10)
+    status = toolbox.call("budget_status", {})
+    worker.stop()
+    assert "provisional" not in status
+    assert toolbox.budget.used_batch_gpu_s < 0.2
+    assert toolbox.budget.used_generations == 1
+    rebuilt = Budget.from_log(log, max_generations=5, max_gpu_s=1.0)
+    assert rebuilt.used_generations == 1
+    assert rebuilt.used_batch_gpu_s == pytest.approx(toolbox.budget.used_batch_gpu_s)
+
+
+def test_budget_reset_starts_a_new_budget(tmp_path):
+    log = tmp_path / "calls.jsonl"
+    log.write_text('{"tool": "generate", "charged_gpu_s": 1.5}\n' * 3, encoding="utf-8")
+    assert Budget.from_log(log, max_generations=3, max_gpu_s=600).spent()
+    Budget.reset_log(log, reason="test")
+    budget = Budget.from_log(log, max_generations=3, max_gpu_s=600)
+    assert (budget.used_generations, budget.used_batch_gpu_s) == (0, 0.0)
+    assert len(log.read_text().splitlines()) == 4  # the log is kept
+
+
+def test_spent_budget_carries_the_hint():
+    budget = Budget(max_generations=0, hint=" (reset it)")
+    assert budget.spent().endswith("(reset it)")
