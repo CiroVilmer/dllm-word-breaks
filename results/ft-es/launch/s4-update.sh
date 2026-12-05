@@ -22,11 +22,13 @@ HAVE=$(git rev-parse HEAD)
 [ "$HAVE" = "$WANT" ] || { say "FAILED: HEAD $HAVE is not the bundle's main $WANT"; exit 1; }
 say "after: $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD) (= bundle main)"
 if git diff --quiet "$OLD" HEAD -- uv.lock pyproject.toml; then
-  say "uv.lock and pyproject unchanged: no uv sync"
+  say "uv.lock and pyproject unchanged since $OLD"
 else
-  say "uv.lock or pyproject changed: uv sync --locked"
-  /home/franco/.local/bin/uv sync --locked
+  say "uv.lock or pyproject changed since $OLD"
 fi
+# Always: idempotent, and a retry after a failed sync (HEAD already moved) must not skip it.
+/home/franco/.local/bin/uv sync --locked
+say "uv sync --locked done"
 if [ -f configs/experiments/ft-es-probe-960.yaml ] && ! git ls-files --error-unmatch configs/experiments/ft-es-probe-960.yaml > /dev/null 2>&1; then
   mv configs/experiments/ft-es-probe-960.yaml "$L/ft-es-probe-960.yaml"
   say "moved the untracked S1 probe spec to $L"

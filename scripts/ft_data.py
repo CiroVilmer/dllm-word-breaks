@@ -34,7 +34,9 @@ un-blinds the sheet; never share or commit it. Both load fastText `lid.176`; no 
     uv run python scripts/ft_data.py audit-score --sheet datasets/ft-es/audit-v1/sheet.csv
         --key datasets/ft-es/audit-v1-key/key.csv
         --manifest datasets/ft-es/audit-v1/audit.manifest.json
-        --dataset datasets/ft-es/prompts-v1.jsonl [--max-false-accept-rate 0.10] [--out F.json]
+        --dataset datasets/ft-es/prompts-v1.jsonl
+        --original-sheet datasets/ft-es/audit-v1-original/sheet.csv
+        [--max-false-accept-rate 0.10] [--out F.json]
 
 `audit-score` un-blinds a labelled sheet through its key (`training.filter.score_audit`): false
 accepts among kept rows (human answer is not the gold), false rejects among `wrong_answer` rows
@@ -42,7 +44,9 @@ accepts among kept rows (human answer is not the gold), false rejects among `wro
 the data freeze: `incomplete` while a row is unlabelled, `block` above the false-accept rate,
 else `pass`. It refuses a key that is not the export's (sha256 in the manifest), stratum counts
 that differ from the export's, a sheet row whose question is not the text of the item the key
-names, and a dataset other than the one the export read. Its output names row ids only; the key
+names, a dataset other than the one the export read, and a labelled row whose question or output
+is not the original export's row (the unlabelled sheet, sha256 in the manifest: keep a copy of it
+apart from the one being labelled). Its output names row ids only; the key
 itself stays private. No GPU, no model.
 """
 
@@ -344,7 +348,13 @@ def cmd_audit(run: Path, dataset: Path, out_dir: Path, key_dir: Path, n: int, se
 
 
 def cmd_audit_score(
-    sheet: Path, key: Path, manifest: Path, dataset: Path, max_rate: float, out: Path | None
+    sheet: Path,
+    key: Path,
+    manifest: Path,
+    dataset: Path,
+    original: Path,
+    max_rate: float,
+    out: Path | None,
 ) -> int:
     from dllm_planners.data.io import read_dataset
     from dllm_planners.training import filter as F
@@ -364,6 +374,7 @@ def cmd_audit_score(
             max_false_accept_rate=max_rate,
             manifest=record,
             questions={item.id: item.text for item in items},
+            original=original,
         )
     except (ValueError, KeyError, OSError) as exc:
         print(f"audit-score: {exc}", file=sys.stderr)
@@ -373,6 +384,7 @@ def cmd_audit_score(
         "key": {"path": str(key), "sha256": F.sha256_file(key)},
         "manifest": {"path": str(manifest), "sha256": F.sha256_file(manifest)},
         "dataset": {"path": str(dataset), "items_sha256": items_sha},
+        "original_sheet": {"path": str(original), "sha256": F.sha256_file(original)},
     }
     report["created_utc"] = datetime.now(UTC).isoformat(timespec="seconds")
     if out is not None:
@@ -423,6 +435,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--manifest", type=Path, required=True, help="the export's audit.manifest.json")
     s.add_argument("--dataset", type=Path, required=True, help="the prompt set the export read")
     s.add_argument(
+        "--original-sheet",
+        type=Path,
+        required=True,
+        help="the unlabelled sheet.csv the export wrote (sha256 in the manifest)",
+    )
+    s.add_argument(
         "--max-false-accept-rate",
         type=float,
         default=0.10,
@@ -432,7 +450,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.cmd == "audit-score":
         return cmd_audit_score(
-            args.sheet, args.key, args.manifest, args.dataset, args.max_false_accept_rate, args.out
+            args.sheet,
+            args.key,
+            args.manifest,
+            args.dataset,
+            args.original_sheet,
+            args.max_false_accept_rate,
+            args.out,
         )
     if args.cmd == "filter":
         return cmd_filter(args.run, args.dataset, args.out_dir, args.tag, args.allow_partial)

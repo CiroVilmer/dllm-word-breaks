@@ -471,6 +471,7 @@ def score_audit(
     max_false_accept_rate: float = 0.10,
     manifest: Mapping[str, Any] | None = None,
     questions: Mapping[str, str] | None = None,
+    original: Path | None = None,
 ) -> dict[str, Any]:
     """Un-blind a labelled extractor sheet (`export_audit`) through its key. Per stratum, on the
     labelled rows: a `kept` row whose human answer is not the gold one is a false accept (a wrong
@@ -486,7 +487,10 @@ def score_audit(
     apart): with `manifest` (the export's audit.manifest.json) the key must be the file that
     export wrote (its sha256) and hold the drawn count of each stratum; with `questions` (item id
     -> prompt text of the dataset the export read) each sheet row's question must be the text of
-    the item the key names for that row. A key with no kept row is refused: it cannot judge
+    the item the key names for that row; with `original` (the unlabelled sheet.csv the export
+    wrote, checked against the manifest's sha256 when both are given) each labelled row's
+    question and output must be the original row's, so labels moved to another output (a sort of
+    some columns in a spreadsheet) are refused. A key with no kept row is refused: it cannot judge
     false accepts."""
     import math
 
@@ -509,6 +513,26 @@ def score_audit(
             f"the sheet's rows are not the key's rows ({len(sheet)} vs {len(key)}): "
             "they come from different exports"
         )
+    if original is not None:
+        if manifest is not None:
+            want = (manifest.get("files") or {}).get("sheet.csv")
+            if want != sha256_file(original):
+                raise ValueError(
+                    f"{original} is not the sheet this export wrote (its sha256 differs from the "
+                    "manifest's sheet.csv)"
+                )
+        base = _read_csv(original, "original sheet")
+        if set(base) != set(sheet):
+            raise ValueError("the labelled sheet's rows are not the original export's rows")
+        for row_id in sorted(base):
+            for field in ("question", "output_text"):
+                if _norm_text(base[row_id].get(field) or "") != _norm_text(
+                    sheet[row_id].get(field) or ""
+                ):
+                    raise ValueError(
+                        f"row {row_id}: its {field} is not the original export's (rows or "
+                        "columns were moved or edited in the labelled sheet)"
+                    )
     if questions is not None:
         for row_id in sorted(key):
             item_id = key[row_id]["item_id"]
@@ -574,7 +598,11 @@ def score_audit(
     return {
         "verdict": verdict,
         "max_false_accept_rate": rate,
-        "bound": {"manifest": manifest is not None, "questions": questions is not None},
+        "bound": {
+            "manifest": manifest is not None,
+            "questions": questions is not None,
+            "original": original is not None,
+        },
         "false_meaning": {KEPT: "false accept", "wrong_answer": "false reject"},
         "strata": strata,
     }

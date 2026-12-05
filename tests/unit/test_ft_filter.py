@@ -402,7 +402,7 @@ def write_labelled(tmp_path, human: dict[str, str], *, item_of=lambda i: f"gsm-{
                 {
                     "row_id": row_id,
                     "question": question_of(i),
-                    "output_text": "o",
+                    "output_text": f"salida {i}\nla respuesta es {i}",
                     "human_answer": human[row_id],
                 }
             )
@@ -501,24 +501,31 @@ def test_score_audit_refuses_a_sheet_from_another_export(tmp_path):
 
 
 def test_cli_audit_score_writes_the_report(tmp_path, capsys):
+    from dllm_planners.training import filter as F
+
+    (tmp_path / "orig").mkdir()
     sheet, key = write_labelled(tmp_path, ALL_LABELLED)
     items = [
         make_item(i, q, source=SOURCE_GSM, split="train", answer="1") for i, q in QUESTIONS.items()
     ]
     dataset = tmp_path / "prompts.jsonl"
     write_items(items, dataset)
+    blank, _ = write_labelled(tmp_path / "orig", {r: "" for r in ALL_LABELLED}, name="k")
+    record = export_record(key, dataset_sha256(items))
+    record["files"]["sheet.csv"] = F.sha256_file(blank)
     manifest = tmp_path / "audit.manifest.json"
-    manifest.write_text(json.dumps(export_record(key, dataset_sha256(items))), encoding="utf-8")
+    manifest.write_text(json.dumps(record), encoding="utf-8")
     cli = load_cli()
     out = tmp_path / "score.json"
     base = ["audit-score", "--sheet", str(sheet), "--key", str(key)]
-    base += ["--manifest", str(manifest), "--dataset", str(dataset)]
+    base += ["--manifest", str(manifest), "--original-sheet", str(blank), "--dataset", str(dataset)]
     assert cli.main([*base, "--out", str(out)]) == 0
     report = json.loads(out.read_text("utf-8"))
     assert report["verdict"] == "block"  # default threshold 0.10: 1/3 false accepts
     assert report["max_false_accept_rate"] == 0.10
-    assert report["bound"] == {"manifest": True, "questions": True}
+    assert report["bound"] == {"manifest": True, "questions": True, "original": True}
     assert report["inputs"]["sheet"]["sha256"] and report["inputs"]["key"]["sha256"]
+    assert cli.main([*base[:8], str(sheet), *base[9:]]) == 1  # not the export's unlabelled sheet
     assert report["inputs"]["dataset"]["items_sha256"] == dataset_sha256(items)
     assert "block" in capsys.readouterr().out
     assert cli.main([*base, "--out", str(out)]) == 1  # never overwritten
@@ -537,7 +544,7 @@ def test_score_audit_binds_the_key_to_its_export_and_items(tmp_path):
     sheet, key = write_labelled(tmp_path, ALL_LABELLED)
     record = export_record(key)
     s = score_audit(sheet, key, max_false_accept_rate=0.5, manifest=record, questions=QUESTIONS)
-    assert s["verdict"] == "pass" and s["bound"] == {"manifest": True, "questions": True}
+    assert s["verdict"] == "pass" and s["bound"]["manifest"] and s["bound"]["questions"]
     # another export of the same size: the same row ids, other items behind them
     _, pilot = write_labelled(tmp_path, ALL_LABELLED, item_of=lambda i: f"gsm-{5 - i}", name="p")
     with pytest.raises(ValueError, match="question"):
@@ -593,3 +600,25 @@ def test_score_audit_reads_a_sheet_saved_by_a_spanish_spreadsheet(tmp_path):
     assert score_audit(excel, key, max_false_accept_rate=0.5) == score_audit(
         sheet, key, max_false_accept_rate=0.5
     )
+
+
+def test_score_audit_refuses_labels_moved_to_other_outputs(tmp_path):
+    """Sorting the output and label columns in a spreadsheet keeps ids and questions in place."""
+    from dllm_planners.training.filter import score_audit, sha256_file
+
+    (tmp_path / "orig").mkdir()
+    blank, _ = write_labelled(tmp_path / "orig", {r: "" for r in ALL_LABELLED})
+    sheet, key = write_labelled(tmp_path, ALL_LABELLED)
+    record = {**export_record(key), "files": {"key.csv": sha256_file(key)}}
+    record["files"]["sheet.csv"] = sha256_file(blank)
+    ok = score_audit(sheet, key, manifest=record, original=blank, max_false_accept_rate=0.5)
+    assert ok["bound"]["original"] and ok["verdict"] == "pass"
+    with sheet.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    rows[1][2:], rows[2][2:] = rows[2][2:], rows[1][2:]  # r000 and r001 swap output and label
+    with sheet.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows(rows)
+    with pytest.raises(ValueError, match="r000: its output_text"):
+        score_audit(sheet, key, manifest=record, original=blank)
+    with pytest.raises(ValueError, match="not the sheet this export wrote"):
+        score_audit(blank, key, manifest=record, original=sheet)

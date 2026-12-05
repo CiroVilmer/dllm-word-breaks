@@ -4,7 +4,9 @@
 # counts as idle only if ALL of these hold; any failed probe counts as busy and resets the count:
 #   - results/ft-es/checkpoint-N/RUNLOG.md has a LAUNCH END line (a launch ended; later job END lines are fine);
 #   - no worker lock is alive in either checkout (~/dllm-ft-es and ~/dllm-planners, every .worker_state root);
-#   - `job.sh status` for ft-es checkpoint N succeeds and shows no RUNNING job;
+#   - `job.sh status` succeeds and shows no RUNNING job in every checkpoint folder of every worker root
+#     (comparison, nemotron, ft-es) of both checkouts (a detached CPU job can outlive its launcher's lock);
+#   - no project script (python ... scripts/<name>.py) is running, whoever started it;
 #   - nvidia-smi succeeds and lists no compute process (no GPU job of any root or person).
 # Run as franco in its own tmux window after run.sh. AUTOSTOP_DRY_RUN=1 prints instead of stopping.
 set -uo pipefail
@@ -28,13 +30,33 @@ idle() {
       fi
     done
   done
-  local status rc
-  status="$(cd "$REPO" && WORKER_EXPERIMENT=ft-es WORKER_STATUS_CHECKPOINT="$N" bash specs/comparison_experiment/worker/job.sh status 2>&1)"
+  # Every checkpoint folder of every worker root, in both checkouts: a detached CPU job (a report) can outlive
+  # its launcher and its lock. A root a checkout's experiments.sh does not know is skipped there.
+  local exp res d n status rc
+  for c in $CHECKOUTS; do
+    for spec in "comparison:results/comparison-final" "nemotron:results/nemotron" "ft-es:results/ft-es"; do
+      exp="${spec%%:*}"; res="${spec#*:}"
+      [ "$exp" = comparison ] || grep -q "^    $exp)" "$c/specs/comparison_experiment/worker/experiments.sh" 2> /dev/null || continue
+      for d in "$c/$res"/checkpoint-*; do
+        [ -d "$d" ] || continue
+        n="${d##*checkpoint-}"
+        status="$(cd "$c" && WORKER_EXPERIMENT="$([ "$exp" = comparison ] || echo "$exp")" WORKER_STATUS_CHECKPOINT="$n" bash specs/comparison_experiment/worker/job.sh status 2>&1)"
+        rc=$?
+        [ "$rc" -eq 0 ] || { REASON="job.sh status failed in $d (exit $rc): $(echo "$status" | tail -n 1)"; return 1; }
+        if echo "$status" | grep -q ' RUNNING '; then
+          REASON="jobs RUNNING in $d: $(echo "$status" | grep ' RUNNING ' | tr '\n' ';')"; return 1
+        fi
+      done
+    done
+  done
+  # Any project script still running, whatever started it (a job, a person, another worker).
+  # pgrep: exit 0 = a match, 1 = none, anything else (or no pgrep) = the probe failed, so busy.
+  local procs
+  command -v pgrep > /dev/null 2>&1 || { REASON="pgrep not found: cannot check running scripts"; return 1; }
+  procs="$(pgrep -a -f 'python[0-9.]* .*scripts/[A-Za-z_]+\.py' 2>&1)"
   rc=$?
-  [ "$rc" -eq 0 ] || { REASON="job.sh status failed (exit $rc): $(echo "$status" | tail -n 1)"; return 1; }
-  if echo "$status" | grep -q ' RUNNING '; then
-    REASON="jobs RUNNING: $(echo "$status" | grep ' RUNNING ' | tr '\n' ';')"; return 1
-  fi
+  [ "$rc" -le 1 ] || { REASON="pgrep failed (exit $rc)"; return 1; }
+  [ "$rc" -eq 1 ] || { REASON="project scripts running: $(echo "$procs" | head -n 3 | tr '\n' ';')"; return 1; }
   local gpu
   gpu="$(nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader 2>&1)"
   rc=$?
