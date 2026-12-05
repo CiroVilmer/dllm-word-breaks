@@ -25,14 +25,14 @@ What we measured on Nemotron-Labs-Diffusion-3B (NLD-3B), MGSM, 200 items per lan
 
 | Key | Path (trainer output) | Fingerprint (filled after S3, from the files on the L4) |
 |---|---|---|
-| `nemotron-labs-diffusion-3b-ft-m1` | `artifacts/ft-es/m1/ckpt-p100` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m2` | `artifacts/ft-es/m2/ckpt-p100` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m1-p25` | `artifacts/ft-es/m1/ckpt-p25` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m1-p50` | `artifacts/ft-es/m1/ckpt-p50` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m1-p75` | `artifacts/ft-es/m1/ckpt-p75` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m2-p25` | `artifacts/ft-es/m2/ckpt-p25` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m2-p50` | `artifacts/ft-es/m2/ckpt-p50` | HUMAN-FILL |
-| `nemotron-labs-diffusion-3b-ft-m2-p75` | `artifacts/ft-es/m2/ckpt-p75` | HUMAN-FILL |
+| `nemotron-labs-diffusion-3b-ft-m1` | `artifacts/ft-es/m1/ckpt-p100` | `fca0f00aa34cde3f4b9bdd596b851034f9a4ec5c2acccab5dfcbcb40403478c8` |
+| `nemotron-labs-diffusion-3b-ft-m2` | `artifacts/ft-es/m2/ckpt-p100` | `c3ec7263f7ccf4d77bf43e7129cfaee2125803c0ddc6e54865e92bf61fe1bb85` |
+| `nemotron-labs-diffusion-3b-ft-m1-p25` | `artifacts/ft-es/m1/ckpt-p25` | `18b56cedfdf2fe1e970cf90fa40f0fd2f072f779605de23599f8b996b8649ae2` |
+| `nemotron-labs-diffusion-3b-ft-m1-p50` | `artifacts/ft-es/m1/ckpt-p50` | `3d62e20214870c4bf02dfe0113cd68f9e2156fb972da23e08573450e517f8a82` |
+| `nemotron-labs-diffusion-3b-ft-m1-p75` | `artifacts/ft-es/m1/ckpt-p75` | `0f98c054bd8ddfa267e462d4fcc9c72ce1a6a95f220bcaf1d6034bda2a4ae3fe` |
+| `nemotron-labs-diffusion-3b-ft-m2-p25` | `artifacts/ft-es/m2/ckpt-p25` | `f3dfd111dacc055c2a20adc1cfbf32a9c0686941eeaa2286ff677ebb96fe14f5` |
+| `nemotron-labs-diffusion-3b-ft-m2-p50` | `artifacts/ft-es/m2/ckpt-p50` | `185a10b9e75100ec56c003189eead0860a60e8d5e7ce9ed536cea706ce421d2c` |
+| `nemotron-labs-diffusion-3b-ft-m2-p75` | `artifacts/ft-es/m2/ckpt-p75` | `60868d01378bbc6b53318a877b9254977313752a6e49ea91c1f747d11255ba23` |
 
 ## 3. Cells (design §6.2)
 
@@ -102,15 +102,11 @@ Per cell, raw and with a 95 % interval:
 - **Pr6.** E2: at equal tokens per forward, M2 scores the same as or more than M1.
 - **Pr7.** Spanish broken words do not rise detectably with M2: the training answers are well-formed AR text.
 
-**Ciro's** (written before S3, then frozen): HUMAN-FILL
+**Ciro's** (written before S3, then frozen): not written (decided: Ciro, 2026-12-04, after S3 ended; the only predictions written before any result are Claude Code's Pr1-Pr7 above)
 
-_Write the prediction on the line above, in place of the marker, on that same line: the checks read that line._
+**Juan's** (written before S3, then frozen): not written (decided: Ciro, 2026-12-04, after S3 ended; the only predictions written before any result are Claude Code's Pr1-Pr7 above)
 
-**Juan's** (written before S3, then frozen): HUMAN-FILL
-
-_Write the prediction on the line above, in place of the marker, on that same line: the checks read that line._
-
-How each prediction is scored against the tables is not fixed by the design; the humans read it from `scripts/ft_report.py`'s outputs. The worker assigns no prediction a verdict.
+Anything Ciro or Juan write after this date is not a prediction: it may have seen training logs or results. How each prediction is scored against the tables is not fixed by the design; the humans read it from `scripts/ft_report.py`'s outputs. The worker assigns no prediction a verdict.
 
 ## 8. Settings fixed before the run
 

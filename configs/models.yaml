@@ -143,47 +143,47 @@ models:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m1/ckpt-p100
-      fingerprint: HUMAN-FILL
+      fingerprint: fca0f00aa34cde3f4b9bdd596b851034f9a4ec5c2acccab5dfcbcb40403478c8
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m1-p25:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m1/ckpt-p25
-      fingerprint: HUMAN-FILL
+      fingerprint: 18b56cedfdf2fe1e970cf90fa40f0fd2f072f779605de23599f8b996b8649ae2
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m1-p50:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m1/ckpt-p50
-      fingerprint: HUMAN-FILL
+      fingerprint: 3d62e20214870c4bf02dfe0113cd68f9e2156fb972da23e08573450e517f8a82
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m1-p75:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m1/ckpt-p75
-      fingerprint: HUMAN-FILL
+      fingerprint: 0f98c054bd8ddfa267e462d4fcc9c72ce1a6a95f220bcaf1d6034bda2a4ae3fe
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m2:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m2/ckpt-p100
-      fingerprint: HUMAN-FILL
+      fingerprint: c3ec7263f7ccf4d77bf43e7129cfaee2125803c0ddc6e54865e92bf61fe1bb85
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m2-p25:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m2/ckpt-p25
-      fingerprint: HUMAN-FILL
+      fingerprint: f3dfd111dacc055c2a20adc1cfbf32a9c0686941eeaa2286ff677ebb96fe14f5
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m2-p50:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m2/ckpt-p50
-      fingerprint: HUMAN-FILL
+      fingerprint: 185a10b9e75100ec56c003189eead0860a60e8d5e7ce9ed536cea706ce421d2c
       scope: bidirectional
   nemotron-labs-diffusion-3b-ft-m2-p75:
     adapter_of: nemotron-labs-diffusion-3b
     adapter:
       path: artifacts/ft-es/m2/ckpt-p75
-      fingerprint: HUMAN-FILL
+      fingerprint: 60868d01378bbc6b53318a877b9254977313752a6e49ea91c1f747d11255ba23
       scope: bidirectional
