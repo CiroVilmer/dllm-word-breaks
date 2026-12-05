@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Put the ft-es worktree on fs-l4 (~/dllm-ft-es) on the main branch brought by /tmp/main.bundle, for the
+# evaluation worker (S4). Run as franco. Franco's checkout ~/dllm-planners only gets a new remote ref.
+# The worktree cannot check out `main` itself while another worktree has it, so it uses cv/ftes-eval.
+# Moves the untracked S1 probe spec out of configs/experiments/ (it is recorded in results/ft-es/smoke/).
+set -u
+L=/home/franco/ftes-logs
+mkdir -p "$L"
+say() { echo "[$(date -u +%FT%TZ)] $*" | tee -a "$L/s4-update.log"; }
+cd /home/franco/dllm-planners || exit 1
+git fetch /tmp/main.bundle main:refs/remotes/bundle/main-s4 2>&1 | tail -2
+cd /home/franco/dllm-ft-es || exit 1
+say "before: $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD), dirty lines $(git status --porcelain --untracked-files=no | wc -l)"
+OLD=$(git rev-parse HEAD)
+git checkout -B cv/ftes-eval refs/remotes/bundle/main-s4 2>&1 | tail -1 || exit 1
+say "after: $(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)"
+if git diff --quiet "$OLD" HEAD -- uv.lock pyproject.toml; then
+  say "uv.lock and pyproject unchanged: no uv sync"
+else
+  say "uv.lock or pyproject changed: uv sync --locked"
+  /home/franco/.local/bin/uv sync --locked 2>&1 | tail -3
+fi
+if [ -f configs/experiments/ft-es-probe-960.yaml ] && ! git ls-files --error-unmatch configs/experiments/ft-es-probe-960.yaml > /dev/null 2>&1; then
+  mv configs/experiments/ft-es-probe-960.yaml "$L/ft-es-probe-960.yaml"
+  say "moved the untracked S1 probe spec to $L"
+fi
+say "untracked outside the ignored folders: $(git status --porcelain | grep -c '^??')"
