@@ -1,0 +1,1 @@
+uv run python scripts/bench.py run configs/experiments/ft-es-c2-flores.yaml --only-cell 7e396855e73e --no-report

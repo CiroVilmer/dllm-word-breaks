@@ -1,0 +1,1 @@
+uv run python scripts/ft_report.py --items results/ft-es-c2-flores/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-2/tables/report-20261205T213740Z
