@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ApprovalsPanel } from "@/components/agents/ApprovalsPanel";
 import styles from "@/components/agents/Sessions.module.css";
+import c from "@/components/chat/Conversation.module.css";
+import { IconArrowRight } from "@/components/shell/icons";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { formatStamp, stopInfo } from "@/lib/agents/stops";
@@ -67,7 +69,18 @@ export default async function AgentsPage() {
                   <span>{s.generations ?? "—"} generaciones</span>
                   <span>{s.agent_tokens ?? "—"} tokens del agente</span>
                 </p>
-                <span className={styles.sub}>{s.id}</span>
+                <div className={c.cardActions}>
+                  <Link
+                    href={agentSessionHref(s.id)}
+                    prefetch={false}
+                    className={c.primary}
+                    aria-label={`Abrir la sesión: ${s.task ?? s.id}`}
+                  >
+                    Abrir
+                    <IconArrowRight />
+                  </Link>
+                  <span className={styles.sub}>{s.id}</span>
+                </div>
               </li>
             );
           })}

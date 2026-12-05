@@ -6,7 +6,7 @@ export type Crumb = { label: string; href?: string };
 
 type Props = {
   /** The way back (a pill with an arrow). Omit it on the home page. */
-  back?: { href: string; label: string };
+  back?: { href: string; label: string; ariaLabel?: string };
   /** Where the page sits; the last crumb is the current page. */
   crumbs?: readonly Crumb[];
   /** Page actions, shown at the right (pills). */
@@ -20,7 +20,7 @@ export function TopBar({ back, crumbs = [], children }: Props) {
     <div className="topbar">
       <div className="topbar-start">
         {back ? (
-          <Link className="pill pill-back" href={back.href} aria-label={`Volver a ${back.label}`}>
+          <Link className="pill pill-back" href={back.href} aria-label={back.ariaLabel ?? `Volver a ${back.label}`}>
             <IconArrowLeft />
             {back.label}
           </Link>

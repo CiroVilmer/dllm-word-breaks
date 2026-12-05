@@ -139,6 +139,62 @@ export function IconArrowLeft() {
   );
 }
 
+export function IconArrowRight() {
+  return (
+    <Icon>
+      <path d="M4 10h11.5M11 5.5l4.5 4.5-4.5 4.5" />
+    </Icon>
+  );
+}
+
+/** Playback: play (a filled triangle). */
+export function IconPlay() {
+  return (
+    <Icon>
+      <path d="M6.5 4.5l9 5.5-9 5.5z" fill="currentColor" />
+    </Icon>
+  );
+}
+
+/** Playback: pause (two filled bars). */
+export function IconPause() {
+  return (
+    <Icon>
+      <rect x="5" y="4.5" width="3.25" height="11" rx="1" fill="currentColor" />
+      <rect x="11.75" y="4.5" width="3.25" height="11" rx="1" fill="currentColor" />
+    </Icon>
+  );
+}
+
+/** Playback: start over (a circular arrow). */
+export function IconRestart() {
+  return (
+    <Icon>
+      <path d="M4.5 10a5.5 5.5 0 1 0 1.7-4" />
+      <path d="M4.5 3.5V7H8" />
+    </Icon>
+  );
+}
+
+/** Playback: jump to the end (a triangle against a bar). */
+export function IconSkipEnd() {
+  return (
+    <Icon>
+      <path d="M5 4.5l7.5 5.5L5 15.5z" fill="currentColor" />
+      <path d="M15 4.5v11" />
+    </Icon>
+  );
+}
+
+/** A new item: plus. */
+export function IconPlus() {
+  return (
+    <Icon>
+      <path d="M10 4v12M4 10h12" />
+    </Icon>
+  );
+}
+
 /** Opens in a new tab. */
 export function IconExternal() {
   return (

@@ -4,6 +4,7 @@ import { Stat } from "@/components/agents/Stat";
 import styles from "@/components/agents/Sessions.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
+import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load } from "@/lib/api/client";
 import { decodeSegment } from "@/lib/routes";
 
@@ -26,6 +27,10 @@ export default async function AgentSessionPage(props: PageProps<"/agents/[...id]
   const notes = Array.isArray(grade?.notes) ? (grade.notes as unknown[]).map(String) : [];
   return (
     <div className="page page-wide">
+      <TopBar
+        back={{ href: "/agents", label: "Todas las sesiones", ariaLabel: "Volver a todas las sesiones de agente" }}
+        crumbs={[{ label: "Agentes", href: "/agents" }, { label: summary.task ?? summary.id }]}
+      />
       <header className="page-head">
         <h1 className="page-title">Sesión de agente</h1>
         <p className="page-sub">

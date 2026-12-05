@@ -1,43 +1,5 @@
-/* The chat page (phase 2): turns on top, the form below, the replayed reply under it. */
-
-.turns {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.turn {
-  display: grid;
-  gap: 6px;
-  max-width: 80ch;
-  padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  background: oklch(100% 0 0 / 0.035);
-}
-
-.turn[data-role="user"] {
-  justify-self: end;
-  background: oklch(72% 0.2 295 / 0.12);
-}
-
-.turn[data-tone="error"] {
-  border-color: oklch(72% 0.16 25 / 0.5);
-}
-
-.role {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.content {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-}
+/* The chat page (phase 2): the composer and its planner settings, the full viewer under the
+   reply. The turns and the reveal use Conversation.module.css (chat-style layout, 2026-12-05). */
 
 .form {
   display: grid;
@@ -80,7 +42,8 @@
 }
 
 .textarea {
-  min-height: 80px;
+  width: 100%;
+  min-height: 88px;
   resize: vertical;
 }
 
@@ -122,12 +85,16 @@
   background: oklch(30% 0.06 25 / 0.35);
 }
 
-.link {
-  color: var(--text);
-  font-size: var(--text-xs);
-  text-underline-offset: 3px;
-}
-
 .replay {
   margin-top: 22px;
+}
+
+/* Planner settings, folded under the message box (2026-12-05). */
+.settings {
+  display: grid;
+  gap: 8px;
+}
+
+.settings[open] > :last-child {
+  padding: 4px 2px 2px;
 }
