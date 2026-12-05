@@ -18,7 +18,7 @@ the languages written with spaces (undefined for ja, zh and th).
 Writes data/fertility.csv (numbers only, no dataset text). Needs the cached census sample
 (.cache/cc_v2_census/sample.jsonl, `cc_v2_language_census.py sample`) and downloads one small open
 parquet. CPU only. Run from the repository root:
-    uv run python reports/training_data/fertility.py
+    uv run python reports/experiment_2_nemotron/training_data/fertility.py
 Research note: vault/10-research/investigations/2026-12-01-training-data-nemotron-fastdllm.md.
 Not reviewed by a human.
 """
@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 OUT = HERE / "data" / "fertility.csv"
 SAMPLE = ROOT / ".cache" / "cc_v2_census" / "sample.jsonl"
 TOKEN_COST = ROOT / "results/nemotron/checkpoint-2/tables/token_cost/token_cost.csv"

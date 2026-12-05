@@ -10,7 +10,7 @@ and that the sheet's `extracted` column equals the current extractor's output.
 
 Correct extractor: OK, OK_CUT or EMPTY_OK. Correct official cut: OK or OK_CUT.
 Writes data/validation/flores_validation.csv (groups: all, Nemotron es, Nemotron en, references).
-Run from the repository root: uv run python reports/nemotron_checkpoint_1/validation.py
+Run from the repository root: uv run python reports/experiment_2_nemotron/checkpoint_1/validation.py
 Not reviewed by a human.
 """
 

@@ -13,7 +13,7 @@
 Necesita `HF_TOKEN` de una cuenta con acceso al dataset, que tiene gating manual (la de Ciro lo tiene desde el 2026-12-02):
 
 ```
-uv run python reports/training_data/cc_v2_language_census.py all
+uv run python reports/experiment_2_nemotron/training_data/cc_v2_language_census.py all
 ```
 
 Las etapas también se pueden correr por separado: `footers`, `mixed`, `sample`, `tokens` y `aggregate`.
@@ -28,9 +28,9 @@ La muestra de texto queda en `.cache/cc_v2_census/`, que es gitignored. **No se 
 - `build_pdf.py`: arma el PDF.
 
 ```
-uv run python reports/training_data/fertility.py
-uv run --with matplotlib python reports/training_data/mgsm_vs_tokens.py
-uv run --no-project --with reportlab --with pillow python reports/training_data/build_pdf.py
+uv run python reports/experiment_2_nemotron/training_data/fertility.py
+uv run --with matplotlib python reports/experiment_2_nemotron/training_data/mgsm_vs_tokens.py
+uv run --no-project --with reportlab --with pillow python reports/experiment_2_nemotron/training_data/build_pdf.py
 ```
 
 Es una lectura observacional: no permite leer causas (ver la nota de investigación).

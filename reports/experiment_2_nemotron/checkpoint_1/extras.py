@@ -7,8 +7,8 @@ on the primary score (`mgsm_final_correct`, final-answer extractor, unvalidated 
 The paired difference of T6 equals (only decoder - only anchor) / n; these counts show how many items
 move it. Reads results/nemo-a-mgsm/items.csv (gitignored, `bench.py rows`).
 
-Writes reports/nemotron_checkpoint_1/data/mgsm_discordant.csv. Run from the repository root:
-    uv run python reports/nemotron_checkpoint_1/extras.py
+Writes reports/experiment_2_nemotron/checkpoint_1/data/mgsm_discordant.csv. Run from the repository root:
+    uv run python reports/experiment_2_nemotron/checkpoint_1/extras.py
 Research note: vault/10-research/investigations/2026-11-28-nemotron-checkpoint1-report.md.
 Not reviewed by a human.
 """
@@ -18,7 +18,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "data" / "mgsm_discordant.csv"
 LABEL = {
     "ar-b32": "AR",

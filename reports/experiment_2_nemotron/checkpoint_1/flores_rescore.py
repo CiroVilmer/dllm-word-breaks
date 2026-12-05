@@ -19,9 +19,9 @@ L2R, PARD, k=2, k=4) and direction, with the official cut and with the extracted
 Intervals: percentile bootstrap over items, 10,000 resamples, seed 0. Also writes the Nemotron paired
 differences (FLORES+ rows of T6) under both cuts, and a stratified validation sheet for labelling.
 
-Writes reports/nemotron_checkpoint_1/data/: flores_rescore.csv, flores_contrasts.csv,
+Writes reports/experiment_2_nemotron/checkpoint_1/data/: flores_rescore.csv, flores_contrasts.csv,
 flores_firstlines.csv, and validation/flores_sheet.csv. Run from the repository root (CPU, ~15 min):
-    uv run python reports/nemotron_checkpoint_1/flores_rescore.py [--cp1-runs DIR] [--ref-results DIR]
+    uv run python reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py [--cp1-runs DIR] [--ref-results DIR]
 Research note: vault/10-research/investigations/2026-11-28-nemotron-checkpoint1-report.md.
 Descriptive, not preregistered. Not reviewed by a human.
 """
@@ -50,7 +50,7 @@ from dllm_planners.trace import io as trace_io
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from flores_extract import extract  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "data"
 N_RES, SEED = 10_000, 0
 NEMO = "nemo-a-flores-nemotron-labs-diffusion-3b"

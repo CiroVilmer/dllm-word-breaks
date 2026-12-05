@@ -17,7 +17,7 @@ Rule, in order:
 5. Cleaning (the scored text): drop every `*` and `` ` ``, drop a leading `#`/`>`/`- ` marker, strip,
    then drop one pair of quotes that wraps the whole span.
 The span offsets refer to the text cut at the stop token, so word-level metrics can be restricted
-to it. Self-checks: `python reports/nemotron_checkpoint_1/flores_extract.py`.
+to it. Self-checks: `python reports/experiment_2_nemotron/checkpoint_1/flores_extract.py`.
 Research note: vault/10-research/investigations/2026-11-28-nemotron-checkpoint1-report.md.
 Not reviewed by a human.
 """

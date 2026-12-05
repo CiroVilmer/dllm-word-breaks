@@ -2,7 +2,7 @@
 `dllm_planners.scoring.flores_extract` (plan 2026-12-02-nemotron-spanish-finetune, Task 10), so the
 fine-tune report (`analysis/ft_es.py`) and these checkpoint-1 scripts share one copy. The
 checkpoint-1 scripts (`flores_rescore.py`, `validation.py`) still import `flores_extract` from this
-folder; self-checks: `python reports/nemotron_checkpoint_1/flores_extract.py`.
+folder; self-checks: `python reports/experiment_2_nemotron/checkpoint_1/flores_extract.py`.
 """
 
 from __future__ import annotations

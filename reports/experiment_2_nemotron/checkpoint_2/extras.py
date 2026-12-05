@@ -11,7 +11,7 @@
 
 Reads results/nemo-a-mgsm/items.csv (es, en; checkpoint 1) and results/nemo-b-mgsm11/items.csv
 (bn, de, fr, ja, ru, sw, te, th, zh; checkpoint 2), both gitignored (`bench.py rows`).
-Run from the repository root: uv run python reports/nemotron_checkpoint_2/extras.py
+Run from the repository root: uv run python reports/experiment_2_nemotron/checkpoint_2/extras.py
 Research note: vault/10-research/investigations/2026-11-29-nemotron-checkpoint2-report.md.
 Not reviewed by a human.
 """
@@ -22,7 +22,7 @@ import csv
 import statistics
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "data"
 LANGS = [
     "en",

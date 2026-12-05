@@ -191,7 +191,7 @@ De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2
   - el extractor de MGSM se decidió (`final_answer`, Ciro, 2026-11-28);
   - el tope de FLORES+ en→es se explica por una etiqueta que Nemotron repite del prompt más una explicación final `[medido]`;
   - en suajili, el 55-62 % de las salidas llega al tope de 512 tokens con mucha repetición `[medido]`.
-- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/nemotron_checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
+- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
 - **Telugu.** Nemotron corta sus salidas en telugu: mediana de ~20 tokens y más de la mitad sin respuesta `[medido]`. ¿Es el modelo, el prompt nativo o cómo se arma el prompt? Sin investigar.
 - **Extractores sin validar contra etiquetas humanas:** el de MGSM (`final_answer`), sobre todo en escrituras no latinas, y el de FLORES+.
 - **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.

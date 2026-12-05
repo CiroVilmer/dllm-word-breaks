@@ -3,9 +3,9 @@
 English-equivalent words), the per-language table and every note that the figures leave out.
 Run from the repository root after cc_v2_language_census.py, fertility.py and mgsm_vs_tokens.py:
 
-    uv run --no-project --with reportlab --with pillow python reports/training_data/build_pdf.py
+    uv run --no-project --with reportlab --with pillow python reports/experiment_2_nemotron/training_data/build_pdf.py
 
-Every number is read from the CSVs in reports/training_data/data/ (and the checkpoint 2 lengths for
+Every number is read from the CSVs in reports/experiment_2_nemotron/training_data/data/ (and the checkpoint 2 lengths for
 te and sw). Layout from reports/experiment_1/pdfkit.py. Not reviewed by a human.
 """
 
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "reports" / "experiment_1"))
 
 import pdfkit  # noqa: E402
@@ -30,8 +30,8 @@ from reportlab.lib.units import cm  # noqa: E402
 from reportlab.platypus import KeepTogether, Spacer  # noqa: E402
 
 PDF = HERE / "puntaje-y-datos-por-idioma.pdf"
-DATA = "reports/training_data/data"
-FIGS = "reports/training_data/figures"
+DATA = "reports/experiment_2_nemotron/training_data/data"
+FIGS = "reports/experiment_2_nemotron/training_data/figures"
 M, H = "<i>[medido]</i>", "<i>[hipótesis]</i>"
 ST: list = []
 _pending: list = []
@@ -289,7 +289,7 @@ def main() -> None:
             "Mide lo que se publicó de Translated-Diverse-QA, no lo que NLD muestreó en cada etapa: esa mezcla no está publicada. Tampoco cubre la web multilingüe curada de Nano 2 (Common Crawl propio, FineWeb-2, Wikipedia), que no está en este dataset.",
             "MGSM tiene 200 problemas por idioma, y el extractor de la respuesta final no está validado, sobre todo en escrituras no latinas.",
             "Codex (GPT-6.2-Astra) revisó el análisis el 2026-12-02. Su lectura: los gráficos muestran una partición, no una curva de dosis, y sirven como motivación para el fine-tuning, no como evidencia. Antes de interpretarlos haría falta auditar las respuestas por escritura y re-correr suajili con más tokens.",
-            "Regenerar: ver <i>reports/training_data/README.md</i>.",
+            "Regenerar: ver <i>reports/experiment_2_nemotron/training_data/README.md</i>.",
         ]
     )
     while _pending:

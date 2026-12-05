@@ -43,7 +43,7 @@ Lanzar el worker de los checkpoints 1 (experimento A) y 2 (experimento B) de Nem
 - Terminó con `DONE` y `LAUNCH END exit=0` a las 23:21:02Z `[medido]`.
 - Bajada con sha256 verificados; la VM se detuvo a las 23:30Z.
 
-**Reporte del checkpoint 1** (`reports/nemotron_checkpoint_1/`, nota [[2026-11-28-nemotron-checkpoint1-report]])
+**Reporte del checkpoint 1** (`reports/experiment_2_nemotron/checkpoint_1/`, nota [[2026-11-28-nemotron-checkpoint1-report]])
 - **Referencias re-puntuadas.** Las referencias del experimento 1 se re-puntuaron con `final_answer` y `broken_words@2` mediante `bench.py score/rows --results-dir .cache/nemo-cp1-ref`. Las filas quedaron idénticas a las originales en todas las columnas que comparten `[medido]`.
 - **FLORES+.**
   - Hallazgo: el prompt es una plantilla que termina en «Spanish sentence:» y Nemotron la repite antes de traducir, así que el corte oficial puntúa la etiqueta.
@@ -60,7 +60,7 @@ Lanzar el worker de los checkpoints 1 (experimento A) y 2 (experimento B) de Nem
 - Hubo ~2 h de stockout de L4. La VM arrancó a las 02:49Z y el worker a las 02:53:33Z.
 - Terminó con `DONE` y `LAUNCH END exit=0` a las 05:41:36Z `[medido]`. La VM se detuvo a las 05:46:51Z.
 
-**Reporte del checkpoint 2** (`reports/nemotron_checkpoint_2/`, nota [[2026-11-29-nemotron-checkpoint2-report]])
+**Reporte del checkpoint 2** (`reports/experiment_2_nemotron/checkpoint_2/`, nota [[2026-11-29-nemotron-checkpoint2-report]])
 - B1-B3, más cuadros por idioma con AR, PARD y su diferencia pareada.
 - Largo de las salidas para cuantificar lo de telugu y suajili.
 

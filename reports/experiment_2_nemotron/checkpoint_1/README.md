@@ -18,10 +18,10 @@ for s in cp1-main-mgsm cp1-main-flores; do
   uv run python scripts/bench.py score configs/experiments/$s.yaml --metric broken_words@2 --taus 1.5,2.0 --results-dir .cache/nemo-cp1-ref --runs-dir ../dllm-planners-analysis/runs
   uv run python scripts/bench.py rows configs/experiments/$s.yaml --results-dir .cache/nemo-cp1-ref --runs-dir ../dllm-planners-analysis/runs
 done
-uv run python reports/nemotron_checkpoint_1/select_refs.py
+uv run python reports/experiment_2_nemotron/checkpoint_1/select_refs.py
 
 # 2. T1-T6 y A1-A3 con referencias (mismo script que el worker, con matplotlib)
-uv run --with matplotlib python scripts/nemotron_report.py --out-dir reports/nemotron_checkpoint_1/report-refs \
+uv run --with matplotlib python scripts/nemotron_report.py --out-dir reports/experiment_2_nemotron/checkpoint_1/report-refs \
   --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv \
   --ref-items .cache/nemo-cp1-ref/selected/cp4-dllm-mgsm/items.csv .cache/nemo-cp1-ref/selected/cp4-dllm-flores/items.csv \
               .cache/nemo-cp1-ref/selected/cp1-main-mgsm/items.csv .cache/nemo-cp1-ref/selected/cp1-main-flores/items.csv \
@@ -29,13 +29,13 @@ uv run --with matplotlib python scripts/nemotron_report.py --out-dir reports/nem
   --token-cost results/nemotron/checkpoint-1/tables/token_cost/token_cost.csv
 
 # 3. FLORES+ re-puntuado sobre la traducción extraída (unos 15 min), validación, extras, figuras y PDF
-uv run python reports/nemotron_checkpoint_1/flores_extract.py      # auto-tests del extractor
-uv run python reports/nemotron_checkpoint_1/flores_rescore.py      # escribe también la planilla de validación
+uv run python reports/experiment_2_nemotron/checkpoint_1/flores_extract.py      # auto-tests del extractor
+uv run python reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py      # escribe también la planilla de validación
 #    etiquetar data/validation/flores_sheet.csv -> data/validation/flores_labels.csv (ver validation.py)
-uv run python reports/nemotron_checkpoint_1/validation.py
-uv run python reports/nemotron_checkpoint_1/extras.py
-uv run --with matplotlib python reports/nemotron_checkpoint_1/figures.py
-uv run --no-project --with reportlab --with pillow python reports/nemotron_checkpoint_1/build_pdf.py
+uv run python reports/experiment_2_nemotron/checkpoint_1/validation.py
+uv run python reports/experiment_2_nemotron/checkpoint_1/extras.py
+uv run --with matplotlib python reports/experiment_2_nemotron/checkpoint_1/figures.py
+uv run --no-project --with reportlab --with pillow python reports/experiment_2_nemotron/checkpoint_1/build_pdf.py
 ```
 
 ## Qué hay en cada archivo

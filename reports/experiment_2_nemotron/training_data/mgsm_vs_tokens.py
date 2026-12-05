@@ -23,7 +23,7 @@ The figures carry only points, intervals, language labels and the legend; the no
 
 Writes data/mgsm_vs_tokens.csv, figures/fig-mgsm-vs-tokens.png and figures/fig-mgsm-vs-words.png.
 Run from the repository root, after fertility.py:
-    uv run --with matplotlib python reports/training_data/mgsm_vs_tokens.py
+    uv run --with matplotlib python reports/experiment_2_nemotron/training_data/mgsm_vs_tokens.py
 Descriptive and observational: no causal reading. Not reviewed by a human.
 """
 
@@ -34,9 +34,9 @@ import math
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-SCORES = ROOT / "reports/nemotron_checkpoint_2/report-refs/T1_scores.csv"
-LENGTHS = ROOT / "reports/nemotron_checkpoint_2/data/lengths.csv"
+ROOT = HERE.parents[2]
+SCORES = ROOT / "reports/experiment_2_nemotron/checkpoint_2/report-refs/T1_scores.csv"
+LENGTHS = ROOT / "reports/experiment_2_nemotron/checkpoint_2/data/lengths.csv"
 CENSUS = HERE / "data/census_by_language.csv"
 FERTILITY = HERE / "data/fertility.csv"
 OUT_CSV = HERE / "data/mgsm_vs_tokens.csv"

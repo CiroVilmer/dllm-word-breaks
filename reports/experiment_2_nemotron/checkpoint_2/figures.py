@@ -2,9 +2,9 @@
 """Extra figure of the Nemotron checkpoint 2 report (B1-B3 come from scripts/nemotron_report.py).
 Run from the repository root, after extras.py:
 
-    uv run --with matplotlib python reports/nemotron_checkpoint_2/figures.py
+    uv run --with matplotlib python reports/experiment_2_nemotron/checkpoint_2/figures.py
 
-Writes reports/nemotron_checkpoint_2/figures/fig-largos.png: output length in content tokens per
+Writes reports/experiment_2_nemotron/checkpoint_2/figures/fig-largos.png: output length in content tokens per
 language (median and quartiles), AR and PARD t=0.9, with the 512-token cap and the share of outputs
 cut at it (data/lengths.csv). Palette checked with the dataviz validator (#eb6834 / #2a78d6).
 Not reviewed by a human.
@@ -21,7 +21,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 OUT = HERE / "figures"
 DEC = [("AR", "#eb6834", "AR"), ("PARD t=0.9", "#2a78d6", "PARD τ = 0,9")]
 INK, MUTED, GRID = "#222222", "#555555", "#e4e4e4"

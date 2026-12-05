@@ -3,9 +3,9 @@
 scripts/nemotron_report.py). Run from the repository root, after flores_rescore.py and the
 nemotron_report.py run of README.md:
 
-    uv run --with matplotlib python reports/nemotron_checkpoint_1/figures.py
+    uv run --with matplotlib python reports/experiment_2_nemotron/checkpoint_1/figures.py
 
-Writes reports/nemotron_checkpoint_1/figures/:
+Writes reports/experiment_2_nemotron/checkpoint_1/figures/:
 - fig-puntajes.png: MGSM (T1) and FLORES+ on the extracted translation, both benchmarks side by side;
 - fig-flores-preambulo.png: FLORES+ corpus chrF++ per cell, official cut vs extracted translation
   (exploratory), with the share of outputs that open with a label (data/flores_rescore.csv);
@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 DATA = HERE / "data"
 REPORT = HERE / "report-refs"
 OUT = HERE / "figures"

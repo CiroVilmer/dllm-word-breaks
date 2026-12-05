@@ -3,13 +3,13 @@
 11 languages, AR and PARD t=0.9 on Nemotron-Labs-Diffusion-3B; L2R skipped by L2R_DECISION.md).
 Run from the repository root after the steps of README.md:
 
-    uv run --no-project --with reportlab --with pillow python reports/nemotron_checkpoint_2/build_pdf.py
+    uv run --no-project --with reportlab --with pillow python reports/experiment_2_nemotron/checkpoint_2/build_pdf.py
 
 Every number is read at build time from a CSV:
 - the worker's report of record, results/nemotron/checkpoint-2/tables/report-20261129T053620Z/;
-- the same tool re-run with figures and the experiment 1 references, reports/nemotron_checkpoint_2/
+- the same tool re-run with figures and the experiment 1 references, reports/experiment_2_nemotron/checkpoint_2/
   report-refs/ (its Nemotron MGSM rows must equal the record's: checked here);
-- reports/nemotron_checkpoint_2/data/ (discordant items, output lengths: extras.py).
+- reports/experiment_2_nemotron/checkpoint_2/data/ (discordant items, output lengths: extras.py).
 The few numbers cited from COST.md, the worker session or the VM say so in the text.
 Layout from reports/experiment_1/pdfkit.py.
 Research note: vault/10-research/investigations/2026-11-29-nemotron-checkpoint2-report.md.
@@ -25,7 +25,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "reports" / "experiment_1"))
 
 import pdfkit  # noqa: E402
@@ -41,9 +41,9 @@ from reportlab.platypus import KeepTogether, PageBreak, Spacer  # noqa: E402
 PDF = HERE / "nemotron-checkpoint-2.pdf"
 W = "results/nemotron/checkpoint-2"
 REC = f"{W}/tables/report-20261129T053620Z"
-REF = "reports/nemotron_checkpoint_2/report-refs"
-DATA = "reports/nemotron_checkpoint_2/data"
-FIGS = "reports/nemotron_checkpoint_2/figures"
+REF = "reports/experiment_2_nemotron/checkpoint_2/report-refs"
+DATA = "reports/experiment_2_nemotron/checkpoint_2/data"
+FIGS = "reports/experiment_2_nemotron/checkpoint_2/figures"
 M = "<i>[medido]</i>"
 H = "<i>[hipótesis]</i>"
 NEMO = "Nemotron-3B"
@@ -581,7 +581,7 @@ def s9(D):
         ]
     )
     P(
-        "<b>Regenerar</b>, desde la raíz del repo: ver <i>reports/nemotron_checkpoint_2/README.md</i>."
+        "<b>Regenerar</b>, desde la raíz del repo: ver <i>reports/experiment_2_nemotron/checkpoint_2/README.md</i>."
     )
 
 

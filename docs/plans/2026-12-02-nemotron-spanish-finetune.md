@@ -493,7 +493,7 @@ def test_timing_runs_one_untimed_warmup_and_same_batches_per_model():   # fake l
 
 **Files:**
 - Create:
-  - `src/dllm_planners/scoring/flores_extract.py`, moved from `reports/nemotron_checkpoint_1/flores_extract.py`, with a re-export shim left at the old path;
+  - `src/dllm_planners/scoring/flores_extract.py`, moved from `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py`, with a re-export shim left at the old path;
   - `src/dllm_planners/analysis/ft_es.py`;
   - `scripts/ft_report.py`.
 - Test: `tests/unit/test_ft_es_report.py`
@@ -509,7 +509,7 @@ def test_timing_runs_one_untimed_warmup_and_same_batches_per_model():   # fake l
   - `agreement(joined_base, joined_other) -> dict`: same extracted answer, and identical `output_ids`.
   - `export_eval_audit(joined, a, b, *, n_concordant=20, seed=0, out_dir)`. It writes a blinded sheet with every discordant item and 20 seeded concordant ones, a separate key, and the inclusion probabilities.
   - `audit_corrected_difference(labels, inclusion) -> tuple[float, tuple[float, float]]`: a stratum-weighted estimate whose CI includes the audit sampling uncertainty.
-  - `flores_rescore(joined) -> list[dict]`: corpus chrF++ and broken words recomputed on the extracted span, following `reports/nemotron_checkpoint_1/flores_rescore.py:175-206`, plus the cap hits.
+  - `flores_rescore(joined) -> list[dict]`: corpus chrF++ and broken words recomputed on the extracted span, following `reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py:175-206`, plus the cap hits.
   - **Tables:** E7 paired differences against M0 per checkpoint, with tokens seen; D2 operating points; E2 curves over overlapping tokens per forward only.
   - **CLI:** `ft_report.py --items ITEMS.csv... --runs-dir runs --out-dir DIR [--audit-out DIR] [--audit-labels SHEET.csv --audit-key KEY.csv]`. With the labels, it requires labels for both strata, and reports the human-corrected paired difference, its interval and the resulting Q2 verdict next to the automatic one.
 

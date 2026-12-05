@@ -21,7 +21,7 @@ from tests.support.fake_lexicon import fake_lexicon
 from tests.support.word_traces import make_manifest, make_result, write_run
 
 ROOT = Path(__file__).resolve().parents[2]
-CP1 = ROOT / "reports" / "nemotron_checkpoint_1"
+CP1 = ROOT / "reports" / "experiment_2_nemotron" / "checkpoint_1"
 B = 200  # bootstrap resamples in tests (production default: 10,000)
 M0, M1, M2 = F.ARM_MODELS["M0"], F.ARM_MODELS["M1"], F.ARM_MODELS["M2"]
 
@@ -421,8 +421,9 @@ class _Lid:
 
 
 def _run_checkpoint1(root: Path, monkeypatch) -> list[dict]:
-    """Run `reports/nemotron_checkpoint_1/flores_rescore.py`'s own `main()` on the fixture (its
-    paths, cells, lid model and lexicon pointed at the fixture) and read its summary CSV."""
+    """Run `reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py`'s own `main()` on the
+    fixture (its paths, cells, lid model and lexicon pointed at the fixture) and read its summary
+    CSV."""
     import dllm_planners.metrics.broken_words_v2 as bw
 
     monkeypatch.setattr(sys, "path", [str(CP1), *sys.path])

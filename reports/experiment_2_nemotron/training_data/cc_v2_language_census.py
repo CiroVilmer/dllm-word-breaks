@@ -23,11 +23,11 @@ Stages (each writes its output and the next one reads it; `all` runs them in ord
    reading only the first rows of each group, so they are conditional on that sampling scheme. cn and zh are both Simplified Chinese (rows read by hand)
    and are merged into one language.
 
-Writes reports/training_data/data/: footers.csv, mixed_counts.csv, calibration.csv,
+Writes reports/experiment_2_nemotron/training_data/data/: footers.csv, mixed_counts.csv, calibration.csv,
 census_by_code.csv, census_by_language.csv and manifest.json. Needs the HF token of an account with
 access to the gated dataset (HF_TOKEN). CPU only; about 5 minutes and well under 1 GB of transfer.
 Run from the repository root:
-    uv run python reports/training_data/cc_v2_language_census.py all
+    uv run python reports/experiment_2_nemotron/training_data/cc_v2_language_census.py all
 Research note: vault/10-research/investigations/2026-12-01-training-data-nemotron-fastdllm.md.
 Not reviewed by a human.
 """
@@ -66,7 +66,7 @@ LENGTH_PREFIX = 4  # bytes per value of a PLAIN-encoded BYTE_ARRAY column
 SAMPLE_GROUPS, SAMPLE_ROWS, SEED, N_BOOT, WORKERS = 6, 250, 0, 2000, 8
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+ROOT = HERE.parents[2]
 OUT = HERE / "data"
 CACHE = ROOT / ".cache" / "cc_v2_census"
 

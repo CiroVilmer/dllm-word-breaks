@@ -6,7 +6,8 @@ Input: <ref-results>/<exp>/items.csv, written by `bench.py score --metric broken
 `bench.py rows ... --results-dir <ref-results>` (README.md).
 Output: <ref-results>/selected/<exp>/items.csv, same columns, rows of the kept settings only.
 Run from the repository root:
-    uv run python reports/nemotron_checkpoint_1/select_refs.py [--ref-results .cache/nemo-cp1-ref]
+    uv run python reports/experiment_2_nemotron/checkpoint_1/select_refs.py
+        [--ref-results .cache/nemo-cp1-ref]
 Not reviewed by a human.
 """
 
@@ -16,7 +17,7 @@ import argparse
 import csv
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 KEEP = {
     "cp4-dllm-mgsm": {"ptau1.0-b16", "ptau0.9-b16"},
     "cp4-dllm-flores": {"ptau1.0-b16", "ptau0.9-b16"},

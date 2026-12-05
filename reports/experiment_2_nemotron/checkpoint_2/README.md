@@ -11,18 +11,18 @@
 
 ## Regenerar (desde la raíz del repo, sin GPU)
 
-Necesita los `items.csv` locales (gitignored): `results/nemo-a-mgsm`, `nemo-a-flores` y `nemo-b-mgsm11`, y las referencias re-puntuadas en `.cache/nemo-cp1-ref/selected/` (paso 1 de `reports/nemotron_checkpoint_1/README.md`).
+Necesita los `items.csv` locales (gitignored): `results/nemo-a-mgsm`, `nemo-a-flores` y `nemo-b-mgsm11`, y las referencias re-puntuadas en `.cache/nemo-cp1-ref/selected/` (paso 1 de `reports/experiment_2_nemotron/checkpoint_1/README.md`).
 
 ```
 S=.cache/nemo-cp1-ref/selected
-uv run --with matplotlib python scripts/nemotron_report.py --out-dir reports/nemotron_checkpoint_2/report-refs \
+uv run --with matplotlib python scripts/nemotron_report.py --out-dir reports/experiment_2_nemotron/checkpoint_2/report-refs \
   --items results/nemo-a-mgsm/items.csv results/nemo-a-flores/items.csv results/nemo-b-mgsm11/items.csv \
   --ref-items $S/cp4-dllm-mgsm/items.csv $S/cp4-dllm-flores/items.csv $S/cp1-main-mgsm/items.csv \
               $S/cp1-main-flores/items.csv $S/cp3-ar-mgsm/items.csv $S/cp3-ar-flores/items.csv \
   --token-cost results/nemotron/checkpoint-2/tables/token_cost/token_cost.csv
-uv run python reports/nemotron_checkpoint_2/extras.py
-uv run --with matplotlib python reports/nemotron_checkpoint_2/figures.py
-uv run --no-project --with reportlab --with pillow python reports/nemotron_checkpoint_2/build_pdf.py
+uv run python reports/experiment_2_nemotron/checkpoint_2/extras.py
+uv run --with matplotlib python reports/experiment_2_nemotron/checkpoint_2/figures.py
+uv run --no-project --with reportlab --with pillow python reports/experiment_2_nemotron/checkpoint_2/build_pdf.py
 ```
 
 ## Qué hay en cada archivo

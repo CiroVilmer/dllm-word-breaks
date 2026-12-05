@@ -41,7 +41,7 @@ Cómo armar el PDF en español del experimento A (checkpoint 1 del worker de Nem
   - `pdfkit.py` para el maquetado;
   - `scoring.flores` (`flores_text`, `score_hypotheses`) y `analysis.contrasts.chrf_f_score` para el chrF++.
 - **Construir:**
-  - `reports/nemotron_checkpoint_1/flores_preamble.py`, la versión del análisis del cp4 adaptada al formato de Nemotron;
+  - `reports/experiment_2_nemotron/checkpoint_1/flores_preamble.py`, la versión del análisis del cp4 adaptada al formato de Nemotron;
   - `figures.py`, con las figuras extra (FLORES+ oficial contra línea de la traducción, costo en tokens);
   - `build_pdf.py` y `README.md`.
 
@@ -82,7 +82,7 @@ Que otro prompt la evite no se probó `[hipótesis]`.
 - etiquetas sin dos puntos («The Spanish sentence is "…"»);
 - oraciones reales con dos puntos («Danius dijo: …»), que la regla no debe tocar.
 
-**Extractor** (`reports/nemotron_checkpoint_1/flores_extract.py`, 16 auto-tests):
+**Extractor** (`reports/experiment_2_nemotron/checkpoint_1/flores_extract.py`, 16 auto-tests):
 1. saltea las líneas de etiqueta (terminan en «:» sin markdown y hay texto después), hasta 3, y una línea que repite la fuente después de una etiqueta;
 2. saltea una etiqueta en la misma línea: corta (hasta 12 palabras), sin comillas y con una palabra como sentence, translation, traducción, oración o frase, seguida de «:» o de is / would be / translates to / sería y una comilla;
 3. puntúa una sola línea, sin asteriscos y sin un par de comillas que la envuelva.
@@ -106,7 +106,7 @@ Los 5 errores son casos raros que se dejan así: comentario en la misma línea (
 **Resultado** `[medido, exploratorio, no preregistrado]`:
 - chrF++ en→es con el extractor (oficial entre paréntesis): Nemotron L2R 48,9 (13,0), AR 47,4 (29,0), PARD 48,8 (12,9), k = 2 43,5 (27,1), k = 4 39,8 (30,9);
 - referencias: Fast-dLLM v2 L2R 49,2 (43,5) y Qwen2.5-7B AR 50,9 (50,2);
-- datos: `reports/nemotron_checkpoint_1/data/flores_rescore.csv`.
+- datos: `reports/experiment_2_nemotron/checkpoint_1/data/flores_rescore.csv`.
 
 **Decisión pendiente (Ciro):** si el extractor pasa a ser el puntaje de FLORES+ del proyecto, lo que cambia OD-74, va a `scoring/flores.py` con tests y obliga a re-puntuar los checkpoints anteriores, o si se cambia el prompt.
 
