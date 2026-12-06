@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 author: ciro
 written_by: claude-code
 tags: [research, ft-es, lora, peft, speed, timing, nemotron, stage-2, plan]
@@ -12,7 +12,9 @@ related: ["[[2026-12-05-ft-es-lora-forward-cost]]", "[[2026-12-05-ft-es-eval]]",
 
 # ft-es: qué opciones valen la pena para que el modelo con adapter sea más rápido, y cómo medirlas
 
-> **Sin revisión humana.** Análisis y plan de Claude Code del 2026-12-05, criticado por Codex (GPT-6.2-Astra, high). Ninguna opción se probó en GPU. Lo `[medido]` sale de las trazas y tablas que ya existían del checkpoint 1 y de un cálculo en CPU; las proyecciones son `[hipótesis]`. Falta la aprobación de Ciro.
+> **Sin revisión humana de los números.** Análisis y plan de Claude Code del 2026-12-05, criticado por Codex (GPT-6.2-Astra, high). Ninguna opción se probó en GPU. Lo `[medido]` sale de las trazas y tablas que ya existían del checkpoint 1 y de un cálculo en CPU; las proyecciones son `[hipótesis]`.
+>
+> **Decisiones de Ciro (2026-12-05):** aprobó el plan después de la explicación de cada prueba; los límites de aceptación se eligen después de ver los datos; la rama no se mergea todavía; la fase 0 (código, sin GPU) arranca en esta rama. Cada sesión de GPU sigue necesitando su OK.
 
 ## Pregunta
 
@@ -36,7 +38,7 @@ Orden propuesto para implementar y medir:
 
 Quedan afuera: `torch.compile`, LoRA en menos módulos (reentrenar), bloques asíncronos por fila y un kernel de atención para batches con padding.
 
-Plan en la L4: ~3,0 L4-h (~3,9 con margen), **~2,2-3,3 USD** `[hipótesis: precio 0,74-0,85 USD/h]`. Versión mínima: ~1,5 L4-h, ~1,1-1,3 USD.
+Plan en la L4: ~3,4 L4-h en dos sesiones (~4,4 con margen), **~2,5-3,7 USD** `[hipótesis: precio 0,74-0,85 USD/h]`. Versión mínima: ~1,8 L4-h, ~1,3-1,5 USD.
 
 ## Notas del vault y código existente consultados
 
@@ -78,7 +80,7 @@ Todo lo de esta sección es del checkpoint 1, MGSM-es, PARD τ 0,9, en la L4, 7 
 - El adapter apagado (commit) cuesta ~1 %: el encendido por forward y la rama `disable_adapters` de PEFT no son el problema `[medido]`.
 - M1 y M2 cuestan lo mismo por forward (300,9 contra 301,6 ms): mismo r `[medido]`.
 - Lo que cuesta es tráfico de memoria de tensores intermedios, no los lanzamientos de kernels de las 182 capas LoRA (que serían costo fijo) `[hipótesis apoyada en el ajuste]`.
-- El decode de M0 a B = 32 pasa de 173 ms (caché < 128) a 273 ms (≥ 640) `[medido]`: la atención con máscara explícita parece cara `[hipótesis: SDPA con máscara no usa el kernel flash]`. Afecta a todos los modelos por igual.
+- El decode de M0 a B = 32 pasa de 173 ms (caché < 128) a 273 ms (≥ 640) `[medido]`. Dos causas posibles, sin separar `[hipótesis]`: la atención con máscara explícita (SDPA con máscara no usa el kernel flash) y que en cada forward de decode el código remoto copia la caché entera de las filas que recibe, `torch.cat([old_k, key_states])` en cada capa, porque con `use_cache=False` no la actualiza `[fuente: modeling_ministral.py L159-162 de la revisión fijada, leído]`. Afecta a todos los modelos por igual.
 
 Cuenta de tráfico `[hipótesis: conteo operación por operación del forward de PEFT 0.22.0, tuners/lora/layer.py L1177-1218; d_in = 28.672 y d_out = 30.720 sumados sobre las 7 proyecciones]`, en bytes por token y por capa:
 
@@ -171,40 +173,37 @@ Por qué este orden:
 
 ## Plan de medición
 
-### Fase 0: código, sin GPU (requiere OK de Ciro antes de empezar)
+### Fase 0: código, sin GPU (OK de Ciro el 2026-12-05; hecho en la rama `cv/perf-ft-es-speed`, ver el log de la sesión)
 
 1. `lora_impl` en `models/nemotron_lora.py`: `peft-fp32` (hoy, por defecto), `peft-bf16`, `fused-bf16` y `merged-bf16`. Las variantes respetan `_disable_adapters`, `adapter_forced_off` y la huella del adapter; con el adapter apagado el forward es el del base bit a bit, así que X1 y X2 siguen valiendo.
 2. `decode_rows: all|active` en `models/nemotron_batch.py` (`all` por defecto): selección no destructiva de las filas activas de la caché y de la máscara de padding para el forward de decode.
 3. Tests en CPU con el modelo chico de código real (`tests/oracle/`): con el adapter prendido, cada variante coincide con `peft-fp32` dentro de una tolerancia de bf16, con entradas de 3 dimensiones [B, 32, d] (el `addmm_` aplana `x`); con el adapter apagado, igualdad exacta con el base; `merged-bf16` nunca usa W' en un forward causal; `decode_rows: active` da los mismos tokens que `all` en fp32, incluido un batch donde sobreviven filas no consecutivas con padding izquierdo distinto.
-4. `ft_diagnostics.py timing`: `--lora-impl`, `--decode-rows`, `--finished-rows`, `--batch-size` (otro B, los mismos ítems), `--limit`, `--repeats`, y que guarde por ítem los ids de salida y los contadores (NFE, tokens) para puntuar sin otra corrida.
-5. `ft_diagnostics.py fwd-bench` (nuevo):
+4. `ft_diagnostics.py timing --config KEY[,lora_impl=…][,decode_rows=…][,finished_rows=…] … --passes P [--batch-size N] [--limit N]`: varias configuraciones en un job, pasadas de ida y vuelta, una carga por modelo, y por ítem los ids de salida y los contadores (NFE, tokens) en JSONL para puntuar sin otra corrida. La compactación es `decode_rows=active` con `finished_rows=keep` (las filas terminadas también son inactivas).
+5. `scripts/fwd_bench.py` (nuevo; lógica en `analysis/fwd_bench.py`, con un observador `on_denoise` en el decoder por batch):
    - estados reales de PARD fijos, incluidos estados con confianzas cerca de τ;
    - forwards de decode repetidos con eventos de CUDA (mediana y rango intercuartil);
    - fidelidad contra `peft-fp32`: la decisión del planner de producción (`threshold-prefix`, τ 0,9) sobre la salida de cada variante, comparada en posiciones y tokens revelados (crítica 3 de Codex), más la diferencia máxima de logits;
    - para la 1, una prueba pareada `all` contra `active` sobre los mismos estados, con sobrevivientes no consecutivas y padding distinto: decisiones de PARD comparadas por id de fila original, y el tiempo de la selección de caché, el forward y la vuelta de los logits medidos juntos (segunda ronda de Codex, crítica 3);
    - opcional: `--profile` con `torch.profiler`.
 
-### Límites de aceptación, fijados antes de medir (crítica 1 de Codex)
+### Lecturas de fidelidad y de velocidad (sin límites fijados de antemano)
 
-Propuesta; decide Ciro:
+Decisión de Ciro (2026-12-05): los límites de aceptación se eligen después de ver los datos, no antes. Codex había pedido fijarlos antes (crítica 1 de las dos rondas); queda registrado que se eligieron después. Lo que se reporta, siempre contra M2 `peft-fp32` de la misma sesión y los mismos batches:
 
-- **Repetibilidad:** las dos pasadas de M2 `peft-fp32` con `keep` y B = 32 tienen que dar salidas idénticas. Si no, esa divergencia es el piso y se reporta.
-- **Decisiones (fase 1):** la selección de PARD difiere de `peft-fp32` en ≤ 5 % de los estados fijos.
-- **Métricas de punta a punta (fase 2), mismos batches, B = 32, pareado contra M2 `peft-fp32` de la misma sesión, n = 200:** tokens por forward con IC 95 % dentro de ±0,10 (M2 − M1 fue +0,34); aciertos con cota inferior del IC 95 % ≥ −0,05 (el δ del preregistro).
-- **Divergencia de las salidas, a igual batch (segunda ronda de Codex, crítica 1):** con las métricas solas, una variante podría cambiar el texto de los 200 ítems y pasar igual. Dos niveles:
-  - *reemplazo directo*: ≥ 90 % de salidas idénticas a M2 `peft-fp32` de la misma sesión, además de las métricas;
-  - *mismas métricas agregadas*: cumple las métricas pero no el 90 %. Se puede usar, pero se describe así ("conserva la velocidad y los aciertos agregados"), no como el mismo modelo.
-- `drop` y la compactación se juzgan igual, contra `keep` del mismo modelo y variante.
-- La diferencia entre B = 1 y B = 32 se reporta aparte, como deriva por batch, no como límite.
-- **Velocidad:** cada decisión tiene un comparador fijo: una variante contra M2 `peft-fp32` con la misma política; una política contra `keep` del mismo modelo y variante. Gana si el total de los mismos batches es menor en las dos pasadas de B = 32; si gana en una sola, es inconcluso (segunda ronda de Codex, crítica 5).
+- **Repetibilidad:** si las dos pasadas de M2 `peft-fp32` con `keep` y B = 32 dan salidas idénticas. Si no, esa divergencia es el piso de ruido.
+- **Decisiones (fase 1):** en qué fracción de los estados fijos la selección de PARD (posiciones y tokens) difiere.
+- **Métricas de punta a punta (fase 2), n = 200, pareadas:** tokens por forward, NFE y aciertos con IC 95 %.
+- **Divergencia de las salidas:** fracción de salidas idénticas y, en las que difieren, dónde empieza la diferencia. Sirve para distinguir un "reemplazo directo" de algo que solo conserva las métricas agregadas.
+- `drop` y la compactación se leen igual, contra `keep` del mismo modelo y variante. La diferencia entre B = 1 y B = 32 se reporta aparte, como deriva por batch.
+- **Velocidad:** cada comparación tiene un comparador fijo (una variante contra M2 `peft-fp32` con la misma política; una política contra `keep` del mismo modelo y variante) y se reportan las dos pasadas por separado.
 
-### Fase 1: microbenchmark en la L4 (~35 min)
+### Fase 1: microbenchmark en la L4 (~35-50 min, `scripts/fwd_bench.py`)
 
 - Variantes: M0 (modelo base cargado aparte), `peft-fp32`, `peft-bf16`, `fused-bf16`, `merged-bf16`.
-- B ∈ {1, 2, 4, 8, 16, 32} × 2 largos de caché (~150 y ~450) × 10 forwards de calentamiento + 50 medidos. Los B chicos importan porque con compactación la mayoría de los forwards tienen menos de 8 filas.
-- Fidelidad de decisiones como arriba; prueba pareada de la compactación; profiler de un forward a B = 32 para M0 y `peft-fp32`.
-- Elección de la variante del adapter: la más rápida que cumpla el límite de decisiones, en dos rankings: a B = 32 (para `keep`) y con los tiempos por B pesados por la distribución de filas activas de las trazas (para la compactación). Puede ganar una distinta en cada uno. Queda de reserva la siguiente.
-- Si ninguna variante cumple, se cancelan solo sus corridas: las de `keep`, `drop` y compactación con el adapter de hoy se hacen igual (segunda ronda de Codex, crítica 2). Si la compactación falla su prueba pareada, se cancelan sus corridas y se pregunta a Ciro.
+- B ∈ {1, 2, 4, 8, 16, 32} × 2 largos de caché (~200 y ~450: en el batch 0 el prompt más largo ya tiene 200 tokens) × 10 forwards de calentamiento + 50 medidos. Los B chicos importan porque con compactación la mayoría de los forwards tienen menos de 8 filas.
+- Fidelidad de decisiones; prueba pareada de la compactación; profiler de un forward a B = 32 para M0 y `peft-fp32`.
+- Dos rankings de las variantes: a B = 32 (para `keep`) y con los tiempos por B pesados por la distribución de filas activas de las trazas (para la compactación).
+- La fase 1 va en una sesión de VM aparte: se apaga la VM, Ciro mira los datos y elige qué variante(s) pasan a la fase 2. Las corridas de `keep`, `drop` y compactación con el adapter de hoy van a la fase 2 pase lo que pase con las variantes (segunda ronda de Codex, crítica 2).
 
 ### Fase 2: de punta a punta en la L4
 
@@ -223,7 +222,7 @@ Los ítems de MGSM-es, PARD τ 0,9, los mismos batches congelados, salidas guard
 | M0, M2 `peft-fp32`, M2 mejor variante | 1 | 100 | ~5 cada uno `[hipótesis: ~100 forwards × ~25-30 ms]` |
 
 - B = 32: ~44 min por pasada, ~88 min las dos. B = 1: ~15 min por pasada, ~30 min las dos.
-- La decisión de adoptar algo se toma a B = 32 (dos pasadas, regla de velocidad de arriba); B = 1 también tiene dos pasadas, así que su lectura de tiempo vale, pero no se usa para la fidelidad.
+- Las decisiones de adopción se leen a B = 32, con las dos pasadas por separado; B = 1 también tiene dos pasadas, así que su lectura de tiempo vale, pero no se usa para la fidelidad.
 
 ### Fase 3: lectura, sin GPU
 
@@ -235,13 +234,13 @@ Los ítems de MGSM-es, PARD τ 0,9, los mismos batches congelados, salidas guard
 
 | | L4-h |
 |---|---|
-| arranque, `git pull`, cargas y calentamientos | ~0,4 |
-| fase 1 | ~0,6 |
+| arranque, `git pull`, cargas y calentamientos (dos sesiones de VM) | ~0,6 |
+| fase 1 (dos rondas en orden inverso, 4 políticas por B) | ~0,8 |
 | fase 2, B = 32 | ~1,5 |
 | fase 2, B = 1 | ~0,5 |
-| total | ~3,0 (~3,9 con 30 % de margen) |
+| total | ~3,4 (~4,4 con 30 % de margen) |
 
-A 0,74-0,85 USD/h: **~2,2-3,3 USD** `[hipótesis: precio, como en [[2026-12-05-ft-es-eval]]]`. Quedan ~12 USD de crédito. Versión mínima (~1,5 L4-h, ~1,1-1,3 USD): fase 1 completa más una sola pasada a B = 32 de M0 y M2 `peft-fp32` con `keep` y con compactación, y de M2 con la mejor variante y `keep`; sin `drop`, sin B = 1 y sin repetición, así que no puede aplicar la regla de velocidad de dos pasadas: solo ordena.
+A 0,74-0,85 USD/h: **~2,5-3,7 USD** `[hipótesis: precio, como en [[2026-12-05-ft-es-eval]]]`. Quedan ~12 USD de crédito. Versión mínima (~1,8 L4-h, ~1,3-1,5 USD): fase 1 completa más una sola pasada a B = 32 de M0 y M2 `peft-fp32` con `keep` y con compactación, y de M2 con la mejor variante y `keep`; sin `drop`, sin B = 1 y sin repetición, así que no separa una diferencia de la deriva entre pasadas: solo ordena.
 
 ### Lo que no cambia
 
@@ -255,7 +254,7 @@ Codex (GPT-6.2-Astra, esfuerzo high, del archivo personal `~/.claude/codex-revie
 
 | # | Hallazgo de Codex | Cómo se resolvió |
 |---|---|---|
-| 1 | El piso B = 1 contra B = 32 es demasiado laxo: en el smoke de Nemotron solo 45 de 100 salidas PARD-es coincidían (`results/nemotron/smoke/report.md` §4). | Confirmado en el reporte. Límites de aceptación fijados antes de medir, a igual batch; la deriva por batch se reporta aparte. |
+| 1 | El piso B = 1 contra B = 32 es demasiado laxo: en el smoke de Nemotron solo 45 de 100 salidas PARD-es coincidían (`results/nemotron/smoke/report.md` §4). | Confirmado en el reporte. La fidelidad se lee a igual batch; la deriva por batch se reporta aparte. Los límites los elige Ciro después de ver los datos (decisión del 2026-12-05). |
 | 2 | `drop` con el adapter de hoy (~361 s proyectados) le gana a pesos fusionados con `keep` (~401 s) y el plan no lo medía. | Agregado a la fase 2. Las opciones se ordenan por segundos absolutos y por la relación M2/M0 por separado. |
 | 3 | El acuerdo del argmax no ve la decisión de PARD: una confianza que baja de 0,91 a 0,89 cambia el prefijo aceptado con el mismo argmax. | La fidelidad de la fase 1 corre el planner de producción y compara posiciones y tokens, con estados cerca de τ y una variante de reserva. |
 | 4 | Dos errores de aritmética: d_in suma 28.672 (`o_proj` entra con 4.096) y el camino fp32 suma 28·d_out, no 24. | Corregidos (el segundo también lo había visto yo). bf16 pasa de ~36 a ~32 ms y el fusionado de ~15 a ~14 ms; el orden no cambia. |
@@ -270,11 +269,11 @@ Segunda ronda (la única recheck que permite la skill), sobre `c3bdf21`: Codex r
 
 | # | Hallazgo de Codex | Cómo se resolvió |
 |---|---|---|
-| 1 | Los límites de punta a punta dejan pasar una variante que cambie el texto de los 200 ítems con las mismas métricas. | Límite de divergencia a igual batch: "reemplazo directo" con ≥ 90 % de salidas idénticas; si no, "mismas métricas agregadas", descrito así. El 90 % es propuesta: decide Ciro. |
+| 1 | Los límites de punta a punta dejan pasar una variante que cambie el texto de los 200 ítems con las mismas métricas. | Se reporta la divergencia de las salidas a igual batch, para distinguir un reemplazo directo de algo que solo conserva las métricas. Sin umbral: Ciro elige después de ver los datos. |
 | 2 | Si ninguna variante del adapter pasa la fase 1, el plan se paraba antes de medir la compactación y `drop`, que usan el adapter de hoy. | Solo se cancelan las corridas de la variante; `keep`, `drop` y compactación con el adapter de hoy se hacen siempre. |
 | 3 | Con compactación, 1.119 de 1.762 forwards de decode de M2 tienen menos de 8 filas activas (460 con una); faltaba una prueba pareada de la compactación y la variante elegida a B = 32 puede perder ahí. | Confirmado (M0: 57 % con menos de 8, 21 % con una). Prueba pareada `all` contra `active` por id de fila original; B ∈ {1, 2, 4, 8, 16, 32} en la fase 1 y un segundo ranking pesado por las filas activas. |
 | 4 | Faltaba M0 con `drop`, así que la relación M2/M0 con `drop` no se podía medir. | Agregado a la fase 2 (~4,9 min por pasada). |
-| 5 | Con dos pasadas no había regla de velocidad: un resultado partido no tenía salida. | Comparador fijo por decisión; gana si es más rápida en las dos pasadas, si no es inconcluso. |
+| 5 | Con dos pasadas no había regla de velocidad: un resultado partido no tenía salida. | Comparador fijo por comparación y las dos pasadas reportadas por separado; qué cuenta como ganancia se decide después. |
 | 6 | El `addmm_` propuesto falla con `x` de 3 dimensiones. | Fórmula corregida (`x.reshape(-1, d_in)`) y test en CPU con entradas [B, 32, d]. |
 | 7 | Redondeo: la misma relación salía 0,904 y 0,903. | Las relaciones salen de los totales sin redondear. |
 
@@ -285,4 +284,4 @@ Segunda ronda (la única recheck que permite la skill), sobre `c3bdf21`: Codex r
 - ¿A B = 1 qué pesa más: leer los pesos, los lanzamientos de kernels de LoRA o el arnés? Lo diría el profiler a B = 1, si se agrega.
 - ¿Por qué el decode de M0 crece de 173 a 273 ms con la caché? `[hipótesis: SDPA con máscara explícita]`. No es del adapter; afecta todas las mediciones de velocidad del proyecto.
 - ¿Conviene, para el paper, reportar la velocidad con compactación o a B = 1 además de la del protocolo? Decide Ciro después de la fase 2.
-- Límites de aceptación: ¿5 % de decisiones, ±0,10 de tokens por forward y 90 % de salidas idénticas para "reemplazo directo" están bien? Decide Ciro.
+- Límites de aceptación de fidelidad y de velocidad: los elige Ciro después de la fase 1 y la fase 2.

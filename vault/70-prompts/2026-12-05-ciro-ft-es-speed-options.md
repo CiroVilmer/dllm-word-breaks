@@ -2,13 +2,13 @@
 type: prompt
 status: consumed
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-06
 author: ciro
 written_by: claude-code
 tags: [prompt, ft-es, lora, peft, speed, timing, codex, stage-2]
 stage: 2
 log: "[[2026-12-05-ciro-ft-es-data-training-eval]]"
-consumed_by: ""
+consumed_by: "[[2026-12-06-ciro-ft-es-speed-options]]"
 related: ["[[2026-12-05-ft-es-lora-forward-cost]]", "[[2026-12-05-ft-es-eval]]", "[[2026-12-04-ft-es-training]]", "[[runbook-gcp-l4]]", "[[open-questions]]"]
 ---
 
