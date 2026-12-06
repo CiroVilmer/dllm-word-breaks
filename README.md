@@ -376,6 +376,8 @@ uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv re
 uv run python scripts/fwd_bench.py --spec configs/experiments/ft-es-c1-mgsm-es.yaml --model nemotron-labs-diffusion-3b-ft-m2 --base-model nemotron-labs-diffusion-3b --batch-sizes 1,2,4,8,16,32 --ctx 150,450 --warmup 10 --repeats 50 --fidelity-every 4 --fidelity-max 40 --profile --out results/ft-es/speed/fwd-bench
 # fase 2: tiempo de punta a punta por configuración (modelo, lora_impl, decode_rows, finished_rows), dos pasadas de ida y vuelta, salidas por ítem en JSONL
 uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --config nemotron-labs-diffusion-3b --config nemotron-labs-diffusion-3b,decode_rows=active --config nemotron-labs-diffusion-3b-ft-m2 --config nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active --passes 2 --out runs/speed/ft-es-phase2/b32.csv
+# fase 3 (sin GPU): lee las salidas del timing: velocidad, aciertos, tokens por forward, NFE, salidas idénticas, IC pareados
+uv run python scripts/speed_report.py --timing runs/speed/ft-es-phase2/b32.csv --dataset datasets/mgsm-cot-0shot-v1-main.jsonl --out-dir results/ft-es/speed/phase2-b32
 ```
 
 Códigos de salida de `ft_train.py`: 0 termina normal (el resumen dice si divergió); 3 parada ordenada (`--stop-at`, SIGTERM o SIGINT), que se continúa con `--resume`; 4 pérdida o gradiente no finito. Los argumentos completos de cada script están en `--help`.
