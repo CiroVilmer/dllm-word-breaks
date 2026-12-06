@@ -494,7 +494,9 @@ def test_the_bench_runs_end_to_end(lora, prompts, tmp_path):
             ids[3] += 1  # a differing sample
         d = run_dir / "samples" / f"item-{i}"
         d.mkdir(parents=True)
-        (d / "result.json").write_text(json.dumps({"output_ids": ids}), encoding="utf-8")
+        n = row.prompt_len  # the bench stores prompt and output apart
+        stored = {"prompt_ids": ids[:n], "output_ids": ids[n:]}
+        (d / "result.json").write_text(json.dumps(stored), encoding="utf-8")
     out = tmp_path / "out"
     loaded, manifest = run_bench(lora, prompts, out, reference_run=run_dir)
     assert loaded == ["tiny-ft", "tiny-base"]
@@ -648,7 +650,8 @@ def test_compare_reference_run(tmp_path):
     for item, ids in (("a", [1, 2, 3]), ("b", [1, 2, 3, 4])):
         d = tmp_path / "samples" / item
         d.mkdir(parents=True)
-        (d / "result.json").write_text(json.dumps({"output_ids": ids}), encoding="utf-8")
+        stored = {"prompt_ids": ids[:1], "output_ids": ids[1:]}  # the bench's layout
+        (d / "result.json").write_text(json.dumps(stored), encoding="utf-8")
     got = FB.compare_reference_run(tmp_path, ["a", "b", "c"], [[1, 2, 3], [1, 2, 3], [9]])
     assert (got["n_match"], got["n_differ"], got["n_missing"]) == (1, 1, 1)
     assert got["items"]["b"] == {"status": "differ", "first_diff": 3, "n_stored": 4, "n_ours": 3}

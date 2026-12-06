@@ -1055,14 +1055,18 @@ def compare_reference_run(
 ) -> dict[str, Any]:
     """The reference decode's per-row `output_ids` against `samples/<id>/result.json` of a stored
     run for the same items: per item `match`, `differ` (with the first differing index) or
-    `missing`."""
+    `missing`. Our ids are the row's prompt followed by its output (`DecodeResult.output_ids`);
+    the bench's `result.json` stores them apart (`prompt_ids`, `output_ids`), so the stored side
+    is their concatenation (found on the L4 smoke of 2026-12-06: comparing `output_ids` alone
+    reported 0 of 32 matches, and the concatenation hashed equal for 32 of 32)."""
     items: dict[str, dict[str, Any]] = {}
     for item, ours in zip(item_ids, outputs, strict=True):
         path = Path(run_dir) / "samples" / item / "result.json"
         if not path.is_file():
             items[item] = {"status": "missing"}
             continue
-        stored = [int(t) for t in json.loads(path.read_text(encoding="utf-8"))["output_ids"]]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        stored = [int(t) for t in data.get("prompt_ids", [])] + [int(t) for t in data["output_ids"]]
         mine = [int(t) for t in ours]
         if stored == mine:
             items[item] = {"status": "match", "n_tokens": len(mine)}
