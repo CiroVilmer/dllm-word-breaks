@@ -370,6 +370,12 @@ uv run python scripts/ft_diagnostics.py commits --runs <corridas M0, M1 y M2 PAR
 uv run python scripts/ft_diagnostics.py argmax-compare --a nemotron-labs-diffusion-3b-ft-m1 --b nemotron-labs-diffusion-3b-ft-m2 --data datasets/ft-es/val-v1.jsonl --n-blocks all --seed 0 --out results/ft-es/checkpoint-1/tables/d2b/argmax.csv
 uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --models nemotron-labs-diffusion-3b nemotron-labs-diffusion-3b-ft-m1 nemotron-labs-diffusion-3b-ft-m2 --out results/ft-es/checkpoint-1/tables/timing/timing.csv
 uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-<UTC>
+
+# Opciones de velocidad del modelo con adapter (vault/10-research/investigations/2026-12-05-ft-es-speed-plan.md). GPU: humano, pedir permiso
+# fase 1: microbenchmark de un forward por implementación del LoRA y B, fidelidad de las decisiones de PARD, compactación
+uv run python scripts/fwd_bench.py --spec configs/experiments/ft-es-c1-mgsm-es.yaml --model nemotron-labs-diffusion-3b-ft-m2 --base-model nemotron-labs-diffusion-3b --batch-sizes 1,2,4,8,16,32 --ctx 150,450 --warmup 10 --repeats 50 --fidelity-every 4 --fidelity-max 40 --profile --out results/ft-es/speed/fwd-bench
+# fase 2: tiempo de punta a punta por configuración (modelo, lora_impl, decode_rows, finished_rows), dos pasadas de ida y vuelta, salidas por ítem en JSONL
+uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --config nemotron-labs-diffusion-3b --config nemotron-labs-diffusion-3b,decode_rows=active --config nemotron-labs-diffusion-3b-ft-m2 --config nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active --passes 2 --out runs/speed/ft-es-phase2/b32.csv
 ```
 
 Códigos de salida de `ft_train.py`: 0 termina normal (el resumen dice si divergió); 3 parada ordenada (`--stop-at`, SIGTERM o SIGINT), que se continúa con `--resume`; 4 pérdida o gradiente no finito. Los argumentos completos de cada script están en `--help`.

@@ -45,7 +45,10 @@ masked slot where the two argmaxes differ is a change that a confidence scale ca
 **Timing.** `time_models` loads each model outside the timer, runs one untimed warm-up batch
 (the first frozen batch), then times every frozen batch as `sync(); t0 = clock(); decode;
 sync(); t1 = clock()`, the protocol of `speed/dllm.py`, and records one elapsed time and sample
-count per batch. The same batch list is used for every model.
+count per batch. The same batch list is used for every model. `time_configs` does the same over
+configurations (model key x LoRA implementation x batch policy) in round-trip order over several
+passes: consecutive configs of one key share a load, the LoRA implementation is switched in place,
+and a warm-up batch runs after every load and every change of implementation or policy.
 
 The functions here run on CPU in the tests (stub and tiny models); on the real weights they are
 GPU work (`scripts/ft_diagnostics.py`), human-run.
@@ -558,3 +561,204 @@ def time_models(
             if release is not None:
                 release()
     return rows
+
+
+# ---------------------------------------------------------------- timing: configurations
+
+DEFAULT_LORA_IMPL = "peft-fp32"
+DECODE_ROWS = ("all", "active")
+FINISHED_ROWS = ("keep", "drop")
+CONFIG_WARMUP_RULE = (
+    "one untimed batch (the first frozen batch) after every model load and after every change "
+    "of lora_impl, decode_rows or finished_rows"
+)
+
+
+@dataclass(frozen=True)
+class TimingConfig:
+    """One timed configuration: a model key, the LoRA inference implementation installed on it
+    (`models.nemotron_lora.set_lora_impl`) and the batch policy of the batched decoder."""
+
+    model: str
+    lora_impl: str = DEFAULT_LORA_IMPL
+    decode_rows: str = "all"
+    finished_rows: str = "keep"
+
+    @property
+    def config_id(self) -> str:
+        return (
+            f"{self.model},lora_impl={self.lora_impl},decode_rows={self.decode_rows},"
+            f"finished_rows={self.finished_rows}"
+        )
+
+    @property
+    def policy(self) -> tuple[str, str, str]:
+        return (self.lora_impl, self.decode_rows, self.finished_rows)
+
+
+@dataclass(frozen=True)
+class TimedConfigBatch:
+    pass_index: int  # 1-based; odd passes run the configs in order, even passes reversed
+    config_id: str
+    model: str
+    lora_impl: str  # read back from the model after the switch, not the requested value
+    decode_rows: str
+    finished_rows: str
+    batch_index: int
+    n_samples: int
+    elapsed_s: float
+    batch_sig: str
+    peak_mem_gib: float | None = None  # peak allocated memory during this batch (None: no CUDA)
+
+
+def round_trip(configs: Sequence[TimingConfig], passes: int) -> list[list[TimingConfig]]:
+    """The run order: pass p (1-based) runs `configs` in order when p is odd, reversed when even
+    (A-B-C, C-B-A, A-B-C, ...). With an even number of passes every config sits at mirrored
+    positions, so a drift over the job that is linear in time weighs on every config alike; with
+    an odd number of passes it does not [hypothesis: the balance follows from the order by
+    construction, the drift's linearity is not measured]."""
+    if passes < 1:
+        raise ValueError(f"passes must be >= 1, got {passes}")
+    return [list(configs) if p % 2 else list(reversed(configs)) for p in range(1, passes + 1)]
+
+
+def time_configs(
+    configs: Sequence[TimingConfig],
+    batches: Sequence[Sequence[str]],
+    *,
+    passes: int,
+    load: Callable[[str], Any],
+    decode: Callable[[Any, TimingConfig, Sequence[str]], Any],
+    set_impl: Callable[[Any, str], None],
+    read_impl: Callable[[Any], str],
+    sync: Callable[[], None],
+    clock: Callable[[], float],
+    release: Callable[[], None] | None = None,
+    on_batch: Callable[[TimedConfigBatch, Sequence[str], Any], None] | None = None,
+    reset_peak: Callable[[], None] | None = None,
+    read_peak: Callable[[], float | None] | None = None,
+) -> list[TimedConfigBatch]:
+    """Time every config on every batch, over `passes` passes in `round_trip` order.
+
+    - Consecutive configs (also across a pass boundary) with the same model key share one
+      `load(key)` (not timed). A new key first restores the loaded model to `peft-fp32`
+      (`set_impl`), drops the handle and calls `release()`, so two models are never resident.
+    - `set_impl(handle, impl)` switches the LoRA implementation in place when it differs from the
+      current one, then `release()` runs (a switch can leave freed tensors in the allocator's
+      cache; outside every timer); `read_impl(handle)` reads it back, and a mismatch is refused
+      (ValueError).
+    - One untimed warm-up `decode(handle, config, batches[0])` (not recorded) after every load and
+      after every change of (lora_impl, decode_rows, finished_rows).
+    - Each batch is timed as `time_models` does (`sync(); t0 = clock(); decode; sync(); t1 =
+      clock()`); then `on_batch(row, batch, result)` runs outside the timer (e.g. to save the
+      outputs). `reset_peak()` runs just before each timed batch's first `sync()` and
+      `read_peak()` just after its last one (peak allocated memory of that batch, stored in the
+      row; both outside the timed bracket). The same `batches` for every config and pass.
+    - At the end (or on an error) the model is restored to `peft-fp32` and released."""
+    if not configs:
+        raise ValueError("timing needs at least one config")
+    if not batches or any(not b for b in batches):
+        raise ValueError("timing needs at least one batch, and no empty batch")
+    ids = [c.config_id for c in configs]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"a config is listed twice: {ids}")
+    order = round_trip(configs, passes)
+    rows: list[TimedConfigBatch] = []
+    handle: Any = None
+    key: str | None = None
+    impl = DEFAULT_LORA_IMPL
+    state: tuple[str, str, str] | None = None
+
+    def drop() -> None:
+        nonlocal handle, key, state
+        if handle is None:
+            return
+        try:
+            if impl != DEFAULT_LORA_IMPL:
+                set_impl(handle, DEFAULT_LORA_IMPL)
+        finally:
+            handle, key, state = None, None, None
+            if release is not None:
+                release()
+
+    try:
+        for pass_index, pass_configs in enumerate(order, start=1):
+            for cfg in pass_configs:
+                if cfg.model != key:
+                    drop()
+                    handle = load(cfg.model)
+                    key = cfg.model
+                    impl = read_impl(handle)
+                if cfg.lora_impl != impl:
+                    set_impl(handle, cfg.lora_impl)
+                    impl = cfg.lora_impl
+                    if release is not None:
+                        release()
+                actual = read_impl(handle)
+                if actual != cfg.lora_impl:
+                    raise ValueError(
+                        f"{cfg.config_id}: the model reports lora_impl {actual!r} after the switch"
+                    )
+                impl = actual
+                if cfg.policy != state:  # a fresh load resets `state` to None
+                    decode(handle, cfg, batches[0])  # warm-up: not timed, not recorded
+                    sync()
+                    state = cfg.policy
+                for index, batch in enumerate(batches):
+                    if reset_peak is not None:
+                        reset_peak()
+                    sync()
+                    t0 = clock()
+                    result = decode(handle, cfg, batch)
+                    sync()
+                    t1 = clock()
+                    peak = read_peak() if read_peak is not None else None
+                    row = TimedConfigBatch(
+                        pass_index,
+                        cfg.config_id,
+                        cfg.model,
+                        actual,
+                        cfg.decode_rows,
+                        cfg.finished_rows,
+                        index,
+                        len(batch),
+                        t1 - t0,
+                        batch_sig(batch),
+                        peak,
+                    )
+                    rows.append(row)
+                    if on_batch is not None:
+                        on_batch(row, batch, result)
+                    del result
+    finally:
+        drop()
+    return rows
+
+
+def item_records(batch_index: int, batch: Sequence[str], result: Any) -> list[dict[str, Any]]:
+    """One JSON-ready line per item of a batched decode result (`BatchDecodeResult`: rows and
+    stats in input order): output ids (prompt included, cut after the first stop), the prompt
+    length, the stop reason, the row's NFE by role and tokens processed, and the batch-level
+    forward counters (`RowStats`)."""
+    if len(result.rows) != len(batch) or len(result.stats) != len(batch):
+        raise ValueError(
+            f"batch {batch_index}: {len(batch)} items but {len(result.rows)} rows and "
+            f"{len(result.stats)} stats"
+        )
+    lines = []
+    for item_id, row, stat in zip(batch, result.rows, result.stats, strict=True):
+        lines.append(
+            {
+                "item_id": item_id,
+                "batch_index": batch_index,
+                "output_ids": [int(t) for t in row.output_ids],
+                "prompt_len": int(row.prompt_len),
+                "stopped_by": row.stopped_by,
+                "nfe_by_role": dict(row.counters.nfe_by_role),
+                "tokens_processed": int(row.counters.tokens_processed),
+                "batch_fwd": int(stat.batch_fwd),
+                "row_present_fwd": int(stat.row_present_fwd),
+                "row_active_fwd": int(stat.row_active_fwd),
+            }
+        )
+    return lines
