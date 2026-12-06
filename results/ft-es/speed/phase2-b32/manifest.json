@@ -1,0 +1,304 @@
+{
+  "kind": "speed-report",
+  "created_utc": "2026-12-06T18:21:38+00:00",
+  "argv": [
+    "--timing",
+    "runs/speed/ft-es-phase2/b32.csv",
+    "--dataset",
+    "datasets/mgsm-cot-0shot-v1-main.jsonl",
+    "--out-dir",
+    "results/ft-es/speed/phase2-b32",
+    "--reference-run",
+    "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0"
+  ],
+  "git": {
+    "sha": "3c021f7c9cb6aa4eb5685df3434779bf3ac69f1e",
+    "dirty": false,
+    "branch": "cv/perf-ft-es-speed"
+  },
+  "inputs": {
+    "timing": [
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32.csv",
+        "sha256": "1e16fe2a9862841fd26df3e736c2f827838a465b21aa64d9cdd9f2e9006ca38d"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-manifest.json",
+        "sha256": "be9bd152590157fc5a6cfc65ab37490f485ad470550665dad6c8a7ee13c0f8aa"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config0.jsonl",
+        "sha256": "83a56eadf4c2a5c3a0d45eed5ccfa9385445d836f7c6fd064ccc85f1f5603515"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config0.jsonl",
+        "sha256": "acc34a97aeecbdbbbc300a5f7e70cc15ea9b88178418a169888d8436ba1f365a"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config1.jsonl",
+        "sha256": "ad5072a98d7a08039848cb5c3a6c1c9aae7b588d7c3176284ce939c37af64566"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config1.jsonl",
+        "sha256": "e897efb8d29ec0a1077a553f32a88e375ccdc1da0e6afa5b2cc246b94f483ab4"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config2.jsonl",
+        "sha256": "46d010be05512ef5cb13a53b7be4e0279610893614f9320e337f8795e6419915"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config2.jsonl",
+        "sha256": "f9e1f87dcb9a42fc63c843f7e52732a9721316a8691446f5e5a4eb71204ae696"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config3.jsonl",
+        "sha256": "fa07c3ae5d2f1cd60fa916c6a7beed4ea4bfb0900cc0bbbdae0e803bb62cb29a"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config3.jsonl",
+        "sha256": "25f1788db30197a31ca1a2a232281257742946b19b3b5c171a2b45a104d00494"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config4.jsonl",
+        "sha256": "021b2c929ef8d2bc0dd0fbfcad3a9e4c9c26b6454317512eb91f7986da316450"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config4.jsonl",
+        "sha256": "bc364e7919e05950112ec3204bd8d84ad7387024bc9b660ea8d83944743ed573"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config5.jsonl",
+        "sha256": "aa7791e96c9473ee8777cb214b5cae6f31f6cddb5993758f775a3500740d57f2"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config5.jsonl",
+        "sha256": "c82daf1602585d5682d1b03b03fd8fb8d227be71bc1442d17a4de001d36c49a4"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config6.jsonl",
+        "sha256": "2699342aef027e5f22e9086edc500074cfc8b810fbf9e681ad4bf81de964523f"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config6.jsonl",
+        "sha256": "e64d50a052e19709b0aacaaf56ae5ad4081c63d4d0f5ac8c7dd06eecb892515c"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config7.jsonl",
+        "sha256": "684ffcb8e05f8ed6fb47319b9ab5e0ed2b938261d97986c942173eec45984621"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config7.jsonl",
+        "sha256": "4e515670858b70cff6246af7e0e4f784b95be11ec74c7da6e0d722c51ddb60cf"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config8.jsonl",
+        "sha256": "8175d81577dcde3dc17a8584fe1669e388051f46055eb580c81155215d26d1b6"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config8.jsonl",
+        "sha256": "842b73676ffb1159fa4f17ddc6b18a3ed798e25d35e2a41cbd16a5e71965fe52"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass1-config9.jsonl",
+        "sha256": "d3bd5ba7456388de5705f99ef537f6168267540fe4ded6f039eb6c786d0dab88"
+      },
+      {
+        "path": "runs\\speed\\ft-es-phase2\\b32-pass2-config9.jsonl",
+        "sha256": "ea65603007e721587b11a9556fafc23505ac2239e42100591e068c19ec093b28"
+      }
+    ],
+    "timing_git": {
+      "sha": "3c021f7c9cb6aa4eb5685df3434779bf3ac69f1e",
+      "dirty": false,
+      "branch": "cv/perf-ft-es-speed"
+    },
+    "timing_spec": {
+      "path": "configs/experiments/ft-es-c1-mgsm-es.yaml",
+      "name": "ft-es-c1-mgsm-es",
+      "spec_sha": "14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420"
+    },
+    "dataset": {
+      "path": "datasets\\mgsm-cot-0shot-v1-main.jsonl",
+      "sha256": "bfc5338b694c982448f43671a47cf7c3b5d67abb4af5a0f5c1352bbc582e6c13",
+      "spec_check": "matches configs\\experiments\\ft-es-c1-mgsm-es.yaml (spec_sha 14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420)"
+    }
+  },
+  "reference_config": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+  "pairs": [
+    {
+      "a": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "model"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "rule": "model"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "rule": "model"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "variant"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "rule": "variant"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "variant"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "rule": "variant"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",
+      "rule": "policy"
+    }
+  ],
+  "pairs_skipped": [],
+  "passes": 2,
+  "n_items": 200,
+  "configs": [
+    {
+      "index": 0,
+      "config_id": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "all",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 1,
+      "config_id": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "model": "nemotron-labs-diffusion-3b",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "all",
+      "finished_rows": "drop"
+    },
+    {
+      "index": 2,
+      "config_id": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "active",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 3,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "all",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 4,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "all",
+      "finished_rows": "drop"
+    },
+    {
+      "index": 5,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "peft-fp32",
+      "decode_rows": "active",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 6,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "merged-bf16",
+      "decode_rows": "all",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 7,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=active,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "merged-bf16",
+      "decode_rows": "active",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 8,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "fused-bf16",
+      "decode_rows": "all",
+      "finished_rows": "keep"
+    },
+    {
+      "index": 9,
+      "config_id": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active,finished_rows=keep",
+      "model": "nemotron-labs-diffusion-3b-ft-m2",
+      "lora_impl": "fused-bf16",
+      "decode_rows": "active",
+      "finished_rows": "keep"
+    }
+  ],
+  "stop_ids": [
+    11
+  ],
+  "n_resamples": 10000,
+  "seed": 0,
+  "bootstrap": "contrasts.bootstrap_contrast via ft_es.side_by_side / difference_row: percentile 95 % CI, paired by item id, one cell per (pass, config)",
+  "reference_run": {
+    "run_dir": "runs\\ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0",
+    "n_items": 200,
+    "n_timed_items_missing": 0,
+    "results_sha256": "94be95894d644e6fcfd83681975342c05adac9c8868ef516945ab04812641a1d",
+    "results_sha256_rule": "sha256 over sorted item ids of (item id, NUL, sha256(result.json))"
+  },
+  "outputs": [
+    "differences.csv",
+    "first_diff_items.csv",
+    "items.csv",
+    "pairs.csv",
+    "quality.csv",
+    "reference_run.csv",
+    "repeatability.csv",
+    "speed.csv",
+    "summary.md"
+  ],
+  "reviewed_by_human": false
+}

@@ -49,6 +49,12 @@ Plan en la L4: ~3,4 L4-h en dos sesiones (~4,4 con margen), **~2,5-3,7 USD** `[h
   - con compactación: 1,16 hoy, 0,94 y 0,84;
   - el total de M2 bajaría de ~549 s a ~192 s con pesos fusionados y compactación.
 
+**Fase 2 hecha (L4, 2026-12-06; ver "Fase 2: resultados").** Medido de punta a punta, dos pasadas idénticas.
+- M2/M0 a B = 32 con `keep`: 1,24 hoy, 0,96 en el lugar, **0,86 con pesos fusionados**.
+- Con compactación: 1,11, 0,95 y **0,85**; M2 con pesos fusionados y compactación tarda 0,42 de M0 de hoy.
+- A B = 1: 1,48, 1,04 y **0,79**.
+- Aciertos, tokens por forward y NFE no se movieron más allá del ruido de n = 200; las salidas cambian en el 25-38 % de los ítems.
+
 ## Notas del vault y código existente consultados
 
 - Notas: [[2026-12-05-ft-es-lora-forward-cost]] (diagnóstico y seis opciones), [[2026-12-05-ft-es-eval]], `results/ft-es/checkpoint-1/RESULT.md` (Timing, D2), reporte del checkpoint 1 (sección 7 y `data/lora_cost*.csv`, `data/time_decomposition.csv`, `data/timing_batches.csv`), `results/nemotron/smoke/report.md` §4.
@@ -350,6 +356,84 @@ Total del timing (s); entre paréntesis, relación con M0 de la misma política:
   - B = 32: M0, M2 hoy y M2 con pesos fusionados, con `keep` y con compactación; más `drop` de M0 y M2 hoy;
   - el fusionado en el lugar, si interesa una variante sin memoria extra (por ejemplo, pensando en el 8B);
   - B = 1: M0, M2 hoy y M2 con pesos fusionados.
+
+## Fase 2: resultados (L4, 2026-12-06)
+
+> **Sin revisión humana.** Lo corrió Claude Code por SSH en `fs-l4` con el OK de Ciro (2026-12-06). Leído con `scripts/speed_report.py`.
+
+**Condiciones** `[medido: runs/speed/ft-es-phase2/*-manifest.json (gitignored) y results/ft-es/speed/phase2-b32/, phase2-b1/]`:
+- Máquina: L4, driver 580.178.04, kernel 7.0.0-1017-gcp; código en `cv/perf-ft-es-speed` @ `3c021f7`, sin cambios locales.
+- Datos: MGSM-es, PARD τ 0,9, M2 ckpt-p100, bf16.
+- B = 32: los 200 ítems en los 7 batches congelados del checkpoint 1, 10 configuraciones, dos pasadas de ida y vuelta.
+- B = 1: los primeros 50 ítems, 4 configuraciones, dos pasadas.
+- Lo que no mide la fase 2:
+  - tokens por forward es la métrica "todos los ítems" del checkpoint 1 (tokens de contenido / NFE total), porque el timing no guarda trazas por paso;
+  - los aciertos salen del extractor `final_answer`, no validado.
+- VM prendida 16:01-18:56Z (~2,9 h); B = 32 tardó 2 h 17 min y B = 1, 33 min.
+
+**Validación** `[medido]`:
+- Cada configuración dio exactamente las mismas salidas en las dos pasadas (200 de 200 a B = 32, 50 de 50 a B = 1), con tiempos dentro de ±1 %.
+- M2 de hoy con `keep` a B = 32 reprodujo las 200 salidas guardadas del checkpoint 1.
+- M0 con `keep` tardó 448,1 s y M2 de hoy 556,4 s (checkpoint 1: 443,9 y 546,9 s).
+
+### B = 32 (200 ítems)
+
+Segundos por muestra, media de las dos pasadas; entre paréntesis, relación con M0 de la misma política `[medido: phase2-b32/speed.csv]`:
+
+| | `keep` | `drop` | compactación |
+|---|---|---|---|
+| M0 | 2,240 (1,00) | 1,494 (1,00) | 1,091 (1,00) |
+| M2, PEFT fp32 (hoy) | 2,782 (1,24) | 1,933 (1,29) | 1,206 (1,11) |
+| M2, pesos fusionados | 1,930 (**0,86**) | — | 0,933 (**0,85**) |
+| M2, fusionado en el lugar | 2,151 (0,96) | — | 1,033 (0,95) |
+
+- Contra M0 de hoy (`keep`): M0 con compactación 0,49; M2 con pesos fusionados y compactación **0,42**.
+- La proyección de la fase 1 había dado 0,90 para pesos fusionados con `keep`; lo medido es 0,86, y no se explica por el NFE (−0,45 [−2,67, +1,64]) `[hipótesis: menos costo de Python por forward que la proyección no cuenta; sin verificar]`.
+
+Calidad y forwards, pareados contra M2 de hoy con la misma política (o contra `keep` del mismo modelo y variante), n = 200 `[medido: phase2-b32/differences.csv, pairs.csv]`:
+
+| comparación | aciertos a−b | tokens por forward a−b | NFE a−b | salidas idénticas |
+|---|---|---|---|---|
+| pesos fusionados vs hoy, `keep` | +0,015 [−0,010, +0,040] | −0,005 [−0,039, +0,028] | −0,45 [−2,67, +1,64] | 123/200 |
+| pesos fusionados vs hoy, compactación | −0,005 [−0,035, +0,025] | −0,009 [−0,040, +0,021] | +1,60 [−0,47, +3,94] | 123/200 |
+| en el lugar vs hoy, `keep` | −0,015 [−0,040, +0,010] | −0,009 [−0,034, +0,014] | +0,80 [−1,41, +3,02] | 125/200 |
+| en el lugar vs hoy, compactación | −0,005 [−0,035, +0,025] | −0,005 [−0,032, +0,023] | +1,93 [−0,64, +4,88] | 125/200 |
+| M0 compactación vs `keep` | +0,005 [−0,015, +0,025] | +0,009 [−0,004, +0,025] | −0,01 [−1,22, +1,31] | 152/200 |
+| M2 hoy, compactación vs `keep` | 0,000 [−0,020, +0,020] | −0,000 [−0,018, +0,019] | −0,54 [−2,05, +0,69] | 146/200 |
+| M0 `drop` vs `keep` | 0,000 [−0,020, +0,020] | +0,002 [−0,002, +0,007] | −0,11 [−0,73, +0,48] | 175/200 |
+| M2 hoy, `drop` vs `keep` | 0,000 [−0,015, +0,015] | −0,013 [−0,022, −0,004] | +1,35 [+0,19, +2,79] | 167/200 |
+
+- Aciertos: M2 de hoy 0,840; con pesos fusionados 0,855 (`keep`) y 0,835 (compactación); en el lugar 0,825 y 0,835 `[medido]`.
+- Tokens por forward: entre 3,058 y 3,071 en todas las configuraciones de M2 `[medido]`.
+- Lectura `[hipótesis]`:
+  - ningún cambio de velocidad movió aciertos, tokens por forward ni NFE más allá del ruido de n = 200;
+  - la única diferencia con IC que excluye el 0 es chica: M2 con `drop` hace +1,35 NFE por respuesta.
+  - Las salidas cambian en el ~38 % de los ítems con las variantes del adapter y en el ~25 % con la compactación, porque una decisión distinta temprano arrastra el resto de la respuesta. La mediana del primer token distinto está entre 55 y 66 tokens con las variantes y en ~120 con la compactación.
+  - Son "las mismas métricas agregadas", no "las mismas salidas".
+
+### B = 1 (50 ítems, latencia de una pregunta)
+
+`[medido: phase2-b1/speed.csv, differences.csv]`
+
+| | s por muestra | relación con M0 | aciertos | tokens por forward | NFE |
+|---|---|---|---|---|---|
+| M0 | 4,41 | 1,00 | 0,78 | 2,19 | 110,3 |
+| M2, PEFT fp32 (hoy) | 6,52 | 1,48 | 0,84 | 2,96 | 90,6 |
+| M2, pesos fusionados | 3,48 | **0,79** | 0,82 | 2,98 | 85,2 |
+| M2, fusionado en el lugar | 4,60 | 1,04 | 0,80 | 2,95 | 87,8 |
+
+- A B = 1 el costo fijo del adapter domina. M2 de hoy es 48 % más lento que M0; con pesos fusionados es 21 % más rápido, y en el lugar queda a la par (+4 %).
+- Pesos fusionados contra hoy: NFE −5,4 [−11,8, −0,4], aciertos −0,02 [−0,06, 0,00], 25 de 50 salidas idénticas. En el lugar contra hoy: aciertos −0,04 [−0,10, 0,00], 35 de 50 idénticas. Con n = 50 los IC son anchos.
+- Deriva por batch: M2 de hoy a B = 1 contra sus salidas a B = 32 del checkpoint 1, 26 de 50 idénticas.
+
+### Qué cambia para el proyecto `[hipótesis; sin revisión humana]`
+
+1. Con pesos fusionados, M2 es más rápido que M0 en todos los regímenes medidos: −14 % a B = 32 con el protocolo de hoy, −15 % con compactación y −21 % a B = 1. Con el adapter de PEFT era +24 %, +11 % y +48 %. El fine-tuning alineado con PARD sí da velocidad en reloj; lo que la tapaba era la implementación.
+2. La compactación de filas activas baja el tiempo de M0 a la mitad (0,49) sin cambiar aciertos, tokens por forward ni NFE más allá del ruido. Vale para cualquier corrida de Nemotron en batch.
+3. Lo que falta decidir (Ciro):
+   - si los tiempos que se reporten del método usan pesos fusionados y compactación, o el protocolo preregistrado;
+   - si se adoptan para el checkpoint 3;
+   - si el PDF del reporte va ahora.
 
 ## Crítica de Codex y cómo se resolvió
 

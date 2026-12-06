@@ -1,0 +1,11 @@
+config_id,label,pass,against_pass,time_s,time_pass1_s,time_ratio,n_paired,identical_outputs,identical_outputs_share,identical_content,identical_content_share,n_differ,first_diff_min,first_diff_q25,first_diff_median,first_diff_mean,first_diff_q75,first_diff_max
+"nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",M0 peft-fp32 all/keep,2,1,448.2326594210008,447.8956331280001,1.0007524661284304,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",M0 peft-fp32 all/drop,2,1,299.0758970019997,298.44183201400006,1.002124584826868,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",M0 peft-fp32 active/keep,2,1,218.51022252199982,218.01841170200032,1.0022558224149973,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",M2 peft-fp32 all/keep,2,1,556.3297133750011,556.3334886949999,0.999993213926403,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=drop",M2 peft-fp32 all/drop,2,1,386.4530754029993,386.60372254699996,0.9996103318845245,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=active,finished_rows=keep",M2 peft-fp32 active/keep,2,1,240.788708097999,241.71234901999878,0.9961787598947899,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",M2 merged-bf16 all/keep,2,1,386.14791502099797,385.94337447299995,1.0005299755392285,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=active,finished_rows=keep",M2 merged-bf16 active/keep,2,1,186.49978786299926,186.57938464900008,0.9995733891707781,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",M2 fused-bf16 all/keep,2,1,430.21003957999983,430.2820838050011,0.9998325651294514,200,200,1.0,200,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active,finished_rows=keep",M2 fused-bf16 active/keep,2,1,206.62840166500064,206.47232960999963,1.0007558981646394,200,200,1.0,200,1.0,0,,,,,,
