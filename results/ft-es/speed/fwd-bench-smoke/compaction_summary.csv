@@ -1,0 +1,2 @@
+comparison,impl,n_states,n_rows,frac_same_positions,frac_same_tokens,frac_same_decision,n_rows_near_tau,frac_same_decision_near_tau,frac_same_decision_not_near_tau,n_token_flips,n_token_flips_small_margin,max_abs_logit_diff,median_abs_logit_diff
+compact-vs-full,peft-fp32,3,65,0.984615,0.984615,0.984615,8,0.875,1.0,0,0,0.9375,0.25

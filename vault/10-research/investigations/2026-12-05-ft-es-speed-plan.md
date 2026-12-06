@@ -40,6 +40,15 @@ Quedan afuera: `torch.compile`, LoRA en menos módulos (reentrenar), bloques as�
 
 Plan en la L4: ~3,4 L4-h en dos sesiones (~4,4 con margen), **~2,5-3,7 USD** `[hipótesis: precio 0,74-0,85 USD/h]`. Versión mínima: ~1,8 L4-h, ~1,3-1,5 USD.
 
+**Fase 1 hecha (L4, 2026-12-06; resultados en la sección "Fase 1: resultados").**
+- Los pesos fusionados cuestan lo mismo que M0 en todos los B `[medido]`.
+- El LoRA fusionado en el lugar cuesta +3-4 % a B = 32, pero +15-17 ms fijos a B ≤ 4 `[medido]`. A B chico pesa un costo fijo del adapter que el ajuste lineal no veía.
+- Las tres variantes cambian las decisiones de PARD tan seguido como cambiar la composición del batch (~2 %) `[medido]`.
+- Proyección con esos tiempos `[hipótesis]`:
+  - con `keep`, M2/M0: 1,21 hoy, 0,93 fusionado en el lugar, 0,90 pesos fusionados;
+  - con compactación: 1,16 hoy, 0,94 y 0,84;
+  - el total de M2 bajaría de ~549 s a ~192 s con pesos fusionados y compactación.
+
 ## Notas del vault y código existente consultados
 
 - Notas: [[2026-12-05-ft-es-lora-forward-cost]] (diagnóstico y seis opciones), [[2026-12-05-ft-es-eval]], `results/ft-es/checkpoint-1/RESULT.md` (Timing, D2), reporte del checkpoint 1 (sección 7 y `data/lora_cost*.csv`, `data/time_decomposition.csv`, `data/timing_batches.csv`), `results/nemotron/smoke/report.md` §4.
@@ -75,11 +84,11 @@ Todo lo de esta sección es del checkpoint 1, MGSM-es, PARD τ 0,9, en la L4, 7 
 | decode, B = 8 (256 tokens), media | 63,0 | 84,2 | +21,2 (+34 %) |
 | commit, B = 32 (adapter apagado) | 221,6 | 224,4 | +2,9 (+1 %) |
 
-- Ajuste por mínimos cuadrados sobre todos los forwards de decode, t = a + b·filas + c·filas·caché (caché física: ancho del prompt con padding + 32 por bloque): M0 a 18,1 ms, b 4,31 ms/fila, c 5,69 ms/fila por 1.000 de caché; M2 a 16,8, b 7,19, c 5,41. Desvío del residuo ~4,5 ms `[medido]`. El adapter suma ~2,9 ms por fila (~90 µs por token), nada fijo por forward y nada que dependa de la caché.
+- Ajuste por mínimos cuadrados sobre todos los forwards de decode, t = a + b·filas + c·filas·caché (caché física: ancho del prompt con padding + 32 por bloque): M0 a 18,1 ms, b 4,31 ms/fila, c 5,69 ms/fila por 1.000 de caché; M2 a 16,8, b 7,19, c 5,41. Desvío del residuo ~4,5 ms `[medido]`. El adapter suma ~2,9 ms por fila (~90 µs por token), nada fijo por forward y nada que dependa de la caché. **Corrección (fase 1):** esto vale entre B = 8 y B = 32; a B ≤ 4 la fase 1 midió un costo casi fijo de +15-42 ms por forward según la variante (ver "Fase 1: resultados").
 - Por bins de caché física a B = 32, el costo extra va de +88,7 ms (caché < 128) a +85,5 ms (≥ 640) `[medido]`. La atención no tiene LoRA; es lo esperable.
 - El adapter apagado (commit) cuesta ~1 %: el encendido por forward y la rama `disable_adapters` de PEFT no son el problema `[medido]`.
 - M1 y M2 cuestan lo mismo por forward (300,9 contra 301,6 ms): mismo r `[medido]`.
-- Lo que cuesta es tráfico de memoria de tensores intermedios, no los lanzamientos de kernels de las 182 capas LoRA (que serían costo fijo) `[hipótesis apoyada en el ajuste]`.
+- A B grande lo que cuesta es tráfico de memoria de tensores intermedios `[hipótesis apoyada en el ajuste y en el profiler de la fase 1]`; a B chico, la fase 1 muestra un costo fijo que sí serían los lanzamientos de kernels de las 182 capas LoRA `[hipótesis]`.
 - El decode de M0 a B = 32 pasa de 173 ms (caché < 128) a 273 ms (≥ 640) `[medido]`. Dos causas posibles, sin separar `[hipótesis]`: la atención con máscara explícita (SDPA con máscara no usa el kernel flash) y que en cada forward de decode el código remoto copia la caché entera de las filas que recibe, `torch.cat([old_k, key_states])` en cada capa, porque con `use_cache=False` no la actualiza `[fuente: modeling_ministral.py L159-162 de la revisión fijada, leído]`. Afecta a todos los modelos por igual.
 
 Cuenta de tráfico `[hipótesis: conteo operación por operación del forward de PEFT 0.22.0, tuners/lora/layer.py L1177-1218; d_in = 28.672 y d_out = 30.720 sumados sobre las 7 proyecciones]`, en bytes por token y por capa:
@@ -247,6 +256,100 @@ A 0,74-0,85 USD/h: **~2,5-3,7 USD** `[hipótesis: precio, como en [[2026-12-05-f
 - La comparación preregistrada sigue con `peft-fp32`, `keep` y B = 32. Esto es un diagnóstico aparte.
 - Usar una variante o la compactación en el checkpoint 3 cambiaría el protocolo y dejaría sus tiempos sin comparar con los checkpoints 1 y 2: lo decide Ciro.
 - Kernel 1017 y driver 580.178.04, como en el resto de las corridas en la L4.
+
+## Fase 1: resultados (L4, 2026-12-06)
+
+> **Sin revisión humana.** Lo corrió Claude Code por SSH en `fs-l4` con el OK de Ciro (2026-12-06).
+
+**Condiciones** `[medido: results/ft-es/speed/fwd-bench/manifest.json; uname y nvidia-smi al preparar]`:
+- Máquina: L4, driver 580.178.04, kernel 7.0.0-1017-gcp; código en `cv/perf-ft-es-speed` @ `8e3bd29`, sin cambios locales.
+- Datos: batch 0 de los batches congelados de MGSM-es (32 prompts de 127-200 tokens); M2 ckpt-p100; PARD τ 0,9; bf16.
+- Snapshots de tiempo:
+  - caché de 200, bloque 0, las 32 filas activas;
+  - caché de 456, 25 filas activas.
+- Medición: 10 forwards de calentamiento y 50 medidos por celda; dos rondas en orden inverso; mediana de cada ronda y promedio de las dos.
+- Una sola corrida, un solo batch: los ms son de esta L4 y de estos estados.
+- La GPU llega a su tope de potencia (72 W, `throttle` 0x4) a B ≥ 16: ~1.000 MHz contra ~1.600-1.850 MHz a B chico, igual en todas las variantes.
+- Duración: 29 min la corrida completa, 4 min el smoke; ~1,0 h de VM en total.
+
+**Validación** `[medido]`:
+- La decodificación de referencia (con el observador) reprodujo las 32 salidas guardadas de M2 del checkpoint 1: prompt y salida idénticos, 32 de 32, comparados por sha256.
+- El campo `reference_run` del manifiesto dice 0 de 32 por un error de formato (comparaba la salida sin el prompt). Se corrigió en el código después de la corrida.
+
+### Tiempo de un forward de decode
+
+`[medido: timing.csv]` ms por forward; `slice` = las primeras B filas, sin copia; B = 32 = forward completo.
+
+| B | M0 | PEFT fp32 | PEFT bf16 | fusionado en el lugar | pesos fusionados | extra sobre M0 (fp32 / bf16 / en el lugar / fusionados) |
+|---|---|---|---|---|---|---|
+| caché 456: 1 | 44,9 | 86,9 | 67,0 | 60,5 | 45,4 | +42,0 / +22,0 / +15,6 / +0,4 |
+| 2 | 52,2 | 93,3 | 76,6 | 69,9 | 53,1 | +41,1 / +24,4 / +17,7 / +0,9 |
+| 4 | 53,2 | 93,7 | 76,7 | 70,2 | 53,2 | +40,5 / +23,5 / +17,0 / +0,0 |
+| 8 | 72,9 | 96,5 | 79,8 | 77,0 | 72,7 | +23,6 / +6,9 / +4,1 / −0,2 |
+| 16 | 133,7 | 170,9 | 140,1 | 139,3 | 131,8 | +37,2 / +6,3 / +5,6 / −2,0 |
+| 32 | 240,8 | 324,9 | 261,7 | 249,4 | 239,8 | +84,1 / +20,9 / +8,6 / −1,0 |
+| caché 200: 1 | 44,8 | 79,8 | 66,9 | 60,4 | 45,2 | +35,0 / +22,0 / +15,5 / +0,4 |
+| 32 | 199,8 | 283,1 | 220,0 | 206,5 | 197,8 | +83,3 / +20,2 / +6,7 / −2,0 |
+
+Lecturas:
+- **Pesos fusionados = M0** en todos los B y cachés (dentro de ±2 ms) `[medido]`.
+- **A B ≤ 4 el adapter suma un costo casi fijo por forward** `[medido]`: +33-42 ms (fp32), +22-24 (bf16), +15-18 (en el lugar). Corrige §2: el ajuste con B = 8 y B = 32 decía que no había parte fija.
+  - `[hipótesis]` A B chico el forward está limitado por lanzar kernels (182 capas con varios kernels extra cada una), no por mover memoria.
+- **A B = 32** el costo extra baja como predijo la cuenta de tráfico: fp32 +84 ms (+35 %), bf16 +21 (+9 %), en el lugar +7-9 (+3-4 %) `[medido]`; la cuenta decía ~87, ~32 y ~14 ms.
+- **Repetibilidad:** las dos rondas difieren en menos de ±1,5 ms, salvo PEFT fp32 a B chico con caché 200 (ronda 1: 73-81 ms; ronda 2: 87-98 ms) `[medido]`.
+- **Memoria pico:** M0 8,9 GiB, PEFT fp32 9,1, PEFT bf16 y en el lugar 9,2, pesos fusionados 14,7 GiB `[medido: max_memory_allocated]`.
+- **Profiler** (un forward a B = 32, caché 200, tiempo CUDA propio) `[medido: profile_*.txt]`:
+  - M0: 116 ms de GEMM y ~20 ms de copias;
+  - PEFT fp32: 161 ms de GEMM (+45: las GEMM del LoRA en fp32), 37 ms de `add`, 34 de `mul` y 43 de copias o casts;
+  - en el lugar: 124 ms de GEMM (+8) y el resto como M0;
+  - pesos fusionados: como M0.
+  - Las ~20 ms de copias de M0 serían la concatenación de la caché del código remoto `[hipótesis]`.
+
+### Compactación
+
+`[medido: timing.csv, compaction_summary.csv]`
+- Costo propio de la compactación (copia de filas no contiguas y máscara) contra `slice` con el mismo B:
+  - +0,5-3 ms a B = 2-16, salvo +3-8 ms a B = 16 con caché 456;
+  - +8-9 ms a B = 1, porque la fila sola pasa por el camino con máscara.
+- A B = 25 de 32 activas (caché 456): M0 219,7 contra 240,8 ms (−9 %), PEFT fp32 279,8 contra 324,9 (−14 %).
+- Decisiones de PARD compactado contra completo: 98,7 % iguales (35 estados, 617 filas).
+
+### Fidelidad de las decisiones de PARD
+
+`[medido: decisions_summary.csv]` 40 estados repartidos en la decodificación, 777 decisiones de filas activas; referencia: PEFT fp32 en el mismo batch.
+
+| comparación | decisiones iguales | filas con confianza cerca de τ (iguales) | tokens cambiados (todos con margen chico) |
+|---|---|---|---|
+| PEFT bf16 | 97,8 % | 106 (86,8 %) | 3 |
+| fusionado en el lugar | 97,8 % | 97 (86,6 %) | 4 |
+| pesos fusionados | 98,1 % | 101 (91,1 %) | 6 |
+| PEFT fp32, la fila sola con la misma caché (otra forma de batch) | 97,9 % | 105 (88,6 %) | 4 |
+
+- `[hipótesis]` Las tres variantes cambian las decisiones tan seguido como cambiar solo la forma del batch, y las diferencias se concentran cerca de τ y en empates del argmax. La divergencia del 49 % por capa de los pesos fusionados (§4) no se ve más a nivel de decisiones.
+- No mide el efecto de punta a punta (salidas, aciertos): eso es la fase 2.
+
+### Proyección de punta a punta con los tiempos medidos
+
+`[hipótesis: data/phase1_projection.csv de reports/experiment_3_ft_es/speed_options/phase1_projection.py]`
+- Método: cada forward de decode de las trazas del checkpoint 1 toma el tiempo medido para sus filas y su caché, interpolado.
+- Control: con `keep` reproduce el decode medido del bench (M0 402 contra 394 s; M2 hoy 503 contra 501 s).
+- Supone que los tokens no cambian.
+
+Total del timing (s); entre paréntesis, relación con M0 de la misma política:
+
+| | `keep` | `drop` | compactación |
+|---|---|---|---|
+| M0 | 452,7 (1,00) | 309,4 (1,00) | 228,3 (1,00) |
+| M2, PEFT fp32 (hoy) | 548,6 (1,21) | 381,4 (1,23) | 265,8 (1,16) |
+| M2, PEFT bf16 | 444,6 (0,98) | 311,8 (1,01) | 225,9 (0,99) |
+| M2, fusionado en el lugar | 422,7 (0,93) | 296,9 (0,96) | 214,1 (0,94) |
+| M2, pesos fusionados | 406,6 (0,90) | 280,2 (0,91) | 191,6 (0,84) |
+
+- La compactación es la que más ahorra en absoluto, para M0 y para M2. Con compactación la mayoría de los forwards tienen pocas filas, donde pesa el costo fijo del adapter. Por eso ahí los pesos fusionados le sacan más ventaja al fusionado en el lugar: 0,84 contra 0,94.
+- Para la fase 2 (decide Ciro), una matriz posible:
+  - B = 32: M0, M2 hoy y M2 con pesos fusionados, con `keep` y con compactación; más `drop` de M0 y M2 hoy;
+  - el fusionado en el lugar, si interesa una variante sin memoria extra (por ejemplo, pensando en el 8B);
+  - B = 1: M0, M2 hoy y M2 con pesos fusionados.
 
 ## Crítica de Codex y cómo se resolvió
 

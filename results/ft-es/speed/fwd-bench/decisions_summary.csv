@@ -1,0 +1,6 @@
+comparison,impl,n_states,n_rows,frac_same_positions,frac_same_tokens,frac_same_decision,n_rows_near_tau,frac_same_decision_near_tau,frac_same_decision_not_near_tau,n_token_flips,n_token_flips_small_margin,max_abs_logit_diff,median_abs_logit_diff
+impl,peft-fp32,40,777,1.0,1.0,1.0,87,1.0,1.0,0,0,0.0,0.0
+impl,peft-bf16,40,777,0.981982,0.978121,0.978121,106,0.867925,0.995529,3,3,3.0,0.3203125
+impl,fused-bf16,40,777,0.983269,0.978121,0.978121,97,0.865979,0.994118,4,4,1.59375,0.3125
+impl,merged-bf16,40,777,0.988417,0.980695,0.980695,101,0.910891,0.991124,6,6,2.453125,0.38671875
+row-alone-same-cache,peft-fp32,40,777,0.984556,0.979408,0.979408,105,0.885714,0.994048,4,4,2.03125,0.34375
