@@ -40,12 +40,51 @@ Timing: with `record_steps=True` every forward is timed with a CUDA sync (`_now`
 `"drop"` removes it (its cache rows too) after the block (diffusion) or step (AR) in which it
 finished. Rows are independent, so both give the same rows; only `row_present_fwd` and the
 compute differ.
+
+`decode_rows` (diffusion mode only) chooses which live rows a denoise forward runs on. `"all"`
+(the default) feeds every live row, as above. `"active"` feeds only the rows that still have a
+mask in the current block (not done, block not settled) whenever some live row is not active (no
+size threshold: the L4 microbenchmark measures when it pays): the block, positions and key-padding
+mask of those rows are selected (in batch order), and the cache is passed as a lazy read-only view
+of their rows (`_RowsCache`), and the logits of row j go back to batch row `fed[j]`. `batch.cache`
+is never modified, which is safe because a denoise forward does not update the cache: the pinned
+remote attention reads `past_key_values.layers[i].keys/values` and concatenates the block's keys
+(modeling_ministral.py L159-162), and the encoder reads `get_seq_length()` (L413). The view
+gathers one layer's fed rows only when that layer reads them (a contiguous run of rows is a
+slice, no copy), so the extra peak memory is one layer's gathered K and V for the fed rows, not a
+copy of the whole cache. When every live row is active the full-batch call runs unchanged.
+Prefill and commits stay full-batch. Rows are independent, so both policies give the same rows
+(tokens, counters, step trace) [measured: CPU fp32 on the tiny real-code model,
+`tests/oracle/test_nemotron_tiny_decode_rows.py`]. On GPU in bf16 tokens can differ at near ties
+[hypothesis, unmeasured]: a different batch composition changes the matmul shapes, and in
+particular when the compacted rows have no left padding the key-padding mask resolves to None and
+attention takes the stock unmasked SDPA path (`models/nemotron_attention.py`, `keep is None and
+stock`, and `set_keep` turning an all-True mask into None), whereas under `"all"` the same row sat
+in a batch whose mask is not None and went through the masked path. A GPU token-agreement check
+of `"active"` against `"all"` is required before treating `"active"` as quality-neutral. What
+changes in the result: `row_present_fwd` counts only forwards a row was fed to, so under
+`"active"` it drops for rows that sit inactive (under `finished_rows="drop"` it mixes rows
+dropped from the batch and rows skipped by compaction, so it no longer tells them apart); and the
+timed forward (`t_forward`, the same clock as before) includes the per-layer row gather under
+`"active"`.
+
+`on_denoise` (diffusion mode only; default None, no behaviour change) is an observer for the
+forward microbenchmark (`analysis/fwd_bench.py`): `_diffusion` calls `on_denoise(call)` right
+before each denoise forward (outside its timer), with a `DenoiseCall` that exposes the live
+batch's block, positions, key-padding mask, cache, original row indices, active flags, the rows
+this forward feeds, and per live row the pad, prompt length, canvas, counters, seed and window;
+`call.logits(fed)` runs that same forward (the decoder's own `_denoise_logits`) and
+`call.view` / `call.decode_state` build a row's planner inputs with the decoder's own helpers.
+The callback must not modify the batch (canvas, cache, mask) and must restore any model state it
+changes (e.g. `set_lora_impl`) before returning; `call.logits` restores the key-padding mask
+itself. What it keeps it must copy: the tensors are the live ones and change after the forward.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -149,6 +188,9 @@ class _Batch:
         self.alive = list(range(x.shape[0]))
         self.cache: Any = None
         self._set_keep = set_keep
+        # whether the whole live batch's mask is all True (no padding), read once here and after
+        # each drop (the only places `keep` changes), so `only_rows` does not sync on exit
+        self._keep_all = bool(keep.all())
         set_keep(keep)
 
     def drop(self, done: list[bool]) -> list[bool]:
@@ -161,8 +203,110 @@ class _Batch:
         self.alive = [self.alive[i] for i in kept]
         if self.cache is not None:
             self.cache.batch_select_indices(idx)
+        self._keep_all = bool(self.keep.all())
         self._set_keep(self.keep)
         return [False] * len(kept)
+
+    @contextmanager
+    def only_rows(self, idx: torch.Tensor) -> Iterator[None]:
+        """Set the key-padding mask to the live rows `idx` for the body (one compacted forward),
+        then back to the whole live batch's, also when the body raises. Nothing else changes. The
+        restore passes `None` when the whole batch's mask is all True, which is what the setter
+        turns an all-True mask into anyway (`padded_attention`), without another `keep.all()`."""
+        self._set_keep(self.keep[idx])
+        try:
+            yield
+        finally:
+            self._set_keep(None if self._keep_all else self.keep)
+
+
+class _RowsLayer:
+    """One layer of a `_RowsCache`: `keys` / `values` gather the fed rows of the source layer each
+    time they are read, and hold nothing (`__slots__`), so a gathered copy lives only as long as
+    the reader keeps it (the pinned remote attention binds it to locals, concatenates the block's
+    keys, and drops it when the layer returns). A `slice` of rows (contiguous fed rows) is a view
+    of the source tensor, no copy; a tensor of row indices is an `index_select` copy. Read-only:
+    nothing here writes to the source."""
+
+    __slots__ = ("_src", "_rows")
+
+    def __init__(self, src: Any, rows: slice | torch.Tensor) -> None:
+        self._src = src
+        self._rows = rows
+
+    def _take(self, t: torch.Tensor) -> torch.Tensor:
+        if isinstance(self._rows, slice):
+            return t[self._rows]
+        return t.index_select(0, self._rows)
+
+    @property
+    def keys(self) -> torch.Tensor:
+        return self._take(self._src.keys)
+
+    @property
+    def values(self) -> torch.Tensor:
+        return self._take(self._src.values)
+
+    def get_seq_length(self) -> int:
+        return int(self._src.get_seq_length())
+
+
+class _RowsCache:
+    """A read-only, lazy view of the batch rows `fed` (ascending) of a `DynamicCache`, for one
+    denoise forward (`cache` is never modified). It implements what the pinned remote code touches
+    on a `use_cache=False` forward: `layers[i].keys/.values` (modeling_ministral.py L159-162, via
+    `_RowsLayer`, one layer gathered at a time instead of every layer up front) and
+    `get_seq_length()` (L413, delegated to the source: the cached length is the same for every
+    row). Any other attribute raises `AttributeError`, so a path that would need more (an update,
+    a crop) fails loudly instead of acting on the wrong rows."""
+
+    __slots__ = ("layers", "_src")
+
+    def __init__(self, cache: Any, fed: Sequence[int], idx: torch.Tensor | None = None) -> None:
+        """`idx`: the caller's long tensor of the same `fed` rows on the cache's device, reused
+        for a non-contiguous gather instead of building a second one."""
+        first = fed[0]
+        contiguous = list(fed) == list(range(first, first + len(fed)))
+        rows: slice | torch.Tensor
+        if contiguous:
+            rows = slice(first, first + len(fed))
+        elif idx is not None:
+            rows = idx
+        else:
+            rows = torch.tensor(list(fed), device=cache.layers[0].keys.device, dtype=torch.long)
+        self._src = cache
+        self.layers = [_RowsLayer(layer, rows) for layer in cache.layers]
+
+    def get_seq_length(self, layer_idx: int = 0) -> int:
+        return int(self._src.get_seq_length(layer_idx))
+
+
+def _denoise_logits(model: Any, batch: _Batch, bs: int, be: int, fed: list[int]) -> torch.Tensor:
+    """One denoise forward (diffusion on, the block against the cache, cache not updated) on the
+    live rows `fed` (ascending batch indices); returns logits `[len(fed), 32, V]`, row j being
+    batch row `fed[j]`. All live rows: the full-batch call. A subset: a compacted call on a lazy
+    view of those rows' cache (`_RowsCache`) with their key-padding mask (`batch.cache` and
+    `batch.keep` end untouched)."""
+    block = batch.x[:, bs:be]
+    if len(fed) == block.shape[0]:
+        with diffusion_mode(model, on=True):
+            out = model(
+                block,
+                past_key_values=batch.cache,
+                use_cache=False,
+                position_ids=batch.pos[:, bs:be],
+            )
+        return out.logits
+    idx = torch.tensor(fed, device=batch.x.device, dtype=torch.long)
+    sub = _RowsCache(batch.cache, fed, idx)
+    with batch.only_rows(idx), diffusion_mode(model, on=True):
+        out = model(
+            block[idx],
+            past_key_values=sub,
+            use_cache=False,
+            position_ids=batch.pos[idx, bs:be],
+        )
+    return out.logits
 
 
 def _row_canvas(batch: _Batch, i: int, rows: _Rows, end: int | None = None) -> torch.Tensor:
@@ -172,6 +316,141 @@ def _row_canvas(batch: _Batch, i: int, rows: _Rows, end: int | None = None) -> t
 
 def _conf(logits: torch.Tensor, token: int) -> float:
     return float(torch.softmax(logits.float(), dim=-1)[token])
+
+
+def _row_view(
+    logits_row: torch.Tensor,
+    batch: _Batch,
+    rows: _Rows,
+    i: int,
+    bs: int,
+    be: int,
+    *,
+    softmax_dtype: torch.dtype | None,
+    top_k: int,
+    conf_scale: float,
+) -> Any:
+    """The `StepView` of live row `i` from its denoise logits `[32, V]` (row-local positions)."""
+    n_ctx = bs - rows.pad[batch.alive[i]]
+    return block_view(
+        logits_row,
+        batch.x[i, bs:be],
+        n_ctx,
+        n_ctx,
+        mask_id=MASK_ID,
+        softmax_dtype=softmax_dtype,
+        top_k=top_k,
+        conf_scale=conf_scale,
+    )
+
+
+def _row_decode_state(
+    batch: _Batch, rows: _Rows, i: int, seeds: Sequence[int] | None
+) -> DecodeState:
+    """The planner's `DecodeState` of live row `i` before this denoise forward's reveals."""
+    orig = batch.alive[i]
+    return DecodeState(
+        tokens=_row_canvas(batch, i, rows).clone(),
+        prompt_len=rows.lens[orig],
+        cache=None,
+        counters=rows.counters[orig],
+        seed=None if seeds is None else seeds[orig],
+    )
+
+
+@dataclass(frozen=True)
+class DenoiseCall:
+    """What `on_denoise` sees right before one denoise forward (see the module doc). Live rows
+    are indexed `i` in `range(n_live)` (batch order); `alive[i]` is the original row index. The
+    tensors are the decoder's live ones: read them, copy what you keep, never write them."""
+
+    model: Any
+    block_index: int
+    fwd: int  # the batch forward index this denoise forward will get
+    bs: int  # absolute block start in the left-padded canvas = the cache length
+    be: int
+    active: tuple[bool, ...]  # per live row: not done and the block still has a mask
+    fed: tuple[int, ...]  # live rows this forward runs on (all unless decode_rows compacts)
+    decode_rows: str
+    conf_scale: float
+    softmax_dtype: torch.dtype | None
+    top_k: int
+    _batch: _Batch
+    _rows: _Rows
+    _seeds: Sequence[int] | None
+    _windows: dict[int, Window]
+
+    @property
+    def n_live(self) -> int:
+        return len(self._batch.alive)
+
+    @property
+    def alive(self) -> tuple[int, ...]:
+        return tuple(self._batch.alive)
+
+    @property
+    def block(self) -> torch.Tensor:
+        """`[n_live, 32]` block tokens (masks where not revealed yet)."""
+        return self._batch.x[:, self.bs : self.be]
+
+    @property
+    def positions(self) -> torch.Tensor:
+        """`[n_live, 32]` RoPE position ids of the block."""
+        return self._batch.pos[:, self.bs : self.be]
+
+    @property
+    def keep(self) -> torch.Tensor:
+        """`[n_live, L]` key-padding mask of the live batch (True on real tokens)."""
+        return self._batch.keep
+
+    @property
+    def cache(self) -> Any:
+        """The live `DynamicCache` (`bs` positions per row); never modify it."""
+        return self._batch.cache
+
+    def pad(self, i: int) -> int:
+        return self._rows.pad[self._batch.alive[i]]
+
+    def prompt_len(self, i: int) -> int:
+        return self._rows.lens[self._batch.alive[i]]
+
+    def canvas(self, i: int) -> torch.Tensor:
+        """Row-local canvas of live row `i` up to its current end (a copy)."""
+        return _row_canvas(self._batch, i, self._rows).clone()
+
+    def counters(self, i: int) -> Counters:
+        return self._rows.counters[self._batch.alive[i]]
+
+    def seed(self, i: int) -> int | None:
+        return None if self._seeds is None else self._seeds[self._batch.alive[i]]
+
+    def window(self, i: int) -> Window:
+        return self._windows[self._batch.alive[i]]
+
+    def logits(self, fed: Sequence[int] | None = None) -> torch.Tensor:
+        """Run this denoise forward (the decoder's `_denoise_logits`) on the live rows `fed`
+        (ascending; default every live row): logits `[len(fed), 32, V]`. Under whatever LoRA
+        implementation is installed now; the key-padding mask ends as it was."""
+        rows = list(range(self.n_live)) if fed is None else list(fed)
+        return _denoise_logits(self.model, self._batch, self.bs, self.be, rows)
+
+    def view(self, i: int, logits_row: torch.Tensor) -> Any:
+        """Live row `i`'s `StepView` from its logits `[32, V]`, as the decoder builds it."""
+        return _row_view(
+            logits_row,
+            self._batch,
+            self._rows,
+            i,
+            self.bs,
+            self.be,
+            softmax_dtype=self.softmax_dtype,
+            top_k=self.top_k,
+            conf_scale=self.conf_scale,
+        )
+
+    def decode_state(self, i: int) -> DecodeState:
+        """Live row `i`'s planner `DecodeState`, as the decoder builds it."""
+        return _row_decode_state(self._batch, self._rows, i, self._seeds)
 
 
 @torch.no_grad()
@@ -190,6 +469,8 @@ def decode_batch_nemotron(
     top_k: int = TOP_K,
     left_pad: int = 0,
     conf_scale: float = 1.0,
+    decode_rows: Literal["all", "active"] = "all",
+    on_denoise: Callable[[DenoiseCall], None] | None = None,
 ) -> BatchDecodeResult:
     """Decode `prompts` (token id lists or 1-D tensors) together, left-padded with `PAD_ID`; see
     the module doc. `mode="diffusion"` needs a `planner` (the count x grouping rule of the run) and
@@ -200,8 +481,11 @@ def decode_batch_nemotron(
     every row (0 everywhere except the smoke's artificial-padding test, which decodes one prompt
     with N pads at B = 1). `conf_scale`: diffusion mode only, the confidence scale of every
     denoise view (`block_view`; the bench passes a cell's `conf_scale` per call, so cells with
-    different scales share one model load); 1.0 is the official softmax. Rows of the result come
-    in input order."""
+    different scales share one model load); 1.0 is the official softmax. `decode_rows`: diffusion
+    mode only, `"all"` (default) or `"active"` (each denoise forward runs only the rows that still
+    have masks in the block; see the module doc). `on_denoise`: diffusion mode only, an
+    observer called with a `DenoiseCall` right before each denoise forward (see the module doc;
+    None, the default, changes nothing). Rows of the result come in input order."""
     if mode not in ("diffusion", "ar"):
         raise ValueError(f"unknown mode {mode!r}")
     check_conf_scale(conf_scale)
@@ -209,6 +493,12 @@ def decode_batch_nemotron(
         raise ValueError("conf_scale applies to mode='diffusion' only (AR takes the argmax)")
     if finished_rows not in ("keep", "drop"):
         raise ValueError(f"unknown finished_rows {finished_rows!r}")
+    if decode_rows not in ("all", "active"):
+        raise ValueError(f"unknown decode_rows {decode_rows!r}")
+    if mode == "ar" and decode_rows != "all":
+        raise ValueError("decode_rows applies to mode='diffusion' only (AR has no denoise forward)")
+    if mode == "ar" and on_denoise is not None:
+        raise ValueError("on_denoise applies to mode='diffusion' only (AR has no denoise forward)")
     if not prompts:
         raise ValueError("prompts is empty")
     if seeds is not None and len(seeds) != len(prompts):
@@ -269,6 +559,8 @@ def decode_batch_nemotron(
                 top_k,
                 *args,
                 conf_scale=conf_scale,
+                decode_rows=decode_rows,
+                on_denoise=on_denoise,
             )
         else:
             spec_mask = int(model.config.vocab_size)  # the AR sentinel, never fed
@@ -382,6 +674,8 @@ def _diffusion(
     finished_rows: str,
     *,
     conf_scale: float = 1.0,
+    decode_rows: str = "all",
+    on_denoise: Callable[[DenoiseCall], None] | None = None,
 ) -> tuple[dict[int, torch.Tensor], int]:
     width = rows.width
     finals: dict[int, torch.Tensor] = {}
@@ -456,38 +750,54 @@ def _diffusion(
             active = [not done[i] and bool((block[i] == MASK_ID).any()) for i in range(len(done))]
             if not any(active):
                 break
-            t0 = clock()
-            with diffusion_mode(model, on=True):
-                out = model(
-                    block,
-                    past_key_values=batch.cache,
-                    use_cache=False,
-                    position_ids=batch.pos[:, bs:be],
+            # the live rows this forward runs on (ascending): all of them unless "active" compacts
+            if decode_rows == "active" and not all(active):
+                fed = [i for i, a in enumerate(active) if a]
+            else:
+                fed = list(range(len(active)))
+            slot_of = {i: j for j, i in enumerate(fed)}
+            if on_denoise is not None:  # outside the forward's timer
+                on_denoise(
+                    DenoiseCall(
+                        model=model,
+                        block_index=j,
+                        fwd=fwd,
+                        bs=bs,
+                        be=be,
+                        active=tuple(active),
+                        fed=tuple(fed),
+                        decode_rows=decode_rows,
+                        conf_scale=conf_scale,
+                        softmax_dtype=softmax_dtype,
+                        top_k=top_k,
+                        _batch=batch,
+                        _rows=rows,
+                        _seeds=seeds,
+                        _windows=window_of,
+                    )
                 )
+            t0 = clock()
+            logits = _denoise_logits(model, batch, bs, be, fed)  # includes the cache gather
             t_forward = clock() - t0
             progress = False
             for i, orig in enumerate(batch.alive):
+                if i not in slot_of:
+                    continue  # not fed (compacted out): not present, and not active
                 rows.present[orig] += 1
                 if not active[i]:
                     continue
-                n_ctx = bs - rows.pad[orig]
-                view = block_view(
-                    out.logits[i],
-                    block[i],
-                    n_ctx,
-                    n_ctx,
-                    mask_id=MASK_ID,
+                view = _row_view(
+                    logits[slot_of[i]],
+                    batch,
+                    rows,
+                    i,
+                    bs,
+                    be,
                     softmax_dtype=softmax_dtype,
                     top_k=top_k,
                     conf_scale=conf_scale,
                 )
-                state = DecodeState(
-                    tokens=_row_canvas(batch, i, rows).clone(),
-                    prompt_len=rows.lens[orig],
-                    cache=None,
-                    counters=rows.counters[orig],
-                    seed=None if seeds is None else seeds[orig],
-                )
+                state = _row_decode_state(batch, rows, i, seeds)
                 after = rows.counters[orig].record(ROLE_DECODE, view.cost, t_forward)
                 t1 = clock()
                 sel = planner.select(view, state)
