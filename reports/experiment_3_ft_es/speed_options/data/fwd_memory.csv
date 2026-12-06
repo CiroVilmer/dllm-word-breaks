@@ -1,0 +1,6 @@
+variant,impl,peak_run_gib,base_gib
+M0,none,8.925,7.78
+PEFT fp32 (hoy),peft-fp32,9.109,7.964
+PEFT bf16,peft-bf16,9.202,8.056
+fusionado en el lugar,fused-bf16,9.202,8.056
+pesos fusionados,merged-bf16,14.746,13.601

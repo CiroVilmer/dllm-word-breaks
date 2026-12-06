@@ -1,0 +1,14 @@
+key,value
+itens_b32,200
+lotes_b32,7
+configs_b32,10
+pasadas_b32,2
+itens_b1,50
+lotes_b1,50
+configs_b1,4
+pasadas_b1,2
+remuestreos,10000
+calentamiento,10
+medidos,50
+rondas,2
+estados_fidelidad,40
