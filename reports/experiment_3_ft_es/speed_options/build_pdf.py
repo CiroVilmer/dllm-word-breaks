@@ -299,6 +299,7 @@ def s_resumen():
         f"<b>Qué se midió.</b> M2 es el modelo base M0 con un adapter LoRA de rango 32 entrenado para el planner PARD. Este reporte mide cuánto tarda M2 en decodificar MGSM-es ({V(f'{SD}/design.csv', 'value', 'int', key='itens_b32')} ítems, PARD τ = {tau()}) frente a M0, con cuatro formas de calcular la parte LoRA del forward y tres políticas para las filas del batch. La fase 1 mide el costo de un forward (microbenchmark con estados reales de PARD). La fase 2 decodifica todo el conjunto con cada configuración, dos pasadas por configuración, y compara el tiempo, los forwards y la calidad. Las alternativas se explican en la sección 3.",
         "body0",
     )
+    _tabla_tiempo_total()
     P(
         f"<b>Lo principal.</b> Con el adapter de hoy (PEFT fp32) M2 tarda {SPR(32, V1, 'keep', 'f2')} veces lo que M0 con el protocolo de hoy (B = 32, keep): {SPR(32, V1, 'keep', 'rel1s')} %. Con los pesos fusionados M2 tarda {SPR(32, V4, 'keep', 'f2')} veces M0 (keep) y {SPR(32, V4, 'compactación', 'f2')} veces M0 con compactación; es decir, es más rápido que M0 con el mismo protocolo {M}. Fusionar en el lugar, en cambio, queda casi a la par de M0 ({SPR(32, V3, 'keep', 'f2')} con keep). A B = 1 los pesos fusionados ganan {SPR(1, V4, 'keep', 'arel1')} % de tiempo ({SPR(1, V4, 'keep', 'f2')} de M0) y el adapter de hoy pierde {SPR(1, V1, 'keep', 'arel1')} % ({SPR(1, V1, 'keep', 'f2')}) {M}.",
         "body0",
@@ -361,6 +362,104 @@ def s_resumen():
         [f"{SD}/headline.csv"],
         width=W(0.9)[0],
         max_h=8.2 * cm,
+    )
+
+
+def _tabla_tiempo_total():
+    """The at-a-glance table Ciro asked for (2026-12-06): total time of M0 and of M2 with merged
+    weights, side by side, then where the gain comes from, then the explanations."""
+    Q32 = f"{P2B32}/quality.csv"
+    rows_ = [
+        ("B = 32, protocolo de hoy (keep)", 32, "keep", "keep"),
+        ("B = 32, los dos con compactación", 32, "compactación", "compactación"),
+        ("B = 1 (una pregunta por vez)", 1, "keep", "keep"),
+    ]
+    body = []
+    for label, B, pol, _ in rows_:
+        body.append(
+            [
+                f"<b>{label}</b>",
+                SPV(B, V0, pol, "s_per_sample_mean", "f2") + " s",
+                SPV(B, V4, pol, "s_per_sample_mean", "f2") + " s",
+                f"<b>{SPR(B, V4, pol, 'rel1s')} %</b>",
+                f"<b>{SPR(B, V4, pol, 'inv2')} × más rápido</b>",
+            ]
+        )
+    TAB(
+        [
+            "Régimen",
+            "M0 (base), s por muestra",
+            "M2 con pesos fusionados, s por muestra",
+            "Tiempo total",
+            "Velocidad",
+        ],
+        body,
+        W(0.29, 0.17, 0.2, 0.13, 0.21),
+        "tiempo total de decodificación: M0 frente a M2 (adapter de PARD con los pesos fusionados). Segundos por muestra, media de dos pasadas idénticas; «tiempo total» = tiempo de M2 / tiempo de M0 − 1.",
+        [PSP],
+        note=f"MGSM-es, PARD τ = {tau()}, una L4: {V(f'{SD}/design.csv', 'value', 'int', key='itens_b32')} ítems a B = 32 y {SPV(1, V0, 'keep', 'n', 'int')} a B = 1 {M}. Sin revisión humana.",
+        font=8.6,
+    )
+    body2 = [
+        [
+            "Forwards por respuesta (NFE, B = 32, keep)",
+            V(
+                Q32,
+                "value",
+                "f1",
+                **{"pass": "1", "label": "M0 peft-fp32 all/keep", "metric": "nfe"},
+            ),
+            V(
+                Q32,
+                "value",
+                "f1",
+                **{"pass": "1", "label": "M2 merged-bf16 all/keep", "metric": "nfe"},
+            ),
+            RAT(
+                Q32,
+                "value",
+                "rel1s",
+                {"pass": "1", "label": "M2 merged-bf16 all/keep", "metric": "nfe"},
+                {"pass": "1", "label": "M0 peft-fp32 all/keep", "metric": "nfe"},
+            )
+            + " %",
+        ],
+        [
+            "Costo de un forward, B = 32 (ms; caché de 456 tokens)",
+            V(FT, "mean_ms", "f1", variant=V0, policy="full", B="32", ctx="456"),
+            V(FT, "mean_ms", "f1", variant=V4, policy="full", B="32", ctx="456"),
+            V(FT, "ratio_vs_m0", "rel1s", variant=V4, policy="full", B="32", ctx="456") + " %",
+        ],
+        [
+            "Costo de un forward, B = 1 (ms; caché de 456 tokens)",
+            V(FT, "mean_ms", "f1", variant=V0, policy="slice", B="1", ctx="456"),
+            V(FT, "mean_ms", "f1", variant=V4, policy="slice", B="1", ctx="456"),
+            V(FT, "ratio_vs_m0", "rel1s", variant=V4, policy="slice", B="1", ctx="456") + " %",
+        ],
+        [
+            "Forwards del batch (suma de los 7 lotes, B = 32, keep)",
+            V(DEC, "batch_forwards", "int", B="32", variant=V0, policy="keep"),
+            V(DEC, "batch_forwards", "int", B="32", variant=V4, policy="keep"),
+            V(DEC, "ratio_forwards_same", "rel1s", B="32", variant=V4, policy="keep") + " %",
+        ],
+    ]
+    TAB(
+        ["De dónde sale", "M0", "M2 con pesos fusionados", "Diferencia"],
+        body2,
+        W(0.46, 0.15, 0.22, 0.17),
+        "de dónde sale la ganancia: cuántos forwards hacen falta y cuánto cuesta cada uno.",
+        [Q32, FT, DEC],
+        font=8.2,
+    )
+    BUL(
+        [
+            f"<b>La ganancia viene del fine-tuning, no de hacer más barato el forward.</b> M2 revela más tokens por forward y necesita {RAT(Q32, 'value', 'arel1', {'pass': '1', 'label': 'M2 merged-bf16 all/keep', 'metric': 'nfe'}, {'pass': '1', 'label': 'M0 peft-fp32 all/keep', 'metric': 'nfe'})} % menos forwards por respuesta {M}. Con los pesos fusionados cada forward cuesta lo mismo que en M0 (diferencias de ±1 %), así que esa ventaja llega al reloj.",
+            f"<b>Por qué a B = 32 se gana menos que a B = 1.</b> En un batch todas las filas esperan a la más lenta, y los forwards del batch bajan solo {V(DEC, 'ratio_forwards_same', 'arel1', B='32', variant=V4, policy='keep')} % {M}. A B = 1 no hay batch que espere: la reducción de forwards llega casi entera ({SPR(1, V4, 'keep', 'arel1')} % menos tiempo).",
+            f"<b>Con el adapter tal como corre hoy</b> (PEFT fp32, sin fusionar), las mismas tres filas dan M2 más lento que M0: {SPR(32, V1, 'keep', 'f2')}, {SPR(32, V1, 'compactación', 'f2')} y {SPR(1, V1, 'keep', 'f2')} veces el tiempo de M0 {M}. La diferencia con este cuadro es solo la forma de calcular el adapter (sección 3.1).",
+            f"<b>La compactación acelera a los dos modelos.</b> M0 con compactación tarda {SPV(32, V0, 'compactación', 'ratio_today_mean', 'f2')} de su tiempo de hoy, y M2 con pesos fusionados y compactación {SPV(32, V4, 'compactación', 'ratio_today_mean', 'f2')} {M}. Ese {SPV(32, V4, 'compactación', 'ratio_today_mean', 'f2')} mezcla dos cosas: lo que aporta el adapter es la segunda fila del cuadro; el resto es la compactación, que también le sirve a M0.",
+            "<b>La calidad no cambió.</b> Aciertos, tokens por forward y NFE quedan dentro del ruido de n = 200 frente a M2 de hoy (sección 6). Las respuestas no son idénticas a las de hoy: son las mismas métricas, no las mismas salidas.",
+            "<b>Límites.</b> Un benchmark (MGSM-es), una GPU, una semilla y un extractor de aciertos sin validar. Las dos pasadas dieron salidas idénticas y tiempos dentro de ±1 % (sección 4).",
+        ]
     )
 
 
