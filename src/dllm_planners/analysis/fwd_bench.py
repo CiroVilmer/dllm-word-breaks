@@ -58,6 +58,13 @@ rows and per batch size B:
   is the subset's) fed through the decoder's compacted path on the full snapshot batch: index
   tensor to the device, per-layer `index_select` of K/V when the rows are not contiguous (column
   `gather`), mask switches with their `keep.all()` host syncs, logits. B = n has no compaction;
+- `subset`: B < n, the same rows as `compact` (same indices, same key-padding mask, so the same
+  `masked` and attention path), preselected OUTSIDE the timer as a contiguous copy of their canvas,
+  mask, positions and cache; the timed call is the full-batch forward on it. `compact` minus
+  `subset` isolates the compaction (selection) cost at the same attention path; `slice` does not,
+  since it uses rows 0..B-1, whose mask can be None (an unpadded row 0 alone takes the unmasked
+  SDPA path) where `compact`'s rows are padded and take the masked one (compare the `masked`
+  column) [hypothesis: the two paths differ in cost];
 - `compact-active`: the snapshot's own active rows, when 0 < active < n (a rare row, since
   snapshots are the first denoise forward of a block).
 `masked` is whether the key-padding mask of the fed rows was not None (some fed row has left
@@ -170,6 +177,8 @@ DECISION_FIELDS = (
     "margin_ref",
     "margin_other",
     "margin_flip",
+    "n_flips",
+    "n_flips_small_margin",
 )
 SUMMARY_FIELDS = (
     "comparison",
@@ -246,6 +255,7 @@ def bench_inputs(
     from dllm_planners.runs.config import default_tokenizer_loader
     from dllm_planners.speed.batching import batches_for
 
+    check_adapter_pairing(key, base_key, get_entry)
     spec = load_spec(spec_path)
     cells = expand(spec)
     cell = _batched_cell(cells, key)
@@ -284,6 +294,20 @@ def bench_inputs(
         spec_path=str(spec_path),
         cell_id=cell.cell_id,
     )
+
+
+def check_adapter_pairing(
+    key: str, base_key: str, entry_of: Callable[[str], dict[str, Any]]
+) -> None:
+    """Refuse (before any weights load) unless `key` is a registry adapter of exactly `base_key`
+    (`adapter_of`), so the M0 rows (`impl=none`) come from the adapter's own base and never from
+    another adapter key or an unrelated model."""
+    got = entry_of(key).get("adapter_of")
+    if got != base_key:
+        raise ValueError(
+            f"--model {key} must be an adapter of --base-model {base_key} "
+            f"(registry adapter_of is {got!r})"
+        )
 
 
 @dataclass(frozen=True)
@@ -534,9 +558,9 @@ class Observer:
         m_ref, m_other = _margins(ref_view), _margins(other_view)
         tok_ref = dict(zip(ref[0], ref[1], strict=True))
         tok_other = dict(zip(other[0], other[1], strict=True))
-        flips = [
+        flips = [  # per flipped position: the smaller of the two sides' top-1 minus top-2 margins
             min(m_ref[p], m_other[p])
-            for p in tok_ref.keys() & tok_other.keys()
+            for p in sorted(tok_ref.keys() & tok_other.keys())
             if tok_ref[p] != tok_other[p] and p in m_ref and p in m_other
         ]
         masked = call.block[i] == MASK_ID
@@ -562,6 +586,8 @@ class Observer:
                 "margin_ref": _min_or_none([m_ref[p] for p in ref[0] if p in m_ref]),
                 "margin_other": _min_or_none([m_other[p] for p in other[0] if p in m_other]),
                 "margin_flip": _min_or_none(flips),
+                "n_flips": len(flips),
+                "n_flips_small_margin": sum(m <= self.settings.near_margin for m in flips),
             }
         )
 
@@ -703,6 +729,23 @@ class Replay:
         batch.cache = self.cache if b == n else NB._RowsCache(self.cache, list(range(b)))
         return batch
 
+    def subset_batch(self, rows: Sequence[int], set_keep: Callable[[Any], None]) -> Any:
+        """The decoder's `_Batch` of exactly `rows` (ascending snapshot rows), preselected: a
+        contiguous copy of those rows' canvas, key-padding mask, positions and cache, built here
+        (the caller keeps it outside the timer). Feeding all of it is the same forward, with the
+        same rows, key-padding mask and attention path (`masked`), as the compacted call on `rows`
+        of the full batch, minus that call's selection work (index tensor, per-layer gather, mask
+        switches)."""
+        from transformers import DynamicCache
+
+        idx = torch.tensor(list(rows), device=self.x.device, dtype=torch.long)
+        batch = NB._Batch(self.x[idx], self.keep[idx], set_keep)  # sets the subset's mask
+        cache = DynamicCache()
+        for layer, src in enumerate(self.cache.layers):
+            cache.update(src.keys.index_select(0, idx), src.values.index_select(0, idx), layer)
+        batch.cache = cache
+        return batch
+
     def forward(self, model: Any, batch: Any, fed: Sequence[int] | None = None) -> torch.Tensor:
         rows = list(range(batch.x.shape[0])) if fed is None else list(fed)
         return NB._denoise_logits(model, batch, self.snap.ctx, self.snap.be, rows)
@@ -835,12 +878,15 @@ class _Timer:
         fed_rows: list[int],
         n_batch: int,
         fed: list[int] | None,
+        batch: Any | None = None,
     ) -> None:
         """One block: the decoder's `_denoise_logits` on a `_Batch` of the snapshot's first
-        `n_batch` rows, fed on `fed` (None: every row of that batch), whose logits are rows
-        `fed_rows` of the snapshot."""
+        `n_batch` rows (or the prebuilt `batch`, e.g. `Replay.subset_batch`, built by the caller
+        and already holding its key-padding mask), fed on `fed` (None: every row of that batch),
+        whose logits are rows `fed_rows` of the snapshot."""
         snap = replay.snap
-        batch = replay.batch(n_batch, self.set_keep)  # sets the key-padding mask it feeds
+        if batch is None:
+            batch = replay.batch(n_batch, self.set_keep)  # sets the key-padding mask it feeds
         times, extra = _time_block(
             lambda: replay.forward(self.model, batch, fed), self.settings, self.cuda, self.telemetry
         )
@@ -900,6 +946,10 @@ def time_model(
                 timer.run(replay, "slice", list(range(b)), b, None)
                 subset = spread_rows(n, b)
                 timer.run(replay, "compact", subset, n, subset)
+                # the same rows, mask and attention path, selected outside the timer
+                pre = replay.subset_batch(subset, set_keep)
+                timer.run(replay, "subset", subset, len(subset), None, batch=pre)
+                del pre
             active_rows = [i for i, a in enumerate(snap.active) if a]
             if 0 < len(active_rows) < n:  # the decoder's own compacted call on the active rows
                 timer.run(replay, "compact-active", active_rows, n, active_rows)
@@ -918,13 +968,13 @@ def time_model(
 # ---------------------------------------------------------------- summaries and files
 
 
-def summarize(
-    records: Sequence[dict[str, Any]], near_margin: float = NEAR_MARGIN
-) -> list[dict[str, Any]]:
+def summarize(records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per (comparison, impl): fractions of rows with the same PARD decision, split by
-    whether a decision-relevant confidence lay within `near_tau` of tau, the number of token flips
-    (same positions revealed, different tokens) and how many of them had a top-1 minus top-2
-    margin at most `near_margin`, and the logit differences."""
+    whether a decision-relevant confidence lay within `near_tau` of tau, the number of flipped
+    token positions (both sides revealed the position with different tokens; summed over rows, a
+    row may flip several) and how many of them had a top-1 minus top-2 margin at most the
+    observer's `near_margin` (counted per position when the record was made), and the logit
+    differences."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in records:
         groups.setdefault((r["comparison"], r["impl"]), []).append(r)
@@ -934,7 +984,8 @@ def summarize(
         near = [s for s, r in zip(same, rs, strict=True) if r["near_tau"] > 0]
         far = [s for s, r in zip(same, rs, strict=True) if r["near_tau"] == 0]
         diffs = [r["max_abs_logit_diff"] for r in rs]
-        flips = [r.get("margin_flip") for r in rs if r.get("margin_flip") is not None]
+        n_flips = sum(r.get("n_flips") or 0 for r in rs)
+        n_flips_small = sum(r.get("n_flips_small_margin") or 0 for r in rs)
 
         def frac(xs: Sequence[bool]) -> float | None:
             return round(sum(xs) / len(xs), 6) if xs else None
@@ -951,8 +1002,8 @@ def summarize(
                 "n_rows_near_tau": len(near),
                 "frac_same_decision_near_tau": frac(near),
                 "frac_same_decision_not_near_tau": frac(far),
-                "n_token_flips": len(flips),
-                "n_token_flips_small_margin": sum(m <= near_margin for m in flips),
+                "n_token_flips": n_flips,
+                "n_token_flips_small_margin": n_flips_small,
                 "max_abs_logit_diff": max(diffs),
                 "median_abs_logit_diff": _quantile(diffs, 0.5),
             }
@@ -1129,6 +1180,7 @@ def run_fwd_bench(
     from dllm_planners.models.nemotron_lora import adapter_info
 
     settings.check()
+    check_adapter_pairing(inputs.key, inputs.base_key, describe)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     cuda = settings.device == "cuda"
@@ -1239,16 +1291,8 @@ def _execute(
     decode_s = time.perf_counter() - t0
     if read_impl(model) != REF_IMPL:
         raise RuntimeError("the observer left a LoRA impl other than peft-fp32 installed")
-    write_csv(
-        out_dir / "decisions_summary.csv",
-        summarize(observer.decisions, settings.near_margin),
-        SUMMARY_FIELDS,
-    )
-    write_csv(
-        out_dir / "compaction_summary.csv",
-        summarize(observer.compaction, settings.near_margin),
-        SUMMARY_FIELDS,
-    )
+    write_csv(out_dir / "decisions_summary.csv", summarize(observer.decisions), SUMMARY_FIELDS)
+    write_csv(out_dir / "compaction_summary.csv", summarize(observer.compaction), SUMMARY_FIELDS)
     snapshots = observer.snapshots
     outputs = [list(r.output_ids) for r in result.rows]
     manifest["precision"] = {**manifest["precision"], **observer.decode_info}
@@ -1298,6 +1342,11 @@ def _execute(
     _release()
 
     base = load_model(inputs.base_key)
+    if NL.lora_layers(base.model):  # M0 must be the bare base: no LoRA layer in the denoising
+        raise RuntimeError(
+            f"the baseline {inputs.base_key} has LoRA layers; M0 timings must come from the "
+            "model without an adapter"
+        )
     manifest["models"][inputs.base_key]["precision"] = model_precision(base.model)
     for round_idx in range(1, settings.rounds + 1):
         timing.append(

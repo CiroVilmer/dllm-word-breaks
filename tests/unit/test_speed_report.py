@@ -297,6 +297,8 @@ def test_comparison_pairs_follow_the_plan() -> None:
         ("variant", cfg_id(*CONFIGS[2]), cfg_id(*CONFIGS[1])),
         ("policy", cfg_id(*CONFIGS[3]), cfg_id(*CONFIGS[1])),
         ("model", cfg_id(*CONFIGS[1]), cfg_id(*CONFIGS[0])),
+        # the lora_impl variant against M0 with the same policy (the plan's phase 3 ratio)
+        ("model", cfg_id(*CONFIGS[2]), cfg_id(*CONFIGS[0])),
     }
     # M2 compaction has no M0 compaction comparator in this run: skipped, listed
     assert skipped == [
@@ -306,12 +308,109 @@ def test_comparison_pairs_follow_the_plan() -> None:
             "comparator": f"{M0},peft-fp32,active,keep",
         }
     ]
-    explicit, _ = S.comparison_pairs(configs, [(cfg_id(*CONFIGS[2]), cfg_id(*CONFIGS[0]))])
-    assert ("explicit", cfg_id(*CONFIGS[2]), cfg_id(*CONFIGS[0])) in {
+    explicit, _ = S.comparison_pairs(configs, [(cfg_id(*CONFIGS[3]), cfg_id(*CONFIGS[0]))])
+    assert ("explicit", cfg_id(*CONFIGS[3]), cfg_id(*CONFIGS[0])) in {
         (p.rule, p.a, p.b) for p in explicit
     }
     with pytest.raises(S.SpeedReportError, match="no config"):
         S.comparison_pairs(configs, [("nope", cfg_id(*CONFIGS[0]))])
+
+
+def test_every_adapter_config_is_paired_with_m0_of_the_same_policy() -> None:
+    mk = lambda *c: S.Config(0, cfg_id(*c), *c)  # noqa: E731
+    configs = [
+        mk(M0, "peft-fp32", "all", "keep"),
+        mk(M0, "peft-fp32", "active", "keep"),
+        mk(M2, "peft-fp32", "all", "keep"),
+        mk(M2, "merged-bf16", "all", "keep"),
+        mk(M2, "merged-bf16", "active", "keep"),
+        mk(M2, "fused-bf16", "all", "drop"),  # no M0 all/drop in the run
+    ]
+    pairs, skipped = S.comparison_pairs(configs)
+    model = {(p.a, p.b) for p in pairs if p.rule == "model"}
+    assert model == {
+        (cfg_id(M2, "peft-fp32", "all", "keep"), cfg_id(M0, "peft-fp32", "all", "keep")),
+        (cfg_id(M2, "merged-bf16", "all", "keep"), cfg_id(M0, "peft-fp32", "all", "keep")),
+        (cfg_id(M2, "merged-bf16", "active", "keep"), cfg_id(M0, "peft-fp32", "active", "keep")),
+    }
+    assert [s["config"] for s in skipped if s["rule"] == "model"] == [
+        cfg_id(M2, "fused-bf16", "all", "drop")
+    ]
+
+
+def test_the_report_carries_the_m0_pair_of_a_variant(tmp_path: Path) -> None:
+    rep = report(tmp_path)
+    a, b = cfg_id(*CONFIGS[2]), cfg_id(*CONFIGS[0])
+    assert any(r["a"] == a and r["b"] == b and r["rule"] == "model" for r in rows(rep, "pairs.csv"))
+    assert {r["metric"] for r in rows(rep, "differences.csv") if (r["a"], r["b"]) == (a, b)} == set(
+        S.METRICS
+    )
+    assert "time a/b" in rep.summary and any(p["a"] == a and p["b"] == b for p in rep.meta["pairs"])
+
+
+def _batch_rows(values: Sequence[float], per_batch: int, cells: Sequence[str]) -> list[dict]:
+    """Item rows where every item of frozen batch b has batch_fwd values[b]."""
+    return [
+        {"cell": c, "item_id": f"i{b}-{k}", "batch_index": b, "batch_fwd": v}
+        for c in cells
+        for b, v in enumerate(values)
+        for k in range(per_batch)
+    ]
+
+
+def test_batch_forwards_interval_resamples_whole_batches() -> None:
+    import numpy as np
+
+    from dllm_planners.analysis import ft_es
+
+    values, n_res, seed = [1.0, 2.0, 3.0, 4.0], 2000, 0
+    rows = _batch_rows(values, 2, ["x"])
+    got = S.cluster_ci(rows, {"x": 1.0}, "batch_forwards", n_resamples=n_res, seed=seed)
+    # independent: 4 batch draws per resample (equal sizes: the per-item mean is the batch mean)
+    idx = np.random.default_rng(seed).choice(4, size=(n_res, 4), replace=True)
+    want = np.quantile(np.asarray(values)[idx].mean(axis=1), [0.025, 0.975])
+    assert got == pytest.approx(tuple(want))
+    # the item-level interval treats the 8 repeated values as 8 observations: it is narrower
+    kw = {"cell_key": lambda r: r["cell"], "n_resamples": n_res, "seed": seed}
+    item = ft_es.side_by_side(rows, ["x"], ["batch_forwards"], **kw)[0]
+    assert item["x_ci_hi"] - item["x_ci_lo"] < got[1] - got[0]
+
+
+def test_batch_forwards_paired_interval_uses_the_same_batch_draws() -> None:
+    values = [1.0, 2.0, 3.0, 4.0]
+    rows = _batch_rows(values, 2, ["a"]) + [
+        {**r, "cell": "b", "batch_fwd": r["batch_fwd"] + 5.0} for r in _batch_rows(values, 2, ["a"])
+    ]
+    # b = a + 5 in every batch: the paired difference is -5 in every resample, whatever the draw
+    lo, hi = S.cluster_ci(rows, {"a": 1.0, "b": -1.0}, "batch_forwards", n_resamples=500, seed=0)
+    assert lo == pytest.approx(-5.0) and hi == pytest.approx(-5.0)
+    # independent draws per side would not cancel
+    lo_a, hi_a = S.cluster_ci(rows, {"a": 1.0}, "batch_forwards", n_resamples=500, seed=0)
+    assert hi_a - lo_a > 0.5
+
+
+def test_report_batch_forwards_ci_comes_from_the_batches(tmp_path: Path) -> None:
+    ok = {k: {**v, "batch_fwd": 10} for k, v in default_outputs(1).items()}
+    rep = report(tmp_path / "same", ok, passes=1)
+    for r in (q for q in rows(rep, "quality.csv") if q["metric"] == "batch_forwards"):
+        assert r["value"] == pytest.approx(10.0)
+        assert r["ci_lo"] == pytest.approx(10.0) and r["ci_hi"] == pytest.approx(10.0)
+    for d in (x for x in rows(rep, "differences.csv") if x["metric"] == "batch_forwards"):
+        assert d["difference"] == pytest.approx(0.0)
+        assert d["ci_lo"] == pytest.approx(0.0) and d["ci_hi"] == pytest.approx(0.0)
+    # batch 0 = items a, b; batch 1 = item c: other batch values give an interval over batches
+    mixed = {
+        k: {**v, "batch_fwd": 4 if k[2] in ("a", "b") else 10}
+        for k, v in default_outputs(1).items()
+    }
+    rep = report(tmp_path / "mixed", mixed, passes=1)
+    q = next(r for r in rows(rep, "quality.csv") if r["metric"] == "batch_forwards")
+    assert q["value"] == pytest.approx(6.0)  # per-item mean: (4 + 4 + 10) / 3
+    assert (q["ci_lo"], q["ci_hi"]) == pytest.approx((4.0, 10.0))  # only 2 batches: 4, 6 or 10
+    assert "batch_forwards" in rep.meta["bootstrap_clustered"]
+    # other metrics keep their item-level interval
+    nfe = next(r for r in rows(rep, "quality.csv") if r["metric"] == "nfe")
+    assert nfe["ci_lo"] == nfe["ci_hi"] == 4.0
 
 
 def test_speed_ratios_per_pass_and_mean(tmp_path: Path) -> None:
@@ -423,6 +522,129 @@ def test_script_refuses_a_non_mgsm_dataset_and_writes_nothing(tmp_path: Path, ca
     assert not (tmp_path / "out").exists()
 
 
+def _mgsm_run(tmp_path: Path, spec: Mapping[str, Any]) -> S.TimingRun:
+    path = write_timing(
+        tmp_path / "b32.csv", CONFIGS, BATCHES, default_outputs(), passes=1, extra={"spec": spec}
+    )
+    return S.load_timing(path)
+
+
+def _no_spec(_recorded: str) -> Path | None:
+    return None
+
+
+def _never(_path: Path) -> str:
+    raise AssertionError("the spec's dataset must not be consulted")
+
+
+def test_dataset_identity_uses_the_recorded_dataset_sha() -> None:
+    spec = {"path": "x.yaml", "spec_sha": "s", "dataset_name": "d", "dataset_sha256": "aa"}
+    ok = S.check_dataset_identity(spec, "aa", find_spec=_no_spec, spec_dataset_sha=_never)
+    assert "recorded by the timing job" in ok
+    with pytest.raises(S.SpeedReportError, match="not the one the timing job scored"):
+        S.check_dataset_identity(spec, "bb", find_spec=_no_spec, spec_dataset_sha=_never)
+
+
+def test_dataset_identity_of_an_older_manifest_goes_through_the_local_spec(tmp_path: Path) -> None:
+    spec_file = tmp_path / "spec.yaml"
+    spec_file.write_text("name: x\n", encoding="utf-8")
+    spec = {"path": "spec.yaml", "spec_sha": S.sha256_file(spec_file)}
+
+    def find(recorded: str) -> Path | None:
+        return spec_file if recorded == "spec.yaml" else None
+
+    ok = S.check_dataset_identity(spec, "aa", find_spec=find, spec_dataset_sha=lambda p: "aa")
+    assert "no dataset sha256" in ok
+    # the dataset the unchanged spec names is another one (a revised dataset, same ids)
+    with pytest.raises(S.SpeedReportError, match="not the dataset of the timing spec"):
+        S.check_dataset_identity(spec, "bb", find_spec=find, spec_dataset_sha=lambda p: "aa")
+    # the spec file is gone
+    with pytest.raises(S.SpeedReportError, match="not available"):
+        S.check_dataset_identity(spec, "aa", find_spec=_no_spec, spec_dataset_sha=lambda p: "aa")
+    # the spec file changed since the job ran
+    spec_file.write_text("name: y\n", encoding="utf-8")
+    with pytest.raises(S.SpeedReportError, match="not the spec it ran"):
+        S.check_dataset_identity(spec, "aa", find_spec=find, spec_dataset_sha=lambda p: "aa")
+    # nothing recorded to check against
+    for record in ({"path": "spec.yaml"}, None):
+        with pytest.raises(S.SpeedReportError, match="neither a dataset sha256 nor a spec"):
+            S.check_dataset_identity(record, "aa", find_spec=find, spec_dataset_sha=_never)
+
+
+MGSM = ROOT / "datasets" / "mgsm-cot-0shot-v1-main.jsonl"
+
+
+@pytest.mark.skipif(not MGSM.is_file(), reason="the MGSM dataset is absent")
+def test_script_checks_the_dataset_against_the_manifest(tmp_path: Path) -> None:
+    mod = _script()
+    sha = S.sha256_file(MGSM)
+    good = {"path": "none.yaml", "spec_sha": "s", "dataset_name": "m", "dataset_sha256": sha}
+    answers, record = mod._check_dataset(MGSM, _mgsm_run(tmp_path / "good", good))
+    assert answers and record["sha256"] == sha
+    assert "recorded by the timing job" in record["spec_check"]
+    bad = {**good, "dataset_sha256": "0" * 64}  # a revised dataset: same ids, other gold answers
+    with pytest.raises(S.SpeedReportError, match="not the one the timing job scored"):
+        mod._check_dataset(MGSM, _mgsm_run(tmp_path / "bad", bad))
+    old = {"path": str(tmp_path / "missing.yaml"), "spec_sha": "s"}  # no dataset sha, no spec
+    with pytest.raises(S.SpeedReportError, match="cannot be verified"):
+        mod._check_dataset(MGSM, _mgsm_run(tmp_path / "old", old))
+
+
+def _provenance(**revisions: str) -> dict[str, Any]:
+    return {
+        "provenance": {
+            "models": {m: {"hf_id": f"org/{m}", "revision": rev} for m, rev in revisions.items()}
+        }
+    }
+
+
+class _FakeTokenizer:
+    def decode(self, ids: Sequence[int], clean_up_tokenization_spaces: bool = False) -> str:
+        return " ".join(map(str, ids))
+
+
+def _tokenizer_run(tmp_path: Path, extra: Mapping[str, Any]) -> S.TimingRun:
+    path = write_timing(
+        tmp_path / "t.csv", CONFIGS, BATCHES, default_outputs(1), passes=1, extra=extra
+    )
+    return S.load_timing(path)
+
+
+def test_decoder_loads_the_recorded_tokenizer_and_refuses_another_revision(
+    tmp_path: Path,
+) -> None:
+    mod = _script()
+    entries = {m: {"hf_id": f"org/{m}", "revision": "r1"} for m in (M0, M2)}
+    loads: list[str] = []
+
+    def load(model: str, entry: Mapping[str, Any]) -> _FakeTokenizer:
+        loads.append(model)
+        return _FakeTokenizer()
+
+    ok = _tokenizer_run(tmp_path / "ok", _provenance(**{M0: "r1", M2: "r1"}))
+    decode = mod._decoder(ok, get_entry=entries.__getitem__, load=load)
+    assert decode(M0, [1, 2]) == "1 2" and decode(M0, [3]) == "3"
+    assert loads == [M0]  # one load per (hf_id, revision), the recorded one
+
+    # the registry moved to another revision since the job ran: refused before any load
+    entries[M2] = {"hf_id": f"org/{M2}", "revision": "r2"}
+    loads.clear()
+    with pytest.raises(S.SpeedReportError, match="registry now names"):
+        mod._decoder(ok, get_entry=entries.__getitem__, load=load)
+    assert loads == []
+    # another model id, same revision
+    entries[M2] = {"hf_id": "org/other", "revision": "r1"}
+    with pytest.raises(S.SpeedReportError, match="registry now names"):
+        mod._decoder(ok, get_entry=entries.__getitem__, load=load)
+
+    # a manifest without the recorded identity cannot be verified
+    entries[M2] = {"hf_id": f"org/{M2}", "revision": "r1"}
+    for extra in ({}, _provenance(**{M0: "r1"})):
+        run = _tokenizer_run(tmp_path / f"n{len(extra)}", extra)
+        with pytest.raises(S.SpeedReportError, match="records no model id and revision"):
+            mod._decoder(run, get_entry=entries.__getitem__, load=load)
+
+
 # --- checkpoint 1 reproduction --------------------------------------------------------------------
 
 RUNS = ROOT / "runs"
@@ -432,6 +654,25 @@ CP1_RUNS = {
 }
 CP1_TABLES = ROOT / "results" / "ft-es" / "checkpoint-1" / "tables" / "report-20261205T183436Z"
 DATASET = ROOT / "datasets" / "mgsm-cot-0shot-v1-main.jsonl"
+
+
+def recorded_inputs(dataset: Path, models: Sequence[str]) -> dict[str, Any]:
+    """The `spec` (with the dataset's sha256) and `provenance.models` a current timing manifest
+    records, for the models' registry entries."""
+    from dllm_planners.models.registry import get_entry
+
+    return {
+        "spec": {
+            "path": "configs/experiments/none.yaml",
+            "name": "x",
+            "spec_sha": "s",
+            "dataset_name": dataset.stem,
+            "dataset_sha256": S.sha256_file(dataset),
+        },
+        "provenance": {
+            "models": {m: {k: get_entry(m).get(k) for k in ("hf_id", "revision")} for m in models}
+        },
+    }
 
 
 def timing_from_runs(out: Path, runs: Mapping[str, Path], passes: int = 1) -> Path:
@@ -473,7 +714,10 @@ def timing_from_runs(out: Path, runs: Mapping[str, Path], passes: int = 1) -> Pa
                         "row_active_fwd": bb["row_active_fwd"],
                     }
                     elapsed[(p, cid, b)] = t["wall_s"] * bb["batch_size"]
-    return write_timing(out, configs, batches, outputs, passes=passes, elapsed=elapsed)
+    return write_timing(
+        out, configs, batches, outputs, passes=passes, elapsed=elapsed,
+        extra=recorded_inputs(DATASET, runs),
+    )  # fmt: skip
 
 
 def _csv(path: Path) -> list[dict[str, str]]:
@@ -520,7 +764,13 @@ def test_reproduces_checkpoint_1_mgsm_es_m0_m2(tmp_path: Path) -> None:
                 ("ci_lo", f"{arm}_ci_lo"),
                 ("ci_hi", f"{arm}_ci_hi"),
             ):
+                if metric == "batch_forwards" and ours != "value":
+                    continue  # checkpoint 1 resamples items; here whole frozen batches (below)
                 assert float(got[metric][ours]) == float(want[theirs]), (arm, metric, ours)
+            if metric == "batch_forwards":
+                lo, hi = float(got[metric]["ci_lo"]), float(got[metric]["ci_hi"])
+                assert lo <= float(got[metric]["value"]) <= hi
+                assert (lo, hi) != (float(want[f"{arm}_ci_lo"]), float(want[f"{arm}_ci_hi"]))
             assert got[metric]["n"] == want[f"{arm}_n"] == "200"
         e = empty[arm]
         for ours, theirs in (("value", "tpf_all_items"), ("ci_lo", "tpf_all_items_ci_lo"),
@@ -538,6 +788,8 @@ def test_reproduces_checkpoint_1_mgsm_es_m0_m2(tmp_path: Path) -> None:
     }
     for metric in ("accuracy", "nfe", "cap_hits", "content_tokens", "batch_forwards"):
         for k in ("difference", "ci_lo", "ci_hi"):
+            if metric == "batch_forwards" and k != "difference":
+                continue  # cluster bootstrap over the frozen batches, not checkpoint 1's items
             assert float(ours[metric][k]) == float(diffs[metric][k]), (metric, k)
         assert ours[metric]["a_only"] == diffs[metric]["a_only"]
     tpf_diff = next(

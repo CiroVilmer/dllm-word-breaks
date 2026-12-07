@@ -23,7 +23,10 @@ the first config) is the speed ratio's denominator; `--pair A B` adds a comparis
 against config B. `--stop-ids` defaults to Nemotron's stop id and is required for other models.
 Refuses (exit 1, nothing written) inconsistent or incomplete inputs (`SpeedReportError`), a
 dataset that is not MGSM, a dataset whose sha256 its meta file does not record, and a dataset
-other than the timing spec's when that spec file is present. Definitions:
+other than the one the timing job recorded (its `spec.dataset_sha256`; for a manifest without
+it, the local spec file must exist with the recorded sha256 and name that dataset), and models
+whose registry `hf_id` or revision differs from the recorded `provenance.models` (the tokenizer
+would not be the job's). Definitions:
 `dllm_planners.analysis.speed_report`. Not reviewed by a human.
 """
 
@@ -31,7 +34,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -58,8 +61,24 @@ def _default_stop_ids(run: S.TimingRun) -> list[int]:
     return [STOP_ID]
 
 
+def _find_spec(recorded: str) -> Path | None:
+    """The spec file the manifest names: as recorded, else relative to the repo root."""
+    path = Path(recorded)
+    for candidate in (path, ROOT / path):
+        if path.name and candidate.is_file():
+            return candidate
+    return None
+
+
+def _spec_dataset_sha(path: Path) -> str:
+    from dllm_planners.bench.spec import load_spec
+
+    return load_spec(path).dataset_sha
+
+
 def _check_dataset(path: Path, run: S.TimingRun) -> tuple[dict[str, Any], dict[str, Any]]:
-    """(item id -> gold answer, dataset record for the manifest)."""
+    """(item id -> gold answer, dataset record for the manifest). The dataset is verified against
+    what the timing job recorded (`S.check_dataset_identity`)."""
     from dllm_planners.analysis.items import check_dataset_meta, dataset_condition
     from dllm_planners.data.io import read_dataset
 
@@ -68,36 +87,37 @@ def _check_dataset(path: Path, run: S.TimingRun) -> tuple[dict[str, Any], dict[s
         raise S.SpeedReportError(f"{path.name}: benchmark {bench!r}; the reader scores MGSM only")
     items, sha = read_dataset(path)
     check_dataset_meta(path.stem, sha, datasets_dir=path.parent)
-    record: dict[str, Any] = {"path": str(path), "sha256": sha, "spec_check": None}
-    spec_path = Path(str((run.manifest.get("spec") or {}).get("path", "")))
-    for candidate in (spec_path, ROOT / spec_path):
-        if spec_path.name and candidate.is_file():
-            from dllm_planners.bench.spec import load_spec
-
-            spec = load_spec(candidate)
-            if spec.dataset_sha != sha:
-                raise S.SpeedReportError(
-                    f"{path.name} (sha256 {sha}) is not the dataset of the timing spec "
-                    f"{candidate} ({spec.dataset_name}, {spec.dataset_sha})"
-                )
-            record["spec_check"] = f"matches {candidate} (spec_sha {spec.spec_sha})"
-            break
-    else:
-        record["spec_check"] = f"skipped: spec file {spec_path} not found"
+    check = S.check_dataset_identity(
+        run.manifest.get("spec"), sha, find_spec=_find_spec, spec_dataset_sha=_spec_dataset_sha
+    )
+    record: dict[str, Any] = {"path": str(path), "sha256": sha, "spec_check": check}
     return {i.id: i.answer for i in items}, record
 
 
-def _decoder() -> S.DecodeText:
-    from dllm_planners.models.registry import get_entry
-    from dllm_planners.runs.config import default_tokenizer_loader
+def _decoder(
+    run: S.TimingRun,
+    *,
+    get_entry: Callable[[str], Mapping[str, Any]] | None = None,
+    load: Callable[[str, Mapping[str, Any]], Any] | None = None,
+) -> S.DecodeText:
+    """The text decoder over the registry's tokenizers, after checking that each model's registry
+    entry is the `hf_id` and revision the timing job recorded (`S.check_tokenizer_identity`)."""
+    if get_entry is None:
+        from dllm_planners.models.registry import get_entry as registry_entry
 
+        get_entry = registry_entry
+    if load is None:
+        from dllm_planners.runs.config import default_tokenizer_loader
+
+        load = default_tokenizer_loader
+    S.check_tokenizer_identity(run.manifest, (c.model for c in run.configs), get_entry)
     cache: dict[tuple[str, str], Any] = {}
 
     def decode(model: str, ids: Sequence[int]) -> str:
         entry = get_entry(model)
         key = (entry["hf_id"], entry["revision"])
         if key not in cache:
-            cache[key] = default_tokenizer_loader(model, entry)
+            cache[key] = load(model, entry)
         return cache[key].decode(list(ids), clean_up_tokenization_spaces=False)
 
     return decode
@@ -124,7 +144,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = S.build_report(
             run,
             answers,
-            _decoder(),
+            _decoder(run),
             stop_ids=stop_ids,
             reference_config=args.reference_config,
             explicit_pairs=[tuple(p) for p in args.pair],

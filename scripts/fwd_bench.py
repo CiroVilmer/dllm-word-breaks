@@ -19,10 +19,11 @@ alone on the batch's own cache and padding with the row in the batch (`row-alone
 the B = 1 decode drift), and the compacted forward with the full one; (b) snapshots the forward
 inputs at the first block whose cache length reaches each `--ctx`. Then every snapshot is replayed
 and timed per implementation, batch size B and policy (`full`, contiguous `slice`, `compact` on a
-non-contiguous subset of B rows without row 0, `compact-active`), all with a device sync before
-each forward, in `--rounds` rounds (second round in reverse impl order) with GPU clock, power,
-temperature and throttle reasons per block; then the base model is loaded alone and timed on the
-same snapshots (M0). Outputs in `--out`, written as the run advances (manifest.json has
+non-contiguous subset of B rows without row 0, `subset` = the same rows preselected outside the
+timer so `compact` minus `subset` is the selection cost, `compact-active`), all with a device sync
+before each forward, in `--rounds` rounds (second round in reverse impl order) with GPU clock,
+power, temperature and throttle reasons per block; then the base model is loaded alone and timed
+on the same snapshots (M0). Outputs in `--out`, written as the run advances (manifest.json has
 "complete": false until the end): timing.csv, decisions.csv, decisions_summary.csv,
 compaction.csv, compaction_summary.csv, profile_<name>.txt (with --profile), manifest.json.
 `--reference-run` compares the reference decode's outputs with a stored run's. Refuses to run

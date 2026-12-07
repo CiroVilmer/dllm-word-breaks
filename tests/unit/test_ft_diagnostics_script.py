@@ -640,6 +640,50 @@ def test_a_new_run_clears_the_previous_outputs_and_a_crash_leaves_an_incomplete_
     assert [r["pass"] for r in written_rows(out)] == []
 
 
+def test_clearing_deletes_only_the_exact_generated_names(tmp_path, ft_registry):
+    module = script()
+    spec = make(tmp_path, [plain(), plain(FT)])
+    out = tmp_path / "x.csv"
+    cfg = module.parse_config
+    survivors = [
+        "x-pass1-config0-backup.jsonl",  # a near miss of the glob
+        "x-pass1-configA.jsonl",
+        "x-passX-config0.jsonl",
+        "x-pass1-config0.jsonl.bak",
+        "x-pass1-config0.jsonl.old.jsonl",
+        "x2-pass1-config0.jsonl",  # another stem
+        "x-manifest.json.bak",
+    ]
+    for name in survivors:
+        (tmp_path / name).write_text("keep\n", "utf-8")
+    stale = ["x-pass1-config0.jsonl", "x-pass12-config34.jsonl", "x-manifest.json"]
+    for name in stale:
+        (tmp_path / name).write_text("old\n", "utf-8")
+    log, kwargs = cfg_fakes()
+    module.run_timing_configs(spec.path, [cfg(DLLM), cfg(FT)], out, passes=1, **kwargs)
+    for name in survivors:
+        assert (tmp_path / name).read_text("utf-8") == "keep\n", name
+    assert not (tmp_path / "x-pass12-config34.jsonl").exists()
+    # the stale pass 1 / config 0 name is rewritten by this run, with its own content
+    assert (tmp_path / "x-pass1-config0.jsonl").read_text("utf-8") != "old\n"
+    assert json.loads((tmp_path / "x-manifest.json").read_text("utf-8"))["complete"] is True
+
+
+def test_the_manifest_records_the_spec_and_dataset_sha(tmp_path, ft_registry):
+    module = script()
+    spec = make(tmp_path, [plain(), plain(FT)])
+    out = tmp_path / "x.csv"
+    log, kwargs = cfg_fakes()
+    module.run_timing_configs(spec.path, [module.parse_config(DLLM)], out, **kwargs)
+    recorded = json.loads(out.with_name("x-manifest.json").read_text("utf-8"))["spec"]
+    from dllm_planners.bench.spec import load_spec
+
+    loaded = load_spec(spec.path)
+    assert recorded["spec_sha"] == loaded.spec_sha
+    assert recorded["dataset_sha256"] == loaded.dataset_sha
+    assert recorded["dataset_name"] == loaded.dataset_name
+
+
 def test_the_manifest_is_provisional_before_the_first_load(tmp_path, ft_registry):
     module = script()
     spec = make(tmp_path, [plain(), plain(FT)])

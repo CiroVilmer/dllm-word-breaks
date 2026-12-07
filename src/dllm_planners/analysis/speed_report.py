@@ -30,7 +30,16 @@ Per item (same definitions as the ft-es checkpoint 1 report, `analysis/ft_es.py`
 Aggregates: `ft_es.side_by_side` (value and marginal 95 % CI per cell) and `ft_es.difference_row`
 (paired difference and 95 % CI), i.e. `contrasts.bootstrap_contrast`, paired by item id,
 percentile, `ft_es.N_RESAMPLES` resamples and seed `ft_es.SEED` by default. Each pass is read on its
-own: a cell is one (pass, config).
+own: a cell is one (pass, config). Exception, `CLUSTERED_METRICS`: `batch_forwards` is one value per
+frozen batch (every item of a batch carries the same `batch_fwd`), so its interval resamples whole
+frozen batches (cluster bootstrap, `contrasts.bootstrap_contrast` over one unit per batch with the
+stats (sum of `batch_fwd` over the batch's items, number of items): the estimate stays the per-item
+mean, each batch weighted by its size) and the same batch draws serve both sides of a paired
+comparison. Its value, difference and counts are those of the item-level rows; only `ci_lo` and
+`ci_hi` come from the batch resamples. With few batches (7 for 200 items at batch size 32) that
+interval is coarse: it rests on that many independent units, not on the item count. The other
+metrics are not clustered: items within a batch share the batch's time and forwards, but their
+own outputs are per item.
 
 Speed: per (config, pass) total seconds (sum of the batches' `elapsed_s`), seconds per sample and
 the ratio to the reference config of the same pass; the mean over passes is the mean of the passes'
@@ -38,8 +47,9 @@ totals, and its ratio is mean total / reference mean total.
 
 Comparisons (each with a fixed comparator, plan "Lecturas"): `variant` = a non-default lora_impl
 against `peft-fp32` of the same model and policy; `policy` = a (decode_rows, finished_rows) other
-than (all, keep) against (all, keep) of the same model and lora_impl; `model` = an adapter key with
-`peft-fp32` against the base key `ft_es.BASE_MODEL` with the same policy; plus any explicit pair.
+than (all, keep) against (all, keep) of the same model and lora_impl; `model` = every config of an
+adapter key (any lora_impl) against the base key `ft_es.BASE_MODEL` with the same policy (the
+plan's phase 3 ratio against M0); plus any explicit pair.
 A pair whose comparator is not in the run is listed as skipped. Per pair and pass: the paired
 differences, the time ratio a / b, the share of identical generated ids (and of identical content
 ids) and, where they differ, the first differing position (0 = first generated token; a strict
@@ -116,6 +126,9 @@ METRIC_LABELS = {
     "content_tokens": "content tokens",
     "batch_forwards": "batch forwards",
 }
+
+# metric -> the row column naming the cluster (frozen batch) its value is constant within
+CLUSTERED_METRICS = {"batch_forwards": "batch_index"}
 
 DecodeText = Callable[[str, Sequence[int]], str]  # (model key, generated ids) -> text
 
@@ -337,6 +350,93 @@ def load_timing(csv_path: Path) -> TimingRun:
     return TimingRun(csv_path, manifest, configs, passes, batches, batch_rows, records, files)
 
 
+# --- inputs recorded by the timing job ---------------------------------------------------------
+
+
+def check_dataset_identity(
+    spec_record: Mapping[str, Any] | None,
+    sha: str,
+    *,
+    find_spec: Callable[[str], Path | None],
+    spec_dataset_sha: Callable[[Path], str],
+) -> str:
+    """Refuse (`SpeedReportError`) a scoring dataset (file sha256 `sha`) that is not the one the
+    timing job ran, and return how it was verified. `spec_record` is the manifest's `spec`.
+
+    1. The manifest records `dataset_sha256` (`ft_diagnostics.py timing --config` writes it): the
+       dataset's sha must equal it.
+    2. Older manifests record only the spec: the spec file at `find_spec(recorded path)` must exist
+       and have the recorded `spec_sha` (its own sha256), and the dataset it names
+       (`spec_dataset_sha(path)`) must have `sha`. This is weaker than 1: a spec file does not pin
+       its dataset's content, so it proves the dataset is the one the unchanged spec resolves to
+       now, not what the job read."""
+    rec = spec_record or {}
+    recorded = rec.get("dataset_sha256")
+    if recorded:
+        if recorded != sha:
+            raise SpeedReportError(
+                f"the dataset (sha256 {sha}) is not the one the timing job scored against "
+                f"({rec.get('dataset_name')}, recorded sha256 {recorded})"
+            )
+        return f"matches the dataset sha256 recorded by the timing job ({rec.get('dataset_name')})"
+    spec_sha = rec.get("spec_sha")
+    if not spec_sha:
+        raise SpeedReportError(
+            "the timing manifest records neither a dataset sha256 nor a spec sha256: the dataset "
+            "cannot be verified"
+        )
+    path = find_spec(str(rec.get("path", ""))) if rec.get("path") else None
+    if path is None:
+        raise SpeedReportError(
+            f"the timing manifest records no dataset sha256 and its spec file {rec.get('path')!r} "
+            "is not available: the dataset cannot be verified"
+        )
+    local = sha256_file(path)
+    if local != spec_sha:
+        raise SpeedReportError(
+            f"the timing manifest records no dataset sha256 and {path} (sha256 {local}) is not "
+            f"the spec it ran (recorded sha256 {spec_sha}): the dataset cannot be verified"
+        )
+    want = spec_dataset_sha(path)
+    if want != sha:
+        raise SpeedReportError(
+            f"the dataset (sha256 {sha}) is not the dataset of the timing spec {path} (sha256 "
+            f"{want})"
+        )
+    return (
+        f"matches the dataset of {path} (spec sha256 {local}, as recorded; the manifest has no "
+        "dataset sha256, so this is the dataset that spec names now)"
+    )
+
+
+def check_tokenizer_identity(
+    manifest: Mapping[str, Any],
+    models: Iterable[str],
+    get_entry: Callable[[str], Mapping[str, Any]],
+) -> None:
+    """Refuse when a model's current registry entry (`get_entry(key)`) names another `hf_id` or
+    revision than the timing job recorded in `provenance.models`, or when nothing was recorded:
+    the outputs are decoded with the tokenizer of the registry entry, so it must be the one the
+    job ran (the reader refuses instead of loading the recorded revision, because the registry
+    entry also fixes `trust_remote_code` and the loader the job used)."""
+    recorded = (manifest.get("provenance") or {}).get("models") or {}
+    for model in sorted(set(models)):
+        rec = recorded.get(model) or {}
+        want = (rec.get("hf_id"), rec.get("revision"))
+        if not all(want):
+            raise SpeedReportError(
+                f"the timing manifest records no model id and revision for {model!r} "
+                "(provenance.models): the tokenizer cannot be verified"
+            )
+        entry = get_entry(model)
+        have = (entry.get("hf_id"), entry.get("revision"))
+        if have != want:
+            raise SpeedReportError(
+                f"{model}: the registry now names {have[0]}@{have[1]}, the timing job ran "
+                f"{want[0]}@{want[1]}; restore that registry entry to decode its outputs"
+            )
+
+
 # --- per item ------------------------------------------------------------------------------------
 
 
@@ -502,7 +602,9 @@ def comparison_pairs(
             want(c, (c.model, DEFAULT_LORA_IMPL, c.decode_rows, c.finished_rows), "variant")
         if c.policy != DEFAULT_POLICY:
             want(c, (c.model, c.lora_impl, *DEFAULT_POLICY), "policy")
-        if c.model != BASE_MODEL and c.lora_impl == DEFAULT_LORA_IMPL:
+        if c.model != BASE_MODEL:
+            # same policy, every lora_impl: the plan's phase 3 ratio against M0 (the base key has
+            # no adapter, so its only implementation is `DEFAULT_LORA_IMPL`)
             want(c, (BASE_MODEL, DEFAULT_LORA_IMPL, c.decode_rows, c.finished_rows), "model")
     ids = {c.config_id for c in configs}
     for a, b in explicit:
@@ -575,6 +677,41 @@ def _totals(run: TimingRun) -> dict[tuple[int, str], float]:
     return t
 
 
+def _cluster_rows(rows: Sequence[Mapping[str, Any]], metric: str) -> list[dict[str, Any]]:
+    """One row per (cell, frozen batch) for the cluster bootstrap of `metric`: stats (sum of the
+    metric over the batch's items, number of items), so the pooled ratio is the per-item mean."""
+    column = {"batch_forwards": "batch_fwd"}[metric]
+    cluster = CLUSTERED_METRICS[metric]
+    sums: dict[tuple[str, int], list[float]] = {}
+    for r in rows:
+        acc = sums.setdefault((r["cell"], int(r[cluster])), [0.0, 0.0])
+        acc[0] += float(r[column])
+        acc[1] += 1.0
+    return [{"item": f"batch{b}", "cell": cell, "stats": tuple(v)} for (cell, b), v in sums.items()]
+
+
+def cluster_ci(
+    rows: Sequence[Mapping[str, Any]],
+    weights: Mapping[str, float],
+    metric: str,
+    *,
+    n_resamples: int,
+    seed: int,
+) -> tuple[float | None, float | None]:
+    """95 % percentile CI of the contrast `weights` (cell -> weight) of a clustered metric,
+    resampling whole frozen batches; the same batch draws serve every cell of the contrast."""
+    from dllm_planners.analysis import contrasts as C
+
+    res = C.bootstrap_contrast(
+        _cluster_rows([r for r in rows if r["cell"] in weights], metric),
+        dict(weights),
+        C.pooled_ratio("ratio", name=metric),
+        n_resamples=n_resamples,
+        seed=seed,
+    )
+    return res.ci_low, res.ci_high
+
+
 def build_report(
     run: TimingRun,
     answers: Mapping[str, Any],
@@ -619,6 +756,11 @@ def build_report(
         cells = [_cell(p, c.config_id) for c in run.configs]
         table = ft_es.side_by_side(rows, cells, METRICS, **kw)
         for line in table:
+            if line["metric"] in CLUSTERED_METRICS:
+                for cell in cells:
+                    line[f"{cell}_ci_lo"], line[f"{cell}_ci_hi"] = cluster_ci(
+                        rows, {cell: 1.0}, line["metric"], n_resamples=n_resamples, seed=seed
+                    )
             for c, cell in zip(run.configs, cells, strict=True):
                 quality.append(
                     {
@@ -645,6 +787,14 @@ def build_report(
         for p, rows in by_pass.items():
             for metric in METRICS:
                 d = ft_es.difference_row(rows, _cell(p, pair.a), _cell(p, pair.b), metric, **kw)
+                if metric in CLUSTERED_METRICS:
+                    d["ci_lo"], d["ci_hi"] = cluster_ci(
+                        rows,
+                        {_cell(p, pair.a): 1.0, _cell(p, pair.b): -1.0},
+                        metric,
+                        n_resamples=n_resamples,
+                        seed=seed,
+                    )
                 differences.append(
                     {
                         "rule": pair.rule,
@@ -773,6 +923,13 @@ def build_report(
         "seed": seed,
         "bootstrap": "contrasts.bootstrap_contrast via ft_es.side_by_side / difference_row: "
         "percentile 95 % CI, paired by item id, one cell per (pass, config)",
+        "bootstrap_clustered": {
+            m: f"ci_lo / ci_hi from a cluster bootstrap over the frozen batches "
+            f"({len(run.batches)} clusters, `{col}`; stats = (sum, items) per batch, so the "
+            "estimate is the per-item mean), the same batch draws on both sides of a paired "
+            "comparison; value, difference and counts are the item-level ones"
+            for m, col in CLUSTERED_METRICS.items()
+        },
         "reference_run": ref_meta,
     }
     summary = render_summary(run, reference, speed, quality, differences, pair_rows, repeat,
@@ -881,7 +1038,9 @@ def render_summary(
         f"{run.manifest.get('batch_size')}).",
         f"- Speed reference: `{reference.label}`.",
         f"- Intervals: 95 % percentile bootstrap paired by item, {meta['n_resamples']} resamples, "
-        f"seed {meta['seed']}; each pass read on its own.",
+        f"seed {meta['seed']}; each pass read on its own. Batch forwards (`quality.csv`, "
+        f"`differences.csv`) resample the {len(run.batches)} frozen batches as clusters instead "
+        "(one value per batch), same draws on both sides of a comparison.",
         "- Tokens per forward here = content tokens / NFE per answer (empty = 0), checkpoint 1's "
         "all-item metric; its primary `tpf_content` needs per-step traces the timing job does not "
         "store.",

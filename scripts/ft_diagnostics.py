@@ -49,13 +49,15 @@
   per forward, NFE, accuracy and output identity can be read later without the GPU. After every
   batch the result is checked (finished_rows and batch size as requested, the output starts
   with the plan's prompt ids); a mismatch stops the run. At the start the previous
-  `<CSV stem>-manifest.json` and `<CSV stem>-pass*-config*.jsonl` are deleted (after the
-  refusals above, so a refused run keeps them) and a provisional manifest with `"complete":
-  false` is written; the batches' rows are written as they finish and the manifest is rewritten
-  at the end with `"complete": true` (a missing file or `false` means a crashed run). The
-  manifest's `provenance` holds the GPU, driver, CUDA, torch, transformers and peft versions,
-  each key's model id and revision, the adapter's registry entry and loaded `adapter_info`;
-  `cells` holds each cell's run config. `--passes`, `--batch-size` and `--limit` are refused
+  `<CSV stem>-manifest.json` and the exact `<CSV stem>-pass<N>-config<I>.jsonl` names are
+  deleted (after the refusals above, so a refused run keeps them) and a provisional manifest
+  with `"complete": false` is written; the batches' rows are written as they finish and the
+  manifest is rewritten at the end with `"complete": true` (a missing file or `false` means a
+  crashed run). The manifest's `provenance` holds the GPU, driver, CUDA, torch, transformers
+  and peft versions, each key's model id and revision, the adapter's registry entry and loaded
+  `adapter_info`; `cells` holds each cell's run config; `spec` holds the spec's path, name and
+  sha256 and the scoring dataset's name and sha256 (`dataset_sha256`). `--passes`,
+  `--batch-size` and `--limit` are refused
   with `--models`.
 
 Every subcommand writes `<CSV stem>-manifest.json` (git sha and dirty flag, arguments, seed,
@@ -70,6 +72,7 @@ import dataclasses
 import gc
 import glob
 import json
+import re
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -614,7 +617,13 @@ def run_timing(
         out,
         "timing",
         {
-            "spec": {"path": str(spec_path), "name": tp.spec.name, "spec_sha": tp.spec.spec_sha},
+            "spec": {
+                "path": str(spec_path),
+                "name": tp.spec.name,
+                "spec_sha": tp.spec.spec_sha,
+                "dataset_name": tp.spec.dataset_name,
+                "dataset_sha256": tp.spec.dataset_sha,
+            },
             "models": list(keys),
             "cell_ids": {k: c.cell_id for k, c in tp.cells.items()},
             "lang": SPANISH,
@@ -842,10 +851,14 @@ def config_outputs(out: Path, configs: Sequence[TimingConfig], passes: int) -> d
 
 def _clear_previous_outputs(out: Path) -> None:
     """Delete the manifest and every per-config JSONL a previous run left next to `out` (also
-    those of a run with more configs or passes), so the files of one stem are of one run."""
+    those of a run with more configs or passes), so the files of one stem are of one run. Only
+    the exact generated names go: `<stem>-pass<int>-config<int>.jsonl` (full match) and
+    `<stem>-manifest.json`; a neighbour such as `<stem>-pass1-config0-backup.jsonl` stays."""
     _sibling(out, "manifest.json").unlink(missing_ok=True)
+    generated = re.compile(rf"{re.escape(out.stem)}-pass\d+-config\d+\.jsonl")
     for path in out.parent.glob(f"{glob.escape(out.stem)}-pass*-config*.jsonl"):
-        path.unlink()
+        if generated.fullmatch(path.name):
+            path.unlink()
 
 
 def run_timing_configs(
@@ -942,7 +955,13 @@ def run_timing_configs(
         }
         return {
             "complete": complete,
-            "spec": {"path": str(spec_path), "name": tp.spec.name, "spec_sha": tp.spec.spec_sha},
+            "spec": {
+                "path": str(spec_path),
+                "name": tp.spec.name,
+                "spec_sha": tp.spec.spec_sha,
+                "dataset_name": tp.spec.dataset_name,
+                "dataset_sha256": tp.spec.dataset_sha,
+            },
             "configs": [
                 {
                     "index": i,

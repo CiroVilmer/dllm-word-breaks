@@ -80,6 +80,11 @@ def attn_mask(model):
     return getattr(model.encoder.layers[0].self_attn, KEY_PADDING_ATTR, None)
 
 
+def tiny_describe(key):
+    """The registry identity of the tiny keys: `tiny-ft` is an adapter of `tiny-base`."""
+    return {"hf_id": key, **({"adapter_of": "tiny-base"} if key == "tiny-ft" else {})}
+
+
 def tiny_adapter_loader(lora):
     loaded = []
 
@@ -273,6 +278,15 @@ def test_snapshot_replay_reproduces_the_decoders_logits(lora, prompts, monkeypat
             fed = FB.spread_rows(n, 3)
             comp = replay.forward(lora, replay.batch(n, set_keep), fed)
             torch.testing.assert_close(comp, ref[fed], atol=1e-4, rtol=1e-4)
+            # the preselected subset (same rows, same mask) agrees with the compacted call
+            for b in (1, 2, 3):
+                rows = FB.spread_rows(n, b)
+                pre = replay.subset_batch(rows, set_keep)
+                assert pre.x.shape[0] == b and pre.cache.get_seq_length() == snap.ctx
+                got = replay.forward(lora, pre)
+                comp = replay.forward(lora, replay.batch(n, set_keep), rows)
+                torch.testing.assert_close(got, comp, atol=1e-4, rtol=1e-4)
+                torch.testing.assert_close(got, ref[rows], atol=1e-4, rtol=1e-4)
 
 
 def test_fidelity_of_peft_fp32_against_itself_and_the_fp32_pairs(lora, prompts):
@@ -353,6 +367,35 @@ def test_near_tau_counts_only_the_candidates_pard_reads_and_margins_are_recorded
     assert out[0]["near_tau"] == 1
 
 
+def test_a_row_that_flips_two_tokens_counts_two_flips_and_one_small_margin_flip():
+    obs = FB.Observer(inputs(prompts=[[1, 2, 3]]), FB.Settings(near_margin=0.02))
+    call = SimpleNamespace(
+        block=torch.tensor([[FB.MASK_ID] * 3]),
+        fwd=0,
+        block_index=0,
+        bs=60,
+        n_live=1,
+        active=(True,),
+        alive=(0,),
+        pad=lambda i: 0,
+    )
+    # positions 100 and 101 are revealed by both sides with different tokens: margins 0.01 (small)
+    # and 0.6 (not); position 102 is revealed by both with the same token (no flip)
+    view = fake_view(
+        [0.9, 0.9, 0.9], top_p=[[0.51, 0.50], [0.7, 0.1], [0.8, 0.1]], pos=[100, 101, 102]
+    )
+    zeros = torch.zeros(3, 3)
+    ref = ((100, 101, 102), (7, 7, 7), view)
+    other = ((100, 101, 102), (8, 9, 7), view)
+    out = []
+    obs._record(out, call, 0, "impl", "x", ref, other, zeros, zeros)
+    (rec,) = out
+    assert rec["n_flips"] == 2 and rec["n_flips_small_margin"] == 1
+    assert rec["margin_flip"] == pytest.approx(0.01)
+    (s,) = FB.summarize(out)
+    assert s["n_token_flips"] == 2 and s["n_token_flips_small_margin"] == 1
+
+
 def test_spread_rows_leaves_out_row_zero_and_spreads():
     assert FB.spread_rows(6, 1) == [3]
     assert FB.spread_rows(6, 2) == [1, 5]
@@ -396,7 +439,7 @@ def test_timing_rows_cover_every_policy_and_masked_matches_the_real_mask(lora, p
     finally:
         handle.remove()
     assert {r["round"] for r in timer_rows} == {2}
-    assert {r["policy"] for r in timer_rows} >= {"full", "slice", "compact"}
+    assert {r["policy"] for r in timer_rows} >= {"full", "slice", "compact", "subset"}
     for snap_ctx in (60, 92):
         by_policy = {}
         for r in timer_rows:
@@ -404,10 +447,16 @@ def test_timing_rows_cover_every_policy_and_masked_matches_the_real_mask(lora, p
                 by_policy.setdefault(r["policy"], []).append(r["B"])
         assert by_policy["full"] == [6] and by_policy["slice"] == [1, 2, 4]
         assert by_policy["compact"] == [1, 2, 4]  # B = n has no compaction
+        assert by_policy["subset"] == [1, 2, 4]
+    compact = {(r["ctx_actual"], r["B"]): r for r in timer_rows if r["policy"] == "compact"}
+    for r in timer_rows:
+        if r["policy"] == "subset":  # the same rows, so the same mask and attention path
+            twin = compact[(r["ctx_actual"], r["B"])]
+            assert r["masked"] == twin["masked"] and r["n_active"] == twin["n_active"]
     for r in timer_rows:
         assert r["n_fed"] == r["B"] and r["sm_mhz"] == 1500 and r["throttle"] == "0x0"
-        if r["policy"] == "slice":
-            assert not r["gather"]
+        if r["policy"] in ("slice", "subset"):
+            assert not r["gather"]  # nothing is selected inside the timed call
         if r["policy"] == "compact":
             assert r["gather"] == (
                 r["B"] in (2, 4)
@@ -466,7 +515,7 @@ def run_bench(lora, prompts, tmp_path, **kw):
         settings,
         tmp_path,
         load_model=load_model,
-        describe=lambda key: {"hf_id": key},
+        describe=tiny_describe,
         telemetry=lambda: dict(FAKE_GPU),
         clocks=lambda: {"sm_mhz": "1500"},
         args={"note": "test"},
@@ -503,9 +552,13 @@ def test_the_bench_runs_end_to_end(lora, prompts, tmp_path):
     assert lora_impl(lora) == "peft-fp32"
     fields, timing = read_csv(out / "timing.csv")
     assert tuple(fields) == FB.TIMING_FIELDS
-    # 4 impls + M0, 2 rounds, 2 snapshots; per snapshot B = 1, 2, 4 (slice + compact) and 6 (full)
-    for policy, per_snapshot in (("full", 1), ("slice", 3), ("compact", 3)):
-        assert len([r for r in timing if r["policy"] == policy]) == 5 * 2 * 2 * per_snapshot
+    # every impl + M0, 2 rounds, 2 snapshots; per snapshot B = 1, 2, 4 (slice, compact, subset) and
+    # 6 (full)
+    for policy, per_snapshot in (("full", 1), ("slice", 3), ("compact", 3), ("subset", 3)):
+        assert (
+            len([r for r in timing if r["policy"] == policy])
+            == (len(LORA_IMPLS) + 1) * 2 * 2 * per_snapshot
+        )
     assert {r["B"] for r in timing if r["policy"] == "full"} == {"6"}
     assert {r["impl"] for r in timing} == set(LORA_IMPLS) | {FB.BASE_IMPL}
     assert {r["model"] for r in timing if r["impl"] == FB.BASE_IMPL} == {"tiny-base"}
@@ -586,7 +639,7 @@ def test_a_failing_run_keeps_what_it_wrote_and_records_the_error(lora, prompts, 
     )
     with pytest.raises(RuntimeError, match="no room"):
         FB.run_fwd_bench(
-            inputs(prompts), settings, tmp_path, load_model=load_model, describe=lambda k: {}
+            inputs(prompts), settings, tmp_path, load_model=load_model, describe=tiny_describe
         )
     on_disk = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
     assert on_disk["complete"] is False and "no room" in on_disk["error"]
@@ -597,6 +650,45 @@ def test_a_failing_run_keeps_what_it_wrote_and_records_the_error(lora, prompts, 
     }  # the adapter model's rows stayed
     _, decisions = read_csv(tmp_path / "decisions.csv")
     assert decisions
+
+
+def test_an_adapter_key_that_is_not_the_base_models_adapter_is_refused_before_any_load(
+    lora, prompts, tmp_path
+):
+    loaded, load_model = tiny_adapter_loader(lora)
+
+    def describe(key):  # tiny-ft is an adapter of another key (e.g. M2 vs --base-model M1)
+        return {"hf_id": key, "adapter_of": "tiny-other"}
+
+    with pytest.raises(ValueError, match="must be an adapter of --base-model tiny-base"):
+        FB.run_fwd_bench(
+            inputs(prompts), FB.Settings(device="cpu"), tmp_path, load_model=load_model,
+            describe=describe,
+        )  # fmt: skip
+    assert loaded == []  # no weights loaded
+    assert not (tmp_path / "timing.csv").exists()
+    # a base key (no adapter_of) as --model is refused too
+    with pytest.raises(ValueError, match="registry adapter_of is None"):
+        FB.check_adapter_pairing("tiny-base", "tiny-base", lambda key: {"hf_id": key})
+    FB.check_adapter_pairing("tiny-ft", "tiny-base", tiny_describe)  # the right pairing passes
+
+
+def test_a_baseline_with_lora_layers_is_refused_before_it_is_timed(lora, prompts, tmp_path):
+    def load_model(key):  # the "base" load returns a model with the adapter attached
+        return NemotronBatchAdapter(lora, mode="diffusion")
+
+    settings = FB.Settings(
+        impls=("peft-fp32",), batch_sizes=(1,), ctx=(50,), warmup=0, repeats=1, rounds=1,
+        fidelity_max=0, device="cpu",
+    )  # fmt: skip
+    with pytest.raises(RuntimeError, match="has LoRA layers"):
+        FB.run_fwd_bench(
+            inputs(prompts), settings, tmp_path, load_model=load_model, describe=tiny_describe
+        )
+    _, timing = read_csv(tmp_path / "timing.csv")
+    assert {r["model"] for r in timing} == {"tiny-ft"}  # no M0 row was written
+    on_disk = json.loads((tmp_path / "manifest.json").read_text(encoding="utf-8"))
+    assert on_disk["complete"] is False and "has LoRA layers" in on_disk["error"]
 
 
 # ---------------------------------------------------------------- units (no model)
@@ -629,20 +721,20 @@ def test_quantiles_and_summary():
     base = {"comparison": "impl", "impl": "x", "n_ref": 1, "n_other": 1}
     recs = [
         {**base, "state": 0, "same_positions": True, "same_tokens": True, "near_tau": 0,
-         "max_abs_logit_diff": 0.1, "margin_flip": None},
+         "max_abs_logit_diff": 0.1, "n_flips": 0, "n_flips_small_margin": 0},
         {**base, "state": 0, "same_positions": False, "same_tokens": False, "near_tau": 2,
-         "max_abs_logit_diff": 0.3, "margin_flip": None},
+         "max_abs_logit_diff": 0.3, "n_flips": 0, "n_flips_small_margin": 0},
         {**base, "state": 1, "same_positions": True, "same_tokens": False, "near_tau": 1,
-         "max_abs_logit_diff": 0.2, "margin_flip": 0.001},
+         "max_abs_logit_diff": 0.2, "n_flips": 3, "n_flips_small_margin": 2},
         {**base, "state": 1, "same_positions": True, "same_tokens": False, "near_tau": 0,
-         "max_abs_logit_diff": 0.2, "margin_flip": 0.3},
+         "max_abs_logit_diff": 0.2, "n_flips": 1, "n_flips_small_margin": 0},
     ]  # fmt: skip
     (s,) = FB.summarize(recs)
     assert s["n_states"] == 2 and s["n_rows"] == 4
     assert s["frac_same_decision"] == 0.25
     assert s["n_rows_near_tau"] == 2 and s["frac_same_decision_near_tau"] == 0.0
     assert s["frac_same_decision_not_near_tau"] == 0.5
-    assert s["n_token_flips"] == 2 and s["n_token_flips_small_margin"] == 1
+    assert s["n_token_flips"] == 4 and s["n_token_flips_small_margin"] == 2  # counted per position
     assert s["max_abs_logit_diff"] == 0.3 and s["median_abs_logit_diff"] == 0.2
 
 

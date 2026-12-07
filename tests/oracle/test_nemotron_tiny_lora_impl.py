@@ -2,7 +2,9 @@
 Nemotron built from the REAL remote code of the pinned revision (CPU, no weights): with the adapter
 disabled every implementation is bit-identical to PEFT's forward (causal forwards, forced-off);
 with it enabled each one is close to `peft-fp32` in fp32 and in bf16 (base in bf16, adapter in
-fp32 as PEFT loads it); switching back to `peft-fp32` restores PEFT's logits bit for bit; the
+fp32 as PEFT loads it); switching back to `peft-fp32` restores PEFT's logits and the fp32 adapter
+weights bit for bit; `peft-bf16` is PEFT's own forward (class untouched) over lora_A / lora_B cast
+in place to the base dtype, `peft-bf16-emulated` our own forward of the same op sequence; the
 `diffusion_mode` toggle still decides when the adapter runs. Skipped when the config and code
 files of the pinned revision are not in the local HF cache. Random weights check the mechanics
 and the numerics of the implementations, not quality or speed.
@@ -36,6 +38,8 @@ VARIANTS = LORA_IMPLS[1:]
 ALPHAS = (32, 20)  # scaling alpha / r = 8 (a power of two: exact) and 5 (rounds in bf16 and fp32)
 BF16_ULP = 2**-8  # half the spacing of bf16 numbers in [1, 2): the unit roundoff
 DERIVED = ("_dllm_lora_a", "_dllm_lora_b", "_dllm_lora_sb", "_dllm_lora_w", "_dllm_lora_scaling")
+ORIGINALS = "_dllm_lora_fp32"  # peft-bf16: the fp32 adapter tensors kept aside
+IMPL_STATE = (*DERIVED, ORIGINALS)  # everything an impl may leave on a layer
 MAX_NEW = 64
 
 
@@ -207,7 +211,14 @@ def test_enabled_close_to_peft_fp32_in_bf16(alpha):
         want = {layer: layer(inputs[layer]) for layer in layers}
         for impl in VARIANTS:
             set_lora_impl(wrapper, impl)
-            derived = [v for k, v in vars(layers[0]).items() if k in DERIVED and torch.is_tensor(v)]
+            if impl == "peft-bf16":  # PEFT's own layer: its parameters are in the base dtype
+                derived = [
+                    m.weight for m in (*layers[0].lora_A.values(), *layers[0].lora_B.values())
+                ]
+            else:
+                derived = [
+                    v for k, v in vars(layers[0]).items() if k in DERIVED and torch.is_tensor(v)
+                ]
             assert derived and all(t.dtype == torch.bfloat16 for t in derived)  # base dtype
             for layer in layers:
                 got = layer(inputs[layer])
@@ -235,7 +246,7 @@ def test_switch_back_restores_peft_and_any_order():
     set_lora_impl(wrapper, "peft-fp32")
     assert "_dllm_lora_impl" not in vars(bare)
     for layer in lora_layers(bare):
-        assert is_peft_class(layer) and not any(k in vars(layer) for k in DERIVED)
+        assert is_peft_class(layer) and not any(k in vars(layer) for k in IMPL_STATE)
     assert torch.equal(denoise(bare, block), want)
     # PEFT's parameters were never modified, nor the provenance dict
     after = wrapper.state_dict()
@@ -327,20 +338,23 @@ def test_lora_bias_and_subclassed_layers_refused(impl):
         set_lora_impl(plain, impl)
 
 
-def test_refused_switch_keeps_previous_impl():
+@pytest.mark.parametrize(
+    ("previous", "marker"), [("fused-bf16", "_dllm_lora_sb"), ("peft-bf16", ORIGINALS)]
+)
+def test_refused_switch_keeps_previous_impl(previous, marker):
     wrapper, bare = with_lora()
     block = blocks(2, seed=4)
-    set_lora_impl(wrapper, "fused-bf16")
+    set_lora_impl(wrapper, previous)
     want = denoise(bare, block)
     layers = lora_layers(bare)
     classes = [type(layer) for layer in layers]
     wrapper.add_adapter("second", wrapper.peft_config["default"])
-    for impl in ("merged-bf16", "peft-bf16"):
+    for impl in ("merged-bf16", "peft-bf16", "peft-bf16-emulated"):
         with pytest.raises(AdapterError, match="exactly one active adapter"):
             set_lora_impl(wrapper, impl)
-        assert lora_impl(bare) == "fused-bf16"
+        assert lora_impl(bare) == previous
         assert [type(layer) for layer in layers] == classes
-        assert all("_dllm_lora_sb" in vars(layer) for layer in layers)
+        assert all(marker in vars(layer) for layer in layers)
         assert torch.equal(denoise(bare, block), want)
 
 
@@ -367,7 +381,7 @@ def test_derive_failure_midway_rolls_back_to_peft(monkeypatch):
     assert len(calls) == 3
     assert lora_impl(bare) == "peft-fp32" and "_dllm_lora_impl" not in vars(bare)
     for layer in layers:
-        assert is_peft_class(layer) and not any(k in vars(layer) for k in DERIVED)
+        assert is_peft_class(layer) and not any(k in vars(layer) for k in IMPL_STATE)
     assert torch.equal(denoise(bare, block), want)
     monkeypatch.setattr(nemotron_lora, "_derive", real)
     set_lora_impl(wrapper, "merged-bf16")  # and the switch works afterwards
@@ -417,4 +431,177 @@ def test_deepcopy_follows_its_own_state(impl):
         assert not torch.equal(dup(x), dup.get_base_layer()(x))
     set_lora_impl(clone, "peft-fp32")  # the copy switches back on its own
     assert lora_impl(bare) == impl and all(is_peft_class(d) for _, d in pairs)
-    assert all(type(o) is not type(d) for o, d in pairs)
+    if impl == "peft-bf16":  # PEFT's class throughout; the state is what differs
+        assert all(ORIGINALS in vars(o) and ORIGINALS not in vars(d) for o, d in pairs)
+    else:
+        assert all(type(o) is not type(d) for o, d in pairs)
+
+
+def adapter_params(layer):
+    return [m.weight for m in (*layer.lora_A.values(), *layer.lora_B.values())]
+
+
+def bf16_adapter_reference(wrapper):
+    """PEFT's own forward with a bf16 adapter, built the way the plan names it: a deep copy of the
+    model whose lora_A / lora_B modules are cast to bf16 (nothing of ours involved)."""
+    ref = copy.deepcopy(wrapper)
+    for layer in lora_layers(ref):
+        for module in (*layer.lora_A.values(), *layer.lora_B.values()):
+            module.bfloat16()
+    return ref
+
+
+@pytest.mark.parametrize("alpha", ALPHAS)
+def test_peft_bf16_is_pefts_forward_with_a_bf16_adapter(alpha):
+    wrapper, bare = with_lora(alpha)
+    to_bf16_with_fp32_adapter(wrapper)
+    block = blocks(3, seed=2)
+    want_fp32 = denoise(bare, block)
+    ref_bare = bf16_adapter_reference(wrapper).get_base_model()
+    layers = lora_layers(bare)
+    params = [p for layer in layers for p in adapter_params(layer)]
+    assert all(p.dtype == torch.float32 for p in params)
+    before = [p.detach().clone() for p in params]
+    state = {k: v.clone() for k, v in wrapper.state_dict().items()}
+
+    set_lora_impl(wrapper, "peft-bf16")
+    assert lora_impl(bare) == "peft-bf16"
+    assert all(is_peft_class(layer) for layer in layers)  # PEFT's class and forward, no override
+    assert not any(k in vars(layer) for layer in layers for k in DERIVED)
+    now = [p for layer in layers for p in adapter_params(layer)]
+    assert all(a is b for a, b in zip(now, params, strict=True))  # the same Parameter objects
+    assert all(p.dtype == torch.bfloat16 for p in now)  # the base dtype, in place
+    assert {k: v.dtype for k, v in wrapper.state_dict().items() if "lora_" in k} == {
+        k: torch.bfloat16 for k in state if "lora_" in k
+    }
+    assert wrapper.state_dict().keys() == state.keys()  # the originals are not state
+
+    # Outputs equal PEFT's forward over the bf16 adapter weights, bit for bit
+    got = denoise(bare, block)
+    assert torch.equal(got, denoise(ref_bare, block))
+    assert not torch.equal(got, want_fp32)  # a bf16 adapter is not the fp32 one
+
+    set_lora_impl(wrapper, "peft-fp32")  # bit-exact fp32 back
+    assert "_dllm_lora_impl" not in vars(bare)
+    assert not any(k in vars(layer) for layer in layers for k in IMPL_STATE)
+    after = [p for layer in layers for p in adapter_params(layer)]
+    assert all(a is b for a, b in zip(after, params, strict=True))
+    assert all(
+        a.dtype == torch.float32 and torch.equal(a, b) for a, b in zip(after, before, strict=True)
+    )
+    restored = wrapper.state_dict()
+    assert restored.keys() == state.keys()
+    assert all(
+        torch.equal(restored[k], state[k]) and restored[k].dtype == state[k].dtype for k in state
+    )
+    assert torch.equal(denoise(bare, block), want_fp32)
+
+
+@pytest.mark.parametrize("alpha", ALPHAS)
+def test_other_impls_after_peft_bf16_derive_from_the_fp32_originals(alpha):
+    """Production dtypes (base bf16, adapter fp32): `merged-bf16` merges in fp32, so a derivation
+    from the bf16-cast adapter would differ; after `peft-bf16` it must equal the one from a fresh
+    `peft-fp32`, tensor for tensor and in the logits."""
+    wrapper, bare = with_lora(alpha)
+    to_bf16_with_fp32_adapter(wrapper)
+    layers = lora_layers(bare)
+    block = blocks(2, seed=4)
+    for impl in ("peft-bf16-emulated", "fused-bf16", "merged-bf16", "peft-bf16"):
+        set_lora_impl(wrapper, "peft-fp32")
+        set_lora_impl(wrapper, impl)
+        fresh_logits = denoise(bare, block)
+        fresh = [
+            {k: v.clone() for k, v in vars(layer).items() if k in DERIVED and torch.is_tensor(v)}
+            for layer in layers
+        ]
+        set_lora_impl(wrapper, "peft-bf16")
+        set_lora_impl(wrapper, impl)  # directly from peft-bf16
+        assert lora_impl(bare) == impl
+        assert torch.equal(denoise(bare, block), fresh_logits), (impl, alpha)
+        now = [
+            {k: v for k, v in vars(layer).items() if k in DERIVED and torch.is_tensor(v)}
+            for layer in layers
+        ]
+        for want, got in zip(fresh, now, strict=True):
+            assert want.keys() == got.keys()
+            assert all(torch.equal(want[k], got[k]) for k in want)
+        assert all((ORIGINALS in vars(layer)) == (impl == "peft-bf16") for layer in layers)
+        assert all(p.dtype == torch.float32 for layer in layers for p in adapter_params(layer)) == (
+            impl != "peft-bf16"
+        )
+
+
+def test_peft_bf16_derive_failure_midway_rolls_back_bit_exactly(monkeypatch):
+    from dllm_planners.models import nemotron_lora
+
+    wrapper, bare = with_lora()
+    to_bf16_with_fp32_adapter(wrapper)
+    block = blocks(2, seed=4)
+    want = denoise(bare, block)
+    layers = lora_layers(bare)
+    params = [p for layer in layers for p in adapter_params(layer)]
+    before = [p.detach().clone() for p in params]
+    real = nemotron_lora._derive
+    calls = []
+
+    def failing(layer, name, impl):
+        calls.append(layer)
+        if len(calls) == 3:
+            raise RuntimeError("out of memory (simulated)")
+        return real(layer, name, impl)
+
+    monkeypatch.setattr(nemotron_lora, "_derive", failing)
+    with pytest.raises(RuntimeError, match="simulated"):
+        set_lora_impl(wrapper, "peft-bf16")
+    assert len(calls) == 3  # two layers were already cast when it failed
+    assert lora_impl(bare) == "peft-fp32"
+    assert not any(k in vars(layer) for layer in layers for k in IMPL_STATE)
+    after = [p for layer in layers for p in adapter_params(layer)]
+    assert all(a is b for a, b in zip(after, params, strict=True))
+    assert all(
+        a.dtype == torch.float32 and torch.equal(a, b) for a, b in zip(after, before, strict=True)
+    )
+    assert torch.equal(denoise(bare, block), want)
+    monkeypatch.setattr(nemotron_lora, "_derive", real)
+    set_lora_impl(wrapper, "peft-bf16")  # and the switch works afterwards
+    assert lora_impl(bare) == "peft-bf16"
+
+
+def test_peft_bf16_emulated_is_our_forward_of_the_same_ops():
+    wrapper, bare = with_lora(20)
+    to_bf16_with_fp32_adapter(wrapper)
+    layers = lora_layers(bare)
+    block = blocks(3, seed=2)
+    set_lora_impl(wrapper, "peft-bf16")
+    want = denoise(bare, block)
+    set_lora_impl(wrapper, "peft-bf16-emulated")
+    assert lora_impl(bare) == "peft-bf16-emulated"
+    assert not any(is_peft_class(layer) for layer in layers)  # our subclass and forward
+    assert all(isinstance(layer, import_peft().tuners.lora.Linear) for layer in layers)
+    assert all(p.dtype == torch.float32 for layer in layers for p in adapter_params(layer))
+    assert all(vars(layer)["_dllm_lora_a"].dtype == torch.bfloat16 for layer in layers)
+    assert ORIGINALS not in vars(layers[0])
+    assert torch.equal(denoise(bare, block), want)  # PEFT's op sequence, bit for bit
+
+
+def test_peft_bf16_deepcopy_keeps_its_own_originals():
+    wrapper, bare = with_lora()
+    to_bf16_with_fp32_adapter(wrapper)
+    set_lora_impl(wrapper, "peft-bf16")
+    clone = copy.deepcopy(wrapper)
+    clone_bare = clone.get_base_model()
+    assert lora_impl(clone_bare) == "peft-bf16"
+    set_lora_impl(clone, "peft-fp32")  # the copy goes back to fp32 on its own
+    assert all(
+        p.dtype == torch.float32 for layer in lora_layers(clone_bare) for p in adapter_params(layer)
+    )
+    assert all(
+        p.dtype == torch.bfloat16 for layer in lora_layers(bare) for p in adapter_params(layer)
+    )
+    assert all(ORIGINALS in vars(layer) for layer in lora_layers(bare))
+    set_lora_impl(wrapper, "peft-fp32")
+    for orig, dup in zip(lora_layers(bare), lora_layers(clone_bare), strict=True):
+        assert all(
+            torch.equal(a, b)
+            for a, b in zip(adapter_params(orig), adapter_params(dup), strict=True)
+        )

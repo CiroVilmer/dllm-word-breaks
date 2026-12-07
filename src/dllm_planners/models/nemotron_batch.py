@@ -188,10 +188,18 @@ class _Batch:
         self.alive = list(range(x.shape[0]))
         self.cache: Any = None
         self._set_keep = set_keep
-        # whether the whole live batch's mask is all True (no padding), read once here and after
-        # each drop (the only places `keep` changes), so `only_rows` does not sync on exit
-        self._keep_all = bool(keep.all())
-        set_keep(keep)
+        self._keep_all = False
+        self._install_keep()
+
+    def _install_keep(self) -> None:
+        """Install the live batch's key-padding mask, reading `keep.all()` on the host once and
+        reusing the flag: `_keep_all` (whether the whole live batch's mask is all True, so
+        `only_rows` does not sync on exit) is set here, at init and after each drop (the only
+        places `keep` changes), and an all-True mask goes in as `None`, which is what the setter
+        turns it into anyway, so the setter does not read it again. A padded mask goes in as is
+        (the setter still reduces it itself: `padded_attention`'s `set_keep`)."""
+        self._keep_all = bool(self.keep.all())
+        self._set_keep(None if self._keep_all else self.keep)
 
     def drop(self, done: list[bool]) -> list[bool]:
         """Remove the live rows marked done; return the new `done` (all False)."""
@@ -203,8 +211,7 @@ class _Batch:
         self.alive = [self.alive[i] for i in kept]
         if self.cache is not None:
             self.cache.batch_select_indices(idx)
-        self._keep_all = bool(self.keep.all())
-        self._set_keep(self.keep)
+        self._install_keep()
         return [False] * len(kept)
 
     @contextmanager

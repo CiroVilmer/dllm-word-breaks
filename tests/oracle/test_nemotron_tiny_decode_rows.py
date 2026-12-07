@@ -352,6 +352,32 @@ def test_only_rows_restore_uses_the_cached_all_true_flag_and_follows_a_drop():
     assert seen[-1] is None
 
 
+def test_the_batch_reads_keep_all_on_the_host_once_at_init_and_after_a_drop(monkeypatch):
+    reads = []
+    real_all = torch.Tensor.all
+
+    def counting_all(self, *args, **kwargs):
+        reads.append(tuple(self.shape))
+        return real_all(self, *args, **kwargs)
+
+    seen: list = []
+    x = torch.zeros(3, 6, dtype=torch.long)
+    monkeypatch.setattr(torch.Tensor, "all", counting_all)
+    # no padding: one read, and the mask goes in resolved (None), so a setter that reduces
+    # again (the real one) has nothing left to read
+    batch = NB._Batch(x, torch.ones(3, 6, dtype=torch.bool), seen.append)
+    assert reads == [(3, 6)] and seen == [None]
+    # padding on rows 1 and 2; dropping them leaves an all-True mask: one read, None installed
+    keep = torch.tensor([[True] * 6, [False] * 2 + [True] * 4, [False] + [True] * 5])
+    reads.clear()
+    seen.clear()
+    batch = NB._Batch(x, keep, seen.append)
+    assert reads == [(3, 6)] and seen == [keep] and not batch._keep_all
+    reads.clear()
+    batch.drop([False, True, True])
+    assert reads == [(1, 6)] and seen[-1] is None and batch._keep_all
+
+
 def test_rows_cache_reuses_the_callers_index_tensor_for_a_gather():
     cache = make_cache()
     idx = torch.tensor([0, 2, 4])
