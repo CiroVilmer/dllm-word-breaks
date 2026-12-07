@@ -4,7 +4,7 @@ Measured by the timing job (`scripts/ft_diagnostics.py timing --config`); read b
 
 - Timing CSV: `b1.csv`; timing job git `3c021f7c9cb6aa4eb5685df3434779bf3ac69f1e` (dirty False); 4 configs, 2 pass(es), 50 items in 50 frozen batches (batch size 1).
 - Speed reference: `M0 peft-fp32 all/keep`.
-- Intervals: 95 % percentile bootstrap paired by item, 10000 resamples, seed 0; each pass read on its own.
+- Intervals: 95 % percentile bootstrap paired by item, 10000 resamples, seed 0; each pass read on its own. Batch forwards (`quality.csv`, `differences.csv`) resample the 50 frozen batches as clusters instead (one value per batch), same draws on both sides of a comparison.
 - Tokens per forward here = content tokens / NFE per answer (empty = 0), checkpoint 1's all-item metric; its primary `tpf_content` needs per-step traces the timing job does not store.
 - Accuracy uses the `final_answer` extractor, unvalidated against human labels.
 
@@ -45,9 +45,15 @@ Measured by the timing job (`scripts/ft_diagnostics.py timing --config`); read b
 | variant | M2 merged-bf16 all/keep | M2 peft-fp32 all/keep | 1 | 0.533 | -0.020 [-0.060, 0.000] | 0.022 [-0.047, 0.097] | -5.38 [-11.78, -0.36] | 25/50 | 82.0 (25) |
 | variant | M2 merged-bf16 all/keep | M2 peft-fp32 all/keep | 2 | 0.534 | -0.020 [-0.060, 0.000] | 0.022 [-0.047, 0.097] | -5.38 [-11.78, -0.36] | 25/50 | 82.0 (25) |
 | variant | M2 merged-bf16 all/keep | M2 peft-fp32 all/keep | mean | 0.533 | | | | | |
+| model | M2 merged-bf16 all/keep | M0 peft-fp32 all/keep | 1 | 0.793 | 0.040 [-0.060, 0.140] | 0.786 [0.649, 0.925] | -25.02 [-33.32, -16.90] | 0/50 | 11.0 (50) |
+| model | M2 merged-bf16 all/keep | M0 peft-fp32 all/keep | 2 | 0.782 | 0.040 [-0.060, 0.140] | 0.786 [0.649, 0.925] | -25.02 [-33.32, -16.90] | 0/50 | 11.0 (50) |
+| model | M2 merged-bf16 all/keep | M0 peft-fp32 all/keep | mean | 0.788 | | | | | |
 | variant | M2 fused-bf16 all/keep | M2 peft-fp32 all/keep | 1 | 0.704 | -0.040 [-0.100, 0.000] | -0.007 [-0.064, 0.050] | -2.82 [-7.88, 0.70] | 35/50 | 72.0 (15) |
 | variant | M2 fused-bf16 all/keep | M2 peft-fp32 all/keep | 2 | 0.706 | -0.040 [-0.100, 0.000] | -0.007 [-0.064, 0.050] | -2.82 [-7.88, 0.70] | 35/50 | 72.0 (15) |
 | variant | M2 fused-bf16 all/keep | M2 peft-fp32 all/keep | mean | 0.705 | | | | | |
+| model | M2 fused-bf16 all/keep | M0 peft-fp32 all/keep | 1 | 1.048 | 0.020 [-0.080, 0.120] | 0.757 [0.619, 0.898] | -22.46 [-33.20, -10.94] | 0/50 | 12.0 (50) |
+| model | M2 fused-bf16 all/keep | M0 peft-fp32 all/keep | 2 | 1.035 | 0.020 [-0.080, 0.120] | 0.757 [0.619, 0.898] | -22.46 [-33.20, -10.94] | 0/50 | 12.0 (50) |
+| model | M2 fused-bf16 all/keep | M0 peft-fp32 all/keep | mean | 1.042 | | | | | |
 
 ## Repeatability (pass p against pass 1, same config)
 

@@ -1,6 +1,6 @@
 {
   "kind": "speed-report",
-  "created_utc": "2026-12-06T18:56:26+00:00",
+  "created_utc": "2026-12-07T13:48:53+00:00",
   "argv": [
     "--timing",
     "runs/speed/ft-es-phase2/b1.csv",
@@ -12,8 +12,8 @@
     "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0"
   ],
   "git": {
-    "sha": "3c021f7c9cb6aa4eb5685df3434779bf3ac69f1e",
-    "dirty": false,
+    "sha": "d4cbebc97fc35a575dc03601a20a1a78e7d19412",
+    "dirty": true,
     "branch": "cv/perf-ft-es-speed"
   },
   "inputs": {
@@ -72,7 +72,7 @@
     "dataset": {
       "path": "datasets\\mgsm-cot-0shot-v1-main.jsonl",
       "sha256": "bfc5338b694c982448f43671a47cf7c3b5d67abb4af5a0f5c1352bbc582e6c13",
-      "spec_check": "matches configs\\experiments\\ft-es-c1-mgsm-es.yaml (spec_sha 14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420)"
+      "spec_check": "matches the dataset of configs\\experiments\\ft-es-c1-mgsm-es.yaml (spec sha256 14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420, as recorded; the manifest has no dataset sha256, so this is the dataset that spec names now)"
     }
   },
   "reference_config": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
@@ -88,9 +88,19 @@
       "rule": "variant"
     },
     {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "model"
+    },
+    {
       "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",
       "b": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
       "rule": "variant"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=all,finished_rows=keep",
+      "b": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",
+      "rule": "model"
     }
   ],
   "pairs_skipped": [],
@@ -136,6 +146,9 @@
   "n_resamples": 10000,
   "seed": 0,
   "bootstrap": "contrasts.bootstrap_contrast via ft_es.side_by_side / difference_row: percentile 95 % CI, paired by item id, one cell per (pass, config)",
+  "bootstrap_clustered": {
+    "batch_forwards": "ci_lo / ci_hi from a cluster bootstrap over the frozen batches (50 clusters, `batch_index`; stats = (sum, items) per batch, so the estimate is the per-item mean), the same batch draws on both sides of a paired comparison; value, difference and counts are the item-level ones"
+  },
   "reference_run": {
     "run_dir": "runs\\ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0",
     "n_items": 50,

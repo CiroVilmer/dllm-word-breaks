@@ -262,7 +262,10 @@ def cover():
             "Experimento 3 (ft-es): velocidad del modelo con adapter LoRA, fase 1 y fase 2", "title"
         )
     )
-    day = LIT(f"{P2B32}/manifest.json", '"created_utc": "2026-12-06T18:21:38', "2026-12-06")
+    # the measurement day: the phase 1 run's start (the reader's own manifest is rewritten on rerun)
+    day = LIT(
+        "results/ft-es/speed/fwd-bench/manifest.json", '"started_at": "2026-12-06T', "2026-12-06"
+    )
     ST.append(
         para(
             f"M0 (Nemotron-Labs-Diffusion-3B sin adapter) frente a M2 (el mismo modelo con el adapter de PARD) · MGSM-es, PARD τ = {tau()} · medido el {day} en una L4",
@@ -600,7 +603,7 @@ def s_alternativas():
             ],
             [
                 V2,
-                "Igual que el anterior con el adapter en bf16 (una línea de configuración de PEFT: autocast_adapter_dtype = False).",
+                "Lo medido en la fase 1 es una emulación: el mismo orden de operaciones que PEFT, con el adapter en bf16, en un forward propio que además saca el despacho de Python de PEFT. El cambio de una línea en PEFT (autocast_adapter_dtype = False) no se midió.",
                 "El adapter (bf16)",
                 "no medido en la fase 2 (fase 1: "
                 + V(FM, "peak_run_gib", "f1", impl="peft-bf16")

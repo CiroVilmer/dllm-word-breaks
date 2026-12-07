@@ -435,6 +435,12 @@ Calidad y forwards, pareados contra M2 de hoy con la misma política (o contra `
    - si se adoptan para el checkpoint 3;
    - si el PDF del reporte va ahora.
 
+### Nota de la revisión de Codex del código (2026-12-07)
+
+- **Lo que se midió como `peft-bf16` en la fase 1 no es PEFT con el adapter en bf16.** Es una emulación: nuestro propio forward con el mismo orden de operaciones que PEFT, que además saca el despacho de Python de PEFT. Su costo extra (+20-21 ms a B = 32, +22 ms a B = 1) mezcla las dos cosas `[medido; atribución: hipótesis]`.
+- En el código la emulación quedó con el nombre `peft-bf16-emulated`, y `peft-bf16` pasó a ser el forward original de PEFT con el adapter en bf16. Este último no se midió todavía.
+- Ninguna otra cifra de la fase 1 ni de la fase 2 cambia: `peft-bf16` solo aparece en la fase 1 y en proyecciones.
+
 ## Crítica de Codex y cómo se resolvió
 
 Codex (GPT-6.2-Astra, esfuerzo high, del archivo personal `~/.claude/codex-review.json`) revisó la rama `cv/docs-ft-es-speed-plan` en `e6af4ce`: `VERDICT: needs-attention`, 10 hallazgos. Verifiqué cada uno contra el código y los datos; los 10 eran reales.
