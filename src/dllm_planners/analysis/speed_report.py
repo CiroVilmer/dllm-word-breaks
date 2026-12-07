@@ -69,7 +69,7 @@ import csv
 import hashlib
 import json
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -358,18 +358,21 @@ def check_dataset_identity(
     sha: str,
     *,
     find_spec: Callable[[str], Path | None],
-    spec_dataset_sha: Callable[[Path], str],
+    spec_cell_ids: Callable[[Path, str], Mapping[str, Collection[str]]],
+    recorded_cell_ids: Mapping[str, str] | None = None,
 ) -> str:
     """Refuse (`SpeedReportError`) a scoring dataset (file sha256 `sha`) that is not the one the
-    timing job ran, and return how it was verified. `spec_record` is the manifest's `spec`.
+    timing job ran, and return how it was verified. `spec_record` is the manifest's `spec` and
+    `recorded_cell_ids` its `cell_ids` (model key -> bench cell id).
 
     1. The manifest records `dataset_sha256` (`ft_diagnostics.py timing --config` writes it): the
        dataset's sha must equal it.
-    2. Older manifests record only the spec: the spec file at `find_spec(recorded path)` must exist
-       and have the recorded `spec_sha` (its own sha256), and the dataset it names
-       (`spec_dataset_sha(path)`) must have `sha`. This is weaker than 1: a spec file does not pin
-       its dataset's content, so it proves the dataset is the one the unchanged spec resolves to
-       now, not what the job read."""
+    2. Older manifests record only the spec and the cell ids: the spec file at
+       `find_spec(recorded path)` must exist and have the recorded `spec_sha` (its own sha256),
+       and the cell ids the bench derives from that spec with the dataset `sha` instead of the
+       one the spec names (`spec_cell_ids(path, sha)`: model key -> its cell ids) must contain
+       every recorded cell id. A cell id hashes the dataset's sha256, so an edited dataset gives
+       other ids even when the spec file is unchanged."""
     rec = spec_record or {}
     recorded = rec.get("dataset_sha256")
     if recorded:
@@ -397,15 +400,23 @@ def check_dataset_identity(
             f"the timing manifest records no dataset sha256 and {path} (sha256 {local}) is not "
             f"the spec it ran (recorded sha256 {spec_sha}): the dataset cannot be verified"
         )
-    want = spec_dataset_sha(path)
-    if want != sha:
+    if not recorded_cell_ids:
         raise SpeedReportError(
-            f"the dataset (sha256 {sha}) is not the dataset of the timing spec {path} (sha256 "
-            f"{want})"
+            "the timing manifest records no dataset sha256 and no cell ids: the dataset cannot "
+            "be verified"
         )
+    expected = spec_cell_ids(path, sha)
+    for model, cell_id in sorted(recorded_cell_ids.items()):
+        if cell_id not in set(expected.get(model, ())):
+            raise SpeedReportError(
+                f"the dataset (sha256 {sha}) is not the dataset of the timing run: the bench "
+                f"cell id of {model!r} from {path} with this dataset does not include the "
+                f"recorded {cell_id!r}"
+            )
     return (
-        f"matches the dataset of {path} (spec sha256 {local}, as recorded; the manifest has no "
-        "dataset sha256, so this is the dataset that spec names now)"
+        f"the cell ids recorded by the timing job ({len(recorded_cell_ids)} model(s)) are the ones "
+        f"the bench derives from {path} (spec sha256 {local}, as recorded) with this dataset's "
+        "sha256; the manifest has no dataset sha256"
     )
 
 

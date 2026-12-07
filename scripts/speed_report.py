@@ -70,10 +70,18 @@ def _find_spec(recorded: str) -> Path | None:
     return None
 
 
-def _spec_dataset_sha(path: Path) -> str:
-    from dllm_planners.bench.spec import load_spec
+def _spec_cell_ids(path: Path, dataset_sha: str) -> dict[str, list[str]]:
+    """Model key -> the bench cell ids of the spec at `path`, computed with the scoring dataset's
+    sha256 in place of the one of the dataset the spec names (a cell id hashes it)."""
+    from dataclasses import replace
 
-    return load_spec(path).dataset_sha
+    from dllm_planners.bench.spec import expand, load_spec
+
+    spec = replace(load_spec(path), dataset_sha=dataset_sha)
+    ids: dict[str, list[str]] = {}
+    for cell in expand(spec):
+        ids.setdefault(cell.model, []).append(cell.cell_id)
+    return ids
 
 
 def _check_dataset(path: Path, run: S.TimingRun) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -88,7 +96,11 @@ def _check_dataset(path: Path, run: S.TimingRun) -> tuple[dict[str, Any], dict[s
     items, sha = read_dataset(path)
     check_dataset_meta(path.stem, sha, datasets_dir=path.parent)
     check = S.check_dataset_identity(
-        run.manifest.get("spec"), sha, find_spec=_find_spec, spec_dataset_sha=_spec_dataset_sha
+        run.manifest.get("spec"),
+        sha,
+        find_spec=_find_spec,
+        spec_cell_ids=_spec_cell_ids,
+        recorded_cell_ids=run.manifest.get("cell_ids"),
     )
     record: dict[str, Any] = {"path": str(path), "sha256": sha, "spec_check": check}
     return {i.id: i.answer for i in items}, record
@@ -110,15 +122,19 @@ def _decoder(
         from dllm_planners.runs.config import default_tokenizer_loader
 
         load = default_tokenizer_loader
-    S.check_tokenizer_identity(run.manifest, (c.model for c in run.configs), get_entry)
-    cache: dict[tuple[str, str], Any] = {}
+    models = sorted({c.model for c in run.configs})
+    # One registry lookup per model: the entry that is validated is the entry whose tokenizer
+    # decodes, so a registry change after the check cannot mix tokenizer revisions.
+    entries = {m: dict(get_entry(m)) for m in models}
+    S.check_tokenizer_identity(run.manifest, models, entries.__getitem__)
+    tokenizers: dict[tuple[str, str], Any] = {}  # models that share an entry share a tokenizer
 
     def decode(model: str, ids: Sequence[int]) -> str:
-        entry = get_entry(model)
+        entry = entries[model]
         key = (entry["hf_id"], entry["revision"])
-        if key not in cache:
-            cache[key] = load(model, entry)
-        return cache[key].decode(list(ids), clean_up_tokenization_spaces=False)
+        if key not in tokenizers:
+            tokenizers[key] = load(model, entry)
+        return tokenizers[key].decode(list(ids), clean_up_tokenization_spaces=False)
 
     return decode
 

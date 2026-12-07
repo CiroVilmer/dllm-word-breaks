@@ -1,6 +1,6 @@
 {
   "kind": "speed-report",
-  "created_utc": "2026-12-07T13:48:53+00:00",
+  "created_utc": "2026-12-07T13:59:38+00:00",
   "argv": [
     "--timing",
     "runs/speed/ft-es-phase2/b1.csv",
@@ -12,7 +12,7 @@
     "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0"
   ],
   "git": {
-    "sha": "d4cbebc97fc35a575dc03601a20a1a78e7d19412",
+    "sha": "0d4b7ee0af8567e39d1434a22128cf638d41b721",
     "dirty": true,
     "branch": "cv/perf-ft-es-speed"
   },
@@ -72,7 +72,7 @@
     "dataset": {
       "path": "datasets\\mgsm-cot-0shot-v1-main.jsonl",
       "sha256": "bfc5338b694c982448f43671a47cf7c3b5d67abb4af5a0f5c1352bbc582e6c13",
-      "spec_check": "matches the dataset of configs\\experiments\\ft-es-c1-mgsm-es.yaml (spec sha256 14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420, as recorded; the manifest has no dataset sha256, so this is the dataset that spec names now)"
+      "spec_check": "the cell ids recorded by the timing job (2 model(s)) are the ones the bench derives from configs\\experiments\\ft-es-c1-mgsm-es.yaml (spec sha256 14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420, as recorded) with this dataset's sha256; the manifest has no dataset sha256"
     }
   },
   "reference_config": "nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",

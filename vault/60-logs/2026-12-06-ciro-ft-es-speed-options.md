@@ -2,17 +2,17 @@
 type: log
 status: active
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 author: ciro
 written_by: claude-code
 tags: [log, ft-es, lora, peft, speed, timing, codex, l4, stage-2]
 stage: 2
 branch: "cv/perf-ft-es-speed"
-prompt: "[[2026-12-06-ciro-ft-es-speed-integrate]]"
+prompt: ""
 related: ["[[2026-12-05-ft-es-speed-plan]]", "[[2026-12-05-ft-es-lora-forward-cost]]", "[[2026-12-05-ft-es-eval]]", "[[2026-12-05-ciro-ft-es-speed-options]]", "[[2026-12-06-ciro-ft-es-speed-phase1]]", "[[open-questions]]", "[[stage-2-efficient-planners]]", "[[runbook-gcp-l4]]"]
 ---
 
-# 2026-12-06 ft-es: opciones de velocidad del modelo con adapter: plan, código, fases 1 y 2 en la L4 y reporte
+# 2026-12-06 ft-es: opciones de velocidad del modelo con adapter: plan, código, fases 1 y 2 en la L4, reporte e integración
 
 > Sesión del 2026-12-05 al 2026-12-06. Arrancó desde el prompt [[2026-12-05-ciro-ft-es-speed-options]] (ahora `consumed`). A mitad de sesión escribí el prompt [[2026-12-06-ciro-ft-es-speed-phase1]], que Ciro pidió seguir en esta misma sesión; quedó `consumed` acá.
 
@@ -47,6 +47,18 @@ related: ["[[2026-12-05-ft-es-speed-plan]]", "[[2026-12-05-ft-es-lora-forward-co
   - `check_numbers.py` vuelve a leer los 662 números;
   - lo armó un subagente; corregí dos frases.
 
+- **Pedidos de Ciro sobre el reporte:**
+  - un cuadro del tiempo total de M0 frente a M2 con pesos fusionados al principio del resumen;
+  - abajo, de dónde sale la ganancia y las explicaciones;
+  - las cifras: −13,8 % a B = 32 con `keep`, −14,5 % con compactación y −21,2 % a B = 1.
+- **Revisión cruzada de Codex del código** (2026-12-07, GPT-6.2-Astra, esfuerzo high): 10 hallazgos, todos reales y arreglados con tests.
+  - `peft-bf16` pasó a ser el forward de PEFT con el adapter en bf16. Lo medido en la fase 1 con ese nombre era nuestra emulación y quedó como `peft-bf16-emulated`; el reporte y la nota lo aclaran.
+  - Otros arreglos: el baseline de `fwd_bench` no puede ser otro adapter; la política `subset`; los cambios de token se cuentan por posición; se verifican el dataset y el tokenizer contra el manifiesto del timing; la limpieza de archivos es exacta; el IC de los forwards del batch remuestrea lotes; se agregaron los pares contra M0 con la misma política.
+  - Recheck: 6 de 10 resueltos del todo. Arreglé 3 casos borde más sin otra vuelta de Codex: el dataset de manifiestos viejos por cell id, nombres con ceros o mayúsculas en Windows, y el tokenizer capturado una vez.
+  - Queda 1 punto de severidad baja (ver Problemas).
+  - Las salidas de la fase 2 se regeneraron: solo cambian los IC de los forwards del batch y las filas nuevas contra M0, y el reporte sigue pasando su chequeo.
+- **Integración a `main`** con fast-forward y push, por decisión de Ciro.
+
 ## Decisiones
 
 - Ciro aprobó el plan después de que le expliqué cada prueba.
@@ -58,6 +70,8 @@ related: ["[[2026-12-05-ft-es-speed-plan]]", "[[2026-12-05-ft-es-lora-forward-co
 - El revisor de Codex viejo (`t4m`) se cerró con OK de Ciro.
 - La rama se llevó a la VM con un bundle de git (sin push) y se corrió en un worktree nuevo, `/home/franco/dllm-speed`, sin tocar `~/dllm-ft-es` ni el checkout de Franco. `artifacts/` es un symlink a `~/dllm-ft-es/artifacts`.
 - El tope de duración de la VM subió a 5 h para la fase 2 y después volvió a 3,5 h (12.600 s).
+
+- **Integración (Ciro, 2026-12-07):** revisión de Codex primero, después merge directo a `main`, sin PR. AGENTS.md pide PR para editarse; esta rama le agrega líneas de comandos, y Ciro eligió integrar directo. Antes del push, tests puntuales y ruff, no la suite completa (Ciro).
 
 ## Hallazgos
 
@@ -108,10 +122,12 @@ Todo `[medido]` en la L4, MGSM-es, PARD τ 0,9; detalle y tablas en [[2026-12-05
 - **Suite completa:** 1 falla ajena a la rama (`test_api_sessions.py`, un symlink en Windows). `ruff format --check .` marca 4 archivos que no son de la rama.
 - **Costo de VM** de la sesión: ~3,9 h, ~3 USD `[hipótesis: precio 0,74-0,85 USD/h]`.
 
+- **Codex dejó abierto un punto de severidad baja:** con batches de largos distintos, la máscara de padding se lee dos veces de la GPU al armar cada batch (una en `_Batch` y otra en `nemotron_attention.set_keep`). Arreglarlo exige tocar el código de atención que comparten todas las corridas de Nemotron; queda anotado.
+- **La suite completa no se volvió a correr** después de los últimos cambios (decisión de Ciro). La última corrida completa (2026-12-06) dio 4169 pasan y 1 falla ajena; los 216 tests puntuales de la rama pasan.
+
 ## Próximos pasos
 
-1. Decisiones de Ciro:
+1. Decisiones de Ciro (anotadas en [[open-questions]]):
    - si los tiempos que se reporten del método usan pesos fusionados y compactación, además del protocolo preregistrado;
-   - si se adoptan para el checkpoint 3;
-   - si el reporte necesita cambios.
-2. `codex-review` del código de la rama y después PR (ver [[2026-12-06-ciro-ft-es-speed-integrate]]).
+   - si se adoptan para el checkpoint 3.
+2. Si se vuelve a medir: `peft-bf16` (el forward real de PEFT) y la política `subset` de `fwd_bench` todavía no corrieron en GPU.

@@ -70,8 +70,8 @@ import argparse
 import csv
 import dataclasses
 import gc
-import glob
 import json
+import os
 import re
 import sys
 import time
@@ -849,15 +849,20 @@ def config_outputs(out: Path, configs: Sequence[TimingConfig], passes: int) -> d
     }
 
 
-def _clear_previous_outputs(out: Path) -> None:
+def _clear_previous_outputs(out: Path, normcase: Callable[[str], str] = os.path.normcase) -> None:
     """Delete the manifest and every per-config JSONL a previous run left next to `out` (also
     those of a run with more configs or passes), so the files of one stem are of one run. Only
-    the exact generated names go: `<stem>-pass<int>-config<int>.jsonl` (full match) and
-    `<stem>-manifest.json`; a neighbour such as `<stem>-pass1-config0-backup.jsonl` stays."""
+    the names the writer produces go: `<stem>-pass<P>-config<I>.jsonl` with P and I canonical
+    ASCII decimals (P >= 1 without leading zeros, I >= 0 without leading zeros; `config_outputs`
+    numbering) and `<stem>-manifest.json`; a neighbour such as `<stem>-pass1-config0-backup.jsonl`
+    or `<stem>-pass01-config0.jsonl` stays. Names are compared through `normcase` (case-folded on
+    Windows, where `Timing.csv` and `timing.csv` are the same stem)."""
     _sibling(out, "manifest.json").unlink(missing_ok=True)
-    generated = re.compile(rf"{re.escape(out.stem)}-pass\d+-config\d+\.jsonl")
-    for path in out.parent.glob(f"{glob.escape(out.stem)}-pass*-config*.jsonl"):
-        if generated.fullmatch(path.name):
+    generated = re.compile(
+        rf"{re.escape(normcase(out.stem))}-pass[1-9][0-9]*-config(?:0|[1-9][0-9]*)\.jsonl"
+    )
+    for path in out.parent.iterdir():
+        if generated.fullmatch(normcase(path.name)) and path.is_file():
             path.unlink()
 
 
@@ -1006,6 +1011,7 @@ def run_timing_configs(
     out.parent.mkdir(parents=True, exist_ok=True)
     _clear_previous_outputs(out)
     _write_manifest(out, "timing", manifest_body(False))
+    opened: set[tuple[int, str]] = set()
     with out.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(CONFIG_TIMING_FIELDS))
         writer.writeheader()
@@ -1017,7 +1023,12 @@ def run_timing_configs(
             fh.flush()
             tags = {"pass": row.pass_index, "config_id": row.config_id}
             records = item_records(row.batch_index, batch, result)
-            with files[(row.pass_index, row.config_id)].open("a", encoding="utf-8") as jf:
+            key = (row.pass_index, row.config_id)
+            # the first batch of a (pass, config) truncates its file, so a stale one never
+            # receives appended duplicates
+            mode = "a" if key in opened else "w"
+            opened.add(key)
+            with files[key].open(mode, encoding="utf-8") as jf:
                 jf.writelines(json.dumps({**tags, **r}) + "\n" for r in records)
 
         rows = time_configs(

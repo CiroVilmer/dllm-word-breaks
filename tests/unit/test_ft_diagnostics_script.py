@@ -669,6 +669,58 @@ def test_clearing_deletes_only_the_exact_generated_names(tmp_path, ft_registry):
     assert json.loads((tmp_path / "x-manifest.json").read_text("utf-8"))["complete"] is True
 
 
+def test_clearing_matches_only_the_numbers_the_writer_produces(tmp_path):
+    module = script()
+    out = tmp_path / "x.csv"
+    keep = [
+        "x-pass01-config0.jsonl",  # leading zero: never written
+        "x-pass0-config0.jsonl",  # passes are 1-based
+        "x-pass1-config00.jsonl",
+        "x-pass1-config01.jsonl",
+        "x-pass1-config٣.jsonl",  # a non-ASCII decimal digit
+        "x-pass١-config0.jsonl",
+    ]
+    gone = ["x-pass1-config0.jsonl", "x-pass10-config10.jsonl", "x-pass9-config105.jsonl"]
+    for name in [*keep, *gone, "x-manifest.json"]:
+        (tmp_path / name).write_text("old\n", "utf-8")
+    module._clear_previous_outputs(out)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(keep)
+
+
+def test_clearing_folds_the_stem_case_where_the_filesystem_does(tmp_path):
+    module = script()
+    # a previous run wrote `timing-...`, this one is given `Timing.csv`: on Windows the same files
+    stale = ["timing-pass1-config0.jsonl", "timing-pass2-config1.jsonl", "timing-manifest.json"]
+    other = ["other-pass1-config0.jsonl"]
+    for name in [*stale, *other]:
+        (tmp_path / name).write_text("old\n", "utf-8")
+    module._clear_previous_outputs(tmp_path / "Timing.csv", normcase=str.lower)
+    assert sorted(p.name for p in tmp_path.iterdir()) == other
+    # where names are case-sensitive (POSIX normcase is the identity) the other case is another file
+    for name in stale:
+        (tmp_path / name).write_text("old\n", "utf-8")
+    module._clear_previous_outputs(tmp_path / "Timing.csv", normcase=lambda name: name)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*other, *stale[:2]])
+
+
+def test_a_stale_jsonl_that_survives_cleanup_is_truncated_not_appended_to(
+    tmp_path, ft_registry, monkeypatch
+):
+    module = script()
+    spec = make(tmp_path, [plain(), plain(FT)])
+    out = tmp_path / "x.csv"
+    cfg = module.parse_config
+    stale = tmp_path / "x-pass1-config0.jsonl"
+    stale.write_text('{"stale": true}\n', "utf-8")
+    monkeypatch.setattr(module, "_clear_previous_outputs", lambda *a, **k: None)
+    log, kwargs = cfg_fakes()
+    module.run_timing_configs(spec.path, [cfg(DLLM), cfg(FT)], out, passes=1, **kwargs)
+    lines = [json.loads(x) for x in stale.read_text("utf-8").splitlines()]
+    assert lines and all("stale" not in x for x in lines)
+    first = [x["item_id"] for x in lines]
+    assert len(first) == len(set(first))  # one record per item: no duplicate from an append
+
+
 def test_the_manifest_records_the_spec_and_dataset_sha(tmp_path, ft_registry):
     module = script()
     spec = make(tmp_path, [plain(), plain(FT)])

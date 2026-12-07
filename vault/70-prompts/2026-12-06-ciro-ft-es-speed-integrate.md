@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-07
 author: ciro
 written_by: claude-code
 tags: [prompt, ft-es, lora, speed, codex, pr, stage-2]
 stage: 2
 log: "[[2026-12-06-ciro-ft-es-speed-options]]"
-consumed_by: ""
+consumed_by: "[[2026-12-06-ciro-ft-es-speed-options]]"
 related: ["[[2026-12-05-ft-es-speed-plan]]", "[[open-questions]]"]
 ---
 

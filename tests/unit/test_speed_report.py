@@ -533,42 +533,68 @@ def _no_spec(_recorded: str) -> Path | None:
     return None
 
 
-def _never(_path: Path) -> str:
-    raise AssertionError("the spec's dataset must not be consulted")
+def _never(_path: Path, _sha: str) -> dict[str, list[str]]:
+    raise AssertionError("the spec's cell ids must not be consulted")
 
 
 def test_dataset_identity_uses_the_recorded_dataset_sha() -> None:
     spec = {"path": "x.yaml", "spec_sha": "s", "dataset_name": "d", "dataset_sha256": "aa"}
-    ok = S.check_dataset_identity(spec, "aa", find_spec=_no_spec, spec_dataset_sha=_never)
+    ok = S.check_dataset_identity(spec, "aa", find_spec=_no_spec, spec_cell_ids=_never)
     assert "recorded by the timing job" in ok
     with pytest.raises(S.SpeedReportError, match="not the one the timing job scored"):
-        S.check_dataset_identity(spec, "bb", find_spec=_no_spec, spec_dataset_sha=_never)
+        S.check_dataset_identity(spec, "bb", find_spec=_no_spec, spec_cell_ids=_never)
 
 
-def test_dataset_identity_of_an_older_manifest_goes_through_the_local_spec(tmp_path: Path) -> None:
+def test_dataset_identity_of_an_older_manifest_goes_through_the_cell_ids(tmp_path: Path) -> None:
     spec_file = tmp_path / "spec.yaml"
     spec_file.write_text("name: x\n", encoding="utf-8")
     spec = {"path": "spec.yaml", "spec_sha": S.sha256_file(spec_file)}
+    recorded = {"m": "id-aa"}
+    seen: list[tuple[Path, str]] = []
 
-    def find(recorded: str) -> Path | None:
-        return spec_file if recorded == "spec.yaml" else None
+    def cell_ids(path: Path, sha: str) -> dict[str, list[str]]:
+        """A cell id hashes the dataset sha: the fake derives it the same way."""
+        seen.append((path, sha))
+        return {"m": [f"id-{sha}", f"id-{sha}-other"], "other": ["z"]}
 
-    ok = S.check_dataset_identity(spec, "aa", find_spec=find, spec_dataset_sha=lambda p: "aa")
-    assert "no dataset sha256" in ok
-    # the dataset the unchanged spec names is another one (a revised dataset, same ids)
-    with pytest.raises(S.SpeedReportError, match="not the dataset of the timing spec"):
-        S.check_dataset_identity(spec, "bb", find_spec=find, spec_dataset_sha=lambda p: "aa")
+    def find(recorded_path: str) -> Path | None:
+        return spec_file if recorded_path == "spec.yaml" else None
+
+    def check(sha: str, **kw: Any) -> str:
+        args: dict[str, Any] = {"find_spec": find, "spec_cell_ids": cell_ids} | kw
+        return S.check_dataset_identity(spec, sha, recorded_cell_ids=recorded, **args)
+
+    ok = check("aa")
+    assert "cell ids recorded by the timing job" in ok
+    assert seen == [(spec_file, "aa")]  # derived with the candidate dataset's sha
+    # an edited dataset (a gold answer and its metadata changed, the spec file untouched): the
+    # cell ids derived with its sha are not the recorded ones
+    with pytest.raises(S.SpeedReportError, match="not the dataset of the timing run"):
+        check("bb")
+    # a recorded model the spec has no cell for
+    with pytest.raises(S.SpeedReportError, match="not the dataset of the timing run"):
+        S.check_dataset_identity(
+            spec, "aa", find_spec=find, spec_cell_ids=cell_ids, recorded_cell_ids={"gone": "x"}
+        )
+    # no cell ids recorded
+    for none in (None, {}):
+        with pytest.raises(S.SpeedReportError, match="no cell ids"):
+            S.check_dataset_identity(
+                spec, "aa", find_spec=find, spec_cell_ids=cell_ids, recorded_cell_ids=none
+            )
     # the spec file is gone
     with pytest.raises(S.SpeedReportError, match="not available"):
-        S.check_dataset_identity(spec, "aa", find_spec=_no_spec, spec_dataset_sha=lambda p: "aa")
+        check("aa", find_spec=_no_spec)
     # the spec file changed since the job ran
     spec_file.write_text("name: y\n", encoding="utf-8")
     with pytest.raises(S.SpeedReportError, match="not the spec it ran"):
-        S.check_dataset_identity(spec, "aa", find_spec=find, spec_dataset_sha=lambda p: "aa")
+        check("aa")
     # nothing recorded to check against
     for record in ({"path": "spec.yaml"}, None):
         with pytest.raises(S.SpeedReportError, match="neither a dataset sha256 nor a spec"):
-            S.check_dataset_identity(record, "aa", find_spec=find, spec_dataset_sha=_never)
+            S.check_dataset_identity(
+                record, "aa", find_spec=find, spec_cell_ids=_never, recorded_cell_ids=recorded
+            )
 
 
 MGSM = ROOT / "datasets" / "mgsm-cot-0shot-v1-main.jsonl"
@@ -588,6 +614,22 @@ def test_script_checks_the_dataset_against_the_manifest(tmp_path: Path) -> None:
     old = {"path": str(tmp_path / "missing.yaml"), "spec_sha": "s"}  # no dataset sha, no spec
     with pytest.raises(S.SpeedReportError, match="cannot be verified"):
         mod._check_dataset(MGSM, _mgsm_run(tmp_path / "old", old))
+
+
+PHASE2_SPEC = ROOT / "configs" / "experiments" / "ft-es-c1-mgsm-es.yaml"
+
+
+@pytest.mark.skipif(
+    not (MGSM.is_file() and PHASE2_SPEC.is_file()), reason="the MGSM dataset or spec is absent"
+)
+def test_script_cell_ids_follow_the_dataset_sha() -> None:
+    mod = _script()
+    sha = S.sha256_file(MGSM)
+    ids = mod._spec_cell_ids(PHASE2_SPEC, sha)
+    assert ids[M0] and ids[M2]
+    other = mod._spec_cell_ids(PHASE2_SPEC, "0" * 64)  # an edited dataset
+    for model in (M0, M2):
+        assert not set(ids[model]) & set(other[model])
 
 
 def _provenance(**revisions: str) -> dict[str, Any]:
@@ -643,6 +685,42 @@ def test_decoder_loads_the_recorded_tokenizer_and_refuses_another_revision(
         run = _tokenizer_run(tmp_path / f"n{len(extra)}", extra)
         with pytest.raises(S.SpeedReportError, match="records no model id and revision"):
             mod._decoder(run, get_entry=entries.__getitem__, load=load)
+
+
+def test_decoder_uses_the_entry_it_validated_even_if_the_registry_changes_mid_run(
+    tmp_path: Path,
+) -> None:
+    mod = _script()
+    lookups: list[str] = []
+    registry = {m: {"hf_id": f"org/{m}", "revision": "r1"} for m in (M0, M2)}
+
+    def get_entry(model: str) -> Mapping[str, Any]:
+        lookups.append(model)
+        return registry[model]
+
+    loaded: list[tuple[str, str]] = []
+
+    class _Tok:
+        def __init__(self, revision: str) -> None:
+            self.revision = revision
+
+        def decode(self, ids: Sequence[int], clean_up_tokenization_spaces: bool = False) -> str:
+            return f"{self.revision}:" + " ".join(map(str, ids))
+
+    def load(model: str, entry: Mapping[str, Any]) -> _Tok:
+        loaded.append((model, entry["revision"]))
+        return _Tok(entry["revision"])
+
+    run = _tokenizer_run(tmp_path, _provenance(**{M0: "r1", M2: "r1"}))
+    decode = mod._decoder(run, get_entry=get_entry, load=load)
+    n = len(lookups)
+    assert n == 2  # one lookup per model, none per item
+    # the registry now names another revision for both models: decoding keeps the validated one
+    for m in (M0, M2):
+        registry[m] = {"hf_id": f"org/{m}", "revision": "r2"}
+    assert decode(M0, [1]) == "r1:1" and decode(M2, [2]) == "r1:2" and decode(M0, [3]) == "r1:3"
+    assert len(lookups) == n  # decoding never looks the registry up again
+    assert loaded == [(M0, "r1"), (M2, "r1")]  # each tokenizer loaded once, from its entry
 
 
 # --- checkpoint 1 reproduction --------------------------------------------------------------------
