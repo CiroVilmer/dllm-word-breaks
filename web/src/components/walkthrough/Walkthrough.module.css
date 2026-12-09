@@ -1,0 +1,761 @@
+/* The "Cómo funciona" page (2026-12-09): scenario pills, the system diagram next to the recorded
+   chat, the playback bar and the current step. Same language as the chat pages (flat cards with
+   hairlines, violet only for state and the primary action); errors in the shared red. The chat
+   bubbles and the playback buttons come from components/chat/Conversation.module.css. */
+
+.player {
+  --wt-error: oklch(68% 0.19 25);
+  --wt-error-soft: oklch(72% 0.16 25 / 0.5);
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Scenario pills: large, one pressed. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 20px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: var(--fill-1);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out-quint),
+    border-color 160ms var(--ease-out-quint),
+    color 160ms var(--ease-out-quint),
+    transform 160ms var(--ease-out-quint);
+}
+
+.pill[aria-pressed="true"] {
+  border-color: oklch(72% 0.2 295 / 0.6);
+  background: oklch(52% 0.17 295 / 0.32);
+  color: var(--text);
+}
+
+.pill:active {
+  transform: scale(0.97);
+}
+
+.pill:focus-visible,
+.stripStep:focus-visible,
+.sourceLink:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover:not([aria-pressed="true"]) {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+
+  .stripStep:hover .stripBar {
+    transform: scaleY(1.6);
+  }
+}
+
+.pillTag {
+  padding: 1px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+}
+
+/* Where the scenario comes from. */
+.source {
+  display: grid;
+  gap: 4px;
+}
+
+.blurb {
+  margin: 0;
+  max-width: 80ch;
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.55;
+}
+
+.sourceLine {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.models {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.sourceLink {
+  color: var(--text);
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* What the recorded session is and is not (for example, a stand-in session): visible, never a
+   footnote, in amber because it qualifies what the reader is about to watch. */
+.note {
+  justify-self: start;
+  max-width: 90ch;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 1px solid oklch(84% 0.16 80 / 0.35);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius-cell);
+  background: oklch(84% 0.16 80 / 0.08);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.noteLabel {
+  margin-right: 6px;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* A scenario that cannot play: its text instead of the player. */
+.missing {
+  display: grid;
+  gap: 8px;
+  padding: 28px 24px;
+  border: 1px dashed var(--hairline);
+  border-radius: var(--radius-panel);
+  background: oklch(100% 0 0 / 0.025);
+}
+
+.missingTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.missingText {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Diagram and chat side by side; one column on narrow screens. */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.diagramCard,
+.chatCard {
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  background: oklch(100% 0 0 / 0.025);
+}
+
+.diagramCard {
+  display: grid;
+  align-content: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.chatCard {
+  position: relative;
+  height: clamp(420px, 56vh, 580px);
+  overflow: hidden;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: -1px;
+  border: 1px solid var(--accent);
+  background: oklch(72% 0.2 295 / 0.25);
+}
+
+.swatch[data-tone="dim"] {
+  border-color: var(--hairline);
+  background: var(--fill-1);
+  opacity: 0.6;
+}
+
+/* The diagram (SVG units: viewBox 960×420). */
+.diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.node {
+  transition: opacity 200ms var(--ease-out-quint);
+}
+
+.node[data-dim="true"] {
+  opacity: 0.35;
+}
+
+.nodeBox {
+  fill: oklch(27% 0.05 300 / 0.85);
+  stroke: oklch(80% 0.06 300 / 0.22);
+  stroke-width: 1.5;
+  transition:
+    fill 180ms var(--ease-out-quint),
+    stroke 180ms var(--ease-out-quint);
+}
+
+.node[data-active="true"] .nodeBox {
+  fill: oklch(42% 0.14 295 / 0.9);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.nodePulse {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wt-pulse 1.6s var(--ease-out-quint) infinite;
+}
+
+@keyframes wt-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.nodeTitle {
+  fill: var(--text);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.nodeSub {
+  fill: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+.edge {
+  fill: none;
+  stroke: oklch(80% 0.06 300 / 0.32);
+  stroke-width: 1.5;
+  transition: opacity 200ms var(--ease-out-quint);
+}
+
+.edge[data-dim="true"] {
+  opacity: 0.35;
+}
+
+.edgeGlow {
+  fill: none;
+  stroke: oklch(72% 0.2 295 / 0.22);
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.edgeActive {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 7 9;
+  animation: wt-travel 0.7s linear infinite;
+}
+
+/* The dash pattern is 16 units long: shifting the offset by one pattern loops seamlessly. */
+@keyframes wt-travel {
+  from {
+    stroke-dashoffset: 16;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.arrowHead {
+  fill: var(--accent);
+}
+
+.batch rect {
+  fill: oklch(52% 0.17 295 / 0.9);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.batch text {
+  fill: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* The chat inside its card: scrolls on its own, the newest step at the bottom. */
+.thread {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  height: 100%;
+  margin: 0;
+  padding: 16px 14px 20px;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.msg {
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  animation: wt-in 200ms var(--ease-out-quint);
+}
+
+.msg[data-role="user"] {
+  grid-template-columns: minmax(0, 1fr) 30px;
+}
+
+.msg > :global(*:first-child) {
+  width: 30px;
+  height: 30px;
+}
+
+@keyframes wt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.thread .bubble {
+  padding: 9px 13px;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  transition: border-color 180ms var(--ease-out-quint);
+}
+
+.thread .msg[data-kind="agent"] .bubble {
+  width: auto;
+}
+
+.thread .msg[data-kind="tool"] .bubble {
+  width: auto;
+  max-width: min(100%, 46ch);
+  padding: 6px 10px;
+  border-style: dashed;
+  border-radius: var(--radius-control);
+  background: oklch(100% 0 0 / 0.02);
+}
+
+.thread .msg[data-current="true"] .bubble {
+  border-color: oklch(72% 0.2 295 / 0.7);
+}
+
+.thread .msg[data-ok="false"] .bubble {
+  border-left: 3px solid var(--wt-error);
+}
+
+.thread .msg[data-ok="false"][data-current="true"] .bubble {
+  border-color: var(--wt-error-soft);
+  border-left-color: var(--wt-error);
+}
+
+.toolGlyph {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  letter-spacing: -0.05em;
+}
+
+.toolText {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+}
+
+.labelOnly {
+  color: var(--text-muted);
+}
+
+.truncated {
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+}
+
+.count {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--fill-3);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.errorTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border: 1px solid var(--wt-error-soft);
+  border-radius: var(--radius-pill);
+  background: oklch(30% 0.06 25 / 0.35);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+
+/* Playback bar: buttons, counter, speed; the step strip under them. */
+.bar {
+  display: grid;
+  gap: var(--space-3);
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  background: oklch(23% 0.048 300 / 0.97);
+  transition:
+    opacity 180ms var(--ease-out-quint),
+    visibility 0s linear 0s;
+}
+
+.barRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.bar[data-idle="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out-quint),
+    visibility 0s linear 180ms;
+}
+
+.resume {
+  justify-self: start;
+}
+
+.counter {
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.strip {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stripItem {
+  flex: 1 1 0;
+  min-width: 6px;
+}
+
+.stripStep {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stripBar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--fill-3);
+  transition:
+    background-color 160ms var(--ease-out-quint),
+    transform 160ms var(--ease-out-quint);
+}
+
+.stripStep[data-state="past"] .stripBar {
+  background: oklch(72% 0.2 295 / 0.45);
+}
+
+.stripStep[data-state="current"] .stripBar {
+  background: var(--accent);
+  transform: scaleY(1.8);
+}
+
+.stripStep[data-ok="false"] .stripBar {
+  background: oklch(68% 0.19 25 / 0.45);
+}
+
+.stripStep[data-ok="false"][data-state="past"] .stripBar {
+  background: oklch(68% 0.19 25 / 0.7);
+}
+
+.stripStep[data-ok="false"][data-state="current"] .stripBar {
+  background: var(--wt-error);
+}
+
+/* The current step: label, text, concepts. */
+.detail {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: oklch(100% 0 0 / 0.035);
+}
+
+.detail[data-ok="false"] {
+  border-color: var(--wt-error-soft);
+  background: oklch(30% 0.06 25 / 0.2);
+}
+
+.detailEyebrow {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.detailText {
+  margin: 0;
+  max-width: 90ch;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid oklch(72% 0.2 295 / 0.45);
+  border-radius: var(--radius-pill);
+  background: oklch(72% 0.2 295 / 0.12);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 1100px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar[data-idle="true"],
+  .pill,
+  .node,
+  .nodeBox,
+  .edge,
+  .thread .bubble,
+  .stripBar {
+    transition: none;
+  }
+
+  .pill:active {
+    transform: none;
+  }
+
+  /* No pulses and no travelling dash: only the colour says which edge is active. */
+  .nodePulse {
+    display: none;
+    animation: none;
+  }
+
+  .edgeActive {
+    stroke-dasharray: none;
+    animation: none;
+  }
+
+  .msg {
+    animation: none;
+  }
+}
+
+.reveal {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.revealMeta {
+  margin: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+/* Concept cards under the player. */
+.concepts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.conceptsTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.conceptGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conceptCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  transition:
+    border-color 160ms var(--ease-out-quint),
+    background-color 160ms var(--ease-out-quint);
+}
+
+.conceptCard[data-active="true"] {
+  border-color: oklch(72% 0.2 295 / 0.6);
+  background: oklch(72% 0.2 295 / 0.1);
+}
+
+.conceptName {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.conceptDef {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.conceptNone {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+}
+
+.conceptStops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conceptJump {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition:
+    border-color 160ms var(--ease-out-quint),
+    background-color 160ms var(--ease-out-quint);
+}
+
+.conceptJump:hover {
+  border-color: oklch(72% 0.2 295 / 0.6);
+  background: oklch(72% 0.2 295 / 0.12);
+}
+
+.conceptJump:focus-visible {
+  outline: 2px solid oklch(72% 0.2 295);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conceptCard,
+  .conceptJump {
+    transition: none;
+  }
+}

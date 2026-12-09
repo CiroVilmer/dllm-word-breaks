@@ -546,6 +546,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/walkthrough": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Walkthrough */
+        get: operations["get_walkthrough_api_walkthrough_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/walkthrough/bundle/{scenario}/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Bundle */
+        get: operations["get_bundle_api_walkthrough_bundle__scenario___request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -872,6 +906,27 @@ export interface components {
             name_en: string;
             /** Name Es */
             name_es: string;
+        };
+        /** ConceptStop */
+        ConceptStop: {
+            /**
+             * Scenario
+             * @enum {string}
+             */
+            scenario: "agent" | "personas" | "mcp";
+            /** Step */
+            step: number;
+        };
+        /** ConceptStops */
+        ConceptStops: {
+            /** Definition Es */
+            definition_es: string;
+            /** Id */
+            id: string;
+            /** Name Es */
+            name_es: string;
+            /** Stops */
+            stops: components["schemas"]["ConceptStop"][];
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -1899,6 +1954,43 @@ export interface components {
             /** Top P */
             top_p: number | null;
         };
+        /** Scenario */
+        Scenario: {
+            /** Blurb Es */
+            blurb_es: string;
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "agent" | "personas" | "mcp";
+            /** Missing */
+            missing: string | null;
+            source: components["schemas"]["ScenarioSource"];
+            /** Stand */
+            stand: boolean;
+            /** Steps */
+            steps: components["schemas"]["WalkStep"][];
+            /** Title Es */
+            title_es: string;
+        };
+        /** ScenarioSource */
+        ScenarioSource: {
+            /** Href */
+            href: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "agent" | "personas" | "mcp";
+            /** Models */
+            models: string[];
+            /** Note Es */
+            note_es: string | null;
+            /** Recorded At */
+            recorded_at: string | null;
+            /** Session Id */
+            session_id: string | null;
+        };
         /**
          * ServerRecordOut
          * @description `serving.store.ServerRecord` as JSON (a 202 `{"status": "pending"}` while it runs).
@@ -1988,6 +2080,13 @@ export interface components {
             seed: number;
             /** Tau */
             tau?: number | null;
+        };
+        /** StepBatch */
+        StepBatch: {
+            /** Peers */
+            peers: string[];
+            /** Size */
+            size: number;
         };
         /** StepRow */
         StepRow: {
@@ -2277,6 +2376,53 @@ export interface components {
             torch: string;
             /** Transformers */
             transformers: string;
+        };
+        /** WalkStep */
+        WalkStep: {
+            /**
+             * Actor
+             * @enum {string}
+             */
+            actor: "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation";
+            batch?: components["schemas"]["StepBatch"] | null;
+            /** Concepts */
+            concepts: string[];
+            /**
+             * Count
+             * @default 1
+             */
+            count: number;
+            /** Edge */
+            edge: [
+                "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation",
+                "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation"
+            ] | null;
+            /** Index */
+            index: number;
+            /** Label Es */
+            label_es: string;
+            /**
+             * Node
+             * @enum {string}
+             */
+            node: "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation";
+            /** Ok */
+            ok: boolean;
+            /** Request Id */
+            request_id: string | null;
+            /** Source Index */
+            source_index: number | null;
+            /** Text */
+            text: string | null;
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** Walkthrough */
+        Walkthrough: {
+            /** Concepts */
+            concepts: components["schemas"]["ConceptStops"][];
+            /** Scenarios */
+            scenarios: components["schemas"]["Scenario"][];
         };
     };
     responses: never;
@@ -3441,6 +3587,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_walkthrough_api_walkthrough_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Walkthrough"];
+                };
+            };
+        };
+    };
+    get_bundle_api_walkthrough_bundle__scenario___request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario: "agent" | "personas" | "mcp";
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleBundle"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

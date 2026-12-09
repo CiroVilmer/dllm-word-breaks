@@ -29,9 +29,18 @@ def _script(name: str):
 
 
 def make_agent_session(
-    root: Path, tmp_path: Path, *, eval: bool = False, deny: bool = False
+    root: Path,
+    tmp_path: Path,
+    *,
+    eval: bool = False,
+    deny: bool = False,
+    gated: bool = False,
+    approved: bool = True,
+    approve: str | None = None,
 ) -> str:
-    """One agent session under `root`; returns its session id."""
+    """One agent session under `root`; returns its session id. `gated`: a plan, two generates
+    (the second past a free quota of 1, so it hits the gate, answered with `approved`) and an
+    answer. `approve` is the channel written in the start event (web, cli or yes-flag)."""
     if eval:
         http = TestClient(create_app(tmp_path / "api-runs"))
         model = ScriptedChatModel(
@@ -49,7 +58,7 @@ def make_agent_session(
         return f"{session.parent.name}/{session.name}"
     http, worker = make_server(tmp_path / "server")
     try:
-        if deny:
+        if deny or gated:
             # The real loop with the gate set to deny: a generate past a free quota of 0.
             session = root / "20990101T000000000000Z-adhoc"
             session.mkdir(parents=True)
@@ -57,13 +66,20 @@ def make_agent_session(
                 ScriptedChatModel(
                     [
                         "Plan: generate once.\n" + call("generate", {"prompt": "hola", **SETTINGS}),
+                        call("generate", {"prompt": "chau", **SETTINGS}),
+                        "Done.",
+                    ]
+                    if gated
+                    else [
+                        "Plan: generate once.\n" + call("generate", {"prompt": "hola", **SETTINGS}),
                         "I was not allowed to generate.",
                     ]
                 ),
                 ToolBox(ServerClient(http), Budget(), log_path=session / "calls.jsonl"),
-                limits=Limits(free_generations=0),
-                approve=always(False),
+                limits=Limits(free_generations=1 if gated else 0),
+                approve=always(approved if gated else False),
                 transcript=Transcript(session / "transcript.jsonl"),
+                session_info={"approve": approve} if approve else None,
             )
             result = loop.run("Generate one answer.")
             (session / "answer.md").write_text(str(result.answer), encoding="utf-8")

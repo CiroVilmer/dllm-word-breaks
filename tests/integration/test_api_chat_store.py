@@ -85,6 +85,7 @@ def test_openapi_has_chat_and_session_routes():
         "/api/chat-store/requests/{request_id}/bundle",
         "/api/agent-sessions",
         "/api/concepts",
+        "/api/walkthrough",
     ):
         assert path in paths, path
     schemas = doc["components"]["schemas"]
