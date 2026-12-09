@@ -107,10 +107,26 @@
   border-radius: 4px;
 }
 
+/* What the recorded session is and is not (for example, a stand-in session): visible, never a
+   footnote, in amber because it qualifies what the reader is about to watch. */
 .note {
-  margin: 0;
-  color: var(--text-subtle);
-  font-size: var(--text-xs);
+  justify-self: start;
+  max-width: 90ch;
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 1px solid oklch(84% 0.16 80 / 0.35);
+  border-left: 3px solid var(--amber);
+  border-radius: var(--radius-cell);
+  background: oklch(84% 0.16 80 / 0.08);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.noteLabel {
+  margin-right: 6px;
+  color: var(--amber);
+  font-weight: 600;
 }
 
 /* A scenario that cannot play: its text instead of the player. */

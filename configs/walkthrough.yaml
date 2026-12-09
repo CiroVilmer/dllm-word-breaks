@@ -4,6 +4,7 @@ agent:
   session: 20261204T191029693336Z-eval/new-run-tau   # replaced by the 2026-12-09 web-approval session once recorded
   chat_dir: runs/s004/chat
   stand: false     # true once the web-approval session replaces it
+  note_es: "Sesión de evaluación del 4-dic (tarea new-run-tau), corrida con --yes: no tiene plan ni aprobación humana. Se reemplaza por la sesión con aprobación por la web cuando esté grabada."
 personas:
   sessions_root: runs/s004/persona-sessions
   session: 20261204T200022519419Z

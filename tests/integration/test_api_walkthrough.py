@@ -160,3 +160,11 @@ def test_bundle_only_for_request_ids_in_the_scenario(tmp_path):
     assert ok.status_code == 200 and ok.json()["steps"]
     assert client.get("/api/walkthrough/bundle/agent/ffffffffffff").status_code == 404
     assert client.get(f"/api/walkthrough/bundle/nope/{rid}").status_code in (404, 422)
+
+
+def test_config_note_reaches_the_source(tmp_path):
+    note = "Sesión de reemplazo: no tiene aprobación humana."
+    client = _app(tmp_path, _agent_config(tmp_path) + f'  note_es: "{note}"\n')
+    scenarios = client.get("/api/walkthrough").json()["scenarios"]
+    assert scenarios[0]["source"]["note_es"] == note
+    assert scenarios[1]["source"]["note_es"] is None

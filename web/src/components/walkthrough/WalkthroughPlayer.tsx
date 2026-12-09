@@ -75,7 +75,12 @@ function SourceLine({ scenario }: { scenario: Scenario }) {
           </>
         ) : null}
       </p>
-      {src.note_es ? <p className={s.note}>{src.note_es}</p> : null}
+      {src.note_es ? (
+        <p className={s.note} role="note">
+          <span className={s.noteLabel}>Nota:</span>
+          {src.note_es}
+        </p>
+      ) : null}
     </div>
   );
 }

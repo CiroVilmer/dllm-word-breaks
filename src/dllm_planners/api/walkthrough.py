@@ -416,7 +416,19 @@ def build_walkthrough(config: dict, root: Path = ROOT) -> Walkthrough:
     else:
         first = _placeholder("agent", {}, root)
     scenarios = [first, _placeholder("personas", config, root), _placeholder("mcp", config, root)]
+    for scenario in scenarios:
+        _apply_config_note(scenario, config.get(scenario.id))
     return Walkthrough(scenarios=scenarios, concepts=concept_stops(scenarios))
+
+
+def _apply_config_note(scenario: Scenario, entry: Any) -> None:
+    """A scenario block's optional `note_es` (for example, that the session is a stand-in) goes
+    into `source.note_es`, after any note the scenario already has."""
+    note = entry.get("note_es") if isinstance(entry, dict) else None
+    if not isinstance(note, str) or not note.strip():
+        return
+    current = scenario.source.note_es
+    scenario.source.note_es = f"{current} {note.strip()}" if current else note.strip()
 
 
 def build_walkthrough_router(config_path: Path, tokenizers: TokenizerCache) -> APIRouter:
