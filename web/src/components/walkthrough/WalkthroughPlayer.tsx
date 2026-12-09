@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import c from "@/components/chat/Conversation.module.css";
 import {
@@ -41,6 +41,7 @@ import {
 } from "@/lib/walkthrough/player";
 import { revealPlan } from "@/lib/walkthrough/reveal";
 import { ChatColumn, useReducedMotion } from "./ChatColumn";
+import { ConceptGrid } from "./ConceptGrid";
 import { SystemDiagram } from "./SystemDiagram";
 import s from "./Walkthrough.module.css";
 
@@ -292,12 +293,18 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     setState((st) => ({ ...jumpTo(st, id, 0, w), playing: false }));
   const jump = (i: number) =>
     setState((st) => ({ ...jumpTo(st, st.scenario, i, w), playing: false }));
+  // From a concept card: pause on that step and bring the player into view.
+  const playerRef = useRef<HTMLDivElement>(null);
+  const jumpFromConcept = (id: ScenarioId, i: number) => {
+    setState((st) => ({ ...jumpTo(st, id, i, w), playing: false }));
+    playerRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
 
   if (!scenario) return null;
   const playable = len > 0 && !scenario.missing;
 
   return (
-    <div className={s.player}>
+    <div className={s.player} ref={playerRef}>
       <div className={s.pills} role="group" aria-label="Escenarios">
         {w.scenarios.map((sc) => (
           <button
@@ -461,6 +468,13 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
           ) : null}
         </>
       )}
+
+      <ConceptGrid
+        concepts={w.concepts}
+        scenarios={w.scenarios}
+        onJump={jumpFromConcept}
+        active={playable && step ? step.concepts : []}
+      />
     </div>
   );
 }
