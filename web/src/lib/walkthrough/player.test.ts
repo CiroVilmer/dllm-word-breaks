@@ -71,6 +71,13 @@ test("next at the last step with stand moves to the next standOrder scenario", (
   assert.equal(s.playing, true);
 });
 
+test("next at the last step of the last stand scenario wraps to the first", () => {
+  const s = next({ scenario: "mcp", step: 1, playing: true, speed: 1, stand: true }, W);
+  assert.equal(s.scenario, "agent");
+  assert.equal(s.step, 0);
+  assert.equal(s.playing, true);
+});
+
 test("next inside a scenario advances one step", () => {
   const s = next({ scenario: "agent", step: 0, playing: true, speed: 1, stand: false }, W);
   assert.equal(s.step, 1);

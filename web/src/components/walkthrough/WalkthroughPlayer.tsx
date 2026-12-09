@@ -114,6 +114,8 @@ const REVEAL_STEP_MS = 60;
 const REVEAL_MAX_MS = 8000;
 /** A bundle that has not arrived by then counts as failed: the step shows its recorded text. */
 const FETCH_TIMEOUT_MS = 5000;
+/** Stand mode: how long the controls stay visible without pointer movement. */
+const IDLE_MS = 5000;
 
 type Fetched = SampleBundle | "error";
 
@@ -160,6 +162,11 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     playing: stand,
   }));
   const reduced = useReducedMotion();
+  // Counts auto-advances so the timer below re-arms even when `next` returns an equal state
+  // (stand mode, a one-step scenario wraps onto itself).
+  const [advances, setAdvances] = useState(0);
+  // Stand mode: the controls fade out after IDLE_MS without pointer movement while playing.
+  const [idle, setIdle] = useState(false);
 
   const scenario = w.scenarios.find((x) => x.id === state.scenario) ?? w.scenarios[0];
   const steps = useMemo(() => scenario?.steps ?? [], [scenario]);
@@ -254,9 +261,33 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     if (!state.playing || !step || loading) return;
     const revealMs = plan ? plan.totalMs : 0;
     const delay = stepDelayMs(step, { speed: state.speed, revealMs, reduced });
-    const timer = setTimeout(() => setState((st) => next(st, w)), delay);
+    const timer = setTimeout(() => {
+      setState((st) => next(st, w));
+      setAdvances((n) => n + 1);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [state.playing, state.speed, step, reduced, w, plan, loading]);
+  }, [state.playing, state.speed, step, reduced, w, plan, loading, advances]);
+
+  const hideControls = stand && state.playing;
+  useEffect(() => {
+    if (!hideControls) return;
+    let timer = setTimeout(() => setIdle(true), IDLE_MS);
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), IDLE_MS);
+    };
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      clearTimeout(timer);
+      setIdle(false);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [hideControls]);
 
   const goPrev = useCallback(() => setState((st) => ({ ...prev(st, w), playing: false })), [w]);
   const goNext = useCallback(() => setState((st) => ({ ...next(st, w), playing: false })), [w]);
@@ -304,7 +335,24 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
   const playable = len > 0 && !scenario.missing;
 
   return (
-    <div className={s.player} ref={playerRef}>
+    <div
+      className={s.player}
+      ref={playerRef}
+      // Stand mode: a click on the page stops the loop (the buttons do their own thing).
+      onClick={() => {
+        if (stand && state.playing) setState((st) => ({ ...st, playing: false }));
+      }}
+    >
+      {stand && !state.playing ? (
+        <button
+          type="button"
+          className={`${c.secondary} ${s.resume}`}
+          onClick={toggle}
+        >
+          <IconPlay />
+          Reanudar recorrido automático
+        </button>
+      ) : null}
       <div className={s.pills} role="group" aria-label="Escenarios">
         {w.scenarios.map((sc) => (
           <button
@@ -375,7 +423,7 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
             </section>
           </div>
 
-          <div className={s.bar}>
+          <div className={s.bar} data-idle={hideControls && idle ? "true" : undefined}>
             <div className={s.barRow} role="group" aria-label="Controles del recorrido">
               <button
                 type="button"
@@ -399,7 +447,7 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
                 Siguiente
                 <IconArrowRight />
               </button>
-              <span className={s.counter} role="status">
+              <span className={s.counter} role={state.playing ? undefined : "status"}>
                 Paso {state.step + 1} de {len}
               </span>
               <div className={c.speed} role="group" aria-label="Velocidad">

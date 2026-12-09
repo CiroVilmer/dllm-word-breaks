@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-09
 author: franco
 written_by: claude-code
 tags: [map, engineering-project, agents, mcp, personas, demo]
 stage: both
-related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]"]
+related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]", "[[2026-12-09-how-it-works-page]]"]
 ---
 
 # Proyecto de ingeniería: servidor de dLLMs con agentes (cierre, 2026-12-05)
@@ -69,6 +69,10 @@ Un subagente inspector (solo lectura) revisó el proyecto. Todos sus hallazgos s
 6. La etiqueta de bucles no coincidía con el resaltado → reporta la unidad repetida y une las repeticiones solapadas.
 7. Un corte con `--swap-models` dejaba el modelo cargado → toda corrida termina con los dos modelos liberados, y mientras la persona usa la GPU el servidor rechaza trabajos en vez de recargar (`POST /api/chat/model/release?hold=`).
 8. (Prueba MCP) Los errores de las herramientas llegaban como éxito → `is_error = True`.
+
+## Página "Cómo funciona" (2026-12-09)
+
+La web tiene `/how-it-works` (en la barra lateral, sección "Proyecto"): repite paso a paso tres sesiones grabadas (agente con aprobación, chat con personas, Claude por MCP) sobre un diagrama del sistema, con los conceptos de cada paso y la revelación del dLLM por forward pass. `?auto=1` es el modo stand (reproducción automática en bucle; un clic la detiene y un botón la reanuda). Diseño y decisiones: [[2026-12-09-how-it-works-page]]. Solo muestra datos grabados; nadie la revisó en el navegador todavía `[hipótesis: sin revisión visual]`.
 
 ## Qué queda abierto
 

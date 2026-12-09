@@ -458,6 +458,9 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-panel);
   background: oklch(23% 0.048 300 / 0.97);
+  transition:
+    opacity 180ms var(--ease-out-quint),
+    visibility 0s linear 0s;
 }
 
 .barRow {
@@ -465,6 +468,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.bar[data-idle="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease-out-quint),
+    visibility 0s linear 180ms;
+}
+
+.resume {
+  justify-self: start;
 }
 
 .counter {
@@ -598,6 +614,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar[data-idle="true"],
   .pill,
   .node,
   .nodeBox,

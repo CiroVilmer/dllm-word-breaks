@@ -213,3 +213,16 @@ export function IconEye() {
     </Icon>
   );
 }
+
+/** How it works: three nodes joined by a flow line. */
+export function IconFlow() {
+  return (
+    <Icon>
+      <rect x="2.5" y="3" width="5" height="4" rx="1.2" />
+      <rect x="12.5" y="13" width="5" height="4" rx="1.2" />
+      <path d="M7.5 5h3.5a2 2 0 0 1 2 2v1.5" />
+      <path d="M12.5 15H9a2 2 0 0 1-2-2v-1.5" />
+      <circle cx="10" cy="10" r="1.2" />
+    </Icon>
+  );
+}
