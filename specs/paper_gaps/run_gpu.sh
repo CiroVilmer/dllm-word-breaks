@@ -30,6 +30,8 @@ export PATH="$HOME/.local/bin:$PATH"
 RUNLOG="$OUT/RUNLOG.md"
 if [ "$DRY" != 1 ]; then
   mkdir -p "$OUT" || exit 1
+  # First thing of a real launch: an old completion marker must never outlive a failed pre-flight.
+  rm -f "$OUT/GPU_DONE" || { echo "cannot remove an old $OUT/GPU_DONE" >&2; exit 1; }
   if [ ! -f "$RUNLOG" ]; then
     printf '# RUNLOG: paper gap GPU runs\n\nWritten by specs/paper_gaps/run_gpu.sh, not by a person.\n\n' > "$RUNLOG" \
       || { echo "cannot write $RUNLOG" >&2; exit 1; }
@@ -47,7 +49,7 @@ log() {
 }
 # log_block <text>: append a fenced block to the log; a failed append stops the script.
 log_block() {
-  if ! { echo; echo '```'; echo "$1"; echo '```'; echo; } >> "$RUNLOG"; then
+  if ! printf '\n```\n%s\n```\n\n' "$1" >> "$RUNLOG"; then
     echo "$(now) run_gpu: cannot write $RUNLOG: stopping" >&2
     exit 1
   fi
@@ -86,7 +88,6 @@ if [ "$DRY" != 1 ]; then
   log "gpu: $gpu_info"
   state="$(gpu_state)"
   [ "$state" = idle ] || fail "GPU state is '$state' (a compute process, or a failed query): not starting"
-  rm -f "$OUT/GPU_DONE" || fail "cannot remove an old $OUT/GPU_DONE"
   log "launch: commit $(git rev-parse HEAD), dirty=$(git status --porcelain --untracked-files=no | wc -l), free disk $(df -h . | awk 'NR == 2 {print $4}')"
 fi
 
