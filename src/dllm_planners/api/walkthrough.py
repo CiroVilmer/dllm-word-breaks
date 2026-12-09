@@ -1,0 +1,351 @@
+"""Walkthrough of the "Cómo funciona" page: recorded sessions turned into ordered steps over the
+system diagram (spec: vault/10-research/investigations/2026-12-09-how-it-works-page.md).
+
+Read-only and recorded data only: a step exists because an event of the session exists, never
+because the flow "should" have one. Domain logic (event to step, concepts) lives here; the web
+only orders, labels and draws."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from dllm_planners.api.concepts import CONCEPTS
+from dllm_planners.api.errors import NotFound
+from dllm_planners.api.sessions import SessionEvent, agent_session
+
+NodeId = Literal[
+    "persona",
+    "agent",
+    "claude",
+    "mcp_server",
+    "tools",
+    "human",
+    "chat_server",
+    "dllm",
+    "traces",
+    "evaluation",
+]
+ScenarioId = Literal["agent", "personas", "mcp"]
+
+CLIP_LIMIT = 280
+_ORDER = {c.id: i for i, c in enumerate(CONCEPTS)}
+
+
+class StepBatch(BaseModel):
+    size: int
+    peers: list[str]
+
+
+class WalkStep(BaseModel):
+    index: int
+    actor: NodeId
+    node: NodeId
+    edge: tuple[NodeId, NodeId] | None
+    label_es: str
+    text: str | None
+    truncated: bool
+    concepts: list[str]
+    request_id: str | None
+    ok: bool
+    count: int = 1
+    batch: StepBatch | None = None
+    source_index: int | None
+
+
+class ScenarioSource(BaseModel):
+    kind: ScenarioId
+    session_id: str | None
+    href: str | None
+    recorded_at: str | None
+    models: list[str]
+    note_es: str | None
+
+
+class Scenario(BaseModel):
+    id: ScenarioId
+    title_es: str
+    blurb_es: str
+    source: ScenarioSource
+    steps: list[WalkStep]
+    missing: str | None
+    stand: bool
+    chat_dir: Path = Field(exclude=True)
+
+
+class ConceptStop(BaseModel):
+    scenario: ScenarioId
+    step: int
+
+
+class ConceptStops(BaseModel):
+    id: str
+    name_es: str
+    definition_es: str
+    stops: list[ConceptStop]
+
+
+class Walkthrough(BaseModel):
+    scenarios: list[Scenario]
+    concepts: list[ConceptStops]
+
+
+def clip(text: str | None, limit: int = CLIP_LIMIT) -> tuple[str | None, bool]:
+    """`text` cut to `limit` characters plus an ellipsis, and whether it was cut."""
+    if text is None or len(text) <= limit:
+        return text, False
+    return text[:limit] + "…", True
+
+
+def _sorted_concepts(ids: Any) -> list[str]:
+    return sorted({i for i in ids if i in _ORDER}, key=_ORDER.__getitem__)
+
+
+def _step(
+    node: str,
+    label: str,
+    event: SessionEvent,
+    *,
+    edge: tuple[str, str] | None = None,
+    actor: str | None = None,
+    text: str | None = None,
+    ok: bool = True,
+    concepts: Any = None,
+    request_id: str | None = None,
+) -> WalkStep:
+    shown, truncated = clip(text)
+    return WalkStep(
+        index=0,
+        actor=actor or (edge[0] if edge else node),
+        node=edge[1] if edge else node,
+        edge=edge,
+        label_es=label,
+        text=shown,
+        truncated=truncated,
+        concepts=_sorted_concepts(event.concepts if concepts is None else concepts),
+        request_id=request_id,
+        ok=ok,
+        source_index=event.index,
+    )
+
+
+def merge_repeats(steps: list[WalkStep]) -> list[WalkStep]:
+    """Identical consecutive failed steps become one step with `count`; indexes are renumbered."""
+    merged: list[WalkStep] = []
+    for step in steps:
+        last = merged[-1] if merged else None
+        if (
+            last is not None
+            and not step.ok
+            and not last.ok
+            and (last.label_es, last.text, last.node, last.edge, last.request_id)
+            == (step.label_es, step.text, step.node, step.edge, step.request_id)
+        ):
+            last.count += step.count
+        else:
+            merged.append(step.model_copy())
+    for i, step in enumerate(merged):
+        step.index = i
+    return merged
+
+
+def _error_of(data: dict) -> str | None:
+    result = data.get("result")
+    error = result.get("error") if isinstance(result, dict) else None
+    if isinstance(error, str):
+        return error
+    malformed = data.get("malformed")
+    return str(malformed) if malformed else None
+
+
+def _guard_step(event: SessionEvent, approve: str | None) -> WalkStep | None:
+    data = event.data
+    if "gate" in data:
+        approved = data.get("approved") is True
+        if approve in ("web", "cli"):
+            how = "web" if approve == "web" else "terminal"
+            return _step(
+                "human",
+                f"Pide aprobación ({how})",
+                event,
+                edge=("tools", "human"),
+                ok=approved,
+                text=f"Generación n.º {data.get('number')}: "
+                + ("aprobada" if approved else "rechazada"),
+            )
+        # No human is shown unless the session recorded one asking (web or cli).
+        rest = [c for c in event.concepts if c != "human-in-the-loop"]
+        if approve == "yes-flag":
+            return _step("tools", "Aprobado por --yes (sin humano)", event, concepts=["guardrails"])
+        return _step(
+            "tools", "Control de generaciones (sin canal de aprobación registrado)", event,
+            ok=approved, concepts=rest,
+        )  # fmt: skip
+    if "stop_reason" in data:
+        reason = data["stop_reason"]
+        return _step("agent", f"Límite: {reason}", event, ok=False, text=str(reason))
+    return None
+
+
+def _tool_result_step(event: SessionEvent) -> WalkStep:
+    data = event.data
+    tool = data.get("tool") or "llamada mal formada"
+    error = _error_of(data)
+    result = data.get("result") if isinstance(data.get("result"), dict) else {}
+    request_id = result.get("request_id")
+    if error is None and tool == "generate" and isinstance(request_id, str):
+        return _step(
+            "dllm",
+            "Genera con el dLLM",
+            event,
+            edge=("tools", "dllm"),
+            text=result.get("text") if isinstance(result.get("text"), str) else None,
+            concepts=[*event.concepts, "observability"],
+            request_id=request_id,
+        )
+    if error is not None:
+        return _step(
+            "agent", f"Error en {tool}", event, edge=("tools", "agent"), ok=False, text=error
+        )
+    body = result.get("text") if isinstance(result.get("text"), str) else None
+    return _step("agent", f"Resultado de {tool}", event, edge=("tools", "agent"), text=body)
+
+
+def _models(detail: Any) -> list[str]:
+    names: list[str] = []
+    start = detail.start or {}
+    model = start.get("model")
+    found = [model.get("model_key")] if isinstance(model, dict) else []
+    for event in detail.events:
+        result = event.data.get("result")
+        if event.kind == "tool_result" and isinstance(result, dict):
+            found.append(result.get("model"))
+    for name in found:
+        if isinstance(name, str) and name not in names:
+            names.append(name)
+    return names
+
+
+def _recorded_at(events: list[SessionEvent]) -> str | None:
+    t = events[0].t if events else None
+    return datetime.fromtimestamp(t, UTC).isoformat(timespec="seconds") if t else None
+
+
+def _agent_steps(detail: Any) -> list[WalkStep]:
+    approve = (detail.start or {}).get("approve")
+    graded = detail.grade is not None
+    steps: list[WalkStep] = []
+    for event in detail.events:
+        data, kind = event.data, event.kind
+        step: WalkStep | None = None
+        if kind == "start":
+            step = _step("agent", "Recibe la tarea", event, text=data.get("task"))
+        elif kind == "plan":
+            step = _step("agent", "Escribe un plan", event, text=data.get("text"))
+            # The loop records the plan right after the reply that holds it; it reads first.
+            if steps and steps[-1].label_es.startswith(("Llama a", "Responde")):
+                steps.insert(len(steps) - 1, step)
+                step = None
+        elif kind == "model_output":
+            calls = data.get("tool_calls") or []
+            if calls:
+                names = ", ".join(str(c.get("name")) for c in calls)
+                step = _step(
+                    "tools",
+                    f"Llama a {names}",
+                    event,
+                    edge=("agent", "tools"),
+                    ok=not data.get("malformed"),
+                    text=data.get("text") or None,
+                )
+            else:
+                step = _step("agent", "Responde", event, text=data.get("text"))
+        elif kind == "guard":
+            step = _guard_step(event, approve)
+        elif kind == "tool_result":
+            step = _tool_result_step(event)
+        elif kind == "end":
+            reason = data.get("stop_reason")
+            label = f"Termina: {reason}"
+            ok = True
+            if graded:
+                ok = bool(detail.grade.get("passed"))
+                label += " (aprobada)" if ok else " (no aprobada)"
+            step = _step(
+                "evaluation" if graded else "agent",
+                label,
+                event,
+                actor="agent",
+                text=data.get("answer"),
+                ok=ok,
+                concepts=[*event.concepts, *(["evaluation"] if graded else [])],
+            )
+        if step is not None:
+            steps.append(step)
+    return merge_repeats(steps)
+
+
+def agent_scenario(root: Path, session_id: str, chat_dir: Path, *, stand: bool) -> Scenario:
+    """The agent scenario: one recorded agent session as steps. A missing session (or root)
+    gives no steps and a `missing` text, never an exception."""
+    title = "Un agente que usa nuestras herramientas"
+    blurb = (
+        "Un agente (Qwen local) planifica, llama herramientas, pide aprobación humana para "
+        "generar con el dLLM y responde con lo que midió."
+    )
+    try:
+        detail = agent_session(Path(root), session_id)
+    except NotFound:
+        return Scenario(
+            id="agent",
+            title_es=title,
+            blurb_es=blurb,
+            source=ScenarioSource(
+                kind="agent", session_id=session_id, href=None, recorded_at=None,
+                models=[], note_es=None,
+            ),
+            steps=[],
+            missing=f"No se encontró la sesión {session_id} en {root}",
+            stand=stand,
+            chat_dir=chat_dir,
+        )  # fmt: skip
+    return Scenario(
+        id="agent",
+        title_es=title,
+        blurb_es=blurb,
+        source=ScenarioSource(
+            kind="agent",
+            session_id=session_id,
+            href=f"/agents/{session_id}",
+            recorded_at=_recorded_at(detail.events),
+            models=_models(detail),
+            note_es=None,
+        ),
+        steps=_agent_steps(detail),
+        missing=None,
+        stand=stand,
+        chat_dir=chat_dir,
+    )
+
+
+def concept_stops(scenarios: list[Scenario]) -> list[ConceptStops]:
+    """For every concept (in `CONCEPTS` order), the first step of each scenario that shows it."""
+    out = []
+    for concept in CONCEPTS:
+        stops = []
+        for scenario in scenarios:
+            hit = next((s for s in scenario.steps if concept.id in s.concepts), None)
+            if hit is not None:
+                stops.append(ConceptStop(scenario=scenario.id, step=hit.index))
+        out.append(
+            ConceptStops(
+                id=concept.id,
+                name_es=concept.name_es,
+                definition_es=concept.definition_es,
+                stops=stops,
+            )
+        )
+    return out
