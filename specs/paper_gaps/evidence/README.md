@@ -19,7 +19,7 @@ for checkpoint 1). The large per-word row files they produced (8-10 MB each) are
 
 ## `h4_word_mix/`: what Fast-dLLM v2 would add to H4
 
-- `mgsm_fertility.py` / `.out`: tokens per word and % multi-token words on the 200 MGSM questions per
+- `mgsm_fertility.py` / `mgsm_fertility.txt`: tokens per word and % multi-token words on the 200 MGSM questions per
   language (es, en, de, fr, ru), Qwen2.5 and Nemotron tokenizers.
 - `mgsm_pieces.py`, `bucket_rates.py`: word breaks per 100 words by tokens per word (1, 2, 3, 4+).
 - `decompose.py`: word-mix decomposition of the es−en gap at k = 4 and of the k = 1 → k = 4 rise, with a

@@ -63,7 +63,7 @@ Reported: identical items / 400, per language (from the report's per-item maps, 
 - **Why these languages.** de, fr and ru are the MGSM languages with a whitespace word boundary, a Hunspell dictionary (`scripts/fetch_dictionaries.py`) and Latin or Cyrillic script. bn has no dictionary; ja, zh and th have no spaces between words; sw and te gave capped or truncated outputs in the Nemotron experiment [measured: Nemotron checkpoint 2 RESULT.md].
 - **Spread of multi-token words.**
   - In Nemotron's own outputs, τ 1.5 [measured: `summary_broken_words_v2.csv` of `nemo-a-mgsm` and `nemo-b-mgsm11`]: en 7 %, fr 20 %, es 24 %, de 31 %, ru 58 %.
-  - On the 200 MGSM questions [measured: `evidence/h4_word_mix/mgsm_fertility.out`]:
+  - On the 200 MGSM questions [measured: `evidence/h4_word_mix/mgsm_fertility.txt`]:
 
     | Words | Tokenizer | en | fr | es | de | ru |
     |---|---|---|---|---|---|---|
