@@ -1965,6 +1965,8 @@ export interface components {
             id: "agent" | "personas" | "mcp";
             /** Missing */
             missing: string | null;
+            /** Pill Es */
+            pill_es: string;
             source: components["schemas"]["ScenarioSource"];
             /** Stand */
             stand: boolean;
@@ -2397,6 +2399,11 @@ export interface components {
                 "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation",
                 "persona" | "agent" | "claude" | "mcp_server" | "tools" | "human" | "chat_server" | "dllm" | "traces" | "evaluation"
             ] | null;
+            /**
+             * Generation
+             * @default false
+             */
+            generation: boolean;
             /** Index */
             index: number;
             /** Label Es */

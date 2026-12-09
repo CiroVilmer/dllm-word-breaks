@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.api.app import create_app
 from dllm_planners.api.concepts import CONCEPTS
+from dllm_planners.api.sessions import agent_session
 from dllm_planners.api.walkthrough import (
     agent_scenario,
     concept_stops,
@@ -24,7 +25,7 @@ GATED_LABELS = [
     "Pide aprobación (web)",
     "Genera con el dLLM",
     "Responde",
-    "Termina: answered",
+    "Termina: respondió",
 ]
 
 
@@ -183,7 +184,7 @@ PERSONA_LABELS = [
     "La persona escribe",
     "Entra a la cola y al batch",
     "El dLLM responde",
-    "La persona termina: max_turns",
+    "La persona termina: llegó al máximo de turnos",
 ]
 
 
@@ -287,3 +288,80 @@ def test_mcp_errors_are_not_ok_and_merge(tmp_path):
 def test_mcp_concept_has_stops(tmp_path):
     stops = {c.id: c.stops for c in concept_stops([mcp_case(tmp_path)])}
     assert stops["mcp"]
+
+
+def test_generation_flag_marks_only_the_reveal_steps(tmp_path):
+    agent = scenario(tmp_path / "a", approve="web")
+    assert [s.label_es for s in agent.steps if s.generation] == ["Genera con el dLLM"] * 2
+    sc, _ = persona_case(tmp_path / "p")
+    assert [s.label_es for s in sc.steps if s.generation] == ["El dLLM responde"] * 2
+    posted = [s for s in sc.steps if s.label_es == "Entra a la cola y al batch"]
+    assert posted and all(s.request_id and not s.generation for s in posted)
+    mcp = mcp_case(tmp_path)
+    assert [s.label_es for s in mcp.steps if s.generation] == ["Genera con el dLLM"]
+
+
+def test_agent_pill_and_blurb_claim_approval_only_with_a_human_gate(tmp_path):
+    web = scenario(tmp_path / "web", approve="web")
+    assert web.pill_es == "Agente con aprobación" and "aprobación humana" in web.blurb_es
+    for i, approve in enumerate(["yes-flag", None]):
+        sc = scenario(tmp_path / str(i), approve=approve)
+        assert sc.pill_es == "Agente con herramientas"
+        assert "aprobación" not in sc.blurb_es
+    root = tmp_path / "plain"
+    sid = make_agent_session(root, tmp_path / "plain-srv")  # --yes, no gate event
+    sc = agent_scenario(root, sid, tmp_path / "chat", stand=False)
+    assert sc.pill_es == "Agente con herramientas" and "aprobación" not in sc.blurb_es
+
+
+def test_other_pills_and_personas_blurb(tmp_path):
+    sc, _ = persona_case(tmp_path / "p")
+    assert sc.pill_es == "Chat con personas" and "modelos chicos" not in sc.blurb_es
+    assert mcp_case(tmp_path).pill_es == "Claude por MCP"
+
+
+def test_graded_end_is_spanish(tmp_path):
+    root = tmp_path / "agent-sessions"
+    sid = make_agent_session(root, tmp_path, eval=True)
+    detail = agent_session(root, sid)
+    sc = agent_scenario(root, sid, tmp_path / "chat", stand=False)
+    verdict = "pasó" if detail.grade.get("passed") else "no pasó"
+    assert sc.steps[-1].label_es == f"Termina: respondió · evaluación: {verdict}"
+    assert sc.steps[-1].node == "evaluation"
+
+
+def test_plan_text_is_not_repeated_in_the_next_call(tmp_path):
+    sc = scenario(tmp_path, approve="web")
+    plan, call = sc.steps[1], sc.steps[2]
+    assert plan.label_es == "Escribe un plan" and plan.text
+    assert call.label_es == "Llama a generate" and call.text is None
+
+
+def test_many_tools_are_counted_in_the_label(tmp_path):
+    root = tmp_path / "agent-sessions"
+    sid = make_agent_session(root, tmp_path)
+    path = root / sid / "transcript.jsonl"
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    out = next(e for e in events if e["kind"] == "model_output" and e["tool_calls"])
+    names = ["list_planners", "generate", "compare", "read_results", "generate"]
+    out["tool_calls"] = [{"name": n, "arguments": {}} for n in names]
+    out["text"] = ""
+    path.write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    sc = agent_scenario(root, sid, tmp_path / "chat", stand=False)
+    step = next(s for s in sc.steps if s.label_es.startswith("Llama a"))
+    assert step.label_es == "Llama a 4 herramientas"
+    assert step.text == "list_planners, generate, compare, read_results, generate"
+
+
+def test_config_with_a_missing_key_reports_the_scenario(tmp_path):
+    r = _app(tmp_path, "agent:\n  sessions_root: runs/x\n").get("/api/walkthrough")
+    assert r.status_code == 200
+    agent = r.json()["scenarios"][0]
+    assert agent["steps"] == [] and agent["missing"].startswith("No se pudo leer: KeyError")
+    assert agent["pill_es"] == "Agente con herramientas"
+
+
+def test_config_with_a_yaml_error_is_not_a_500(tmp_path):
+    r = _app(tmp_path, "agent: [unclosed\n  : :\n").get("/api/walkthrough")
+    assert r.status_code == 200
+    assert all(s["missing"] and s["steps"] == [] for s in r.json()["scenarios"])

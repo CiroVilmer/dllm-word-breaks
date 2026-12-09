@@ -4210,6 +4210,10 @@
             ],
             "title": "Missing"
           },
+          "pill_es": {
+            "title": "Pill Es",
+            "type": "string"
+          },
           "source": {
             "$ref": "#/components/schemas/ScenarioSource"
           },
@@ -4232,6 +4236,7 @@
         "required": [
           "id",
           "title_es",
+          "pill_es",
           "blurb_es",
           "source",
           "steps",
@@ -5817,6 +5822,11 @@
               }
             ],
             "title": "Edge"
+          },
+          "generation": {
+            "default": false,
+            "title": "Generation",
+            "type": "boolean"
           },
           "index": {
             "title": "Index",

@@ -42,6 +42,32 @@ ScenarioId = Literal["agent", "personas", "mcp"]
 
 CLIP_LIMIT = 280
 _ORDER = {c.id: i for i, c in enumerate(CONCEPTS)}
+# A model reply that calls more distinct tools than this gets a count as its label.
+MAX_NAMED_TOOLS = 3
+
+# Stop and end reasons written by the agent loop (agents/loop.py), the persona orchestrator and
+# the personas (agents/orchestrator.py, agents/personas.py), in Spanish; an unknown one is shown
+# as recorded.
+REASONS_ES = {
+    "answered": "respondió",
+    "max_turns": "llegó al máximo de turnos",
+    "max_agent_tokens": "llegó al máximo de tokens del agente",
+    "max_prompt_tokens": "llegó al máximo de tokens del prompt",
+    "interrupted": "se interrumpió",
+    "all_ended": "terminaron todas las personas",
+    "max_rounds": "llegó al máximo de rondas",
+    "max_turns_total": "llegó al máximo de turnos en total",
+    "persona_token_limit": "llegó al máximo de tokens de las personas",
+    "max_wall_s": "llegó al tiempo máximo",
+    "ended": "dio por terminada la conversación",
+    "prompt_limit": "llegó al límite del prompt",
+    "error": "error",
+}
+
+
+def reason_es(reason: Any) -> str:
+    """A recorded stop reason in Spanish (the raw value when it is not a known one)."""
+    return REASONS_ES.get(reason, str(reason)) if isinstance(reason, str) else str(reason)
 
 
 class StepBatch(BaseModel):
@@ -59,6 +85,9 @@ class WalkStep(BaseModel):
     truncated: bool
     concepts: list[str]
     request_id: str | None
+    # True only on the steps whose recorded reply the page reveals token by token (the dLLM's
+    # generation); `request_id` alone also marks steps that only link to a request.
+    generation: bool = False
     ok: bool
     count: int = 1
     batch: StepBatch | None = None
@@ -77,6 +106,7 @@ class ScenarioSource(BaseModel):
 class Scenario(BaseModel):
     id: ScenarioId
     title_es: str
+    pill_es: str
     blurb_es: str
     source: ScenarioSource
     steps: list[WalkStep]
@@ -124,6 +154,7 @@ def _step(
     ok: bool = True,
     concepts: Any = None,
     request_id: str | None = None,
+    generation: bool = False,
 ) -> WalkStep:
     shown, truncated = clip(text)
     return WalkStep(
@@ -136,6 +167,7 @@ def _step(
         truncated=truncated,
         concepts=_sorted_concepts(event.concepts if concepts is None else concepts),
         request_id=request_id,
+        generation=generation,
         ok=ok,
         source_index=event.index,
     )
@@ -195,7 +227,7 @@ def _guard_step(event: SessionEvent, approve: str | None) -> WalkStep | None:
         )  # fmt: skip
     if "stop_reason" in data:
         reason = data["stop_reason"]
-        return _step("agent", f"Límite: {reason}", event, ok=False, text=str(reason))
+        return _step("agent", f"Límite: {reason_es(reason)}", event, ok=False, text=str(reason))
     return None
 
 
@@ -214,6 +246,7 @@ def _tool_result_step(event: SessionEvent) -> WalkStep:
             text=result.get("text") if isinstance(result.get("text"), str) else None,
             concepts=[*event.concepts, "observability"],
             request_id=request_id,
+            generation=True,
         )
     if error is not None:
         return _step(
@@ -243,6 +276,45 @@ def _recorded_at(events: list[SessionEvent]) -> str | None:
     return datetime.fromtimestamp(t, UTC).isoformat(timespec="seconds") if t else None
 
 
+def has_human_gate(detail: Any) -> bool:
+    """Whether the session recorded a human being asked: an approval channel (web or cli) in the
+    start event and at least one `guard` event with a `gate`."""
+    approve = (detail.start or {}).get("approve")
+    return approve in ("web", "cli") and any(
+        e.kind == "guard" and "gate" in e.data for e in detail.events
+    )
+
+
+def _calls_step(event: SessionEvent) -> WalkStep:
+    """A model reply with tool calls. More than `MAX_NAMED_TOOLS` distinct tools: the label
+    counts them and the text lists every call (after the reply's own text, if any)."""
+    data = event.data
+    names = [str(c.get("name")) if isinstance(c, dict) else "?" for c in data["tool_calls"]]
+    distinct = list(dict.fromkeys(names))
+    text = data.get("text") or None
+    if len(distinct) > MAX_NAMED_TOOLS:
+        label = f"Llama a {len(distinct)} herramientas"
+        listed = ", ".join(names)
+        text = f"{text}\n\n{listed}" if text else listed
+    else:
+        label = f"Llama a {', '.join(names)}"
+    return _step(
+        "tools", label, event, edge=("agent", "tools"), ok=not data.get("malformed"), text=text
+    )
+
+
+def _drop_plan_text(step: WalkStep, plan: Any) -> None:
+    """The plan is the text of the reply just before it: once the plan step shows it, the reply
+    keeps only what is not the plan (the call list of a many-tools label, or nothing)."""
+    if not isinstance(plan, str) or not plan:
+        return
+    shown, _ = clip(plan)
+    if step.text == shown:
+        step.text, step.truncated = None, False
+    elif step.text and step.text.startswith(plan + "\n\n"):
+        step.text, step.truncated = clip(step.text[len(plan) + 2 :])
+
+
 def _agent_steps(detail: Any) -> list[WalkStep]:
     approve = (detail.start or {}).get("approve")
     graded = detail.grade is not None
@@ -256,20 +328,12 @@ def _agent_steps(detail: Any) -> list[WalkStep]:
             step = _step("agent", "Escribe un plan", event, text=data.get("text"))
             # The loop records the plan right after the reply that holds it; it reads first.
             if steps and steps[-1].label_es.startswith(("Llama a", "Responde")):
+                _drop_plan_text(steps[-1], data.get("text"))
                 steps.insert(len(steps) - 1, step)
                 step = None
         elif kind == "model_output":
-            calls = data.get("tool_calls") or []
-            if calls:
-                names = ", ".join(str(c.get("name")) for c in calls)
-                step = _step(
-                    "tools",
-                    f"Llama a {names}",
-                    event,
-                    edge=("agent", "tools"),
-                    ok=not data.get("malformed"),
-                    text=data.get("text") or None,
-                )
+            if data.get("tool_calls"):
+                step = _calls_step(event)
             else:
                 step = _step("agent", "Responde", event, text=data.get("text"))
         elif kind == "guard":
@@ -277,12 +341,11 @@ def _agent_steps(detail: Any) -> list[WalkStep]:
         elif kind == "tool_result":
             step = _tool_result_step(event)
         elif kind == "end":
-            reason = data.get("stop_reason")
-            label = f"Termina: {reason}"
+            label = f"Termina: {reason_es(data.get('stop_reason'))}"
             ok = True
             if graded:
                 ok = bool(detail.grade.get("passed"))
-                label += " (aprobada)" if ok else " (no aprobada)"
+                label += " · evaluación: " + ("pasó" if ok else "no pasó")
             step = _step(
                 "evaluation" if graded else "agent",
                 label,
@@ -297,21 +360,28 @@ def _agent_steps(detail: Any) -> list[WalkStep]:
     return merge_repeats(steps)
 
 
+# Copy that claims a human approval only when the session recorded one (`has_human_gate`).
+_AGENT_PILL = "Agente con herramientas"
+_AGENT_BLURB = "Un agente local llama a nuestras herramientas y responde con lo que midió."
+_AGENT_GATED_PILL = "Agente con aprobación"
+_AGENT_GATED_BLURB = (
+    "Un agente local llama a nuestras herramientas, pide aprobación humana para generar con el "
+    "dLLM y responde con lo que midió."
+)
+
+
 def agent_scenario(root: Path, session_id: str, chat_dir: Path, *, stand: bool) -> Scenario:
     """The agent scenario: one recorded agent session as steps. A missing session (or root)
     gives no steps and a `missing` text, never an exception."""
-    title = "Un agente que usa nuestras herramientas"
-    blurb = (
-        "Un agente (Qwen local) planifica, llama herramientas, pide aprobación humana para "
-        "generar con el dLLM y responde con lo que midió."
-    )
+    title = _PLACEHOLDERS["agent"][0]
     try:
         detail = agent_session(Path(root), session_id)
     except NotFound:
         return Scenario(
             id="agent",
             title_es=title,
-            blurb_es=blurb,
+            pill_es=_AGENT_PILL,
+            blurb_es=_AGENT_BLURB,
             source=ScenarioSource(
                 kind="agent", session_id=session_id, href=None, recorded_at=None,
                 models=[], note_es=None,
@@ -321,10 +391,12 @@ def agent_scenario(root: Path, session_id: str, chat_dir: Path, *, stand: bool) 
             stand=stand,
             chat_dir=chat_dir,
         )  # fmt: skip
+    gated = has_human_gate(detail)
     return Scenario(
         id="agent",
         title_es=title,
-        blurb_es=blurb,
+        pill_es=_AGENT_GATED_PILL if gated else _AGENT_PILL,
+        blurb_es=_AGENT_GATED_BLURB if gated else _AGENT_BLURB,
         source=ScenarioSource(
             kind="agent",
             session_id=session_id,
@@ -341,7 +413,8 @@ def agent_scenario(root: Path, session_id: str, chat_dir: Path, *, stand: bool) 
 
 
 _PERSONAS_TITLE = "Personas simuladas conversando con el dLLM"
-_PERSONAS_BLURB = "Usuarios simulados (modelos chicos) conversan con el servidor de chat."
+_PERSONAS_PILL = "Chat con personas"
+_PERSONAS_BLURB = "Usuarios simulados por un modelo local conversan con el servidor de chat."
 
 
 def _persona_models(detail: Any) -> list[str]:
@@ -402,11 +475,11 @@ def _persona_steps(detail: Any, persona: str, thread: Any) -> list[WalkStep]:
             steps.append(
                 _step("persona", "El dLLM responde", event,
                       edge=("dllm", "persona"), text=data.get("text"),
-                      ok=status in (None, "ok"), request_id=rid)
+                      ok=status in (None, "ok"), request_id=rid, generation=rid is not None)
             )  # fmt: skip
         elif kind == "persona_end":
             steps.append(
-                _step("persona", f"La persona termina: {data.get('reason')}", event)
+                _step("persona", f"La persona termina: {reason_es(data.get('reason'))}", event)
             )  # fmt: skip
     for i, step in enumerate(steps):
         step.index = i
@@ -421,7 +494,8 @@ def persona_scenario(
 
     def scenario(source: ScenarioSource, steps: list[WalkStep], missing: str | None) -> Scenario:
         return Scenario(
-            id="personas", title_es=_PERSONAS_TITLE, blurb_es=_PERSONAS_BLURB, source=source,
+            id="personas", title_es=_PERSONAS_TITLE, pill_es=_PERSONAS_PILL,
+            blurb_es=_PERSONAS_BLURB, source=source,
             steps=steps, missing=missing, stand=stand, chat_dir=chat_dir,
         )  # fmt: skip
 
@@ -447,6 +521,7 @@ def persona_scenario(
 
 
 _MCP_TITLE = "Claude usando nuestras herramientas por MCP"
+_MCP_PILL = "Claude por MCP"
 _MCP_BLURB = "Claude Code llama a las herramientas del servidor MCP y compara lo medido."
 _MCP_NOTE = (
     "El registro de llamadas es sin marcas de tiempo: los pasos van en el orden del archivo."
@@ -466,12 +541,13 @@ def _mcp_step(
     ok: bool = True,
     concepts: Any = (),
     request_id: str | None = None,
+    generation: bool = False,
 ) -> WalkStep:
     shown, truncated = clip(text)
     return WalkStep(
         index=0, actor=edge[0], node=edge[1], edge=edge, label_es=label, text=shown,
         truncated=truncated, concepts=_sorted_concepts(concepts), request_id=request_id,
-        ok=ok, source_index=source_index,
+        generation=generation, ok=ok, source_index=source_index,
     )  # fmt: skip
 
 
@@ -506,7 +582,7 @@ def mcp_scenario(
             note_es=note,
         )  # fmt: skip
         return Scenario(
-            id="mcp", title_es=_MCP_TITLE, blurb_es=_MCP_BLURB, source=source,
+            id="mcp", title_es=_MCP_TITLE, pill_es=_MCP_PILL, blurb_es=_MCP_BLURB, source=source,
             steps=merge_repeats(steps), missing=missing, stand=stand, chat_dir=chat_dir,
         )  # fmt: skip
 
@@ -552,7 +628,8 @@ def mcp_scenario(
             steps.append(
                 _mcp_step("Genera con el dLLM", ("tools", "dllm"), i, text=out.get("text"),
                           concepts=["tool", "observability"],
-                          request_id=rid if isinstance(rid, str) else None)
+                          request_id=rid if isinstance(rid, str) else None,
+                          generation=isinstance(rid, str))
             )  # fmt: skip
         else:
             steps.append(
@@ -601,85 +678,86 @@ def concept_stops(scenarios: list[Scenario]) -> list[ConceptStops]:
 
 
 _NOT_CONFIGURED = "No está configurado en configs/walkthrough.yaml"
-_NOT_BUILT = "Todavía no implementado: el escenario está configurado pero aún no se construye"
-_PLACEHOLDERS: dict[str, tuple[str, str]] = {
-    "agent": ("Un agente que usa nuestras herramientas", ""),
-    "personas": (
-        "Personas simuladas conversando con el dLLM",
-        "Usuarios simulados (modelos chicos) conversan con el servidor de chat.",
-    ),
-    "mcp": (
-        "Claude usando nuestras herramientas por MCP",
-        "Claude Code llama a las herramientas del servidor MCP y compara lo medido.",
-    ),
+# Title, pill and blurb of a scenario that has no session to read (the agent's are the ones
+# without an approval claim).
+_PLACEHOLDERS: dict[str, tuple[str, str, str]] = {
+    "agent": ("Un agente que usa nuestras herramientas", _AGENT_PILL, _AGENT_BLURB),
+    "personas": (_PERSONAS_TITLE, _PERSONAS_PILL, _PERSONAS_BLURB),
+    "mcp": (_MCP_TITLE, _MCP_PILL, _MCP_BLURB),
 }
 
 
 def load_walkthrough_config(path: Path) -> dict:
-    """The walkthrough config; a missing or empty file is an empty config."""
+    """The walkthrough config; a missing, empty or unparsable file is an empty config (the page
+    then lists every scenario as not configured instead of failing)."""
     path = Path(path)
     if not path.is_file():
         return {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return {}
     return data if isinstance(data, dict) else {}
 
 
-def _placeholder(kind: ScenarioId, config: dict, root: Path) -> Scenario:
-    title, blurb = _PLACEHOLDERS[kind]
-    entry = config.get(kind)
-    cfg = entry if isinstance(entry, dict) else {}
+def _placeholder(kind: ScenarioId, root: Path, missing: str = _NOT_CONFIGURED) -> Scenario:
+    title, pill, blurb = _PLACEHOLDERS[kind]
     return Scenario(
         id=kind,
         title_es=title,
+        pill_es=pill,
         blurb_es=blurb,
         source=ScenarioSource(
             kind=kind, session_id=None, href=None, recorded_at=None, models=[], note_es=None
         ),
         steps=[],
-        missing=_NOT_BUILT if entry else _NOT_CONFIGURED,
-        stand=bool(cfg.get("stand", False)),
-        chat_dir=Path(root) / cfg.get("chat_dir", "runs/chat"),
+        missing=missing,
+        stand=False,
+        chat_dir=Path(root) / "runs/chat",
+    )
+
+
+def _build_one(kind: ScenarioId, entry: dict, root: Path) -> Scenario:
+    chat_dir = root / entry.get("chat_dir", "runs/chat")
+    stand = bool(entry.get("stand", False))
+    if kind == "agent":
+        return agent_scenario(
+            root / entry["sessions_root"], str(entry["session"]), chat_dir, stand=stand
+        )
+    if kind == "personas":
+        return persona_scenario(
+            root / entry["sessions_root"],
+            str(entry["session"]),
+            str(entry["persona"]),
+            chat_dir,
+            stand=stand,
+        )
+    return mcp_scenario(
+        root / entry["calls"],
+        root / entry["result"],
+        chat_dir,
+        str(entry.get("task_es", "")),
+        str(entry.get("task_note_es", "")),
+        stand=stand,
     )
 
 
 def build_walkthrough(config: dict, root: Path = ROOT) -> Walkthrough:
-    """The three scenarios in fixed order (agent, personas, mcp); one that is not in the config
-    is listed with a `missing` text so the page can say so."""
+    """The three scenarios in fixed order (agent, personas, mcp); one that is not in the config,
+    or whose block cannot be read, is listed with a `missing` text so the page can say so."""
     root = Path(root)
-    agent = config.get("agent")
-    if isinstance(agent, dict):
-        first = agent_scenario(
-            root / agent["sessions_root"],
-            str(agent["session"]),
-            root / agent.get("chat_dir", "runs/chat"),
-            stand=bool(agent.get("stand", False)),
-        )
-    else:
-        first = _placeholder("agent", {}, root)
-    personas = config.get("personas")
-    if isinstance(personas, dict):
-        second = persona_scenario(
-            root / personas["sessions_root"],
-            str(personas["session"]),
-            str(personas["persona"]),
-            root / personas.get("chat_dir", "runs/chat"),
-            stand=bool(personas.get("stand", False)),
-        )
-    else:
-        second = _placeholder("personas", {}, root)
-    mcp = config.get("mcp")
-    if isinstance(mcp, dict):
-        third = mcp_scenario(
-            root / mcp["calls"],
-            root / mcp["result"],
-            root / mcp.get("chat_dir", "runs/chat"),
-            str(mcp.get("task_es", "")),
-            str(mcp.get("task_note_es", "")),
-            stand=bool(mcp.get("stand", False)),
-        )
-    else:
-        third = _placeholder("mcp", {}, root)
-    scenarios = [first, second, third]
+    scenarios: list[Scenario] = []
+    kinds: tuple[ScenarioId, ...] = ("agent", "personas", "mcp")
+    for kind in kinds:
+        entry = config.get(kind)
+        if not isinstance(entry, dict):
+            scenarios.append(_placeholder(kind, root))
+            continue
+        try:
+            scenarios.append(_build_one(kind, entry, root))
+        except Exception as exc:  # one broken block must not take the whole page down
+            missing = f"No se pudo leer: {type(exc).__name__}: {exc}"
+            scenarios.append(_placeholder(kind, root, missing))
     for scenario in scenarios:
         _apply_config_note(scenario, config.get(scenario.id))
     return Walkthrough(scenarios=scenarios, concepts=concept_stops(scenarios))
