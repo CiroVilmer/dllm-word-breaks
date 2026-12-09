@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.api.app import create_app
 from dllm_planners.api.concepts import CONCEPTS
-from dllm_planners.api.walkthrough import agent_scenario, concept_stops
+from dllm_planners.api.walkthrough import agent_scenario, concept_stops, persona_scenario
 from dllm_planners.models.fake import FakeTokenizer
-from tests.support.sessions import make_agent_session
+from tests.support.sessions import make_agent_session, make_persona_session
 
 GATED_LABELS = [
     "Recibe la tarea",
@@ -168,3 +168,56 @@ def test_config_note_reaches_the_source(tmp_path):
     scenarios = client.get("/api/walkthrough").json()["scenarios"]
     assert scenarios[0]["source"]["note_es"] == note
     assert scenarios[1]["source"]["note_es"] is None
+
+
+PERSONA_LABELS = [
+    "Arranca la simulación",
+    "La persona escribe",
+    "Entra a la cola y al batch",
+    "El dLLM responde",
+    "La persona escribe",
+    "Entra a la cola y al batch",
+    "El dLLM responde",
+    "La persona termina: max_turns",
+]
+
+
+def persona_case(tmp_path, persona="a", peers=None):
+    root = tmp_path / "persona-sessions"
+    sid, chat = make_persona_session(root, tmp_path)
+    if peers is not None:  # rewrite the first reply of persona a to name its batch peers
+        path = root / sid / "personas.jsonl"
+        lines = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+        first = next(e for e in lines if e["kind"] == "reply" and e["persona"] == "a")
+        first["record"]["batch_peers"] = peers(lines)
+        path.write_text("\n".join(json.dumps(e) for e in lines) + "\n", encoding="utf-8")
+    return persona_scenario(root, sid, persona, chat, stand=True), sid
+
+
+def test_persona_thread_steps(tmp_path):
+    sc, sid = persona_case(tmp_path)
+    assert sc.missing is None
+    assert [s.label_es for s in sc.steps] == PERSONA_LABELS
+    assert [s.index for s in sc.steps] == list(range(len(sc.steps)))
+    replies = [s for s in sc.steps if s.label_es == "El dLLM responde"]
+    assert len(replies) == 2 and all(s.request_id for s in replies)
+    assert sc.steps[0].text.startswith("2 personas")
+    assert sc.source.href == f"/personas/{sid}/a"
+    assert sc.id == "personas"
+
+
+def test_batch_peers_name_other_personas(tmp_path):
+    def peers(lines):
+        return [
+            next(e["request_id"] for e in lines if e["kind"] == "posted" and e["persona"] == "b")
+        ]
+
+    sc, _ = persona_case(tmp_path, peers=peers)
+    posted = [s for s in sc.steps if s.label_es == "Entra a la cola y al batch"]
+    assert posted[0].batch.size == 2 and posted[0].batch.peers == ["b"]
+    assert posted[1].batch.size == 1 and posted[1].batch.peers == []
+
+
+def test_unknown_persona_is_missing(tmp_path):
+    sc, _ = persona_case(tmp_path, persona="nadie")
+    assert sc.steps == [] and "nadie" in sc.missing

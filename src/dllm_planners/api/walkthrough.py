@@ -20,7 +20,7 @@ from dllm_planners.api.concepts import CONCEPTS
 from dllm_planners.api.errors import NotFound
 from dllm_planners.api.models import SampleBundle
 from dllm_planners.api.routes import BAD_REQUEST, NOT_FOUND, _errors
-from dllm_planners.api.sessions import SessionEvent, agent_session
+from dllm_planners.api.sessions import SessionEvent, agent_session, persona_session
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.serving.store import ServerStore
 from dllm_planners.trace.manifest import ROOT
@@ -339,6 +339,112 @@ def agent_scenario(root: Path, session_id: str, chat_dir: Path, *, stand: bool) 
     )
 
 
+_PERSONAS_TITLE = "Personas simuladas conversando con el dLLM"
+_PERSONAS_BLURB = "Usuarios simulados (modelos chicos) conversan con el servidor de chat."
+
+
+def _persona_models(detail: Any) -> list[str]:
+    start = next((e for e in detail.events if e.kind == "start"), None)
+    info = start.data.get("info") if start else None
+    persona_model = (detail.run or {}).get("persona_model")
+    found = [
+        persona_model.get("model_key") if isinstance(persona_model, dict) else None,
+        info.get("model_key") if isinstance(info, dict) else None,
+    ]
+    return list(dict.fromkeys(n for n in found if isinstance(n, str)))
+
+
+def _persona_steps(detail: Any, persona: str, thread: Any) -> list[WalkStep]:
+    owner = {  # request id -> persona id, from every thread's `posted` events
+        e.data["request_id"]: t.id
+        for t in detail.threads
+        for e in t.events
+        if e.kind == "posted" and isinstance(e.data.get("request_id"), str)
+    }
+    records = {
+        e.data["request_id"]: e.data.get("record")
+        for e in thread.events
+        if e.kind == "reply" and isinstance(e.data.get("request_id"), str)
+    }
+    steps: list[WalkStep] = []
+    for event in detail.events:
+        if event.kind == "start":
+            n = len(event.data.get("personas") or [])
+            model = (event.data.get("info") or {}).get("model_key")
+            steps.append(
+                _step("chat_server", "Arranca la simulación", event,
+                      text=f"{n} personas" + (f", {model}" if model else ""))
+            )  # fmt: skip
+    for event in thread.events:
+        data, kind = event.data, event.kind
+        rid = data.get("request_id") if isinstance(data.get("request_id"), str) else None
+        if kind == "message":
+            steps.append(
+                _step("chat_server", "La persona escribe", event,
+                      edge=("persona", "chat_server"), text=data.get("text"))
+            )  # fmt: skip
+        elif kind == "posted":
+            step = _step(
+                "dllm", "Entra a la cola y al batch", event,
+                edge=("chat_server", "dllm"), request_id=rid,
+            )  # fmt: skip
+            record = records.get(rid)
+            peers = record.get("batch_peers") if isinstance(record, dict) else None
+            if isinstance(peers, list):
+                others = [p for p in dict.fromkeys(peers) if p != rid]
+                names = [owner[p] for p in others if p in owner]
+                step.batch = StepBatch(size=len(others) + 1, peers=names)
+            steps.append(step)
+        elif kind == "reply":
+            record = data.get("record")
+            status = record.get("status") if isinstance(record, dict) else None
+            steps.append(
+                _step("persona", "El dLLM responde", event,
+                      edge=("dllm", "persona"), text=data.get("text"),
+                      ok=status in (None, "ok"), request_id=rid)
+            )  # fmt: skip
+        elif kind == "persona_end":
+            steps.append(
+                _step("persona", f"La persona termina: {data.get('reason')}", event)
+            )  # fmt: skip
+    for i, step in enumerate(steps):
+        step.index = i
+    return steps
+
+
+def persona_scenario(
+    root: Path, session_id: str, persona: str, chat_dir: Path, *, stand: bool
+) -> Scenario:
+    """The persona scenario: one persona's thread of a recorded simulated-users session. A missing
+    session or persona gives no steps and a `missing` text, never an exception."""
+
+    def scenario(source: ScenarioSource, steps: list[WalkStep], missing: str | None) -> Scenario:
+        return Scenario(
+            id="personas", title_es=_PERSONAS_TITLE, blurb_es=_PERSONAS_BLURB, source=source,
+            steps=steps, missing=missing, stand=stand, chat_dir=chat_dir,
+        )  # fmt: skip
+
+    blank = ScenarioSource(
+        kind="personas", session_id=session_id, href=None, recorded_at=None, models=[], note_es=None
+    )
+    try:
+        detail = persona_session(Path(root), session_id)
+    except NotFound:
+        return scenario(blank, [], f"No se encontró la sesión {session_id} en {root}")
+    thread = next((t for t in detail.threads if t.id == persona and t.events), None)
+    if thread is None:
+        return scenario(blank, [], f"La sesión {session_id} no tiene la persona {persona}")
+    source = ScenarioSource(
+        kind="personas",
+        session_id=session_id,
+        href=f"/personas/{session_id}/{persona}",
+        recorded_at=_recorded_at(detail.events or thread.events),
+        models=_persona_models(detail),
+        note_es=None,
+    )
+    return scenario(source, _persona_steps(detail, persona, thread), None)
+
+
 def concept_stops(scenarios: list[Scenario]) -> list[ConceptStops]:
     """For every concept (in `CONCEPTS` order), the first step of each scenario that shows it."""
     out = []
@@ -415,7 +521,18 @@ def build_walkthrough(config: dict, root: Path = ROOT) -> Walkthrough:
         )
     else:
         first = _placeholder("agent", {}, root)
-    scenarios = [first, _placeholder("personas", config, root), _placeholder("mcp", config, root)]
+    personas = config.get("personas")
+    if isinstance(personas, dict):
+        second = persona_scenario(
+            root / personas["sessions_root"],
+            str(personas["session"]),
+            str(personas["persona"]),
+            root / personas.get("chat_dir", "runs/chat"),
+            stand=bool(personas.get("stand", False)),
+        )
+    else:
+        second = _placeholder("personas", {}, root)
+    scenarios = [first, second, _placeholder("mcp", config, root)]
     for scenario in scenarios:
         _apply_config_note(scenario, config.get(scenario.id))
     return Walkthrough(scenarios=scenarios, concepts=concept_stops(scenarios))
