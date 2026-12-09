@@ -6,9 +6,9 @@
 # scripts/batch_agreement.py --replicate compares it token by token with the original:
 #   co-reveal top-k k = 2 (count rule top-k, grouping co-reveal), Fast-dLLM v2 7B, batched engine,
 #   batch 16, finished rows keep (the bench default), greedy, seed 0.
-# k = 2 is the cell the arms are measured against and the cheapest checkpoint 1 MGSM cell (1,079 s,
-# results/comparison-final/checkpoint-1/COST.md). Copied from cp1-main-mgsm.yaml: the same -main
-# dataset (es and en in one file, 200 main pairs), max_new_tokens and seeds, so the canonical batches
+# k = 2 is the cell the arms are measured against, and cheaper than the other cross-VM cells (k = 1
+# 1,863 s and threshold 1,369 s against 1,079 s on MGSM, results/comparison-final/checkpoint-1/COST.md).
+# Copied from cp1-main-mgsm.yaml: the same -main dataset (es and en in one file, 200 main pairs), max_new_tokens and seeds, so the canonical batches
 # hold the same items as in checkpoint 1. No other cell is rerun (Ciro, 2026-12-09).
 # Plan: uv run python scripts/bench.py plan configs/experiments/gap-h2-mgsm.yaml --check-prompts
 name: gap-h2-mgsm

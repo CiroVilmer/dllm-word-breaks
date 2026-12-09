@@ -22,7 +22,7 @@ Checkpoint 4's PARD replicate matched 400 / 400, but both of its runs were on `f
 
 **The cell.** `configs/experiments/gap-h2-mgsm.yaml`: Fast-dLLM v2 7B, count rule top-k × grouping co-reveal, k = 2, MGSM main (es and en, 200 pairs), engine `batched`, batch 16, finished rows `keep`, the settings and dataset of `cp1-main-mgsm.yaml`. So the canonical batches hold the same items as checkpoint 1's `k2-b16` cell.
 
-**Why only this cell** (Ciro, 2026-12-09: no IFEval, no reruns of planners without a stated need). The question is whether the two machines compute the same tokens. Every planner runs the same forward kernels on the same weights, so one cell tests the machines. k = 2 is the arms' reference and the cheapest checkpoint 1 MGSM cell (1,079 s) [measured: `checkpoint-1/COST.md`]. That one cell answers for the other planners only under a [hypothesis]: a machine difference would show up in any planner's forwards.
+**Why only this cell** (Ciro, 2026-12-09: no IFEval, no reruns of planners without a stated need). The question is whether the two machines compute the same tokens. Every planner runs the same forward kernels on the same weights, so one cell tests the machines. k = 2 is the reference the arms are measured against; it is also cheaper than the other cross-VM cells, k = 1 and threshold τ = 0.9 (MGSM: 1,079 s against 1,863 and 1,369) [measured: `checkpoint-1/COST.md`]. That one cell answers for the other planners only under a [hypothesis]: a machine difference would show up in any planner's forwards.
 
 **Code between the runs.** From `6276f06` (checkpoint 1) to `HEAD`, the Fast-dLLM v2 path is unchanged. The changes in `decoding/`, `tokenization/` and the model registry concern Nemotron and adapters only, and `uv.lock` only adds packages (accelerate, peft, mcp and others), with torch and transformers unchanged [measured: `git diff --stat` and the lockfile diff, 2026-12-09]. A mismatch can still come from the machine or from an added package (e.g. accelerate on the load path) [hypothesis]; this design does not separate the two.
 
@@ -92,8 +92,9 @@ Per language L and setting: word breaks per 100 words, the word_break metric, as
 - **Figure:** Δ_L (with its 95 % CI) against m_L, one point per language, one panel per model.
 - **Word-mix decomposition** (descriptive, the co-metric that answers "Spanish or fertility?"):
   - Per language and setting, word breaks per 100 words within each token-count group: 1, 2 and 3 or more tokens per word. The groups use each word's `n_tokens` from the per-word `broken_words@2` rows. Single-token words never broke in the cells checked [measured: `evidence/h4_word_mix/`].
-  - For C_L: the share explained by word mix alone, a Kitagawa-Oaxaca split (C_L into "L has more multi-token words" and "L breaks more at equal token count"). Computed twice, with English's group rates and with L's group rates as the reference. Both shares are reported with a paired item bootstrap CI.
-  - The reading: a share near 1 means the excess rise of L over English is what its word mix predicts; a share well below 1 means L breaks more than English even at equal token count.
+  - For C_L: a Kitagawa-Oaxaca split into a **composition** part ("L has more multi-token words") and a **within-group** part ("L breaks more at equal token count"). Each part is reported signed, in word breaks per 100 words, with a paired item bootstrap CI. It is computed twice: once with English's group rates as the reference, once with L's.
+  - **The share** (composition / C_L) is reported only for a language whose C_L is labelled "yes" (95 % CI above 0). Bootstrap draws with C_L ≤ 0 are counted and reported, never dropped silently. When C_L is not "yes", only the two signed parts are reported: a share of an absent or reversed excess has no reading.
+  - The reading: a within-group part whose CI excludes 0 on the positive side means L breaks more than English even at equal token count; a within-group part near 0 means the excess is what L's answer word mix predicts.
   - Prototype: `evidence/h4_word_mix/decompose.py`. On existing cells at k = 4 vs k = 1 [measured, exploratory, 200 pairs, 2,000 resamples], the share explained for es is: Fast-dLLM v2 0.39 [0.29, 0.80] (English reference) to 0.94 [0.90, 0.96] (Spanish reference); Nemotron (AR standing in for k = 1) 0.59 [0.43, 0.80] to 0.88 [0.83, 0.94].
 - **Also:** the rise per 100 *multi-token* words, k = 4 minus k = 1 (`broken_per_100_multi`, all subtypes, descriptive). It is less diluted than the per-word rate when a cell degenerates into repetition.
 - Spearman ρ between Δ_L and m_L over the 5 languages is printed as a description. Five languages are a chosen set, not a sample of languages, so no p-value is reported.
@@ -111,10 +112,10 @@ Per language L and setting: word breaks per 100 words, the word_break metric, as
 
 ### 3.5 Batch-composition replicate (H7, no new cell)
 
-- On Nemotron, the es and en k = 4 cells of this spec repeat `nemo-a-mgsm`'s `k4-b32` cell: same prompts, same machine. The only change is the batch composition (five languages sorted by prompt length instead of two).
+- On Nemotron, the es and en k = 4 cells of this spec repeat `nemo-a-mgsm`'s `k4-b32` cell: same prompts, same machine (`fs-l4`). Two things change: the batch composition (five languages sorted by prompt length instead of two), and the code revision. `nemo-a-mgsm` ran at commit `9f8992b`. Since then the Nemotron batch decoder gained conf_scale, adapters and an opt-in row compaction (`git diff 9f8992b HEAD`: `models/nemotron_batch.py` +387/−35 lines, `bench/execute.py`, `uv.lock` additions) [measured]. The defaults are meant to leave the decode unchanged [hypothesis, untested for this cell]. So this is a joint revision-and-batch replicate: a token difference cannot be attributed to the batch composition alone. Both commits are reported.
 - Reported: identical items / 400 (`batch_agreement.py --replicate --intersect`, same batch size 32; the item ids match), and both word-break rates and scores side by side with their difference.
-- This measures how much a change of batch composition moves the outputs on that machine: the run-to-run variation that a second greedy seed cannot show (section 5).
-- If `gap-h4-v2-mgsm5` runs, its es and en cells do the same for checkpoint 1's k = 1 and k = 4 cells. There the machine also differs, so it is read together with H2.
+- It bounds, on one machine, how much the outputs move between two runs that differ in batch composition and code revision: the run-to-run variation that a second greedy seed cannot show (section 5).
+- `gap-h4-v2-mgsm5`'s es and en cells repeat checkpoint 1's k = 1 and k = 4 cells (table 37's MGSM row) with another batch composition, **on another VM** (`fs-l4` instead of `dllm-research-l4`) and at another commit. It is a cross-VM, changed-batch replicate, read together with H2, which isolates the VM at fixed batches.
 
 ### 3.6 Scores (descriptive)
 
@@ -126,13 +127,13 @@ MGSM accuracy per language at k = 1 and k = 4, with `final_answer` (primary, as 
 - **P2.** C_de and C_ru "yes". C_fr smaller than C_es (fewer multi-token words), label uncertain.
 - **P3.** Δ_ru is the largest point estimate; ρ(Δ_L, m_L) > 0.
 - **P4.** The es/en k = 4 replicate (section 3.5) is not token-identical on all 400 items, but its word-break rates stay within ±0.5 per 100 words of `nemo-a-mgsm`'s.
-- **P5** (word-mix prediction). These are Nemotron's k = 4 rates per token-count group in `nemo-a-mgsm`, applied to each language's MGSM word mix. They predict k = 4 word breaks per 100 words of fr 1.2-1.8, es 1.9-2.9, de 2.8-4.1, ru 6.0-8.6. The range comes from using the Spanish or the English group rates [hypothesis: computed by a subagent, `evidence/h4_word_mix/`]. A language far above its range breaks more than its word mix explains.
+- **P5** (a question-based forecast). These are Nemotron's k = 4 rates per token-count group in `nemo-a-mgsm`, applied to the word mix of each language's MGSM **questions**. They predict k = 4 word breaks per 100 words of fr 1.2-1.8, es 1.9-2.9, de 2.8-4.1, ru 6.0-8.6. The range comes from using the Spanish or the English group rates [hypothesis: computed by a subagent, `evidence/h4_word_mix/`]. The answers' word mix can differ from the questions', so P5 is only a forecast. The claim about breaks at equal token count uses the observed answer word mix (section 3.4), never this forecast.
 
 ### 3.8 Limitations, stated now
 
 - **Detector.** det2 is unvalidated outside es and en. Its floor without co-reveal differs by language: Nemotron AR, non_word + splice per 100 words: en 0.01, fr 0.05, es 0.08, ru 0.40, de 0.48 [measured: `nemo-a-mgsm`, `nemo-b-mgsm11`]. The k = 4 − k = 1 difference removes each language's floor, but not a difference in the detector's sensitivity (German compounds, Russian morphology and dictionary coverage) [hypothesis].
 - **Languages differ** in more than fertility: training data, the translation of the benchmark, baseline accuracy.
-- **Russian on Nemotron** is the highest-fertility language, and also one the training data barely covers. The Ministral 3 base card lists 11 languages without Russian, and the multilingual SFT has no Russian [reported in `vault/10-research/investigations/2026-12-01-training-data-nemotron-fastdllm.md`, partly via subagent]. Its Δ_ru mixes fertility with less training. Fast-dLLM v2 (Qwen2.5 base) does not have this confound for Russian [hypothesis].
+- **Russian on Nemotron:** the documented coverage differs by training stage [reported in `vault/10-research/investigations/2026-12-01-training-data-nemotron-fastdllm.md`, partly via subagent]. Russian is among the 15 languages of Nemotron Nano 2's pretraining data. It is absent from the Ministral 3 base card's list of 11 languages and from the 6 languages of Super's SFT. How much Russian the 3B model saw is unknown. So whether Δ_ru also reflects less training in Russian is unknown, and Δ_ru is not read as fertility alone.
 - **Dilution.** When a cell degenerates into repetition, duplicates replace words and the per-word break rate falls. On Fast-dLLM v2 Spanish MGSM, k = 4 → k = 8: breaks 7.24 → 4.00 per 100 words while duplicates rise 11.9 → 59.9 [measured: checkpoint 1]. Duplicates per 100 words and the loop-sample rate are reported per language next to Δ_L, as in table 37.
 - **One model** per spec, 200 problems, one seed, greedy.
 
@@ -150,7 +151,7 @@ Ciro approved `gap-h4-v2-mgsm5.yaml` on 2026-12-09 after the evaluation below. S
 - On v2, the word-mix share of the Spanish excess rise could be anywhere from 0.39 to 0.94, depending on the reference; on Nemotron, from 0.59 to 0.88. The CIs overlap (section 3.4).
 - **For running v2** [hypothesis]:
   - The headline is v2's. The part of its Spanish excess that word mix does not explain may be larger than Nemotron's, and Nemotron's five-language trend cannot speak for it. v2 in de, fr and ru shows whether that extra also appears in other languages v2 was not adapted on.
-  - Its es/en cells give a same-machine replicate of table 37's MGSM row under another batch composition.
+  - Its es/en cells give a cross-VM, changed-batch replicate of table 37's MGSM row (section 3.5).
 - **Against** [hypothesis]:
   - The difference from Nemotron rests on overlapping CIs.
   - v2's de, fr and ru ability is unmeasured. At k = 4 its Spanish accuracy is already 12 %, so a collapse in de, fr or ru would measure breaks on degraded text.

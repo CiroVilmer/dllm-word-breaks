@@ -66,7 +66,7 @@ Total de GPU: **~5,3-5,5 L4-h** (G1 + G2 + G3 + G4), unos 4,5-5 USD a ~0,85 USD/
 
 - **Planner:** count rule top-k (k = 2) × grouping `co-reveal`, sin brazo. Modelo Fast-dLLM v2 7B, engine `batched`, B = 16, filas terminadas `keep`, greedy, semilla 0, tope 512. Datos: MGSM main, es y en (400 ítems). Spec `configs/experiments/gap-h2-mgsm.yaml`.
 - **Misma configuración que el checkpoint 1:** su `cell_id` es `7b62fe0222d0`, igual al de la celda `k2-b16` de `cp1-main-mgsm` `[medido: plan e items.csv, 2026-12-09]`.
-- **Por qué esta y ninguna otra:** la pregunta es si las dos VMs calculan los mismos tokens. Todos los planners usan los mismos forwards, así que alcanza con una celda. k = 2 es la referencia de los brazos (R3) y la celda más barata del checkpoint 1 en MGSM (1.079 s) `[medido: checkpoint-1/COST.md]`. No se repiten k = 1, threshold ni IFEval (Ciro, 2026-12-09).
+- **Por qué esta y ninguna otra:** la pregunta es si las dos VMs calculan los mismos tokens. Todos los planners usan los mismos forwards, así que alcanza con una celda. k = 2 es la referencia de los brazos (R3), y más barata que las otras celdas que mezclan VMs: 1.079 s contra 1.863 de k = 1 y 1.369 de threshold, en MGSM `[medido: checkpoint-1/COST.md]`. No se repiten k = 1, threshold ni IFEval (Ciro, 2026-12-09).
 - **Comparación** (laptop): `batch_agreement.py --replicate` contra `../dllm-planners-analysis/runs/cp1-main-mgsm-fast-dllm-v2-7b-k2-b16-s0`. Lecturas fijadas en el preregistro §2: 400/400 idénticos significa que la mezcla de VMs no cambia los tokens de esa celda. Con menos, se reporta el tamaño y Ciro decide si se repite algo más.
 
 ## G2 y G3: H4 en Nemotron 3B y en Fast-dLLM v2 7B
