@@ -15,10 +15,8 @@ import { isEditable } from "@/components/viewer/isEditable";
 import {
   apiForBrowser,
   type NodeId,
-  type SampleBundle,
   type Scenario,
   type ScenarioId,
-  type WalkStep,
   type Walkthrough,
 } from "@/lib/api/client";
 import {
@@ -31,12 +29,15 @@ import {
 import {
   SPEEDS,
   activeGraph,
+  generationId,
   initialState,
   jumpTo,
+  needsFetch,
   next,
   prev,
   stepDelayMs,
   usedNodes,
+  type Fetched,
   type PlayerState,
 } from "@/lib/walkthrough/player";
 import { revealPlan } from "@/lib/walkthrough/reveal";
@@ -44,13 +45,6 @@ import { ChatColumn, useReducedMotion } from "./ChatColumn";
 import { ConceptGrid } from "./ConceptGrid";
 import { SystemDiagram } from "./SystemDiagram";
 import s from "./Walkthrough.module.css";
-
-/** Pill labels of the three scenarios (fixed copy of the page). */
-const PILL: Record<ScenarioId, string> = {
-  agent: "Agente con aprobación",
-  personas: "Chat con personas",
-  mcp: "Claude por MCP",
-};
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -116,14 +110,12 @@ const REVEAL_MAX_MS = 8000;
 const FETCH_TIMEOUT_MS = 5000;
 /** Stand mode: how long the controls stay visible without pointer movement. */
 const IDLE_MS = 5000;
+/** A failed bundle is fetched again when its step comes back after this long. */
+const RETRY_MS = 30000;
+/** Stand mode: a visitor's pause ends after this long without pointer or key input. */
+const RESUME_MS = 60000;
 
-type Fetched = SampleBundle | "error";
-
-/** A step the chat draws as the dLLM's generation and that has a stored trace. */
-function generationId(step: WalkStep | null | undefined): string | null {
-  if (!step || !step.request_id) return null;
-  return step.node === "dllm" || step.actor === "dllm" ? step.request_id : null;
-}
+const failed = (): Fetched => ({ failedAt: Date.now() });
 
 type Shown = { key: string; state: LiveState; forward: number; tokens: number };
 
@@ -178,7 +170,8 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
   const names = useMemo(() => new Map(w.concepts.map((x) => [x.id, x.name_es])), [w]);
 
   // Bundles of the generation steps (the current one and the next one, prefetched), keyed by
-  // "scenario/request id". Fetched from the browser; a failure or a timeout is stored as "error".
+  // "scenario/request id". Fetched from the browser; a failure or a timeout is stored with its
+  // time and fetched again once it is older than RETRY_MS (when the step comes back).
   const [bundles, setBundles] = useState<Record<string, Fetched>>({});
   const rid = generationId(step);
   const nextRid = useMemo(() => {
@@ -198,14 +191,23 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     for (const id of [rid, nextRid]) {
       if (!id) continue;
       const key = `${scenarioId}/${id}`;
-      if (bundles[key] !== undefined) continue;
+      const before = bundles[key];
+      if (!needsFetch(before, Date.now(), RETRY_MS)) continue;
+      // Stores the outcome unless a newer one is already there (a late success still replaces
+      // the timeout's failure).
       const put = (v: Fetched) => {
-        if (!cancelled) setBundles((b) => (b[key] === undefined ? { ...b, [key]: v } : b));
+        if (cancelled) return;
+        setBundles((b) => {
+          const cur = b[key];
+          const replaceable =
+            cur === undefined || cur === before || ("failedAt" in cur && !("failedAt" in v));
+          return replaceable ? { ...b, [key]: v } : b;
+        });
       };
-      timers.push(setTimeout(() => put("error"), FETCH_TIMEOUT_MS));
+      timers.push(setTimeout(() => put(failed()), FETCH_TIMEOUT_MS));
       apiForBrowser()
         .getWalkthroughBundle(scenarioId, id)
-        .then(put, () => put("error"));
+        .then(put, () => put(failed()));
     }
     return () => {
       cancelled = true;
@@ -219,7 +221,7 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
   const loading = rid !== null && !reduced && fetched === undefined;
   const plan = useMemo(
     () =>
-      fetched && fetched !== "error"
+      fetched && !("failedAt" in fetched)
         ? revealPlan(fetched, { stepMs: REVEAL_STEP_MS, maxMs: REVEAL_MAX_MS })
         : null,
     [fetched],
@@ -288,6 +290,35 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
       window.removeEventListener("keydown", wake);
     };
   }, [hideControls]);
+
+  // Stand mode: a visitor's click pauses the loop; after RESUME_MS without pointer or key input
+  // it plays again (the "Reanudar recorrido automático" button resumes it at once).
+  const paused = stand && !state.playing;
+  useEffect(() => {
+    if (!paused) return;
+    const resume = () =>
+      setState((st) => {
+        if (st.playing) return st;
+        const n = w.scenarios.find((x) => x.id === st.scenario)?.steps.length ?? 0;
+        if (n === 0) return st;
+        if (st.step >= n - 1) return { ...next(st, w), playing: true };
+        return { ...st, playing: true };
+      });
+    let timer = setTimeout(resume, RESUME_MS);
+    const wake = () => {
+      clearTimeout(timer);
+      timer = setTimeout(resume, RESUME_MS);
+    };
+    window.addEventListener("pointermove", wake);
+    window.addEventListener("pointerdown", wake);
+    window.addEventListener("keydown", wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", wake);
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, [paused, w]);
 
   const goPrev = useCallback(() => setState((st) => ({ ...prev(st, w), playing: false })), [w]);
   const goNext = useCallback(() => setState((st) => ({ ...next(st, w), playing: false })), [w]);
@@ -363,7 +394,7 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
             aria-pressed={sc.id === scenario.id}
             onClick={() => choose(sc.id)}
           >
-            {PILL[sc.id]}
+            {sc.pill_es}
             {sc.steps.length === 0 ? <span className={s.pillTag}>sin grabar</span> : null}
           </button>
         ))}
@@ -407,7 +438,11 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
                 reveal={
                   plan && !reduced ? (
                     <div className={s.reveal}>
-                      <p className={s.revealMeta} role="status">
+                      <p
+                        className={s.revealMeta}
+                        // Announced only when paused: while playing it changes every forward pass.
+                        role={state.playing ? undefined : "status"}
+                      >
                         {shown && shown.forward > 0
                           ? `forward pass ${shown.forward} · ${shown.tokens} tokens en este paso`
                           : "forward pass 0"}

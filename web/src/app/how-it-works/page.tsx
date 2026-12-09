@@ -1,6 +1,8 @@
 import { LoadFailure } from "@/components/shell/LoadFailure";
+import { AutoReload } from "@/components/walkthrough/AutoReload";
 import { WalkthroughPlayer } from "@/components/walkthrough/WalkthroughPlayer";
 import { apiForServer, load, type ScenarioId } from "@/lib/api/client";
+import { standOrder } from "@/lib/walkthrough/player";
 
 const SCENARIOS: readonly ScenarioId[] = ["agent", "personas", "mcp"];
 
@@ -15,6 +17,9 @@ export default async function HowItWorksPage(props: {
   const asked = first(search.scenario);
   const scenario = SCENARIOS.find((id) => id === asked);
   const walkthrough = await load(() => apiForServer().getWalkthrough());
+  // Booth mode must recover without anyone at the laptop: with the API down or nothing to loop
+  // over, the page reloads itself every 30 s.
+  const stuck = !walkthrough.ok || standOrder(walkthrough.data).length === 0;
   return (
     <div className="page page-wide">
       <header className="page-head">
@@ -29,6 +34,7 @@ export default async function HowItWorksPage(props: {
       ) : (
         <LoadFailure failure={walkthrough} />
       )}
+      {stand && stuck ? <AutoReload everyMs={30000} /> : null}
     </div>
   );
 }
