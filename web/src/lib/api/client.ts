@@ -41,6 +41,18 @@ export type ChatInfo = components["schemas"]["ChatInfo"];
 export type PlannersOut = components["schemas"]["PlannersOut"];
 export type ServerRecordOut = components["schemas"]["ServerRecordOut"];
 export type ChatSettings = components["schemas"]["SettingsBody"];
+export type StudyOut = components["schemas"]["StudyOut"];
+export type StudyChart = components["schemas"]["StudyChart"];
+export type ChartPanel = components["schemas"]["ChartPanel"];
+export type ChartRow = components["schemas"]["ChartRow"];
+export type ChartPoint = components["schemas"]["ChartPoint"];
+export type FolderSummary = components["schemas"]["FolderSummary"];
+export type FolderDetail = components["schemas"]["FolderDetail"];
+export type StudyFile = components["schemas"]["StudyFile"];
+export type ReportFile = components["schemas"]["ReportFile"];
+export type VaultNote = components["schemas"]["VaultNote"];
+export type CsvTable = components["schemas"]["CsvTable"];
+export type TextFile = components["schemas"]["TextFile"];
 
 // Same default as next.config.ts (API_ORIGIN). Used only by Server Components.
 export const DEFAULT_API_ORIGIN = "http://127.0.0.1:8000";
@@ -68,6 +80,23 @@ async function errorDetail(response: Response): Promise<string> {
     // not JSON: fall through to the raw text
   }
   return text;
+}
+
+/** The API path of one file of a study folder: a CSV as rows (`table`), a markdown or text file
+ * (`text`) or a PNG (`image`, usable as an <img> src in the browser through the rewrite). */
+export function studyFilePath(
+  study: string,
+  folder: string,
+  kind: "table" | "text" | "image",
+  path: string,
+): string {
+  const base = `/api/studies/${encodeURIComponent(study)}/folders/${encodeURIComponent(folder)}`;
+  return `${base}/${kind}?${new URLSearchParams({ path }).toString()}`;
+}
+
+/** The API path of a PDF (or PNG) under reports/. */
+export function reportFilePath(path: string): string {
+  return `/api/reports/file?${new URLSearchParams({ path }).toString()}`;
 }
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -119,6 +148,16 @@ export function createApiClient(
       get<PromptCompare>(
         `/api/experiments/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`,
       ),
+    listStudies: () => get<StudyOut[]>("/api/studies"),
+    getStudy: (study: string) => get<StudyOut>(`/api/studies/${encodeURIComponent(study)}`),
+    getStudyFolder: (study: string, folder: string) =>
+      get<FolderDetail>(
+        `/api/studies/${encodeURIComponent(study)}/folders/${encodeURIComponent(folder)}`,
+      ),
+    getStudyTable: (study: string, folder: string, path: string) =>
+      get<CsvTable>(studyFilePath(study, folder, "table", path)),
+    getStudyText: (study: string, folder: string, path: string) =>
+      get<TextFile>(studyFilePath(study, folder, "text", path)),
     listAgentSessions: () => get<AgentSessionSummary[]>("/api/agent-sessions"),
     getAgentSession: (sessionId: string) =>
       get<AgentSessionDetail>(

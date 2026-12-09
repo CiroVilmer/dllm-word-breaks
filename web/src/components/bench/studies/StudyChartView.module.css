@@ -1,0 +1,259 @@
+/* A featured chart: flat bars on a hairline track, the 95% interval as a thin bright line across
+   the bar's end. Series hues encode data only (DESIGN.md, Data-Only Hue Rule); no shadows. */
+
+.figure {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  min-width: 0;
+}
+
+.caption {
+  display: grid;
+  gap: 4px;
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.reading {
+  max-width: 72ch;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-cell);
+}
+
+.ciSample {
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.legendCi {
+  color: var(--text-subtle);
+}
+
+.panel {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.panelTitle {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.metric {
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+.axis {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.rows {
+  display: grid;
+  gap: 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(140px, 15rem) minmax(0, 1fr);
+  gap: 4px 16px;
+  align-items: center;
+}
+
+.rowLabel {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowName {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.rowCode {
+  color: var(--text-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  overflow-wrap: anywhere;
+}
+
+.bars {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 5.5rem;
+  gap: 10px;
+  align-items: center;
+  min-height: 18px;
+}
+
+.series {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track {
+  position: relative;
+  height: 12px;
+  border-radius: var(--radius-cell);
+  background: var(--fill-1);
+}
+
+.fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-cell);
+  opacity: 0.78;
+}
+
+.ci {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px oklch(15% 0.03 300 / 0.55);
+}
+
+.ci::before,
+.ci::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.ci::before {
+  left: 0;
+}
+
+.ci::after {
+  right: 0;
+}
+
+.zero {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--text-subtle);
+}
+
+.value {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.more {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.foot {
+  display: grid;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+.caveat {
+  max-width: 80ch;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.source {
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.source code,
+.error code {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+
+.error {
+  padding: 8px 10px;
+  border: 1px solid oklch(72% 0.16 25 / 0.5);
+  border-radius: var(--radius-control);
+  background: oklch(30% 0.06 25 / 0.35);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 720px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bar {
+    grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem;
+  }
+}
