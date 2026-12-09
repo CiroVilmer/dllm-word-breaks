@@ -1497,6 +1497,17 @@
             },
             "title": "Summary",
             "type": "array"
+          },
+          "web_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recorded human approval of the results the web shows, if any."
           }
         },
         "required": [
@@ -1830,6 +1841,17 @@
             "description": "results/<study>/<folder>",
             "title": "Path",
             "type": "string"
+          },
+          "web_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recorded human approval of the results the web shows (api/approvals.yaml); independent of the HUMAN_APPROVED marker (approved)."
           }
         },
         "required": [
@@ -1845,7 +1867,8 @@
           "not_reviewed",
           "n_tables",
           "n_images",
-          "n_texts"
+          "n_texts",
+          "web_approval"
         ],
         "title": "FolderSummary",
         "type": "object"
@@ -6149,6 +6172,51 @@
           "harness"
         ],
         "title": "VersionInfo",
+        "type": "object"
+      },
+      "WebApproval": {
+        "additionalProperties": false,
+        "description": "A person's approval of the benchmark results the web shows (api/approvals.yaml). Not a\nHUMAN_APPROVED marker: those stay in results/ and gate the worker.",
+        "properties": {
+          "approved_by": {
+            "title": "Approved By",
+            "type": "string"
+          },
+          "date": {
+            "description": "YYYY-MM-DD",
+            "title": "Date",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "description": "Repo path of the record.",
+            "title": "Source",
+            "type": "string"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The approver's words, verbatim.",
+            "title": "Statement"
+          }
+        },
+        "required": [
+          "approved_by",
+          "date",
+          "scope",
+          "statement",
+          "source"
+        ],
+        "title": "WebApproval",
         "type": "object"
       }
     }

@@ -45,6 +45,7 @@ from dllm_planners.analysis.report import (
     REPORT_VERSION,
     rate_definitions,
 )
+from dllm_planners.api.approvals import web_approval
 from dllm_planners.api.errors import ApiError, Conflict, InvalidRequest, NotFound
 from dllm_planners.api.models import (
     CellProgress,
@@ -776,6 +777,7 @@ class ExperimentStore:
             status=status,
             spec_error=entry.error if entry is not None else None,
             spec_description=entry.description if entry is not None else None,
+            web_approval=web_approval(),
             report_available=report is not None,
             report_version=files.report_version,
             stale=bool(reasons),

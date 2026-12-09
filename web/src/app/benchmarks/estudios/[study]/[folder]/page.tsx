@@ -8,7 +8,7 @@ import styles from "@/components/bench/studies/Studies.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load, studyFilePath } from "@/lib/api/client";
-import { folderTitle, STUDY_COPY } from "@/lib/bench/studies";
+import { approvalLabel, folderTitle, STUDY_COPY } from "@/lib/bench/studies";
 import { decodeSegment, studyHref } from "@/lib/routes";
 
 export default async function StudyFolderPage(props: PageProps<"/benchmarks/estudios/[study]/[folder]">) {
@@ -42,7 +42,11 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
   const { summary, files, document_text: documentText } = loaded.data;
   const images = files.filter((file) => file.kind === "image");
   const others = files.filter((file) => file.kind !== "image");
-  const status = statusText({ approved: summary.approved, folderPath: summary.path });
+  const status = statusText({
+    approved: summary.approved,
+    folderPath: summary.path,
+    webApproval: summary.web_approval,
+  });
   return (
     <div className="page page-wide">
       {topBar}
@@ -62,6 +66,12 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
           <p className={styles.setup}>
             <code>HUMAN_APPROVED</code>: <span lang="en">{summary.approval_note}</span>
           </p>
+        ) : summary.web_approval ? (
+          <p className={styles.setup}>
+            {approvalLabel(summary.web_approval)}: «{summary.web_approval.statement ?? summary.web_approval.scope}»,
+            registrado en <code>{summary.web_approval.source}</code>. La carpeta no tiene un archivo{" "}
+            <code>HUMAN_APPROVED</code> (el marcador que lee el worker autónomo).
+          </p>
         ) : (
           <p className={styles.setup}>No hay un archivo HUMAN_APPROVED: ninguna persona registró su aprobación.</p>
         )}
@@ -70,11 +80,11 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
       {summary.not_reviewed ? (
         <section className={styles.unreviewed} aria-labelledby="unreviewed-title">
           <h2 className={styles.sectionTitle} id="unreviewed-title">
-            Lo que el informe dice que nadie revisó
+            Lo que el informe marcaba como pendiente de revisión
           </h2>
           <p className={styles.sectionSub}>
-            Sección «Not reviewed by a human» de <code>RESULT.md</code>, textual. Puede ser anterior a la aprobación
-            humana de arriba.
+            Sección «Not reviewed by a human» de <code>RESULT.md</code>, textual, tal como la escribió el worker. Es
+            anterior a la aprobación de arriba, que es el estado vigente.
           </p>
           <Markdown source={summary.not_reviewed} headingBase={3} />
         </section>

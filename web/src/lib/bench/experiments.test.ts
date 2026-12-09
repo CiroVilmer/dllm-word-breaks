@@ -108,6 +108,11 @@ test("the provisional badge names the metric and never claims a review", () => {
     provisionalBadgeText({ metric: "broken_words@2", reviewed: true, notes: [] }),
     "métrica broken_words@2 · revisada por una persona",
   );
+  // a recorded approval of the results keeps the metric version marked provisional
+  assert.equal(
+    provisionalBadgeText({ metric: "broken_words@1", reviewed: false, notes: [] }, { approved_by: "Franco", date: "2026-12-09" }),
+    "métrica broken_words@1, versión provisoria · resultados aprobados por Franco (2026-12-09)",
+  );
 });
 
 test("a complete, fresh report needs no notice", () => {

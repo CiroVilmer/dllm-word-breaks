@@ -1243,6 +1243,8 @@ export interface components {
             status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "dataset_missing" | "orphan" | "error";
             /** Summary */
             summary: components["schemas"]["SummaryRow"][];
+            /** @description The recorded human approval of the results the web shows, if any. */
+            web_approval?: components["schemas"]["WebApproval"] | null;
         };
         /** ExperimentSummary */
         ExperimentSummary: {
@@ -1376,6 +1378,8 @@ export interface components {
              * @description results/<study>/<folder>
              */
             path: string;
+            /** @description The recorded human approval of the results the web shows (api/approvals.yaml); independent of the HUMAN_APPROVED marker (approved). */
+            web_approval: components["schemas"]["WebApproval"] | null;
         };
         /** GitInfo */
         GitInfo: {
@@ -2641,6 +2645,32 @@ export interface components {
             torch: string;
             /** Transformers */
             transformers: string;
+        };
+        /**
+         * WebApproval
+         * @description A person's approval of the benchmark results the web shows (api/approvals.yaml). Not a
+         *     HUMAN_APPROVED marker: those stay in results/ and gate the worker.
+         */
+        WebApproval: {
+            /** Approved By */
+            approved_by: string;
+            /**
+             * Date
+             * @description YYYY-MM-DD
+             */
+            date: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Source
+             * @description Repo path of the record.
+             */
+            source: string;
+            /**
+             * Statement
+             * @description The approver's words, verbatim.
+             */
+            statement: string | null;
         };
     };
     responses: never;

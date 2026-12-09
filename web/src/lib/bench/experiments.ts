@@ -8,6 +8,7 @@ import type {
   PairedRow,
   Provisional,
   SummaryRow,
+  WebApproval,
 } from "../api/client.ts";
 import { formatRate, formatRateDelta } from "./format.ts";
 import { compareGroup, compareText, finiteOrNull, RATES, type RateKey } from "./rates.ts";
@@ -72,10 +73,18 @@ export function progressPercent(done: number, total: number): number {
 
 /** The badge every metric carries. A missing block or a missing metric is treated as unreviewed:
  * the page must never imply a review that the data does not record. */
-export function provisionalBadgeText(provisional: Provisional | null | undefined): string {
+export function provisionalBadgeText(
+  provisional: Provisional | null | undefined,
+  approval?: Pick<WebApproval, "approved_by" | "date"> | null,
+): string {
   const metric = provisional?.metric?.trim() || null;
   if (provisional?.reviewed === true) {
     return metric ? `métrica ${metric} · revisada por una persona` : "métrica revisada por una persona";
+  }
+  if (approval) {
+    // The approval covers the results; the metric version stays marked provisional (a method caveat).
+    const by = `resultados aprobados por ${approval.approved_by} (${approval.date})`;
+    return metric ? `métrica ${metric}, versión provisoria · ${by}` : `métrica, versión provisoria · ${by}`;
   }
   return metric
     ? `métrica provisoria ${metric} · sin revisión humana`

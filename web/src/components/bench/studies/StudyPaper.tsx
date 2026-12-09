@@ -1,5 +1,5 @@
 import type { FolderSummary, StudyChart, StudyOut } from "@/lib/api/client";
-import { CHART_COPY, folderTitle, REVIEW_LABELS, reviewState, STUDY_COPY } from "@/lib/bench/studies";
+import { CHART_COPY, folderTitle, reviewLabel, STUDY_COPY } from "@/lib/bench/studies";
 import { InlineMarkdown } from "./Markdown";
 import { PaperFigure } from "./PaperFigure";
 import { PaperTable, statusText, type SourceStatus } from "./PaperTable";
@@ -8,7 +8,11 @@ import styles from "./Paper.module.css";
 /** The review status of the folder a chart reads from. */
 export function sourceStatus(study: Pick<StudyOut, "folders" | "path">, chart: Pick<StudyChart, "folder">): SourceStatus {
   const folder = study.folders.find((f) => f.name === chart.folder);
-  return { approved: folder?.approved ?? false, folderPath: folder?.path ?? `${study.path}/${chart.folder}` };
+  return {
+    approved: folder?.approved ?? false,
+    folderPath: folder?.path ?? `${study.path}/${chart.folder}`,
+    webApproval: folder?.web_approval ?? null,
+  };
 }
 
 type Numbered = { chart: StudyChart; figure: number | null; table: number };
@@ -30,7 +34,7 @@ function checkpointSentence(folders: readonly FolderSummary[]): string {
   const checkpoints = folders.filter((folder) => folder.kind === "checkpoint");
   if (checkpoints.length === 0) return "";
   const parts = checkpoints.map(
-    (folder) => `${folderTitle(folder).replace("Checkpoint ", "")} (${REVIEW_LABELS[reviewState(folder)].toLowerCase()})`,
+    (folder) => `${folderTitle(folder).replace("Checkpoint ", "")} (${reviewLabel(folder).toLowerCase()})`,
   );
   return `Estado de los checkpoints: ${parts.join(", ")}.`;
 }
@@ -43,6 +47,7 @@ export function StudyPaper({ study }: { study: StudyOut }) {
   const unreadable = study.charts.filter((chart) => chart.error || chart.panels.length === 0);
   const headlines = study.folders.filter((folder) => folder.kind === "checkpoint" && folder.headline);
   const notes = study.notes.filter((note) => note.result && note.result.trim());
+  const approval = study.folders.find((folder) => folder.web_approval)?.web_approval ?? null;
   return (
     <article className={styles.sheet} aria-labelledby="paper-title">
       <header className={styles.block}>
@@ -103,7 +108,8 @@ export function StudyPaper({ study }: { study: StudyOut }) {
         </h2>
         <p className={styles.para}>
           Solo citas textuales de los archivos, con su fuente y su estado de revisión. Los informes del worker están
-          en inglés y no se traducen, para no cambiar sus números.
+          en inglés y no se traducen, para no cambiar sus números. Una cita puede decir que algo no se revisó: es
+          el texto tal como se escribió; el estado vigente es el de cada pie.
         </p>
         {headlines.map((folder) => (
           <blockquote key={folder.name} className={styles.quote}>
@@ -114,7 +120,7 @@ export function StudyPaper({ study }: { study: StudyOut }) {
               {folderTitle(folder)}: primer párrafo de <code>{folder.path}/RESULT.md</code>, escrito por el worker
               autónomo. Estado:{" "}
               <span className={styles.status}>
-                {statusText({ approved: folder.approved, folderPath: folder.path })}
+                {statusText({ approved: folder.approved, folderPath: folder.path, webApproval: folder.web_approval })}
               </span>
               .
             </footer>
@@ -125,9 +131,10 @@ export function StudyPaper({ study }: { study: StudyOut }) {
             <p>{note.result}</p>
             <footer className={styles.quoteSource}>
               Campo <code>result</code> de <code>{note.path}</code> ({note.title}).{" "}
-              {note.declares_unreviewed ? (
-                <span className={styles.status}>La nota dice «sin revisión humana».</span>
-              ) : (
+              {note.declares_unreviewed ? "La nota decía «sin revisión humana» al escribirse. " : ""}
+              {approval ? (
+                <span className={styles.status}>Estado: {statusText({ approved: false, folderPath: note.path, webApproval: approval })}.</span>
+              ) : note.declares_unreviewed ? null : (
                 "La nota no declara su estado de revisión."
               )}
             </footer>

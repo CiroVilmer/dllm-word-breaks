@@ -65,7 +65,7 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
               {tag}
             </span>
           ))}
-          <ProvisionalBadge provisional={report.ok ? report.data.provisional : null} />
+          <ProvisionalBadge provisional={report.ok ? report.data.provisional : null} approval={report.ok ? report.data.web_approval : null} />
         </div>
         <nav className={nav.nav} aria-label="Prompts del experimento">
           {position?.prev ? (
@@ -103,7 +103,7 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
           <h2 id="sec-outputs" className={styles.sectionTitle}>
             Salida de cada celda
           </h2>
-          <ProvisionalBadge provisional={report.ok ? report.data.provisional : null} />
+          <ProvisionalBadge provisional={report.ok ? report.data.provisional : null} approval={report.ok ? report.data.web_approval : null} />
         </div>
         <p className={styles.definition}>
           {done} de {columns.length} celdas tienen salida para este prompt; {scored} tienen palabras

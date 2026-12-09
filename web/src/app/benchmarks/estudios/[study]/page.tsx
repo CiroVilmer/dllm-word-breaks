@@ -81,7 +81,8 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
         <p className={styles.sectionSub}>
           Cada checkpoint es una tanda de corridas en GPU con su informe (<code>RESULT.md</code>), escrito por el
           worker autónomo. «Aprobado por una persona» quiere decir que la carpeta tiene un archivo{" "}
-          <code>HUMAN_APPROVED</code>; el informe mismo puede seguir diciendo qué partes nadie revisó.
+          <code>HUMAN_APPROVED</code>. Franco aprobó el 2026-12-09 todos los resultados que muestra esta sección
+          («todo esto está aprobado por humanos»); los checkpoints sin ese archivo lo indican así.
         </p>
         {checkpoints.length === 0 ? (
           <p className={styles.muted}>Sin checkpoints en {study.path}/.</p>
@@ -102,7 +103,7 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
                 <li key={folder.path}>
                   <Link href={studyFolderHref(study.id, folder.name)} prefetch={false}>
                     {folder.name}
-                    {folder.approved ? " · aprobado" : ""}
+                    {folder.approved || folder.web_approval ? " · aprobado" : ""}
                   </Link>
                 </li>
               ))}
@@ -122,7 +123,8 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
           Informes en PDF
         </h2>
         <p className={styles.sectionSub}>
-          Armados a partir de los CSV; cada carpeta de <code>reports/</code> dice en su README qué revisó una persona.
+          Armados a partir de los CSV; cada carpeta de <code>reports/</code> dice en su README qué revisó una persona
+          al armarlos.
         </p>
         <ReportLinks reports={study.reports} />
       </section>

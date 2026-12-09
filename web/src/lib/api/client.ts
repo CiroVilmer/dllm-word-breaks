@@ -47,6 +47,7 @@ export type ChartPanel = components["schemas"]["ChartPanel"];
 export type ChartRow = components["schemas"]["ChartRow"];
 export type ChartPoint = components["schemas"]["ChartPoint"];
 export type FolderSummary = components["schemas"]["FolderSummary"];
+export type WebApproval = components["schemas"]["WebApproval"];
 export type FolderDetail = components["schemas"]["FolderDetail"];
 export type StudyFile = components["schemas"]["StudyFile"];
 export type ReportFile = components["schemas"]["ReportFile"];

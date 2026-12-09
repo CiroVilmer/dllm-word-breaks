@@ -991,4 +991,5 @@ def test_missing_dataset_serves_the_committed_report(layout, scored):
     detail = client.get("/api/experiments/gated").json()
     assert detail["status"] == "dataset_missing" and detail["summary"]
     assert detail["per_sample"] == report["per_sample"]
+    assert detail["web_approval"]["approved_by"] == "Franco"
     assert client.get("/api/experiments/gated/prompts").status_code == 409

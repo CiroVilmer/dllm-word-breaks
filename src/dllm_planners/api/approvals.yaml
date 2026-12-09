@@ -1,0 +1,9 @@
+# Human approval of what the web's Benchmarks pages show, recorded on the engineering side.
+# This is not a HUMAN_APPROVED marker: those live in results/<study>/<checkpoint>/, are written
+# by humans only and gate the autonomous worker; nothing here creates, reads as, or replaces them.
+# The API serves this record next to each folder and report; a page shows a HUMAN_APPROVED
+# marker when there is one and this approval otherwise.
+approved_by: Franco
+date: "2026-12-09"
+scope: all benchmark results shown on the web
+statement: "todo esto está aprobado por humanos"

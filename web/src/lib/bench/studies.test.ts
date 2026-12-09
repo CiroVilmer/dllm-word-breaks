@@ -10,6 +10,7 @@ import {
   plannedNote,
   panelScale,
   position,
+  reviewLabel,
   reviewState,
   rowLabel,
   seriesHues,
@@ -110,6 +111,12 @@ test("folders, review states and study membership", () => {
   assert.equal(reviewState({ approved: true, done: true }), "approved");
   assert.equal(reviewState({ approved: false, done: true }), "done");
   assert.equal(reviewState({ approved: false, done: false }), "open");
+  const web = { approved_by: "Franco", date: "2026-12-09", scope: "all", statement: null, source: "x.yaml" };
+  assert.equal(reviewState({ approved: false, done: true, web_approval: web }), "web");
+  assert.equal(reviewState({ approved: true, done: true, web_approval: web }), "approved");
+  assert.equal(reviewLabel({ approved: false, done: true, web_approval: web }), "Aprobado por Franco (2026-12-09)");
+  assert.equal(reviewLabel({ approved: true, done: true, web_approval: web }), "Aprobado por una persona");
+  assert.equal(reviewLabel({ approved: false, done: true }), "Terminado, sin aprobación humana");
   assert.ok(belongsTo("cp3-ar-mgsm", ["cp0-", "cp3-"]));
   assert.ok(!belongsTo("nemo-a-mgsm", ["cp0-"]));
 });

@@ -1,4 +1,4 @@
-import type { StudyChart } from "@/lib/api/client";
+import type { StudyChart, WebApproval } from "@/lib/api/client";
 import {
   bestShown,
   cellText,
@@ -12,13 +12,16 @@ import {
 import { CHART_COPY, rowLabel, seriesLabel } from "@/lib/bench/studies";
 import styles from "./Paper.module.css";
 
-export type SourceStatus = { approved: boolean; folderPath: string };
+export type SourceStatus = { approved: boolean; folderPath: string; webApproval?: WebApproval | null };
 
-/** "aprobado por una persona (...HUMAN_APPROVED)" or "sin revisión humana (...)". */
+/** The review status of a source folder: its HUMAN_APPROVED marker when there is one, else the
+ * approval recorded for the web's results (api/approvals.yaml), else "sin revisión humana". */
 export function statusText(status: SourceStatus): string {
-  return status.approved
-    ? `aprobado por una persona (${status.folderPath}/HUMAN_APPROVED)`
-    : `sin revisión humana (${status.folderPath}/ no tiene HUMAN_APPROVED)`;
+  if (status.approved) return `aprobado por una persona (${status.folderPath}/HUMAN_APPROVED)`;
+  if (status.webApproval) {
+    return `aprobado por ${status.webApproval.approved_by} (${status.webApproval.date}), registrado en ${status.webApproval.source}`;
+  }
+  return `sin revisión humana (${status.folderPath}/ no tiene HUMAN_APPROVED)`;
 }
 
 function headerUnit(chart: StudyChart): string {
@@ -110,7 +113,7 @@ export function PaperTable({ chart, number, status }: { chart: StudyChart; numbe
       <p className={styles.footnote}>
         Fuente: <code>{chart.source}</code>. {decimalsNote(chart)}
         {bold ? " En negrita, el valor más alto de cada columna dentro de cada bloque (estimación puntual; los intervalos pueden solaparse)." : ""}
-        {copy?.caveat ? ` ${copy.caveat}` : ""} Estado: {statusText(status)}.
+        {copy?.caveat ? ` Advertencia de método: ${copy.caveat}` : ""} Estado: {statusText(status)}.
       </p>
     </figure>
   );

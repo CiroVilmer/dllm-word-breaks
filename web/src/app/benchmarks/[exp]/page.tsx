@@ -53,7 +53,7 @@ function Header({ report, rate }: { report: ExperimentReport; rate: RateKey }) {
         <span className={styles.status} data-tone={statusTone(report.status)}>
           {statusLabel(report.status)}
         </span>
-        <ProvisionalBadge provisional={report.provisional} />
+        <ProvisionalBadge provisional={report.provisional} approval={report.summary.length > 0 ? report.web_approval : null} />
       </div>
       {experiment?.description ? <p className={styles.description}>{experiment.description}</p> : null}
       <dl className={styles.meta}>
@@ -220,7 +220,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
             <h2 id="sec-rates" className={styles.sectionTitle}>
               Tasas por modelo y configuración
             </h2>
-            <ProvisionalBadge provisional={report.provisional} />
+            <ProvisionalBadge provisional={report.provisional} approval={hasSummary ? report.web_approval : null} />
           </div>
           <RateSelector exp={exp} rate={rate} />
           {rateDefinition ? (
@@ -249,7 +249,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
             <h2 id="sec-paired" className={styles.sectionTitle}>
               Diferencias pareadas · {info.label}
             </h2>
-            <ProvisionalBadge provisional={report.provisional} />
+            <ProvisionalBadge provisional={report.provisional} approval={hasSummary ? report.web_approval : null} />
           </div>
           {paired === "empty" ? (
             <p className={styles.emptyLine}>

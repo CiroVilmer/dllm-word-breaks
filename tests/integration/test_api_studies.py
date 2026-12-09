@@ -228,9 +228,26 @@ def test_extra_folder_belongs_to_its_study(tmp_path):
     # .py is not listed; JSON is a text file
     assert [f["path"] for f in detail["files"]] == ["existing_data.txt", "manifest.json"]
     assert detail["summary"]["n_texts"] == 2
+    # Franco's approval of the web's results is served next to the (absent) HUMAN_APPROVED marker
+    assert detail["summary"]["approved"] is False
+    assert detail["summary"]["web_approval"]["approved_by"] == "Franco"
+    assert detail["summary"]["web_approval"]["date"] == "2026-12-09"
     text = client.get(
         "/api/studies/comparison-final/folders/planner-vs-model/text",
         params={"path": "existing_data.txt"},
     ).json()
     assert text["text"] == "== mgsm ==\n"
     assert client.get("/api/studies/nemotron/folders/planner-vs-model").status_code == 404
+
+
+def test_approval_record_falls_back_to_none_when_missing_or_incomplete(tmp_path):
+    from dllm_planners.api.approvals import read_approval
+
+    assert read_approval(tmp_path / "absent.yaml") is None
+    partial = tmp_path / "partial.yaml"
+    partial.write_text("approved_by: Someone\n", encoding="utf-8")
+    assert read_approval(partial) is None
+    full = tmp_path / "full.yaml"
+    full.write_text('approved_by: A\ndate: "2026-01-02"\nscope: everything\n', encoding="utf-8")
+    approval = read_approval(full)
+    assert approval is not None and approval.approved_by == "A" and approval.statement is None

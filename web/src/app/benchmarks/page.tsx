@@ -134,8 +134,8 @@ export default async function BenchmarksPage() {
         <h1 className="page-title">Benchmarks</h1>
         <p className={studyStyles.lede}>
           Los resultados de los tres experimentos del proyecto. Cada número sale de un archivo del repositorio que se
-          nombra al lado, y ninguno está copiado a mano. Cada checkpoint dice si una persona aprobó sus resultados o si
-          nadie los revisó todavía.
+          nombra al lado, y ninguno está copiado a mano. Franco aprobó estos resultados el 2026-12-09; los
+          checkpoints que además tienen su propio archivo de aprobación lo indican.
         </p>
         <dl className={studyStyles.glossary}>
           <div>

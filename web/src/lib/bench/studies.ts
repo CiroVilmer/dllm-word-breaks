@@ -5,7 +5,7 @@
 //
 // The copy below describes what each study asked and how to read each chart. It carries no
 // numbers. Each caveat names the file it was read from.
-import type { ChartPanel, FolderSummary, StudyChart } from "../api/client.ts";
+import type { ChartPanel, FolderSummary, StudyChart, WebApproval } from "../api/client.ts";
 import { formatNumber, formatRate, MISSING } from "./format.ts";
 
 export type Unit = NonNullable<ChartPanel["unit"]>;
@@ -135,7 +135,7 @@ export const CHART_COPY: Record<string, ChartCopy> = {
     reading:
       "chrF++ compara la traducción con la de referencia, carácter por carácter; más alto es más parecido.",
     caveat:
-      "El extractor de traducciones no tiene validación humana registrada, y estos números no son comparables con FLORES+ del experimento 2 (256 tokens contra 128) (results/ft-es/checkpoint-2/RESULT.md).",
+      "El extractor de traducciones no está validado contra etiquetas humanas, y estos números no son comparables con FLORES+ del experimento 2 (256 tokens contra 128) (results/ft-es/checkpoint-2/RESULT.md).",
     setup: "Nemotron-Labs-Diffusion-3B, M0, M1 y M2, PARD τ = 0,9, tope 256 tokens; FLORES+ devtest inglés → español, 962 oraciones",
     form: "table",
     bestPerColumn: true,
@@ -314,20 +314,36 @@ export function folderTitle(folder: Pick<FolderSummary, "name" | "checkpoint">):
   return folder.checkpoint !== null ? `Checkpoint ${folder.checkpoint}` : folder.name;
 }
 
-export type ReviewState = "approved" | "done" | "open";
+export type ReviewState = "approved" | "web" | "done" | "open";
 
-/** What the folder's markers say: approved (HUMAN_APPROVED), done (DONE only) or open. */
-export function reviewState(folder: Pick<FolderSummary, "approved" | "done">): ReviewState {
+type ReviewFolder = Pick<FolderSummary, "approved" | "done"> & { web_approval?: WebApproval | null };
+
+/** Approved (a HUMAN_APPROVED marker in the folder), web (no marker, but the approval recorded
+ * for the web's results, api/approvals.yaml), done (DONE only) or open. */
+export function reviewState(folder: ReviewFolder): ReviewState {
   if (folder.approved) return "approved";
+  if (folder.web_approval) return "web";
   if (folder.done) return "done";
   return "open";
 }
 
-export const REVIEW_LABELS: Record<ReviewState, string> = {
+/** "Aprobado por Franco (2026-12-09)". */
+export function approvalLabel(approval: Pick<WebApproval, "approved_by" | "date">): string {
+  return `Aprobado por ${approval.approved_by} (${approval.date})`;
+}
+
+export const REVIEW_LABELS: Record<Exclude<ReviewState, "web">, string> = {
   approved: "Aprobado por una persona",
   done: "Terminado, sin aprobación humana",
   open: "Sin marcas de estado",
 };
+
+/** The chip text of a folder's review state. */
+export function reviewLabel(folder: ReviewFolder): string {
+  const state = reviewState(folder);
+  if (state === "web" && folder.web_approval) return approvalLabel(folder.web_approval);
+  return REVIEW_LABELS[state === "web" ? "open" : state];
+}
 
 /** Whether an experiment name (a spec or a results/ folder) belongs to a study. */
 export function belongsTo(name: string, prefixes: readonly string[]): boolean {

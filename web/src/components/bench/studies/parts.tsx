@@ -1,18 +1,27 @@
 import Link from "next/link";
 import type { FolderSummary, ReportFile } from "@/lib/api/client";
 import { reportFilePath } from "@/lib/api/client";
-import { folderTitle, formatSize, REVIEW_LABELS, reviewState } from "@/lib/bench/studies";
+import { folderTitle, formatSize, reviewLabel, reviewState } from "@/lib/bench/studies";
 import { studyFolderHref } from "@/lib/routes";
 import styles from "./Studies.module.css";
 
 /** What a folder's markers say about review: a solid chip for a recorded human approval, a
  * dashed one otherwise (the same convention as ProvisionalBadge). Server Component. */
-export function ReviewChip({ folder }: { folder: Pick<FolderSummary, "approved" | "done" | "approval_note"> }) {
+export function ReviewChip({
+  folder,
+}: {
+  folder: Pick<FolderSummary, "approved" | "done" | "approval_note" | "web_approval">;
+}) {
   const state = reviewState(folder);
+  const title =
+    folder.approval_note ??
+    (state === "web" && folder.web_approval
+      ? `${folder.web_approval.statement ?? folder.web_approval.scope} (${folder.web_approval.source})`
+      : undefined);
   return (
-    <span className={styles.review} data-state={state} title={folder.approval_note ?? undefined}>
+    <span className={styles.review} data-state={state === "web" ? "approved" : state} title={title}>
       <span className={styles.reviewMark} aria-hidden="true" />
-      {REVIEW_LABELS[state]}
+      {reviewLabel(folder)}
     </span>
   );
 }
@@ -24,11 +33,11 @@ export function CheckpointSteps({ study, folders }: { study: string; folders: re
   return (
     <ol className={styles.steps}>
       {checkpoints.map((folder) => (
-        <li key={folder.name} className={styles.step} data-state={reviewState(folder)}>
+        <li key={folder.name} className={styles.step} data-state={reviewState(folder) === "web" ? "approved" : reviewState(folder)}>
           <Link href={studyFolderHref(study, folder.name)} prefetch={false} className={styles.stepLink}>
             <span className={styles.stepDot} aria-hidden="true" />
             <span className={styles.stepName}>{folderTitle(folder)}</span>
-            <span className={styles.stepState}>{REVIEW_LABELS[reviewState(folder)]}</span>
+            <span className={styles.stepState}>{reviewLabel(folder)}</span>
           </Link>
         </li>
       ))}

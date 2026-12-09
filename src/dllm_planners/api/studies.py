@@ -28,8 +28,9 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import Field
 
+from dllm_planners.api.approvals import web_approval
 from dllm_planners.api.errors import InvalidRequest, NotFound
-from dllm_planners.api.models import ApiModel, ErrorBody
+from dllm_planners.api.models import ApiModel, ErrorBody, WebApproval
 from dllm_planners.api.paths import RUN_ID_PATTERN, is_inside
 
 APPROVED_NAME = "HUMAN_APPROVED"
@@ -317,6 +318,11 @@ class FolderSummary(ApiModel):
     n_tables: int
     n_images: int
     n_texts: int = Field(description="Markdown, text and JSON files listed.")
+    web_approval: WebApproval | None = Field(
+        description="The recorded human approval of the results the web shows "
+        "(api/approvals.yaml); "
+        "independent of the HUMAN_APPROVED marker (approved)."
+    )
 
 
 class StudyFile(ApiModel):
@@ -493,6 +499,7 @@ def _folder_summary(study_dir: Path, folder: Path, roots: StudyRoots) -> FolderS
         n_tables=sum(1 for f in files if f.kind == "table"),
         n_images=sum(1 for f in files if f.kind == "image"),
         n_texts=sum(1 for f in files if f.kind == "text"),
+        web_approval=web_approval(),
     )
 
 
