@@ -959,3 +959,36 @@ def test_prompt_flores_item_serves_the_v1_rows_on_the_uncut_text(layout):
     cell = cells_by_run(layout.client().get(url).json())[ref.run_id]
     assert "Además explico" in cell["kept_text"] and cell["words_status"] == "scored"
     assert_offsets_index_kept_text(cell)
+
+
+def test_missing_dataset_serves_the_committed_report(layout, scored):
+    """A spec whose dataset file is not on this machine (a gated dataset) is dataset_missing, not
+    invalid_spec: the committed report.json is served as it is, without live progress."""
+    spec, ref, fast, report = scored
+    body = {
+        "name": "gated",
+        "description": "gated data",
+        "dataset": str(layout.datasets / "gated" / "missing.jsonl"),
+        "max_new_tokens": 64,
+        "seeds": [0],
+        "cells": [{"model": QWEN, "rate": {"kind": "steps_fraction", "values": [1]}}],
+    }
+    (layout.configs / "gated.yaml").write_text(yaml.safe_dump(body), encoding="utf-8")
+    shutil.copytree(layout.results / "sc", layout.results / "gated")
+    (layout.configs / "empty-gated.yaml").write_text(
+        yaml.safe_dump({**body, "name": "empty-gated"}), encoding="utf-8"
+    )
+    client = layout.client()
+    entries = by_name(client.get("/api/experiments").json())
+    gated = entries["gated"]
+    assert gated["status"] == "dataset_missing"
+    assert gated["report_available"] is True and gated["n_cells"] == 2
+    assert gated["description"] == "two cells"  # from the committed report
+    assert "missing.jsonl" in gated["spec_error"]
+    empty = entries["empty-gated"]
+    assert empty["status"] == "dataset_missing" and empty["n_cells"] == 0
+    assert empty["description"] == "gated data"  # read from the YAML alone
+    detail = client.get("/api/experiments/gated").json()
+    assert detail["status"] == "dataset_missing" and detail["summary"]
+    assert detail["per_sample"] == report["per_sample"]
+    assert client.get("/api/experiments/gated/prompts").status_code == 409

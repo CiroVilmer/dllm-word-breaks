@@ -6,6 +6,8 @@ import {
   CHART_COPY,
   folderTitle,
   formatValue,
+  hasResults,
+  plannedNote,
   panelScale,
   position,
   reviewState,
@@ -125,4 +127,17 @@ test("every chart of the API catalogue has copy", () => {
   ]) {
     assert.ok(CHART_COPY[id], id);
   }
+});
+
+test("a spec has results when it has a report or scored rows", () => {
+  assert.equal(hasResults({ report_available: true, scored: 0 }), true);
+  assert.equal(hasResults({ report_available: false, scored: 3 }), true);
+  assert.equal(hasResults({ report_available: false, scored: 0 }), false);
+});
+
+test("planned notes match by prefix, the longer ft-es-gen-pilot first", () => {
+  assert.match(plannedNote("ft-es-gen-pilot") ?? "", /piloto/);
+  assert.match(plannedNote("ft-es-gen") ?? "", /2026-12-04-ft-es-data/);
+  assert.match(plannedNote("gap-h3-mgsm") ?? "", /paper-gap-runs-plan/);
+  assert.equal(plannedNote("cp1-main-mgsm"), null);
 });

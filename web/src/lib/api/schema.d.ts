@@ -1217,6 +1217,11 @@ export interface components {
             report_available: boolean;
             /** Report Version */
             report_version: number | null;
+            /**
+             * Spec Description
+             * @description The spec's description read from the YAML alone, when the spec does not load because its dataset is missing (dataset_missing); else null.
+             */
+            spec_description?: string | null;
             /** Spec Error */
             spec_error: string | null;
             /**
@@ -1235,7 +1240,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "dataset_missing" | "orphan" | "error";
             /** Summary */
             summary: components["schemas"]["SummaryRow"][];
         };
@@ -1294,10 +1299,10 @@ export interface components {
             stale: boolean;
             /**
              * Status
-             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.
+             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). dataset_missing: the spec names a dataset file that is not on this machine (a gated or generated dataset), so the cells and counts come from the committed report.json or CSVs only, if any. orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "dataset_missing" | "orphan" | "error";
             /** Total */
             total: number;
         };
@@ -1354,6 +1359,11 @@ export interface components {
             n_images: number;
             /** N Tables */
             n_tables: number;
+            /**
+             * N Texts
+             * @description Markdown, text and JSON files listed.
+             */
+            n_texts: number;
             /** Name */
             name: string;
             /**

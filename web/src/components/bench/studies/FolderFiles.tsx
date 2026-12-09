@@ -6,6 +6,9 @@ import { formatSize } from "@/lib/bench/studies";
 import { Markdown } from "./Markdown";
 import styles from "./FolderFiles.module.css";
 
+/** A cell that holds one number (right-aligned on the paper sheet). */
+const NUMERIC = /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d+)?%?$/;
+
 type Props = { study: string; folder: string; files: readonly StudyFile[] };
 
 /** The tables (CSV) and text files (markdown) of a result folder. Each opens in place and is
@@ -47,7 +50,7 @@ function FileItem({ study, folder, file }: { study: string; folder: string; file
         <span className={styles.chevron} aria-hidden="true" data-open={open} />
         <code className={styles.path}>{file.path}</code>
         <span className={styles.meta}>
-          {file.kind === "table" ? "tabla" : "texto"} · {formatSize(file.size)}
+          {file.kind === "table" ? "tabla" : /\.json$/i.test(file.path) ? "JSON" : "texto"} · {formatSize(file.size)}
         </span>
       </button>
       {state === "loading" ? <p className={styles.status}>Cargando…</p> : null}
@@ -59,7 +62,11 @@ function FileItem({ study, folder, file }: { study: string; folder: string; file
           <TableView table={state.data} />
         ) : (
           <div className={styles.text}>
-            <Markdown source={state.data.text} headingBase={4} />
+            {/\.md$/i.test(file.path) ? (
+              <Markdown source={state.data.text} headingBase={4} />
+            ) : (
+              <pre className={styles.pre}>{state.data.text}</pre>
+            )}
           </div>
         )
       ) : null}
@@ -85,7 +92,9 @@ function TableView({ table }: { table: CsvTable }) {
             {table.rows.map((row, r) => (
               <tr key={r}>
                 {row.map((cell, c) => (
-                  <td key={c}>{cell}</td>
+                  <td key={c} data-num={NUMERIC.test(cell.trim())}>
+                    {cell}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -93,7 +102,9 @@ function TableView({ table }: { table: CsvTable }) {
         </table>
       </div>
       <p className={styles.status}>
-        {table.total_rows} {table.total_rows === 1 ? "fila" : "filas"}
+        {table.total_rows === 0
+          ? "0 filas: el archivo solo tiene la fila de encabezado"
+          : `${table.total_rows} ${table.total_rows === 1 ? "fila" : "filas"}`}
         {table.truncated ? ` · se muestran las primeras ${table.rows.length}` : ""} · valores tal como están en el
         archivo
       </p>

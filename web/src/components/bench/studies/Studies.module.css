@@ -515,3 +515,37 @@
   color: var(--text);
   font-weight: 600;
 }
+
+.plannedList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.plannedList code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text);
+}
+
+.plannedDesc {
+  color: var(--text-muted);
+}
+
+.plannedNote {
+  display: block;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+}
+
+.teaser {
+  min-width: 0;
+}
+
+.teaser > article {
+  gap: 16px;
+  padding: 20px 22px;
+}

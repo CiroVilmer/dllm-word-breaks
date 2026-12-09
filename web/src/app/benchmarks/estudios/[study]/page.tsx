@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExperimentsList } from "@/components/bench/ExperimentsList";
-import { InlineMarkdown } from "@/components/bench/studies/Markdown";
-import { StudyChartView } from "@/components/bench/studies/StudyChartView";
-import { NoteList, ReportLinks, ReviewChip } from "@/components/bench/studies/parts";
+import { ReportLinks, ReviewChip } from "@/components/bench/studies/parts";
+import { StudyPaper } from "@/components/bench/studies/StudyPaper";
 import styles from "@/components/bench/studies/Studies.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load, type FolderSummary } from "@/lib/api/client";
-import { belongsTo, folderTitle, STUDY_COPY } from "@/lib/bench/studies";
+import { belongsTo, folderTitle, hasResults, plannedNote, STUDY_COPY } from "@/lib/bench/studies";
 import { decodeSegment, studyFolderHref } from "@/lib/routes";
 
 function plural(count: number, one: string, many: string): string {
@@ -32,11 +31,6 @@ function FolderCard({ study, folder }: { study: string; folder: FolderSummary })
       {folder.approval_note ? (
         <p className={styles.fileMeta}>
           <code>HUMAN_APPROVED</code>: <span lang="en">{folder.approval_note}</span>
-        </p>
-      ) : null}
-      {folder.headline ? (
-        <p className={styles.headlineText} lang="en">
-          <InlineMarkdown source={folder.headline} />
         </p>
       ) : null}
     </article>
@@ -68,29 +62,26 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
   }
   const study = loaded.data;
   const checkpoints = study.folders.filter((folder) => folder.kind === "checkpoint");
-  const auxiliary = study.folders.filter((folder) => folder.kind === "auxiliary");
+  const auxiliaryAll = study.folders.filter((folder) => folder.kind === "auxiliary");
+  // Folders with only scripts or worker logs have nothing the folder page can show.
+  const auxiliary = auxiliaryAll.filter((folder) => folder.n_tables + folder.n_images + folder.n_texts > 0);
+  const scriptsOnly = auxiliaryAll.filter((folder) => folder.n_tables + folder.n_images + folder.n_texts === 0);
   const specs = experiments.ok ? experiments.data.filter((exp) => belongsTo(exp.name, study.spec_prefixes)) : [];
+  const withResults = specs.filter(hasResults);
+  const planned = specs.filter((exp) => !hasResults(exp));
   return (
     <div className="page page-wide">
       {topBar}
-      <header className={styles.head}>
-        <h1 className="page-title">{copy?.title ?? study.id}</h1>
-        {copy ? <p className={styles.question}>{copy.question}</p> : null}
-        {copy ? <p className={styles.setup}>{copy.setup}</p> : null}
-        <p className={styles.fileMeta}>
-          Carpeta de resultados: <code>{study.path}/</code>
-        </p>
-      </header>
+      <StudyPaper study={study} />
 
       <section className={styles.section} aria-labelledby="checkpoints-title">
         <h2 className={styles.sectionTitle} id="checkpoints-title">
-          Checkpoints
+          Material del experimento: checkpoints
         </h2>
         <p className={styles.sectionSub}>
           Cada checkpoint es una tanda de corridas en GPU con su informe (<code>RESULT.md</code>), escrito por el
           worker autónomo. «Aprobado por una persona» quiere decir que la carpeta tiene un archivo{" "}
-          <code>HUMAN_APPROVED</code>; el informe mismo puede seguir diciendo qué partes nadie revisó. El texto en
-          inglés es el primer párrafo del informe, sin traducir.
+          <code>HUMAN_APPROVED</code>; el informe mismo puede seguir diciendo qué partes nadie revisó.
         </p>
         {checkpoints.length === 0 ? (
           <p className={styles.muted}>Sin checkpoints en {study.path}/.</p>
@@ -105,10 +96,10 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
         )}
         {auxiliary.length > 0 ? (
           <>
-            <p className={styles.sectionSub}>Otras carpetas del experimento (pruebas previas, velocidad, datos):</p>
+            <p className={styles.sectionSub}>Otras carpetas del experimento (pruebas previas, velocidad, datos, análisis):</p>
             <ul className={styles.aux}>
               {auxiliary.map((folder) => (
-                <li key={folder.name}>
+                <li key={folder.path}>
                   <Link href={studyFolderHref(study.id, folder.name)} prefetch={false}>
                     {folder.name}
                     {folder.approved ? " · aprobado" : ""}
@@ -118,48 +109,23 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
             </ul>
           </>
         ) : null}
+        {scriptsOnly.length > 0 ? (
+          <p className={styles.fileMeta}>
+            Solo scripts de lanzamiento o registros del worker, sin tablas ni textos para mostrar:{" "}
+            {scriptsOnly.map((folder) => folder.path).join(", ")}.
+          </p>
+        ) : null}
       </section>
 
-      <section className={styles.section} aria-labelledby="charts-title">
-        <h2 className={styles.sectionTitle} id="charts-title">
-          Resultados destacados
+      <section className={styles.section} aria-labelledby="reports-title">
+        <h2 className={styles.sectionTitle} id="reports-title">
+          Informes en PDF
         </h2>
         <p className={styles.sectionSub}>
-          Columnas leídas de los CSV del worker en el momento de abrir la página. Los porcentajes y decimales se
-          redondean solo para mostrarlos; pasá el cursor por una barra para ver el valor exacto del archivo.
+          Armados a partir de los CSV; cada carpeta de <code>reports/</code> dice en su README qué revisó una persona.
         </p>
-        {study.charts.length === 0 ? (
-          <p className={styles.muted}>Sin gráficos destacados.</p>
-        ) : (
-          <div className={styles.charts}>
-            {study.charts.map((chart) => (
-              <StudyChartView key={chart.id} chart={chart} level={3} />
-            ))}
-          </div>
-        )}
+        <ReportLinks reports={study.reports} />
       </section>
-
-      <div className={styles.columns}>
-        <section className={styles.section} aria-labelledby="notes-title">
-          <h2 className={styles.sectionTitle} id="notes-title">
-            Notas del vault
-          </h2>
-          <p className={styles.sectionSub}>
-            El campo <code>result</code> de cada nota, tal como está escrito.
-          </p>
-          <NoteList notes={study.notes} />
-        </section>
-        <section className={styles.section} aria-labelledby="reports-title">
-          <h2 className={styles.sectionTitle} id="reports-title">
-            Informes en PDF
-          </h2>
-          <p className={styles.sectionSub}>
-            Armados a partir de los CSV; cada carpeta de <code>reports/</code> dice en su README qué revisó una
-            persona.
-          </p>
-          <ReportLinks reports={study.reports} />
-        </section>
-      </div>
 
       <section className={styles.section} aria-labelledby="specs-title">
         <h2 className={styles.sectionTitle} id="specs-title">
@@ -167,11 +133,27 @@ export default async function StudyPage(props: PageProps<"/benchmarks/estudios/[
         </h2>
         {!experiments.ok ? (
           <LoadFailure failure={experiments} />
-        ) : specs.length === 0 ? (
-          <p className={styles.muted}>Ningún spec de configs/experiments/ pertenece a este experimento.</p>
+        ) : withResults.length === 0 ? (
+          <p className={styles.muted}>Ningún spec de este experimento tiene resultados commiteados.</p>
         ) : (
-          <ExperimentsList experiments={specs} idPrefix="spec" />
+          <ExperimentsList experiments={withResults} idPrefix="spec" />
         )}
+        {planned.length > 0 ? (
+          <details className={styles.details}>
+            <summary>
+              Planificados, sin resultados todavía · {planned.length} {planned.length === 1 ? "spec" : "specs"}
+            </summary>
+            <ul className={styles.plannedList}>
+              {planned.map((exp) => (
+                <li key={exp.name}>
+                  <code>{exp.name}</code>
+                  {exp.description ? <span className={styles.plannedDesc}> · {exp.description}</span> : null}
+                  {plannedNote(exp.name) ? <span className={styles.plannedNote}>{plannedNote(exp.name)}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
     </div>
   );

@@ -1435,6 +1435,18 @@
             ],
             "title": "Report Version"
           },
+          "spec_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The spec's description read from the YAML alone, when the spec does not load because its dataset is missing (dataset_missing); else null.",
+            "title": "Spec Description"
+          },
           "spec_error": {
             "anyOf": [
               {
@@ -1472,6 +1484,7 @@
               "in_progress",
               "complete",
               "invalid_spec",
+              "dataset_missing",
               "orphan",
               "error"
             ],
@@ -1632,12 +1645,13 @@
             "type": "boolean"
           },
           "status": {
-            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.",
+            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). dataset_missing: the spec names a dataset file that is not on this machine (a gated or generated dataset), so the cells and counts come from the committed report.json or CSVs only, if any. orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.",
             "enum": [
               "not_started",
               "in_progress",
               "complete",
               "invalid_spec",
+              "dataset_missing",
               "orphan",
               "error"
             ],
@@ -1791,6 +1805,11 @@
             "title": "N Tables",
             "type": "integer"
           },
+          "n_texts": {
+            "description": "Markdown, text and JSON files listed.",
+            "title": "N Texts",
+            "type": "integer"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -1825,7 +1844,8 @@
           "headline",
           "not_reviewed",
           "n_tables",
-          "n_images"
+          "n_images",
+          "n_texts"
         ],
         "title": "FolderSummary",
         "type": "object"

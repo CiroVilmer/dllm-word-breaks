@@ -204,3 +204,33 @@ def test_report_pdf_is_served(layout):
     response = layout.get("/api/reports/file", params={"path": "experiment_1/r.pdf"})
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
+
+
+def test_extra_folder_belongs_to_its_study(tmp_path):
+    results = tmp_path / "results"
+    (results / "comparison-final").mkdir(parents=True)
+    extra = results / "planner-vs-model"
+    extra.mkdir()
+    (extra / "existing_data.txt").write_text("== mgsm ==\n", encoding="utf-8")
+    (extra / "existing_data.py").write_text("print(1)\n", encoding="utf-8")
+    (extra / "manifest.json").write_text('{"a": 1}', encoding="utf-8")
+    client = TestClient(
+        create_app(
+            tmp_path / "runs",
+            results_dir=results,
+            reports_dir=tmp_path / "reports",
+            vault_experiments_dir=tmp_path / "vault",
+        )
+    )
+    comp = client.get("/api/studies/comparison-final").json()
+    assert [f["name"] for f in comp["folders"]] == ["planner-vs-model"]
+    detail = client.get("/api/studies/comparison-final/folders/planner-vs-model").json()
+    # .py is not listed; JSON is a text file
+    assert [f["path"] for f in detail["files"]] == ["existing_data.txt", "manifest.json"]
+    assert detail["summary"]["n_texts"] == 2
+    text = client.get(
+        "/api/studies/comparison-final/folders/planner-vs-model/text",
+        params={"path": "existing_data.txt"},
+    ).json()
+    assert text["text"] == "== mgsm ==\n"
+    assert client.get("/api/studies/nemotron/folders/planner-vs-model").status_code == 404

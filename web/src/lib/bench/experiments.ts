@@ -31,6 +31,7 @@ const STATUS_LABELS: Record<ExperimentStatus, string> = {
   in_progress: "En curso",
   complete: "Completo",
   invalid_spec: "Spec inválido",
+  dataset_missing: "Dataset no disponible aquí",
   orphan: "Sin spec",
   error: "Error al leer",
 };
@@ -160,6 +161,7 @@ export function pairedState(paired: readonly Pick<PairedRow, "status">[]): Paire
 export type ReportNotice = {
   kind:
     | "invalid_spec"
+    | "dataset_missing"
     | "read_error"
     | "orphan"
     | "stale"
@@ -269,6 +271,19 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       tone: "error",
       title: "El spec no se puede leer",
       body: "Las celdas y el progreso salen del spec; hasta corregirlo no hay progreso en vivo.",
+      items: report.spec_error ? [report.spec_error] : undefined,
+      itemsLang: "en",
+    });
+  } else if (report.status === "dataset_missing") {
+    notices.push({
+      kind: "dataset_missing",
+      tone: "info",
+      title: hasSummary
+        ? "Dataset no disponible en esta máquina; resultados del report.json commiteado"
+        : "Dataset no disponible en esta máquina, y no hay resultados commiteados",
+      body: hasSummary
+        ? `El spec nombra un dataset que no está en este equipo (por ejemplo, uno gated que se arma con scripts/build_benchmarks.py). Las celdas y los números salen de results/${report.name}/ tal como se commitearon; no hay progreso en vivo ni vista por prompt.`
+        : "El spec nombra un dataset que no está en este equipo, y results/ no tiene report.json ni CSV de este experimento.",
       items: report.spec_error ? [report.spec_error] : undefined,
       itemsLang: "en",
     });

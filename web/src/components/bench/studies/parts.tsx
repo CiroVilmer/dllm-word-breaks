@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { FolderSummary, ReportFile, VaultNote } from "@/lib/api/client";
+import type { FolderSummary, ReportFile } from "@/lib/api/client";
 import { reportFilePath } from "@/lib/api/client";
 import { folderTitle, formatSize, REVIEW_LABELS, reviewState } from "@/lib/bench/studies";
 import { studyFolderHref } from "@/lib/routes";
@@ -48,33 +48,6 @@ export function ReportLinks({ reports }: { reports: readonly ReportFile[] }) {
           <span className={styles.fileMeta}>
             reports/{report.path} · {formatSize(report.size)}
           </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function NoteList({ notes }: { notes: readonly VaultNote[] }) {
-  if (notes.length === 0) return <p className={styles.muted}>Sin notas de experimento en el vault.</p>;
-  return (
-    <ul className={styles.notes}>
-      {notes.map((note) => (
-        <li key={note.path} className={styles.note}>
-          <div className={styles.noteHead}>
-            <span className={styles.noteTitle}>{note.title}</span>
-            {note.declares_unreviewed ? (
-              <span className={styles.review} data-state="open">
-                <span className={styles.reviewMark} aria-hidden="true" />
-                la nota dice «sin revisión humana»
-              </span>
-            ) : null}
-          </div>
-          {note.result ? <p className={styles.noteResult}>{note.result}</p> : null}
-          <p className={styles.fileMeta}>
-            <code>{note.path}</code>
-            {note.status ? ` · estado ${note.status}` : ""}
-            {note.created ? ` · ${note.created}` : ""}
-          </p>
         </li>
       ))}
     </ul>

@@ -1,37 +1,76 @@
 import Link from "next/link";
 import { ExperimentsList } from "@/components/bench/ExperimentsList";
 import { InlineMarkdown } from "@/components/bench/studies/Markdown";
-import { StudyChartView } from "@/components/bench/studies/StudyChartView";
+import paper from "@/components/bench/studies/Paper.module.css";
+import { PaperFigure } from "@/components/bench/studies/PaperFigure";
+import { PaperTable } from "@/components/bench/studies/PaperTable";
 import { CheckpointSteps } from "@/components/bench/studies/parts";
+import { sourceStatus } from "@/components/bench/studies/StudyPaper";
 import studyStyles from "@/components/bench/studies/Studies.module.css";
 import styles from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { apiForServer, load, type ExperimentSummary, type StudyOut } from "@/lib/api/client";
-import { belongsTo, folderTitle, STUDY_COPY } from "@/lib/bench/studies";
+import { belongsTo, CHART_COPY, folderTitle, hasResults, plannedNote, STUDY_COPY } from "@/lib/bench/studies";
 import { studyFolderHref, studyHref } from "@/lib/routes";
 
 const OTHER_KEY = "otros";
 
-/** The spec experiments grouped by study (by name prefix), plus the ones of no study. */
+/** Result folders under results/ that a study page already covers (the study folders and their
+ * extra folders): they are not listed again as experiments. */
+function coveredByStudies(studies: readonly StudyOut[]): Set<string> {
+  const covered = new Set<string>();
+  for (const study of studies) {
+    covered.add(study.id);
+    for (const folder of study.folders) {
+      const match = /^results\/([^/]+)$/.exec(folder.path);
+      if (match) covered.add(match[1]);
+    }
+  }
+  return covered;
+}
+
+/** The spec experiments with committed results, grouped by study (by name prefix), plus the
+ * ones of no study; and, apart, the specs with nothing committed yet. */
 function groupSpecs(studies: readonly StudyOut[], experiments: readonly ExperimentSummary[]) {
+  const covered = coveredByStudies(studies);
+  const shown = experiments.filter((exp) => !covered.has(exp.name));
+  const withResults = shown.filter(hasResults);
+  const planned = shown.filter((exp) => !hasResults(exp) && exp.status !== "orphan");
   const groups = studies.map((study) => ({
     key: study.id,
     title: STUDY_COPY[study.id]?.short ?? study.id,
-    items: experiments.filter((exp) => belongsTo(exp.name, study.spec_prefixes)),
+    items: withResults.filter((exp) => belongsTo(exp.name, study.spec_prefixes)),
   }));
   const claimed = new Set(groups.flatMap((group) => group.items.map((exp) => exp.name)));
   groups.push({
     key: OTHER_KEY,
-    title: "Otras corridas (smoke de H-001, compuertas AR, corridas pendientes del paper)",
-    items: experiments.filter((exp) => !claimed.has(exp.name)),
+    title: "Otras corridas (smoke de H-001)",
+    items: withResults.filter((exp) => !claimed.has(exp.name)),
   });
-  return groups.filter((group) => group.items.length > 0);
+  return { groups: groups.filter((group) => group.items.length > 0), planned };
 }
 
-function StudyBlock({ study, index }: { study: StudyOut; index: number }) {
+function Teaser({ study, number }: { study: StudyOut; number: { figure: number; table: number } }) {
+  const chart = study.charts.find((c) => !c.error && c.panels.length > 0);
+  if (!chart) return <p className={studyStyles.muted}>Sin resultados destacados.</p>;
+  const status = sourceStatus(study, chart);
+  const isFigure = CHART_COPY[chart.id]?.form === "figure";
+  return (
+    <div className={studyStyles.teaser}>
+      <article className={paper.sheet}>
+        {isFigure ? (
+          <PaperFigure chart={chart} number={number.figure} status={status} compact />
+        ) : (
+          <PaperTable chart={chart} number={number.table} status={status} />
+        )}
+      </article>
+    </div>
+  );
+}
+
+function StudyBlock({ study, index, number }: { study: StudyOut; index: number; number: { figure: number; table: number } }) {
   const copy = STUDY_COPY[study.id];
   const latest = [...study.folders].reverse().find((folder) => folder.kind === "checkpoint" && folder.headline);
-  const chart = study.charts.find((c) => !c.error && c.panels.length > 0);
   const headingId = `study-${index}`;
   return (
     <article className={studyStyles.study} aria-labelledby={headingId}>
@@ -60,19 +99,26 @@ function StudyBlock({ study, index }: { study: StudyOut; index: number }) {
         ) : null}
         <div className={studyStyles.actions}>
           <Link href={studyHref(study.id)} prefetch={false} className="pill">
-            Ver todos los resultados
+            Leer el experimento completo
           </Link>
         </div>
       </div>
-      <div className={studyStyles.studyChart}>
-        {chart ? (
-          <StudyChartView chart={chart} level={3} firstPanelOnly />
-        ) : (
-          <p className={studyStyles.muted}>Sin gráfico destacado.</p>
-        )}
-      </div>
+      <Teaser study={study} number={number} />
     </article>
   );
+}
+
+/** Figure and table numbers of the teasers, in page order. */
+function teaserNumbers(studies: readonly StudyOut[]) {
+  let figures = 0;
+  let tables = 0;
+  return studies.map((study) => {
+    const chart = study.charts.find((c) => !c.error && c.panels.length > 0);
+    const isFigure = chart ? CHART_COPY[chart.id]?.form === "figure" : false;
+    if (chart && isFigure) figures += 1;
+    if (chart && !isFigure) tables += 1;
+    return { figure: figures, table: tables };
+  });
 }
 
 export default async function BenchmarksPage() {
@@ -80,14 +126,16 @@ export default async function BenchmarksPage() {
     load(() => apiForServer().listStudies()),
     load(() => apiForServer().listExperiments()),
   ]);
+  const grouped = experiments.ok ? groupSpecs(studies.ok ? studies.data : [], experiments.data) : null;
+  const numbers = studies.ok ? teaserNumbers(studies.data) : [];
   return (
     <div className="page page-wide">
       <header className={`page-head ${studyStyles.intro}`}>
         <h1 className="page-title">Benchmarks</h1>
         <p className={studyStyles.lede}>
-          Los resultados de los tres experimentos del proyecto. Cada número sale de un archivo
-          del repositorio que se nombra al lado, y ninguno está copiado a mano. Cada checkpoint dice si una persona
-          aprobó sus resultados o si nadie los revisó todavía.
+          Los resultados de los tres experimentos del proyecto. Cada número sale de un archivo del repositorio que se
+          nombra al lado, y ninguno está copiado a mano. Cada checkpoint dice si una persona aprobó sus resultados o si
+          nadie los revisó todavía.
         </p>
         <dl className={studyStyles.glossary}>
           <div>
@@ -114,8 +162,8 @@ export default async function BenchmarksPage() {
           <div>
             <dt>Intervalo del 95 %</dt>
             <dd>
-              La línea fina sobre cada barra. Muestra cuánto podría moverse el puntaje con otra muestra de ítems:
-              si dos intervalos se pisan, la diferencia puede ser ruido.
+              Las barras de error y los corchetes [ ; ]. Muestran cuánto podría moverse el puntaje con otra muestra de
+              ítems: si dos intervalos se pisan, la diferencia puede ser ruido.
             </dd>
           </div>
         </dl>
@@ -131,7 +179,7 @@ export default async function BenchmarksPage() {
           <ul className={studyStyles.studies}>
             {studies.data.map((study, index) => (
               <li key={study.id}>
-                <StudyBlock study={study} index={index} />
+                <StudyBlock study={study} index={index} number={numbers[index]} />
               </li>
             ))}
           </ul>
@@ -140,24 +188,25 @@ export default async function BenchmarksPage() {
 
       <section className={studyStyles.section} aria-labelledby="specs-title">
         <h2 className={studyStyles.sectionTitle} id="specs-title">
-          Todas las corridas, por spec
+          Todas las corridas con resultados, por spec
         </h2>
         <p className={studyStyles.sectionSub}>
-          Para quien quiera el detalle: cada tarjeta es un experimento de <code>configs/experiments/</code> (o una
-          carpeta de <code>results/</code>), con sus tasas por modelo y configuración. Las métricas son provisorias.
+          Para quien quiera el detalle: cada tarjeta es un experimento de <code>configs/experiments/</code> con
+          resultados commiteados en <code>results/</code>, con sus tasas por modelo y configuración. Las métricas son
+          provisorias.
         </p>
-        {!experiments.ok ? (
-          <LoadFailure failure={experiments} />
-        ) : experiments.data.length === 0 ? (
+        {!experiments.ok || grouped === null ? (
+          experiments.ok ? null : <LoadFailure failure={experiments} />
+        ) : grouped.groups.length === 0 ? (
           <div className={styles.empty}>
-            <p className={styles.emptyTitle}>Todavía no hay experimentos.</p>
+            <p className={styles.emptyTitle}>Todavía no hay resultados commiteados.</p>
             <p className={styles.emptyBody}>
               Escribí un spec en <code>configs/experiments/&lt;nombre&gt;.yaml</code> y validalo con{" "}
               <code>uv run python scripts/bench.py plan &lt;spec&gt;</code>.
             </p>
           </div>
         ) : (
-          groupSpecs(studies.ok ? studies.data : [], experiments.data).map((group) => (
+          grouped.groups.map((group) => (
             <details key={group.key} className={studyStyles.details}>
               <summary>
                 {group.title} · {group.items.length} {group.items.length === 1 ? "spec" : "specs"}
@@ -166,6 +215,23 @@ export default async function BenchmarksPage() {
             </details>
           ))
         )}
+        {grouped && grouped.planned.length > 0 ? (
+          <details className={studyStyles.details}>
+            <summary>
+              Planificados, sin resultados todavía · {grouped.planned.length}{" "}
+              {grouped.planned.length === 1 ? "spec" : "specs"}
+            </summary>
+            <ul className={studyStyles.plannedList}>
+              {grouped.planned.map((exp) => (
+                <li key={exp.name}>
+                  <code>{exp.name}</code>
+                  {exp.description ? <span className={studyStyles.plannedDesc}> · {exp.description}</span> : null}
+                  {plannedNote(exp.name) ? <span className={studyStyles.plannedNote}>{plannedNote(exp.name)}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
     </div>
   );

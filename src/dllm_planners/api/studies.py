@@ -40,7 +40,13 @@ UNREVIEWED_PHRASE = "sin revisión humana"
 CHECKPOINT_PATTERN = re.compile(r"checkpoint-(\d+)")
 # Folders under a study folder that hold worker logs, raw dumps or code, not results.
 SKIPPED_DIRS = frozenset({"worker-session", "jobs", "raw", "logs", "scripts", "runs", "note"})
-LISTED_SUFFIXES = {".csv": "table", ".png": "image", ".md": "text", ".txt": "text"}
+LISTED_SUFFIXES = {
+    ".csv": "table",
+    ".png": "image",
+    ".md": "text",
+    ".txt": "text",
+    ".json": "text",
+}
 MAX_FILES = 400
 MAX_TABLE_BYTES = 5_000_000
 MAX_TABLE_ROWS = 2000
@@ -61,6 +67,8 @@ class Study:
     spec_prefixes: tuple[str, ...]  # configs/experiments/ and results/ names of its cells
     vault_tags: tuple[str, ...]  # a vault note belongs to the study if it has one of these tags
     vault_exclude_tags: tuple[str, ...] = ()
+    # Folders directly under results/ (no spec of their own) that belong to this study.
+    extra_folders: tuple[str, ...] = ()
 
 
 STUDIES: tuple[Study, ...] = (
@@ -68,6 +76,8 @@ STUDIES: tuple[Study, ...] = (
         id="comparison-final",
         report_dirs=("experiment_1", "checkpoint_4"),
         spec_prefixes=("cp0-", "cp1-", "cp2-", "cp3-", "cp4-"),
+        # issue #27 (planner vs model) analysis scripts and their text output, before checkpoint 4
+        extra_folders=("planner-vs-model",),
         vault_tags=("comparison-experiment",),
     ),
     Study(
@@ -306,6 +316,7 @@ class FolderSummary(ApiModel):
     )
     n_tables: int
     n_images: int
+    n_texts: int = Field(description="Markdown, text and JSON files listed.")
 
 
 class StudyFile(ApiModel):
@@ -481,6 +492,7 @@ def _folder_summary(study_dir: Path, folder: Path, roots: StudyRoots) -> FolderS
         not_reviewed=section(text, NOT_REVIEWED_HEADING) if text else None,
         n_tables=sum(1 for f in files if f.kind == "table"),
         n_images=sum(1 for f in files if f.kind == "image"),
+        n_texts=sum(1 for f in files if f.kind == "text"),
     )
 
 
@@ -678,7 +690,8 @@ def _study(study_id: str) -> Study:
 def _folder_dir(roots: StudyRoots, study: Study, folder: str) -> Path:
     if not RUN_ID_PATTERN.fullmatch(folder) or ".." in folder:
         raise InvalidRequest(f"invalid folder {folder!r}")
-    path = roots.results / study.id / folder
+    base = roots.results if folder in study.extra_folders else roots.results / study.id
+    path = base / folder
     if not path.is_dir() or path.is_symlink() or not is_inside(roots.results, path):
         raise NotFound(f"folder {folder!r} not found in study {study.id!r}")
     return path
@@ -712,6 +725,10 @@ class StudyStore:
             subdirs = [p for p in study_dir.iterdir() if p.is_dir() and not p.is_symlink()]
             for folder in sorted(subdirs, key=_folder_order):
                 folders.append(_folder_summary(study_dir, folder, self.roots))
+        for extra in study.extra_folders:
+            path = self.roots.results / extra
+            if path.is_dir() and not path.is_symlink():
+                folders.append(_folder_summary(self.roots.results, path, self.roots))
         return StudyOut(
             id=study.id,
             path=_rel(study_dir, self.roots.repo),
@@ -758,7 +775,7 @@ class StudyStore:
 
     def text(self, study_id: str, folder: str, rel: str) -> TextFile:
         base = _folder_dir(self.roots, _study(study_id), folder)
-        path = _file_in(base, rel, {".md": True, ".txt": True})
+        path = _file_in(base, rel, {".md": True, ".txt": True, ".json": True})
         text = _read_text(path)
         if text is None:
             raise InvalidRequest(f"{rel!r} is larger than {MAX_TEXT_BYTES} bytes")

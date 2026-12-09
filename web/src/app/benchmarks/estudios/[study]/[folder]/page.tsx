@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { FolderFiles } from "@/components/bench/studies/FolderFiles";
 import { InlineMarkdown, Markdown } from "@/components/bench/studies/Markdown";
+import paper from "@/components/bench/studies/Paper.module.css";
+import { statusText } from "@/components/bench/studies/PaperTable";
 import { ReviewChip } from "@/components/bench/studies/parts";
 import styles from "@/components/bench/studies/Studies.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
@@ -40,6 +42,7 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
   const { summary, files, document_text: documentText } = loaded.data;
   const images = files.filter((file) => file.kind === "image");
   const others = files.filter((file) => file.kind !== "image");
+  const status = statusText({ approved: summary.approved, folderPath: summary.path });
   return (
     <div className="page page-wide">
       {topBar}
@@ -62,16 +65,6 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
         ) : (
           <p className={styles.setup}>No hay un archivo HUMAN_APPROVED: ninguna persona registró su aprobación.</p>
         )}
-        {summary.headline ? (
-          <div className={styles.headline}>
-            <span className={styles.headlineLabel}>
-              Primer párrafo de <code>RESULT.md</code> (textual, en inglés)
-            </span>
-            <p className={styles.headlineText} lang="en">
-              <InlineMarkdown source={summary.headline} />
-            </p>
-          </div>
-        ) : null}
       </header>
 
       {summary.not_reviewed ? (
@@ -87,47 +80,76 @@ export default async function StudyFolderPage(props: PageProps<"/benchmarks/estu
         </section>
       ) : null}
 
-      {images.length > 0 ? (
-        <section className={styles.section} aria-labelledby="plots-title">
-          <h2 className={styles.sectionTitle} id="plots-title">
-            Gráficos
-          </h2>
-          <p className={styles.sectionSub}>Las figuras que generó el worker, tal cual (rótulos en inglés).</p>
-          <div className={styles.gallery}>
-            {images.map((image) => {
-              const src = studyFilePath(studyId, folderName, "image", image.path);
-              return (
-                <figure key={image.path} className={styles.plot}>
-                  <a href={src} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- served by the local API, sizes unknown */}
-                    <img src={src} alt={`Gráfico ${image.path}`} loading="lazy" />
-                  </a>
-                  <figcaption>{image.path}</figcaption>
-                </figure>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      <section className={styles.section} aria-labelledby="files-title">
-        <h2 className={styles.sectionTitle} id="files-title">
-          Tablas y textos
+      <article className={paper.sheet} aria-labelledby="folder-paper-title">
+        <h2 className={paper.paperTitle} id="folder-paper-title">
+          {copy?.short ? `${copy.short}, ` : ""}
+          {folderTitle(summary).toLowerCase()}
         </h2>
-        <p className={styles.sectionSub}>
-          Abrí un archivo para verlo acá mismo. Las carpetas de registros del worker (jobs, logs, sesiones) no se
-          listan.
-          {loaded.data.files_truncated ? " La lista está cortada: la carpeta tiene más archivos." : ""}
-        </p>
-        <FolderFiles study={studyId} folder={folderName} files={others} />
-      </section>
+        {summary.headline ? (
+          <section className={paper.block} aria-labelledby="folder-summary">
+            <h3 className={paper.h2} id="folder-summary">
+              Resumen
+            </h3>
+            <blockquote className={paper.quote}>
+              <p lang="en">
+                <InlineMarkdown source={summary.headline} />
+              </p>
+              <footer className={paper.quoteSource}>
+                Primer párrafo de <code>{summary.path}/RESULT.md</code>, escrito por el worker autónomo, en inglés y
+                sin traducir. Estado: <span className={paper.status}>{status}</span>.
+              </footer>
+            </blockquote>
+          </section>
+        ) : null}
 
-      {documentText ? (
-        <details className={styles.details}>
-          <summary>Informe completo: {summary.document} (en inglés)</summary>
-          <Markdown source={documentText} headingBase={3} />
-        </details>
-      ) : null}
+        {images.length > 0 ? (
+          <section className={paper.block} aria-labelledby="plots-title">
+            <h3 className={paper.h2} id="plots-title">
+              Figuras
+            </h3>
+            <div className={paper.plots}>
+              {images.map((image, index) => {
+                const src = studyFilePath(studyId, folderName, "image", image.path);
+                return (
+                  <figure key={image.path} className={paper.plot}>
+                    <a href={src} target="_blank" rel="noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- served by the local API, sizes unknown */}
+                      <img src={src} alt={`Figura ${index + 1}: ${image.path}`} loading="lazy" />
+                    </a>
+                    <figcaption className={paper.caption}>
+                      <span className={paper.label}>Figura {index + 1}.</span> Gráfico generado por el worker, tal cual
+                      (rótulos en inglés); qué muestra lo explica <code>RESULT.md</code> o el README de su carpeta. Fuente:{" "}
+                      <code>
+                        {summary.path}/{image.path}
+                      </code>
+                      . Estado: {status}.
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
+
+        <section className={paper.block} aria-labelledby="files-title">
+          <h3 className={paper.h2} id="files-title">
+            Tablas y textos
+          </h3>
+          <p className={paper.footnote}>
+            Abrí un archivo para verlo acá mismo; las tablas muestran cada celda tal como está en el CSV. Las carpetas de
+            registros del worker (jobs, logs, sesiones) no se listan.
+            {loaded.data.files_truncated ? " La lista está cortada: la carpeta tiene más archivos." : ""}
+          </p>
+          <FolderFiles study={studyId} folder={folderName} files={others} />
+        </section>
+
+        {documentText ? (
+          <details>
+            <summary>Informe completo: {summary.document} (en inglés)</summary>
+            <Markdown source={documentText} headingBase={4} />
+          </details>
+        ) : null}
+      </article>
     </div>
   );
 }
