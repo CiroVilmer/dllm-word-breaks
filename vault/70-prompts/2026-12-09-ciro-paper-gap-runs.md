@@ -8,7 +8,7 @@ written_by: claude-code
 tags: [prompt, paper, acl, gpu, runs, validation, annotation]
 stage: both
 log: ""
-consumed_by: ""
+consumed_by: "[[2026-12-09-ciro-paper-gap-runs-launch]]"
 related: ["[[2026-12-09-paper-contribution-plan]]", "[[runbook-gcp-l4]]", "[[open-questions]]", "[[2026-12-09-ciro-paper-contribution-plan]]"]
 ---
 

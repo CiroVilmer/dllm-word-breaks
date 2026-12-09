@@ -24,7 +24,9 @@ related: ["[[2026-12-09-paper-gap-runs]]", "[[2026-12-09-paper-contribution-plan
 
 El 2026-12-09 la facturación estaba desactivada en `dllm-planners` (la de Ciro: `dllm-research-l4`, checkpoints 0-1) y en `dllms-planners-franco` (`fs-l4`: checkpoints 2-4, Nemotron, ft-es). La cuenta de educación de Ciro figura cerrada `[medido: gcloud billing]`. Ciro eligió el proyecto `dllm-planners-baltasar`, con el acuerdo de Baltasar: facturación activa, cuota de 1 GPU y 1 L4 en us-central1, sin VMs.
 
-VM nueva: `cv-l4`, `g2-standard-8` (1 L4, 32 GB de RAM), Estándar, us-central1, Deep Learning VM cu129 (Ubuntu 24.04, driver 580), 150 GB pd-balanced, `--max-run-duration=12h` con STOP. Todas las celdas nuevas corren ahí, así que cada comparación con una celda vieja cruza máquinas. Las réplicas de G1 y G2 lo miden.
+VM nueva: `cv-l4`, `g2-standard-8` (1 L4, 32 GB de RAM), Estándar, Deep Learning VM cu129 (Ubuntu 24.04, driver 580, imagen `common-cu129-ubuntu-2404-nvidia-580-v20261208`), 150 GB pd-balanced, `--max-run-duration=12h` con STOP.
+- Creada el 2026-12-09 a las 18:52:35Z en **us-central1-c**, al quinto intento de un reintento cada 3 minutos `[medido]`.
+- Antes, las 14 zonas con L4 probadas en us-central1, us-east1, us-east4, us-west1, us-west4, europe-west1 y europe-west4 daban sin stock (`STOCKOUT` o `ZONE_RESOURCE_POOL_EXHAUSTED`). Todas las celdas nuevas corren ahí, así que cada comparación con una celda vieja cruza máquinas. Las réplicas de G1 y G2 lo miden.
 
 ## Resumen
 

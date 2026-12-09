@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-12-06
+updated: 2026-12-09
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -245,4 +245,13 @@ De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó
 - **Después de S4 (checkpoints 1 y 2, 2026-12-05): el modelo con adapter es más lento en reloj.** M2 sube los tokens por forward un 36 % en MGSM-es pero tarda 23 % más que M0 (una medición, B = 32) `[medido: [[2026-12-05-ft-es-eval]]]`. ¿Cuánto se recupera con el adapter en bf16, un LoRA fusionado, pesos fusionados para las pasadas bidireccionales, `torch.compile`, LoRA solo en atención o batches sin padding? Diagnóstico y opciones en [[2026-12-05-ft-es-lora-forward-cost]]. Plan ordenado y costeado, con la crítica de Codex, en [[2026-12-05-ft-es-speed-plan]] (aprobado por Ciro el 2026-12-05; fases 1 y 2 medidas en la L4 el 2026-12-06; reporte `reports/experiment_3_ft_es/speed_options/ft-es-velocidad.pdf`): medido: con pesos fusionados M2 tarda 0,86 de M0 con `keep`, 0,85 con compactación y 0,79 a B = 1 (con PEFT fp32: 1,24, 1,11 y 1,48), sin cambios de aciertos, tokens por forward ni NFE fuera del ruido `[medido: sin revisión humana]`. Sigue abierto: si los tiempos reportados del método y el checkpoint 3 usan pesos fusionados y compactación (decide Ciro).
 - **Timing a batch 1 o chico:** no se midió. Sin padding y con menos tokens por forward, M2 podría ser más rápido que M0 `[hipótesis]`.
 - **Validar los extractores:** con `flexible-extract`, M0 saca 27 % en MGSM-es contra 83,5 % con `final_answer` `[medido: checkpoint 1]`; el extractor de traducciones de FLORES+ tampoco tiene validación humana.
-- **Checkpoint 3 (E2, barrido de τ):** pendiente; el lanzador necesita `results/ft-es/checkpoint-2/HUMAN_APPROVED`.
+- **Checkpoint 3 (E2, barrido de τ):** lanzado el 2026-12-09 en `cv-l4` (proyecto de Baltasar) sin el worker, más M0 a τ 0,6 y 0,55; ver [[2026-12-09-paper-gap-runs-plan]].
+
+## Corridas de los huecos del paper (2026-12-09)
+
+De [[2026-12-09-ciro-paper-gap-runs-launch]] y [[2026-12-09-paper-gap-runs-plan]]. Nada tiene revisión humana.
+
+- **Facturación desactivada** en `dllm-planners` (Ciro) y `dllms-planners-franco` (Franco) `[medido: gcloud billing, 2026-12-09]`. `dllm-research-l4` y `fs-l4`, con sus pesos, corridas y el worktree de ft-es, quedan inaccesibles. ¿Se reactiva, o se da por perdido lo que no esté en la laptop? Hay que avisar a Franco.
+- **¿Dan las tres VMs los mismos tokens?** Lo miden las réplicas de H2 (Fast-dLLM v2) y de H3 (Nemotron con adapters) en `cv-l4`, que tiene un driver más nuevo (580.196.07). Pendiente de traer las corridas.
+- **H5** (validar `final_answer` con una hoja ciega) y **H7** (si las réplicas alcanzan o hace falta una corrida dedicada): a conversar con Ciro.
+- **Traer los resultados de `cv-l4`:** se apaga sola al terminar, y volver a arrancarla necesita una L4 libre (hubo falta de stock en 14 zonas). ¿Funciona pasarla a un tipo de máquina sin GPU para copiar? `[hipótesis: no probado]`.
