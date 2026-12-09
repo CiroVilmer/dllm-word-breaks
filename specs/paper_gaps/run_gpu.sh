@@ -8,7 +8,7 @@
 #      after the sample in progress once it has run that long; no automatic rerun);
 #   3. bench.py status must report every sample done (a session stopped by --max-hours, or a cell
 #      skipped after an out-of-memory error, exits 0 but leaves samples missing): otherwise stop;
-#   4. the CPU reports: bench.py report, score and aggregate with broken_words@2, rows.
+#   4. the CPU reports: bench.py report, score (Zipf tau 1.5 and 2.0) and aggregate with broken_words@2, rows.
 # A failed step stops the script (exit 1) and is logged; nothing is retried. Every step is logged with
 # its UTC start, end and exit code in $GAPS_OUT/RUNLOG.md; a failed write to the log also stops it.
 # A real launch first removes an old $GAPS_OUT/GPU_DONE; the marker is written again (atomically) only
@@ -128,7 +128,7 @@ for entry in $SPECS; do
   fi
 
   step "$name report" uv run python scripts/bench.py report "$spec" || fail "$name: report failed"
-  step "$name bw-score" uv run python scripts/bench.py score "$spec" --metric broken_words@2 \
+  step "$name bw-score" uv run python scripts/bench.py score "$spec" --metric broken_words@2 --taus 1.5,2.0 \
     || fail "$name: broken_words@2 scoring failed"
   step "$name bw-aggregate" uv run python scripts/bench.py aggregate "$spec" --metric broken_words@2 \
     || fail "$name: broken_words@2 aggregate failed"

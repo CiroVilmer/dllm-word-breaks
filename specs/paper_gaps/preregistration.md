@@ -8,45 +8,50 @@ Labels follow `AGENTS.md`: [measured] by us, [sourced] from a paper section we r
 
 - These cells feed the paper (framing A), so each one's analysis is fixed here, as in the checkpoint preregistrations. Reviewers will read them as confirmatory.
 - No change to decoding code: the cells reuse existing planners (count rule × grouping rule) and engines.
-- Fixed conditions, as in the experiments they extend: bf16, greedy, seed 0, one GCP L4 (`fs-l4`, Franco's VM, where checkpoints 2 to 4, Nemotron and ft-es ran), `max_new_tokens` 512, MGSM native CoT 0-shot, 200 problems per language.
+- Fixed conditions, as in the experiments they extend: bf16, greedy, seed 0, `max_new_tokens` 512, MGSM native CoT 0-shot, 200 problems per language.
+- **Machine.** Every new cell runs on one new GCP L4 VM (`g2-standard-8`, Standard provisioning, us-central1) in project `dllm-planners-baltasar`, called "the new VM" below. On 2026-12-09 billing was disabled in the projects of `dllm-research-l4` (checkpoints 0-1) and `fs-l4` (checkpoints 2-4, Nemotron, ft-es) [measured: `gcloud billing projects describe`]; Ciro chose Baltasar's project, with Baltasar's agreement. So every comparison with an earlier cell is also a comparison across machines. Sections 2 and 4 measure that instead of assuming it.
 - The word-break metric (`broken_words@2`, detector det2, Zipf τ 1.5, "word_break" = non_word + splice per 100 words, duplicates excluded) has no human validation. Every word-break number carries "metric unvalidated" until table 36 exists (H1), and outside Spanish and English it stays unvalidated.
 - Bootstrap: paired over items with `analysis/contrasts.py`, 10,000 resamples, seed 0, percentile CIs.
 
-## 2. H2: cross-VM replicate (one cell)
+## 2. H2: cross-VM replicates (two cells)
 
 **Why.** Checkpoint 1 ran on Ciro's VM (`dllm-research-l4`); checkpoints 2 to 4 ran on `fs-l4` [measured: `launch-env.txt` of each checkpoint]. Two paper contrasts pair cells from the two machines:
 - R3: the grouping arms (checkpoint 2) minus co-reveal top-k k = 2 (checkpoint 1), on MGSM and IFEval. The pooled one-per-word contrast is −4.92 [−5.97, −3.92] word breaks per 100 words in Spanish, MGSM alone −2.37 [measured: `checkpoint-2/plots/data/contrasts.csv`].
 - R4: PARD (checkpoint 3) minus threshold τ = 0.9 (checkpoint 1) on MGSM.
 
-Checkpoint 4's PARD replicate matched 400 / 400, but both of its runs were on `fs-l4`, so token identity between the two VMs was never measured [measured: `checkpoint-4/RESULT.md`, Failures].
+Checkpoint 4's PARD replicate matched 400 / 400, but both of its runs were on `fs-l4`, so token identity between the two VMs was never measured [measured: `checkpoint-4/RESULT.md`, Failures]. Neither VM is reachable now (section 1), so the replicates run on a third machine, the new VM.
 
-**The cell.** `configs/experiments/gap-h2-mgsm.yaml`: Fast-dLLM v2 7B, count rule top-k × grouping co-reveal, k = 2, MGSM main (es and en, 200 pairs), engine `batched`, batch 16, finished rows `keep`, the settings and dataset of `cp1-main-mgsm.yaml`. So the canonical batches hold the same items as checkpoint 1's `k2-b16` cell.
+**The cells.** `configs/experiments/gap-h2-mgsm.yaml`, Fast-dLLM v2 7B, MGSM main (es and en, 200 pairs), engine `batched`, batch 16, finished rows `keep`:
+1. **co-reveal top-k k = 2** (count rule top-k × grouping co-reveal): a replicate of checkpoint 1's `k2-b16` cell (`dllm-research-l4`), the reference the arms are measured against. Same `cell_id` (`7b62fe0222d0`) [measured].
+2. **PARD** (count rule threshold-prefix × co-reveal, τ = 0.9): a replicate of checkpoint 4's `ptau0.9-b16` cell (`fs-l4`), itself token-identical to checkpoint 3's. Same `cell_id` (`0d793a8c7ca8`) [measured].
 
-**Why only this cell** (Ciro, 2026-12-09: no IFEval, no reruns of planners without a stated need). The question is whether the two machines compute the same tokens. Every planner runs the same forward kernels on the same weights, so one cell tests the machines. k = 2 is the reference the arms are measured against; it is also cheaper than the other cross-VM cells, k = 1 and threshold τ = 0.9 (MGSM: 1,079 s against 1,863 and 1,369) [measured: `checkpoint-1/COST.md`]. That one cell answers for the other planners only under a [hypothesis]: a machine difference would show up in any planner's forwards.
+**Why these two and no other** (Ciro, 2026-12-09: no IFEval, no reruns of planners without a stated need). The question is whether different L4 VMs compute the same tokens. Every planner runs the same forward kernels on the same weights, so one cell per old machine tests that machine against the new one. If the new VM matches both originals, the two old VMs agree with each other through it. That transitive step, and "a machine difference would show up in any planner's forwards", are a [hypothesis]. k = 2 is cheaper than the other checkpoint 1 cells in these contrasts (MGSM: 1,079 s against 1,863 for k = 1 and 1,369 for threshold) [measured: `checkpoint-1/COST.md`].
 
-**Code between the runs.** From `6276f06` (checkpoint 1) to `HEAD`, the Fast-dLLM v2 path is unchanged. The changes in `decoding/`, `tokenization/` and the model registry concern Nemotron and adapters only, and `uv.lock` only adds packages (accelerate, peft, mcp and others), with torch and transformers unchanged [measured: `git diff --stat` and the lockfile diff, 2026-12-09]. A mismatch can still come from the machine or from an added package (e.g. accelerate on the load path) [hypothesis]; this design does not separate the two.
+**Code between the runs.** From `6276f06` (checkpoint 1) and `add67c9` (checkpoint 4) to `HEAD`, the Fast-dLLM v2 path is unchanged. The changes in `decoding/`, `tokenization/` and the model registry concern Nemotron and adapters only, and `uv.lock` only adds packages (accelerate, peft, mcp and others), with torch and transformers unchanged [measured: `git diff --stat` and the lockfile diff, 2026-12-09]. A mismatch can still come from the machine, the image or driver of the new VM, or an added package (e.g. accelerate on the load path) [hypothesis]. This design does not separate them.
 
-**Comparison.** On the laptop, after the run directory is copied back (the checkpoint 1 cell is in `../dllm-planners-analysis/runs/`):
+**Comparison.** On the laptop, after the run directories are copied back (the checkpoint 1 cell is in `../dllm-planners-analysis/runs/`, the checkpoint 4 cell in `runs/`):
 
 ```
 uv run python scripts/batch_agreement.py --replicate \
   --reference ../dllm-planners-analysis/runs/cp1-main-mgsm-fast-dllm-v2-7b-k2-b16-s0 \
-  --other runs/gap-h2-mgsm-fast-dllm-v2-7b-k2-b16-s0 \
-  --json results/paper-gaps/h2/replicate-k2.json
+  --other runs/gap-h2-mgsm-fast-dllm-v2-7b-k2-b16-s0 --json results/paper-gaps/h2/replicate-k2.json
+uv run python scripts/batch_agreement.py --replicate \
+  --reference runs/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0 \
+  --other runs/gap-h2-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0 --json results/paper-gaps/h2/replicate-pard.json
 ```
 
-Reported: identical items / 400, per language (from the report's per-item maps, as in checkpoint 4), and the median first-difference position.
+Reported per cell: identical items / 400, per language (from the report's per-item maps, as in checkpoint 4), and the median first-difference position.
 
 **Readings, fixed now:**
 
 | Result | It says | What changes in the paper |
 |---|---|---|
-| 400 / 400 identical | The two VMs gave the same tokens for this cell. Mixing their cells in R3 and R4 is not a source of difference for this cell [measured]; for other planners and IFEval, [hypothesis] by the argument above | Nothing numeric. The paper states the replicate and its n |
-| Fewer than 400 | The machines (or the added packages) change tokens | Report n identical, the first-difference positions, and side by side: the MGSM one-per-word − co-reveal contrast with checkpoint 1's reference and with this replicate as reference, plus the replicate − original difference in score and word breaks (es and en). R3 and R4 then carry a stated limitation. **No further cell is run by this preregistration**: rerunning threshold τ = 0.9 or IFEval is a new decision for Ciro |
+| Both 400 / 400 | The new VM reproduced both old machines token for token on these cells [measured]. So the two old VMs agree on them; for other planners and IFEval this is a [hypothesis] by the argument above | Nothing numeric. The paper states both replicates and their n |
+| One or both below 400 | The machines (or the environment) change tokens | Report each n identical and the first-difference positions. Side by side: R3's MGSM one-per-word − co-reveal contrast with checkpoint 1's reference and with the k = 2 replicate as reference; R4's MGSM PARD − threshold contrast as published; each replicate − original difference in score and word breaks (es and en). R3 and R4 carry a stated limitation. **No further cell is run by this preregistration**: rerunning threshold τ = 0.9 or IFEval is a new decision for Ciro |
 
 **What it does not show.** The noise from a change of batch composition (section 5), and whether IFEval outputs (up to 1,280 tokens) would also match.
 
-**Cost.** ~0.35 L4-hours: 1,079 s measured for this cell, plus ~150 s of model load [hypothesis: same machine type as checkpoint 1]. Stop rule: `bench.py run --max-hours 0.6`.
+**Cost.** ~0.7 L4-hours: 1,079 s (k = 2, checkpoint 1) and 1,130 s (PARD, checkpoint 4) measured, plus ~150 s of model load [hypothesis: same machine type]. Stop rule: `bench.py run --max-hours 1.0`.
 
 ## 3. H4: the word-break rise in five languages
 
@@ -112,10 +117,10 @@ Per language L and setting: word breaks per 100 words, the word_break metric, as
 
 ### 3.5 Batch-composition replicate (H7, no new cell)
 
-- On Nemotron, the es and en k = 4 cells of this spec repeat `nemo-a-mgsm`'s `k4-b32` cell: same prompts, same machine (`fs-l4`). Two things change: the batch composition (five languages sorted by prompt length instead of two), and the code revision. `nemo-a-mgsm` ran at commit `9f8992b`. Since then the Nemotron batch decoder gained conf_scale, adapters and an opt-in row compaction (`git diff 9f8992b HEAD`: `models/nemotron_batch.py` +387/−35 lines, `bench/execute.py`, `uv.lock` additions) [measured]. The defaults are meant to leave the decode unchanged [hypothesis, untested for this cell]. So this is a joint revision-and-batch replicate: a token difference cannot be attributed to the batch composition alone. Both commits are reported.
+- On Nemotron, the es and en k = 4 cells of this spec repeat `nemo-a-mgsm`'s `k4-b32` cell: same prompts. Three things change: the machine (the new VM instead of `fs-l4`), the batch composition (five languages sorted by prompt length instead of two), and the code revision. `nemo-a-mgsm` ran at commit `9f8992b`. Since then the Nemotron batch decoder gained conf_scale, adapters and an opt-in row compaction (`git diff 9f8992b HEAD`: `models/nemotron_batch.py` +387/−35 lines, `bench/execute.py`, `uv.lock` additions) [measured]. The defaults are meant to leave the decode unchanged [hypothesis, untested for this cell]. So this is a joint machine, revision and batch replicate: a token difference cannot be attributed to any one of them. Both commits are reported, and section 4's ft-es replicate (same Nemotron weights, fixed batches) helps separate the machine.
 - Reported: identical items / 400 (`batch_agreement.py --replicate --intersect`, same batch size 32; the item ids match), and both word-break rates and scores side by side with their difference.
-- It bounds, on one machine, how much the outputs move between two runs that differ in batch composition and code revision: the run-to-run variation that a second greedy seed cannot show (section 5).
-- `gap-h4-v2-mgsm5`'s es and en cells repeat checkpoint 1's k = 1 and k = 4 cells (table 37's MGSM row) with another batch composition, **on another VM** (`fs-l4` instead of `dllm-research-l4`) and at another commit. It is a cross-VM, changed-batch replicate, read together with H2: a cross-VM comparison at fixed batches, where the software environment also changed (section 2).
+- It bounds how much the outputs move between two runs that differ in machine, batch composition and code revision: the run-to-run variation that a second greedy seed cannot show (section 5).
+- `gap-h4-v2-mgsm5`'s es and en cells repeat checkpoint 1's k = 1 and k = 4 cells (table 37's MGSM row) with another batch composition, **on another VM** (the new VM instead of `dllm-research-l4`) and at another commit. It is a cross-VM, changed-batch replicate, read together with H2: a cross-VM comparison at fixed batches, where the software environment also changed (section 2).
 
 ### 3.6 Scores (descriptive)
 
@@ -161,9 +166,11 @@ Ciro approved `gap-h4-v2-mgsm5.yaml` on 2026-12-09 after the evaluation below. S
 
 ## 4. H3: ft-es checkpoint 3 as preregistered
 
-Runs exactly as `specs/ft_es_experiment/preregistration.md` §3 (E2) and §5 (Q6) and the worker prompt's checkpoint 3: M0, M1 and M2 at PARD τ ∈ {0.7, 0.8, 0.95} on MGSM-es, with τ = 0.9 taken from checkpoint 1.
+The cells and the analysis are those of `specs/ft_es_experiment/preregistration.md` §3 (E2) and §5 (Q6): M0, M1 and M2 at PARD τ ∈ {0.7, 0.8, 0.95} on MGSM-es, with τ = 0.9 taken from checkpoint 1.
+- **Execution (Ciro, 2026-12-09), on the new VM, without the worker.** The worker would need an API key typed on the new VM. Instead `specs/paper_gaps/run_gpu.sh` runs `ft-es-c3-tau.yaml` like the other gap specs (`bench.py run --max-hours 3.0`, then report, `broken_words@2` at τ 1.5 and 2.0, `rows`). The Q6 report is the worker's command, run on the laptop: `scripts/ft_report.py --items <τ 0.9 items> results/ft-es-c3-tau/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-3/tables/report-<UTC>`. The numbers are the same as through the worker. The `HUMAN_APPROVED` gate belongs to the worker and is not used; RESULT.md is written afterwards by Claude Code, under the worker prompt's rules of what it must not say. If the session stops before all 11 cells are done, the script writes no report: the reports are then run by hand with `rows --complete-only`, and the missing cells are listed as absent.
+- **τ = 0.9 replicate** (Ciro, 2026-12-09). `configs/experiments/gap-h3-ftes-rep.yaml` reruns M0, M1 and M2 at τ = 0.9 on the new VM, with the same `cell_id`s as ft-es checkpoint 1 (`335791aa0556`, `6b6a1168690b`, `e7ceab68a4b8`) [measured]. Each is compared token by token with its checkpoint 1 original (`batch_agreement.py --replicate`). **Rule, fixed now:** if all three are 200 / 200 identical, Q6 uses checkpoint 1's τ = 0.9 rows (they are the same tokens). Otherwise Q6 uses this replicate's τ = 0.9 rows, so the whole curve comes from one machine, and both versions of the τ = 0.9 points are reported side by side. Cost ~0.45 L4-hours (3 × 512 s with load, ft-es checkpoint 1) [measured].
 - **Same adapter implementation as checkpoint 1** (PEFT, as the bench loads it; no merged weights, no compaction). Checkpoint 3 measures score and tokens per forward, not wall clock, and its τ = 0.9 points come from checkpoint 1.
-- **Extra M0 thresholds: approved (Ciro, 2026-12-09).** M0 at τ 0.6 and 0.55, two cells appended after the 9 preregistered cells of `ft-es-c3-tau.yaml`, so the worker's admission rule drops them first. Declared as a deviation in `specs/ft_es_experiment/preregistration.md` §3 and in the worker prompt's checkpoint 3.
+- **Extra M0 thresholds: approved (Ciro, 2026-12-09).** M0 at τ 0.6 and 0.55, two cells appended after the 9 preregistered cells of `ft-es-c3-tau.yaml`, so they run last. Declared as a deviation in `specs/ft_es_experiment/preregistration.md` §3 and in the worker prompt's checkpoint 3.
   - **The problem.** With the preregistered grid, M0's curve stops at about 3.03 tokens per forward (τ 0.7). That sits on the edge of M2's τ 0.9 point (3.08 [measured]). So "does lowering M0's threshold reach M2's speed at the same accuracy?" would rest on a boundary point, and that is the control R7 lacks.
   - **The estimate** [hypothesis: one-step counterfactual on the recorded traces, `evidence/h3_tau/`]. Tokens per forward:
 
@@ -185,7 +192,7 @@ Runs exactly as `specs/ft_es_experiment/preregistration.md` §3 (E2) and §5 (Q6
 
 - Under greedy decoding the seed does not change the tokens of top-k, threshold or PARD cells. Each sample's seed feeds only the RNG (`bench/execute.py`, `sample_seed`), which only the `random-paced` arm and sampling use. Batches are cut after sorting by prompt length, with no seed. A "second seed" would repeat the tokens on the same machine [hypothesis: by construction; checkpoint 4's PARD repeat gave 400 / 400 identical tokens [measured]].
 - Between runs, what varies is the machine and the batch composition. In the pilot, B = 1 vs B = 16 flipped correctness on 24.5 % of Spanish MGSM items [measured: checkpoint 0].
-- So H7 is read from H2 (other machine and added packages, same batches) and from section 3.5: on Nemotron the same machine with other batches and another code revision, on Fast-dLLM v2 another machine, other batches and another revision. None of them isolates one cause. Sampling with temperature would change the decoder (Fast-dLLM v2 has no `sampling` key in the bench), so it is not proposed.
+- So H7 is read from H2 and section 4's replicate (other machine and environment, same batches) and from section 3.5 (other machine, other batches and another code revision, on both models). None of them isolates one cause. Sampling with temperature would change the decoder (Fast-dLLM v2 has no `sampling` key in the bench), so it is not proposed.
 - **Open** (Ciro, 2026-12-09: to be discussed): whether this reading closes H7, or a dedicated run is added. No H7 cell is in this launch.
 
 ## 6. Gaps with no GPU cell
@@ -198,4 +205,4 @@ None from this file yet. The two extra M0 cells of H3 deviate from the ft-es pre
 
 ## 8. Not reviewed by a human
 
-All of this file: the one-cell argument of section 2, the cost projections, the readings and predictions of section 3, the H7 argument of section 5.
+All of this file: the replicate arguments of sections 2 and 4, the cost projections, the readings and predictions of section 3, the H7 argument of section 5.
