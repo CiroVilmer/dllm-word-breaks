@@ -10,6 +10,7 @@ import {
   IconClose,
   IconCompare,
   IconEye,
+  IconFlow,
   IconPersonas,
   IconRuns,
   IconSidebar,
@@ -60,6 +61,20 @@ export function Sidebar({ ref, isCollapsed, onToggleCollapsed, onClose }: Props)
       </div>
 
       <nav className="sidebar-nav" aria-label="Secciones">
+        <p className="side-section" id="side-section-project">
+          Proyecto
+        </p>
+        <ul aria-labelledby="side-section-project">
+          <li>
+            <NavLink
+              href="/how-it-works"
+              label="Cómo funciona"
+              icon={<IconFlow />}
+              activePrefixes={["/how-it-works"]}
+            />
+          </li>
+        </ul>
+        <hr className="side-divider" />
         <p className="side-section" id="side-section-explore">
           Explorar
         </p>

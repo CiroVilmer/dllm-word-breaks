@@ -971,6 +971,60 @@
         "title": "ConceptOut",
         "type": "object"
       },
+      "ConceptStop": {
+        "properties": {
+          "scenario": {
+            "enum": [
+              "agent",
+              "personas",
+              "mcp"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "step": {
+            "title": "Step",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario",
+          "step"
+        ],
+        "title": "ConceptStop",
+        "type": "object"
+      },
+      "ConceptStops": {
+        "properties": {
+          "definition_es": {
+            "title": "Definition Es",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name_es": {
+            "title": "Name Es",
+            "type": "string"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptStop"
+            },
+            "title": "Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name_es",
+          "definition_es",
+          "stops"
+        ],
+        "title": "ConceptStops",
+        "type": "object"
+      },
       "ConversationDetail": {
         "properties": {
           "conversation_id": {
@@ -4552,6 +4606,137 @@
         "title": "SamplingInfo",
         "type": "object"
       },
+      "Scenario": {
+        "properties": {
+          "blurb_es": {
+            "title": "Blurb Es",
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "agent",
+              "personas",
+              "mcp"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScenarioSource"
+          },
+          "stand": {
+            "title": "Stand",
+            "type": "boolean"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WalkStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title_es": {
+            "title": "Title Es",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title_es",
+          "blurb_es",
+          "source",
+          "steps",
+          "missing",
+          "stand"
+        ],
+        "title": "Scenario",
+        "type": "object"
+      },
+      "ScenarioSource": {
+        "properties": {
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
+          "kind": {
+            "enum": [
+              "agent",
+              "personas",
+              "mcp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "note_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Es"
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "required": [
+          "kind",
+          "session_id",
+          "href",
+          "recorded_at",
+          "models",
+          "note_es"
+        ],
+        "title": "ScenarioSource",
+        "type": "object"
+      },
       "ServerRecordOut": {
         "description": "`serving.store.ServerRecord` as JSON (a 202 `{\"status\": \"pending\"}` while it runs).",
         "properties": {
@@ -4791,6 +4976,27 @@
           "planner"
         ],
         "title": "SettingsBody",
+        "type": "object"
+      },
+      "StepBatch": {
+        "properties": {
+          "peers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Peers",
+            "type": "array"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size",
+          "peers"
+        ],
+        "title": "StepBatch",
         "type": "object"
       },
       "StepRow": {
@@ -6172,6 +6378,197 @@
           "harness"
         ],
         "title": "VersionInfo",
+        "type": "object"
+      },
+      "WalkStep": {
+        "properties": {
+          "actor": {
+            "enum": [
+              "persona",
+              "agent",
+              "claude",
+              "mcp_server",
+              "tools",
+              "human",
+              "chat_server",
+              "dllm",
+              "traces",
+              "evaluation"
+            ],
+            "title": "Actor",
+            "type": "string"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StepBatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "count": {
+            "default": 1,
+            "title": "Count",
+            "type": "integer"
+          },
+          "edge": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "enum": [
+                      "persona",
+                      "agent",
+                      "claude",
+                      "mcp_server",
+                      "tools",
+                      "human",
+                      "chat_server",
+                      "dllm",
+                      "traces",
+                      "evaluation"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "enum": [
+                      "persona",
+                      "agent",
+                      "claude",
+                      "mcp_server",
+                      "tools",
+                      "human",
+                      "chat_server",
+                      "dllm",
+                      "traces",
+                      "evaluation"
+                    ],
+                    "type": "string"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edge"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "label_es": {
+            "title": "Label Es",
+            "type": "string"
+          },
+          "node": {
+            "enum": [
+              "persona",
+              "agent",
+              "claude",
+              "mcp_server",
+              "tools",
+              "human",
+              "chat_server",
+              "dllm",
+              "traces",
+              "evaluation"
+            ],
+            "title": "Node",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "source_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Index"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "actor",
+          "node",
+          "edge",
+          "label_es",
+          "text",
+          "truncated",
+          "concepts",
+          "request_id",
+          "ok",
+          "source_index"
+        ],
+        "title": "WalkStep",
+        "type": "object"
+      },
+      "Walkthrough": {
+        "properties": {
+          "concepts": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptStops"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenarios",
+          "concepts"
+        ],
+        "title": "Walkthrough",
         "type": "object"
       },
       "WebApproval": {
@@ -8081,6 +8478,97 @@
           }
         },
         "summary": "Text"
+      }
+    },
+    "/api/walkthrough": {
+      "get": {
+        "operationId": "get_walkthrough_api_walkthrough_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Walkthrough"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Walkthrough"
+      }
+    },
+    "/api/walkthrough/bundle/{scenario}/{request_id}": {
+      "get": {
+        "operationId": "get_bundle_api_walkthrough_bundle__scenario___request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario",
+            "required": true,
+            "schema": {
+              "enum": [
+                "agent",
+                "personas",
+                "mcp"
+              ],
+              "title": "Scenario",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleBundle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Bundle"
       }
     }
   }

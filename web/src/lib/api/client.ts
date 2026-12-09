@@ -203,6 +203,11 @@ export function createApiClient(
       }),
     getChatBundle: (requestId: string) =>
       get<SampleBundle>(`/api/chat-store/requests/${encodeURIComponent(requestId)}/bundle`),
+    getWalkthrough: () => get<Walkthrough>("/api/walkthrough"),
+    getWalkthroughBundle: (scenario: ScenarioId, requestId: string) =>
+      get<SampleBundle>(
+        `/api/walkthrough/bundle/${encodeURIComponent(scenario)}/${encodeURIComponent(requestId)}`,
+      ),
   };
 }
 
@@ -234,3 +239,10 @@ export async function load<T>(request: () => Promise<T>): Promise<Loaded<T>> {
     return { ok: false, status: null, message: error instanceof Error ? error.message : String(error) };
   }
 }
+export type Walkthrough = components["schemas"]["Walkthrough"];
+export type Scenario = components["schemas"]["Scenario"];
+export type WalkStep = components["schemas"]["WalkStep"];
+export type StepBatch = components["schemas"]["StepBatch"];
+export type ConceptStops = components["schemas"]["ConceptStops"];
+export type NodeId = WalkStep["node"];
+export type ScenarioId = Scenario["id"];

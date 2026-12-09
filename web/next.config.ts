@@ -4,6 +4,9 @@ import type { NextConfig } from "next";
 const API_ORIGIN = process.env.DLLM_API_URL ?? "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];
   },

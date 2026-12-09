@@ -22,6 +22,7 @@ from dllm_planners.api.routes import build_router
 from dllm_planners.api.session_routes import build_session_router
 from dllm_planners.api.studies import StudyRoots, build_studies_router
 from dllm_planners.api.tokenizers import TokenizerCache, TokenizerLoader, load_registry_tokenizer
+from dllm_planners.api.walkthrough import build_walkthrough_router
 from dllm_planners.models.registry import REGISTRY_PATH
 from dllm_planners.serving.routes import build_chat_router
 from dllm_planners.serving.service import ChatService
@@ -37,6 +38,7 @@ DEFAULT_CONFIGS_DIR = ROOT / "configs" / "experiments"
 DEFAULT_DATASETS_DIR = ROOT / "datasets"
 DEFAULT_REPORTS_DIR = ROOT / "reports"
 DEFAULT_VAULT_EXPERIMENTS_DIR = ROOT / "vault" / "30-experiments"
+DEFAULT_WALKTHROUGH_CONFIG = ROOT / "configs" / "walkthrough.yaml"
 
 
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
@@ -65,6 +67,7 @@ def create_app(
     agent_sessions_dir: Path | None = None,
     persona_sessions_dir: Path | None = None,
     chat_dir: Path | None = None,
+    walkthrough_config: Path | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
@@ -115,6 +118,9 @@ def create_app(
         build_chat_store_router(
             Path(chat_dir or Path(runs_dir) / "chat"), tokenizers, agent_root, persona_root
         )
+    )
+    app.include_router(
+        build_walkthrough_router(Path(walkthrough_config or DEFAULT_WALKTHROUGH_CONFIG), tokenizers)
     )
     if chat is not None:
         app.include_router(build_chat_router(chat, tokenizers))
