@@ -2,10 +2,32 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import c from "@/components/chat/Conversation.module.css";
-import { IconArrowLeft, IconArrowRight, IconPause, IconPlay, IconRestart } from "@/components/shell/icons";
+import {
+  IconArrowLeft,
+  IconArrowRight,
+  IconPause,
+  IconPlay,
+  IconRestart,
+} from "@/components/shell/icons";
 import { isEditable } from "@/components/viewer/isEditable";
-import type { NodeId, Scenario, ScenarioId, Walkthrough } from "@/lib/api/client";
+import {
+  apiForBrowser,
+  type NodeId,
+  type SampleBundle,
+  type Scenario,
+  type ScenarioId,
+  type WalkStep,
+  type Walkthrough,
+} from "@/lib/api/client";
+import {
+  initialLive,
+  liveReduce,
+  liveSegments,
+  type LiveEvent,
+  type LiveState,
+} from "@/lib/chat/live";
 import {
   SPEEDS,
   activeGraph,
@@ -17,6 +39,7 @@ import {
   usedNodes,
   type PlayerState,
 } from "@/lib/walkthrough/player";
+import { revealPlan } from "@/lib/walkthrough/reveal";
 import { ChatColumn, useReducedMotion } from "./ChatColumn";
 import { SystemDiagram } from "./SystemDiagram";
 import s from "./Walkthrough.module.css";
@@ -85,6 +108,37 @@ function SourceLine({ scenario }: { scenario: Scenario }) {
   );
 }
 
+/** Pace of the reveal: ms per forward pass at 1x, and the cap for a whole generation at 1x. */
+const REVEAL_STEP_MS = 60;
+const REVEAL_MAX_MS = 8000;
+/** A bundle that has not arrived by then counts as failed: the step shows its recorded text. */
+const FETCH_TIMEOUT_MS = 5000;
+
+type Fetched = SampleBundle | "error";
+
+/** A step the chat draws as the dLLM's generation and that has a stored trace. */
+function generationId(step: WalkStep | null | undefined): string | null {
+  if (!step || !step.request_id) return null;
+  return step.node === "dllm" || step.actor === "dllm" ? step.request_id : null;
+}
+
+type Shown = { key: string; state: LiveState; forward: number; tokens: number };
+
+/** The reveal after its first `upTo` events. */
+function foldReveal(events: LiveEvent[], upTo: number, key: string): Shown {
+  let state = initialLive();
+  let forward = 0;
+  let tokens = 0;
+  for (const ev of events.slice(0, upTo)) {
+    state = liveReduce(state, ev);
+    if (ev.type === "step") {
+      forward = ev.step + 1;
+      tokens = ev.positions.length;
+    }
+  }
+  return { key, state, forward, tokens };
+}
+
 type Props = {
   walkthrough: Walkthrough;
   /** Booth mode (`?auto=1`): starts playing and loops over the stand scenarios. */
@@ -97,13 +151,17 @@ type Props = {
  * `lib/walkthrough/player.ts`; this component only wires them to time, keys and clicks. */
 export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
   const [state, setState] = useState<PlayerState>(() => ({
-    ...initialState(w, { stand, scenario: initial?.scenario, step: initial?.step }),
+    ...initialState(w, {
+      stand,
+      scenario: initial?.scenario,
+      step: initial?.step,
+    }),
     playing: stand,
   }));
   const reduced = useReducedMotion();
 
   const scenario = w.scenarios.find((x) => x.id === state.scenario) ?? w.scenarios[0];
-  const steps = scenario?.steps ?? [];
+  const steps = useMemo(() => scenario?.steps ?? [], [scenario]);
   const step = steps[state.step] ?? null;
   const len = steps.length;
   const atEnd = len > 0 && state.step >= len - 1;
@@ -111,13 +169,93 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
   const used = useMemo(() => (scenario ? usedNodes(scenario) : []), [scenario]);
   const names = useMemo(() => new Map(w.concepts.map((x) => [x.id, x.name_es])), [w]);
 
-  // Auto-advance: one timer per shown step; the delay grows with the step's text.
+  // Bundles of the generation steps (the current one and the next one, prefetched), keyed by
+  // "scenario/request id". Fetched from the browser; a failure or a timeout is stored as "error".
+  const [bundles, setBundles] = useState<Record<string, Fetched>>({});
+  const rid = generationId(step);
+  const nextRid = useMemo(() => {
+    for (let i = state.step + 1; i < steps.length; i++) {
+      const id = generationId(steps[i]);
+      if (id) return id;
+    }
+    return null;
+  }, [steps, state.step]);
+  const scenarioId = scenario?.id;
+  const wanted = reduced ? [] : [rid, nextRid];
+  const wantKey = `${scenarioId}|${wanted.join("|")}`;
   useEffect(() => {
-    if (!state.playing || !step) return;
-    const delay = stepDelayMs(step, { speed: state.speed, revealMs: 0, reduced });
+    if (!scenarioId || reduced) return;
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const id of [rid, nextRid]) {
+      if (!id) continue;
+      const key = `${scenarioId}/${id}`;
+      if (bundles[key] !== undefined) continue;
+      const put = (v: Fetched) => {
+        if (!cancelled) setBundles((b) => (b[key] === undefined ? { ...b, [key]: v } : b));
+      };
+      timers.push(setTimeout(() => put("error"), FETCH_TIMEOUT_MS));
+      apiForBrowser()
+        .getWalkthroughBundle(scenarioId, id)
+        .then(put, () => put("error"));
+    }
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+    // `bundles` is read only to skip what is already stored; `wantKey` stands for rid/nextRid.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantKey, scenarioId, reduced]);
+
+  const fetched = rid && scenarioId ? bundles[`${scenarioId}/${rid}`] : undefined;
+  const loading = rid !== null && !reduced && fetched === undefined;
+  const plan = useMemo(
+    () =>
+      fetched && fetched !== "error"
+        ? revealPlan(fetched, { stepMs: REVEAL_STEP_MS, maxMs: REVEAL_MAX_MS })
+        : null,
+    [fetched],
+  );
+  const stepKey = `${scenarioId}:${state.step}`;
+
+  // The reveal: one event per tick while playing; paused (or stepped by hand) it shows the
+  // finished reply. Timers are cleared on pause, step change and unmount.
+  const [live, setLive] = useState<Shown | null>(null);
+  const finished = useMemo(
+    () => (plan ? foldReveal(plan.events, plan.events.length, stepKey) : null),
+    [plan, stepKey],
+  );
+  useEffect(() => {
+    if (!plan || plan.events.length === 0 || reduced || !state.playing) return;
+    let index = 0;
+    let acc = foldReveal(plan.events, 0, stepKey);
+    const timer = setInterval(() => {
+      const ev = plan.events[index++];
+      if (ev === undefined) {
+        clearInterval(timer);
+        return;
+      }
+      acc = { ...acc, state: liveReduce(acc.state, ev) };
+      if (ev.type === "step") acc = { ...acc, forward: ev.step + 1, tokens: ev.positions.length };
+      setLive(acc);
+    }, plan.tickMs / state.speed);
+    return () => clearInterval(timer);
+  }, [plan, stepKey, state.playing, state.speed, reduced]);
+  const shown: Shown | null = state.playing
+    ? live && live.key === stepKey
+      ? live
+      : null
+    : finished;
+
+  // Auto-advance: one timer per shown step; the delay grows with the step's text or reveal.
+  // While a generation's bundle is still loading the step waits (a failure frees it).
+  useEffect(() => {
+    if (!state.playing || !step || loading) return;
+    const revealMs = plan ? plan.totalMs : 0;
+    const delay = stepDelayMs(step, { speed: state.speed, revealMs, reduced });
     const timer = setTimeout(() => setState((st) => next(st, w)), delay);
     return () => clearTimeout(timer);
-  }, [state.playing, state.speed, step, reduced, w]);
+  }, [state.playing, state.speed, step, reduced, w, plan, loading]);
 
   const goPrev = useCallback(() => setState((st) => ({ ...prev(st, w), playing: false })), [w]);
   const goNext = useCallback(() => setState((st) => ({ ...next(st, w), playing: false })), [w]);
@@ -138,7 +276,10 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isEditable(e.target)) return;
       if (e.key === "ArrowLeft") goPrev();
       else if (e.key === "ArrowRight") goNext();
-      else if (e.key === " " && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
+      else if (
+        e.key === " " &&
+        !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)
+      ) {
         e.preventDefault();
         toggle();
       }
@@ -147,8 +288,10 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [goPrev, goNext, toggle]);
 
-  const choose = (id: ScenarioId) => setState((st) => ({ ...jumpTo(st, id, 0, w), playing: false }));
-  const jump = (i: number) => setState((st) => ({ ...jumpTo(st, st.scenario, i, w), playing: false }));
+  const choose = (id: ScenarioId) =>
+    setState((st) => ({ ...jumpTo(st, id, 0, w), playing: false }));
+  const jump = (i: number) =>
+    setState((st) => ({ ...jumpTo(st, st.scenario, i, w), playing: false }));
 
   if (!scenario) return null;
   const playable = len > 0 && !scenario.missing;
@@ -174,7 +317,9 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
         <div className={s.missing}>
           <p className={s.missingTitle}>{scenario.title_es}</p>
           {scenario.blurb_es ? <p className={s.blurb}>{scenario.blurb_es}</p> : null}
-          <p className={s.missingText}>{scenario.missing ?? "Este escenario no tiene pasos grabados."}</p>
+          <p className={s.missingText}>
+            {scenario.missing ?? "Este escenario no tiene pasos grabados."}
+          </p>
         </div>
       ) : (
         <>
@@ -200,13 +345,37 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
               </p>
             </section>
             <section className={s.chatCard} aria-label="Conversación">
-              <ChatColumn scenario={scenario} upTo={state.step} />
+              <ChatColumn
+                scenario={scenario}
+                upTo={state.step}
+                reveal={
+                  plan && !reduced ? (
+                    <div className={s.reveal}>
+                      <p className={s.revealMeta} role="status">
+                        {shown && shown.forward > 0
+                          ? `forward pass ${shown.forward} · ${shown.tokens} tokens en este paso`
+                          : "forward pass 0"}
+                      </p>
+                      <TokenCanvas
+                        segments={shown ? liveSegments(shown.state) : []}
+                        animate
+                        label="Respuesta revelándose paso a paso"
+                      />
+                    </div>
+                  ) : undefined
+                }
+              />
             </section>
           </div>
 
           <div className={s.bar}>
             <div className={s.barRow} role="group" aria-label="Controles del recorrido">
-              <button type="button" className={c.secondary} onClick={goPrev} disabled={state.step === 0}>
+              <button
+                type="button"
+                className={c.secondary}
+                onClick={goPrev}
+                disabled={state.step === 0}
+              >
                 <IconArrowLeft />
                 Anterior
               </button>
@@ -214,7 +383,12 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
                 {state.playing ? <IconPause /> : atEnd ? <IconRestart /> : <IconPlay />}
                 {state.playing ? "Pausa" : atEnd ? "Ver de nuevo" : "Reproducir"}
               </button>
-              <button type="button" className={c.secondary} onClick={goNext} disabled={atEnd && !state.stand}>
+              <button
+                type="button"
+                className={c.secondary}
+                onClick={goNext}
+                disabled={atEnd && !state.stand}
+              >
                 Siguiente
                 <IconArrowRight />
               </button>
@@ -260,7 +434,11 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
           </div>
 
           {step ? (
-            <section className={s.detail} data-ok={step.ok ? undefined : "false"} aria-label="Paso actual">
+            <section
+              className={s.detail}
+              data-ok={step.ok ? undefined : "false"}
+              aria-label="Paso actual"
+            >
               <p className={s.detailEyebrow}>
                 Paso {state.step + 1} de {len}
                 {!step.ok ? <span className={s.errorTag}>error</span> : null}

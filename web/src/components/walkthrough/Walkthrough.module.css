@@ -626,3 +626,16 @@
     animation: none;
   }
 }
+
+.reveal {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.revealMeta {
+  margin: 0;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
