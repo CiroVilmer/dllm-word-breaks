@@ -1,5 +1,7 @@
 import Link from "next/link";
 import styles from "@/components/agents/Sessions.module.css";
+import c from "@/components/chat/Conversation.module.css";
+import { IconArrowRight } from "@/components/shell/icons";
 import empty from "@/components/runs/RunsPage.module.css";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { formatStamp, stopInfo } from "@/lib/agents/stops";
@@ -14,8 +16,8 @@ export default async function PersonasPage() {
         <h1 className="page-title">Personas</h1>
         <p className="page-sub">
           Corridas de usuarios simulados (multiagente): varias personas, cada una con su idioma, tema
-          y estilo, charlan con el servidor de dLLMs por rondas. Entrá a una corrida para ver sus
-          conversaciones y reproducirlas paso a paso. Son corridas exploratorias, no datos del paper.
+          y estilo, charlan con el servidor de dLLMs por rondas. Abrí una corrida para ver sus
+          conversaciones y reproducirlas como un chat, con cada respuesta revelándose paso a paso. Son corridas exploratorias, no datos del paper.
         </p>
       </header>
       {!sessions.ok ? (
@@ -29,17 +31,21 @@ export default async function PersonasPage() {
           </p>
         </div>
       ) : (
-        <ul className={styles.list}>
+        <ul className={c.cards}>
           {sessions.data.map((s) => {
             const stop = stopInfo("persona", s.stop_reason);
             const when = formatStamp(s.id);
+            const title = when ? `Corrida del ${when}` : s.id;
             return (
-              <li key={s.id} className={styles.card} data-tone={stop.tone === "error" ? "error" : undefined}>
-                <div className={styles.head}>
-                  <Link href={personaSessionHref(s.id)} prefetch={false} className={`${styles.title} ${styles.link}`}>
-                    {when ? `Corrida del ${when}` : s.id}
-                  </Link>
-                  <span className={styles.flag} data-tone={stop.tone}>
+              <li key={s.id} className={c.card} data-tone={stop.tone === "error" ? "error" : undefined}>
+                <div className={c.body}>
+                  <h2 className={c.cardTitle}>{title}</h2>
+                  <p className={c.cardText}>
+                    responde {s.server_model ?? "—"} · personas con {s.persona_model ?? "—"}
+                  </p>
+                </div>
+                <div className={c.chips}>
+                  <span className={styles.flag} data-tone={stop.tone} title={stop.help}>
                     {stop.label}
                   </span>
                   {s.stub ? (
@@ -48,24 +54,45 @@ export default async function PersonasPage() {
                     </span>
                   ) : null}
                 </div>
-                <p className={styles.help}>{stop.help}</p>
+                <dl className={c.counts}>
+                  <div className={c.count}>
+                    <dt>personas</dt>
+                    <dd>{s.n_personas}</dd>
+                  </div>
+                  <div className={c.count}>
+                    <dt>rondas</dt>
+                    <dd>{s.rounds ?? "—"}</dd>
+                  </div>
+                  <div className={c.count}>
+                    <dt>respuestas</dt>
+                    <dd>{s.answered ?? "—"}</dd>
+                  </div>
+                  {s.flagged != null && s.scored != null ? (
+                    <div className={c.count} title="Detectores automáticos, sin revisión humana">
+                      <dt>con marcas de detectores</dt>
+                      <dd>
+                        {s.flagged}
+                        <span className={c.cardText}> de {s.scored}</span>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+                {(s.missing ?? 0) > 0 ? <p className={c.cardText}>{s.missing} pedido(s) sin respuesta</p> : null}
                 {stop.tone === "error" && s.warnings.length > 0 ? (
                   <p className={styles.text}>{s.warnings[s.warnings.length - 1]}</p>
                 ) : null}
-                <p className={styles.meta}>
-                  <span>{s.n_personas} personas</span>
-                  <span>{s.rounds ?? "—"} rondas</span>
-                  <span>{s.answered ?? "—"} respuestas</span>
-                  {(s.missing ?? 0) > 0 ? <span>{s.missing} sin respuesta</span> : null}
-                  {s.flagged != null && s.scored != null ? (
-                    <span title="Detectores automáticos, sin revisión humana">
-                      {s.flagged} de {s.scored} con marcas de los detectores
-                    </span>
-                  ) : null}
-                  <span>servidor: {s.server_model ?? "—"}</span>
-                  <span>personas con: {s.persona_model ?? "—"}</span>
-                </p>
-                <span className={styles.sub}>{s.id}</span>
+                <div className={c.cardActions}>
+                  <Link
+                    href={personaSessionHref(s.id)}
+                    prefetch={false}
+                    className={c.primary}
+                    aria-label={`Abrir la ${title}`}
+                  >
+                    Abrir
+                    <IconArrowRight />
+                  </Link>
+                  <span className={c.sub}>{s.id}</span>
+                </div>
               </li>
             );
           })}

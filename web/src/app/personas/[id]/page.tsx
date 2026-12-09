@@ -1,4 +1,8 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import c from "@/components/chat/Conversation.module.css";
+import { IconPlay } from "@/components/shell/icons";
+import { TopBar } from "@/components/shell/TopBar";
 import { EventList } from "@/components/agents/EventList";
 import { LoadCard } from "@/components/agents/LoadCard";
 import { Stat } from "@/components/agents/Stat";
@@ -7,7 +11,6 @@ import { FailureCard } from "@/components/personas/FailureCard";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
 import { apiForServer, load } from "@/lib/api/client";
-import Link from "next/link";
 import { formatStamp, personaEndInfo, stopInfo } from "@/lib/agents/stops";
 import { flaggedReplies, summarize } from "@/lib/personas/failures";
 import { decodeSegment, personaReplayHref } from "@/lib/routes";
@@ -30,12 +33,18 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
   const stop = stopInfo("persona", s.summary.stop_reason);
   const when = formatStamp(s.summary.id);
   const failureSummary = summarize(s.failures);
+  const sessionLabel = when ? `Corrida del ${when}` : s.summary.id;
   return (
     <div className="page page-wide">
+      <TopBar
+        back={{ href: "/personas", label: "Todas las corridas", ariaLabel: "Volver a todas las corridas de personas" }}
+        crumbs={[{ label: "Personas", href: "/personas" }, { label: sessionLabel }]}
+      />
       <header className="page-head">
         <h1 className="page-title">Corrida de personas{when ? ` del ${when}` : ""}</h1>
         <p className="page-sub">
-          {stop.help} Servidor: {s.summary.server_model ?? "—"} · personas con:{" "}
+          {stop.help} Elegí una conversación y tocá «Reproducir» para verla como un chat, con cada
+          respuesta revelándose paso a paso. Servidor: {s.summary.server_model ?? "—"} · personas con:{" "}
           {s.summary.persona_model ?? "—"} · <span className={styles.id}>{s.summary.id}</span>
         </p>
       </header>
@@ -70,6 +79,72 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
           </p>
         </Notice>
       ) : null}
+      <section className={styles.section} aria-labelledby="conversaciones">
+        <h2 className={styles.sectionTitle} id="conversaciones">
+          Conversaciones ({s.threads.length})
+        </h2>
+        <ul className={c.cards}>
+          {s.threads.map((thread) => {
+            const end = personaEndInfo(thread.ended);
+            const messages = thread.events.filter((e) => e.kind === "message").length;
+            const replies = thread.events.filter((e) => e.kind === "reply").length;
+            const flagged = flaggedReplies(s.failures, thread.id);
+            return (
+              <li key={thread.id} className={c.card} data-tone={end.tone === "error" ? "error" : undefined}>
+                <div className={c.body}>
+                  <h3 className={c.cardTitle}>{thread.id}</h3>
+                  {thread.topic ? <p className={c.cardText}>{thread.topic}</p> : null}
+                </div>
+                <div className={c.chips}>
+                  {thread.lang ? <span className={c.chip}>{thread.lang}</span> : null}
+                  <span className={styles.flag} data-tone={end.tone}>
+                    {end.label}
+                  </span>
+                </div>
+                <dl className={c.counts}>
+                  <div className={c.count}>
+                    <dt>mensajes de la persona</dt>
+                    <dd>{messages}</dd>
+                  </div>
+                  <div className={c.count}>
+                    <dt>respuestas del dLLM</dt>
+                    <dd>{replies}</dd>
+                  </div>
+                  {failureSummary ? (
+                    <div className={c.count} title="Respuestas con alguna marca de los detectores automáticos (sin revisión humana)">
+                      <dt>con marcas</dt>
+                      <dd>{flagged}</dd>
+                    </div>
+                  ) : null}
+                </dl>
+                <div className={c.cardActions}>
+                  <Link
+                    href={personaReplayHref(sessionId, thread.id)}
+                    prefetch={false}
+                    className={c.primary}
+                    aria-label={`Reproducir la conversación de ${thread.id}`}
+                  >
+                    <IconPlay />
+                    Reproducir
+                  </Link>
+                  <Link
+                    href={`${personaReplayHref(sessionId, thread.id)}?vista=completa`}
+                    prefetch={false}
+                    className={c.secondary}
+                    aria-label={`Ver completa, sin animación, la conversación de ${thread.id}`}
+                  >
+                    Ver completa
+                  </Link>
+                </div>
+                <details className={styles.details}>
+                  <summary>Eventos crudos de esta persona</summary>
+                  <EventList events={thread.events} concepts={conceptList} />
+                </details>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <div className={styles.grid}>
         <Stat label="Fin" value={stop.label} />
         <Stat label="Rondas" value={s.summary.rounds} />
@@ -77,38 +152,10 @@ export default async function PersonaSessionPage(props: PageProps<"/personas/[id
       </div>
       {failureSummary ? <FailureCard summary={failureSummary} /> : null}
       {s.load ? <LoadCard load={s.load} /> : null}
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Conversaciones</h2>
-        {s.threads.map((thread) => (
-          <details key={thread.id} className={styles.card}>
-            <summary className={styles.head}>
-              <span className={styles.id}>{thread.id}</span>
-              {thread.lang ? <span className={styles.flag}>{thread.lang}</span> : null}
-              {thread.topic ? <span className={styles.meta}>{thread.topic}</span> : null}
-              <span className={styles.flag} data-tone={personaEndInfo(thread.ended).tone}>
-                {personaEndInfo(thread.ended).label}
-              </span>
-              {failureSummary ? (
-                <span
-                  className={styles.flag}
-                  data-tone={flaggedReplies(s.failures, thread.id) > 0 ? "limit" : "ok"}
-                  title="Respuestas con alguna marca de los detectores automáticos"
-                >
-                  {flaggedReplies(s.failures, thread.id)} respuesta(s) marcadas
-                </span>
-              ) : null}
-              <Link href={personaReplayHref(sessionId, thread.id)} prefetch={false} className={styles.chip}>
-                ▶ Reproducir la conversación
-              </Link>
-            </summary>
-            <EventList events={thread.events} concepts={conceptList} />
-          </details>
-        ))}
-      </section>
-      <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Eventos de la corrida</h2>
+      <details className={`${styles.section} ${styles.details}`}>
+        <summary>Eventos de la corrida ({s.events.length})</summary>
         <EventList events={s.events} concepts={conceptList} />
-      </section>
+      </details>
     </div>
   );
 }

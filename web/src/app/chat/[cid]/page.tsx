@@ -1,10 +1,12 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "@/components/agents/Sessions.module.css";
 import { ChatView } from "@/components/chat/ChatView";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { Notice } from "@/components/shell/Notice";
+import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load } from "@/lib/api/client";
-import { decodeSegment } from "@/lib/routes";
+import { agentSessionHref, decodeSegment, personaSessionHref } from "@/lib/routes";
 import { ServerNotice, StubNotice } from "../ServerNotice";
 
 export default async function ConversationPage(props: PageProps<"/chat/[cid]">) {
@@ -19,8 +21,23 @@ export default async function ConversationPage(props: PageProps<"/chat/[cid]">) 
     if (conversation.status === 404) notFound();
     return <LoadFailure failure={conversation} level={1} />;
   }
+  const origin = conversation.data.origin;
   return (
     <div className="page page-wide">
+      <TopBar
+        back={{ href: "/chat", label: "Salir de la conversación", ariaLabel: "Salir de la conversación y volver al chat" }}
+        crumbs={[{ label: "Chat", href: "/chat" }, { label: conversation.data.title }]}
+      >
+        {origin ? (
+          <Link
+            className="pill"
+            href={origin.kind === "persona" ? personaSessionHref(origin.session) : agentSessionHref(origin.session)}
+            prefetch={false}
+          >
+            {origin.kind === "persona" ? "Ir a la corrida de personas" : "Ir a la sesión del agente"}
+          </Link>
+        ) : null}
+      </TopBar>
       <header className="page-head">
         <h1 className="page-title">{conversation.data.title}</h1>
         <p className="page-sub">

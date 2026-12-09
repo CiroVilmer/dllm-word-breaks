@@ -114,6 +114,14 @@ export function truncated(bundle: {
   return !bundle.result.output_ids.some((id) => stops.has(id));
 }
 
+/** The persona before and after `id` in the session's order, for the replay's prev/next buttons
+ * (null at either end, both null when `id` is not in the list). */
+export function neighbors(ids: readonly string[], id: string): { prev: string | null; next: string | null } {
+  const i = ids.indexOf(id);
+  if (i < 0) return { prev: null, next: null };
+  return { prev: i > 0 ? ids[i - 1] : null, next: i < ids.length - 1 ? ids[i + 1] : null };
+}
+
 /** The mark of how a persona's conversation ended, or null for a normal end. */
 export function endMark(reason: string | null | undefined): Mark | null {
   if (!reason || NORMAL_ENDS.has(reason)) return null;

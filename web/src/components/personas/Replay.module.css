@@ -1,89 +1,11 @@
-/* The persona conversation replay (design 2026-12-04): controls, then the turns as bubbles. */
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.button,
-.select {
-  padding: 6px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  background: oklch(100% 0 0 / 0.05);
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.button:disabled {
-  opacity: 0.5;
-}
-
-.button:focus-visible,
-.select:focus-visible {
-  outline: 2px solid oklch(72% 0.2 295);
-  outline-offset: 2px;
-}
-
-.speed {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.progress,
-.note,
-.stats,
-.role {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.note {
-  margin: 0 0 16px;
-}
-
-.turns {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.turn {
-  display: grid;
-  gap: 6px;
-  max-width: 80ch;
-  padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  background: oklch(100% 0 0 / 0.035);
-}
-
-.turn[data-role="persona"] {
-  justify-self: end;
-  background: oklch(72% 0.2 295 / 0.12);
-}
-
-.turn[data-tone="fail"] {
-  border-color: oklch(72% 0.16 25 / 0.6);
-}
+/* The persona conversation replay: the message text, failure marks and detector highlights. The
+   chat-style layout (bubbles, header, controls) is components/chat/Conversation.module.css. */
 
 .content {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: var(--text-sm);
-}
-
-.stats {
-  margin: 0;
+  font-size: inherit;
 }
 
 .marks {
@@ -167,10 +89,4 @@
   align-items: center;
   margin: 0 0 12px;
   font-size: var(--text-xs);
-}
-
-.link {
-  color: var(--text);
-  font-size: var(--text-xs);
-  text-underline-offset: 3px;
 }

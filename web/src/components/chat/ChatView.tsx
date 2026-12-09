@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Mascot } from "@/components/brand/Mascot";
+import { IconArrowRight, IconPlay } from "@/components/shell/icons";
 import { RunViewer } from "@/components/viewer/RunViewer";
 import { TokenCanvas } from "@/components/viewer/TokenCanvas";
 import {
@@ -23,6 +25,8 @@ import {
 import { chatRequestHref } from "@/lib/routes";
 import { revealIndex } from "@/lib/trace/canvas";
 import styles from "./Chat.module.css";
+import c from "./Conversation.module.css";
+import { ForwardExplainer, GenerationPanel } from "./GenerationPanel";
 
 const POLL_MS = 1000;
 /** A reply that takes longer than this stops being watched (the server keeps working; reloading
@@ -75,6 +79,7 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
   const [live, setLive] = useState<LiveState>(initialLive);
   const [animation, setAnimation] = useState<ReturnType<typeof replayEvents> | null>(null);
   const watch = useRef<AbortController | null>(null);
+  const replayRef = useRef<HTMLElement>(null);
 
   // Leaving the page stops watching (the polling); the server keeps working.
   useEffect(() => () => watch.current?.abort(), []);
@@ -93,6 +98,14 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
     }, STEP_MS);
     return () => clearInterval(timer);
   }, [animation]);
+
+  // When a reveal starts, bring it into view, as a chat shows its newest message.
+  const revealStarted = live.phase === "live";
+  useEffect(() => {
+    if (!revealStarted) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    replayRef.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [revealStarted]);
 
   useEffect(() => {
     if (!serverReady) return;
@@ -213,122 +226,135 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
     await watchRequest(requestId);
   }
 
+  const settingsSummary = [
+    form.planner,
+    form.planner.startsWith("threshold") ? `tau ${form.tau || "–"}` : `k ${form.k || "–"}`,
+    form.grouping,
+    `${form.maxNewTokens || "–"} tokens`,
+    `semilla ${form.seed || "–"}`,
+  ].join(" · ");
+
   return (
     <>
-      {turns.length === 0 ? (
-        <p className={styles.status}>Todavía no hay turnos en esta conversación.</p>
+    <div className={c.column}>
+      <ForwardExplainer />
+      {turns.length === 0 && !pending ? (
+        <p className={c.note}>
+          {serverReady
+            ? "Todavía no hay turnos en esta conversación. Escribí el primer mensaje abajo."
+            : "Todavía no hay turnos en esta conversación."}
+        </p>
       ) : (
-        <ol className={styles.turns}>
-          {turns.map((turn, index) => (
-            <li
-              key={`${index}-${turn.request_id ?? "none"}`}
-              className={styles.turn}
-              data-role={turn.role}
-              data-tone={turn.status === "error" ? "error" : undefined}
-            >
-              <span className={styles.role}>
-                {turn.role === "user" ? userLabel : "dLLM"}
-                {turn.status === "error" ? ` · falló: ${turn.error ?? "sin detalle"}` : ""}
-              </span>
-              <p className={styles.content}>{turn.content}</p>
-              {turn.role === "assistant" && turn.request_id ? (
-                <span className={styles.row}>
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => showReply(turn.request_id as string)}
-                  >
-                    Ver cómo se reveló acá
-                  </button>
-                  <Link href={chatRequestHref(turn.request_id)} prefetch={false} className={styles.link}>
-                    Abrir en el visor
-                  </Link>
+        <ol className={c.thread} aria-label="Turnos de la conversación">
+          {turns.map((turn, index) => {
+            const isUser = turn.role === "user";
+            return (
+              <li
+                key={`${index}-${turn.request_id ?? "none"}`}
+                className={c.msg}
+                data-role={isUser ? "user" : "model"}
+                data-tone={turn.status === "error" ? "fail" : undefined}
+              >
+                <span className={c.avatar} aria-hidden="true">
+                  {isUser ? userLabel.slice(0, 1).toUpperCase() : <Mascot size={26} decorative />}
                 </span>
-              ) : null}
+                <div className={c.body}>
+                  <span className={c.who}>
+                    <strong>{isUser ? userLabel : "dLLM"}</strong>
+                    {turn.status === "error" ? <span>falló: {turn.error ?? "sin detalle"}</span> : null}
+                  </span>
+                  <div className={c.bubble}>
+                    <p className={c.text}>{turn.content}</p>
+                    {turn.role === "assistant" && turn.request_id ? (
+                      <span className={c.actions}>
+                        <button
+                          type="button"
+                          className={c.secondary}
+                          onClick={() => showReply(turn.request_id as string)}
+                        >
+                          <IconPlay />
+                          Ver cómo se generó
+                        </button>
+                        <Link href={chatRequestHref(turn.request_id)} prefetch={false} className={c.link}>
+                          Abrir en el visor
+                        </Link>
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+          {pending ? (
+            <li className={c.msg} data-role="model">
+              <span className={c.avatar} aria-hidden="true">
+                <Mascot size={26} decorative state="busy" />
+              </span>
+              <div className={c.body}>
+                <span className={c.who}>
+                  <strong>dLLM</strong>
+                  {status ? <span role="status">{status}</span> : null}
+                </span>
+                <div className={c.bubble}>
+                  <span className={c.typing} aria-label="El servidor está trabajando">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </div>
+              </div>
             </li>
-          ))}
+          ) : null}
         </ol>
       )}
 
-      {serverReady ? (
-        <form className={styles.form} onSubmit={submit}>
-          <div className={styles.row}>
-            <label className={styles.field}>
-              Planner
-              <select
-                className={styles.select}
-                value={form.planner}
-                onChange={(e) => setForm({ ...form, planner: e.target.value as Planner })}
-              >
-                {(planners?.planners ?? ["threshold-prefix", "threshold", "topk"]).map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={styles.field}>
-              tau
-              <input
-                className={styles.input}
-                inputMode="decimal"
-                value={form.tau}
-                onChange={(e) => setForm({ ...form, tau: e.target.value })}
-              />
-            </label>
-            <label className={styles.field}>
-              k
-              <input
-                className={styles.input}
-                inputMode="numeric"
-                value={form.k}
-                onChange={(e) => setForm({ ...form, k: e.target.value })}
-              />
-            </label>
-            <label className={styles.field}>
-              Agrupamiento
-              <select
-                className={styles.select}
-                value={form.grouping}
-                onChange={(e) => setForm({ ...form, grouping: e.target.value })}
-              >
-                {(planners?.groupings ?? ["co-reveal"]).map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={styles.field}>
-              Tokens nuevos
-              <input
-                className={styles.input}
-                inputMode="numeric"
-                value={form.maxNewTokens}
-                onChange={(e) => setForm({ ...form, maxNewTokens: e.target.value })}
-              />
-            </label>
-            <label className={styles.field}>
-              Semilla
-              <input
-                className={styles.input}
-                inputMode="numeric"
-                value={form.seed}
-                onChange={(e) => setForm({ ...form, seed: e.target.value })}
-              />
-            </label>
+      {live.phase === "live" || live.phase === "done" ? (
+        <section ref={replayRef} className={c.msg} data-role="model" aria-label="Revelado de la respuesta paso a paso">
+          <span className={c.avatar} aria-hidden="true">
+            <Mascot size={26} decorative state={live.phase === "live" ? "busy" : "idle"} />
+          </span>
+          <div className={c.body}>
+            <span className={c.who}>
+              <strong>Cómo se generó</strong>
+              {live.phase === "live" ? (
+                <span className={c.revealing}>
+                  <span className={c.dot} aria-hidden="true" />
+                  revelando · paso {live.steps}
+                </span>
+              ) : (
+                <span>listo · {live.steps} pasos</span>
+              )}
+              <span>repetición de la traza guardada</span>
+            </span>
+            <div className={c.bubble}>
+              <TokenCanvas segments={liveSegments(live)} animate label="Respuesta revelándose paso a paso" />
+              {bundle && live.phase === "done" ? <GenerationPanel bundle={bundle} /> : null}
+            </div>
           </div>
+        </section>
+      ) : null}
+
+      {serverReady ? (
+        <form className={styles.form} onSubmit={submit} aria-label="Enviar un mensaje">
           <label className={styles.field}>
-            Mensaje
+            <span className="sr-only">Mensaje</span>
             <textarea
               className={styles.textarea}
               value={content}
+              placeholder="Escribí un mensaje… (Enter envía, Shift+Enter hace un salto de línea)"
               onChange={(e) => setContent(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (!pending) e.currentTarget.form?.requestSubmit();
+                }
+              }}
             />
           </label>
           <div className={styles.row}>
-            <button type="submit" className={styles.button} disabled={pending}>
-              Enviar
+            <button type="submit" className={c.primary} disabled={pending}>
+              <IconArrowRight />
+              {pending ? "Esperando la respuesta…" : "Enviar"}
             </button>
             {status ? (
               <span className={styles.status} role="status">
@@ -336,6 +362,77 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
               </span>
             ) : null}
           </div>
+          <details className={styles.settings}>
+            <summary className={c.summary}>
+              Ajustes del planner <span className={c.genHint}>{settingsSummary}</span>
+            </summary>
+            <div className={styles.row}>
+              <label className={styles.field}>
+                Planner
+                <select
+                  className={styles.select}
+                  value={form.planner}
+                  onChange={(e) => setForm({ ...form, planner: e.target.value as Planner })}
+                >
+                  {(planners?.planners ?? ["threshold-prefix", "threshold", "topk"]).map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.field}>
+                tau
+                <input
+                  className={styles.input}
+                  inputMode="decimal"
+                  value={form.tau}
+                  onChange={(e) => setForm({ ...form, tau: e.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                k
+                <input
+                  className={styles.input}
+                  inputMode="numeric"
+                  value={form.k}
+                  onChange={(e) => setForm({ ...form, k: e.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                Agrupamiento
+                <select
+                  className={styles.select}
+                  value={form.grouping}
+                  onChange={(e) => setForm({ ...form, grouping: e.target.value })}
+                >
+                  {(planners?.groupings ?? ["co-reveal"]).map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={styles.field}>
+                Tokens nuevos
+                <input
+                  className={styles.input}
+                  inputMode="numeric"
+                  value={form.maxNewTokens}
+                  onChange={(e) => setForm({ ...form, maxNewTokens: e.target.value })}
+                />
+              </label>
+              <label className={styles.field}>
+                Semilla
+                <input
+                  className={styles.input}
+                  inputMode="numeric"
+                  value={form.seed}
+                  onChange={(e) => setForm({ ...form, seed: e.target.value })}
+                />
+              </label>
+            </div>
+          </details>
         </form>
       ) : null}
 
@@ -345,23 +442,10 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
           {error}
         </p>
       ) : null}
-
-      {live.phase === "live" || live.phase === "done" ? (
-        <section className={styles.replay} aria-label="Revelado de la respuesta paso a paso">
-          <p className={styles.status}>
-            Revelado paso a paso (repetición de la traza guardada) · paso {live.steps}
-            {live.phase === "done" ? " · listo" : ""}
-          </p>
-          <TokenCanvas
-            segments={liveSegments(live)}
-            animate
-            label="Respuesta revelándose paso a paso"
-          />
-        </section>
-      ) : null}
+    </div>
 
       {bundle ? (
-        <section className={styles.replay} aria-label="Revelado de la respuesta">
+        <section className={styles.replay} aria-label="Visor completo de la respuesta">
           <RunViewer key={bundle.result.sample_id} bundle={bundle} compareHref={null} />
         </section>
       ) : null}

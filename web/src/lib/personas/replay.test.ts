@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildTurns, endMark, truncated, type ThreadEvent } from "./replay.ts";
+import { buildTurns, endMark, neighbors, truncated, type ThreadEvent } from "./replay.ts";
 
 const record = (status: string, extra: Record<string, unknown> = {}) => ({
   request_id: "r1",
@@ -104,4 +104,11 @@ test("endMark: normal ends are not failures", () => {
 test("a persona turn keeps its event index, which keys its detector flags", () => {
   const turns = buildTurns([{ kind: "message", data: { text: "Hola" }, index: 7 }], 128);
   assert.deepEqual(turns[0], { role: "persona", text: "Hola", index: 7 });
+});
+
+test("neighbors gives the persona before and after, null at the ends or when unknown", () => {
+  assert.deepEqual(neighbors(["a", "b", "c"], "b"), { prev: "a", next: "c" });
+  assert.deepEqual(neighbors(["a", "b", "c"], "a"), { prev: null, next: "b" });
+  assert.deepEqual(neighbors(["a", "b", "c"], "c"), { prev: "b", next: null });
+  assert.deepEqual(neighbors(["a"], "x"), { prev: null, next: null });
 });
