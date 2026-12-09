@@ -7,6 +7,7 @@ only orders, labels and draws."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -445,6 +446,140 @@ def persona_scenario(
     return scenario(source, _persona_steps(detail, persona, thread), None)
 
 
+_MCP_TITLE = "Claude usando nuestras herramientas por MCP"
+_MCP_BLURB = "Claude Code llama a las herramientas del servidor MCP y compara lo medido."
+_MCP_NOTE = (
+    "El registro de llamadas es sin marcas de tiempo: los pasos van en el orden del archivo."
+)
+
+
+def _json_text(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True)
+
+
+def _mcp_step(
+    label: str,
+    edge: tuple[str, str],
+    source_index: int,
+    *,
+    text: str | None = None,
+    ok: bool = True,
+    concepts: Any = (),
+    request_id: str | None = None,
+) -> WalkStep:
+    shown, truncated = clip(text)
+    return WalkStep(
+        index=0, actor=edge[0], node=edge[1], edge=edge, label_es=label, text=shown,
+        truncated=truncated, concepts=_sorted_concepts(concepts), request_id=request_id,
+        ok=ok, source_index=source_index,
+    )  # fmt: skip
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def mcp_scenario(
+    calls: Path,
+    result: Path,
+    chat_dir: Path,
+    task_es: str,
+    task_note_es: str,
+    *,
+    stand: bool,
+) -> Scenario:
+    """The MCP scenario: Claude Code's recorded tool-call log (ToolBox format) as steps, then the
+    final answer from the `claude -p` JSON result when it exists. Budget and reconcile lines are
+    skipped. A missing log gives no steps and a `missing` text; a missing result only drops the
+    last two steps."""
+    models: list[str] = []
+    recorded_at: str | None = None
+    steps: list[WalkStep] = []
+    note = f"{_MCP_NOTE} {task_note_es.strip()}".strip()
+
+    def scenario(missing: str | None) -> Scenario:
+        source = ScenarioSource(
+            kind="mcp", session_id=None, href=None, recorded_at=recorded_at, models=models,
+            note_es=note,
+        )  # fmt: skip
+        return Scenario(
+            id="mcp", title_es=_MCP_TITLE, blurb_es=_MCP_BLURB, source=source,
+            steps=merge_repeats(steps), missing=missing, stand=stand, chat_dir=chat_dir,
+        )  # fmt: skip
+
+    try:
+        lines = Path(calls).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return scenario(f"No se encontró el registro de llamadas {calls}")
+    steps.append(
+        _mcp_step("Recibe la tarea", ("claude", "claude"), 0, text=task_es, concepts=["agent-loop"])
+    )
+    steps[0].edge = None
+    for i, line in enumerate(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if "budget_reset" in entry:
+            if recorded_at is None and isinstance(entry["budget_reset"], str):
+                recorded_at = entry["budget_reset"]
+            continue
+        tool = entry.get("tool")
+        if not isinstance(tool, str) or tool == "_reconcile":
+            continue
+        call = ("claude", "mcp_server")
+        if "error" in entry:
+            steps.append(
+                _mcp_step(f"Llama a {tool} por MCP", call, i, text=str(entry["error"]),
+                          ok=False, concepts=["mcp", "tool"])
+            )  # fmt: skip
+            continue
+        out = entry.get("output")
+        steps.append(
+            _mcp_step(f"Llama a {tool} por MCP", call, i, text=_json_text(entry.get("input")),
+                      concepts=["mcp", "tool"])
+        )  # fmt: skip
+        if tool == "generate" and isinstance(out, dict):
+            model = out.get("model")
+            if isinstance(model, str) and model not in models:
+                models.append(model)
+            rid = out.get("request_id")
+            steps.append(
+                _mcp_step("Genera con el dLLM", ("tools", "dllm"), i, text=out.get("text"),
+                          concepts=["tool", "observability"],
+                          request_id=rid if isinstance(rid, str) else None)
+            )  # fmt: skip
+        else:
+            steps.append(
+                _mcp_step(f"Resultado de {tool}", ("tools", "claude"), i,
+                          text=_json_text(out), concepts=["tool"])
+            )  # fmt: skip
+    final = _read_json(result)
+    if isinstance(final, dict):
+        key = len(lines)
+        if isinstance(final.get("result"), str):
+            steps.append(_mcp_step("Responde", ("claude", "claude"), key, text=final["result"]))
+            steps[-1].edge = None
+        usage = final.get("modelUsage")
+        for name in usage if isinstance(usage, dict) else []:
+            if isinstance(name, str) and name not in models:
+                models.append(name)
+        turns, cost = final.get("num_turns"), final.get("total_cost_usd")
+        if isinstance(turns, int) and isinstance(cost, (int, float)):
+            steps.append(
+                _mcp_step("Fin", ("claude", "claude"), key, text=f"{turns} turnos · {cost:.2f} USD")
+            )
+            steps[-1].edge = None
+    if not any("claude" in m for m in models):
+        models.append("claude (Claude Code headless)")
+    return scenario(None)
+
+
 def concept_stops(scenarios: list[Scenario]) -> list[ConceptStops]:
     """For every concept (in `CONCEPTS` order), the first step of each scenario that shows it."""
     out = []
@@ -532,7 +667,19 @@ def build_walkthrough(config: dict, root: Path = ROOT) -> Walkthrough:
         )
     else:
         second = _placeholder("personas", {}, root)
-    scenarios = [first, second, _placeholder("mcp", config, root)]
+    mcp = config.get("mcp")
+    if isinstance(mcp, dict):
+        third = mcp_scenario(
+            root / mcp["calls"],
+            root / mcp["result"],
+            root / mcp.get("chat_dir", "runs/chat"),
+            str(mcp.get("task_es", "")),
+            str(mcp.get("task_note_es", "")),
+            stand=bool(mcp.get("stand", False)),
+        )
+    else:
+        third = _placeholder("mcp", {}, root)
+    scenarios = [first, second, third]
     for scenario in scenarios:
         _apply_config_note(scenario, config.get(scenario.id))
     return Walkthrough(scenarios=scenarios, concepts=concept_stops(scenarios))

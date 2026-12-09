@@ -6,7 +6,12 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.api.app import create_app
 from dllm_planners.api.concepts import CONCEPTS
-from dllm_planners.api.walkthrough import agent_scenario, concept_stops, persona_scenario
+from dllm_planners.api.walkthrough import (
+    agent_scenario,
+    concept_stops,
+    mcp_scenario,
+    persona_scenario,
+)
 from dllm_planners.models.fake import FakeTokenizer
 from tests.support.sessions import make_agent_session, make_persona_session
 
@@ -221,3 +226,64 @@ def test_batch_peers_name_other_personas(tmp_path):
 def test_unknown_persona_is_missing(tmp_path):
     sc, _ = persona_case(tmp_path, persona="nadie")
     assert sc.steps == [] and "nadie" in sc.missing
+
+
+def mcp_case(tmp_path, with_result=True, extra=()):
+    calls = tmp_path / "calls.jsonl"
+    lines = [
+        {"budget_reset": "2026-12-05T14:59:29+0000", "reason": "x"},
+        {"tool": "budget_status", "input": {}, "duration_s": 0.1, "output": {"generations": {}}},
+        {
+            "tool": "generate",
+            "input": {"prompt": "hola"},
+            "duration_s": 2.0,
+            "output": {"model": "fast-dllm-v2-1.5b", "request_id": "r1", "text": "Hola"},
+        },
+        {"tool": "_reconcile", "input": {}, "output": {}},
+        *extra,
+    ]
+    calls.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    result = tmp_path / "result.json"
+    if with_result:
+        result.write_text(
+            json.dumps({"result": "Listo", "num_turns": 8, "total_cost_usd": 0.19015}),
+            encoding="utf-8",
+        )
+    return mcp_scenario(calls, result, tmp_path / "chat", "Tarea", "Nota de la tarea", stand=True)
+
+
+def test_mcp_steps_from_the_claude_log(tmp_path):
+    s = mcp_case(tmp_path)
+    assert [x.label_es for x in s.steps] == [
+        "Recibe la tarea",
+        "Llama a budget_status por MCP",
+        "Resultado de budget_status",
+        "Llama a generate por MCP",
+        "Genera con el dLLM",
+        "Responde",
+        "Fin",
+    ]
+    assert s.steps[4].request_id == "r1"
+    assert s.steps[-1].text == "8 turnos · 0.19 USD"
+    assert "sin marcas de tiempo" in s.source.note_es and "Nota de la tarea" in s.source.note_es
+    assert s.source.recorded_at == "2026-12-05T14:59:29+0000"
+    assert "fast-dllm-v2-1.5b" in s.source.models
+    assert s.missing is None
+
+
+def test_mcp_missing_result_file(tmp_path):
+    s = mcp_case(tmp_path, with_result=False)
+    assert s.steps[-1].label_es == "Genera con el dLLM"
+    assert s.missing is None
+
+
+def test_mcp_errors_are_not_ok_and_merge(tmp_path):
+    bad = {"tool": "generate", "input": {}, "duration_s": 0.1, "error": "budget"}
+    s = mcp_case(tmp_path, extra=[bad, bad])
+    errs = [x for x in s.steps if not x.ok]
+    assert any(x.count == 2 for x in errs)
+
+
+def test_mcp_concept_has_stops(tmp_path):
+    stops = {c.id: c.stops for c in concept_stops([mcp_case(tmp_path)])}
+    assert stops["mcp"]
