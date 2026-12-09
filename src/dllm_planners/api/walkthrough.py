@@ -11,11 +11,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import yaml
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from dllm_planners.api.chat_store import bundle
 from dllm_planners.api.concepts import CONCEPTS
 from dllm_planners.api.errors import NotFound
+from dllm_planners.api.models import SampleBundle
+from dllm_planners.api.routes import BAD_REQUEST, NOT_FOUND, _errors
 from dllm_planners.api.sessions import SessionEvent, agent_session
+from dllm_planners.api.tokenizers import TokenizerCache
+from dllm_planners.serving.store import ServerStore
+from dllm_planners.trace.manifest import ROOT
 
 NodeId = Literal[
     "persona",
@@ -349,3 +357,89 @@ def concept_stops(scenarios: list[Scenario]) -> list[ConceptStops]:
             )
         )
     return out
+
+
+_NOT_CONFIGURED = "No está configurado en configs/walkthrough.yaml"
+_NOT_BUILT = "Todavía no implementado: el escenario está configurado pero aún no se construye"
+_PLACEHOLDERS: dict[str, tuple[str, str]] = {
+    "agent": ("Un agente que usa nuestras herramientas", ""),
+    "personas": (
+        "Personas simuladas conversando con el dLLM",
+        "Usuarios simulados (modelos chicos) conversan con el servidor de chat.",
+    ),
+    "mcp": (
+        "Claude usando nuestras herramientas por MCP",
+        "Claude Code llama a las herramientas del servidor MCP y compara lo medido.",
+    ),
+}
+
+
+def load_walkthrough_config(path: Path) -> dict:
+    """The walkthrough config; a missing or empty file is an empty config."""
+    path = Path(path)
+    if not path.is_file():
+        return {}
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _placeholder(kind: ScenarioId, config: dict, root: Path) -> Scenario:
+    title, blurb = _PLACEHOLDERS[kind]
+    entry = config.get(kind)
+    cfg = entry if isinstance(entry, dict) else {}
+    return Scenario(
+        id=kind,
+        title_es=title,
+        blurb_es=blurb,
+        source=ScenarioSource(
+            kind=kind, session_id=None, href=None, recorded_at=None, models=[], note_es=None
+        ),
+        steps=[],
+        missing=_NOT_BUILT if entry else _NOT_CONFIGURED,
+        stand=bool(cfg.get("stand", False)),
+        chat_dir=Path(root) / cfg.get("chat_dir", "runs/chat"),
+    )
+
+
+def build_walkthrough(config: dict, root: Path = ROOT) -> Walkthrough:
+    """The three scenarios in fixed order (agent, personas, mcp); one that is not in the config
+    is listed with a `missing` text so the page can say so."""
+    root = Path(root)
+    agent = config.get("agent")
+    if isinstance(agent, dict):
+        first = agent_scenario(
+            root / agent["sessions_root"],
+            str(agent["session"]),
+            root / agent.get("chat_dir", "runs/chat"),
+            stand=bool(agent.get("stand", False)),
+        )
+    else:
+        first = _placeholder("agent", {}, root)
+    scenarios = [first, _placeholder("personas", config, root), _placeholder("mcp", config, root)]
+    return Walkthrough(scenarios=scenarios, concepts=concept_stops(scenarios))
+
+
+def build_walkthrough_router(config_path: Path, tokenizers: TokenizerCache) -> APIRouter:
+    router = APIRouter(prefix="/api/walkthrough")
+
+    def current() -> Walkthrough:
+        # rebuilt per request: the files are small and a new session shows up without a restart
+        return build_walkthrough(load_walkthrough_config(config_path))
+
+    @router.get("", response_model=Walkthrough)
+    def get_walkthrough() -> Walkthrough:
+        return current()
+
+    @router.get(
+        "/bundle/{scenario}/{request_id}",
+        response_model=SampleBundle,
+        responses=_errors(BAD_REQUEST, NOT_FOUND),
+    )
+    def get_bundle(scenario: ScenarioId, request_id: str) -> SampleBundle:
+        # only request ids that a step of this scenario shows; everything else is a 404
+        sc = next(s for s in current().scenarios if s.id == scenario)
+        if request_id not in {s.request_id for s in sc.steps}:
+            raise NotFound(f"request {request_id!r} is not in the {scenario} walkthrough")
+        return bundle(ServerStore(sc.chat_dir), request_id, tokenizers)
+
+    return router

@@ -2,8 +2,12 @@
 
 import json
 
+from fastapi.testclient import TestClient
+
+from dllm_planners.api.app import create_app
 from dllm_planners.api.concepts import CONCEPTS
 from dllm_planners.api.walkthrough import agent_scenario, concept_stops
+from dllm_planners.models.fake import FakeTokenizer
 from tests.support.sessions import make_agent_session
 
 GATED_LABELS = [
@@ -98,3 +102,61 @@ def test_concept_stops_point_at_steps(tmp_path):
     by_id = {c.id: c for c in stops}
     assert [(s.scenario, s.step) for s in by_id["planning"].stops] == [("agent", 1)]
     assert by_id["mcp"].stops == []
+
+
+def _tokenizer(hf_id, revision, trust):
+    return FakeTokenizer()
+
+
+def _app(tmp_path, config_text=None):
+    """The app with a walkthrough config in tmp_path (None: a path that does not exist)."""
+    cfg = tmp_path / "walkthrough.yaml"
+    if config_text is not None:
+        cfg.write_text(config_text, encoding="utf-8")
+    return TestClient(
+        create_app(tmp_path / "runs", tokenizer_loader=_tokenizer, walkthrough_config=cfg)
+    )
+
+
+def _agent_config(tmp_path):
+    root = tmp_path / "agent-sessions"
+    sid = make_agent_session(root, tmp_path, gated=True, approve="web")
+    chat_dir = tmp_path / "server" / "chat"
+    text = (
+        "agent:\n"
+        f"  sessions_root: {root}\n"
+        f"  session: {sid}\n"
+        f"  chat_dir: {chat_dir}\n"
+        "  stand: true\n"
+    )
+    return text
+
+
+def test_route_serves_the_configured_agent_scenario(tmp_path):
+    client = _app(tmp_path, _agent_config(tmp_path))
+    r = client.get("/api/walkthrough")
+    assert r.status_code == 200
+    body = r.json()
+    assert [s["id"] for s in body["scenarios"]] == ["agent", "personas", "mcp"]
+    assert body["scenarios"][0]["steps"] and body["scenarios"][0]["missing"] is None
+    assert "walkthrough.yaml" in body["scenarios"][1]["missing"]
+    assert "chat_dir" not in body["scenarios"][0]
+    assert len(body["concepts"]) == 11
+
+
+def test_missing_config_file_is_not_an_error(tmp_path):
+    r = _app(tmp_path).get("/api/walkthrough")
+    assert r.status_code == 200
+    scenarios = r.json()["scenarios"]
+    assert len(scenarios) == 3
+    assert all(s["missing"] and s["steps"] == [] for s in scenarios)
+
+
+def test_bundle_only_for_request_ids_in_the_scenario(tmp_path):
+    client = _app(tmp_path, _agent_config(tmp_path))
+    steps = client.get("/api/walkthrough").json()["scenarios"][0]["steps"]
+    rid = next(s["request_id"] for s in steps if s["request_id"])
+    ok = client.get(f"/api/walkthrough/bundle/agent/{rid}")
+    assert ok.status_code == 200 and ok.json()["steps"]
+    assert client.get("/api/walkthrough/bundle/agent/ffffffffffff").status_code == 404
+    assert client.get(f"/api/walkthrough/bundle/nope/{rid}").status_code in (404, 422)

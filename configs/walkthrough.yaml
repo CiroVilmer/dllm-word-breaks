@@ -1,0 +1,19 @@
+# Sessions replayed by the "Cómo funciona" page (engineering project). Recorded data only.
+agent:
+  sessions_root: runs/s004/agent-sessions
+  session: 20261204T191029693336Z-eval/new-run-tau   # replaced by the 2026-12-09 web-approval session once recorded
+  chat_dir: runs/s004/chat
+  stand: false     # true once the web-approval session replaces it
+personas:
+  sessions_root: runs/s004/persona-sessions
+  session: 20261204T200022519419Z
+  persona: es-cocina
+  chat_dir: runs/s004/chat
+  stand: true
+mcp:
+  calls: runs/mcp-test/claude-calls.jsonl
+  result: runs/mcp-test/claude_mcp_run.json
+  chat_dir: runs/mcp-test/chat
+  task_es: "Generá una respuesta en español a 'Explicá en una oración qué es un planner.' con threshold-prefix tau 0.9 y otra con tau 1.0, y compará los kept tokens por reveal forward. Usá solo las herramientas dllm-tools, max_new_tokens 64, decí de qué herramienta sale cada número y terminá con ANSWER:"
+  task_note_es: "Tarea resumida de la nota del 2026-12-05; el prompt literal no se guardó."
+  stand: true
