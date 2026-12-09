@@ -1,0 +1,22 @@
+# Paper gap H4 (specs/paper_gaps/preregistration.md §3): word breaks from parallel reveal in five
+# languages, Nemotron-Labs-Diffusion-3B. Two co-reveal top-k cells over the same items:
+#   1. top-k k = 1 (one token per step, confidence order; slug k1-b32);
+#   2. top-k k = 4 (four tokens per step, confidence order; slug k4-b32).
+# Dataset: mgsm11-cot-0shot main (native CoT prompt mgsm_native_cot_<lang>, the same 200 pair ids in
+# every language), restricted by `langs` to es, en, de, fr, ru. Its es and en rows are identical to
+# datasets/mgsm-cot-0shot-v1-main.jsonl (checked 2026-12-09), so es/en k = 4 here is a rerun of
+# nemo-a-mgsm's k4-b32 cell with another batch composition (five languages sorted together instead
+# of two): read as a batch-composition replicate (preregistration §3.5), not as new evidence.
+# Settings as nemo-a-mgsm.yaml and nemo-b-mgsm11.yaml: greedy, seed 0, co-reveal, engine batched,
+# batch 32 padded (Ciro, 2026-11-28), finished rows keep, max_new_tokens 512.
+# Cell order: k = 1 first (no Nemotron k = 1 cell exists), then k = 4.
+# Plan: uv run python scripts/bench.py plan configs/experiments/gap-h4-nemo-mgsm5.yaml --check-prompts
+name: gap-h4-nemo-mgsm5
+description: Paper gap H4, mgsm11 main in es, en, de, fr, ru (200 problems each), Nemotron-Labs-Diffusion-3B co-reveal top-k k=1 and k=4, batched 32.
+dataset: datasets/mgsm11-cot-0shot-v1-main.jsonl
+langs: [es, en, de, fr, ru]
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: topk, k: [1, 4], engine: batched, batch: [32]}

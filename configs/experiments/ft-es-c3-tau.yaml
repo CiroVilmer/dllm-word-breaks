@@ -1,6 +1,9 @@
 # ft-es worker, checkpoint 3 (E2): MGSM-es, the tau sweep, PARD at tau 0.7, 0.8 and 0.95 (tau 0.9 is in
 # ft-es-c1-mgsm-es.yaml). Cells, in the worker's order: M0, M1 (-ft-m1), M2 (-ft-m2), each at
-# tau 0.7, 0.8, 0.95 (slugs ptau0.7-b32, ptau0.8-b32, ptau0.95-b32).
+# tau 0.7, 0.8, 0.95 (slugs ptau0.7-b32, ptau0.8-b32, ptau0.95-b32); then M0 at tau 0.6 and 0.55, a declared
+# deviation added before any run (Ciro, 2026-12-09; specs/paper_gaps/preregistration.md §4 and §7): with the
+# preregistered grid M0 tops out at about 3.03 tokens per forward, the edge of M2's tau 0.9 point. Placed last so
+# the worker's admission rule drops them first.
 # One Spanish population: the same dataset and `langs: [es]` as ft-es-c1-mgsm-es.yaml, so the same 200 item ids
 # and the same B = 32 batch composition (tests/unit/test_ft_es_specs.py checks it with the tokenizer);
 # scripts/ft_report.py reads this spec's rows together with checkpoint 1's MGSM-es rows.
@@ -16,7 +19,7 @@
 # (tests/unit/test_ft_es_specs.py checks it, and validates the spec against fixture adapters).
 # Plan: uv run python scripts/bench.py plan configs/experiments/ft-es-c3-tau.yaml --check-prompts
 name: ft-es-c3-tau
-description: ft-es checkpoint 3 (E2), mgsm es, 200 main items, Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.7, 0.8, 0.95, batched 32.
+description: ft-es checkpoint 3 (E2), mgsm es, 200 main items, Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.7, 0.8, 0.95, then M0 at tau=0.6, 0.55, batched 32.
 dataset: datasets/mgsm-cot-0shot-v1-main.jsonl
 max_new_tokens: 512
 seeds: [0]
@@ -28,3 +31,5 @@ cells:
     rate: {kind: threshold-prefix, tau: [0.7, 0.8, 0.95], engine: batched, batch: [32]}
   - model: nemotron-labs-diffusion-3b-ft-m2
     rate: {kind: threshold-prefix, tau: [0.7, 0.8, 0.95], engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.6, 0.55], engine: batched, batch: [32]}

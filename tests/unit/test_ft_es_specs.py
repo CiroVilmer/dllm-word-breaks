@@ -52,9 +52,12 @@ EXPECTED_CELLS = {
     + [(M1, f"{PARD}-cs1.15"), (M1, f"{PARD}-cs1.3")],
     C1_EN: [(BASE, PARD), (M1, PARD), (M2, PARD)],
     C2_FLORES: [(BASE, PARD), (M1, PARD), (M2, PARD)],
+    # The 9 preregistered E2 cells, then M0 at tau 0.6 and 0.55 (a declared deviation, Ciro,
+    # 2026-12-09: specs/paper_gaps/preregistration.md §4), last so a cap drops them first.
     C3_TAU: [
         (model, f"ptau{tau}-b32") for model in (BASE, M1, M2) for tau in ("0.7", "0.8", "0.95")
-    ],
+    ]
+    + [(BASE, "ptau0.6-b32"), (BASE, "ptau0.55-b32")],
 }
 
 

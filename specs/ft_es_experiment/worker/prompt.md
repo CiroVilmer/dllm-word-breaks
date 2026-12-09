@@ -28,7 +28,7 @@ The harness was built and tested on CPU before your first launch. Use it; do not
 - `scripts/ft_diagnostics.py` (`analysis/commit_diag.py`): `commits` (D1, per-commit rows of PARD traces; `--ar-teacher` adds one causal pass of the base model per output, GPU), `argmax-compare` (D2b, GPU; refuses a validation file whose sha256 is not the `val_sha256` of both adapters' `step.json`) and `timing` (GPU; the same frozen batches of the spec's Spanish population for every model, one untimed warm-up batch). Each writes `<CSV stem>-manifest.json`.
 - `scripts/ft_report.py` (`analysis/ft_es.py`): the result tables from items.csv files joined to the runs, per benchmark and language: `_side_by_side.csv` (M0, M1, M2 with marginal 95 % CIs), `_differences.csv` (M1 − M0, M2 − M0, M2 − M1 with paired CIs, denominators and discordant items), `_empty_outputs.csv`, `_agreement.csv`, `_e7.csv`, `_d2.csv`, `_e2_points.csv` and `_e2_overlap.csv`, `q2.csv` (MGSM-es), `mgsm-en_q3.csv`, and for FLORES+ `_flores_rescore.csv` and `_flores_differences.csv` (chrF++, word breaks and forwards per word on the extracted translation, next to the official cut). It refuses (exit 1, nothing written) an unknown model key or setting, cells of one benchmark and language over different item sets, and a model key whose rows carry several base revisions or adapter fingerprints. It validates each benchmark and language on its own. An MGSM group that lacks M0, M1 or M2 gets no tables; a FLORES+ group that lacks an arm is reported with the arms it has (side by side and the paired differences between them). Either way the group is printed as a warning (stderr) and listed, with its missing arms, under `incomplete_groups` in `manifest.json`, while the other groups are written. It exits 0 when the MGSM-es core (M0, M1, M2) is complete, or when the inputs hold no MGSM-es and at least one group was reported; otherwise it exits 1 (the tables of the other groups may then exist, but a job that ended with exit 1 is a failure). It reads E7's training tokens seen from `artifacts/ft-es/<arm>/log.jsonl` and the horizon from each adapter's `step.json`. **Never pass any `--audit-*` option**: the extractor audit is the humans' (its key un-blinds the sheet).
 - `scripts/bench.py plan|run|status|score|aggregate|report|rows` runs on `configs/experiments/*.yaml`. In this prompt `bench.py <subcommand> ...` stands for `uv run python scripts/bench.py <subcommand> ...`.
-  - `bench.py plan` prints one line per cell with its `cell_id` (12 hex characters), done / total samples and `run_id` (the run directory is `runs/<run_id>`). The full run id is `<spec name>-<model key>-<slug>-s0`; the slugs are `ptau0.9-b32` (PARD τ 0.9), `ptau0.9-b32-cs1.15` and `ptau0.9-b32-cs1.3` (D2), `ptau0.7-b32`, `ptau0.8-b32`, `ptau0.95-b32` (E2). Copy every run id from the `bench.py plan` table; never build it from the slug.
+  - `bench.py plan` prints one line per cell with its `cell_id` (12 hex characters), done / total samples and `run_id` (the run directory is `runs/<run_id>`). The full run id is `<spec name>-<model key>-<slug>-s0`; the slugs are `ptau0.9-b32` (PARD τ 0.9), `ptau0.9-b32-cs1.15` and `ptau0.9-b32-cs1.3` (D2), `ptau0.7-b32`, `ptau0.8-b32`, `ptau0.95-b32`, and for M0 also `ptau0.6-b32` and `ptau0.55-b32` (E2). Copy every run id from the `bench.py plan` table; never build it from the slug.
   - `bench.py run <spec> --only-cell <cell_id> --no-report` (one cell per job) runs only that cell of the frozen spec; an unknown id is refused before any model load.
   - `bench.py rows <spec> --complete-only` writes `results/<spec name>/items.csv` from the complete cells of a spec and prints the cells it leaves out (never run, or partial). It refuses (exit 1, file untouched) if the existing items.csv holds rows the new file would lose.
 - Scorers: MGSM exact match by the `final_answer` extractor (`mgsm_final_correct` in items.csv, the primary score), with flexible-extract (`quality_primary`) as a secondary column; FLORES+ corpus chrF++ (official cut: outputs stripped of leading whitespace, then cut at the first newline, OD-74), rescored by `ft_report.py` on the extracted translation (`scoring/flores_extract.py`); `broken_words@2` (es and en; needs the Hunspell dictionaries in `.cache/`, which the launcher checked).
@@ -56,7 +56,7 @@ List every dependency you add, with its version (none is expected).
 |---|---|---|
 | 1 | gate; MGSM-es 11 cells × 200 and MGSM-en 3 cells × 200 (~2.1); D1, D2b, timing (~1, the orchestrator's hypothesis) | 6.0 (decided: Ciro, 2026-12-04: the orchestrator's proposal, about twice the design §10 estimate) |
 | 2 | E5: FLORES+ en→es, 3 cells × 962 at 256 tokens (~1.2) | 2.5 (decided: Ciro, 2026-12-04: the orchestrator's proposal) |
-| 3 | E2: MGSM-es, 9 cells × 200 (~1.3) | 2.5 (decided: Ciro, 2026-12-04: the orchestrator's proposal) |
+| 3 | E2: MGSM-es, 11 cells × 200 (~1.6; the 9 preregistered cells plus M0 at τ 0.6 and 0.55, added 2026-12-09) | 2.5 (decided: Ciro, 2026-12-04: the orchestrator's proposal) |
 
 **Launch rules**
 - Run one checkpoint per launch: the first one whose output folder has no `DONE` file.
@@ -142,7 +142,7 @@ Spec `configs/experiments/ft-es-c2-flores.yaml`: M0, M1, M2 at PARD τ 0.9, 256 
 
 # Checkpoint 3: E2 (the τ sweep)
 
-Spec `configs/experiments/ft-es-c3-tau.yaml`: M0, M1, M2 at PARD τ 0.7, 0.8 and 0.95 on MGSM-es (τ 0.9 comes from checkpoint 1).
+Spec `configs/experiments/ft-es-c3-tau.yaml`: M0, M1, M2 at PARD τ 0.7, 0.8 and 0.95 on MGSM-es (τ 0.9 comes from checkpoint 1), then M0 at τ 0.6 and 0.55. The last two are a deviation declared before the run (Ciro, 2026-12-09; `specs/paper_gaps/preregistration.md` §4 and §7). They are last in the spec, so the admission rule drops them first; name them as a deviation in RESULT.md.
 1. CPU first: `bench.py plan configs/experiments/ft-es-c3-tau.yaml --check-prompts` (no problem; batching as above); note each `cell_id` and `run_id`.
 2. The cells, one at a time, by the procedure of checkpoint 1 step 3.
 3. After the spec: the four CPU commands of checkpoint 1 step 4 on it.
@@ -152,7 +152,7 @@ Spec `configs/experiments/ft-es-c3-tau.yaml`: M0, M1, M2 at PARD τ 0.7, 0.8 and
 
 **Before DONE (checkpoint 3):** the report ran with exit 0, or its failure is in "Failures".
 
-**RESULT.md headline for checkpoint 3:** per model, the score and tokens per forward at τ 0.7, 0.8, 0.9 and 0.95, in one line.
+**RESULT.md headline for checkpoint 3:** per model, the score and tokens per forward at τ 0.7, 0.8, 0.9 and 0.95 (M0 also at 0.6 and 0.55), in one line.
 
 **What RESULT.md must not say** (every checkpoint). Do not write which prediction a result supports; do not call a difference an effect; do not say a model is faster from forwards (only from timing); do not claim that an improvement is specific to PARD or to Spanish (no other planner and no English arm were trained or measured).
 
