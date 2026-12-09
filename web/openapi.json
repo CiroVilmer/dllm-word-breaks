@@ -585,6 +585,158 @@
         "title": "CellProvenance",
         "type": "object"
       },
+      "ChartPanel": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The metric as the file names it, verbatim.",
+            "title": "Metric"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ChartRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "proportion",
+                  "points",
+                  "pp",
+                  "ratio",
+                  "per100",
+                  "count"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the values are expressed; null when unknown.",
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "key",
+          "unit",
+          "metric",
+          "rows"
+        ],
+        "title": "ChartPanel",
+        "type": "object"
+      },
+      "ChartPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hi"
+          },
+          "lo": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lo"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verbatim text of the chart's note column.",
+            "title": "Note"
+          },
+          "series": {
+            "title": "Series",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "series",
+          "value",
+          "lo",
+          "hi",
+          "n"
+        ],
+        "title": "ChartPoint",
+        "type": "object"
+      },
+      "ChartRow": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ChartPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "points"
+        ],
+        "title": "ChartRow",
+        "type": "object"
+      },
       "ChatInfo": {
         "properties": {
           "loaded": {
@@ -1035,6 +1187,49 @@
         "title": "CountRule",
         "type": "object"
       },
+      "CsvTable": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "columns",
+          "rows",
+          "total_rows",
+          "truncated"
+        ],
+        "title": "CsvTable",
+        "type": "object"
+      },
       "DatasetInfo": {
         "additionalProperties": false,
         "properties": {
@@ -1294,6 +1489,18 @@
             ],
             "title": "Report Version"
           },
+          "spec_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The spec's description read from the YAML alone, when the spec does not load because its dataset is missing (dataset_missing); else null.",
+            "title": "Spec Description"
+          },
           "spec_error": {
             "anyOf": [
               {
@@ -1331,6 +1538,7 @@
               "in_progress",
               "complete",
               "invalid_spec",
+              "dataset_missing",
               "orphan",
               "error"
             ],
@@ -1343,6 +1551,17 @@
             },
             "title": "Summary",
             "type": "array"
+          },
+          "web_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recorded human approval of the results the web shows, if any."
           }
         },
         "required": [
@@ -1491,12 +1710,13 @@
             "type": "boolean"
           },
           "status": {
-            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.",
+            "description": "not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). dataset_missing: the spec names a dataset file that is not on this machine (a gated or generated dataset), so the cells and counts come from the committed report.json or CSVs only, if any. orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.",
             "enum": [
               "not_started",
               "in_progress",
               "complete",
               "invalid_spec",
+              "dataset_missing",
               "orphan",
               "error"
             ],
@@ -1528,6 +1748,183 @@
           "error"
         ],
         "title": "ExperimentSummary",
+        "type": "object"
+      },
+      "FolderDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "document_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole document, verbatim (markdown).",
+            "title": "Document Text"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/StudyFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "files_truncated": {
+            "title": "Files Truncated",
+            "type": "boolean"
+          },
+          "study": {
+            "title": "Study",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FolderSummary"
+          }
+        },
+        "required": [
+          "study",
+          "summary",
+          "document_text",
+          "files",
+          "files_truncated"
+        ],
+        "title": "FolderDetail",
+        "type": "object"
+      },
+      "FolderSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "approval_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First line of HUMAN_APPROVED, verbatim.",
+            "title": "Approval Note"
+          },
+          "approved": {
+            "description": "A HUMAN_APPROVED file exists.",
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "checkpoint": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The folder's main document (RESULT.md, ...).",
+            "title": "Document"
+          },
+          "done": {
+            "description": "A DONE marker exists.",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First paragraph of the document, verbatim.",
+            "title": "Headline"
+          },
+          "kind": {
+            "enum": [
+              "checkpoint",
+              "auxiliary"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "n_images": {
+            "title": "N Images",
+            "type": "integer"
+          },
+          "n_tables": {
+            "title": "N Tables",
+            "type": "integer"
+          },
+          "n_texts": {
+            "description": "Markdown, text and JSON files listed.",
+            "title": "N Texts",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "not_reviewed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verbatim body of the document's 'Not reviewed by a human' section.",
+            "title": "Not Reviewed"
+          },
+          "path": {
+            "description": "results/<study>/<folder>",
+            "title": "Path",
+            "type": "string"
+          },
+          "web_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recorded human approval of the results the web shows (api/approvals.yaml); independent of the HUMAN_APPROVED marker (approved)."
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "checkpoint",
+          "path",
+          "done",
+          "approved",
+          "approval_note",
+          "document",
+          "headline",
+          "not_reviewed",
+          "n_tables",
+          "n_images",
+          "n_texts",
+          "web_approval"
+        ],
+        "title": "FolderSummary",
         "type": "object"
       },
       "GitInfo": {
@@ -3803,6 +4200,31 @@
         "title": "ReportExperiment",
         "type": "object"
       },
+      "ReportFile": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Relative to reports/.",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "title",
+          "size"
+        ],
+        "title": "ReportFile",
+        "type": "object"
+      },
       "ReportProvenance": {
         "additionalProperties": false,
         "properties": {
@@ -4817,6 +5239,148 @@
         "title": "StepRow",
         "type": "object"
       },
+      "StudyChart": {
+        "additionalProperties": false,
+        "description": "Columns of one committed CSV, unchanged (no value is computed or rounded here).",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the file could not be read; then panels is [].",
+            "title": "Error"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "panels": {
+            "items": {
+              "$ref": "#/components/schemas/ChartPanel"
+            },
+            "title": "Panels",
+            "type": "array"
+          },
+          "source": {
+            "description": "The CSV, relative to the repo root (results/...).",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "folder",
+          "source",
+          "panels",
+          "error"
+        ],
+        "title": "StudyChart",
+        "type": "object"
+      },
+      "StudyFile": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "table",
+              "image",
+              "text"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "path": {
+            "description": "Relative to the folder.",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "kind",
+          "size"
+        ],
+        "title": "StudyFile",
+        "type": "object"
+      },
+      "StudyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "charts": {
+            "items": {
+              "$ref": "#/components/schemas/StudyChart"
+            },
+            "title": "Charts",
+            "type": "array"
+          },
+          "exists": {
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderSummary"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/VaultNote"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "path": {
+            "description": "results/<study>",
+            "title": "Path",
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFile"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "spec_prefixes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Spec Prefixes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "exists",
+          "folders",
+          "charts",
+          "reports",
+          "notes",
+          "spec_prefixes"
+        ],
+        "title": "StudyOut",
+        "type": "object"
+      },
       "Summary": {
         "additionalProperties": false,
         "properties": {
@@ -5437,6 +6001,25 @@
         "title": "SummaryRow",
         "type": "object"
       },
+      "TextFile": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "text"
+        ],
+        "title": "TextFile",
+        "type": "object"
+      },
       "TokenRow": {
         "additionalProperties": false,
         "properties": {
@@ -5690,6 +6273,70 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VaultNote": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created"
+          },
+          "declares_unreviewed": {
+            "description": "The note says 'sin revisión humana'.",
+            "title": "Declares Unreviewed",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Relative to the repo root.",
+            "title": "Path",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frontmatter `result`, verbatim (Spanish).",
+            "title": "Result"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Frontmatter status (draft, active, ...).",
+            "title": "Status"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "title",
+          "status",
+          "created",
+          "result",
+          "declares_unreviewed"
+        ],
+        "title": "VaultNote",
+        "type": "object"
+      },
       "VersionInfo": {
         "additionalProperties": false,
         "properties": {
@@ -5932,6 +6579,51 @@
           "concepts"
         ],
         "title": "Walkthrough",
+        "type": "object"
+      },
+      "WebApproval": {
+        "additionalProperties": false,
+        "description": "A person's approval of the benchmark results the web shows (api/approvals.yaml). Not a\nHUMAN_APPROVED marker: those stay in results/ and gate the worker.",
+        "properties": {
+          "approved_by": {
+            "title": "Approved By",
+            "type": "string"
+          },
+          "date": {
+            "description": "YYYY-MM-DD",
+            "title": "Date",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "source": {
+            "description": "Repo path of the record.",
+            "title": "Source",
+            "type": "string"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The approver's words, verbatim.",
+            "title": "Statement"
+          }
+        },
+        "required": [
+          "approved_by",
+          "date",
+          "scope",
+          "statement",
+          "source"
+        ],
+        "title": "WebApproval",
         "type": "object"
       }
     }
@@ -7141,6 +7833,62 @@
         "summary": "Get Persona Session"
       }
     },
+    "/api/reports/file": {
+      "get": {
+        "description": "A PDF or PNG under reports/.",
+        "operationId": "report_file_api_reports_file_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report File"
+      }
+    },
     "/api/runs": {
       "get": {
         "operationId": "runs_api_runs_get",
@@ -7372,6 +8120,374 @@
           }
         },
         "summary": "Sample"
+      }
+    },
+    "/api/studies": {
+      "get": {
+        "description": "The three research experiments, their checkpoint folders and featured charts.",
+        "operationId": "studies_api_studies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StudyOut"
+                  },
+                  "title": "Response Studies Api Studies Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studies"
+      }
+    },
+    "/api/studies/{study}": {
+      "get": {
+        "operationId": "study_api_studies__study__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study"
+      }
+    },
+    "/api/studies/{study}/folders/{folder}": {
+      "get": {
+        "operationId": "folder_api_studies__study__folders__folder__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "folder",
+            "required": true,
+            "schema": {
+              "title": "Folder",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Folder"
+      }
+    },
+    "/api/studies/{study}/folders/{folder}/image": {
+      "get": {
+        "operationId": "image_api_studies__study__folders__folder__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "folder",
+            "required": true,
+            "schema": {
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Image"
+      }
+    },
+    "/api/studies/{study}/folders/{folder}/table": {
+      "get": {
+        "description": "One CSV of the folder, as text cells (never reformatted).",
+        "operationId": "table_api_studies__study__folders__folder__table_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "folder",
+            "required": true,
+            "schema": {
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvTable"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Table"
+      }
+    },
+    "/api/studies/{study}/folders/{folder}/text": {
+      "get": {
+        "operationId": "text_api_studies__study__folders__folder__text_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "study",
+            "required": true,
+            "schema": {
+              "title": "Study",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "folder",
+            "required": true,
+            "schema": {
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TextFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Text"
       }
     },
     "/api/walkthrough": {

@@ -8,6 +8,7 @@ import type {
   PairedRow,
   Provisional,
   SummaryRow,
+  WebApproval,
 } from "../api/client.ts";
 import { formatRate, formatRateDelta } from "./format.ts";
 import { compareGroup, compareText, finiteOrNull, RATES, type RateKey } from "./rates.ts";
@@ -31,6 +32,7 @@ const STATUS_LABELS: Record<ExperimentStatus, string> = {
   in_progress: "En curso",
   complete: "Completo",
   invalid_spec: "Spec inválido",
+  dataset_missing: "Dataset no disponible aquí",
   orphan: "Sin spec",
   error: "Error al leer",
 };
@@ -71,10 +73,18 @@ export function progressPercent(done: number, total: number): number {
 
 /** The badge every metric carries. A missing block or a missing metric is treated as unreviewed:
  * the page must never imply a review that the data does not record. */
-export function provisionalBadgeText(provisional: Provisional | null | undefined): string {
+export function provisionalBadgeText(
+  provisional: Provisional | null | undefined,
+  approval?: Pick<WebApproval, "approved_by" | "date"> | null,
+): string {
   const metric = provisional?.metric?.trim() || null;
   if (provisional?.reviewed === true) {
     return metric ? `métrica ${metric} · revisada por una persona` : "métrica revisada por una persona";
+  }
+  if (approval) {
+    // The approval covers the results; the metric version stays marked provisional (a method caveat).
+    const by = `resultados aprobados por ${approval.approved_by} (${approval.date})`;
+    return metric ? `métrica ${metric}, versión provisoria · ${by}` : `métrica, versión provisoria · ${by}`;
   }
   return metric
     ? `métrica provisoria ${metric} · sin revisión humana`
@@ -160,6 +170,7 @@ export function pairedState(paired: readonly Pick<PairedRow, "status">[]): Paire
 export type ReportNotice = {
   kind:
     | "invalid_spec"
+    | "dataset_missing"
     | "read_error"
     | "orphan"
     | "stale"
@@ -269,6 +280,19 @@ export function experimentNotices(report: NoticeInput): ReportNotice[] {
       tone: "error",
       title: "El spec no se puede leer",
       body: "Las celdas y el progreso salen del spec; hasta corregirlo no hay progreso en vivo.",
+      items: report.spec_error ? [report.spec_error] : undefined,
+      itemsLang: "en",
+    });
+  } else if (report.status === "dataset_missing") {
+    notices.push({
+      kind: "dataset_missing",
+      tone: "info",
+      title: hasSummary
+        ? "Dataset no disponible en esta máquina; resultados del report.json commiteado"
+        : "Dataset no disponible en esta máquina, y no hay resultados commiteados",
+      body: hasSummary
+        ? `El spec nombra un dataset que no está en este equipo (por ejemplo, uno gated que se arma con scripts/build_benchmarks.py). Las celdas y los números salen de results/${report.name}/ tal como se commitearon; no hay progreso en vivo ni vista por prompt.`
+        : "El spec nombra un dataset que no está en este equipo, y results/ no tiene report.json ni CSV de este experimento.",
       items: report.spec_error ? [report.spec_error] : undefined,
       itemsLang: "en",
     });

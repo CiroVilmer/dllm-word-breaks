@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ForestPlot } from "@/components/bench/ForestPlot";
 import { ProgressTable } from "@/components/bench/ProgressTable";
 import { ProvisionalBadge } from "@/components/bench/ProvisionalBadge";
@@ -25,7 +25,7 @@ import { formatCount, TOK_PER_FWD_LABEL } from "@/lib/bench/format";
 import { buildRateChart, experimentHues } from "@/lib/bench/rateChart";
 import { rateInfo, type RateKey } from "@/lib/bench/rates";
 import { shortRevision } from "@/lib/format";
-import { benchmarkPromptHref, decodeSegment } from "@/lib/routes";
+import { benchmarkPromptHref, decodeSegment, studyFolderHref, studyHref } from "@/lib/routes";
 
 const X_LABEL = TOK_PER_FWD_LABEL;
 
@@ -53,7 +53,7 @@ function Header({ report, rate }: { report: ExperimentReport; rate: RateKey }) {
         <span className={styles.status} data-tone={statusTone(report.status)}>
           {statusLabel(report.status)}
         </span>
-        <ProvisionalBadge provisional={report.provisional} />
+        <ProvisionalBadge provisional={report.provisional} approval={report.summary.length > 0 ? report.web_approval : null} />
       </div>
       {experiment?.description ? <p className={styles.description}>{experiment.description}</p> : null}
       <dl className={styles.meta}>
@@ -166,6 +166,18 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
     );
   }
   const report = loaded.data;
+  if (report.status === "orphan") {
+    // A results/ folder of a research study (or one of its extra folders) has its own page.
+    const studies = await load(() => apiForServer().listStudies());
+    if (studies.ok) {
+      const study = studies.data.find((entry) => entry.id === exp);
+      if (study) redirect(studyHref(study.id));
+      for (const entry of studies.data) {
+        const folder = entry.folders.find((f) => f.path === `results/${exp}`);
+        if (folder) redirect(studyFolderHref(entry.id, folder.name));
+      }
+    }
+  }
 
   const hues = experimentHues(report);
   const notices = experimentNotices(report);
@@ -208,7 +220,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
             <h2 id="sec-rates" className={styles.sectionTitle}>
               Tasas por modelo y configuración
             </h2>
-            <ProvisionalBadge provisional={report.provisional} />
+            <ProvisionalBadge provisional={report.provisional} approval={hasSummary ? report.web_approval : null} />
           </div>
           <RateSelector exp={exp} rate={rate} />
           {rateDefinition ? (
@@ -237,7 +249,7 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
             <h2 id="sec-paired" className={styles.sectionTitle}>
               Diferencias pareadas · {info.label}
             </h2>
-            <ProvisionalBadge provisional={report.provisional} />
+            <ProvisionalBadge provisional={report.provisional} approval={hasSummary ? report.web_approval : null} />
           </div>
           {paired === "empty" ? (
             <p className={styles.emptyLine}>
@@ -273,9 +285,18 @@ export default async function ExperimentPage(props: PageProps<"/benchmarks/[exp]
         <h2 id="sec-prompts" className={styles.sectionTitle}>
           Prompts
         </h2>
-        {!prompts.ok ? (
+        {report.status === "dataset_missing" ? (
+          <p className={styles.emptyLine}>
+            La vista por prompt lee el dataset y las salidas de runs/; el dataset no está en esta máquina.
+          </p>
+        ) : !prompts.ok ? (
           <p className={styles.emptyLine}>
             No se pudo leer la lista de prompts ({prompts.status ?? "sin conexión"}).
+          </p>
+        ) : donePrompts.length === 0 && report.progress.length > 0 && report.progress.every((cell) => cell.done_source === "report") ? (
+          <p className={styles.emptyLine}>
+            Las salidas de cada prompt viven en runs/, que no se commitea y no está en esta máquina; los
+            números de arriba salen del report.json commiteado.
           </p>
         ) : donePrompts.length === 0 ? (
           <p className={styles.emptyLine}>Ningún prompt tiene salidas todavía.</p>

@@ -495,6 +495,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reports/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report File
+         * @description A PDF or PNG under reports/.
+         */
+        get: operations["report_file_api_reports_file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -538,6 +558,114 @@ export interface paths {
         };
         /** Sample */
         get: operations["sample_api_runs__run_id__samples__sample_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Studies
+         * @description The three research experiments, their checkpoint folders and featured charts.
+         */
+        get: operations["studies_api_studies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Study */
+        get: operations["study_api_studies__study__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study}/folders/{folder}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Folder */
+        get: operations["folder_api_studies__study__folders__folder__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study}/folders/{folder}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Image */
+        get: operations["image_api_studies__study__folders__folder__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study}/folders/{folder}/table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Table
+         * @description One CSV of the folder, as text cells (never reformatted).
+         */
+        get: operations["table_api_studies__study__folders__folder__table_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/studies/{study}/folders/{folder}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Text */
+        get: operations["text_api_studies__study__folders__folder__text_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -822,6 +950,48 @@ export interface components {
             /** Run Id */
             run_id: string;
         };
+        /** ChartPanel */
+        ChartPanel: {
+            /** Key */
+            key: string;
+            /**
+             * Metric
+             * @description The metric as the file names it, verbatim.
+             */
+            metric: string | null;
+            /** Rows */
+            rows: components["schemas"]["ChartRow"][];
+            /**
+             * Unit
+             * @description How the values are expressed; null when unknown.
+             */
+            unit: ("proportion" | "points" | "pp" | "ratio" | "per100" | "count") | null;
+        };
+        /** ChartPoint */
+        ChartPoint: {
+            /** Hi */
+            hi: number | null;
+            /** Lo */
+            lo: number | null;
+            /** N */
+            n: number | null;
+            /**
+             * Note
+             * @description Verbatim text of the chart's note column.
+             */
+            note?: string | null;
+            /** Series */
+            series: string;
+            /** Value */
+            value: number | null;
+        };
+        /** ChartRow */
+        ChartRow: {
+            /** Label */
+            label: string;
+            /** Points */
+            points: components["schemas"]["ChartPoint"][];
+        };
         /** ChatInfo */
         ChatInfo: {
             /** Loaded */
@@ -984,6 +1154,19 @@ export interface components {
             /** Rule */
             rule: string;
         };
+        /** CsvTable */
+        CsvTable: {
+            /** Columns */
+            columns: string[];
+            /** Path */
+            path: string;
+            /** Rows */
+            rows: string[][];
+            /** Total Rows */
+            total_rows: number;
+            /** Truncated */
+            truncated: boolean;
+        };
         /** DatasetInfo */
         DatasetInfo: {
             /** N */
@@ -1089,6 +1272,11 @@ export interface components {
             report_available: boolean;
             /** Report Version */
             report_version: number | null;
+            /**
+             * Spec Description
+             * @description The spec's description read from the YAML alone, when the spec does not load because its dataset is missing (dataset_missing); else null.
+             */
+            spec_description?: string | null;
             /** Spec Error */
             spec_error: string | null;
             /**
@@ -1107,9 +1295,11 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "dataset_missing" | "orphan" | "error";
             /** Summary */
             summary: components["schemas"]["SummaryRow"][];
+            /** @description The recorded human approval of the results the web shows, if any. */
+            web_approval?: components["schemas"]["WebApproval"] | null;
         };
         /** ExperimentSummary */
         ExperimentSummary: {
@@ -1166,12 +1356,85 @@ export interface components {
             stale: boolean;
             /**
              * Status
-             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.
+             * @description not_started: no sample done. in_progress / complete: done < total / done == total. invalid_spec: the spec does not load (spec_error). dataset_missing: the spec names a dataset file that is not on this machine (a gated or generated dataset), so the cells and counts come from the committed report.json or CSVs only, if any. orphan: results/<name>/ without a spec. error: reading the experiment failed (error). Done counts follow done_source.
              * @enum {string}
              */
-            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "orphan" | "error";
+            status: "not_started" | "in_progress" | "complete" | "invalid_spec" | "dataset_missing" | "orphan" | "error";
             /** Total */
             total: number;
+        };
+        /** FolderDetail */
+        FolderDetail: {
+            /**
+             * Document Text
+             * @description The whole document, verbatim (markdown).
+             */
+            document_text: string | null;
+            /** Files */
+            files: components["schemas"]["StudyFile"][];
+            /** Files Truncated */
+            files_truncated: boolean;
+            /** Study */
+            study: string;
+            summary: components["schemas"]["FolderSummary"];
+        };
+        /** FolderSummary */
+        FolderSummary: {
+            /**
+             * Approval Note
+             * @description First line of HUMAN_APPROVED, verbatim.
+             */
+            approval_note: string | null;
+            /**
+             * Approved
+             * @description A HUMAN_APPROVED file exists.
+             */
+            approved: boolean;
+            /** Checkpoint */
+            checkpoint: number | null;
+            /**
+             * Document
+             * @description The folder's main document (RESULT.md, ...).
+             */
+            document: string | null;
+            /**
+             * Done
+             * @description A DONE marker exists.
+             */
+            done: boolean;
+            /**
+             * Headline
+             * @description First paragraph of the document, verbatim.
+             */
+            headline: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "checkpoint" | "auxiliary";
+            /** N Images */
+            n_images: number;
+            /** N Tables */
+            n_tables: number;
+            /**
+             * N Texts
+             * @description Markdown, text and JSON files listed.
+             */
+            n_texts: number;
+            /** Name */
+            name: string;
+            /**
+             * Not Reviewed
+             * @description Verbatim body of the document's 'Not reviewed by a human' section.
+             */
+            not_reviewed: string | null;
+            /**
+             * Path
+             * @description results/<study>/<folder>
+             */
+            path: string;
+            /** @description The recorded human approval of the results the web shows (api/approvals.yaml); independent of the HUMAN_APPROVED marker (approved). */
+            web_approval: components["schemas"]["WebApproval"] | null;
         };
         /** GitInfo */
         GitInfo: {
@@ -1810,6 +2073,18 @@ export interface components {
             /** Spec Sha */
             spec_sha: string;
         };
+        /** ReportFile */
+        ReportFile: {
+            /**
+             * Path
+             * @description Relative to reports/.
+             */
+            path: string;
+            /** Size */
+            size: number;
+            /** Title */
+            title: string;
+        };
         /** ReportProvenance */
         ReportProvenance: {
             /** Cells */
@@ -2156,6 +2431,65 @@ export interface components {
             /** Win */
             win: number[] | null;
         };
+        /**
+         * StudyChart
+         * @description Columns of one committed CSV, unchanged (no value is computed or rounded here).
+         */
+        StudyChart: {
+            /**
+             * Error
+             * @description Why the file could not be read; then panels is [].
+             */
+            error: string | null;
+            /** Folder */
+            folder: string;
+            /** Id */
+            id: string;
+            /** Panels */
+            panels: components["schemas"]["ChartPanel"][];
+            /**
+             * Source
+             * @description The CSV, relative to the repo root (results/...).
+             */
+            source: string;
+        };
+        /** StudyFile */
+        StudyFile: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "table" | "image" | "text";
+            /**
+             * Path
+             * @description Relative to the folder.
+             */
+            path: string;
+            /** Size */
+            size: number;
+        };
+        /** StudyOut */
+        StudyOut: {
+            /** Charts */
+            charts: components["schemas"]["StudyChart"][];
+            /** Exists */
+            exists: boolean;
+            /** Folders */
+            folders: components["schemas"]["FolderSummary"][];
+            /** Id */
+            id: string;
+            /** Notes */
+            notes: components["schemas"]["VaultNote"][];
+            /**
+             * Path
+             * @description results/<study>
+             */
+            path: string;
+            /** Reports */
+            reports: components["schemas"]["ReportFile"][];
+            /** Spec Prefixes */
+            spec_prefixes: string[];
+        };
         /** Summary */
         Summary: {
             /**
@@ -2276,6 +2610,13 @@ export interface components {
             /** Setting */
             setting: string | null;
         };
+        /** TextFile */
+        TextFile: {
+            /** Path */
+            path: string;
+            /** Text */
+            text: string;
+        };
         /** TokenRow */
         TokenRow: {
             /**
@@ -2366,6 +2707,33 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VaultNote */
+        VaultNote: {
+            /** Created */
+            created: string | null;
+            /**
+             * Declares Unreviewed
+             * @description The note says 'sin revisión humana'.
+             */
+            declares_unreviewed: boolean;
+            /**
+             * Path
+             * @description Relative to the repo root.
+             */
+            path: string;
+            /**
+             * Result
+             * @description Frontmatter `result`, verbatim (Spanish).
+             */
+            result: string | null;
+            /**
+             * Status
+             * @description Frontmatter status (draft, active, ...).
+             */
+            status: string | null;
+            /** Title */
+            title: string;
+        };
         /** VersionInfo */
         VersionInfo: {
             /** Cuda */
@@ -2430,6 +2798,32 @@ export interface components {
             concepts: components["schemas"]["ConceptStops"][];
             /** Scenarios */
             scenarios: components["schemas"]["Scenario"][];
+        };
+        /**
+         * WebApproval
+         * @description A person's approval of the benchmark results the web shows (api/approvals.yaml). Not a
+         *     HUMAN_APPROVED marker: those stay in results/ and gate the worker.
+         */
+        WebApproval: {
+            /** Approved By */
+            approved_by: string;
+            /**
+             * Date
+             * @description YYYY-MM-DD
+             */
+            date: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Source
+             * @description Repo path of the record.
+             */
+            source: string;
+            /**
+             * Statement
+             * @description The approver's words, verbatim.
+             */
+            statement: string | null;
         };
     };
     responses: never;
@@ -3431,6 +3825,55 @@ export interface operations {
             };
         };
     };
+    report_file_api_reports_file_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     runs_api_runs_get: {
         parameters: {
             query?: {
@@ -3594,6 +4037,272 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    studies_api_studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"][];
+                };
+            };
+        };
+    };
+    study_api_studies__study__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    folder_api_studies__study__folders__folder__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                study: string;
+                folder: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    image_api_studies__study__folders__folder__image_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                study: string;
+                folder: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    table_api_studies__study__folders__folder__table_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                study: string;
+                folder: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvTable"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    text_api_studies__study__folders__folder__text_get: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                study: string;
+                folder: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextFile"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

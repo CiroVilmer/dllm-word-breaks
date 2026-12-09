@@ -128,7 +128,7 @@ class SampleBundle(ApiModel):
 # --- Experiments (results/<exp>/, configs/experiments/; ADR-0013) ---------------------------
 
 ExperimentStatus = Literal[
-    "not_started", "in_progress", "complete", "invalid_spec", "orphan", "error"
+    "not_started", "in_progress", "complete", "invalid_spec", "dataset_missing", "orphan", "error"
 ]
 DoneSource = Literal["runs", "report", "none"]
 SummaryDoneSource = Literal["runs", "report", "mixed", "none"]
@@ -314,8 +314,11 @@ class ExperimentSummary(ApiModel):
     status: ExperimentStatus = Field(
         description=(
             "not_started: no sample done. in_progress / complete: done < total / done == total. "
-            "invalid_spec: the spec does not load (spec_error). orphan: results/<name>/ without a "
-            "spec. error: reading the experiment failed (error). Done counts follow done_source."
+            "invalid_spec: the spec does not load (spec_error). dataset_missing: the spec names a "
+            "dataset file that is not on this machine (a gated or generated dataset), so the cells "
+            "and counts come from the committed report.json or CSVs only, if any. orphan: "
+            "results/<name>/ without a spec. error: reading the experiment failed (error). Done "
+            "counts follow done_source."
         )
     )
     spec_error: str | None
@@ -339,6 +342,17 @@ class ExperimentSummary(ApiModel):
     error: str | None = Field(description="Why the entry could not be read (status error).")
 
 
+class WebApproval(ApiModel):
+    """A person's approval of the benchmark results the web shows (api/approvals.yaml). Not a
+    HUMAN_APPROVED marker: those stay in results/ and gate the worker."""
+
+    approved_by: str
+    date: str = Field(description="YYYY-MM-DD")
+    scope: str
+    statement: str | None = Field(description="The approver's words, verbatim.")
+    source: str = Field(description="Repo path of the record.")
+
+
 class ExperimentReport(ApiModel):
     """report.json of an experiment plus live progress. Without a readable report.json, the rows
     come from summary.csv and paired.csv and per_sample is empty (report_available false). Every
@@ -347,6 +361,15 @@ class ExperimentReport(ApiModel):
     name: str
     status: ExperimentStatus
     spec_error: str | None
+    spec_description: str | None = Field(
+        default=None,
+        description="The spec's description read from the YAML alone, when the spec does not "
+        "load because its dataset is missing (dataset_missing); else null.",
+    )
+    web_approval: WebApproval | None = Field(
+        default=None,
+        description="The recorded human approval of the results the web shows, if any.",
+    )
     report_available: bool
     report_version: int | None
     stale: bool = Field(

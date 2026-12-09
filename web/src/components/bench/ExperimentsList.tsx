@@ -18,12 +18,19 @@ function plural(count: number, one: string, many: string): string {
 
 /** One card per experiment (a spec in configs/experiments/ or a results/ folder): status,
  * description, dataset, models, cells and done/total. Server Component. */
-export function ExperimentsList({ experiments }: { experiments: readonly ExperimentSummary[] }) {
+export function ExperimentsList({
+  experiments,
+  idPrefix = "exp",
+}: {
+  experiments: readonly ExperimentSummary[];
+  /** Prefix of the card heading ids; distinct per list when a page shows several lists. */
+  idPrefix?: string;
+}) {
   return (
     <ul className={styles.list}>
       {experiments.map((exp, index) => (
         <li key={exp.name}>
-          <ExperimentCard exp={exp} headingId={`exp-${index}`} />
+          <ExperimentCard exp={exp} headingId={`${idPrefix}-${index}`} />
         </li>
       ))}
     </ul>

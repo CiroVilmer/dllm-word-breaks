@@ -5,7 +5,9 @@ done counts, and each cell's output text for the prompt view).
 
 Discovery is the union of the spec files and the results/*/ directories. Parsed specs, the
 results listing and parsed result files are cached by file mtime and size; done counts are never
-cached. A spec that does not load is an `invalid_spec` entry, never a 500.
+cached. A spec that does not load is an `invalid_spec` entry, never a 500; one that does not load
+only because its dataset file is missing here (a gated or generated dataset) is `dataset_missing`,
+and its committed report.json / CSVs are served as they are.
 
 Staleness: a report (or, without one, summary.csv) is stale when its spec_sha differs from the
 current spec file's, when one of its cells is not a cell of the current spec, when its
@@ -43,6 +45,7 @@ from dllm_planners.analysis.report import (
     REPORT_VERSION,
     rate_definitions,
 )
+from dllm_planners.api.approvals import web_approval
 from dllm_planners.api.errors import ApiError, Conflict, InvalidRequest, NotFound
 from dllm_planners.api.models import (
     CellProgress,
@@ -137,6 +140,10 @@ class SpecEntry:
     cells: tuple[Cell, ...] = ()
     error: str | None = None
     dataset_path: Path | None = None
+    # The spec names a dataset file inside datasets/ that this machine lacks (a gated or
+    # generated dataset that is not committed): committed results can still be shown.
+    dataset_missing: bool = False
+    description: str | None = None  # the YAML's description, read without the dataset
 
 
 @dataclass
@@ -156,6 +163,16 @@ def _dataset_ref(path: Path) -> Path | None:
     if not isinstance(raw, dict) or not isinstance(raw.get("dataset"), str):
         return None  # load_spec reports the structural problem
     return resolve_path(raw["dataset"])
+
+
+def _raw_description(path: Path) -> str | None:
+    """The spec's `description`, read from the YAML without loading the spec."""
+    try:
+        raw = yaml.safe_load(path.read_bytes().decode("utf-8"))
+    except UNREADABLE:
+        return None
+    value = raw.get("description") if isinstance(raw, dict) else None
+    return value if isinstance(value, str) else None
 
 
 def _spec_path(spec: ExperimentSpec) -> str:
@@ -388,11 +405,19 @@ class ExperimentStore:
                 return self._outside_datasets(path, spec.dataset_path)
             cells = tuple(expand(spec))
         except UNREADABLE as err:
+            missing = (
+                isinstance(err, FileNotFoundError)
+                and dataset is not None
+                and is_inside(self.roots.datasets, dataset)
+                and not dataset.exists()
+            )
             return SpecEntry(
                 name=path.stem,
                 path=path,
                 error=f"{type(err).__name__}: {err}",
                 dataset_path=dataset,
+                dataset_missing=missing,
+                description=_raw_description(path) if missing else None,
             )
         return SpecEntry(
             name=spec.name, path=path, spec=spec, cells=cells, dataset_path=spec.dataset_path
@@ -719,7 +744,10 @@ class ExperimentStore:
         reasons = self._stale_reasons(entry, files)
         report = files.report
         if entry is not None and entry.error is not None:
-            status: ExperimentStatus = "invalid_spec"
+            # A missing dataset is not a broken spec: the committed results still stand.
+            status: ExperimentStatus = (
+                "dataset_missing" if entry.dataset_missing else "invalid_spec"
+            )
         elif orphan:
             status = "orphan"
         else:
@@ -748,6 +776,8 @@ class ExperimentStore:
             name=name,
             status=status,
             spec_error=entry.error if entry is not None else None,
+            spec_description=entry.description if entry is not None else None,
+            web_approval=web_approval(),
             report_available=report is not None,
             report_version=files.report_version,
             stale=bool(reasons),
@@ -790,6 +820,10 @@ class ExperimentStore:
         specs, orphans = self.discover()
         if name in specs:
             entry = specs[name]
+            if entry.spec is None and entry.dataset_missing:
+                raise Conflict(
+                    f"experiment {name!r}: its dataset is not on this machine ({entry.error})"
+                )
             if entry.spec is None:
                 raise Conflict(f"experiment {name!r} has an invalid spec: {entry.error}")
             return entry
@@ -924,7 +958,7 @@ def summarize(report: ExperimentReport) -> ExperimentSummary:
         name=report.name,
         status=report.status,
         spec_error=report.spec_error,
-        description=experiment.description if experiment else None,
+        description=experiment.description if experiment else report.spec_description,
         dataset_name=experiment.dataset_name if experiment else None,
         n_items=experiment.n_items if experiment else None,
         models=models,

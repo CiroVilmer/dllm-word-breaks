@@ -42,6 +42,16 @@ export function benchmarkPromptHref(exp: string, sampleId: string): string {
   return `/benchmarks/${encodeURIComponent(exp)}/prompts/${encodeURIComponent(sampleId)}`;
 }
 
+/** The overview of one research study (experiment 1, 2 or 3) on the Benchmarks section. */
+export function studyHref(study: string): string {
+  return `/benchmarks/estudios/${encodeURIComponent(study)}`;
+}
+
+/** One folder (a checkpoint, or an auxiliary folder such as smoke/) of a study. */
+export function studyFolderHref(study: string, folder: string): string {
+  return `${studyHref(study)}/${encodeURIComponent(folder)}`;
+}
+
 /** One agent session (phase 4): its id is one segment, or `<stamp>-eval/<task>` for an eval task;
  * each segment is encoded and the slash kept, so the catch-all page gets the segments back. */
 export function agentSessionHref(sessionId: string): string {
