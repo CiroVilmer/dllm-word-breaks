@@ -163,6 +163,11 @@ export function createApiClient(
       }),
     getChatBundle: (requestId: string) =>
       get<SampleBundle>(`/api/chat-store/requests/${encodeURIComponent(requestId)}/bundle`),
+    getWalkthrough: () => get<Walkthrough>("/api/walkthrough"),
+    getWalkthroughBundle: (scenario: ScenarioId, requestId: string) =>
+      get<SampleBundle>(
+        `/api/walkthrough/bundle/${encodeURIComponent(scenario)}/${encodeURIComponent(requestId)}`,
+      ),
   };
 }
 
