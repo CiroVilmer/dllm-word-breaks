@@ -30,11 +30,15 @@ export function numberCharts(charts: readonly StudyChart[]): Numbered[] {
     });
 }
 
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 function checkpointSentence(folders: readonly FolderSummary[]): string {
   const checkpoints = folders.filter((folder) => folder.kind === "checkpoint");
   if (checkpoints.length === 0) return "";
   const parts = checkpoints.map(
-    (folder) => `${folderTitle(folder).replace("Checkpoint ", "")} (${reviewLabel(folder).toLowerCase()})`,
+    (folder) => `${folderTitle(folder).replace("Checkpoint ", "")} (${lowerFirst(reviewLabel(folder))})`,
   );
   return `Estado de los checkpoints: ${parts.join(", ")}.`;
 }
