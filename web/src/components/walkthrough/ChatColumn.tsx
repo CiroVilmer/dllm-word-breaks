@@ -6,18 +6,10 @@ import { Mascot } from "@/components/brand/Mascot";
 import c from "@/components/chat/Conversation.module.css";
 import { IconAgents, IconChat, IconPersonas } from "@/components/shell/icons";
 import type { NodeId, Scenario, WalkStep } from "@/lib/api/client";
+import { chatKind, type ChatKind } from "@/lib/walkthrough/player";
 import s from "./Walkthrough.module.css";
 
-/** How a step is drawn in the chat: who asks at the right (persona, human approval), the agents
- * at the left, the dLLM's generation at the left with its avatar, the rest as a narrow tool line. */
-type Kind = "user" | "agent" | "model" | "tool";
-
-function kindOf(step: WalkStep): Kind {
-  if (step.node === "human" || step.actor === "persona" || step.actor === "human") return "user";
-  if (step.node === "dllm" || step.actor === "dllm") return "model";
-  if (step.actor === "agent" || step.actor === "claude") return "agent";
-  return "tool";
-}
+type Kind = ChatKind;
 
 const WHO: Record<NodeId, string> = {
   persona: "Persona simulada",
@@ -87,7 +79,7 @@ export function ChatColumn({ scenario, upTo, reveal }: Props) {
   return (
     <ol ref={box} className={s.thread} aria-label="Conversación grabada">
       {shown.map((step, i) => {
-        const kind = kindOf(step);
+        const kind = chatKind(step);
         const current = i === shown.length - 1;
         const label = (
           <>
