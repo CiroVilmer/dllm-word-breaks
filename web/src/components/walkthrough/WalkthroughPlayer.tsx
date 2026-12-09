@@ -338,7 +338,8 @@ export function WalkthroughPlayer({ walkthrough: w, stand, initial }: Props) {
     <div
       className={s.player}
       ref={playerRef}
-      // Stand mode: a click on the page stops the loop (the buttons do their own thing).
+      // Stand mode: any click inside the player, controls included, stops the loop (state at click
+      // time decides, so the play and resume buttons still start it again).
       onClick={() => {
         if (stand && state.playing) setState((st) => ({ ...st, playing: false }));
       }}

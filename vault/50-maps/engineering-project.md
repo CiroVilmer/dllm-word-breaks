@@ -72,7 +72,7 @@ Un subagente inspector (solo lectura) revisó el proyecto. Todos sus hallazgos s
 
 ## Página "Cómo funciona" (2026-12-09)
 
-La web tiene `/how-it-works` (en la barra lateral, sección "Proyecto"): repite paso a paso tres sesiones grabadas (agente con aprobación, chat con personas, Claude por MCP) sobre un diagrama del sistema, con los conceptos de cada paso y la revelación del dLLM por forward pass. `?auto=1` es el modo stand (reproducción automática en bucle; un clic la detiene y un botón la reanuda). Diseño y decisiones: [[2026-12-09-how-it-works-page]]. Solo muestra datos grabados; nadie la revisó en el navegador todavía `[hipótesis: sin revisión visual]`.
+La web tiene `/how-it-works` (en la barra lateral, sección "Proyecto"): repite paso a paso tres sesiones grabadas (agente: sesión de evaluación sin aprobación humana, se reemplazará por una con aprobación web; chat con personas; Claude por MCP) sobre un diagrama del sistema, con los conceptos de cada paso y la revelación del dLLM por forward pass. `?auto=1` es el modo stand (reproducción automática en bucle; un clic la detiene y un botón la reanuda). Diseño y decisiones: [[2026-12-09-how-it-works-page]]. Solo muestra datos grabados; sin revisión humana; nadie la vio en un navegador todavía.
 
 ## Qué queda abierto
 
