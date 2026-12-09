@@ -19,16 +19,18 @@ const node = (col: 0 | 1 | 2, y: number, title: string, sub: string | null, labe
   label,
 });
 
-/** Labels as the plan fixes them (`label`); `title`/`sub` only split them over two lines. */
+/** Labels as the plan fixes them (`label`); `title`/`sub` only split them over two lines. The
+ * model names stay generic (every recorded scenario's exact models are in its source line): the
+ * agent's model changes with the session, the dLLM is the 1.5B or the 7B Fast-dLLM v2. */
 export const NODES: Record<NodeId, NodeDef> = {
   persona: node(0, 80, "Persona simulada", null, "Persona simulada"),
-  agent: node(0, 210, "Nuestro agente", "Qwen 7B", "Nuestro agente (Qwen 7B)"),
+  agent: node(0, 210, "Nuestro agente", "modelo local", "Nuestro agente (modelo local)"),
   claude: node(0, 340, "Claude", "cliente MCP", "Claude (cliente MCP)"),
   mcp_server: node(1, 58, "Servidor MCP", null, "Servidor MCP"),
   tools: node(1, 162, "Herramientas", "+ presupuesto", "Herramientas + presupuesto"),
   human: node(1, 266, "Aprobación humana", "web", "Aprobación humana (web)"),
   chat_server: node(1, 370, "Servidor de chat", "cola y batches", "Servidor de chat (cola y batches)"),
-  dllm: node(2, 80, "dLLM", "Fast-dLLM v2 1.5B", "dLLM (Fast-dLLM v2 1.5B)"),
+  dllm: node(2, 80, "dLLM", "Fast-dLLM v2", "dLLM (Fast-dLLM v2)"),
   traces: node(2, 210, "Trazas", null, "Trazas"),
   evaluation: node(2, 340, "Evaluación", null, "Evaluación"),
 };

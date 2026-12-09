@@ -1,5 +1,12 @@
 // Pure player state for the "how it works" walkthrough (no React).
-import type { NodeId, Scenario, ScenarioId, WalkStep, Walkthrough } from "../api/client.ts";
+import type {
+  NodeId,
+  SampleBundle,
+  Scenario,
+  ScenarioId,
+  WalkStep,
+  Walkthrough,
+} from "../api/client.ts";
 
 export type PlayerState = {
   scenario: ScenarioId;
@@ -23,8 +30,10 @@ export function initialState(
   w: Walkthrough,
   opts: { stand: boolean; scenario?: ScenarioId; step?: number },
 ): PlayerState {
+  // Booth mode starts where its loop runs (the stand scenarios), never at a stand-in left out.
+  const looped = opts.stand ? standOrder(w)[0] : undefined;
   const first = w.scenarios.find((s) => s.steps.length > 0) ?? w.scenarios[0];
-  const id = opts.scenario ?? first?.id ?? "agent";
+  const id = opts.scenario ?? looped ?? first?.id ?? "agent";
   const len = find(w, id)?.steps.length ?? 0;
   const step = Math.max(0, Math.min(opts.step ?? 0, Math.max(0, len - 1)));
   return { scenario: id, step, playing: false, speed: 1, stand: opts.stand };
@@ -91,4 +100,31 @@ export function stepDelayMs(
   const reveal = opts.reduced ? 0 : opts.revealMs;
   const base = Math.max(1600, 900 + 18 * textLen, reveal + 600);
   return Math.min(base, 12000) / opts.speed;
+}
+
+/** The request id whose stored trace the page reveals at this step: only steps the API flags
+ * as the dLLM's generation (`generation`), never a step that merely links to a request. */
+export function generationId(step: WalkStep | null | undefined): string | null {
+  return step && step.generation && step.request_id ? step.request_id : null;
+}
+
+/** How a step is drawn in the chat: who asks at the right (persona, human approval), the dLLM's
+ * generation at the left with its avatar, the agents at the left, the rest as a tool line. */
+export type ChatKind = "user" | "agent" | "model" | "tool";
+
+export function chatKind(step: WalkStep): ChatKind {
+  if (step.generation) return "model";
+  if (step.node === "human" || step.actor === "persona" || step.actor === "human") return "user";
+  if (step.actor === "agent" || step.actor === "claude") return "agent";
+  return "tool";
+}
+
+/** A fetched bundle, or when the fetch failed (or timed out). */
+export type Fetched = SampleBundle | { failedAt: number };
+
+/** Whether to (re)fetch a bundle: never fetched, or failed more than `retryMs` ago (so one
+ * failure does not leave the booth without its reveal for the rest of the day). */
+export function needsFetch(entry: Fetched | undefined, now: number, retryMs: number): boolean {
+  if (entry === undefined) return true;
+  return "failedAt" in entry && now - entry.failedAt >= retryMs;
 }
