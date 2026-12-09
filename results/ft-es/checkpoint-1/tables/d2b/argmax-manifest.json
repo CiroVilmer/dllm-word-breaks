@@ -1,0 +1,60 @@
+{
+  "command": "argmax-compare",
+  "created_at": "2026-12-05T18:03:02+00:00",
+  "git": {
+    "sha": "b297fe8ebd48f29e3fc7b82d78d47b59ca082c74",
+    "dirty": false,
+    "branch": "cv/ftes-eval"
+  },
+  "versions": {
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "args": {
+    "command": "argmax-compare",
+    "a": "nemotron-labs-diffusion-3b-ft-m1",
+    "b": "nemotron-labs-diffusion-3b-ft-m2",
+    "data": "datasets/ft-es/val-v1.jsonl",
+    "n_blocks": "None",
+    "seed": "0",
+    "out": "results/ft-es/checkpoint-1/tables/d2b/argmax.csv",
+    "batch_size": "4",
+    "dtype": "bf16"
+  },
+  "seed": 0,
+  "n_blocks": "all",
+  "selection_rule": "pool: every (example, block) with a supervised slot >= its frontier, examples in file order, blocks in order; selection: per `source`, the pool's canvases in a random.Random('d2b|<seed>|<source>') shuffle, taken round-robin over the sources (sorted) until n, a source that runs out is skipped; the chosen canvases are returned in pool order",
+  "frontier_draw": "block_generator(seed, -1, example id, block, 'frontier'): f uniform in 1..31",
+  "summary": [
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m1",
+      "b": "nemotron-labs-diffusion-3b-ft-m2",
+      "source": "all",
+      "n_canvases": 2689,
+      "n_masked": 41699,
+      "n_disagree": 9378,
+      "frac_disagree": 0.22489747955586464,
+      "val_sha256": "e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m1",
+      "b": "nemotron-labs-diffusion-3b-ft-m2",
+      "source": "bactrian-x",
+      "n_canvases": 980,
+      "n_masked": 15120,
+      "n_disagree": 3791,
+      "frac_disagree": 0.25072751322751324,
+      "val_sha256": "e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b"
+    },
+    {
+      "a": "nemotron-labs-diffusion-3b-ft-m1",
+      "b": "nemotron-labs-diffusion-3b-ft-m2",
+      "source": "gsm8k-es",
+      "n_canvases": 1709,
+      "n_masked": 26579,
+      "n_disagree": 5587,
+      "frac_disagree": 0.21020354415139772,
+      "val_sha256": "e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b"
+    }
+  ]
+}

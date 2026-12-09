@@ -370,6 +370,14 @@ uv run python scripts/ft_diagnostics.py commits --runs <M0, M1 and M2 PARD tau 0
 uv run python scripts/ft_diagnostics.py argmax-compare --a nemotron-labs-diffusion-3b-ft-m1 --b nemotron-labs-diffusion-3b-ft-m2 --data datasets/ft-es/val-v1.jsonl --n-blocks all --seed 0 --out results/ft-es/checkpoint-1/tables/d2b/argmax.csv
 uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --models nemotron-labs-diffusion-3b nemotron-labs-diffusion-3b-ft-m1 nemotron-labs-diffusion-3b-ft-m2 --out results/ft-es/checkpoint-1/tables/timing/timing.csv
 uv run python scripts/ft_report.py --items results/ft-es-c1-mgsm-es/items.csv results/ft-es-c1-mgsm-en/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-1/tables/report-<UTC>
+
+# Speed options for the adapter model (vault/10-research/investigations/2026-12-05-ft-es-speed-plan.md). GPU: human-run, ask first
+# phase 1: microbenchmark of one forward per LoRA implementation and B, PARD-decision fidelity, compaction
+uv run python scripts/fwd_bench.py --spec configs/experiments/ft-es-c1-mgsm-es.yaml --model nemotron-labs-diffusion-3b-ft-m2 --base-model nemotron-labs-diffusion-3b --batch-sizes 1,2,4,8,16,32 --ctx 150,450 --warmup 10 --repeats 50 --fidelity-every 4 --fidelity-max 40 --profile --out results/ft-es/speed/fwd-bench
+# phase 2: end-to-end time per configuration (model, lora_impl, decode_rows, finished_rows), two round-trip passes, per-item outputs as JSONL
+uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml --config nemotron-labs-diffusion-3b --config nemotron-labs-diffusion-3b,decode_rows=active --config nemotron-labs-diffusion-3b-ft-m2 --config nemotron-labs-diffusion-3b-ft-m2,lora_impl=fused-bf16,decode_rows=active --passes 2 --out runs/speed/ft-es-phase2/b32.csv
+# phase 3 (no GPU): reads the timing outputs: speed, accuracy, tokens per forward, NFE, output identity, paired CIs
+uv run python scripts/speed_report.py --timing runs/speed/ft-es-phase2/b32.csv --dataset datasets/mgsm-cot-0shot-v1-main.jsonl --out-dir results/ft-es/speed/phase2-b32
 ```
 
 `ft_train.py` exit codes: 0 finished normally (the summary says whether it diverged); 3 graceful stop (`--stop-at`, SIGTERM or SIGINT), continued with `--resume`; 4 non-finite loss or gradient. The full arguments of each script are in `--help`.

@@ -1,0 +1,1 @@
+uv run python scripts/bench.py run configs/experiments/ft-es-c1-mgsm-es.yaml --only-cell c196d8b3ccb9 --no-report

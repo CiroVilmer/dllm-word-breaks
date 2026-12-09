@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-11-21
+updated: 2026-12-05
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -303,6 +303,7 @@ done
 - **"The zone does not have enough resources"**: stockout de L4 en esa zona; probar otra zona de `us-central1` o crearla como Spot o Estándar, según la que falló.
 - **`torch.cuda.is_available()` da `False`**: el driver no está instalado o es viejo para `cu128`. Volver a la puerta 2.
 - **Sin memoria de CPU al cargar un modelo grande**: pasar a `g2-standard-8`; se cambia con la VM detenida (**Editar → tipo de máquina**) `[hipótesis]`.
+- **`nvidia-smi` falla después de un reinicio ("couldn't communicate with the NVIDIA driver")**: las actualizaciones automáticas de Ubuntu instalaron un kernel nuevo (en `fs-l4`, 7.0.0-1018-gcp el 2026-12-04) sin su módulo de NVIDIA (`linux-modules-nvidia-580-server-open-<kernel>`), y la VM arrancó con ese kernel [medido 2026-12-05, `fs-l4`]. Arreglo usado: arrancar el kernel anterior con su módulo (GRUB_DEFAULT en `/etc/default/grub.d/99-ftes-kernel.cfg`, `update-grub`), congelar los paquetes `linux-*gcp` con `apt-mark hold` y reiniciar desde adentro (`sudo systemctl reboot`: la instancia no se libera). Script y cómo revertirlo: `results/ft-es/launch/fix-kernel-1017.sh`. Ver [[2026-12-05-ft-es-eval]]. Si la GPU falla con la VM prendida, apagarla antes de decidir qué hacer.
 - **"This API method requires billing to be enabled"** en `describe`, `ssh` o `scp`: el proyecto quedó con `billingEnabled: false` (se ve con `gcloud billing projects describe <proyecto>`); desde ese momento no se puede ni mirar la VM [medido 2026-11-21 en `dllms-planners-franco`, a mitad de una descarga; causa sin verificar]. Lo resuelve el dueño del billing account en la consola.
 - **Te quedaste sin crédito**: la VM se detiene. Pedirle más al docente, que lo pide a CloudEduGrants@google.com `[fuente: FAQ higher-ed]`.
 

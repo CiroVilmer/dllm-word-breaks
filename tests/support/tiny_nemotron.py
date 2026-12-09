@@ -36,14 +36,15 @@ def tiny_base() -> Any:
     return model
 
 
-def with_lora() -> tuple[Any, Any]:
+def with_lora(alpha: int = 32) -> tuple[Any, Any]:
     """(PEFT wrapper, bare model) of a tiny model with a nonzero LoRA on the 7 targets (r = 4,
-    `init_lora_weights=False`: B is random, so an active adapter moves the logits)."""
+    `init_lora_weights=False`: B is random, so an active adapter moves the logits; `lora_alpha` =
+    `alpha`, so the scaling is alpha / 4: 8 by default, a power of two)."""
     peft = import_peft()
     torch.manual_seed(1)
     cfg = peft.LoraConfig(
         r=4,
-        lora_alpha=32,
+        lora_alpha=alpha,
         lora_dropout=0.0,
         target_modules=list(LORA_TARGETS),
         init_lora_weights=False,

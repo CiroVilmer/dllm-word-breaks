@@ -20,7 +20,7 @@ Cómo armar el PDF en español del experimento B (curva de MGSM en 9 idiomas má
 
 ## Notas del vault y código existente consultados
 
-- [[2026-11-28-nemotron-checkpoint1-report]]: el reporte del checkpoint 1 (`reports/nemotron_checkpoint_1/`): pdfkit, ayudantes de la historia, cuadros con los dos idiomas lado a lado.
+- [[2026-11-28-nemotron-checkpoint1-report]]: el reporte del checkpoint 1 (`reports/experiment_2_nemotron/checkpoint_1/`): pdfkit, ayudantes de la historia, cuadros con los dos idiomas lado a lado.
 - [[2026-11-26-nemotron-language-curve-design]] §5 y §7: los niveles de datos (2: de, es, fr, ja, zh; 1: ru, th; 0: bn, sw, te), las figuras B1-B3 y las predicciones P4-P5 (las leen los humanos).
 - `results/nemotron/checkpoint-2/RESULT.md` (worker, sin revisión humana). Dos observaciones del worker:
   - las salidas en te son muy cortas (NFE medio 54 contra 232-424);
@@ -36,7 +36,7 @@ Cómo armar el PDF en español del experimento B (curva de MGSM en 9 idiomas má
 ## Qué existe
 
 - **Reusar:** `nemotron_report.py` (T1-T6, B1-B3) y `pdfkit.py`.
-- **Construir** (`reports/nemotron_checkpoint_2/`):
+- **Construir** (`reports/experiment_2_nemotron/checkpoint_2/`):
   - `extras.py`: ítems discordantes de PARD contra AR por idioma, y largo de las salidas por idioma (`n_content`, parada por stop o por tope, salidas sin respuesta extraída) desde `items.csv`;
   - `figures.py`: figura de los largos por idioma;
   - `build_pdf.py` y `README.md`.

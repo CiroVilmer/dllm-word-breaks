@@ -224,7 +224,7 @@ M2 es entonces una hipótesis de destilación del prefijo. Los diagnósticos D1 
 **Condiciones fijas:**
 - L4 de GCP, como los checkpoints 1 y 2; bf16; B = 32 con padding;
 - difusión de NLD con PARD (`threshold-prefix`) τ = 0,9, bloque de 32, hasta 512 tokens nuevos en MGSM, como en el checkpoint 1 (`configs/experiments/nemo-a-mgsm.yaml`);
-- **FLORES+ (E5) a 256 tokens** (decidido: Ciro), con el extractor de `reports/nemotron_checkpoint_1/flores_extract.py`, para M0, M1 y M2. En el checkpoint 1, el 84,1 % de las salidas en→es de PARD llegaron al tope de 128 `[medido: checkpoint 1, T4]`, por la etiqueta que Nemotron repite y una explicación final. Por eso los números de E5 no son comparables con los del checkpoint 1, y se reportan los cortes por tope;
+- **FLORES+ (E5) a 256 tokens** (decidido: Ciro), con el extractor de `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py`, para M0, M1 y M2. En el checkpoint 1, el 84,1 % de las salidas en→es de PARD llegaron al tope de 128 `[medido: checkpoint 1, T4]`, por la etiqueta que Nemotron repite y una explicación final. Por eso los números de E5 no son comparables con los del checkpoint 1, y se reportan los cortes por tope;
 - el prompt CoT nativo de MGSM, el extractor `final_answer` (flexible-extract como columna secundaria) y los mismos 200 pares de los experimentos 1 y 2.
 
 **M0 se vuelve a correr en la misma tanda que M1 y M2,** y se compara con sus números del checkpoint 1 como chequeo de reproducibilidad. El chequeo es aproximado: el checkpoint 1 armó sus batches mezclando es y en.
@@ -299,7 +299,7 @@ Estos diagnósticos describen cómo cambiaron los commits. No responden Q2 por s
 - Va en el núcleo (propuesta), porque es barato (~0,3 h) y es lo que permite leer Q2.
 
 - **E3** suma la coincidencia con M0: la fracción de ítems con la misma respuesta extraída y con la salida idéntica token a token, en es y en. Son medidas de olvido más sensibles que el puntaje `[fuente vía subagente: 2509.04259; 2401.05605]`.
-- **E5** va solo en la dirección en→es, porque la salida es español, que es lo que entrenamos (propuesta). Depende de una decisión pendiente sobre el puntaje de FLORES+ ([[open-questions]]): el corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**» que repite Nemotron. El extractor de `reports/nemotron_checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas, contra 65 del corte oficial `[medido: muestra etiquetada por un agente]`. E5 usa la regla que Ciro decida, la misma para M0, M1 y M2.
+- **E5** va solo en la dirección en→es, porque la salida es español, que es lo que entrenamos (propuesta). Depende de una decisión pendiente sobre el puntaje de FLORES+ ([[open-questions]]): el corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**» que repite Nemotron. El extractor de `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas, contra 65 del corte oficial `[medido: muestra etiquetada por un agente]`. E5 usa la regla que Ciro decida, la misma para M0, M1 y M2.
 - **Los extras corren después del núcleo,** cada uno con su propio OK de Ciro: en el worker son checkpoints separados (2 = E5, 3 = E2).
 
 ## 7. Preguntas

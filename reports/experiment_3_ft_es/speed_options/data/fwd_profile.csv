@@ -1,0 +1,26 @@
+variant,impl,category,self_cuda_ms,share_of_total
+M0,none,GEMM,115.844,0.6342334056019097
+M0,none,atención,15.981,0.08749425136324815
+M0,none,elementwise,18.831419999999998,0.10309999343012942
+M0,none,copias y casts,30.97,0.16955740971902855
+M0,none,otros,0.092739,0.0005077360226003548
+PEFT fp32 (hoy),peft-fp32,GEMM,133.875,0.5000298804036842
+PEFT fp32 (hoy),peft-fp32,atención,16.469,0.061512546034496934
+PEFT fp32 (hoy),peft-fp32,elementwise,65.73694700000001,0.24553081416629946
+PEFT fp32 (hoy),peft-fp32,copias y casts,49.958999999999996,0.18659938595770428
+PEFT fp32 (hoy),peft-fp32,otros,0.0,0.0
+PEFT bf16,peft-bf16,GEMM,128.62,0.6047014574518101
+PEFT bf16,peft-bf16,atención,16.593,0.07801128349788435
+PEFT bf16,peft-bf16,elementwise,34.416032,0.16180551010813354
+PEFT bf16,peft-bf16,copias y casts,31.854999999999997,0.1497649271274095
+PEFT bf16,peft-bf16,otros,0.0,0.0
+fusionado en el lugar,fused-bf16,GEMM,123.637,0.6294521942775685
+fusionado en el lugar,fused-bf16,atención,16.611,0.08456878118317891
+fusionado en el lugar,fused-bf16,elementwise,17.523844999999998,0.08921619488850423
+fusionado en el lugar,fused-bf16,copias y casts,31.903999999999996,0.16242745137969655
+fusionado en el lugar,fused-bf16,otros,5.709,0.029065268302616843
+pesos fusionados,merged-bf16,GEMM,118.599,0.6319853352587911
+pesos fusionados,merged-bf16,atención,16.576,0.08832948774652166
+pesos fusionados,merged-bf16,elementwise,19.415483000000002,0.10346040466586026
+pesos fusionados,merged-bf16,copias y casts,32.026,0.1706587943152813
+pesos fusionados,merged-bf16,otros,0.09532800000000001,0.000507979814665807

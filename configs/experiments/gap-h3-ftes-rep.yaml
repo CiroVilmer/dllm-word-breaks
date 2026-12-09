@@ -1,0 +1,23 @@
+# Paper gap H3 replicate (specs/paper_gaps/preregistration.md §4): ft-es checkpoint 3 runs on a new VM
+# (project dllm-planners-baltasar; fs-l4's project lost billing on 2026-12-09), while its tau = 0.9 points
+# come from ft-es checkpoint 1 on fs-l4. This spec reruns those three points on the new VM:
+#   M0 (nemotron-labs-diffusion-3b), M1 (-ft-m1), M2 (-ft-m2) at PARD tau = 0.9 (slug ptau0.9-b32),
+# copied from the first three cells of ft-es-c1-mgsm-es.yaml: the same dataset and `langs: [es]` (the same
+# 200 item ids and B = 32 batch composition as checkpoints 1 and 3 of ft-es), greedy, seed 0, bf16,
+# threshold-prefix x co-reveal, engine batched, batch 32 padded, finished rows keep, the PEFT adapter as the
+# bench loads it. scripts/batch_agreement.py --replicate compares each cell token by token with its
+# checkpoint 1 original; the rule that picks which tau = 0.9 points enter the tau curve is fixed in §4.
+# Plan: uv run python scripts/bench.py plan configs/experiments/gap-h3-ftes-rep.yaml --check-prompts
+name: gap-h3-ftes-rep
+description: Paper gap H3 replicate, mgsm es, 200 main items, Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.9, batched 32, cross-VM replicates of ft-es checkpoint 1's tau 0.9 cells.
+dataset: datasets/mgsm-cot-0shot-v1-main.jsonl
+max_new_tokens: 512
+seeds: [0]
+langs: [es]
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b-ft-m1
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [32]}
+  - model: nemotron-labs-diffusion-3b-ft-m2
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [32]}

@@ -1,0 +1,5 @@
+scored 3 run(s), 600 sample(s)
+  not paired: nemotron-labs-diffusion-3b ptau0.9-b32: no_reference
+  not paired: nemotron-labs-diffusion-3b-ft-m1 ptau0.9-b32: no_reference
+  not paired: nemotron-labs-diffusion-3b-ft-m2 ptau0.9-b32: no_reference
+wrote /home/franco/dllm-ft-es/results/ft-es-c1-mgsm-en/report.json

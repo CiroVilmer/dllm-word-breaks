@@ -1,0 +1,22 @@
+{
+  "command": "commits",
+  "created_at": "2026-12-05T17:57:03+00:00",
+  "git": {
+    "sha": "b297fe8ebd48f29e3fc7b82d78d47b59ca082c74",
+    "dirty": false,
+    "branch": "cv/ftes-eval"
+  },
+  "versions": {
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6"
+  },
+  "runs": [
+    "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ptau0.9-b32-s0",
+    "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b32-s0",
+    "runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0"
+  ],
+  "ar_teacher": {
+    "base": "nemotron-labs-diffusion-3b",
+    "dtype": "bf16"
+  }
+}

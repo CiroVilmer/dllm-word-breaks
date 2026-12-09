@@ -1,0 +1,20 @@
+# Paper gap H4 on Fast-dLLM v2 7B (specs/paper_gaps/preregistration.md §3, §3.10): RUNS ONLY IF CIRO
+# APPROVES IT (pending on 2026-12-09). Word breaks from parallel reveal in five languages, the model of
+# table 37. Two co-reveal top-k cells over the same items:
+#   1. top-k k = 1 (one token per step, confidence order; slug k1-b16);
+#   2. top-k k = 4 (four tokens per step, confidence order; slug k4-b16).
+# Dataset: mgsm11-cot-0shot main restricted by `langs` to es, en, de, fr, ru (200 problems each). Its es
+# and en rows equal datasets/mgsm-cot-0shot-v1-main.jsonl, so es/en here repeat checkpoint 1's k1-b16 and
+# k4-b16 cells (cp1-main-mgsm.yaml) with another batch composition and on another VM (§3.5).
+# Settings as cp1-main-mgsm.yaml: greedy, seed 0, co-reveal, engine batched, batch 16 (checkpoint 0 memory
+# check), finished rows keep, max_new_tokens 512. Cell order: k = 1 first, then k = 4.
+# Plan: uv run python scripts/bench.py plan configs/experiments/gap-h4-v2-mgsm5.yaml --check-prompts
+name: gap-h4-v2-mgsm5
+description: Paper gap H4, mgsm11 main in es, en, de, fr, ru (200 problems each), Fast-dLLM v2 7B co-reveal top-k k=1 and k=4, batch 16.
+dataset: datasets/mgsm11-cot-0shot-v1-main.jsonl
+langs: [es, en, de, fr, ru]
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [1, 4], engine: batched, batch: [16]}

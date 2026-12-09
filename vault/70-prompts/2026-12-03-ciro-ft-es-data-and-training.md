@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-12-03
-updated: 2026-12-03
+updated: 2026-12-05
 author: ciro
 written_by: claude-code
 tags: [prompt, nemotron, fine-tuning, lora, s2, s3, gpu, l4, vm]
 stage: 2
 log: "[[2026-12-03-ciro-ft-es-s1-run]]"
-consumed_by: ""
+consumed_by: "[[2026-12-05-ciro-ft-es-data-training-eval]]"
 related: ["[[2026-12-03-ft-es-smoke]]", "[[2026-12-01-nemotron-spanish-finetune-design]]", "[[ADR-0016-training-in-scope]]", "[[open-questions]]", "[[runbook-gcp-l4]]"]
 ---
 

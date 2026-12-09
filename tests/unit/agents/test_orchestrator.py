@@ -329,8 +329,8 @@ class SwapClient(FakeClient):
             raise ServerError(500, "CUDA out of memory")
         return 2.5
 
-    def release_model(self):
-        self.log.append("server_release")
+    def release_model(self, *, hold=True):
+        self.log.append("server_release" if hold else "server_release_unheld")
         return 0.5
 
     def post_turn(self, cid, content, settings, isolated=False):
@@ -394,3 +394,29 @@ def test_failed_server_load_stops_the_run_with_a_warning(tmp_path):
     assert any("CUDA out of memory" in w["message"] for w in kinds(events, "warning"))
     # the persona message written before the failure is still on disk
     assert kinds(events, "message")
+
+
+def test_swap_run_ends_with_the_gpu_free_and_the_server_unheld(tmp_path):
+    log = []
+    result, events = swap_run(tmp_path, SwapClient(log), log, [persona(0, max_turns=1)])
+    assert log[-2:] == ["persona_release", "server_release_unheld"]
+    assert [s["step"] for s in kinds(events, "swap")][-2:] == [
+        "final_persona_release",
+        "final_server_release",
+    ]
+
+
+def test_swap_run_stopped_mid_round_still_frees_the_gpu(tmp_path):
+    """Inspector finding 2026-12-05: a stop after the server loaded (here a failing post) left
+    the server's model loaded. Now every stop ends with both models released."""
+
+    class FailingPost(SwapClient):
+        def post_turn(self, cid, content, settings, isolated=False):
+            self.log.append("post")
+            raise ServerUnavailable("gone for a moment")
+
+    log = []
+    result, events = swap_run(tmp_path, FailingPost(log), log, [persona(0, max_turns=2)])
+    assert result.stop_reason == "server_unavailable"
+    assert log.index("server_load") < log.index("post")  # stopped with the server's model loaded
+    assert log[-2:] == ["persona_release", "server_release_unheld"]

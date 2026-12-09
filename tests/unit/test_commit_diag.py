@@ -15,11 +15,13 @@ import torch
 
 from dllm_planners.analysis.commit_diag import (
     FORCED_LEFTMOST,
+    TimingConfig,
     ar_agreement,
     ar_mode_argmax,
     commit_stats,
     commits,
     load_samples,
+    time_configs,
     time_models,
 )
 from dllm_planners.decoding.planners.planner import build_planner
@@ -303,3 +305,110 @@ def test_timing_runs_one_untimed_warmup_and_same_batches_per_model():
     assert len({r.batch_sig for r in rows if r.batch_index == 1}) == 1
     with pytest.raises(ValueError, match="batch"):
         time_models(["m0"], [], load=load, decode=decode, sync=sync, clock=clock)
+
+
+def config_events(**overrides):
+    """`time_configs` fakes that log every sync, clock, decode, switch, release, load and peak
+    call into one list, in call order."""
+    events = []
+    ticks = iter(range(100))
+    impls = {}
+
+    def clock():
+        events.append(("clock",))
+        return float(next(ticks))
+
+    def read_peak():
+        events.append(("read_peak",))
+        return 1.5
+
+    def decode(handle, cfg, batch):
+        events.append(("decode", cfg.lora_impl, tuple(batch)))
+
+    def set_impl(handle, impl):
+        impls[handle] = impl
+        events.append(("set", impl))
+
+    kwargs = {
+        "load": lambda key: events.append(("load", key)) or key,
+        "decode": decode,
+        "set_impl": set_impl,
+        "read_impl": lambda handle: impls.get(handle, "peft-fp32"),
+        "sync": lambda: events.append(("sync",)),
+        "clock": clock,
+        "release": lambda: events.append(("release",)),
+        "reset_peak": lambda: events.append(("reset_peak",)),
+        "read_peak": read_peak,
+    }
+    return events, kwargs | overrides
+
+
+def test_time_configs_logs_the_exact_sync_clock_and_decode_sequence():
+    batches = [["a", "b"], ["c"]]
+    events, kwargs = config_events()
+    rows = time_configs(
+        [TimingConfig("m0"), TimingConfig("m0", lora_impl="fused-bf16")],
+        batches,
+        passes=1,
+        **kwargs,
+    )
+
+    def warmup(impl):  # untimed: a decode of the first batch, then a sync; no clock, no peak
+        return [("decode", impl, ("a", "b")), ("sync",)]
+
+    def timed(impl):  # peak reset outside, then sync, clock, decode, sync, clock, peak read
+        return [
+            step
+            for batch in batches
+            for step in (
+                ("reset_peak",),
+                ("sync",),
+                ("clock",),
+                ("decode", impl, tuple(batch)),
+                ("sync",),
+                ("clock",),
+                ("read_peak",),
+            )
+        ]
+
+    assert events == (
+        [("load", "m0")]
+        + warmup("peft-fp32")
+        + timed("peft-fp32")
+        # the in-place switch, then a release outside every timer, then a warm-up (impl changed)
+        + [("set", "fused-bf16"), ("release",)]
+        + warmup("fused-bf16")
+        + timed("fused-bf16")
+        # the end: restored to peft-fp32 and released
+        + [("set", "peft-fp32"), ("release",)]
+    )
+    assert [r.elapsed_s for r in rows] == [1.0] * 4  # clock() after sync() minus the one before
+    assert [r.peak_mem_gib for r in rows] == [1.5] * 4
+
+
+def test_time_configs_refusals_do_no_gpu_work():
+    for passes, batches, message in (
+        (0, [["a"]], "passes"),
+        (1, [], "batch"),
+        (1, [["a"], []], "batch"),
+    ):
+        events, kwargs = config_events()
+        with pytest.raises(ValueError, match=message):
+            time_configs([TimingConfig("m0")], batches, passes=passes, **kwargs)
+        assert events == []  # no load, sync, clock, decode, switch or release
+    events, kwargs = config_events()
+    with pytest.raises(ValueError, match="at least one config"):
+        time_configs([], [["a"]], passes=1, **kwargs)
+    with pytest.raises(ValueError, match="listed twice"):
+        time_configs([TimingConfig("m0")] * 2, [["a"]], passes=1, **kwargs)
+    assert events == []
+
+
+def test_time_configs_without_peak_hooks_records_none_and_round_trip_states_its_limit():
+    from dllm_planners.analysis.commit_diag import round_trip
+
+    events, kwargs = config_events()
+    del kwargs["reset_peak"], kwargs["read_peak"]
+    rows = time_configs([TimingConfig("m0")], [["a"]], passes=1, **kwargs)
+    assert [r.peak_mem_gib for r in rows] == [None]
+    assert "even number of passes" in round_trip.__doc__ and "[hypothesis" in round_trip.__doc__

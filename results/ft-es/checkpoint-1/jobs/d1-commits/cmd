@@ -1,0 +1,1 @@
+uv run python scripts/ft_diagnostics.py commits --runs runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ptau0.9-b32-s0 runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b32-s0 runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0 --out results/ft-es/checkpoint-1/tables/d1/commits.csv --ar-teacher

@@ -1,0 +1,4 @@
+a,b,source,n_canvases,n_masked,n_disagree,frac_disagree,val_sha256
+nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2,all,2689,41699,9378,0.22489747955586464,e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b
+nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2,bactrian-x,980,15120,3791,0.25072751322751324,e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b
+nemotron-labs-diffusion-3b-ft-m1,nemotron-labs-diffusion-3b-ft-m2,gsm8k-es,1709,26579,5587,0.21020354415139772,e44d7590d3e3ee6bf9023fb8dceb0db8a96e1730a246eccb077ac6187596721b

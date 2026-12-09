@@ -157,7 +157,7 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
   - El 95 % de las filas está en bloques de un solo idioma; 106 bloques (el 5 % de las filas) mezclan idiomas.
   - Los bytes del footer superan a los bytes UTF-8 reales en un 0,14 % (~6 bytes por fila de prefijo y encabezados), medido sobre la muestra abierta.
 
-**Método** (script en `reports/training_data/cc_v2_language_census.py`; no baja el texto completo):
+**Método** (script en `reports/experiment_2_nemotron/training_data/cc_v2_language_census.py`; no baja el texto completo):
 1. **Footers:** idioma, filas y bytes de texto de los 2.169 bloques.
 2. **Bloques mezclados:** se lee solo la columna `metadata` (filas exactas por idioma). Sus bytes se reparten con los bytes por fila de cada código en los bloques puros, una aproximación sobre el 5 % de las filas.
 3. **Muestra de texto:** 1.500 documentos por código, leídos en streaming del comienzo de 6 bloques puros sorteados con semilla.
@@ -169,7 +169,7 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
    Los bytes son una estimación del texto UTF-8: los del footer menos 4 bytes por fila. Quedan los encabezados de página, ~1,7 bytes por fila (~0,04 %) en la muestra abierta, no medidos en estos archivos.
 5. **Salidas:** CSV agregados por código y por idioma. No se guarda texto del dataset en el repo: la licencia (NVIDIA Data Agreement for Model Training) no permite redistribuirlo, y la muestra queda en `.cache/`.
 
-**Resultado** `[medido: reports/training_data/data/, corrida del 2026-12-02]`:
+**Resultado** `[medido: reports/experiment_2_nemotron/training_data/data/, corrida del 2026-12-02]`:
 
 | Idioma | Documentos (M) | % de documentos | Tokens (B) [IC 95 %] | % de tokens |
 |---|---|---|---|---|
@@ -204,7 +204,7 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
   - Cuánto de esto entró en los 45 B tokens de NLD no se sabe.
 - **Consecuencia para el gráfico:** el eje x usa el componente general medido (Translated-Diverse-QA). La pertenencia al SFT multilingüe de Super va como marca aparte: en la práctica es binaria, porque los 6 idiomas tienen cantidades parecidas.
 
-**Gráfico de puntaje contra tokens** (`reports/training_data/mgsm_vs_tokens.py`, `figures/fig-mgsm-vs-tokens.png`, datos en `data/mgsm_vs_tokens.csv`) `[medido; observacional]`:
+**Gráfico de puntaje contra tokens** (`reports/experiment_2_nemotron/training_data/mgsm_vs_tokens.py`, `figures/fig-mgsm-vs-tokens.png`, datos en `data/mgsm_vs_tokens.csv`) `[medido; observacional]`:
 - **Eje y:** MGSM de los checkpoints 1-2 (AR y PARD, IC 95 %).
 - **Eje x:** tokens del idioma en Translated-Diverse-QA.
 - **Inglés:** línea de referencia, porque no está en ese componente.
@@ -216,7 +216,7 @@ NVIDIA aprobó el acceso de Ciro a `nvidia/Nemotron-CC-v2` el 2026-12-02.
 - **Por qué no se puede leer causalmente:** varían a la vez la exposición de la base (la card de Ministral 3 lista 11 idiomas: en, fr, es, de, it, pt, nl, zh, ja, ko, ar, y no incluye ru, th, bn, sw ni te), el SFT, la escritura, el costo en tokens, la traducción de MGSM y la validez del extractor. Además, en te y sw el puntaje está dominado por problemas de generación.
 
 **Segundo gráfico, en palabras, y PDF** (2026-12-02, a pedido de Ciro) `[medido]`:
-- **PDF:** `reports/training_data/puntaje-y-datos-por-idioma.pdf` lleva los dos gráficos sin anotaciones, el cuadro por idioma y todas las aclaraciones.
+- **PDF:** `reports/experiment_2_nemotron/training_data/puntaje-y-datos-por-idioma.pdf` lleva los dos gráficos sin anotaciones, el cuadro por idioma y todas las aclaraciones.
 - **Unidad:** palabras equivalentes en inglés = tokens ÷ (tokens por palabra en inglés × costo en tokens respecto del inglés).
   - Tokens por palabra en inglés: 1,381 [1,372; 1,390], medido en 2.065 documentos en inglés de Diverse-QA de la muestra abierta.
   - Costo en tokens: preguntas paralelas de MGSM (T5).

@@ -1,0 +1,4 @@
+model,timing_s,decode_s,commit_s,prefill_s,other_s,other_share,other_ms_per_fwd,n_batch_fwd
+M0,443.9,393.6,19.6,4.0,26.7,0.06,12.9,2072
+M1,533.7,487.5,20.3,4.0,21.9,0.041,11.9,1847
+M2,546.9,501.1,20.5,4.0,21.2,0.039,11.4,1869

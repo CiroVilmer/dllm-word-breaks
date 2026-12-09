@@ -33,8 +33,9 @@ Fixed by the design and the plan:
   The corrected difference is estimated per stratum with its weights, and the audit sampling enters
   the interval (`audit_corrected_difference`).
 - FLORES+ (E5): corpus chrF++ and word breaks recomputed on the extracted translation span
-  (`scoring/flores_extract.py`), following `reports/nemotron_checkpoint_1/flores_rescore.py`
-  L175-206, plus the cap hits (`flores_rescore`).
+  (`scoring/flores_extract.py`), following
+  `reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py` L175-206, plus the cap hits
+  (`flores_rescore`).
 
 The agent's choices (not fixed by the spec, not reviewed):
 
@@ -1439,7 +1440,7 @@ def _word_re():
 
 def source_sentence(prompt_text: str) -> str:
     """The sentence to translate: the first line of the dataset prompt, after its label (as
-    `reports/nemotron_checkpoint_1/flores_rescore.py` `source_sentence`)."""
+    `reports/experiment_2_nemotron/checkpoint_1/flores_rescore.py` `source_sentence`)."""
     first = prompt_text.split("\n")[0]
     return first.split(":", 1)[1].strip()
 

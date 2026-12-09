@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-12-03
+updated: 2026-12-06
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -168,6 +168,8 @@ De [[2026-11-25-dllm-agent-server]]. Ninguna tiene respuesta.
 - Seguimiento del spec ([[2026-11-27-engineering-spec-followups]]): el revelado en vivo quedó descartado porque pedía tocar los loops de decodificación (Franco, 2026-11-27: no se modifica el proyecto de investigación); la página anima el replay. ¿El equipo quiere alguna vez un gancho de observación en los loops? Lo decidiría el equipo de investigación. El JavaScript de la animación y del panel de aprobaciones no corrió en un navegador real. ¿Hace falta una compuerta de aprobación también para las personas?
 - Next.js 16.4.2: `pnpm build` avisó de una vulnerabilidad de seguridad conocida (2026-11-26). Actualizar es un cambio de dependencia: lo decide el equipo.
 - Fase 4: ¿la cuota de 3 generaciones sin aprobación es la correcta? La propuso Claude; Franco la aprobó en el plan, sin uso real todavía.
+- Presupuesto de GPU del MCP y del agente (2026-12-05, [[2026-12-05-mcp-real-model]]): la primera generación se cobra la carga del modelo (69 s con el 1.5B en la laptop) porque el servidor carga diferido. ¿Se descuenta la carga, o se carga el modelo al arrancar `serve.py`? Sin decidir.
+- Marcas de fallas de la demo ([[2026-12-04-reply-failure-flags]]): ¿cuántos falsos positivos tienen los detectores (palabras rotas, idioma, bucles) sobre las respuestas de s004? Sin anotación humana no se sabe; si se van a citar porcentajes en la presentación, haría falta una planilla ciega (opción C).
 
 ## Experimento Nemotron (smoke del 2026-11-28)
 
@@ -189,7 +191,7 @@ De [[2026-11-28-nemotron-checkpoint1-report]], [[2026-11-29-nemotron-checkpoint2
   - el extractor de MGSM se decidió (`final_answer`, Ciro, 2026-11-28);
   - el tope de FLORES+ en→es se explica por una etiqueta que Nemotron repite del prompt más una explicación final `[medido]`;
   - en suajili, el 55-62 % de las salidas llega al tope de 512 tokens con mucha repetición `[medido]`.
-- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/nemotron_checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
+- **Puntaje de FLORES+.** El corte oficial (OD-74) puntúa la etiqueta «**Spanish sentence:**». El extractor de `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py` acierta en 110 de 115 salidas de una muestra etiquetada por un agente, contra 65 del corte oficial `[medido]`. ¿Pasa a ser el puntaje del proyecto, lo que implica re-puntuar los checkpoints 1 a 4, o se cambia el prompt? Lo decide Ciro.
 - **Telugu.** Nemotron corta sus salidas en telugu: mediana de ~20 tokens y más de la mitad sin respuesta `[medido]`. ¿Es el modelo, el prompt nativo o cómo se arma el prompt? Sin investigar.
 - **Extractores sin validar contra etiquetas humanas:** el de MGSM (`final_answer`), sobre todo en escrituras no latinas, y el de FLORES+.
 - **P1 y P2 no se pueden decidir con n = 200:** AR − L2R da [−5,0; 4,5] en es; la pérdida es − en con k = 4 da 6,0 [−1,5; 13,5] `[medido, cálculo exploratorio]`.
@@ -240,3 +242,7 @@ De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó
 - ~~**Topes de presupuesto por checkpoint del worker.**~~ Resuelta (Ciro, 2026-12-04): 6,0 / 2,5 / 2,5 L4-h, en `specs/ft_es_experiment/worker/prompt.md`. `argmax-compare --n-blocks all` no tiene costo medido.
 - **Huellas de los adapters.** No hay un script que las calcule; el README indica llamar a `adapter_fingerprint` a mano. Las de S3 están en [[2026-12-04-ft-es-training]] §5 y no se pasaron todavía a `configs/models.yaml` ni al preregistro §2: se pasan cuando la auditoría deje congelar los datos.
 - **NaN en el chequeo bf16 de X4** (recheck de Codex): resuelta (Ciro, 2026-12-04), sigue haciendo fallar el test.
+- **Después de S4 (checkpoints 1 y 2, 2026-12-05): el modelo con adapter es más lento en reloj.** M2 sube los tokens por forward un 36 % en MGSM-es pero tarda 23 % más que M0 (una medición, B = 32) `[medido: [[2026-12-05-ft-es-eval]]]`. ¿Cuánto se recupera con el adapter en bf16, un LoRA fusionado, pesos fusionados para las pasadas bidireccionales, `torch.compile`, LoRA solo en atención o batches sin padding? Diagnóstico y opciones en [[2026-12-05-ft-es-lora-forward-cost]]. Plan ordenado y costeado, con la crítica de Codex, en [[2026-12-05-ft-es-speed-plan]] (aprobado por Ciro el 2026-12-05; fases 1 y 2 medidas en la L4 el 2026-12-06; reporte `reports/experiment_3_ft_es/speed_options/ft-es-velocidad.pdf`): medido: con pesos fusionados M2 tarda 0,86 de M0 con `keep`, 0,85 con compactación y 0,79 a B = 1 (con PEFT fp32: 1,24, 1,11 y 1,48), sin cambios de aciertos, tokens por forward ni NFE fuera del ruido `[medido: sin revisión humana]`. Sigue abierto: si los tiempos reportados del método y el checkpoint 3 usan pesos fusionados y compactación (decide Ciro).
+- **Timing a batch 1 o chico:** no se midió. Sin padding y con menos tokens por forward, M2 podría ser más rápido que M0 `[hipótesis]`.
+- **Validar los extractores:** con `flexible-extract`, M0 saca 27 % en MGSM-es contra 83,5 % con `final_answer` `[medido: checkpoint 1]`; el extractor de traducciones de FLORES+ tampoco tiene validación humana.
+- **Checkpoint 3 (E2, barrido de τ):** pendiente; el lanzador necesita `results/ft-es/checkpoint-2/HUMAN_APPROVED`.

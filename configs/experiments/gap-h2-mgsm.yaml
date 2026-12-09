@@ -1,0 +1,25 @@
+# Paper gap H2 (specs/paper_gaps/preregistration.md §2): cross-VM replicates of two earlier cells.
+# Checkpoint 1 ran on Ciro's VM (dllm-research-l4) and checkpoints 2 to 4 on Franco's (fs-l4); the paper
+# contrasts pair cells from the two (the grouping arms against co-reveal k = 2; PARD against threshold
+# tau = 0.9). Both projects lost billing on 2026-12-09, so these replicates run on a third VM (project
+# dllm-planners-baltasar), with every token-determining setting unchanged, and
+# scripts/batch_agreement.py --replicate compares each one token by token with its original:
+#   1. co-reveal top-k k = 2 (count rule top-k, grouping co-reveal): checkpoint 1's k2-b16 cell
+#      (cp1-main-mgsm.yaml, dllm-research-l4), the cell the arms are measured against;
+#   2. PARD = threshold-prefix x co-reveal at tau = 0.9: checkpoint 4's ptau0.9-b16 cell
+#      (cp4-dllm-mgsm.yaml, fs-l4), itself token-identical to checkpoint 3's.
+# Fast-dLLM v2 7B, batched engine, batch 16, finished rows keep (the bench default), greedy, seed 0.
+# Copied from cp1-main-mgsm.yaml and cp4-dllm-mgsm.yaml: the same -main dataset (es and en in one file,
+# 200 main pairs), max_new_tokens and seeds, so the canonical batches hold the same items as the
+# originals. No other cell is rerun (Ciro, 2026-12-09).
+# Plan: uv run python scripts/bench.py plan configs/experiments/gap-h2-mgsm.yaml --check-prompts
+name: gap-h2-mgsm
+description: Paper gap H2, mgsm, 200 main pairs per language, Fast-dLLM v2 7B co-reveal top-k k=2 and PARD (threshold-prefix tau=0.9), batch 16, cross-VM replicates of checkpoint 1's k2-b16 and checkpoint 4's ptau0.9-b16 cells.
+dataset: datasets/mgsm-cot-0shot-v1-main.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: fast-dllm-v2-7b
+    rate: {kind: topk, k: [2], engine: batched, batch: [16]}
+  - model: fast-dllm-v2-7b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [16]}

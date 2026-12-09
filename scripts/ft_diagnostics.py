@@ -4,6 +4,8 @@
     uv run python scripts/ft_diagnostics.py argmax-compare --a KEY --b KEY --data VAL.jsonl \
         --n-blocks N|all --seed S --out CSV [--batch-size 4] [--dtype bf16]
     uv run python scripts/ft_diagnostics.py timing --spec SPEC --models KEY... --out CSV
+    uv run python scripts/ft_diagnostics.py timing --spec SPEC --config CFG [--config CFG ...] \
+        --out CSV [--passes P] [--batch-size N] [--limit N]
 
 - `commits` (D1) reads PARD traces (run directories of the bench) and writes one row per commit
   to CSV, plus `<CSV stem>-summary.csv` with one row per run. No GPU, except `--ar-teacher`:
@@ -22,6 +24,41 @@
   es`), the same batches for every key: load outside the timer, one untimed warm-up batch, a
   sync before and after each timed batch (`analysis/commit_diag.time_models`). One row per
   (model, batch): elapsed seconds and sample count.
+- `timing --config` (GPU: human-run, ask first; repeatable, instead of `--models`) times
+  configurations `KEY[,lora_impl=IMPL][,decode_rows=all|active][,finished_rows=keep|drop]`
+  (defaults: peft-fp32, all, the bench's `BATCHED_FINISHED_ROWS`; IMPL one of
+  `models.nemotron_lora.LORA_IMPLS`). Refused before any GPU work: a non-default lora_impl on a
+  key without an adapter, `decode_rows=active` outside the Nemotron diffusion profile, a config
+  listed twice, and keys whose cells differ in any decoding setting other than the model
+  (planner and its parameters, max_new_tokens, dtype, seed, chat, grouping, batching, ...; the
+  batch size may differ only with `--batch-size`). `--batch-size N` overrides the cells' batch
+  size. `--limit N` keeps the first N ids, sorted, of the Spanish population (each cell's own
+  spec `limit` is applied first, by the bench's tag round-robin; `--limit` itself is not that
+  round-robin, so it can pick other items than a bench run with `limit: N` would); the frozen
+  batches are recomputed from both.
+  `--passes P` (default 1): odd passes run the configs in the given order, even passes reversed
+  (a warning on stderr for an odd P > 1: the order effects are then not balanced).
+  Consecutive configs of one key share a load; the LoRA implementation is switched in place
+  (`set_lora_impl`, then gc and `torch.cuda.empty_cache`, read back, restored to peft-fp32
+  before the release); one model resident at a time; one untimed warm-up batch after every load
+  and every change of implementation or policy (`analysis/commit_diag.time_configs`). The CSV
+  has one row per (pass, config, batch), with the peak allocated CUDA memory of that batch
+  (`peak_mem_gib`, empty on CPU); `<CSV stem>-pass<P>-config<I>.jsonl` (I: the config's 0-based
+  position) one line per item: pass, config id, output ids (prompt included), prompt length,
+  stop reason, NFE by role, tokens processed and the batch forward counters, so speed, tokens
+  per forward, NFE, accuracy and output identity can be read later without the GPU. After every
+  batch the result is checked (finished_rows and batch size as requested, the output starts
+  with the plan's prompt ids); a mismatch stops the run. At the start the previous
+  `<CSV stem>-manifest.json` and the exact `<CSV stem>-pass<N>-config<I>.jsonl` names are
+  deleted (after the refusals above, so a refused run keeps them) and a provisional manifest
+  with `"complete": false` is written; the batches' rows are written as they finish and the
+  manifest is rewritten at the end with `"complete": true` (a missing file or `false` means a
+  crashed run). The manifest's `provenance` holds the GPU, driver, CUDA, torch, transformers
+  and peft versions, each key's model id and revision, the adapter's registry entry and loaded
+  `adapter_info`; `cells` holds each cell's run config; `spec` holds the spec's path, name and
+  sha256 and the scoring dataset's name and sha256 (`dataset_sha256`). `--passes`,
+  `--batch-size` and `--limit` are refused
+  with `--models`.
 
 Every subcommand writes `<CSV stem>-manifest.json` (git sha and dirty flag, arguments, seed,
 versions, time). Code: `dllm_planners.analysis.commit_diag`.
@@ -31,8 +68,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import dataclasses
 import gc
 import json
+import os
+import re
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -47,11 +87,16 @@ ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")  # must run before huggingface_hub reads HF_HOME / HF_TOKEN
 
 from dllm_planners.analysis.commit_diag import (  # noqa: E402
+    CONFIG_WARMUP_RULE,
     D2B_EPOCH,
+    DECODE_ROWS,
+    DEFAULT_LORA_IMPL,
     F1,
+    FINISHED_ROWS,
     FORCED_LEFTMOST,
     LATER,
     SELECTION_RULE,
+    TimingConfig,
     agreement_from_prefixes,
     ar_mode_argmax,
     ar_prefix_len,
@@ -60,8 +105,11 @@ from dllm_planners.analysis.commit_diag import (  # noqa: E402
     commit_stats,
     commits,
     compare_argmax,
+    item_records,
     load_samples,
     pard_canvases,
+    round_trip,
+    time_configs,
     time_models,
 )
 
@@ -407,11 +455,21 @@ def encode_population(spec: Any, cell: Any, item_ids: Sequence[str], tokenizer: 
 
 
 def timing_plan(
-    spec_path: Path, keys: Sequence[str], *, tokenizer_loader: Callable[[str, Any], Any]
+    spec_path: Path,
+    keys: Sequence[str],
+    *,
+    tokenizer_loader: Callable[[str, Any], Any],
+    batch_size: int | None = None,
+    limit: int | None = None,
 ) -> TimingPlan:
     """The cells, the Spanish population and the frozen batches of a timing run, before any
     model load. `tokenizer_loader(key, registry entry)` gives the first key's tokenizer (an
-    adapter key's entry carries its base's hf_id and revision, resolved by the registry)."""
+    adapter key's entry carries its base's hf_id and revision, resolved by the registry).
+    `batch_size` overrides the cells' batch size (they must then share only their batching);
+    `limit` keeps the first N ids, sorted, of the population (after each cell's own spec `limit`,
+    which `select_items` applies by tag round-robin; `limit` here is a plain prefix of the sorted
+    Spanish ids, so it need not equal the items of a bench run with `limit: N`). The frozen
+    batches are computed after both."""
     from dllm_planners.bench.spec import expand, load_spec, select_items
     from dllm_planners.models.registry import get_entry
     from dllm_planners.speed.batching import batches_for
@@ -428,14 +486,26 @@ def timing_plan(
     first = keys[0]
     if not ids[first] or any(v != ids[first] for v in ids.values()):
         raise ValueError("the keys' cells must share one non-empty Spanish population")
-    sizes = {(c.config.batch_size, c.config.batching) for c in cells.values()}
+    if batch_size is not None and batch_size < 1:
+        raise ValueError(f"--batch-size must be >= 1, got {batch_size}")
+    sizes = {
+        (c.config.batch_size if batch_size is None else batch_size, c.config.batching)
+        for c in cells.values()
+    }
     if len(sizes) != 1:
         raise ValueError(f"the keys' cells batch differently: {sizes}")
-    batch_size, batching = sizes.pop()
+    size, batching = sizes.pop()
+    population = ids[first]
+    if limit is not None:
+        if not 1 <= limit <= len(population):
+            raise ValueError(
+                f"--limit must be in 1..{len(population)} (the Spanish population), got {limit}"
+            )
+        population = population[:limit]
     tokenizer = tokenizer_loader(first, get_entry(first))
-    prompts = encode_population(spec, cells[first], ids[first], tokenizer)
-    batches = batches_for({k: len(v) for k, v in prompts.items()}, batch_size, batching)
-    return TimingPlan(spec, cells, ids[first], prompts, batches, batch_size, batching)
+    prompts = encode_population(spec, cells[first], population, tokenizer)
+    batches = batches_for({k: len(v) for k, v in prompts.items()}, size, batching)
+    return TimingPlan(spec, cells, population, prompts, batches, size, batching)
 
 
 def default_timing_load(key: str, cell: Any) -> tuple[Any, Any]:
@@ -447,10 +517,19 @@ def default_timing_load(key: str, cell: Any) -> tuple[Any, Any]:
 
 
 def default_timing_decode(
-    adapter: Any, key: str, cell: Any, prompts: Sequence[list[int]], batch: Sequence[str]
+    adapter: Any,
+    key: str,
+    cell: Any,
+    prompts: Sequence[list[int]],
+    batch: Sequence[str],
+    *,
+    finished_rows: str | None = None,
+    decode_rows: str = "all",
 ) -> Any:
     """The bench's batched call for `cell` (`PROFILES[key].batch_decode`), without step
-    records (no per-forward sync inside the timed call). GPU."""
+    records (no per-forward sync inside the timed call). `finished_rows`: None is the bench's
+    `BATCHED_FINISHED_ROWS`; `decode_rows` is passed only when not "all" (the Nemotron
+    diffusion decoder's option). GPU."""
     import torch
 
     from dllm_planners.bench.execute import sample_seed
@@ -458,16 +537,18 @@ def default_timing_decode(
     from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS
 
     cfg = cell.run_config
-    scale = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
+    extra = {} if cfg.conf_scale is None else {"conf_scale": cfg.conf_scale}
+    if decode_rows != "all":
+        extra["decode_rows"] = decode_rows
     return PROFILES[key].batch_decode(
         adapter,
         [torch.tensor(p, device=adapter.model.device) for p in prompts],
         cfg.max_new_tokens,
         planner=build_planner_for(cfg),
-        finished_rows=BATCHED_FINISHED_ROWS,
+        finished_rows=BATCHED_FINISHED_ROWS if finished_rows is None else finished_rows,
         record_steps=False,
         seeds=[sample_seed(cell.seed, i) for i in batch],
-        **scale,
+        **extra,
     )
 
 
@@ -481,6 +562,21 @@ def _default_tokenizer_loader(key: str, entry: Any) -> Any:
     from dllm_planners.runs.config import default_tokenizer_loader
 
     return default_tokenizer_loader(key, entry)
+
+
+def _checked_loader(
+    tp: TimingPlan, load: Callable[[str, Any], tuple[Any, Any]], first: str
+) -> Callable[[str], Any]:
+    """`load(key, cell)`, refused when the loaded tokenizer gives other prompt ids than the
+    plan's (encoded with `first`'s tokenizer)."""
+
+    def checked_load(key: str) -> Any:
+        handle, tokenizer = load(key, tp.cells[key])
+        if encode_population(tp.spec, tp.cells[key], tp.item_ids, tokenizer) != tp.prompts:
+            raise ValueError(f"{key}: its tokenizer gives other prompt ids than {first}'s")
+        return handle
+
+    return checked_load
 
 
 def run_timing(
@@ -502,12 +598,7 @@ def run_timing(
     ids)`. The defaults are the bench's loader and batched call, on CUDA."""
     require_cuda()
     tp = timing_plan(spec_path, keys, tokenizer_loader=tokenizer_loader)
-
-    def checked_load(key: str) -> Any:
-        handle, tokenizer = load(key, tp.cells[key])
-        if encode_population(tp.spec, tp.cells[key], tp.item_ids, tokenizer) != tp.prompts:
-            raise ValueError(f"{key}: its tokenizer gives other prompt ids than {keys[0]}'s")
-        return handle
+    checked_load = _checked_loader(tp, load, keys[0])
 
     def run_batch(handle: Any, key: str, batch: Sequence[str]) -> Any:
         return decode(handle, key, tp.cells[key], [tp.prompts[i] for i in batch], list(batch))
@@ -526,7 +617,13 @@ def run_timing(
         out,
         "timing",
         {
-            "spec": {"path": str(spec_path), "name": tp.spec.name, "spec_sha": tp.spec.spec_sha},
+            "spec": {
+                "path": str(spec_path),
+                "name": tp.spec.name,
+                "spec_sha": tp.spec.spec_sha,
+                "dataset_name": tp.spec.dataset_name,
+                "dataset_sha256": tp.spec.dataset_sha,
+            },
             "models": list(keys),
             "cell_ids": {k: c.cell_id for k, c in tp.cells.items()},
             "lang": SPANISH,
@@ -537,6 +634,419 @@ def run_timing(
             "warmup": "one untimed batch (the first frozen batch) per model load",
         },
     )
+    return rows
+
+
+# ---------------------------------------------------------------- timing: configurations
+
+CONFIG_TIMING_FIELDS = (
+    "pass",
+    "config_id",
+    "model",
+    "lora_impl",
+    "decode_rows",
+    "finished_rows",
+    "batch_size",
+    "batch_index",
+    "n_samples",
+    "elapsed_s",
+    "batch_sig",
+    "peak_mem_gib",
+)
+CONFIG_OPTIONS = {"lora_impl", "decode_rows", "finished_rows"}
+
+
+def parse_config(text: str) -> TimingConfig:
+    """`--config KEY[,lora_impl=IMPL][,decode_rows=all|active][,finished_rows=keep|drop]`.
+    Defaults: peft-fp32, all, the bench's `BATCHED_FINISHED_ROWS`. Checks the syntax and the
+    values only; `check_configs` checks them against the registry and the profiles."""
+    from dllm_planners.models.nemotron_lora import LORA_IMPLS
+    from dllm_planners.runs.profiles import BATCHED_FINISHED_ROWS
+
+    key, *parts = [p.strip() for p in text.split(",")]
+    if not key or "=" in key:
+        raise argparse.ArgumentTypeError(f"--config {text!r}: it must start with a model key")
+    options: dict[str, str] = {}
+    for part in parts:
+        name, sep, value = part.partition("=")
+        if not sep or name not in CONFIG_OPTIONS:
+            raise argparse.ArgumentTypeError(
+                f"--config {text!r}: {part!r} is not one of {sorted(CONFIG_OPTIONS)}=VALUE"
+            )
+        if name in options:
+            raise argparse.ArgumentTypeError(f"--config {text!r}: {name} given twice")
+        options[name] = value
+    allowed = {"lora_impl": LORA_IMPLS, "decode_rows": DECODE_ROWS, "finished_rows": FINISHED_ROWS}
+    for name, value in options.items():
+        if value not in allowed[name]:
+            raise argparse.ArgumentTypeError(
+                f"--config {text!r}: {name}={value!r} is not one of {allowed[name]}"
+            )
+    return TimingConfig(
+        model=key,
+        lora_impl=options.get("lora_impl", DEFAULT_LORA_IMPL),
+        decode_rows=options.get("decode_rows", "all"),
+        finished_rows=options.get("finished_rows", BATCHED_FINISHED_ROWS),
+    )
+
+
+def check_configs(configs: Sequence[TimingConfig]) -> None:
+    """Refuse, before any GPU work: no config; a config listed twice; a non-default lora_impl on
+    a key without an adapter (`adapter_of`); `decode_rows=active` on a key whose profile is not
+    the Nemotron diffusion one; a key without a batched decoder."""
+    from dllm_planners.models.registry import get_entry
+    from dllm_planners.runs import PROFILES
+    from dllm_planners.runs.profiles import NEMOTRON_PROFILE
+
+    if not configs:
+        raise ValueError("timing needs at least one --config")
+    ids = [c.config_id for c in configs]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"a --config is listed twice: {ids}")
+    for c in configs:
+        profile = PROFILES.get(c.model)
+        if profile is None or profile.batch_decode is None:
+            raise ValueError(f"{c.config_id}: {c.model} has no batched decoder to time")
+        if c.lora_impl != DEFAULT_LORA_IMPL and "adapter_of" not in get_entry(c.model):
+            raise ValueError(
+                f"{c.config_id}: lora_impl={c.lora_impl} needs an adapter key, and {c.model} "
+                "has no adapter"
+            )
+        if c.decode_rows != "all" and profile is not NEMOTRON_PROFILE:
+            raise ValueError(
+                f"{c.config_id}: decode_rows={c.decode_rows} applies to the Nemotron diffusion "
+                "decoder only"
+            )
+
+
+def _default_set_impl(adapter: Any, impl: str) -> None:
+    from dllm_planners.models.nemotron_lora import set_lora_impl
+
+    set_lora_impl(adapter.model, impl)
+
+
+def _default_read_impl(adapter: Any) -> str:
+    from dllm_planners.models.nemotron_lora import lora_impl
+
+    return lora_impl(adapter.model)
+
+
+def _default_adapter_info(adapter: Any) -> dict[str, Any] | None:
+    """`nemotron_lora.adapter_info` of the loaded model (None: no adapter, or not a model)."""
+    from dllm_planners.models.nemotron_lora import adapter_info
+
+    model = getattr(adapter, "model", None)
+    return None if model is None else adapter_info(model)
+
+
+def _reset_peak() -> None:
+    import torch
+
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
+
+
+def _read_peak() -> float | None:
+    """Peak allocated CUDA memory since the last reset, GiB; None without CUDA."""
+    import torch
+
+    if not torch.cuda.is_available():
+        return None
+    return round(torch.cuda.max_memory_allocated() / 1024**3, 3)
+
+
+def _provenance(keys: Sequence[str]) -> dict[str, Any]:
+    """Hardware (GPU, driver), versions (python, torch, transformers, CUDA, peft, harness) and
+    each key's registry identity (model id, revision SHA, adapter entry), for the manifest."""
+    from importlib import metadata
+
+    from dllm_planners.models.registry import get_entry
+    from dllm_planners.trace.manifest import hardware_info, version_info
+
+    try:
+        peft_version = metadata.version("peft")
+    except metadata.PackageNotFoundError:
+        peft_version = None
+    models = {}
+    for key in keys:
+        entry = get_entry(key)
+        models[key] = {
+            "hf_id": entry.get("hf_id"),
+            "revision": entry.get("revision"),
+            "adapter_of": entry.get("adapter_of"),
+            "adapter": entry.get("adapter"),
+        }
+    return {
+        "hardware": hardware_info(),
+        "versions": {**version_info(), "peft": peft_version},
+        "models": models,
+    }
+
+
+CELL_COMPARE_SKIP = ("model", "batch_size")  # the model is what differs; batch size: own check
+
+
+def cell_settings(cell: Any) -> dict[str, Any]:
+    """Everything of a cell that changes decoding except the model: its run config (planner and
+    parameters, max_new_tokens, dtype, seed, chat, grouping, batching, conf_scale, ...), the rate
+    kind and the eos-suppress setting. `batch_size` is left out: `timing_plan` already refuses
+    cells that batch differently unless `--batch-size` overrides it for all of them."""
+    settings = dataclasses.asdict(cell.run_config)
+    for name in CELL_COMPARE_SKIP:
+        settings.pop(name)
+    settings["rate_kind"] = cell.rate_kind
+    settings["eos_suppress"] = cell.eos_suppress
+    return settings
+
+
+def check_cells_comparable(cells: dict[str, Any]) -> None:
+    """Refuse (before any GPU work) keys whose cells differ in any decoding setting other than
+    the model, listing each difference: their times would compare different decodes."""
+    settings = {key: cell_settings(cell) for key, cell in cells.items()}
+    differences = []
+    for name in next(iter(settings.values()), {}):
+        values = {key: s[name] for key, s in settings.items()}
+        if len({repr(v) for v in values.values()}) > 1:
+            differences.append(f"{name}: " + ", ".join(f"{k}={v!r}" for k, v in values.items()))
+    if differences:
+        raise ValueError(
+            "the keys' cells differ in decoding settings other than the model, so their times "
+            "would not compare like with like: " + "; ".join(differences)
+        )
+
+
+def check_result(
+    row: Any, batch: Sequence[str], result: Any, prompts: dict[str, list[int]]
+) -> None:
+    """Read back what the decoder reports, after one timed batch: the finished_rows policy and
+    the batch size it ran, one row per item, and each row's output starting with the plan's
+    prompt ids. A mismatch raises ValueError (the run stops: the timing is not of what was
+    asked)."""
+    where = f"{row.config_id}, batch {row.batch_index}"
+    if result.finished_rows != row.finished_rows:
+        raise ValueError(
+            f"{where}: the decoder ran finished_rows={result.finished_rows!r}, "
+            f"asked {row.finished_rows!r}"
+        )
+    if result.batch_size != len(batch):
+        raise ValueError(f"{where}: the decoder ran {result.batch_size} rows, asked {len(batch)}")
+    if len(result.rows) != len(batch):
+        raise ValueError(f"{where}: {len(batch)} items but {len(result.rows)} result rows")
+    for item_id, out in zip(batch, result.rows, strict=True):
+        want = prompts[item_id]
+        got = [int(t) for t in out.output_ids[: len(want)]]
+        if int(out.prompt_len) != len(want) or got != want:
+            raise ValueError(f"{where}: item {item_id}: the output does not start with its prompt")
+
+
+def config_outputs(out: Path, configs: Sequence[TimingConfig], passes: int) -> dict:
+    """(pass, config_id) -> the JSONL of its per-item outputs, next to the CSV:
+    `<stem>-pass<P>-config<I>.jsonl` (P 1-based, I the config's 0-based position in the list)."""
+    return {
+        (p, c.config_id): _sibling(out, f"pass{p}-config{i}.jsonl")
+        for p in range(1, passes + 1)
+        for i, c in enumerate(configs)
+    }
+
+
+def _clear_previous_outputs(out: Path, normcase: Callable[[str], str] = os.path.normcase) -> None:
+    """Delete the manifest and every per-config JSONL a previous run left next to `out` (also
+    those of a run with more configs or passes), so the files of one stem are of one run. Only
+    the names the writer produces go: `<stem>-pass<P>-config<I>.jsonl` with P and I canonical
+    ASCII decimals (P >= 1 without leading zeros, I >= 0 without leading zeros; `config_outputs`
+    numbering) and `<stem>-manifest.json`; a neighbour such as `<stem>-pass1-config0-backup.jsonl`
+    or `<stem>-pass01-config0.jsonl` stays. Names are compared through `normcase` (case-folded on
+    Windows, where `Timing.csv` and `timing.csv` are the same stem)."""
+    _sibling(out, "manifest.json").unlink(missing_ok=True)
+    generated = re.compile(
+        rf"{re.escape(normcase(out.stem))}-pass[1-9][0-9]*-config(?:0|[1-9][0-9]*)\.jsonl"
+    )
+    for path in out.parent.iterdir():
+        if generated.fullmatch(normcase(path.name)) and path.is_file():
+            path.unlink()
+
+
+def run_timing_configs(
+    spec_path: Path,
+    configs: Sequence[TimingConfig],
+    out: Path,
+    *,
+    passes: int = 1,
+    batch_size: int | None = None,
+    limit: int | None = None,
+    load: Callable[[str, Any], tuple[Any, Any]] = default_timing_load,
+    decode: Callable[..., Any] = default_timing_decode,
+    set_impl: Callable[[Any, str], None] = _default_set_impl,
+    read_impl: Callable[[Any], str] = _default_read_impl,
+    adapter_info_of: Callable[[Any], dict[str, Any] | None] = _default_adapter_info,
+    sync: Callable[[], None] = _cuda_sync,
+    clock: Callable[[], float] = time.perf_counter,
+    reset_peak: Callable[[], None] = _reset_peak,
+    read_peak: Callable[[], float | None] = _read_peak,
+    tokenizer_loader: Callable[[str, Any], Any] = _default_tokenizer_loader,
+    require_cuda: Callable[[], None] = _require_cuda,
+    release: Callable[[], None] = _release,
+) -> list[Any]:
+    """`check_configs`, `timing_plan` and `check_cells_comparable` (all before any GPU work), then
+    `time_configs` over the frozen batches. Writes, as it goes, one CSV row per (pass, config,
+    batch) at `out` and one JSONL per (pass, config) with one line per item (`item_records`
+    plus `pass` and `config_id`); the manifest is written provisionally (`"complete": false`)
+    before the first load and rewritten at the end (`"complete": true`). The manifest and JSONLs
+    of a previous run of the same stem are deleted first (not on a refusal). `decode` is called
+    as `decode(handle, key, cell, prompt ids, item ids, finished_rows=..., decode_rows=...)`;
+    `set_impl(handle, impl)` / `read_impl(handle)` switch and read back the LoRA implementation;
+    `adapter_info_of(handle)` the loaded adapter's identity. The defaults are the bench's loader
+    and batched call, on CUDA."""
+    from dllm_planners.models.registry import get_entry
+
+    check_configs(configs)
+    order = round_trip(configs, passes)
+    keys = list(dict.fromkeys(c.model for c in configs))
+    tp = timing_plan(
+        spec_path, keys, tokenizer_loader=tokenizer_loader, batch_size=batch_size, limit=limit
+    )
+    check_cells_comparable(tp.cells)
+    require_cuda()
+    if passes > 1 and passes % 2:
+        print(
+            f"warning: --passes {passes} is odd: the round trip (given order, then reversed) "
+            "ends on the given order, so order effects are not balanced across configs; use an "
+            "even number of passes",
+            file=sys.stderr,
+        )
+    base_load = _checked_loader(tp, load, keys[0])
+    adapters: dict[str, Any] = {}
+
+    def checked_load(key: str) -> Any:
+        handle = base_load(key)
+        if "adapter_of" in get_entry(key):
+            adapters[key] = adapter_info_of(handle)
+        return handle
+
+    files = config_outputs(out, configs, passes)
+    provenance = _provenance(keys)
+
+    def run_batch(handle: Any, cfg: TimingConfig, batch: Sequence[str]) -> Any:
+        return decode(
+            handle,
+            cfg.model,
+            tp.cells[cfg.model],
+            [tp.prompts[i] for i in batch],
+            list(batch),
+            finished_rows=cfg.finished_rows,
+            decode_rows=cfg.decode_rows,
+        )
+
+    def manifest_body(complete: bool, rows: Sequence[Any] = ()) -> dict[str, Any]:
+        read_back = {
+            p: {r.config_id: r.lora_impl for r in rows if r.pass_index == p}
+            for p in range(1, passes + 1)
+        }
+        peaks = {
+            p: {
+                c.config_id: max(
+                    (
+                        r.peak_mem_gib
+                        for r in rows
+                        if r.pass_index == p
+                        and r.config_id == c.config_id
+                        and r.peak_mem_gib is not None
+                    ),
+                    default=None,
+                )
+                for c in configs
+            }
+            for p in range(1, passes + 1)
+        }
+        return {
+            "complete": complete,
+            "spec": {
+                "path": str(spec_path),
+                "name": tp.spec.name,
+                "spec_sha": tp.spec.spec_sha,
+                "dataset_name": tp.spec.dataset_name,
+                "dataset_sha256": tp.spec.dataset_sha,
+            },
+            "configs": [
+                {
+                    "index": i,
+                    "config_id": c.config_id,
+                    "model": c.model,
+                    "lora_impl": c.lora_impl,
+                    "decode_rows": c.decode_rows,
+                    "finished_rows": c.finished_rows,
+                    "outputs": {p: files[(p, c.config_id)].name for p in range(1, passes + 1)},
+                }
+                for i, c in enumerate(configs)
+            ],
+            "cells": {
+                k: {
+                    "cell_id": cell.cell_id,
+                    "rate_kind": cell.rate_kind,
+                    "eos_suppress": cell.eos_suppress,
+                    "run_config": dataclasses.asdict(cell.run_config),
+                }
+                for k, cell in tp.cells.items()
+            },
+            "provenance": {**provenance, "adapter_info": dict(adapters)},
+            "lora_impl_read_back": read_back,
+            "peak_mem_gib": peaks,
+            "peak_mem_rule": "max over the batches of a (pass, config) of the peak allocated "
+            "CUDA memory of each batch (reset before it); null without CUDA",
+            "passes": passes,
+            "order": [[c.config_id for c in pass_configs] for pass_configs in order],
+            "order_rule": "odd passes in the given order, even passes reversed",
+            "cell_ids": {k: c.cell_id for k, c in tp.cells.items()},
+            "lang": SPANISH,
+            "batch_size": tp.batch_size,
+            "batch_size_override": batch_size,
+            "limit": limit,
+            "n_items": len(tp.item_ids),
+            "batching": tp.batching,
+            "batches": tp.batches,
+            "record_steps": False,
+            "warmup": CONFIG_WARMUP_RULE,
+        }
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _clear_previous_outputs(out)
+    _write_manifest(out, "timing", manifest_body(False))
+    opened: set[tuple[int, str]] = set()
+    with out.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=list(CONFIG_TIMING_FIELDS))
+        writer.writeheader()
+
+        def on_batch(row: Any, batch: Sequence[str], result: Any) -> None:
+            check_result(row, batch, result, tp.prompts)
+            line = {k: v for k, v in row.__dict__.items() if k != "pass_index"}
+            writer.writerow({"pass": row.pass_index, "batch_size": tp.batch_size, **line})
+            fh.flush()
+            tags = {"pass": row.pass_index, "config_id": row.config_id}
+            records = item_records(row.batch_index, batch, result)
+            key = (row.pass_index, row.config_id)
+            # the first batch of a (pass, config) truncates its file, so a stale one never
+            # receives appended duplicates
+            mode = "a" if key in opened else "w"
+            opened.add(key)
+            with files[key].open(mode, encoding="utf-8") as jf:
+                jf.writelines(json.dumps({**tags, **r}) + "\n" for r in records)
+
+        rows = time_configs(
+            configs,
+            tp.batches,
+            passes=passes,
+            load=checked_load,
+            decode=run_batch,
+            set_impl=set_impl,
+            read_impl=read_impl,
+            sync=sync,
+            clock=clock,
+            release=release,
+            on_batch=on_batch,
+            reset_peak=reset_peak,
+            read_peak=read_peak,
+        )
+    _write_manifest(out, "timing", manifest_body(True, rows))
     return rows
 
 
@@ -561,8 +1071,20 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--dtype", default="bf16", choices=["bf16", "fp16"])
     t = sub.add_parser("timing", help="seconds per batch on the frozen Spanish batches (GPU)")
     t.add_argument("--spec", required=True, type=Path)
-    t.add_argument("--models", nargs="+", required=True)
+    which = t.add_mutually_exclusive_group(required=True)
+    which.add_argument("--models", nargs="+", help="model keys, bench defaults (one pass)")
+    which.add_argument(
+        "--config",
+        action="append",
+        type=parse_config,
+        dest="configs",
+        metavar="KEY[,lora_impl=IMPL][,decode_rows=all|active][,finished_rows=keep|drop]",
+        help="one timed configuration (repeatable)",
+    )
     t.add_argument("--out", required=True, type=Path)
+    t.add_argument("--passes", type=int, default=None, help="--config only (default 1)")
+    t.add_argument("--batch-size", type=int, default=None, help="--config only")
+    t.add_argument("--limit", type=int, default=None, help="--config only")
     return ap
 
 
@@ -612,8 +1134,25 @@ def main(argv: list[str] | None = None) -> int:
                 f"{line['n_canvases']} canvases"
             )
         print(f"-> {args.out}")
-    else:
+    elif args.models is not None:
+        extra = [
+            f"--{n.replace('_', '-')}"
+            for n in ("passes", "batch_size", "limit")
+            if getattr(args, n) is not None
+        ]
+        if extra:
+            raise SystemExit(f"{', '.join(extra)}: --config only (--config KEY is the default)")
         run_timing(args.spec, args.models, args.out)
+        print(f"timing -> {args.out}")
+    else:
+        run_timing_configs(
+            args.spec,
+            args.configs,
+            args.out,
+            passes=1 if args.passes is None else args.passes,
+            batch_size=args.batch_size,
+            limit=args.limit,
+        )
         print(f"timing -> {args.out}")
     return 0
 

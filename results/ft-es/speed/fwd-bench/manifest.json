@@ -1,0 +1,621 @@
+{
+  "command": "fwd-bench",
+  "complete": true,
+  "started_at": "2026-12-06T15:00:09+00:00",
+  "finished_at": "2026-12-06T15:28:48+00:00",
+  "git": {
+    "sha": "8e3bd293e8dd383e2a7ea820ffcc6a5189c5973a",
+    "dirty": false,
+    "branch": "cv/perf-ft-es-speed"
+  },
+  "versions": {
+    "python": "3.11.18",
+    "torch": "2.9.1+cu128",
+    "transformers": "4.57.6",
+    "cuda": "12.8",
+    "harness": "0.1.0",
+    "peft": "0.22.0"
+  },
+  "gpu": "NVIDIA L4",
+  "vram_gib": 22.03,
+  "compute_capability": "8.9",
+  "driver": "580.178.04",
+  "gpu_exclusive": null,
+  "runtime": {
+    "os": {
+      "system": "Linux",
+      "release": "7.0.0-1017-gcp"
+    },
+    "sdp_backends": {
+      "flash": true,
+      "mem_efficient": true,
+      "math": true,
+      "cudnn": true
+    },
+    "tf32": {
+      "cuda_matmul": false,
+      "cudnn": true,
+      "float32_matmul_precision": "highest"
+    },
+    "env": {
+      "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"
+    },
+    "gpu_clocks_at_start": {
+      "sm_mhz": "2040",
+      "sm_max_mhz": "2040",
+      "mem_mhz": "6251",
+      "mem_max_mhz": "6251"
+    },
+    "code_sha256": {
+      "analysis/fwd_bench.py": "49df6ec31280266b386fd346abc2566814f1c2ebff3e56751d1fc0522ab082e9",
+      "models/nemotron_batch.py": "c13df127671f7c258678fe208ee823069ad9d4e156cf2ff8612bd306fdb2d4f0",
+      "models/nemotron_lora.py": "0bb8972215444bf8744f6dc16c67f4c9958620e8e4f868b071214bac769865ba"
+    }
+  },
+  "models": {
+    "nemotron-labs-diffusion-3b-ft-m2": {
+      "hf_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+      "adapter_of": "nemotron-labs-diffusion-3b",
+      "adapter": {
+        "path": "artifacts/ft-es/m2/ckpt-p100",
+        "fingerprint": "c3ec7263f7ccf4d77bf43e7129cfaee2125803c0ddc6e54865e92bf61fe1bb85",
+        "scope": "bidirectional"
+      },
+      "adapter_info": {
+        "path": "artifacts/ft-es/m2/ckpt-p100",
+        "fingerprint": "c3ec7263f7ccf4d77bf43e7129cfaee2125803c0ddc6e54865e92bf61fe1bb85",
+        "scope": "bidirectional",
+        "step": 676
+      }
+    },
+    "nemotron-labs-diffusion-3b": {
+      "hf_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+      "revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+      "adapter_of": null,
+      "adapter": null,
+      "precision": {
+        "model_dtype": "torch.bfloat16",
+        "param_dtypes": [
+          "torch.bfloat16"
+        ]
+      }
+    }
+  },
+  "spec": {
+    "path": "configs/experiments/ft-es-c1-mgsm-es.yaml",
+    "sha256": "14ea055ec9cc5657bc02bf44e0f25e50d62ba8f5ee1e1b9905f5bac0fc742420"
+  },
+  "cell_id": "e7ceab68a4b8",
+  "batch": {
+    "index": 0,
+    "of": 7,
+    "item_ids": [
+      "mgsm-es-0144",
+      "mgsm-es-0147",
+      "mgsm-es-0186",
+      "mgsm-es-0183",
+      "mgsm-es-0041",
+      "mgsm-es-0153",
+      "mgsm-es-0074",
+      "mgsm-es-0004",
+      "mgsm-es-0165",
+      "mgsm-es-0053",
+      "mgsm-es-0107",
+      "mgsm-es-0203",
+      "mgsm-es-0227",
+      "mgsm-es-0125",
+      "mgsm-es-0151",
+      "mgsm-es-0210",
+      "mgsm-es-0150",
+      "mgsm-es-0181",
+      "mgsm-es-0015",
+      "mgsm-es-0174",
+      "mgsm-es-0157",
+      "mgsm-es-0008",
+      "mgsm-es-0076",
+      "mgsm-es-0137",
+      "mgsm-es-0045",
+      "mgsm-es-0058",
+      "mgsm-es-0064",
+      "mgsm-es-0177",
+      "mgsm-es-0246",
+      "mgsm-es-0098",
+      "mgsm-es-0247",
+      "mgsm-es-0199"
+    ],
+    "seeds": [
+      634311221,
+      2671488746,
+      769548353,
+      3686333467,
+      1549496324,
+      2834128758,
+      3427271581,
+      3723454738,
+      2929667248,
+      1538611316,
+      1934135280,
+      1586763945,
+      1791614869,
+      1306110309,
+      2708544001,
+      507114013,
+      3518892504,
+      212308175,
+      140884273,
+      463600235,
+      1699622145,
+      892360552,
+      1458590407,
+      2331122534,
+      733061143,
+      2750601457,
+      1134964062,
+      3916915938,
+      4198736267,
+      4109485381,
+      112468767,
+      169596367
+    ],
+    "cell_seed": 0,
+    "prompt_lens": [
+      200,
+      186,
+      178,
+      177,
+      174,
+      171,
+      169,
+      163,
+      161,
+      159,
+      154,
+      154,
+      154,
+      149,
+      146,
+      146,
+      145,
+      144,
+      142,
+      141,
+      139,
+      137,
+      136,
+      136,
+      134,
+      134,
+      134,
+      134,
+      132,
+      131,
+      128,
+      127
+    ]
+  },
+  "decode": {
+    "max_new_tokens": 512,
+    "tau": 0.9,
+    "conf_scale": 1.0,
+    "finished_rows": "keep",
+    "decode_rows": "all",
+    "reference_impl": "peft-fp32"
+  },
+  "settings": {
+    "impls": [
+      "peft-fp32",
+      "peft-bf16",
+      "fused-bf16",
+      "merged-bf16"
+    ],
+    "batch_sizes": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "ctx": [
+      150,
+      450
+    ],
+    "warmup": 10,
+    "repeats": 50,
+    "rounds": 2,
+    "fidelity_every": 4,
+    "fidelity_max": 40,
+    "profile": true,
+    "near_tau": 0.02,
+    "near_margin": 0.02,
+    "device": "cuda"
+  },
+  "args": {
+    "spec": "configs/experiments/ft-es-c1-mgsm-es.yaml",
+    "model": "nemotron-labs-diffusion-3b-ft-m2",
+    "base_model": "nemotron-labs-diffusion-3b",
+    "impls": "peft-fp32,peft-bf16,fused-bf16,merged-bf16",
+    "batch_sizes": "1,2,4,8,16,32",
+    "ctx": "150,450",
+    "warmup": "10",
+    "repeats": "50",
+    "rounds": "2",
+    "fidelity_every": "4",
+    "fidelity_max": "40",
+    "batch_index": "0",
+    "reference_run": "/home/franco/dllm-ft-es/runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0",
+    "profile": "True",
+    "device": "cuda",
+    "out": "results/ft-es/speed/fwd-bench"
+  },
+  "precision": {
+    "model_dtype": "torch.bfloat16",
+    "param_dtypes": [
+      "torch.bfloat16",
+      "torch.float32"
+    ],
+    "softmax_dtype": "None",
+    "top_k": 5,
+    "decode_rows": "all",
+    "conf_scale": 1.0
+  },
+  "reference": {
+    "decode_wall_s_with_observer": 260.955,
+    "batch_fwd": 352,
+    "denoise_forwards": 335,
+    "fidelity_states": 40,
+    "fidelity_attempted": 40,
+    "fidelity_plan": {
+      "n_blocks": 16,
+      "block_stride": 1,
+      "sampled_blocks": 16,
+      "quota_per_block": 3
+    },
+    "fidelity_states_by_block": {
+      "0": 3,
+      "1": 3,
+      "2": 3,
+      "3": 3,
+      "4": 3,
+      "5": 3,
+      "6": 3,
+      "7": 3,
+      "8": 3,
+      "9": 3,
+      "10": 3,
+      "11": 3,
+      "12": 3,
+      "13": 1
+    },
+    "fidelity_errors": [],
+    "output_sha256": [
+      "fcc1710f811fe4d1fd78b261c90badb99ec220bf55511e17a4272abaab4e524c",
+      "5796823a36e9871e96bf37ff8a75ed1857f4ba9eacb5a0bb7019c4bf8ca34441",
+      "7981a723e9b369e6a4f0e2adfc2497a85de3a53681ff1ef3194c598ad0d97ccc",
+      "e6703f3902c17eba3d2c3434724b6909df01891b8bad52a5ea39d509e7511b72",
+      "4c182d9d98b1a22f994b86ba9fe889f4c1a9eff4afbefd83875e0934eeeafd0a",
+      "26d4e75db67ccb805e9bcac52083f84d21143a13fa067743a53a67d2dc9d5cfe",
+      "a8b3d6f4121d26dc168df094dfd20f96d35b6afc50699e2332f00c5e2249a36e",
+      "bfd4f4dbcf6cd947332b981eb117edf117fcd4752efb888e1846a2262d938d72",
+      "78d11047317ab6f2621b66719b45d7556c8485b0641f2b349e1bfb87ffcc57a0",
+      "d6f89cef0039ca781d4f30254bdea4b65a3f60853b3da476d00d4b16e60a96f6",
+      "4e97fd6a2f797df6b1d33e49ac455c56f0ebc1c68c4ab0c9d44076610f31e43f",
+      "8b77b3d4c305843752390ba4fe96d0a658bbd425ab2fd363819e38967ad23cef",
+      "cd478d1e83a3460f454841076c7405a7e1bf52a1fc34c0f76e771af338ee1105",
+      "927fc49ebe09f331d45c05adccd70a1ce9d9b961da52b18855e1e0da878841c4",
+      "0df9736ad1f1eeab7566c33f412b73f91b1bc96fb7f910d21cd14c4365023b9b",
+      "f55d34819c170a0ba00bb226671467464b2bc37caba43d6cdef928acc8dd1ed8",
+      "0068bc110f12ed76bbfc88916e19aa39f1a6250791873b3c93c7544c1ba8c2bb",
+      "8eda0499aae133a4eabef8da1c80ef829414d3951c95844f0f3a590b7fc83d67",
+      "8ca442ee448f365b2916a3971cdcb06aea904f70267300ae126f906bed8a32cb",
+      "efa7a3245797f87fb7007fbad3981ac0b21ec4d05139444c9688a3f1143e7f33",
+      "1768b654b347770d96811eefc42321f1c88f0cc2e486abae1b75a5ee053615f3",
+      "cade4a1cd0c4c74235b5cd12bd7ccd13450cbbfd9c9a4ff45957615038b0e6b2",
+      "b0844b61c2c107d4ae97318305102eb55b46838b2e2af6fbfcfdd9f063845861",
+      "3223cca8728c4da11248bec6195908ee7ef9833b5fe08f3d66aa21af0858b9d9",
+      "72e789ad66cfab2f258f09cc314b19bce237e6e3cc4c8982bd4c76843486db0e",
+      "86a2ffab63d3340e7d951c9857c5e29f9c5ae7fb40adcd03365f4a98ae72daf1",
+      "39b6983dd7b798763596af6c669ac854b549ae653452656b188361cee4b9fda8",
+      "5d227021ce81b79c2c1515cbc8c47876fe8be4343d9d313ec7f840a960285323",
+      "3fee88392d7edf26a7821611ea45a85074c65e9301c16622ce35d4eca92019d6",
+      "739b974f9373c8c467b0e9b5674d0ab3287693d62cb5f06af231c5bf7035a1d3",
+      "162a94eb32377ba8c6d101280b8e8a705969e22f61b7afa9830652f14e55772c",
+      "44de6a832b7d15a5c6d474fc1ce45f1485edaa7dea7683812d969bd5a223caea"
+    ]
+  },
+  "reference_run": {
+    "run_dir": "/home/franco/dllm-ft-es/runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0",
+    "n_items": 32,
+    "n_match": 0,
+    "n_differ": 32,
+    "n_missing": 0,
+    "items": {
+      "mgsm-es-0144": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 328,
+        "n_ours": 528
+      },
+      "mgsm-es-0147": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 409,
+        "n_ours": 595
+      },
+      "mgsm-es-0186": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 397,
+        "n_ours": 575
+      },
+      "mgsm-es-0183": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 344,
+        "n_ours": 521
+      },
+      "mgsm-es-0041": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 295,
+        "n_ours": 469
+      },
+      "mgsm-es-0153": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 512,
+        "n_ours": 683
+      },
+      "mgsm-es-0074": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 252,
+        "n_ours": 421
+      },
+      "mgsm-es-0004": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 422,
+        "n_ours": 585
+      },
+      "mgsm-es-0165": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 148,
+        "n_ours": 309
+      },
+      "mgsm-es-0053": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 234,
+        "n_ours": 393
+      },
+      "mgsm-es-0107": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 328,
+        "n_ours": 482
+      },
+      "mgsm-es-0203": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 375,
+        "n_ours": 529
+      },
+      "mgsm-es-0227": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 278,
+        "n_ours": 432
+      },
+      "mgsm-es-0125": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 280,
+        "n_ours": 429
+      },
+      "mgsm-es-0151": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 300,
+        "n_ours": 446
+      },
+      "mgsm-es-0210": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 207,
+        "n_ours": 353
+      },
+      "mgsm-es-0150": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 463,
+        "n_ours": 608
+      },
+      "mgsm-es-0181": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 453,
+        "n_ours": 597
+      },
+      "mgsm-es-0015": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 295,
+        "n_ours": 437
+      },
+      "mgsm-es-0174": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 312,
+        "n_ours": 453
+      },
+      "mgsm-es-0157": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 316,
+        "n_ours": 455
+      },
+      "mgsm-es-0008": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 512,
+        "n_ours": 649
+      },
+      "mgsm-es-0076": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 422,
+        "n_ours": 558
+      },
+      "mgsm-es-0137": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 282,
+        "n_ours": 418
+      },
+      "mgsm-es-0045": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 111,
+        "n_ours": 245
+      },
+      "mgsm-es-0058": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 253,
+        "n_ours": 387
+      },
+      "mgsm-es-0064": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 512,
+        "n_ours": 646
+      },
+      "mgsm-es-0177": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 311,
+        "n_ours": 445
+      },
+      "mgsm-es-0246": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 382,
+        "n_ours": 514
+      },
+      "mgsm-es-0098": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 424,
+        "n_ours": 555
+      },
+      "mgsm-es-0247": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 127,
+        "n_ours": 255
+      },
+      "mgsm-es-0199": {
+        "status": "differ",
+        "first_diff": 0,
+        "n_stored": 260,
+        "n_ours": 387
+      }
+    }
+  },
+  "snapshots": [
+    {
+      "targets": [
+        150
+      ],
+      "ctx": 200,
+      "fwd": 1,
+      "denoise_index": 0,
+      "block": 0,
+      "n_live": 32,
+      "n_active": 32,
+      "alive": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    },
+    {
+      "targets": [
+        450
+      ],
+      "ctx": 456,
+      "fwd": 192,
+      "denoise_index": 183,
+      "block": 8,
+      "n_live": 32,
+      "n_active": 25,
+      "alive": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ]
+    }
+  ],
+  "ctx_not_reached": []
+}

@@ -1,0 +1,17 @@
+- 2026-12-05T19:58:20Z START fl-m0 :: uv run python scripts/bench.py run configs/experiments/ft-es-c2-flores.yaml --only-cell dfd82276e4d6 --no-report
+- 2026-12-05T20:24:47Z END fl-m0 exit=0 elapsed=1587s
+- 2026-12-05T20:25:43Z START fl-m1 :: uv run python scripts/bench.py run configs/experiments/ft-es-c2-flores.yaml --only-cell 73946ce82908 --no-report
+- 2026-12-05T20:58:51Z END fl-m1 exit=0 elapsed=1988s
+- 2026-12-05T20:59:39Z START fl-m2 :: uv run python scripts/bench.py run configs/experiments/ft-es-c2-flores.yaml --only-cell 7e396855e73e --no-report
+- 2026-12-05T21:33:00Z END fl-m2 exit=0 elapsed=2001s
+- 2026-12-05T21:34:00Z START fl-report :: uv run python scripts/bench.py report configs/experiments/ft-es-c2-flores.yaml
+- 2026-12-05T21:34:53Z END fl-report exit=0 elapsed=53s
+- 2026-12-05T21:35:06Z START fl-bw-score :: uv run python scripts/bench.py score configs/experiments/ft-es-c2-flores.yaml --metric broken_words@2 --taus 1.5,2.0
+- 2026-12-05T21:35:57Z END fl-bw-score exit=0 elapsed=51s
+- 2026-12-05T21:36:11Z START fl-bw-agg :: uv run python scripts/bench.py aggregate configs/experiments/ft-es-c2-flores.yaml --metric broken_words@2
+- 2026-12-05T21:36:29Z END fl-bw-agg exit=0 elapsed=18s
+- 2026-12-05T21:36:36Z START fl-rows :: uv run python scripts/bench.py rows configs/experiments/ft-es-c2-flores.yaml --complete-only
+- 2026-12-05T21:37:28Z END fl-rows exit=0 elapsed=52s
+- 2026-12-05T21:37:44Z START ft-report :: uv run python scripts/ft_report.py --items results/ft-es-c2-flores/items.csv --runs-dir runs --out-dir results/ft-es/checkpoint-2/tables/report-20261205T213740Z
+- 2026-12-05T21:39:35Z END ft-report exit=0 elapsed=111s
+- 2026-12-05T21:43:13Z LAUNCH END exit=0

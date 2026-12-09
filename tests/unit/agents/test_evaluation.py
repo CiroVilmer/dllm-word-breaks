@@ -120,3 +120,47 @@ def test_task_2_wrong_setting_fails():
     right = "k8-grp-b16 is lower: 4.89 vs 5.78 for k8-gopw-b16.\nANSWER: k8-grp-b16"
     assert not grade(task, _result(wrong), events).passed
     assert grade(task, _result(right), events).passed
+
+
+GEN_OK = {"kind": "tool_result", "tool": "generate", "result": {"kept_tokens_per_reveal_fwd": 1.0}}
+CMP_FAIL = {"kind": "tool_result", "tool": "compare", "result": {"error": "404"}}
+NEW_RUN = EvalTask(
+    id="new",
+    prompt="q",
+    numbers=[],
+    tolerance=0.01,
+    must_mention=[],
+    must_cite=[],
+    max_generations=2,
+    must_call=["generate", "generate", "compare"],
+)
+
+
+def test_grade_fails_when_a_needed_tool_never_succeeded():
+    """The s004 eval session (2026-12-04): two generations, every compare failed, and the old
+    grade passed it because the task had no numbers or citations."""
+    g = grade(
+        NEW_RUN, _result("Both 1.0, no difference.", generations=2), [GEN_OK, GEN_OK, CMP_FAIL]
+    )
+    assert g.conclusion and not g.traceable and not g.passed
+    assert any("compare needed 1" in n for n in g.notes)
+
+
+def test_grade_fails_an_answer_crediting_a_tool_that_failed():
+    task = EvalTask("t", "q", [], 0.01, [], [], 2)
+    answer = "No significant difference (measured from the compare tool)."
+    g = grade(task, _result(answer, generations=2), [GEN_OK, GEN_OK, CMP_FAIL])
+    assert not g.traceable
+    assert any("credits the compare tool" in n for n in g.notes)
+
+
+def test_grade_passes_when_the_needed_tools_succeeded():
+    cmp_ok = {"kind": "tool_result", "tool": "compare", "result": {"b_minus_a": {}}}
+    answer = "Both 1.0 (from the compare tool)."
+    g = grade(NEW_RUN, _result(answer, generations=2), [GEN_OK, GEN_OK, cmp_ok])
+    assert g.passed, g.notes
+
+
+def test_the_new_run_task_needs_the_comparison():
+    tasks = {t.id: t for t in load_tasks(TASKS)}
+    assert tasks["new-run-tau"].must_call == ["generate", "generate", "compare"]

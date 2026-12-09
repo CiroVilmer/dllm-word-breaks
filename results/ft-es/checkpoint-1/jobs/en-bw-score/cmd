@@ -1,0 +1,1 @@
+uv run python scripts/bench.py score configs/experiments/ft-es-c1-mgsm-en.yaml --metric broken_words@2 --taus 1.5,2.0

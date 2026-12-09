@@ -1,0 +1,16 @@
+alternative,regime,B,policy,ratio_same,basis,ratio_today
+PEFT fp32 (hoy),"B = 32, keep",32,keep,1.2416338277916383,medido,1.2416338277916383
+PEFT fp32 (hoy),"B = 32, drop",32,drop,1.2937805196560102,medido,0.8626630856069395
+PEFT fp32 (hoy),"B = 32, compactación",32,compactación,1.105313647925344,medido,0.5384285499407043
+PEFT fp32 (hoy),B = 1,1,keep,1.47746336768621,medido,
+PEFT bf16,"B = 32, keep",32,keep,0.982,proyección [hipótesis],0.9922686376419456
+PEFT bf16,"B = 32, drop",32,drop,1.008,proyección [hipótesis],0.6958825038613555
+PEFT bf16,"B = 32, compactación",32,compactación,0.989,proyección [hipótesis],0.5041688826885189
+fusionado en el lugar,"B = 32, keep",32,keep,0.9602331837301618,medido,0.9602331837301618
+fusionado en el lugar,"B = 32, drop",32,drop,,no medido,
+fusionado en el lugar,"B = 32, compactación",32,compactación,0.9463313489374031,medido,0.46098391793874943
+fusionado en el lugar,B = 1,1,keep,1.0415885484450582,medido,
+pesos fusionados,"B = 32, keep",32,keep,0.8615856634743841,medido,0.8615856634743841
+pesos fusionados,"B = 32, drop",32,drop,,no medido,
+pesos fusionados,"B = 32, compactación",32,compactación,0.8546499433541342,medido,0.4163233943331826
+pesos fusionados,B = 1,1,keep,0.7877715406021755,medido,

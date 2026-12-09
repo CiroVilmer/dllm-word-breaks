@@ -111,9 +111,11 @@ class ChatService:
             raise InvalidSettings(problems)
         return self.worker.control(lambda: self.worker.backend.load(settings), timeout_s)
 
-    def release_model(self, timeout_s: float = 600) -> float:
-        """Drop the model and free its GPU memory, after the running job; its seconds."""
-        return self.worker.control(self.worker.backend.release, timeout_s)
+    def release_model(self, timeout_s: float = 600, *, hold: bool = True) -> float:
+        """Drop the model and free its GPU memory, after the running job; its seconds. With
+        `hold` (a persona run lends the GPU to its model), jobs fail instead of reloading it until
+        the next `load_model`, so a web chat cannot cause an out-of-memory error meanwhile."""
+        return self.worker.control(lambda: self.worker.backend.release(hold=hold), timeout_s)
 
     def known(self, request_id: str) -> bool:
         return self.worker.is_pending(request_id) or self.store.record(request_id) is not None

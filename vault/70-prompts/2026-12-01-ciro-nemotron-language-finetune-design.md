@@ -38,8 +38,8 @@ Then research, brainstorm with Ciro, and end with a written design for his appro
 
 **Experiment 2** (NLD-3B, `main` at `f58bd61`) is finished: worker runs of 2026-11-28/29 on the GCP L4 `fs-l4`.
 - Reports:
-  - `reports/nemotron_checkpoint_1/nemotron-checkpoint-1.pdf`, note [[2026-11-28-nemotron-checkpoint1-report]];
-  - `reports/nemotron_checkpoint_2/nemotron-checkpoint-2.pdf`, note [[2026-11-29-nemotron-checkpoint2-report]].
+  - `reports/experiment_2_nemotron/checkpoint_1/nemotron-checkpoint-1.pdf`, note [[2026-11-28-nemotron-checkpoint1-report]];
+  - `reports/experiment_2_nemotron/checkpoint_2/nemotron-checkpoint-2.pdf`, note [[2026-11-29-nemotron-checkpoint2-report]].
 - Key numbers (measured, not reviewed by a human; MGSM scored with the `final_answer` extractor, which is not validated):
   - **MGSM es / en:** NLD-3B AR 86.0 / 90.5, L2R 86.5 / 89.5, PARD 85.5 / 89.5. Fast-dLLM v2 L2R is 67.0 / 85.5 and Qwen2.5-7B AR 81.0 / 89.5.
   - **Diffusion vs AR on the same weights:** they differ by at most about 1 pp in es and en.
@@ -81,7 +81,7 @@ Then research, brainstorm with Ciro, and end with a written design for his appro
 
 **Data candidates** (verify each):
 - FineWeb-2: public, with per-language subsets.
-- `nvidia/Nemotron-CC-v2` Translated-Diverse-QA: manual gating; access was granted on 2026-12-02 and the per-language census is in `reports/training_data/` (see [[2026-12-01-training-data-nemotron-fastdllm]], «Conteo por idioma»).
+- `nvidia/Nemotron-CC-v2` Translated-Diverse-QA: manual gating; access was granted on 2026-12-02 and the per-language census is in `reports/experiment_2_nemotron/training_data/` (see [[2026-12-01-training-data-nemotron-fastdllm]], «Conteo por idioma»).
 - Translated GSM8K-style data.
 - The open `nvidia/Nemotron-Pretraining-Dataset-sample`.
 
@@ -98,8 +98,8 @@ Then research, brainstorm with Ciro, and end with a written design for his appro
 - Reusable measurement:
   - specs `configs/experiments/nemo-a-*.yaml` and `nemo-b-mgsm11.yaml`;
   - `scripts/nemotron_report.py`;
-  - `reports/nemotron_checkpoint_2/extras.py` (output lengths);
-  - `reports/nemotron_checkpoint_1/flores_extract.py` (FLORES+ translation extractor).
+  - `reports/experiment_2_nemotron/checkpoint_2/extras.py` (output lengths);
+  - `reports/experiment_2_nemotron/checkpoint_1/flores_extract.py` (FLORES+ translation extractor).
 
 ### Done so far
 

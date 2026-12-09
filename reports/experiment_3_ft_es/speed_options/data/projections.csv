@@ -1,0 +1,16 @@
+policy,variant,decode_s,total_s,ratio_to_m0_same_policy,ratio_to_m0_keep_now
+keep,M0,393.6,443.9,1.0,1.0
+keep,M2 peft-fp32 (now),501.1,546.9,1.232,1.232
+keep,M2 peft-bf16,409.5,455.2,1.025,1.025
+keep,M2 fused-bf16,378.3,424.0,0.955,0.955
+keep,M2 merged-bf16,355.3,401.1,0.903,0.903
+drop,M0,243.4,293.8,1.0,0.662
+drop,M2 peft-fp32 (now),315.2,360.9,1.228,0.813
+drop,M2 peft-bf16,257.4,303.1,1.032,0.683
+drop,M2 fused-bf16,237.7,283.4,0.965,0.638
+drop,M2 merged-bf16,223.2,269.0,0.916,0.606
+compact,M0,152.4,202.8,1.0,0.457
+compact,M2 peft-fp32 (now),161.6,207.4,1.023,0.467
+compact,M2 peft-bf16,136.0,181.7,0.896,0.409
+compact,M2 fused-bf16,127.2,173.0,0.853,0.39
+compact,M2 merged-bf16,120.8,166.6,0.821,0.375

@@ -1,0 +1,14 @@
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'en' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/en/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:37 2026).
+Overwriting default num_fewshot of mgsm_native_cot_en from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 459.98it/s] 46%|████▋     | 93/200 [00:00<00:00, 464.35it/s] 70%|███████   | 140/200 [00:00<00:00, 464.54it/s] 94%|█████████▎| 187/200 [00:00<00:00, 464.93it/s]100%|██████████| 200/200 [00:00<00:00, 464.15it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'en' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/en/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:37 2026).
+Overwriting default num_fewshot of mgsm_native_cot_en from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 457.90it/s] 46%|████▌     | 92/200 [00:00<00:00, 457.57it/s] 70%|██████▉   | 139/200 [00:00<00:00, 458.93it/s] 93%|█████████▎| 186/200 [00:00<00:00, 459.43it/s]100%|██████████| 200/200 [00:00<00:00, 458.97it/s]
+Using the latest cached version of the dataset since juletxara/mgsm couldn't be found on the Hugging Face Hub (offline mode is enabled).
+Found the latest cached dataset configuration 'en' at /home/franco/.cache/huggingface/datasets/juletxara___mgsm/en/0.0.0/b2f13d426afe3be8d69a7e739b36724db8b66bbc (last modified on Fri Nov 13 16:10:37 2026).
+Overwriting default num_fewshot of mgsm_native_cot_en from None to 0
+  0%|          | 0/200 [00:00<?, ?it/s] 23%|██▎       | 46/200 [00:00<00:00, 457.51it/s] 46%|████▌     | 92/200 [00:00<00:00, 458.42it/s] 69%|██████▉   | 138/200 [00:00<00:00, 458.55it/s] 92%|█████████▏| 184/200 [00:00<00:00, 458.51it/s]100%|██████████| 200/200 [00:00<00:00, 458.28it/s]
+wrote /home/franco/dllm-ft-es/results/ft-es-c1-mgsm-en/items.csv: 600 row(s) from 3 cell(s)
+excluded 0 cell(s) (no rows):
