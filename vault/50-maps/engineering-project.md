@@ -77,7 +77,7 @@ La web tiene `/how-it-works` (barra lateral, sección "Proyecto"): repite paso a
 - Agente: sesión `20261210T024932718581Z-eval/new-run-tau` (s004 labo-20, Qwen2.5-7B + Fast-dLLM v2 1.5B), regrabada con el loop que recorta respuestas (`5030ff4`); 3 llamadas, 0 errores `[medido: n = 1, sin revisión humana]`. Reemplaza a `20261210T010003055036Z-eval` (34 errores de 39 llamadas). Aprobación humana real, escrita por Franco en la terminal (`--approve-via cli`): la red del laboratorio no deja que la web llegue a s004 (el gateway rechaza el reenvío de puertos y la VPN no enruta del laboratorio al cliente) `[medido: log [[2026-12-10-franco-ai-fest-prep]]]`. Evaluación: pasó. El agente no escribió un plan; la nota del escenario lo dice.
 - Chat con personas: sesión del 2026-12-04 en s004.
 - Claude por MCP: solo las llamadas reales del log de Claude del 2026-12-05.
-- Revisión final de toda la rama (12 hallazgos corregidos, re-revisión limpia) hecha por subagentes; ninguna persona la vio todavía en un navegador.
+- Revisión final de toda la rama (12 hallazgos corregidos, re-revisión limpia) hecha por subagentes; Franco vio la página en el navegador el 2026-12-10 y le gustó (no es revisión del código).
 
 ## Benchmarks en formato paper (2026-12-09)
 
@@ -86,9 +86,8 @@ La web tiene `/how-it-works` (barra lateral, sección "Proyecto"): repite paso a
 ## Qué queda abierto
 
 - Nadie revisó todavía el código, las notas ni los conteos del proyecto de ingeniería.
-- Nadie vio en un navegador `/how-it-works` (normal y `?auto=1`) ni `/benchmarks`.
 - La lista de conceptos nunca se comparó con el programa de la materia (ver [[open-questions]]).
-- El modo stand sin internet no se probó (fuentes self-hosted por next/font: verificado solo en el CSS).
+- El modo stand sin internet no se probó; el stand del AI Fest tiene internet (Franco, 2026-12-10), así que no bloquea.
 - La sesión del agente no tiene evento `plan` (Qwen 7B ignora la instrucción en las dos grabaciones del 10-dic).
 - labo-s004-18 conserva `/scratch/fsandri/dllm` (pesos del 10-dic): el gateway no volvió a asignar ese nodo para borrarlo.
 - La primera generación se cobra la carga del modelo (69 s con el 1.5B en la laptop).

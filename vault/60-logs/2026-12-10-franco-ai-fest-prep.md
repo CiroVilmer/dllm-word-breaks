@@ -14,7 +14,7 @@ related: ["[[engineering-project]]", "[[2026-12-09-how-it-works-page]]", "[[2026
 
 # 2026-12-10 Preparación del AI Fest: "Cómo funciona", Benchmarks y sesión con aprobación
 
-> Sesión larga del 2026-12-09 al 2026-12-10 (Claude Code, con subagentes por tarea). Nada de esto fue revisado por una persona salvo donde se indica.
+> Sesión larga del 2026-12-09 al 2026-12-10 (Claude Code, con subagentes por tarea). Nada de esto fue revisado por una persona salvo donde se indica. Franco miró `/how-it-works` y `/benchmarks` en el navegador al cierre y los aprobó como presentación ("quedó muy bien"); eso no es revisión del código ni de las notas.
 
 ## Objetivo de la sesión
 
@@ -56,7 +56,6 @@ Preparar el proyecto de ingeniería para mostrarlo en el AI Fest desde la laptop
 ## Problemas / bloqueos
 
 - Aprobación por la web desde s004 imposible con la red actual; habría que pedir port forwarding a los administradores del laboratorio.
-- Ninguna persona vio todavía `/how-it-works` ni `/benchmarks` en un navegador.
 - labo-s004-18 conserva los pesos del 10-dic en `/scratch/fsandri/dllm`: el gateway asignó siempre labo-20 y Franco decidió no insistir.
 - Falla preexistente en main, ajena a esto: `tests/unit/test_ft_diagnostics_script.py::test_clearing_folds_the_stem_case_where_the_filesystem_does` (depende del sistema de archivos de WSL).
 - Nadie revisó el cambio del loop (`trim_calls`) ni la sesión regrabada.
@@ -64,7 +63,7 @@ Preparar el proyecto de ingeniería para mostrarlo en el AI Fest desde la laptop
 
 ## Próximos pasos
 
-- Franco: mirar `/how-it-works` (normal y `?auto=1`) y `/benchmarks` en el navegador; probar el stand sin internet.
 - Comparar la lista de conceptos con el programa de la materia.
-- Elegir con Ciro las conversaciones de la demo del 2026-12-12 ([[2026-12-04-franco-demo-selection-and-review]]).
-- Revisión humana del código y las notas del proyecto de ingeniería, incluido el recorte de respuestas del loop.
+- 2026-12-11: elegir con Ciro las conversaciones de la demo del 2026-12-12 ([[2026-12-04-franco-demo-selection-and-review]]).
+- 2026-12-11: revisión humana de todo el proyecto de ingeniería (código y notas), incluido el recorte de respuestas del loop.
+- El stand tiene internet (dicho por Franco): no hace falta la prueba sin conexión.
