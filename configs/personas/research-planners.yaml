@@ -1,0 +1,19 @@
+# Planners of the research experiments on Fast-dLLM v2 7B, for simulated users that ask for
+# different planners (personas.py run --planners, 2026-12-10). Persona i of the personas file asks
+# for entry (i + --planner-offset) mod 10. With demo-20.yaml (10 es personas, then 10 en),
+# personas i and i + 10 share a planner, so each planner gets one Spanish and one English persona
+# per run; runs with offsets 0..9 give every persona every planner.
+# Sources: configs/experiments/cp1-main-mgsm.yaml (top-k k = 1, 2, 4, 8; threshold tau 0.9),
+# cp3-dllm-mgsm.yaml (one-per-word and random-paced at k = 4 and 8; PARD tau 0.9) and
+# cp4-dllm-mgsm.yaml (L2R = PARD tau 1.0). Exploratory course runs, never paper data.
+planners:
+  - {planner: topk, k: 1}                            # small k: one token per forward
+  - {planner: topk, k: 2}
+  - {planner: topk, k: 4}
+  - {planner: topk, k: 8}                            # large k
+  - {planner: topk, k: 8, grouping: one-per-word}    # large k, at most one piece per word
+  - {planner: topk, k: 8, grouping: random-paced}    # its control: same pace, random positions
+  - {planner: topk, k: 4, grouping: one-per-word}
+  - {planner: threshold, tau: 0.9}
+  - {planner: threshold-prefix, tau: 0.9}            # PARD
+  - {planner: threshold-prefix, tau: 1.0}            # L2R

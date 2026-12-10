@@ -77,6 +77,14 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--k", type=int, default=None)
     run.add_argument("--grouping", default=CO_REVEAL)
     run.add_argument("--server-max-new-tokens", type=int, default=128, help="per server reply")
+    run.add_argument(
+        "--planners",
+        type=Path,
+        default=None,
+        help="YAML list of planners (planner, tau or k, grouping); persona i asks for planner "
+        "(i + --planner-offset) mod their number, instead of --planner for everyone",
+    )
+    run.add_argument("--planner-offset", type=int, default=0)
     run.add_argument("--sessions-dir", type=Path, default=DEFAULT_SESSIONS)
     run.add_argument(
         "--allow-download",
@@ -107,6 +115,24 @@ def _settings(args: argparse.Namespace) -> dict:
         settings["k"] = args.k
     settings["max_new_tokens"] = args.server_max_new_tokens
     return settings
+
+
+def persona_planners(path: Path, persona_ids: list[str], offset: int = 0) -> dict[str, dict]:
+    """persona id -> its planner from a `planners:` YAML list, assigned in rotation: persona i gets
+    entry (i + offset) mod n, so runs with offsets 0..n-1 give every persona every planner."""
+    import yaml
+
+    planners = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("planners") or []
+    if not planners:
+        raise SystemExit(f"{path}: no planners listed")
+    allowed = {"planner", "tau", "k", "grouping"}
+    for entry in planners:
+        if not isinstance(entry, dict) or "planner" not in entry or set(entry) - allowed:
+            raise SystemExit(f"{path}: each planner needs 'planner' and only {sorted(allowed)}")
+    return {
+        pid: {"grouping": CO_REVEAL, **planners[(i + offset) % len(planners)]}
+        for i, pid in enumerate(persona_ids)
+    }
 
 
 def _dump(path: Path, obj) -> None:
@@ -181,6 +207,11 @@ def main(
     session.mkdir(parents=True, exist_ok=False)
     transcript = Transcript(session / "personas.jsonl")
     settings = _settings(args)
+    own = (
+        persona_planners(args.planners, [p.id for p in personas], args.planner_offset)
+        if args.planners
+        else None
+    )
     orch = Orchestrator(
         model,
         client,
@@ -190,12 +221,16 @@ def main(
         transcript=transcript,
         seed=args.seed,
         swap=args.swap_models,
+        persona_settings=own,
     )
     result = orch.run()
     describe = getattr(model, "describe", None)
     run = {
         **asdict(result),
         "settings": settings,
+        "persona_settings": own,
+        "planners_file": str(args.planners) if args.planners else None,
+        "planner_offset": args.planner_offset if args.planners else None,
         "budget": asdict(budget),
         "seed": args.seed,
         "swap_models": args.swap_models,
