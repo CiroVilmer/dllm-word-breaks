@@ -33,3 +33,13 @@ Los `--with` son efímeros: no agregan dependencias al proyecto. `check_numbers.
 - Figuras: las anotaciones de las figuras (valores, etiquetas, límites de ejes) se dibujan desde los CSV que indica `figures.py`; no se leen de los PNG. Las cifras de una figura se controlan así por su CSV de origen, que sí está en el registro.
 - `data/pdf_tables.json`: las celdas de cada tabla tal como se imprimen (lo escribe `build_pdf.py`). `data/raw_results.csv`: las celdas de la sección 2 (lo escribe `raw_results.py`).
 - `huecos-paper-resultados.pdf`: el reporte.
+
+## Límites del verificador
+
+- **Números de la prosa:** se comprueban por pertenencia al documento. Cada número con signo del PDF debe estar registrado y aparecer en el texto, pero un valor que también aparece en otra frase o tabla puede ocultar un valor equivocado en una oración. Las celdas de las tablas sí se comprueban por fila y en orden (`data/pdf_tables.json`), no la prosa.
+- **Figuras:** las anotaciones (valores, etiquetas y límites de ejes) las dibuja `figures.py` desde los mismos CSV que el registro, pero el verificador no las vuelve a leer ni compara el PNG con su CSV.
+- **Bootstrap de la sección 2:** los IC los produce `gap_h4.cell_rate`; el verificador comprueba que la estimación esté dentro de su IC, no recalcula el intervalo.
+- **Dígitos sueltos sin signo** (sección, `k = 4`, número de celda) están exentos, como en los reportes de ft-es.
+- **Pie de página:** cada página tiene el texto «Página N»; el verificador lo quita por ese texto, exactamente una vez por página. Si el texto del pie cambia, el verificador falla.
+- **Identificadores de decodificador** (p. ej. `ptau0.9-b32`) se comprueban como texto que existe en su archivo, no como valores numéricos.
+- **Versión de pypdf:** el verificador pasa con pypdf 6.9.1 y con la versión que resuelve `uv run --with pypdf` (7.3.1 al cierre de esta versión).

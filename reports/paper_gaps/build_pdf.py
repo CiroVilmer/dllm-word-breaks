@@ -37,12 +37,36 @@ import pdfkit  # noqa: E402
 
 pdfkit.HEADER = "Huecos del paper · resultados de las corridas (H2, H3, H4) · sin revisión humana"
 
-from pdfkit import TEXT_W, Doc, box, bullets, figure, heading, para  # noqa: E402
+from pdfkit import TEXT_W, box, bullets, figure, heading, para  # noqa: E402
+from pdfkit import Doc as _PdfkitDoc  # noqa: E402
 from pdfkit import btable as _btable  # noqa: E402
 from reportlab.lib.units import cm  # noqa: E402
 from reportlab.platypus import Spacer  # noqa: E402
 
 TABLES: list[dict] = []  # every table's cell strings, in document order (the checker reads them)
+
+
+class Doc(_PdfkitDoc):
+    """pdfkit's document with the page footer written as «Página N», so the checker can take the footer out by
+    its text (one per page) and not by its position or by a number that happens to be last on the page."""
+
+    def _decorate(self, canv, doc):
+        canv.saveState()
+        canv.setFont("Pala", 10)
+        canv.setFillColor(pdfkit.INK)
+        canv.drawCentredString(pdfkit.PAGE_W / 2, 1.3 * cm, f"Página {doc.page}")
+        canv.setFont("Pala-Bold", 7.4)
+        canv.setFillColor(pdfkit.RUST)
+        canv.drawCentredString(pdfkit.PAGE_W / 2, pdfkit.PAGE_H - 1.2 * cm, pdfkit.HEADER)
+        canv.setStrokeColor(pdfkit.RUST)
+        canv.setLineWidth(0.4)
+        canv.line(
+            pdfkit.MARGIN_X,
+            pdfkit.PAGE_H - 1.36 * cm,
+            pdfkit.PAGE_W - pdfkit.MARGIN_X,
+            pdfkit.PAGE_H - 1.36 * cm,
+        )
+        canv.restoreState()
 
 
 def _plain(c) -> str:
@@ -684,6 +708,23 @@ def build_story() -> list:
         "ru": (lit(PRE, "ru 6.0-8.6", "6.0", "f1"), lit(PRE, "ru 6.0-8.6", "8.6", "f1")),
     }
 
+    # the Holm labels of the C_L contrasts, per model and language: the sentences that describe them are built from
+    # these, so a label other than «sí» is described as it is (the current data are all «sí»)
+    h4_langs = ("es", "de", "fr", "ru")
+    h4_rel = {"Nemotron 3B": HN, "Fast-dLLM v2 7B": HV}
+    holm_raw = {
+        m: {lg: pick(f"{rel}/contrasts.csv", {"lang": lg})["label"] for lg in h4_langs}
+        for m, rel in h4_rel.items()
+    }
+    holm_words = {
+        m: {lg: label(f"{rel}/contrasts.csv", "label", lang=lg) for lg in h4_langs}
+        for m, rel in h4_rel.items()
+    }
+    all_yes = all(v == "yes" for m in holm_raw for v in holm_raw[m].values())
+
+    def by_label_text(model: str) -> str:
+        return ", ".join(f"{lg} «{holm_words[model][lg]}»" for lg in h4_langs)
+
     # ----- title and the review box
     st.append(para(TITLE, "title"))
     st.append(
@@ -717,9 +758,16 @@ def build_story() -> list:
             f"{M} H3, curva de τ de ft-es (descriptiva; la interpolación no tiene intervalo): a igual número de tokens por forward "
             f"(de {tok_lo} a {tok_hi}, rango común), M1 − M0 va de {m1m0_lo} a {m1m0_hi} y M2 − M0 de {m2m0_lo} a {m2m0_hi} en "
             f"exactitud MGSM-es. M2 − M1 cambia de signo a partir de {tok_row4_1} tokens por forward.",
-            f"{M} H4, palabras rotas en cinco lenguas: en las cuatro lenguas distintas del inglés y en los dos modelos, la subida "
-            f"de k = 1 a k = 4 excede la del inglés, con {IC} por encima de 0 y etiqueta «sí» tras Holm. La métrica está "
-            "<b>sin validar</b> fuera de español e inglés.",
+            (
+                f"{M} H4, palabras rotas en cinco lenguas: en las cuatro lenguas distintas del inglés y en los dos modelos, la subida "
+                f"de k = 1 a k = 4 excede la del inglés, con {IC} por encima de 0 y etiqueta «sí» tras Holm. La métrica está "
+                "<b>sin validar</b> fuera de español e inglés."
+                if all_yes
+                else f"{M} H4, palabras rotas en cinco lenguas, con las etiquetas de Holm de cada modelo. Nemotron 3B: "
+                f"{by_label_text('Nemotron 3B')}. Fast-dLLM v2 7B: {by_label_text('Fast-dLLM v2 7B')}. Solo donde la "
+                f"etiqueta es «sí» la subida excede la del inglés, con {IC} por encima de 0. La métrica está "
+                "<b>sin validar</b> fuera de español e inglés."
+            ),
         ]
     )
 
@@ -1108,8 +1156,9 @@ def build_story() -> list:
         [1.4, 4.2, 2.0, 4.2, 2.0],
         f"C_L = Δ_L − Δ_en, en palabras rotas por {per100} palabras, con {IC} pareado {M}.",
         f"Fuente: <i>contrasts.csv</i> de cada modelo. Etiquetas con Holm (cuatro lenguas por modelo): «sí» = el IC {p95} % del "
-        f"contraste está por encima de 0 y su p de Holm es menor que {alpha}; «no» = el IC {ci90} % queda dentro de ±{margin}, "
-        "y «no» tiene precedencia sobre «sí»; «invertido» = el IC está por debajo de 0; «no concluyente» en los demás casos. "
+        f"contraste está por encima de 0 y su p de Holm es menor que {alpha}; «invertido» = el IC {p95} % está por debajo de 0 "
+        f"y su p de Holm es menor que {alpha}; «no» = el IC {ci90} % queda dentro de ±{margin} (equivalencia), y «no» tiene "
+        "precedencia sobre «sí» y sobre «invertido», en ambos sentidos; «no concluyente» en los demás casos. "
         f"p de Holm = {p_holm_n} para es con Nemotron y {p_holm_v} con Fast-dLLM v2. Ningún remuestreo cruzó 0.",
         cov,
         font=7.8,
@@ -1371,7 +1420,16 @@ def build_story() -> list:
         para(
             "<b>Lectura preregistrada (fila 1, para los dos modelos).</b> "
             "<i>[fuente: preregistración]</i> Dice: el exceso de la subida no es específico del español; toda lengua probada con más palabras multi-token que el "
-            "inglés lo muestra, en los dos modelos (etiqueta «sí» para de, fr y ru). No dice: que la fertilidad cause el exceso (las "
+            + (
+                "inglés lo muestra, en los dos modelos (etiqueta «sí» para de, fr y ru). "
+                if all(holm_raw[m][lg] == "yes" for m in holm_raw for lg in ("de", "fr", "ru"))
+                else "inglés lo muestra. Etiquetas de Holm: Nemotron 3B: "
+                + by_label_text("Nemotron 3B")
+                + "; Fast-dLLM v2 7B: "
+                + by_label_text("Fast-dLLM v2 7B")
+                + ". "
+            )
+            + "No dice: que la fertilidad cause el exceso (las "
             "lenguas difieren en más que fertilidad), ni que el detector tenga la misma sensibilidad en todas las lenguas. La afirmación "
             "causal (pedazos de una palabra revelados juntos) queda donde R3 la probó: español con Fast-dLLM v2."
         )

@@ -20,8 +20,9 @@ What it does:
    in the text extracted from the PDF (after removing whitespace). A changed, moved or missing cell breaks it.
 4. Checks the numbers in the PDF text with their sign: every registered number must appear with its sign,
    and every number with a sign (or with more than one digit) must be registered. Only unsigned single digits
-   are exempt (section, design and cell numbers such as «k = 4»), as in the ft-es reports. Page footers and
-   the labels «Cuadro N» / «Figura N» (which must run 1..k in order) are removed first.
+   are exempt (section, design and cell numbers such as «k = 4»), as in the ft-es reports. The footer
+   «Página N» is taken out by its text (one per page), and the labels «Cuadro N» / «Figura N» (which must
+   run 1..k in order) are checked and removed.
 
 Figure annotations are not read from the PNGs: they are drawn from the CSVs in figures.py (see README).
 Exit code 0 when everything passes. Not reviewed by a human.
@@ -203,17 +204,19 @@ def check_entry(e: dict) -> None:
 
 
 def pdf_pages() -> list[str]:
+    """The text of each page without its footer. The footer is the text «Página N» (build_pdf.Doc), taken out
+    by that text: exactly one per page, and only that one. Nothing is taken out by position or by value."""
     from pypdf import PdfReader
 
     pages = []
     for i, p in enumerate(PdfReader(str(PDF)).pages, start=1):
-        text = (p.extract_text() or "").replace(" ", " ").replace("\xa0", " ")
-        # the footer: the page number alone on one line (the extraction may put it anywhere on the page)
-        lines = text.split("\n")
-        hits = [j for j, line in enumerate(lines) if line.strip() == str(i)]
-        if hits:
-            del lines[hits[-1]]
-        pages.append("\n".join(lines))
+        text = (p.extract_text() or "").replace(" ", " ").replace(" ", " ")
+        footer = f"Página {i}"
+        if text.count(footer) != 1:
+            fail(
+                f"page {i}: the footer {footer!r} occurs {text.count(footer)} times, expected once"
+            )
+        pages.append(text.replace(footer, "", 1))
     return pages
 
 
