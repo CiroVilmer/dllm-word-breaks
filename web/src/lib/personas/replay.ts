@@ -2,6 +2,8 @@
  * messages and the server's replies, each reply with its latency and failure marks read from the
  * stored records (design 2026-12-04). Pure: the page fetches the bundles and animates them. */
 
+import { describePlanner } from "../trace/planner.ts";
+
 /** `index`: the event's number in the session (the sessions API's), keys persona flags. */
 export type ThreadEvent = { kind: string; data: Record<string, unknown>; index?: number };
 
@@ -126,4 +128,23 @@ export function neighbors(ids: readonly string[], id: string): { prev: string | 
 export function endMark(reason: string | null | undefined): Mark | null {
   if (!reason || NORMAL_ENDS.has(reason)) return null;
   return { kind: "ended", label: `La conversación terminó por: ${reason}` };
+}
+
+// The settings' count rule as the run manifests name it (`top-k`, not the chat API's `topk`).
+const RULE_OF_SETTING: Readonly<Record<string, string>> = { topk: "top-k" };
+
+/** The planner a persona asked for, as the viewer labels it ("top-k k=8 · one-per-word",
+ * "PARD τ = 0,9"): its own (run.json `persona_settings`, personas.py --planners) or else the
+ * run's `settings`. Null when neither names a planner. */
+export function personaPlannerLabel(run: Readonly<Record<string, unknown>> | null | undefined, personaId: string): string | null {
+  const own = (run?.persona_settings as Record<string, Record<string, unknown>> | null | undefined)?.[personaId];
+  const settings = own ?? (run?.settings as Record<string, unknown> | undefined);
+  const planner = settings?.planner;
+  if (typeof planner !== "string") return null;
+  const rule = RULE_OF_SETTING[planner] ?? planner;
+  const grouping = typeof settings?.grouping === "string" ? settings.grouping : "co-reveal";
+  const params: Record<string, unknown> = {};
+  if (rule === "top-k" && settings?.k !== undefined) params.k = settings.k;
+  if (rule !== "top-k" && settings?.tau !== undefined) params.tau = settings.tau;
+  return describePlanner(`${rule} x ${grouping}`, params);
 }
