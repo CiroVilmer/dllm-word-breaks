@@ -1136,6 +1136,15 @@ export interface components {
             /** N Turns */
             n_turns: number;
             origin: components["schemas"]["ConversationOrigin"] | null;
+            /** Planner Name */
+            planner_name?: string | null;
+            /**
+             * Planner Params
+             * @default {}
+             */
+            planner_params: {
+                [key: string]: unknown;
+            };
             /** Title */
             title: string;
             /** Updated */

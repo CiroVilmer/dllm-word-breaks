@@ -1,5 +1,7 @@
 """Read-only chat store routes (no chat model) and typed chat routes in the OpenAPI export."""
 
+import json
+
 from fastapi.testclient import TestClient
 
 from dllm_planners.agents.client import ServerClient
@@ -176,3 +178,19 @@ def test_long_first_message_is_shortened(tmp_path):
     assert title_for([{"role": "user", "content": "a" * 200}], None).endswith("…")
     assert len(title_for([{"role": "user", "content": "a" * 200}], None)) <= 81
     assert title_for([], None) == "Conversación vacía"
+
+
+def test_a_conversation_names_the_planner_of_its_first_reply(tmp_path):
+    one_turn(tmp_path)
+    (run_dir,) = (tmp_path / "chat" / "runs").iterdir()
+    planner = json.loads((run_dir / "manifest.json").read_text())["planner"]
+    (summary,) = store_app(tmp_path).get("/api/chat-store/conversations").json()
+    assert summary["planner_name"] == planner["name"]
+    assert summary["planner_params"] == planner["count"]["params"]
+
+
+def test_a_conversation_without_a_readable_run_has_no_planner(tmp_path):
+    cid, _, _ = one_turn(tmp_path, FakeBackend(fail_on=frozenset({0})))
+    (summary,) = store_app(tmp_path).get("/api/chat-store/conversations").json()
+    assert summary["conversation_id"] == cid
+    assert summary["planner_name"] is None and summary["planner_params"] == {}
