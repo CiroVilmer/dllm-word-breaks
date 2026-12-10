@@ -67,6 +67,18 @@ test("comparable groups have two to four runs and come newest first", () => {
   assert.deepEqual(comparableGroups(groups).map((g) => g.group_key), ["new", "old"]);
 });
 
+test("a group with more than four runs is offered when its picked runs are two to four", () => {
+  const runs = [
+    pard("new-fast", 0.7, 256),
+    pard("new-safe", 0.9, 256),
+    pard("old-safe", 0.9, 256),
+    pard("long-fast", 0.7, 512),
+    pard("long-safe", 0.9, 512),
+  ];
+  const big = { ...group("big", []), runs };
+  assert.deepEqual(comparableGroups([big]).map((g) => g.group_key), ["big"]);
+});
+
 test("a group with a single planner is not offered", () => {
   const single = { ...group("single", []), runs: [pard("a", 0.9, 512), pard("b", 0.9, 256)] };
   assert.deepEqual(comparableGroups([single]), []);

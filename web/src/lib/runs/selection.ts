@@ -48,12 +48,20 @@ export function runsToCompare(runs: readonly GroupRun[]): GroupRun[] {
   return best.size >= MIN_COMPARE_RUNS ? [...best.values()] : [...runs];
 }
 
-/** Groups the comparator accepts whole (two to four runs) with at least two planners, newest run
- * first. Runs of a single planner can still be marked by hand in the runs table. */
+/** Groups whose runs to compare (runsToCompare) are two to four runs with at least two planners,
+ * newest run first. A group may hold more runs than that (repeats of a planner, other token
+ * limits): only the picked runs count. Runs of a single planner can still be marked by hand in the
+ * runs table. */
 export function comparableGroups(groups: readonly GroupSummary[]): GroupSummary[] {
   return groups
-    .filter((group) => group.runs.length >= MIN_COMPARE_RUNS && group.runs.length <= MAX_COMPARE_RUNS)
-    .filter((group) => new Set(group.runs.map(plannerOf)).size > 1)
+    .filter((group) => {
+      const picked = runsToCompare(group.runs);
+      return (
+        picked.length >= MIN_COMPARE_RUNS &&
+        picked.length <= MAX_COMPARE_RUNS &&
+        new Set(picked.map(plannerOf)).size > 1
+      );
+    })
     .map((group) => ({ group, newest: group.runs.reduce((a, run) => (run.created_at > a ? run.created_at : a), "") }))
     .sort((a, b) => b.newest.localeCompare(a.newest, "en"))
     .map(({ group }) => group);
