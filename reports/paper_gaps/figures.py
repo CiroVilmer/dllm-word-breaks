@@ -189,7 +189,7 @@ def fig_cl() -> None:
     ax.text(1.2, n - 0.45, "margen 1", fontsize=7.6, color=MUTED, va="bottom")
     ax.set_yticks(range(n))
     ax.set_yticklabels([f"{lang}" for lang in reversed(LANGS)], color=INK)
-    ax.set_xlabel("C_L = Δ_L − Δ_en, palabras partidas por 100 palabras (k = 4 frente a k = 1)")
+    ax.set_xlabel("C_L = Δ_L − Δ_en, palabras rotas por 100 palabras (k = 4 frente a k = 1)")
     ax.set_xlim(-0.5, 23.5)
     ax.set_ylim(-0.6, n - 0.2)
     ax.tick_params(axis="y", length=0)
@@ -256,12 +256,12 @@ def fig_delta_share() -> None:
         ax.set_xlim(0, 65)
         ax.set_ylim(-1, 22)
         grid(ax, "both")
-    axes[0].set_ylabel("Δ_L: subida de palabras partidas\npor 100 palabras (k = 4 − k = 1)")
+    axes[0].set_ylabel("Δ_L: subida de palabras rotas\npor 100 palabras (k = 4 − k = 1)")
     fig.text(
         0.0,
         -0.05,
         "Barras: IC 95 % de Δ_L (bootstrap pareado sobre los 200 problemas). Círculo vacío: en, la referencia.\n"
-        "Descriptivo (§3.4): cinco lenguas elegidas, sin p-valor. Métrica de palabras partidas sin validar.",
+        "Descriptivo (§3.4): cinco lenguas elegidas, sin p-valor. Métrica de palabras rotas sin validar.",
         color=MUTED,
         fontsize=7.4,
     )
@@ -271,7 +271,8 @@ def fig_delta_share() -> None:
 
 # ------------------------------------------------------------------ H4: word-mix decomposition
 def fig_mezcla() -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(8.4, 5.6), sharey=True)
+    # not sharey: each panel gets its own row labels and its own share (sharey would reuse one set of labels)
+    fig, axes = plt.subplots(1, 2, figsize=(8.4, 5.9))
     for ax, m in zip(axes, (NEMO, V2), strict=True):
         parts = rows(H4 / m / "word_mix_parts.csv")
         by = {}
@@ -281,8 +282,8 @@ def fig_mezcla() -> None:
         y = 0
         for lang in LANGS:
             for ref_key, ref_label in (
-                ("ref rates (en)", "rasgos en"),
-                ("lang rates", f"rasgos {lang}"),
+                ("ref rates (en)", "tasas de en"),
+                ("lang rates", f"tasas de {lang}"),
             ):
                 comp = by[(lang, ref_key, "composition")]
                 within = by[(lang, ref_key, "within")]
@@ -306,15 +307,18 @@ def fig_mezcla() -> None:
                         color=INK,
                     )
                 ylabels.append(
-                    (-y, f"{lang} · {ref_label} (parte {es_num(float(share['estimate']), 2)})")
+                    (
+                        -y,
+                        f"{lang} · {ref_label}\nparte {es_num(float(share['estimate']), 2)}",
+                    )
                 )
                 y += 1
             y += 0.45
         ax.set_yticks([p for p, _ in ylabels])
-        ax.set_yticklabels([t for _, t in ylabels], fontsize=7.4, color=INK)
+        ax.set_yticklabels([t for _, t in ylabels], fontsize=7.0, color=INK, linespacing=1.1)
         ax.axvline(0, color="#777777", lw=0.9)
         ax.set_title(NAME_H4[m], loc="left", fontsize=9)
-        ax.set_xlabel("partes con signo (palabras partidas por 100)")
+        ax.set_xlabel("partes con signo (palabras rotas por 100)")
         ax.set_xlim(-0.5, 22)
         ax.tick_params(axis="y", length=0)
         ax.spines["left"].set_visible(False)
@@ -343,8 +347,8 @@ def fig_mezcla() -> None:
     fig.text(
         0.0,
         -0.05,
-        "IC 95 % pareado sobre los problemas. «Part. mezcla» = composición / C_L. La participación depende fuertemente de la\n"
-        "referencia (rasgos en frente a rasgos de la lengua): no hay referencia preferida en la preregistración. Descriptivo, sin revisión humana.",
+        "IC 95 % pareado sobre los problemas. «parte» = composición / C_L. La participación depende fuertemente de la\n"
+        "referencia (tasas del inglés frente a tasas de la lengua): no hay referencia preferida en la preregistración. Descriptivo, sin revisión humana.",
         color=MUTED,
         fontsize=7.2,
     )

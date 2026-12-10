@@ -414,8 +414,8 @@ def build_story() -> list:
             [
                 "Nadie revisó estos números, las figuras, las etiquetas ni el texto. Los números salen de los archivos de "
                 "<i>results/paper-gaps/</i> y <i>results/ft-es/checkpoint-3/</i>, y cada uno se registra con su fuente. "
-                "El texto lo redactó un agente (Claude Code). La métrica de palabras partidas (<i>broken_words@2</i>) no "
-                "está validada: cada cifra de palabras partidas lleva esa advertencia.",
+                "El texto lo redactó un agente (Claude Code). La métrica de palabras rotas (<i>broken_words@2</i>) no "
+                "está validada: cada cifra de palabras rotas lleva esa advertencia.",
             ],
         )
     )
@@ -432,7 +432,7 @@ def build_story() -> list:
             f"{M} H3, curva de τ de ft-es (descriptiva; la interpolación no tiene intervalo): a igual número de tokens por forward "
             f"(de {tok_lo} a {tok_hi}, rango común), M1 − M0 va de {m1m0_lo} a {m1m0_hi} y M2 − M0 de {m2m0_lo} a {m2m0_hi} en "
             f"exactitud MGSM-es. M2 − M1 cambia de signo a partir de {tok_row4_1} tokens por forward.",
-            f"{M} H4, palabras partidas en cinco lenguas: en las cuatro lenguas distintas del inglés y en los dos modelos, la subida "
+            f"{M} H4, palabras rotas en cinco lenguas: en las cuatro lenguas distintas del inglés y en los dos modelos, la subida "
             f"de k = 1 a k = 4 excede la del inglés, con {IC} por encima de 0 y etiqueta «sí» tras Holm. La métrica está "
             "<b>sin validar</b> fuera de español e inglés.",
         ]
@@ -509,6 +509,8 @@ def build_story() -> list:
         para(
             f"{M} Costo: {l4_hours} L4-horas de decodificación. El VM estuvo encendido {vm_h} horas "
             "[fuente: RESULT.md, medido con <i>gcloud</i>], que incluyen la instalación, los reportes y la copia de los resultados. "
+            "El VM lo apagó alguien a mano después de la copia: el lanzador no lo apagó porque un proceso mantenía la GPU ocupada "
+            "[fuente: RESULT.md y RUNLOG.md]. "
             f"A una tarifa supuesta de {rate} USD/h, serían {usd} USD {H} (tarifa de tercero; no es una factura).",
         )
     )
@@ -653,8 +655,8 @@ def build_story() -> list:
         [2.2, 1.6, 1.6, 1.6, 1.8, 1.8, 1.8],
         f"Exactitud interpolada a igual tokens por forward, dentro del rango común ({lo_common} a {hi_common}) {M}.",
         "Fuente: <i>mgsm-es_e2_overlap.csv</i>. Interpolación lineal, <b>sin intervalo</b>: es descriptivo. Cada celda tiene un IC de "
-        "unos ±5-6 puntos, mayor que casi todas las diferencias. El RESULT.md de ft-es muestra seis filas; el CSV tiene siete, y la "
-        f"fila de {tok_row2} tokens (punto de M1 a τ {t09}) falta en el RESULT.md.",
+        "unos ±5-6 puntos, mayor que casi todas las diferencias. Siete filas, como en el CSV; la de "
+        f"{tok_row2} tokens es el punto de M1 a τ {t09} (el RESULT.md de ft-es la incluye desde su corrección).",
         cov,
         align_right=(0, 1, 2, 3, 4, 5, 6),
         font=7.6,
@@ -738,14 +740,14 @@ def build_story() -> list:
             "τ",
             f"Respuestas en el tope ({cap512})",
             "Respuestas vacías",
-            f"Palabras partidas por {per100} (sin validar)",
+            f"Palabras rotas por {per100} (sin validar)",
             "Decodificación, s",
         ],
         pc_rows,
         [1.4, 2.6, 3.0, 2.4, 3.6, 2.6],
-        f"Por celda: longitud, salidas vacías, palabras partidas y tiempo {M}.",
+        f"Por celda: longitud, salidas vacías, palabras rotas y tiempo {M}.",
         "Conteos de <i>items.csv</i> (<i>truncated</i> y <i>n_content</i>); las celdas de τ 0,9 salen de <i>results/ft-es-c1-mgsm-es/items.csv</i>. "
-        f"Palabras partidas = non_word + splice por {per100} palabras, Zipf τ {zipf}, de <i>summary_broken_words_v2.csv</i>; la métrica no está "
+        f"Palabras rotas = non_word + splice por {per100} palabras, Zipf τ {zipf}, de <i>summary_broken_words_v2.csv</i>; la métrica no está "
         "validada. Segundos de decodificación: de RESULT.md (mtime de la última muestra menos el del manifiesto, sin carga del modelo; "
         "adapter PEFT sin fusionar, así que no dicen nada sobre velocidad con pesos fusionados).",
         cov,
@@ -766,11 +768,11 @@ def build_story() -> list:
     )
 
     # ----- 5 H4
-    st.append(heading("H4: palabras partidas en cinco lenguas", 1, "5"))
+    st.append(heading("H4: palabras rotas en cinco lenguas", 1, "5"))
     st.append(
         para(
             f"{M} Diseño (preregistración, H4): MGSM en cinco lenguas (es, en, de, fr, ru), {n200} problemas por lengua y modelo, "
-            "k = 1 y k = 4 de co-reveal top-k, greedy, semilla 0, 0-shot con razonamiento nativo. La métrica es palabras partidas = "
+            "k = 1 y k = 4 de co-reveal top-k, greedy, semilla 0, 0-shot con razonamiento nativo. La métrica es palabras rotas = "
             f"non_word + splice por {per100} palabras (<i>broken_words@2</i>, Zipf τ {zipf}), <b>sin validar</b> fuera de es y en. El contraste "
             "es C_L = Δ_L − Δ_en: el exceso de la subida (k = 4 menos k = 1) de la lengua L sobre la de inglés, con bootstrap pareado "
             f"sobre problemas ({n_boot} remuestreos, semilla 0), margen {margin} y Holm sobre las cuatro lenguas de cada modelo."
@@ -812,7 +814,7 @@ def build_story() -> list:
         ],
         ca_rows,
         [1.4, 4.2, 2.0, 4.2, 2.0],
-        f"C_L = Δ_L − Δ_en, en palabras partidas por {per100} palabras, con {IC} pareado {M}.",
+        f"C_L = Δ_L − Δ_en, en palabras rotas por {per100} palabras, con {IC} pareado {M}.",
         f"Fuente: <i>contrasts.csv</i> de cada modelo. Etiqueta «sí» = el contraste supera el margen {margin} tras Holm (cuatro "
         f"lenguas por modelo). p de Holm = {p_holm_n} (Nemotron) y {p_holm_v} (Fast-dLLM v2) en todas las lenguas. Ningún remuestreo cruzó 0.",
         cov,
@@ -849,18 +851,18 @@ def build_story() -> list:
     st += btable(
         [
             "Lengua",
-            "Nemotron: palabras partidas, k = 1 / k = 4",
+            "Nemotron: palabras rotas, k = 1 / k = 4",
             "Δ_L [IC 95 %]",
             "Multi-token, k = 1 (%)",
             "Exactitud, k = 1 / k = 4",
-            "Fast-dLLM v2: palabras partidas, k = 1 / k = 4",
+            "Fast-dLLM v2: palabras rotas, k = 1 / k = 4",
             "Δ_L [IC 95 %]",
             "Multi-token, k = 1 (%)",
             "Exactitud, k = 1 / k = 4",
         ],
         cc_rows,
         [1.9, 2.1, 2.3, 1.6, 2.0, 2.1, 2.3, 1.6, 2.0],
-        f"Palabras partidas por {per100} palabras, subida Δ_L, parte de palabras multi-token y exactitud por lengua y modelo {M}.",
+        f"Palabras rotas por {per100} palabras, subida Δ_L, parte de palabras multi-token y exactitud por lengua y modelo {M}.",
         f"Fuente: <i>cells.csv</i> y <i>rises.csv</i> de cada modelo. Métrica sin validar. Fast-dLLM v2 a k = 1 en ru: n = {n_ru_k1} "
         f"muestras con palabras puntuables (de {n_ru_all}); {n_ru_missing} respuestas sin palabras puntuables, que según una lectura de "
         "un subagente están en inglés (no verificado con herramienta). Por eso el valor y la Δ de ru de Fast-dLLM v2 mezclan un cambio de "
@@ -883,8 +885,8 @@ def build_story() -> list:
     for rel, mname in ((HN, "Nemotron 3B"), (HV, "Fast-dLLM v2 7B")):
         for lang in ("es", "de", "fr", "ru"):
             for ref_key, ref_txt in (
-                ("ref rates (en)", "rasgos del inglés"),
-                ("lang rates", "rasgos de la lengua"),
+                ("ref rates (en)", "tasas del inglés"),
+                ("lang rates", "tasas de la lengua"),
             ):
                 comp = ci(
                     f"{rel}/word_mix_parts.csv",
@@ -924,7 +926,7 @@ def build_story() -> list:
         ],
         mx_rows,
         [2.4, 1.2, 3.2, 3.4, 3.4, 2.4],
-        f"Descomposición de la mezcla de palabras para C_L, en palabras partidas por {per100} palabras con signo {M}.",
+        f"Descomposición de la mezcla de palabras para C_L, en palabras rotas por {per100} palabras con signo {M}.",
         "Fuente: <i>word_mix_parts.csv</i> de cada modelo. Composición: la lengua tiene más palabras multi-token. Dentro de grupo: la lengua "
         "parte más a igual número de tokens. La parte depende fuertemente de la referencia: con las tasas del inglés y con las de la "
         "propia lengua salen valores muy distintos. La preregistración no prefiere ninguna referencia, así que se reportan las dos.",
@@ -1064,15 +1066,16 @@ def build_story() -> list:
             "de un subagente, no verificada con herramienta. Por eso el valor y la Δ de ru mezclan un cambio de idioma de respuesta. Sin esos "
             "ítems, cualquier sensibilidad sería exploratoria.",
             f"{NP} Fast-dLLM v2 a k = 4: la exactitud con <i>final_answer</i> cae a {fd_acc[0]} (es), {fd_acc[1]} (de), {fd_acc[2]} (fr) y "
-            f"{fd_acc[3]} (ru). En de, {loop_de} de las muestras están en bucle. Las palabras partidas de k = 4 se miden sobre texto "
+            f"{fd_acc[3]} (ru). En de, {loop_de} de las muestras están en bucle. Las palabras rotas de k = 4 se miden sobre texto "
             "degradado, donde los duplicados diluyen la tasa por palabra; la preregistración lo advierte (apartado de puntuaciones).",
             f"{NP} {H} Nemotron en inglés con <i>flexible-extract</i>: {flex_k1} (k = 1) y {flex_k4} (k = 4), frente a {fin_k1} y {fin_k4} con "
             "<i>final_answer</i>, en la corrida vieja y en la nueva. Lo más probable es un problema del extractor (H5, sin validar), no del modelo.",
-            f"{M} Piso del detector a k = 1 en Nemotron (palabras partidas por {per100}): en {fl['en']}, es {fl['es']}, de {fl['de']} y ru {fl['ru']}. "
-            f"El RESULT.md los llama consistentes con el piso AR de la preregistración (en {fl_en}, fr {fl_fr}, es {fl_es}, ru {fl_ru}, "
-            f"de {fl_de}). Los de y ru de k = 1 son casi el doble de ese piso, así que «consistente» es una lectura más débil de lo que el RESULT.md dice.",
-            "La métrica de palabras partidas no está validada: no hay etiquetas humanas fuera de español e inglés. H1 (validar las hojas "
-            "existentes) sigue pendiente. Toda cifra de palabras partidas de este reporte lleva esa advertencia.",
+            f"{M} Piso del detector a k = 1 en Nemotron (palabras rotas por {per100}): en {fl['en']}, es {fl['es']}, de {fl['de']} y ru {fl['ru']}. "
+            f"El piso AR de la preregistración es en {fl_en}, fr {fl_fr}, es {fl_es}, ru {fl_ru} y de {fl_de}. Los de y ru de k = 1 "
+            "están casi al doble de ese piso; el RESULT.md (corregido) lo lee como hipótesis: k = 1 ya rompe algunas palabras allí, "
+            "o las dos corridas difieren en sus salidas.",
+            "La métrica de palabras rotas no está validada: no hay etiquetas humanas fuera de español e inglés. H1 (validar las hojas "
+            "existentes) sigue pendiente. Toda cifra de palabras rotas de este reporte lleva esa advertencia.",
             f"Una semilla, {n200} problemas por lengua, greedy: no hay variación entre semillas. H7 (variación entre corridas) sigue "
             "abierta: la lectura de H2 y de la réplica de lote no aísla una sola causa, y la decisión es de Ciro.",
             f"{H} En la réplica de lote de Fast-dLLM v2 a k = 4, la diferencia de es es de "
@@ -1086,11 +1089,14 @@ def build_story() -> list:
     st.append(heading("Fuentes y diferencias entre fuentes", 1, "7"))
     st += bullets(
         [
-            "Diferencia: el RESULT.md de H4 dice «consistente» con el piso AR, pero los valores de k = 1 de de y ru son casi el doble (sección 6).",
-            f"Diferencia: el RESULT.md de ft-es checkpoint 3 muestra seis filas en la interpolación; el CSV tiene siete (falta {tok_row2}).",
-            f"Diferencia: el RUNLOG.md termina con «no se detiene el VM»; el tiempo de apagado ({vm_h} h) viene del RESULT.md, medido con <i>gcloud</i>.",
-            "Diferencia: el driver 580.178.04 aparece en los <i>launch-env.txt</i> de comparación de checkpoint 1 y 2. El de checkpoint 2 dice "
-            "que se midió en la VM de otra persona, no en <i>fs-l4</i>; así que «driver de las VM anteriores» es una inferencia.",
+            f"Correcciones: las tres diferencias de fuentes de la primera versión (piso AR, la fila de {tok_row2} tokens de ft-es y "
+            "la parada del VM) quedaron corregidas en los RESULT.md; este reporte ya las refleja.",
+            f"Procedencia del driver {drv_old}: está en los <i>launch-env.txt</i> de comparación de checkpoint 1 a 4, de ft-es checkpoint 1 y 2 "
+            "y de Nemotron checkpoint 1. Esos archivos registran la ruta de uv del usuario: <i>franco</i> (<i>/home/franco/.local/bin/uv</i>) "
+            "en checkpoint 2 a 4, ft-es 1 y 2, y Nemotron 1; <i>cvilmer</i> en checkpoint 1. Ninguno registra el nombre de la VM. "
+            "Que el usuario franco corresponde a <i>fs-l4</i>, la VM de Franco, se apoya en el RESULT.md de checkpoint 2 («Franco's GCP L4 VM») "
+            "y en la preregistración de H2 a H4, que atribuye el dato a los <i>launch-env.txt</i>; esos archivos no contienen el nombre de la VM. "
+            "Checkpoint 1 corresponde a <i>dllm-research-l4</i>, la VM de Ciro, según la preregistración.",
             "Archivos leídos: <i>results/paper-gaps/RESULT.md</i>, <i>RUNLOG.md</i>, <i>setup_vm.log</i>, <i>h2/</i>, <i>h3/</i>, <i>h4/</i> "
             "(CSV y JSON); <i>results/ft-es/checkpoint-3/RESULT.md</i> y su <i>tables/report-20261210T001403Z/</i>; <i>results/ft-es-c3-tau/</i>; "
             "<i>results/ft-es-c1-mgsm-es/</i>; los <i>items.csv</i> de cada spec; <i>results/comparison-final/checkpoint-1/tables/table37.md</i>; "
