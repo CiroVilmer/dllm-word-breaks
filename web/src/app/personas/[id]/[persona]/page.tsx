@@ -9,7 +9,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { formatStamp, personaEndInfo } from "@/lib/agents/stops";
 import { apiForServer, load, type SampleBundle } from "@/lib/api/client";
 import { flaggedReplies, forPersona } from "@/lib/personas/failures";
-import { buildTurns, endMark, neighbors } from "@/lib/personas/replay";
+import { buildTurns, endMark, neighbors, personaPlannerLabel } from "@/lib/personas/replay";
 import { decodeSegment, personaReplayHref, personaSessionHref } from "@/lib/routes";
 
 const LANGS: Record<string, string> = { es: "español", en: "inglés" };
@@ -54,6 +54,7 @@ export default async function PersonaReplayPage(props: PageProps<"/personas/[id]
     thread.id,
   );
   const end = personaEndInfo(thread.ended);
+  const planner = personaPlannerLabel(session.data.run as Record<string, unknown> | null, thread.id);
   const failures = session.data.failures;
   const view = complete ? "?vista=completa" : "";
   return (
@@ -128,6 +129,11 @@ export default async function PersonaReplayPage(props: PageProps<"/personas/[id]
               <span className={c.chip}>
                 responde <strong>{s.server_model ?? "—"}</strong>
               </span>
+              {planner ? (
+                <span className={c.chip} title="El planner que pidió esta persona">
+                  planner <strong>{planner}</strong>
+                </span>
+              ) : null}
               <span className={c.chip} title="El modelo que hace de usuario simulado">
                 persona con <strong>{s.persona_model ?? "—"}</strong>
               </span>

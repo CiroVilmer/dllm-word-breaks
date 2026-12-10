@@ -72,6 +72,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat-store/planner-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Planner Stats
+         * @description Per model and planner: tokens kept per forward and broken words per 100 words
+         *     (broken_words@2) of the stored replies, overall and per persona language, with 95%
+         *     bootstrap CIs over conversations. Exploratory: simulated users, never paper data.
+         */
+        get: operations["get_planner_stats_api_chat_store_planner_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat-store/requests/{request_id}/bundle": {
         parameters: {
             query?: never;
@@ -1812,6 +1834,40 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * PlannerStat
+         * @description The stored replies of one planner on one model, scored as in the committed reports:
+         *     tokens kept per reveal forward, and broken_words@2 per 100 words in the persona's language.
+         *     Exploratory: simulated conversations, never paper data.
+         */
+        PlannerStat: {
+            /** Broken Per 100 */
+            broken_per_100: number | null;
+            /** Broken Per 100 Ci95 */
+            broken_per_100_ci95: (number | null)[];
+            /** Cut At Limit */
+            cut_at_limit: number | null;
+            /** Lang */
+            lang: string;
+            /** Model Key */
+            model_key: string;
+            /** N Conversations */
+            n_conversations: number;
+            /** N Replies */
+            n_replies: number;
+            /** N Scored */
+            n_scored: number;
+            /** Planner Name */
+            planner_name: string;
+            /** Planner Params */
+            planner_params: {
+                [key: string]: unknown;
+            };
+            /** Tokens Per Forward */
+            tokens_per_forward: number | null;
+            /** Tokens Per Forward Ci95 */
+            tokens_per_forward_ci95: (number | null)[];
+        };
         /** PlannersOut */
         PlannersOut: {
             /** Groupings */
@@ -2982,6 +3038,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_planner_stats_api_chat_store_planner_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannerStat"][];
                 };
             };
         };

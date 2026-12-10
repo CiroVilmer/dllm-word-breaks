@@ -59,6 +59,10 @@ class RunResult:
     wall_s: float
 
 
+# the keys of a planner: a persona's own planner replaces all of them, so no tau is left on a top-k
+PLANNER_KEYS = ("planner", "tau", "k", "grouping")
+
+
 class _HardStop(Exception):
     def __init__(self, reason: str) -> None:
         self.reason = reason
@@ -85,11 +89,15 @@ class Orchestrator:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         swap: bool = False,
+        persona_settings: dict[str, dict] | None = None,
     ) -> None:
         self.model = model
         self.client = client
         self.personas = list(personas)
         self.settings = dict(settings)
+        # persona id -> its own planner (count rule, its tau or k, grouping), replacing the run's;
+        # the rest of the settings (max_new_tokens) stay the run's. Personas not listed keep it.
+        self.persona_settings = {pid: dict(s) for pid, s in (persona_settings or {}).items()}
         self.budget = budget or RunBudget()
         self.transcript = transcript
         self.seed = seed
@@ -179,6 +187,7 @@ class Orchestrator:
             "start",
             info=info,
             settings=self.settings,
+            persona_settings={p.id: self._settings_for(p.id) for p in self.personas},
             personas=[asdict(p) for p in self.personas],
             budget=asdict(self.budget),
             seed=self.seed,
@@ -212,13 +221,28 @@ class Orchestrator:
         if self.swap:  # the persona model writes first: the server must not hold its model
             self._swap("server_release", self.client.release_model)
 
+    def _settings_for(self, persona_id: str) -> dict:
+        """The decode settings a persona posts with: the run's, or its own planner over them."""
+        own = self.persona_settings.get(persona_id)
+        if not own:
+            return dict(self.settings)
+        kept = {k: v for k, v in self.settings.items() if k not in PLANNER_KEYS}
+        return {**kept, **own}
+
     def _settings_problems(self, model_key: str) -> list[str]:
-        """The server's own checks, run before anything is posted (same `validate_settings`)."""
-        try:
-            settings = DecodeSettings(**{**self.settings, "seed": self.seed})
-        except TypeError as exc:
-            return [str(exc)]
-        return validate_settings(model_key, settings)
+        """The server's own checks, run before anything is posted (same `validate_settings`), for
+        the run's settings and every persona's own planner."""
+        problems = []
+        candidates = [(None, self.settings)] + [
+            (p.id, self._settings_for(p.id)) for p in self.personas if p.id in self.persona_settings
+        ]
+        for pid, raw in candidates:
+            try:
+                found = validate_settings(model_key, DecodeSettings(**{**raw, "seed": self.seed}))
+            except TypeError as exc:
+                found = [str(exc)]
+            problems += [f"persona {pid}: {m}" if pid else m for m in found]
+        return problems
 
     def _stop_reason(self, rounds: int) -> str | None:
         b = self.budget
@@ -325,7 +349,7 @@ class Orchestrator:
         for j in order:
             slot, msg = to_post[j]
             seed = self.seed + SEED_STRIDE * slot.index + slot.state.turns
-            settings = {**self.settings, "seed": seed}
+            settings = {**self._settings_for(slot.state.persona.id), "seed": seed}
             try:
                 if delays[j] > waited:
                     self.sleep(delays[j] - waited)

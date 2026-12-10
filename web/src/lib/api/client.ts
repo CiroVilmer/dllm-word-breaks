@@ -37,6 +37,7 @@ export type ConversationSummary = components["schemas"]["ConversationSummary"];
 export type ConversationDetail = components["schemas"]["ConversationDetail"];
 export type ApprovalOut = components["schemas"]["ApprovalOut"];
 export type ChatTurn = components["schemas"]["ChatTurn"];
+export type PlannerStat = components["schemas"]["PlannerStat"];
 export type ChatInfo = components["schemas"]["ChatInfo"];
 export type PlannersOut = components["schemas"]["PlannersOut"];
 export type ServerRecordOut = components["schemas"]["ServerRecordOut"];
@@ -169,6 +170,7 @@ export function createApiClient(
       get<PersonaSessionDetail>(`/api/persona-sessions/${encodeURIComponent(sessionId)}`),
     listConcepts: () => get<ConceptOut[]>("/api/concepts"),
     listChatConversations: () => get<ConversationSummary[]>("/api/chat-store/conversations"),
+    chatPlannerStats: () => get<PlannerStat[]>("/api/chat-store/planner-stats"),
     getChatConversation: (conversationId: string) =>
       get<ConversationDetail>(
         `/api/chat-store/conversations/${encodeURIComponent(conversationId)}`,

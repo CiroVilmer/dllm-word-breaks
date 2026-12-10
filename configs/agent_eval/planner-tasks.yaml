@@ -1,0 +1,45 @@
+# Agent tasks where the agent itself asks the dLLM server for different planners and compares them
+# with its tools (generate, score_broken_words, compare), 2026-12-10, for the AI Fest. Run with
+# `agent.py eval --tasks configs/agent_eval/planner-tasks.yaml`. The numbers are new (no committed
+# answer), so the grade checks where they came from: every generation and the comparison must have
+# succeeded. The agent's compare uses broken_words@1 (a Spanish lexicon), so the prompts are in
+# Spanish. Exploratory, never paper results.
+tasks:
+  - id: k-small-vs-large
+    prompt: >-
+      Generate one Spanish answer to 'Explicá en dos oraciones por qué el cielo es azul.' with
+      max_new_tokens 64 using topk k 1, and another one using topk k 8 (both with grouping
+      co-reveal). Then compare the two generations: which planner keeps more tokens per reveal
+      forward, and which one has the higher broken-word rate?
+    numbers: []
+    tolerance: 0.01
+    must_mention: []
+    must_cite: []
+    max_generations: 2
+    must_call: [generate, generate, compare]
+
+  - id: large-k-grouping
+    prompt: >-
+      Generate one Spanish answer to 'Contame en dos oraciones qué es la fotosíntesis.' with
+      max_new_tokens 64 using topk k 8 with grouping co-reveal, and another one using topk k 8
+      with grouping one-per-word. Then compare them: does one-per-word lower the broken-word rate,
+      and how much speed (kept tokens per reveal forward) does it give up?
+    numbers: []
+    tolerance: 0.01
+    must_mention: []
+    must_cite: []
+    max_generations: 2
+    must_call: [generate, generate, compare]
+
+  - id: pard-vs-large-k
+    prompt: >-
+      Generate one Spanish answer to '¿Qué es un número primo? Respondé en dos oraciones.' with
+      max_new_tokens 64 using threshold-prefix tau 0.9 (PARD), and another one using topk k 8
+      with grouping co-reveal. Then compare them: which planner breaks fewer words, and which one
+      is faster in kept tokens per reveal forward?
+    numbers: []
+    tolerance: 0.01
+    must_mention: []
+    must_cite: []
+    max_generations: 2
+    must_call: [generate, generate, compare]

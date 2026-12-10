@@ -182,3 +182,55 @@ def test_failures_flags_every_reply_from_the_chat_store(tmp_path, capsys):
     assert failures["counts"]["by_kind"]["broken_word"] == 3
     assert out[str(session)]["flagged"] == 3
     assert "3 of 3 replies flagged" in capsys.readouterr().out
+
+
+def test_planners_rotate_over_personas(tmp_path):
+    path = tmp_path / "planners.yaml"
+    path.write_text(
+        "planners:\n"
+        "  - {planner: topk, k: 1}\n"
+        "  - {planner: topk, k: 8, grouping: one-per-word}\n"
+        "  - {planner: threshold-prefix, tau: 0.9}\n",
+        encoding="utf-8",
+    )
+    own = load().persona_planners(path, ["a", "b", "c", "d"], offset=1)
+    assert [own[p].get("k") for p in "abcd"] == [8, None, 1, 8]
+    assert own["a"]["grouping"] == "one-per-word" and own["b"]["grouping"] == "co-reveal"
+
+
+def test_run_with_planners_posts_each_personas_own(tmp_path):
+    planners = tmp_path / "planners.yaml"
+    planners.write_text(
+        "planners:\n  - {planner: topk, k: 2}\n  - {planner: threshold-prefix, tau: 1.0}\n",
+        encoding="utf-8",
+    )
+    from tests.support.serving_fakes import FakeBackend
+
+    backend = FakeBackend()
+    http, worker = make_server(tmp_path, backend)
+    try:
+        load().main(
+            [
+                "run",
+                "--personas",
+                str(personas_file(tmp_path)),
+                "--sessions-dir",
+                str(tmp_path / "s"),
+                "--planners",
+                str(planners),
+            ],
+            model=ScriptedChatModel(["¿Y?"]),
+            http=http,
+        )
+    finally:
+        worker.stop()
+    (session,) = (tmp_path / "s").iterdir()
+    run = json.loads((session / "run.json").read_text())
+    assert run["persona_settings"]["a"]["planner"] == "topk"
+    assert run["persona_settings"]["b"] == {
+        "planner": "threshold-prefix",
+        "tau": 1.0,
+        "grouping": "co-reveal",
+    }
+    planners_used = {r.settings.planner for r in backend.requests.values()}
+    assert planners_used == {"topk", "threshold-prefix"}

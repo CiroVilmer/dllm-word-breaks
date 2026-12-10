@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildTurns, endMark, neighbors, truncated, type ThreadEvent } from "./replay.ts";
+import { buildTurns, endMark, neighbors, personaPlannerLabel, truncated, type ThreadEvent } from "./replay.ts";
 
 const record = (status: string, extra: Record<string, unknown> = {}) => ({
   request_id: "r1",
@@ -111,4 +111,18 @@ test("neighbors gives the persona before and after, null at the ends or when unk
   assert.deepEqual(neighbors(["a", "b", "c"], "a"), { prev: null, next: "b" });
   assert.deepEqual(neighbors(["a", "b", "c"], "c"), { prev: "b", next: null });
   assert.deepEqual(neighbors(["a"], "x"), { prev: null, next: null });
+});
+
+test("a persona's planner is its own when it asked for one, else the run's", () => {
+  const run = {
+    settings: { planner: "threshold-prefix", tau: 0.9, grouping: "co-reveal", max_new_tokens: 256 },
+    persona_settings: {
+      "es-cocina": { planner: "topk", k: 8, grouping: "one-per-word" },
+      "es-viaje": { planner: "threshold-prefix", tau: 1.0, grouping: "co-reveal" },
+    },
+  };
+  assert.equal(personaPlannerLabel(run, "es-cocina"), "top-k k=8 · one-per-word");
+  assert.equal(personaPlannerLabel(run, "es-viaje"), "L2R (PARD τ = 1,0)");
+  assert.equal(personaPlannerLabel({ settings: run.settings }, "en-books"), "PARD τ = 0,9");
+  assert.equal(personaPlannerLabel(null, "x"), null);
 });

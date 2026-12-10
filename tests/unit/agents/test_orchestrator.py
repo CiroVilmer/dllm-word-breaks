@@ -420,3 +420,38 @@ def test_swap_run_stopped_mid_round_still_frees_the_gpu(tmp_path):
     assert result.stop_reason == "server_unavailable"
     assert log.index("server_load") < log.index("post")  # stopped with the server's model loaded
     assert log[-2:] == ["persona_release", "server_release_unheld"]
+
+
+# ---- each persona asks for its own planner (--planners, 2026-12-10) ----------------------------
+
+
+def test_each_persona_posts_with_its_own_planner(tmp_path):
+    client = FakeClient()
+    own = {"p1": {"planner": "topk", "k": 8, "grouping": "one-per-word"}}
+    result, events, _ = run(tmp_path, [persona(0), persona(1)], client, persona_settings=own)
+    assert result.stop_reason == "all_ended"
+    # the fake gives both conversations one id; the seed names the persona (SEED_STRIDE = 1000)
+    first = [p["settings"] for p in client.posts if p["settings"]["seed"] < 1000]
+    second = [p["settings"] for p in client.posts if p["settings"]["seed"] >= 1000]
+    assert first and second
+    # p0 keeps the run's planner; p1's planner replaces the count and grouping rule (no tau left)
+    assert all(s["planner"] == "threshold-prefix" and s["tau"] == 0.9 for s in first)
+    assert all(
+        s["planner"] == "topk"
+        and s["k"] == 8
+        and s["grouping"] == "one-per-word"
+        and "tau" not in s
+        for s in second
+    )
+    assert all(s["max_new_tokens"] == 64 for s in first + second)
+    (start,) = kinds(events, "start")
+    assert start["persona_settings"]["p1"]["planner"] == "topk"
+    assert start["persona_settings"]["p0"]["planner"] == "threshold-prefix"
+
+
+def test_an_invalid_persona_planner_ends_the_run_before_posting(tmp_path):
+    client = FakeClient()
+    own = {"p0": {"planner": "topk"}}
+    result, events, _ = run(tmp_path, [persona(0)], client, persona_settings=own)
+    assert result.stop_reason == "invalid_settings" and client.posts == []
+    assert any("p0" in w["message"] and "needs k" in w["message"] for w in kinds(events, "warning"))
