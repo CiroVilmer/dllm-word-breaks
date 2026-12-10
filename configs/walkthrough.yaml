@@ -1,10 +1,10 @@
 # Sessions replayed by the "Cómo funciona" page (engineering project). Recorded data only.
 agent:
   sessions_root: runs/s004/agent-sessions
-  session: 20261210T010003055036Z-eval/new-run-tau   # 2026-12-10, s004 labo-18, Qwen 7B, approval typed by Franco in the terminal
-  chat_dir: runs/s004/chat-20261210
+  session: 20261210T024932718581Z-eval/new-run-tau   # 2026-12-10 02:49 UTC, s004 labo-20, Qwen 7B, loop with reply trim (5030ff4), approval typed by Franco in the terminal
+  chat_dir: runs/s004/chat-20261210T024828Z
   stand: true
-  note_es: "Sesión del 10-dic en s004 (Qwen 7B). La aprobación la escribió una persona en la terminal (--approve-via cli): la red del laboratorio no deja que la página web llegue a s004. El agente no escribió un plan antes de llamar a las herramientas."
+  note_es: "Sesión del 10-dic en s004 (Qwen 7B), grabada de nuevo con el loop que recorta las respuestas. La aprobación la escribió una persona en la terminal (--approve-via cli): la red del laboratorio no deja que la página web llegue a s004. El agente no escribió un plan antes de llamar a las herramientas."
 personas:
   sessions_root: runs/s004/persona-sessions
   session: 20261204T200022519419Z
