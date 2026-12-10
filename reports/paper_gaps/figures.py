@@ -358,20 +358,32 @@ def fig_mezcla() -> None:
 
 # ------------------------------------------------------------------ raw results: word breaks against tokens/forward
 RAW = ROOT / "reports/paper_gaps/data/raw_results.csv"
+LANG_ORDER = ("es", "en", "de", "fr", "ru")
 LANG_COLOR = {"es": "#d1495b", "en": "#2e86ab", "de": "#edae49", "fr": "#00a676", "ru": "#7b2cbf"}
+# decoder family: marker shape; lines join only points of the same family (solid for top-k, dashed for
+# the left-to-right prefix family and the M0 tau sweep); AR and threshold are standalone markers
+FAMILY_MARK = {"topk": "o", "prefix": "s", "sweep": "s", "ar": "^", "thr": "D"}
+FAMILY_NAME = {
+    "topk": "top-k, co-reveal por confianza (línea continua)",
+    "prefix": "prefijo izquierda-derecha: L2R, PARD (línea discontinua)",
+    "sweep": "barrido τ de M0, prefijo (línea discontinua, marcador hueco)",
+    "ar": "AR (sin línea)",
+    "thr": "umbral τ 0,9, confianza, no prefijo (sin línea)",
+}
 SHORT = {
-    "AR (ar-b32)": "AR",
-    "L2R τ 1.0 (ptau1.0-b32)": "L2R",
-    "L2R τ 1.0 (ptau1.0-b16)": "L2R",
     "top-k k = 1 (k1-b32)": "k1",
-    "top-k k = 1 (k1-b16)": "k1",
     "top-k k = 2 (k2-b32)": "k2",
-    "top-k k = 2 (k2-b16)": "k2",
-    "PARD τ 0.9 (ptau0.9-b32)": "PARD",
-    "PARD τ 0.9 (ptau0.9-b16)": "PARD",
     "top-k k = 4 (k4-b32)": "k4",
+    "top-k k = 1 (k1-b16)": "k1",
+    "top-k k = 2 (k2-b16)": "k2",
     "top-k k = 4 (k4-b16)": "k4",
     "top-k k = 8 (k8-b16)": "k8",
+    "L2R τ 1.0 (ptau1.0-b32)": "L2R",
+    "PARD τ 0.9 (ptau0.9-b32)": "PARD",
+    "L2R τ 1.0 (ptau1.0-b16)": "L2R",
+    "PARD τ 0.9 (ptau0.9-b16)": "PARD",
+    "AR (ar-b32)": "AR",
+    "Qwen2.5-7B-Instruct AR (ar-gen-b16)": "Qwen AR",
     "threshold τ 0.9 (tau0.9-b16)": "umbral",
     "M0 PARD τ 0.95": "0,95",
     "M0 PARD τ 0.9": "0,9",
@@ -380,28 +392,51 @@ SHORT = {
     "M0 PARD τ 0.6": "0,6",
     "M0 PARD τ 0.55": "0,55",
 }
+# label offset (points) per language, so the labels of the k1 / AR / L2R cluster near one token per forward
+# do not sit on each other
+LABEL_DY = {"es": 9, "en": -11, "de": 17, "fr": -3, "ru": 13}
+
+
+def family_of(row: str) -> str:
+    if row.startswith("top-k"):
+        return "topk"
+    if row.startswith(("L2R", "PARD")):
+        return "prefix"
+    if row.startswith("M0"):
+        return "sweep"
+    if row.startswith(("AR", "Qwen")):
+        return "ar"
+    if row.startswith("threshold"):
+        return "thr"
+    raise ValueError(row)
 
 
 def fig_raw() -> None:
-    data = rows(RAW)
+    data = [r for r in rows(RAW) if r["block"] in ("nemotron", "m0sweep", "fast", "reference")]
+    panels = (
+        ("Nemotron 3B", ("nemotron", "m0sweep")),
+        ("Fast-dLLM v2 7B", ("fast", "reference")),
+    )
     fig, axes = plt.subplots(2, 1, figsize=(6.6, 7.8), sharey=True)
-    panels = (("nemotron", "m0sweep", "Nemotron 3B"), ("fast", None, "Fast-dLLM v2 7B"))
-    for ax, (block, extra, title) in zip(axes, panels, strict=True):
-        sel = [r for r in data if r["block"] == block or (extra and r["block"] == extra)]
-        for lang in ("es", "en", "de", "fr", "ru"):
-            pts = sorted(
-                (r for r in sel if r["lang"] == lang and r["block"] in (block, extra)),
-                key=lambda r: float(r["tpf_mean"]),
-            )
-            main = [r for r in pts if r["block"] == block]
-            sweep = [r for r in pts if r["block"] == extra]
-            for group, mk, ls in ((main, "o", "-"), (sweep, "D", "--")):
+    for ax, (title, blocks) in zip(axes, panels, strict=True):
+        for lang in LANG_ORDER:
+            for fam in ("topk", "prefix", "sweep", "ar", "thr"):
+                group = sorted(
+                    (
+                        r
+                        for r in data
+                        if r["block"] in blocks and r["lang"] == lang and family_of(r["row"]) == fam
+                    ),
+                    key=lambda r: float(r["tpf_mean"]),
+                )
                 if not group:
                     continue
                 x = [float(r["tpf_mean"]) for r in group]
                 y = [float(r["wb_per_100"]) for r in group]
                 lo = [float(r["wb_ci_low"]) for r in group]
                 hi = [float(r["wb_ci_high"]) for r in group]
+                line = {"topk": "-", "prefix": "--", "sweep": "--"}.get(fam, "none")
+                mfc = "white" if fam == "sweep" else LANG_COLOR[lang]
                 ax.errorbar(
                     x,
                     y,
@@ -409,13 +444,14 @@ def fig_raw() -> None:
                         [v - a for v, a in zip(y, lo, strict=True)],
                         [b - v for v, b in zip(y, hi, strict=True)],
                     ],
-                    fmt=mk,
-                    ls=ls,
+                    fmt=FAMILY_MARK[fam],
+                    ls=line,
                     lw=1.1,
                     ms=5.2,
                     color=LANG_COLOR[lang],
-                    mec="white",
-                    mew=0.5,
+                    mfc=mfc,
+                    mec=LANG_COLOR[lang],
+                    mew=1.0,
                     elinewidth=0.8,
                     capsize=0,
                     zorder=3,
@@ -424,9 +460,10 @@ def fig_raw() -> None:
                     ax.annotate(
                         SHORT[r["row"]],
                         (float(r["tpf_mean"]), float(r["wb_per_100"])),
-                        xytext=(4, 2),
+                        xytext=((-6) if float(r["tpf_mean"]) < 1.2 else 5, LABEL_DY[lang]),
+                        ha="right" if float(r["tpf_mean"]) < 1.2 else "left",
                         textcoords="offset points",
-                        fontsize=7.0,
+                        fontsize=6.9,
                         color=LANG_COLOR[lang],
                     )
         ax.set_yscale("symlog", linthresh=0.1, linscale=0.6)
@@ -436,37 +473,50 @@ def fig_raw() -> None:
             matplotlib.ticker.FuncFormatter(lambda v, _: es_num(v, 1 if v else 0))
         )
         ax.set_title(title, loc="left", fontsize=9)
-        ax.set_xlabel("tokens por forward realizados (media por ítem, es/en/de/fr/ru)")
-        grid(ax, "both")
-    axes[0].set_xlim(0.85, 3.7)
-    axes[1].set_xlim(0.85, 6.6)
-    for ax in axes:
+        ax.set_xlabel("tokens por forward realizados (media por ítem)")
         ax.set_ylabel("palabras rotas por 100 palabras (escala simétrica log)", fontsize=8)
-    handles = [
-        plt.Line2D([], [], marker="o", color=LANG_COLOR[lg], lw=1.1, ms=5, label=lg)
-        for lg in ("es", "en", "de", "fr", "ru")
-    ] + [
+        grid(ax, "both")
+    axes[0].set_xlim(0.45, 3.7)
+    axes[1].set_xlim(0.45, 6.6)
+    fam_handles = [
         plt.Line2D(
             [],
             [],
-            marker="D",
-            ls="--",
-            color=LANG_COLOR["es"],
+            marker=FAMILY_MARK[f],
+            color="#444444",
+            ls={"topk": "-", "prefix": "--", "sweep": "--"}.get(f, "none"),
+            mfc="white" if f == "sweep" else "#444444",
             lw=1.1,
             ms=5,
-            label="M0, sweep τ (es)",
+            label=FAMILY_NAME[f],
         )
+        for f in ("topk", "prefix", "sweep", "ar", "thr")
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=6, fontsize=8, bbox_to_anchor=(0.5, -0.01))
+    lang_handles = [
+        plt.Line2D([], [], marker="o", color=LANG_COLOR[lg], lw=1.1, ms=5, label=lg)
+        for lg in LANG_ORDER
+    ]
+    leg1 = fig.legend(
+        handles=fam_handles, loc="upper center", ncol=1, fontsize=7.4, bbox_to_anchor=(0.5, -0.005)
+    )
+    fig.legend(
+        handles=lang_handles,
+        loc="upper center",
+        ncol=5,
+        fontsize=7.8,
+        bbox_to_anchor=(0.5, -0.135),
+    )
+    fig.add_artist(leg1)
     fig.text(
         0.0,
-        -0.09,
+        -0.245,
         "Barras: IC 95 % de cada celda (bootstrap sobre ítems, 10.000 remuestreos, semilla 0; gap_h4.cell_rate).\n"
-        "Filas de corridas distintas: la composición de lote difiere entre filas. Métrica de palabras rotas sin validar.",
+        "Tokens por forward por debajo de 1 en k = 1: tpf_content cuenta cada forward hasta el último token de contenido,\n"
+        "incluidos los forwards de prefill y de commit por bloque, así que un decodificador de un token por paso puede quedar\n"
+        "por debajo de 1. Filas de corridas distintas: la composición de lote difiere entre filas. Métrica sin validar.",
         color=MUTED,
-        fontsize=7.2,
+        fontsize=6.9,
     )
-    fig.tight_layout()
     save(fig, "fig-crudos-rotas-paralelismo.png")
 
 

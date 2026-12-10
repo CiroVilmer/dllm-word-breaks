@@ -487,9 +487,10 @@ def raw_section(cov: dict) -> list:
     st += figure(
         ROOT / FIGS / "fig-crudos-rotas-paralelismo.png",
         f"Palabras rotas por 100 palabras (IC 95 %) frente a tokens por forward realizados, por lengua, un panel por modelo {M}.",
-        "Cada punto es una celda, etiquetada con su decodificador. Línea continua: las lenguas de cada modelo; rombos y "
-        "línea discontinua: barrido de τ de M0 en español (panel de Nemotron). Escala simétrica logarítmica en el eje vertical. "
-        "Sin restas: el eje muestra valores tal como salen de cada celda.",
+        "Cada punto es una celda, con su decodificador como etiqueta. La forma marca la familia de decodificador y el color la lengua. "
+        "Las líneas unen solo puntos de la misma familia: top-k por confianza (continua); prefijo izquierda-derecha, L2R y PARD, y el barrido "
+        "de τ de M0 (discontinuas, con el barrido hueco). AR y el umbral τ 0,9 van sin línea. Por qué los tokens por forward de k = 1 quedan "
+        "por debajo de 1 está en el pie de la figura.",
         cov,
         width=TEXT_W * 0.96,
         max_h=20.0 * cm,

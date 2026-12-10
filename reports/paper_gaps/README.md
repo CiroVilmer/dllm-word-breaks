@@ -8,7 +8,7 @@
   - `fig-h4-cl.png`: C_L con IC 95 % por lengua y modelo, líneas en 0 y en el margen 1.
   - `fig-h4-delta-share.png`: Δ_L (IC 95 %) frente a la parte multi-token de k = 1, un panel por modelo.
   - `fig-h4-mezcla.png`: composición y dentro de grupo de la descomposición, con las dos referencias.
-  - `fig-crudos-rotas-paralelismo.png`: palabras rotas por 100 palabras frente a tokens por forward realizados, un panel por modelo, una línea por lengua; el barrido de M0 va como rombos.
+  - `fig-crudos-rotas-paralelismo.png`: palabras rotas por 100 palabras frente a tokens por forward realizados, un panel por modelo; la forma marca la familia de decodificador (top-k, prefijo, barrido de M0, AR, umbral) y el color la lengua; las líneas unen solo puntos de la misma familia.
 
 ## Regenerar (desde la raíz del repo)
 
