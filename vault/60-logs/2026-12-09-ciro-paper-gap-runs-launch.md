@@ -94,3 +94,12 @@ Handoff: [[2026-12-09-ciro-paper-gap-runs-analysis]].
 ## Sin revisión humana
 
 Todo lo de arriba salvo las decisiones de Ciro: los costos, los argumentos de las réplicas, las estimaciones de los subagentes, los arreglos de la revisión de Codex y el diseño del lanzador.
+
+## Addendum 2026-12-10: la corrida terminó
+
+- **Avance:** Ciro preguntó dos veces cómo iba.
+- **Copia sin apagar la VM** (aprobado por Ciro): se copiaron las 4 specs terminadas mientras v2 corría. Un proceso mínimo en la GPU (`keeper.sh`) evitó el apagado automático: `RUNLOG` registra «not stopping the VM: GPU state is 'busy'». Así se copió v2 y la VM se detuvo a mano a las 01:10Z.
+- **Réplicas:** 5 de 5 idénticas `[medido]`.
+- **ft-es checkpoint 3:** `ft_report.py` en la laptop y RESULT.md.
+- **H4:** un subagente escribió `analysis/gap_h4.py` y su test, que reproduce la fila MGSM de la tabla 37. Los commiteó (`27deb6f`) antes de leer los números, y después los corrió (`99f455a`).
+- **Resultados** (commit `98e6cbd`, rama `cv/exp-paper-gap-results`, sin push): resumen en [[2026-12-09-paper-gap-runs-plan]], «Resultados».

@@ -252,6 +252,8 @@ De [[2026-12-03-ciro-nemotron-finetune-implementation]] (PR #38). Todo se probó
 De [[2026-12-09-ciro-paper-gap-runs-launch]] y [[2026-12-09-paper-gap-runs-plan]]. Nada tiene revisión humana.
 
 - **Facturación desactivada** en `dllm-planners` (Ciro) y `dllms-planners-franco` (Franco) `[medido: gcloud billing, 2026-12-09]`. `dllm-research-l4` y `fs-l4`, con sus pesos, corridas y el worktree de ft-es, quedan inaccesibles. ¿Se reactiva, o se da por perdido lo que no esté en la laptop? Hay que avisar a Franco.
-- **¿Dan las tres VMs los mismos tokens?** Lo miden las réplicas de H2 (Fast-dLLM v2) y de H3 (Nemotron con adapters) en `cv-l4`, que tiene un driver más nuevo (580.196.07). Pendiente de traer las corridas.
+- ~~**¿Dan las tres VMs los mismos tokens?**~~ Sí en las 5 celdas probadas: 400/400, 400/400 y 3 × 200/200 `[medido: results/paper-gaps/RESULT.md]`. Para otros planners y para IFEval es hipótesis.
 - **H5** (validar `final_answer` con una hoja ciega) y **H7** (si las réplicas alcanzan o hace falta una corrida dedicada): a conversar con Ciro.
-- **Traer los resultados de `cv-l4`:** se apaga sola al terminar, y volver a arrancarla necesita una L4 libre (hubo falta de stock en 14 zonas). ¿Funciona pasarla a un tipo de máquina sin GPU para copiar? `[hipótesis: no probado]`.
+- ~~**Traer los resultados de `cv-l4`.**~~ Hecho: se copiaron antes del apagado gracias a un proceso que retuvo la GPU. Sigue abierto si se borra la VM (el disco cobra).
+- **Respuestas en ruso de Fast-dLLM v2 a k = 1:** 36 de 200 no tienen palabras puntuadas; según el subagente están en inglés, y ninguna herramienta lo verificó. ¿Se reporta C_ru de v2 con una sensibilidad sin esos ítems (exploratoria)?
+- **Cuánto de C_L explica la mezcla de palabras** depende de la referencia (0,25-0,29 contra 0,91-0,98 en v2). ¿Cuál se usa en el paper, o se reportan las dos?
