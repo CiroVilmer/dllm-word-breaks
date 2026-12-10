@@ -836,6 +836,11 @@
             "title": "Differing",
             "type": "array"
           },
+          "prompt_preview": {
+            "description": "The prompt the runs share, as in the runs list.",
+            "title": "Prompt Preview",
+            "type": "string"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/CompareRow"
@@ -845,6 +850,7 @@
           }
         },
         "required": [
+          "prompt_preview",
           "runs",
           "differing"
         ],

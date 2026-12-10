@@ -4,7 +4,14 @@ import shutil
 import pytest
 
 from dllm_planners.api.errors import Conflict, InvalidRequest, TokenizerUnavailable, UnknownModel
-from dllm_planners.api.service import compare, list_groups, list_runs, load_manifest, load_sample
+from dllm_planners.api.service import (
+    _preview,
+    compare,
+    list_groups,
+    list_runs,
+    load_manifest,
+    load_sample,
+)
 from dllm_planners.api.tokenizers import TokenizerCache
 from dllm_planners.models.fake import FakeTokenizer
 from dllm_planners.models.registry import get_entry
@@ -159,3 +166,36 @@ def test_compare_refuses_runs_of_different_prompts(tmp_path):
 def test_compare_needs_two_to_four_distinct_runs(tmp_path, ids):
     with pytest.raises(InvalidRequest):
         compare(tmp_path, ids)
+
+
+def chatml(*user_messages):
+    """A ChatML prompt that ends where the model answers the last of these messages."""
+    turns = "<|im_end|>\n<|im_start|>assistant\nyes<|im_end|>\n".join(
+        f"<|im_start|>user\n{message}" for message in user_messages
+    )
+    system = "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n"
+    return f"{system}{turns}<|im_end|>\n<|im_start|>assistant\n"
+
+
+def test_the_preview_of_a_chat_prompt_is_the_first_user_message():
+    assert _preview(chatml("¿Qué  hago\nen Bariloche?")) == "¿Qué hago en Bariloche?"
+
+
+def test_the_preview_of_a_later_reply_names_it():
+    prompt = chatml("¿Qué cocino?", "Gracias", "¿Y de postre?")
+    assert _preview(prompt) == "¿Qué cocino? · respuesta 3"
+
+
+def test_a_long_message_is_cut_and_keeps_its_reply():
+    assert _preview(chatml("a" * 120, "más")) == "a" * 100 + "… · respuesta 2"
+
+
+def test_a_prompt_with_no_chat_template_is_shown_from_its_start():
+    assert _preview("Once upon\na time") == "Once upon a time"
+
+
+def test_compare_names_the_prompt_the_runs_share(tmp_path):
+    make_fake_run(tmp_path, "20261021-000015-a", k=2)
+    make_fake_run(tmp_path, "20261021-000016-b", k=3)
+    response = compare(tmp_path, ["20261021-000015-a", "20261021-000016-b"])
+    assert response.prompt_preview == list_runs(tmp_path)[0].prompt_preview

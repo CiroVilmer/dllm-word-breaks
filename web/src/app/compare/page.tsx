@@ -73,5 +73,6 @@ export default async function ComparePage(props: PageProps<"/compare">) {
       );
     }
   }
-  return <CompareView entries={entries} differing={comparison.data.differing} />;
+  const { differing, prompt_preview: prompt } = comparison.data;
+  return <CompareView entries={entries} differing={differing} prompt={prompt} />;
 }

@@ -1258,6 +1258,44 @@ body {
   }
 }
 
+/* Wide screens: the decision panel stands beside the canvas, so the reasons are in view while the
+   answer is revealed. The last row takes the panel's extra height, not the canvas. The timeline
+   (54px tall, its own row) also spans the canvas row so that it can stick to the bottom of the viewport while a tall canvas
+   scrolls, as on phones. The chat shows the viewer inside a narrower .page, where the panel stays
+   below. */
+@media (min-width: 1200px) {
+  .viewer:not(.page *) {
+    --panel-w: 320px;
+    --content-max: calc(880px + var(--space-4) + var(--panel-w));
+    grid-template-rows: repeat(4, auto) 54px 1fr;
+  }
+
+  .viewer:not(.page *) > .canvas,
+  .viewer:not(.page *) > .timeline {
+    margin-right: calc(var(--panel-w) + var(--space-4));
+  }
+
+  .viewer:not(.page *) > .canvas {
+    grid-row: 4;
+  }
+
+  .viewer:not(.page *) > .timeline {
+    grid-row: 4 / span 2;
+    align-self: end;
+    position: sticky;
+    z-index: 5;
+    bottom: 8px;
+  }
+
+  .viewer:not(.page *) > .decision-grid {
+    grid-row: 4 / span 3;
+    justify-self: end;
+    width: var(--panel-w);
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+}
+
 .card {
   display: grid;
   gap: var(--space-2);
@@ -1453,6 +1491,13 @@ body {
 
 /* Comparator */
 
+/* The question the runs answer: the one line to read before the canvases. */
+.compare-prompt {
+  font-size: var(--text-lg);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
 .compare-canvases {
   display: grid;
   gap: 8px 12px;
@@ -1467,6 +1512,12 @@ body {
   grid-template-rows: subgrid;
   row-gap: 8px;
   min-width: 0;
+}
+
+/* Two runs leave room for larger text than three or four. */
+.compare-run:first-child:nth-last-child(2) .canvas-text,
+.compare-run:first-child:nth-last-child(2) + .compare-run .canvas-text {
+  font-size: var(--text-lg);
 }
 
 .compare-run-head {
@@ -1519,6 +1570,25 @@ body {
 
 .compare-timeline {
   position: relative;
+}
+
+/* Wide screens: the timeline sticks to the bottom of the viewport, as in the single-run viewer. */
+@media (min-width: 1200px) {
+  .compare {
+    grid-template-rows: repeat(3, auto) 54px auto;
+  }
+
+  .compare > .compare-canvases {
+    grid-row: 3;
+  }
+
+  .compare > .compare-timeline {
+    grid-row: 3 / span 2;
+    align-self: end;
+    position: sticky;
+    z-index: 5;
+    bottom: 8px;
+  }
 }
 
 /* End-of-run marks over the tick track; the layer never takes pointer events. */

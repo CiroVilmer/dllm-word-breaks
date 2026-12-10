@@ -92,6 +92,7 @@ class CompareRow(ApiModel):
 
 
 class CompareResponse(ApiModel):
+    prompt_preview: str = Field(description="The prompt the runs share, as in the runs list.")
     runs: list[CompareRow]
     differing: list[str] = Field(
         description="Dotted config fields whose values differ between the runs."

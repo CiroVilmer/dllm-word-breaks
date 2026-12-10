@@ -5,6 +5,7 @@ then only the tokenizer, never weights (api/tokenizers.py)."""
 
 import json
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -36,7 +37,9 @@ from dllm_planners.trace.schema import Manifest, SampleResult, StepRow, Totals
 
 logger = logging.getLogger(__name__)
 
-PREVIEW_CHARS = 80
+PREVIEW_CHARS = 100
+# A user message of a ChatML prompt (the template of the Qwen family, so of Fast-dLLM v2).
+CHATML_USER = re.compile(r"<\|im_start\|>user\n(.*?)<\|im_end\|>", re.DOTALL)
 MIN_COMPARE_RUNS = 2
 MAX_COMPARE_RUNS = 4
 CONFIG_FIELDS = (
@@ -81,9 +84,20 @@ def first_sample_id(run_dir: Path) -> str:
     return ids[0]
 
 
-def _preview(text: str) -> str:
+def _shorten(text: str) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= PREVIEW_CHARS else flat[:PREVIEW_CHARS] + "…"
+
+
+def _preview(prompt_text: str) -> str:
+    """The prompt's readable name. For a ChatML prompt it is the first user message, as in the
+    chat titles (chat_store.title_for), plus which reply the run is when it is not the first; any
+    other prompt is shown from its start."""
+    messages = CHATML_USER.findall(prompt_text)
+    if not messages:
+        return _shorten(prompt_text)
+    reply = f" · respuesta {len(messages)}" if len(messages) > 1 else ""
+    return _shorten(messages[0]) + reply
 
 
 def read_run_summary(run_dir: Path) -> RunSummary:
@@ -247,6 +261,7 @@ def compare(runs_dir: Path, run_ids: Sequence[str]) -> CompareResponse:
         )
         manifests.append(manifest.model_dump(mode="json"))
     return CompareResponse(
+        prompt_preview=summaries[0].prompt_preview,
         runs=rows,
         differing=[field for field in CONFIG_FIELDS if _differs(manifests, field)],
     )

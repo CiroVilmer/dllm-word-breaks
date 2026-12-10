@@ -63,17 +63,26 @@ function paramText(rule: string, key: string, value: Scalar): string {
   // Spanish decimal comma. Params are plain JSON numbers, so String() has no exponent for the
   // magnitudes a planner uses.
   const text = typeof value === "number" ? decimalComma(value) : String(value);
-  if (key === "tau") return `τ ${text}`;
+  if (key === "tau") return `τ = ${text}`;
   if (key === "steps") return `${text} pasos`;
   if (key === rule) return text;
   return `${key}=${text}`;
 }
 
+// Count rules shown by their published name. The rule's id stays in the manifests and the API.
+const RULE_NAMES: Readonly<Record<string, string>> = { "threshold-prefix": "PARD" };
+
+/** The name of a count rule: the published one when it has one ("PARD"), else the rule's id. */
+export function ruleName(rule: string): string {
+  return RULE_NAMES[rule] ?? rule;
+}
+
 /** A short label that tells planners apart: the count rule with its parameters, plus the
  * grouping rule when it is not the default co-reveal. `name` is the manifest's planner name
  * ("<count rule> x <grouping rule>"), `params` those of the count rule. Arrays and objects
- * (schedules) are left out. Examples: "top-k k=2", "threshold τ 0,3", "top-k-schedule 128
- * pasos", "top-k-schedule-dream 128 pasos" (its eps is hidden). */
+ * (schedules) are left out. Examples: "top-k k=2", "threshold τ = 0,3", "PARD τ = 0,9",
+ * "top-k-schedule 128 pasos", "top-k-schedule-dream 128 pasos" (its eps is hidden). PARD with
+ * τ = 1 reveals one token at a time from the left, so it is named L2R, as in Benchmarks. */
 export function describePlanner(name: string, params: Readonly<Record<string, unknown>>): string {
   const [rule, grouping] = name.split(" x ").map((part) => part.trim());
   const ruleHidden = RULE_HIDDEN_PARAMS[rule];
@@ -84,7 +93,8 @@ export function describePlanner(name: string, params: Readonly<Record<string, un
     )
     .sort((a, b) => (PARAM_ORDER[a[0]] ?? 3) - (PARAM_ORDER[b[0]] ?? 3))
     .map(([key, value]) => paramText(rule, key, value));
-  const label = [rule, ...parts].join(" ");
+  const isL2R = rule === "threshold-prefix" && params.tau === 1;
+  const label = isL2R ? "L2R (PARD τ = 1,0)" : [ruleName(rule), ...parts].join(" ");
   return grouping && grouping !== DEFAULT_GROUPING ? `${label} · ${grouping}` : label;
 }
 

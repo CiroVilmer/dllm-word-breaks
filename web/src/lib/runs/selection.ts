@@ -1,5 +1,6 @@
 import type { GroupSummary } from "../api/client.ts";
 import { MAX_COMPARE_RUNS, MIN_COMPARE_RUNS, compareHref } from "../routes.ts";
+import { describePlanner } from "../trace/planner.ts";
 
 type Selectable = { runId: string; groupKey: string };
 
@@ -27,10 +28,32 @@ export function toggleSelection(selection: readonly string[], runId: string): st
     : [...selection, runId];
 }
 
-/** Groups the comparator accepts whole (two to four runs), newest run first. */
+type GroupRun = GroupSummary["runs"][number];
+
+const plannerOf = (run: GroupRun) => describePlanner(run.planner_name, run.planner_params);
+
+/** The runs of a group worth opening side by side: one per planner (the newest), all with the same
+ * token limit, so that only the planner changes. The limit is the one with most planners, the
+ * newest on a tie. A group that cannot give two planners is returned whole. */
+export function runsToCompare(runs: readonly GroupRun[]): GroupRun[] {
+  const byLimit = new Map<unknown, Map<string, GroupRun>>();
+  for (const run of runs) {
+    const limit = run.regime.max_new_tokens;
+    const planners = byLimit.get(limit) ?? new Map<string, GroupRun>();
+    // The API lists a group's runs newest first, so the first one seen is the one to keep.
+    if (!planners.has(plannerOf(run))) planners.set(plannerOf(run), run);
+    byLimit.set(limit, planners);
+  }
+  const best = [...byLimit.values()].reduce((a, b) => (b.size > a.size ? b : a), new Map());
+  return best.size >= MIN_COMPARE_RUNS ? [...best.values()] : [...runs];
+}
+
+/** Groups the comparator accepts whole (two to four runs) with at least two planners, newest run
+ * first. Runs of a single planner can still be marked by hand in the runs table. */
 export function comparableGroups(groups: readonly GroupSummary[]): GroupSummary[] {
   return groups
     .filter((group) => group.runs.length >= MIN_COMPARE_RUNS && group.runs.length <= MAX_COMPARE_RUNS)
+    .filter((group) => new Set(group.runs.map(plannerOf)).size > 1)
     .map((group) => ({ group, newest: group.runs.reduce((a, run) => (run.created_at > a ? run.created_at : a), "") }))
     .sort((a, b) => b.newest.localeCompare(a.newest, "en"))
     .map(({ group }) => group);

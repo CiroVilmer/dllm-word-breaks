@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GroupSummary, RunSummary } from "../api/client.ts";
-import { comparableGroups, compareState, toggleSelection } from "./selection.ts";
+import { comparableGroups, compareState, runsToCompare, toggleSelection } from "./selection.ts";
 
 const run = (runId: string, groupKey = "g1") => ({ runId, groupKey });
 
@@ -36,6 +36,16 @@ test("toggling adds a missing run and removes a present one, without mutating", 
   assert.deepEqual(selection, ["a"]);
 });
 
+/** A PARD run as the API lists it: its threshold, its token limit and when it ran. */
+const pard = (run_id: string, tau: number, max_new_tokens: number, created_at = "") =>
+  ({
+    run_id,
+    created_at,
+    planner_name: "threshold-prefix x co-reveal",
+    planner_params: { tau },
+    regime: { max_new_tokens },
+  }) as unknown as RunSummary;
+
 function group(key: string, createdAts: string[]): GroupSummary {
   return {
     group_key: key,
@@ -43,7 +53,7 @@ function group(key: string, createdAts: string[]): GroupSummary {
     revision: "r",
     prompt_preview: key,
     prompt_sha256: key,
-    runs: createdAts.map((created_at, index) => ({ run_id: `${key}-${index}`, created_at }) as RunSummary),
+    runs: createdAts.map((created_at, index) => pard(`${key}-${index}`, 0.9 - index / 10, 256, created_at)),
   };
 }
 
@@ -55,4 +65,20 @@ test("comparable groups have two to four runs and come newest first", () => {
     group("five", Array(5).fill("2026-10-21T00:00:00Z")),
   ];
   assert.deepEqual(comparableGroups(groups).map((g) => g.group_key), ["new", "old"]);
+});
+
+test("a group with a single planner is not offered", () => {
+  const single = { ...group("single", []), runs: [pard("a", 0.9, 512), pard("b", 0.9, 256)] };
+  assert.deepEqual(comparableGroups([single]), []);
+});
+
+test("the runs to compare have one run per planner, at the same token limit", () => {
+  const runs = [pard("long", 0.9, 512), pard("fast", 0.7, 256), pard("safe", 0.9, 256), pard("old", 0.9, 256)];
+  assert.deepEqual(runsToCompare(runs).map((r) => r.run_id), ["fast", "safe"]);
+});
+
+test("a group that cannot give two planners at one limit is compared whole", () => {
+  const ids = (runs: RunSummary[]) => runsToCompare(runs).map((r) => r.run_id);
+  assert.deepEqual(ids([pard("a", 0.9, 512), pard("b", 0.9, 256)]), ["a", "b"]);
+  assert.deepEqual(ids([pard("a", 0.9, 512), pard("b", 0.7, 256)]), ["a", "b"]);
 });

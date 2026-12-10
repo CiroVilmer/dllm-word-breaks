@@ -24,6 +24,7 @@ import {
 } from "@/lib/chat/turns";
 import { chatRequestHref } from "@/lib/routes";
 import { revealIndex } from "@/lib/trace/canvas";
+import { ruleName } from "@/lib/trace/planner";
 import styles from "./Chat.module.css";
 import c from "./Conversation.module.css";
 import { ForwardExplainer, GenerationPanel } from "./GenerationPanel";
@@ -227,7 +228,7 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
   }
 
   const settingsSummary = [
-    form.planner,
+    ruleName(form.planner),
     form.planner.startsWith("threshold") ? `tau ${form.tau || "–"}` : `k ${form.k || "–"}`,
     form.grouping,
     `${form.maxNewTokens || "–"} tokens`,
@@ -376,7 +377,7 @@ export function ChatView({ conversationId, initialTurns, serverReady, userLabel 
                 >
                   {(planners?.planners ?? ["threshold-prefix", "threshold", "topk"]).map((p) => (
                     <option key={p} value={p}>
-                      {p}
+                      {ruleName(p)}
                     </option>
                   ))}
                 </select>

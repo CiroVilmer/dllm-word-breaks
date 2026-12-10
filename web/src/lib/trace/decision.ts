@@ -26,6 +26,7 @@ const LABELS: Readonly<Record<string, string>> = {
   topk: "top-k",
   gt_tau: "confianza > τ",
   forced_min: "mínimo forzado (ninguna supera τ)",
+  forced_leftmost: "mínimo forzado (la primera no supera τ)",
   "forced:commit_argmax": "argmax forzado al cerrar bloque",
   "forced:prefill_argmax": "argmax forzado en prefill",
 };
@@ -98,7 +99,7 @@ export function chosenReasons(step: Pick<StepRow, "chosen" | "why">): ChosenReas
 
 const TAU = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
-/** The threshold as shown in a card title, for example "τ 0,30". */
+/** The threshold as shown in a card title, for example "τ = 0,30". */
 export function thresholdLabel(tau: number): string {
-  return `τ ${TAU.format(tau)}`;
+  return `τ = ${TAU.format(tau)}`;
 }

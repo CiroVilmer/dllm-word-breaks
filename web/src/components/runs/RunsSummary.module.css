@@ -93,12 +93,12 @@
   gap: 12px;
 }
 
-/* Bars sit on a baseline hairline; each slot shares the room, up to 44px, so a few runs read as
-   bars and many runs thin out into a strip. */
+/* Bars sit on a baseline hairline; each slot shares the room, up to 52px, so a few runs read as
+   bars and many runs thin out into a strip. The gap is part of the slot (8px, less when the slots
+   are thin), so hundreds of runs still fit in the card. */
 .bars {
   display: flex;
   align-items: stretch;
-  gap: 8px;
   min-height: 72px;
   margin: 0;
   padding: 0;
@@ -110,13 +110,13 @@
   display: flex;
   align-items: flex-end;
   flex: 1 1 0;
-  max-width: 44px;
-  min-width: 3px;
+  max-width: 52px;
+  min-width: 0;
 }
 
 .bar {
   display: block;
-  width: 100%;
+  width: max(100% - 8px, 60%);
   min-height: 2px;
   border-radius: 4px 4px 0 0;
   opacity: 0.9;

@@ -15,12 +15,12 @@ import { EndMarkers, type EndMarker } from "./EndMarkers";
 import { TelemetryTable } from "./TelemetryTable";
 
 export type CompareEntry = { row: CompareRow; bundle: SampleBundle };
-type Props = { entries: CompareEntry[]; differing: string[] };
+type Props = { entries: CompareEntry[]; differing: string[]; prompt: string };
 
 /** The runs side by side on one forward index. Each run is clamped to its own last forward, so a
  * shorter run stops at its end (with a badge and a mark on the timeline) while the others keep
  * playing. The page checks every run's steps (revealIndex) before rendering this. */
-export function CompareView({ entries, differing }: Props) {
+export function CompareView({ entries, differing, prompt }: Props) {
   const ends = entries.map((entry) => lastFwd(entry.bundle.steps));
   const last = Math.max(0, ...ends);
   const { fwd, animate, seek, playing, togglePlay } = usePlayback(last);
@@ -38,6 +38,7 @@ export function CompareView({ entries, differing }: Props) {
       />
       <header className="viewer-head">
         <h1 className="page-title">Comparación</h1>
+        <p className="compare-prompt">{prompt}</p>
         <p className="chip">
           {differing.length > 0
             ? `Difiere: ${differing.map(differingLabel).join(", ")}`
