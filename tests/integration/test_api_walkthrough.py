@@ -77,6 +77,35 @@ def test_repeated_errors_merge_with_count(tmp_path):
     assert [s.index for s in sc.steps] == list(range(len(sc.steps)))
 
 
+def test_trim_guard_is_one_step(tmp_path):
+    root = tmp_path / "agent-sessions"
+    sid = make_agent_session(root, tmp_path)
+    path = root / sid / "transcript.jsonl"
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    end = events.pop()
+    trim = {
+        "kind": "guard",
+        "t": 1.0,
+        "trimmed": [
+            {"tool": "compare", "reason": "after-generate"},
+            {"tool": "budget_status", "reason": "repeat"},
+            {"tool": "budget_status", "reason": "repeat"},
+            {"tool": "read_results", "reason": "cap"},
+        ],
+        "malformed_dropped": 1,
+    }
+    events += [trim, end]
+    path.write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+    sc = agent_scenario(root, sid, tmp_path / "chat", stand=False)
+    (step,) = [s for s in sc.steps if s.label_es == "Recorta la respuesta"]
+    assert step.node == "tools" and step.ok is True and "guardrails" in step.concepts
+    assert step.text == (
+        "No corre 4 llamadas: compare (pedida junto con generate, antes de tener sus ids), "
+        "budget_status ×2 (repetida), read_results (pasa el límite por respuesta). "
+        "Descarta 1 bloque mal formado."
+    )
+
+
 def test_missing_session_is_reported_not_raised(tmp_path):
     sc = agent_scenario(tmp_path / "nope", "20990101T000000000000Z-ghost", tmp_path, stand=True)
     assert sc.steps == [] and "20990101T000000000000Z-ghost" in sc.missing

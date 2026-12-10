@@ -1,18 +1,24 @@
 """The agent loop, written out so each step can be read and explained (spec phase 4).
 
 One turn: check the limits, send the history to the model, read the reply. A reply with no tool
-call (and no broken one) is the answer. Otherwise every broken block and every call becomes a tool
-message, in order, and the next turn starts. The model only *asks* for actions; this loop decides
-what runs: the allowed-tool list, the free generate quota and the human gate are checked here, in
-code, before `ToolBox.call`, which enforces the phase 3 budget on top."""
+call (and no broken one) is the answer. Otherwise the reply is trimmed (`trim_calls`), every kept
+call and broken block becomes a tool message, in order, and the next turn starts. The model only
+*asks* for actions; this loop decides what runs: the allowed-tool list, the free generate quota
+and the human gate are checked here, in code, before `ToolBox.call`, which enforces the phase 3
+budget on top."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from dllm_planners.agents.chat import ChatModel, ToolCall, assistant_message, tool_definitions
+from dllm_planners.agents.chat import (
+    ChatModel,
+    ToolCall,
+    assistant_message,
+    tool_definitions,
+)
 from dllm_planners.agents.guards import ApprovalGate, Limits, always
 from dllm_planners.agents.tools import SPECS, ToolBox
 from dllm_planners.agents.transcript import Transcript
@@ -23,6 +29,9 @@ SYSTEM_PROMPT = """You are a research assistant for a project on decoding planne
 language models (dLLMs) in Spanish and English. You work only through the tools you are given.
 
 - First write a short plan (two or three lines), then call the tools you need.
+- Call generate on its own: the request ids you need come in its result, so call compare or \
+other tools on them in your next reply.
+- Never repeat a call in the same reply.
 - Every number in your answer must come from a tool result. Cite where it came from: the \
 experiment and setting, or the request id and run id.
 - Label each claim as measured (from a tool result) or hypothesis (your interpretation).
@@ -30,6 +39,34 @@ experiment and setting, or the request id and run id.
 - If a tool returns an error, read it and adjust; do not invent the missing value.
 - When you are done, answer in plain text without calling a tool. If the task asks a question, end \
 with one line `ANSWER: <short answer>` (for example `ANSWER: yes` or the setting name)."""
+
+
+def trim_calls(calls: list[ToolCall], cap: int) -> tuple[list[ToolCall], list[dict]]:
+    """The calls of one reply that run, and one `{"tool", "reason"}` per call that does not.
+
+    A call after a `generate` in the same reply (other than another generate) is dropped
+    (`after-generate`): the ids it needs come in that generate's result, which the model has not
+    read yet, so it can only be guessing them. An exact repeat of a kept call is dropped
+    (`repeat`), and so is every call past `cap` (`cap`). Greedy decoding can loop on one call
+    until max_new_tokens; this keeps that tail out of the history instead of answering each."""
+    kept: list[ToolCall] = []
+    dropped: list[dict] = []
+    seen: list[ToolCall] = []
+    generated = False
+    for tool_call in calls:
+        if generated and tool_call.name != "generate":
+            reason = "after-generate"
+        elif tool_call in seen:
+            reason = "repeat"
+        elif len(kept) >= cap:
+            reason = "cap"
+        else:
+            kept.append(tool_call)
+            seen.append(tool_call)
+            generated = generated or tool_call.name == "generate"
+            continue
+        dropped.append({"tool": tool_call.name, "reason": reason})
+    return kept, dropped
 
 
 @dataclass(frozen=True)
@@ -142,20 +179,27 @@ class AgentLoop:
                     )
                 self._record("guard", stop_reason=stop)
                 break
+            # A trimmed reply goes into the history as if the model had stopped after its last
+            # kept call: Qwen2.5 pairs tool responses with calls by position only (no ids), so
+            # the history holds exactly the calls that get a response. Broken blocks have no
+            # position; in a trimmed reply they come from the dropped tail, so they go too.
+            kept, dropped = trim_calls(reply.tool_calls, self.limits.max_calls_per_reply)
+            malformed = reply.malformed
+            if dropped:
+                malformed_dropped = len(malformed)
+                malformed = []
+                reply = replace(reply, tool_calls=kept, malformed=malformed)
+                self._record("guard", trimmed=dropped, malformed_dropped=malformed_dropped)
             messages.append(assistant_message(reply))
-            # Qwen2.5 pairs tool responses with calls by position only (no ids): the results of
-            # the calls come first, in call order, and the malformed-block errors after them.
+            # The results of the calls come first, in call order, and the malformed-block errors
+            # after them.
             results = []
-            cap = self.limits.max_calls_per_reply
-            for index, tool_call in enumerate(reply.tool_calls):
+            for tool_call in kept:
                 self._record("tool_call", tool=tool_call.name, arguments=tool_call.arguments)
-                if index >= cap:
-                    out = {"error": f"not run: more than {cap} tool calls in one reply"}
-                else:
-                    out = self._execute(tool_call)
+                out = self._execute(tool_call)
                 self._record("tool_result", tool=tool_call.name, result=out)
                 results.append(out)
-            for problem in reply.malformed:
+            for problem in malformed:
                 self._record("tool_result", tool=None, malformed=problem)
                 results.append({"error": f"malformed tool call: {problem}"})
             for out in results:

@@ -202,6 +202,34 @@ def _error_of(data: dict) -> str | None:
     return str(malformed) if malformed else None
 
 
+_TRIM_REASONS_ES = {
+    "after-generate": "pedida junto con generate, antes de tener sus ids",
+    "repeat": "repetida",
+    "cap": "pasa el límite por respuesta",
+}
+
+
+def _trim_text(data: dict) -> str:
+    """One line for a reply the loop trimmed (`agents.loop.trim_calls`): which calls did not run
+    and why, repeats of the same tool and reason counted."""
+    groups: dict[tuple[str, str], int] = {}
+    for item in data["trimmed"]:
+        if isinstance(item, dict):
+            key = (str(item.get("tool")), str(item.get("reason")))
+            groups[key] = groups.get(key, 0) + 1
+    parts = [
+        f"{tool}{f' ×{n}' if n > 1 else ''} ({_TRIM_REASONS_ES.get(reason, reason)})"
+        for (tool, reason), n in groups.items()
+    ]
+    total = sum(groups.values())
+    text = f"No corre {total} llamada{'s' if total != 1 else ''}: " + ", ".join(parts) + "."
+    dropped = data.get("malformed_dropped")
+    if isinstance(dropped, int) and dropped > 0:
+        text += f" Descarta {dropped} bloque{'s' if dropped != 1 else ''} mal formado"
+        text += "s." if dropped != 1 else "."
+    return text
+
+
 def _guard_step(event: SessionEvent, approve: str | None) -> WalkStep | None:
     data = event.data
     if "gate" in data:
@@ -225,6 +253,8 @@ def _guard_step(event: SessionEvent, approve: str | None) -> WalkStep | None:
             "tools", "Control de generaciones (sin canal de aprobación registrado)", event,
             ok=approved, concepts=rest,
         )  # fmt: skip
+    if isinstance(data.get("trimmed"), list):
+        return _step("tools", "Recorta la respuesta", event, text=_trim_text(data))
     if "stop_reason" in data:
         reason = data["stop_reason"]
         return _step("agent", f"Límite: {reason_es(reason)}", event, ok=False, text=str(reason))
