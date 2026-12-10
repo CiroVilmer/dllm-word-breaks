@@ -1,6 +1,6 @@
 # Huecos del paper (H2, H3, H4): reporte de resultados
 
-- `huecos-paper-resultados.pdf`: reporte en español (8 páginas) de las corridas de los huecos del paper, hechas el 2026-12-09 y 2026-12-10 en el VM `cv-l4` (L4). Incluye: setup y costo (5 specs, 7.600 muestras, 5,80 L4-horas); H2 y H3 (réplicas cruzadas entre VM, token por token); la curva de τ de ft-es checkpoint 3 (exactitud frente a tokens por forward, con la tabla de puntos lado a lado, la interpolada con diferencias, y la tabla por celda); H4 en cinco lenguas (C_L, subida por lengua, descomposición de la mezcla, predicciones P1-P5, réplicas de lote); no previsto y limitaciones; procedencia del driver y correcciones de las fuentes.
+- `huecos-paper-resultados.pdf`: reporte en español (11 páginas) de las corridas de los huecos del paper, hechas el 2026-12-09 y 2026-12-10 en el VM `cv-l4` (L4). Incluye: resultados crudos sin restas (palabras rotas con IC 95 %, tokens por forward realizados y exactitud por decodificador y lengua, y su figura); setup y costo (5 specs, 7.600 muestras, 5,80 L4-horas); H2 y H3 (réplicas cruzadas entre VM, token por token); la curva de τ de ft-es checkpoint 3 (exactitud frente a tokens por forward, con la tabla de puntos lado a lado, la interpolada con diferencias, y la tabla por celda); H4 en cinco lenguas (C_L, subida por lengua, descomposición de la mezcla, predicciones P1-P5, réplicas de lote); no previsto y limitaciones; procedencia del driver y correcciones de las fuentes.
 - **Sin revisión humana.** Nadie revisó estos números ni el texto. Los números salen de `results/paper-gaps/` (RESULT, RUNLOG, setup, H2/H3/H4), de `results/ft-es/checkpoint-3/` y de sus reportes de registro, y cada número impreso se registra con su fuente. El texto lo redactó un agente (Claude Code). La métrica de palabras rotas (`broken_words@2`) no está validada.
 - Las etiquetas del texto siguen `AGENTS.md`: `[medido]`, `[fuente: ...]`, `[hipótesis]`, `[exploratorio]` y `[no previsto]`.
 - Figuras (`figures/`, PNG, generadas por `figures.py`; colores: M0 `#257de0`, M1 `#f47230`, M2 `#00b894` como en checkpoint 1 y 2; en H4 Nemotron usa el azul de M0 y Fast-dLLM v2 `#d6336c`):
@@ -8,12 +8,14 @@
   - `fig-h4-cl.png`: C_L con IC 95 % por lengua y modelo, líneas en 0 y en el margen 1.
   - `fig-h4-delta-share.png`: Δ_L (IC 95 %) frente a la parte multi-token de k = 1, un panel por modelo.
   - `fig-h4-mezcla.png`: composición y dentro de grupo de la descomposición, con las dos referencias.
+  - `fig-crudos-rotas-paralelismo.png`: palabras rotas por 100 palabras frente a tokens por forward realizados, un panel por modelo, una línea por lengua; el barrido de M0 va como rombos.
 
 ## Regenerar (desde la raíz del repo)
 
 Necesita los CSV y JSON de `results/` (locales; las carpetas `results/paper-gaps/`, `results/ft-es/checkpoint-3/`, `results/ft-es-c3-tau/`, `results/ft-es-c1-mgsm-es/` y `results/gap-*/items.csv`). No necesita GPU ni pesos.
 
 ```
+uv run python reports/paper_gaps/raw_results.py   # data/raw_results.csv (sección 2): usa el paquete del repo, sin GPU
 uv run --with matplotlib python reports/paper_gaps/figures.py
 uv run --no-project --with reportlab --with pillow python reports/paper_gaps/build_pdf.py
 uv run --no-project --with reportlab --with pillow --with pypdf python reports/paper_gaps/check_numbers.py
@@ -25,6 +27,7 @@ Los `--with` son efímeros: no agregan dependencias al proyecto. `check_numbers.
 ## Qué hay en cada archivo
 
 - `figures.py`: las cuatro figuras, leyendo solo los CSV de las herramientas (`results/`).
+- `raw_results.py`: calcula las celdas de la sección 2 (palabras rotas con `gap_h4.cell_rate` y `table37._prepare`, tokens por forward realizados, exactitud) desde los `items.csv` y las salidas de las corridas; escribe `data/raw_results.csv`.
 - `build_pdf.py`: arma el PDF con `reports/experiment_1/pdfkit.py` (import de solo lectura). Cada número pasa por un registro con estos tipos: celda de CSV (`csv`, `csvrow`), etiqueta (`label`), literal de un archivo de texto (`lit`), valor de JSON o conteo de idénticos (`json`, `jcount`), conteo de filas (`count`), cálculo (`calc`: suma, horas, diferencia porcentual, costo) y constante de este reporte (`konst`).
-- `check_numbers.py`: reproduce el registro con su propio lector y formateador, sin compartir funciones con el builder, y deja fallar si algo no coincide.
+- `check_numbers.py`: reproduce el registro con su propio lector y formateador, sin compartir funciones con el builder, y deja fallar si algo no coincide. Para la sección 2 recalcula desde los `items.csv` los conteos, las palabras y roturas totales, el cociente, el tpf medio y la exactitud (cuando la columna existe); el IC del bootstrap no se recalcula aquí (lo produce `gap_h4.cell_rate`).
 - `huecos-paper-resultados.pdf`: el reporte.

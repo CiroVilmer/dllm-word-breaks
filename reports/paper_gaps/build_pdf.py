@@ -36,6 +36,7 @@ import pdfkit  # noqa: E402
 pdfkit.HEADER = "Huecos del paper · resultados de las corridas (H2, H3, H4) · sin revisión humana"
 
 from pdfkit import TEXT_W, Doc, box, btable, bullets, figure, heading, para  # noqa: E402
+from reportlab.lib.units import cm  # noqa: E402
 from reportlab.platypus import Spacer  # noqa: E402
 
 PDF = HERE / "huecos-paper-resultados.pdf"
@@ -70,6 +71,12 @@ IT_HN = "results/gap-h4-nemo-mgsm5/items.csv"
 IT_HV = "results/gap-h4-v2-mgsm5/items.csv"
 NEMO = "nemotron-labs-diffusion-3b"
 MDL_C3 = {"M0": NEMO, "M1": f"{NEMO}-ft-m1", "M2": f"{NEMO}-ft-m2"}
+NEMO_A = "results/nemo-a-mgsm/items.csv"
+CP1_ITEMS = "results/cp1-main-mgsm/items.csv"
+CP3_ITEMS = "results/cp3-dllm-mgsm/items.csv"
+CP4_ITEMS = "results/cp4-dllm-mgsm/items.csv"
+C3_ITEMS = "results/ft-es-c3-tau/items.csv"
+C1_ITEMS = "results/ft-es-c1-mgsm-es/items.csv"
 RATE = 0.85  # USD per L4-hour: an assumption of this report, not a measured price
 M = "<i>[medido]</i>"
 H = "<i>[hipótesis]</i>"
@@ -279,6 +286,217 @@ def _idx(rel: str, cellname: str) -> int:
 TITLE = "Huecos del paper: resultados de las corridas H2, H3 y H4"
 
 
+# ---------------------------------------------------------------- section 2: raw results
+RAW = "reports/paper_gaps/data/raw_results.csv"
+LANGS5 = ("es", "en", "de", "fr", "ru")
+PANEL = {"nemotron": "Nemotron-Labs-Diffusion-3B", "fast": "Fast-dLLM v2 7B"}
+
+
+def _raw_block(block: str) -> list[str]:
+    """Row labels of a block, ordered by their realized parallelism (mean tokens per forward over
+    the row's languages); the sweep block keeps the file's order (τ 0.95 down to 0.55)."""
+    rows = _rows(RAW)
+    labels: list[str] = []
+    for r in rows:
+        if r["block"] == block and r["row"] not in labels:
+            labels.append(r["row"])
+    if block != "m0sweep":
+        order = {r["row"]: float(r["row_tpf_order"]) for r in rows if r["block"] == block}
+        labels.sort(key=lambda lb: order[lb])
+    return labels
+
+
+def _raw_has(block: str, row: str, lang: str) -> bool:
+    return any(r["block"] == block and r["row"] == row and r["lang"] == lang for r in _rows(RAW))
+
+
+def _raw_src(block: str, row: str, lang: str) -> str:
+    return next(
+        r for r in _rows(RAW) if r["block"] == block and r["row"] == row and r["lang"] == lang
+    )["acc_source"]
+
+
+def _raw_cells_wb(block: str, row: str) -> list[str]:
+    out = []
+    for lang in LANGS5:
+        if not _raw_has(block, row, lang):
+            out.append("—")
+            continue
+        sel = {"block": block, "row": row, "lang": lang}
+        v = cell(RAW, "wb_per_100", "f2", **sel)
+        lo = cell(RAW, "wb_ci_low", "f2", **sel)
+        hi = cell(RAW, "wb_ci_high", "f2", **sel)
+        tp = cell(RAW, "tpf_mean", "f2", **sel)
+        out.append(f"{v}<br/>[{lo}; {hi}]<br/>tpf {tp}")
+    return out
+
+
+def _raw_cells_acc(block: str, row: str) -> list[str]:
+    out = []
+    for lang in LANGS5:
+        if not _raw_has(block, row, lang):
+            out.append("—")
+            continue
+        sel = {"block": block, "row": row, "lang": lang}
+        v = cell(RAW, "acc_mean", "f3", **sel)
+        out.append(v + ("†" if _raw_src(block, row, lang).startswith("recomputed") else ""))
+    return out
+
+
+def raw_section(cov: dict) -> list:
+    """Section 2: per model and language, word breaks per 100 words with its 95 % CI and the realized
+    tokens per forward, and MGSM accuracy, one table per model with the sweep block of M0 at the end.
+    Values come from data/raw_results.csv (written by raw_results.py, from the items files)."""
+    n_boot = lit(RES, "10,000 resamples, seed 0", "10000", "int")
+    tau = {
+        "A10": lit(f"{NEMO_A}", "ptau1.0-b32", "1.0", "f1"),
+        "A09": lit(f"{NEMO_A}", "ptau0.9-b32", "0.9", "f1"),
+        "C4_10": lit(CP4_ITEMS, "ptau1.0-b16", "1.0", "f1"),
+        "C1_09": lit(CP1_ITEMS, "tau0.9-b16", "0.9", "f1"),
+        "C3_09": lit(CP3_ITEMS, "ptau0.9-b16", "0.9", "f1"),
+        "S095": lit(C3_ITEMS, "ptau0.95-b32", "0.95", "f2"),
+        "S08": lit(C3_ITEMS, "ptau0.8-b32", "0.8", "f1"),
+        "S07": lit(C3_ITEMS, "ptau0.7-b32", "0.7", "f1"),
+        "S06": lit(C3_ITEMS, "ptau0.6-b32", "0.6", "f1"),
+        "S055": lit(C3_ITEMS, "ptau0.55-b32", "0.55", "f2"),
+        "S09": lit(C1_ITEMS, "ptau0.9-b32", "0.9", "f1"),
+    }
+    n_scored_ru = cell(RAW, "n_scored", "int", block="fast", row="top-k k = 1 (k1-b16)", lang="ru")
+    n_items = lit(RES, "n = 200 problems per language", "200", "int")
+    n_missing_ru = lit(RES, "36 of 200 answers have no scored word", "36", "int")
+    k1_cp1_es = cell(
+        RAW, "wb_per_100", "f2", block="note", row="top-k k = 1 (k1-b16), cp1-main-mgsm", lang="es"
+    )
+    k1_gap_es = cell(RAW, "wb_per_100", "f2", block="fast", row="top-k k = 1 (k1-b16)", lang="es")
+
+    def rlabel(block: str, row: str) -> str:
+        table = {
+            ("nemotron", "AR (ar-b32)"): "AR, modo autorregresivo",
+            ("nemotron", "L2R τ 1.0 (ptau1.0-b32)"): f"L2R, τ {tau['A10']}",
+            ("nemotron", "top-k k = 1 (k1-b32)"): "top-k, k = 1",
+            ("nemotron", "top-k k = 2 (k2-b32)"): "top-k, k = 2",
+            ("nemotron", "PARD τ 0.9 (ptau0.9-b32)"): f"PARD, τ {tau['A09']}",
+            ("nemotron", "top-k k = 4 (k4-b32)"): "top-k, k = 4",
+            ("fast", "L2R τ 1.0 (ptau1.0-b16)"): f"L2R, τ {tau['C4_10']}",
+            ("fast", "top-k k = 1 (k1-b16)"): "top-k, k = 1",
+            ("fast", "top-k k = 2 (k2-b16)"): "top-k, k = 2",
+            ("fast", "threshold τ 0.9 (tau0.9-b16)"): f"umbral, τ {tau['C1_09']}",
+            ("fast", "PARD τ 0.9 (ptau0.9-b16)"): f"PARD, τ {tau['C3_09']}",
+            ("fast", "top-k k = 4 (k4-b16)"): "top-k, k = 4",
+            ("fast", "top-k k = 8 (k8-b16)"): "top-k, k = 8",
+            (
+                "reference",
+                "Qwen2.5-7B-Instruct AR (ar-gen-b16)",
+            ): "Qwen2.5-7B-Instruct, AR (referencia)",
+            ("m0sweep", "M0 PARD τ 0.95"): f"M0, PARD τ {tau['S095']}",
+            ("m0sweep", "M0 PARD τ 0.9"): f"M0, PARD τ {tau['S09']} (checkpoint 1)",
+            ("m0sweep", "M0 PARD τ 0.8"): f"M0, PARD τ {tau['S08']}",
+            ("m0sweep", "M0 PARD τ 0.7"): f"M0, PARD τ {tau['S07']}",
+            ("m0sweep", "M0 PARD τ 0.6"): f"M0, PARD τ {tau['S06']}",
+            ("m0sweep", "M0 PARD τ 0.55"): f"M0, PARD τ {tau['S055']}",
+        }
+        return table[(block, row)]
+
+    st: list = []
+    st.append(heading("Resultados crudos (sin restas)", 1, "2"))
+    st.append(
+        para(
+            "Valores de cada celda tal como salen de las corridas, sin restas ni diferencias. "
+            "Palabras rotas = non_word + splice por 100 palabras (Zipf τ 1,5, duplicados fuera), con la misma "
+            "definición y el mismo cálculo por celda que <i>analysis/gap_h4.py</i>: la función de la herramienta se "
+            "reutiliza sobre cada <i>items.csv</i>, no se reimplementa. El IC 95 % es bootstrap sobre ítems "
+            f"({n_boot} remuestreos, semilla 0). Tokens por forward realizados = media por ítem de <i>tpf_content</i>. "
+            "Las filas están ordenadas por su paralelismo realizado (media de sus lenguas), no por el nombre del decodificador. "
+            "Top-k con k = 1 aparece antes que AR y L2R porque sus tokens por forward realizados son menores que los de ellas. "
+            f"{M} Los valores son de corridas distintas: ver las notas."
+        )
+    )
+    for block_model in ("nemotron", "fast"):
+        rows_main = _raw_block(block_model)
+        ref = [row for row in _raw_block("reference")] if block_model == "fast" else []
+        sweep = _raw_block("m0sweep") if block_model == "nemotron" else []
+        wb_rows = []
+        acc_rows = []
+        group = []
+        for row in rows_main:
+            wb_rows.append([rlabel(block_model, row)] + _raw_cells_wb(block_model, row))
+            acc_rows.append([rlabel(block_model, row)] + _raw_cells_acc(block_model, row))
+        if ref:
+            group.append(len(wb_rows))
+            for row in ref:
+                wb_rows.append([rlabel("reference", row)] + _raw_cells_wb("reference", row))
+                acc_rows.append([rlabel("reference", row)] + _raw_cells_acc("reference", row))
+        if sweep:
+            group.append(len(wb_rows))
+            for row in sweep:
+                wb_rows.append([rlabel("m0sweep", row)] + _raw_cells_wb("m0sweep", row))
+                acc_rows.append([rlabel("m0sweep", row)] + _raw_cells_acc("m0sweep", row))
+        head = ["Decodificador", "es", "en", "de", "fr", "ru"]
+        if block_model == "nemotron":
+            src_note = (
+                "Fuentes por fila: AR, L2R, k = 2 y PARD (es, en): <i>nemo-a-mgsm</i>; AR y PARD (de, fr, ru): <i>nemo-b-mgsm11</i>; "
+                "k = 1 y k = 4 (cinco lenguas): <i>gap-h4-nemo-mgsm5</i>; barrido de M0: <i>ft-es-c3-tau</i> y, para τ 0,9, "
+                "<i>ft-es-c1-mgsm-es</i>."
+            )
+        else:
+            src_note = (
+                "Fuentes por fila: L2R: <i>cp4-dllm-mgsm</i>; k = 1 y k = 4 (cinco lenguas): <i>gap-h4-v2-mgsm5</i>; "
+                "k = 2, umbral, k = 8: <i>cp1-main-mgsm</i>; PARD: <i>cp3-dllm-mgsm</i>; referencia: <i>cp3-ar-mgsm</i>."
+            )
+        # word breaks table
+        st += btable(
+            head,
+            wb_rows,
+            [4.2, 2.5, 2.5, 2.5, 2.5, 2.5],
+            f"{PANEL[block_model]}: palabras rotas por 100 palabras con IC 95 % y tokens por forward realizados, por lengua {M}.",
+            "Cada celda: palabras rotas por 100 palabras, su IC 95 % y la media de tokens por forward del ítem. "
+            "Métrica sin validar. "
+            + src_note
+            + " Las filas vienen de corridas distintas: la composición de lote difiere entre "
+            "filas (las réplicas de H2 y H3 muestran tokens idénticos en el VM nuevo solo para sus celdas; en las demás filas "
+            f"{H} sería lo mismo). n = {n_items} por celda, salvo Fast-dLLM v2 ru con k = 1: {n_scored_ru} muestras "
+            f"con palabras puntuables ({n_missing_ru} respuestas sin palabras). Línea de separación: barrido de M0 (solo español).",
+            cov,
+            align_right=(1, 2, 3, 4, 5),
+            group_rows=tuple(group),
+            font=7.0,
+        )
+        # accuracy table, same shape, directly under
+        st += btable(
+            head,
+            acc_rows,
+            [4.2, 2.5, 2.5, 2.5, 2.5, 2.5],
+            f"{PANEL[block_model]}: exactitud MGSM con <i>final_answer</i>, mismas filas y lenguas {M}.",
+            "Exactitud = <i>mgsm_final_correct</i> (extractor <i>final_answer</i>, sin validar contra humanos). "
+            "† = recalculada con <i>items.mgsm_final_columns</i> sobre el <i>output_text</i> de cada muestra del run, porque el "
+            "<i>items.csv</i> de esa corrida no tiene la columna (cp1, cp3, cp4 y la referencia Qwen). Donde la columna existe, se lee tal cual; "
+            "en las dos celdas con columna y run local que se recalcularon, el resultado coincide en todos los ítems. "
+            "No se usa <i>flexible-extract</i> en ninguna celda de esta tabla. n = 200 por celda, salvo que se indique otra cosa en la tabla anterior.",
+            cov,
+            align_right=(1, 2, 3, 4, 5),
+            group_rows=tuple(group),
+            font=7.0,
+        )
+    st.append(
+        para(
+            f"{M} Nota sobre una celda repetida: Fast-dLLM v2 a k = 1 también existe en <i>cp1-main-mgsm</i> (corrida distinta): "
+            f"en español da {k1_cp1_es} palabras rotas por 100 palabras, frente a {k1_gap_es} en la fila de arriba. La diferencia "
+            "viene de la composición de lote (réplica de lote de H4), no de un cambio de decodificador."
+        )
+    )
+    st += figure(
+        ROOT / FIGS / "fig-crudos-rotas-paralelismo.png",
+        f"Palabras rotas por 100 palabras (IC 95 %) frente a tokens por forward realizados, por lengua, un panel por modelo {M}.",
+        "Cada punto es una celda, etiquetada con su decodificador. Línea continua: las lenguas de cada modelo; rombos y "
+        "línea discontinua: barrido de τ de M0 en español (panel de Nemotron). Escala simétrica logarítmica en el eje vertical. "
+        "Sin restas: el eje muestra valores tal como salen de cada celda.",
+        cov,
+        width=TEXT_W * 0.96,
+        max_h=20.0 * cm,
+    )
+    return st
+
+
 def build_story() -> list:
     REG.clear()
     st: list = []
@@ -438,8 +656,11 @@ def build_story() -> list:
         ]
     )
 
-    # ----- 2 setup and cost
-    st.append(heading("Setup y costo", 1, "2"))
+    # ----- 2 raw results (no subtraction, no differences)
+    st += raw_section(cov)
+
+    # ----- 3 setup and cost
+    st.append(heading("Setup y costo", 1, "3"))
     st.append(
         para(
             "El VM es <i>cv-l4</i>: proyecto <i>dllm-planners-baltasar</i> (acordado con Baltasar), us-central1-c, "
@@ -516,7 +737,7 @@ def build_story() -> list:
     )
 
     # ----- 3 H2 and H3
-    st.append(heading("H2 y H3: réplicas cruzadas entre VM", 1, "3"))
+    st.append(heading("H2 y H3: réplicas cruzadas entre VM", 1, "4"))
     st.append(
         para(
             "Cada réplica corre la misma celda (mismo <i>cell_id</i>) que una máquina anterior, en el VM nuevo y con el mismo lote. "
@@ -578,7 +799,7 @@ def build_story() -> list:
     )
 
     # ----- 4 ft-es checkpoint 3
-    st.append(heading("ft-es checkpoint 3: curva de τ en MGSM-es", 1, "4"))
+    st.append(heading("ft-es checkpoint 3: curva de τ en MGSM-es", 1, "5"))
     st.append(
         para(
             f"{M} Diseño (E2 de la preregistración de ft-es): MGSM-es, {n200} problemas por celda, PARD con umbral τ "
@@ -768,7 +989,7 @@ def build_story() -> list:
     )
 
     # ----- 5 H4
-    st.append(heading("H4: palabras rotas en cinco lenguas", 1, "5"))
+    st.append(heading("H4: palabras rotas en cinco lenguas", 1, "6"))
     st.append(
         para(
             f"{M} Diseño (preregistración, H4): MGSM en cinco lenguas (es, en, de, fr, ru), {n200} problemas por lengua y modelo, "
@@ -1046,7 +1267,7 @@ def build_story() -> list:
     )
 
     # ----- 6 not foreseen / limits
-    st.append(heading("No previsto y limitaciones", 1, "6"))
+    st.append(heading("No previsto y limitaciones", 1, "7"))
     fd_acc = [
         cell(f"{HV}/cells.csv", "acc_final_answer", "f3", setting="k4-b16", lang=lg)
         for lg in ("es", "de", "fr", "ru")
@@ -1086,7 +1307,7 @@ def build_story() -> list:
     )
 
     # ----- 7 sources and differences between sources
-    st.append(heading("Fuentes y diferencias entre fuentes", 1, "7"))
+    st.append(heading("Fuentes y diferencias entre fuentes", 1, "8"))
     st += bullets(
         [
             f"Correcciones: las tres diferencias de fuentes de la primera versión (piso AR, la fila de {tok_row2} tokens de ft-es y "

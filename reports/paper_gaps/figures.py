@@ -356,11 +356,126 @@ def fig_mezcla() -> None:
     save(fig, "fig-h4-mezcla.png")
 
 
+# ------------------------------------------------------------------ raw results: word breaks against tokens/forward
+RAW = ROOT / "reports/paper_gaps/data/raw_results.csv"
+LANG_COLOR = {"es": "#d1495b", "en": "#2e86ab", "de": "#edae49", "fr": "#00a676", "ru": "#7b2cbf"}
+SHORT = {
+    "AR (ar-b32)": "AR",
+    "L2R τ 1.0 (ptau1.0-b32)": "L2R",
+    "L2R τ 1.0 (ptau1.0-b16)": "L2R",
+    "top-k k = 1 (k1-b32)": "k1",
+    "top-k k = 1 (k1-b16)": "k1",
+    "top-k k = 2 (k2-b32)": "k2",
+    "top-k k = 2 (k2-b16)": "k2",
+    "PARD τ 0.9 (ptau0.9-b32)": "PARD",
+    "PARD τ 0.9 (ptau0.9-b16)": "PARD",
+    "top-k k = 4 (k4-b32)": "k4",
+    "top-k k = 4 (k4-b16)": "k4",
+    "top-k k = 8 (k8-b16)": "k8",
+    "threshold τ 0.9 (tau0.9-b16)": "umbral",
+    "M0 PARD τ 0.95": "0,95",
+    "M0 PARD τ 0.9": "0,9",
+    "M0 PARD τ 0.8": "0,8",
+    "M0 PARD τ 0.7": "0,7",
+    "M0 PARD τ 0.6": "0,6",
+    "M0 PARD τ 0.55": "0,55",
+}
+
+
+def fig_raw() -> None:
+    data = rows(RAW)
+    fig, axes = plt.subplots(2, 1, figsize=(6.6, 7.8), sharey=True)
+    panels = (("nemotron", "m0sweep", "Nemotron 3B"), ("fast", None, "Fast-dLLM v2 7B"))
+    for ax, (block, extra, title) in zip(axes, panels, strict=True):
+        sel = [r for r in data if r["block"] == block or (extra and r["block"] == extra)]
+        for lang in ("es", "en", "de", "fr", "ru"):
+            pts = sorted(
+                (r for r in sel if r["lang"] == lang and r["block"] in (block, extra)),
+                key=lambda r: float(r["tpf_mean"]),
+            )
+            main = [r for r in pts if r["block"] == block]
+            sweep = [r for r in pts if r["block"] == extra]
+            for group, mk, ls in ((main, "o", "-"), (sweep, "D", "--")):
+                if not group:
+                    continue
+                x = [float(r["tpf_mean"]) for r in group]
+                y = [float(r["wb_per_100"]) for r in group]
+                lo = [float(r["wb_ci_low"]) for r in group]
+                hi = [float(r["wb_ci_high"]) for r in group]
+                ax.errorbar(
+                    x,
+                    y,
+                    yerr=[
+                        [v - a for v, a in zip(y, lo, strict=True)],
+                        [b - v for v, b in zip(y, hi, strict=True)],
+                    ],
+                    fmt=mk,
+                    ls=ls,
+                    lw=1.1,
+                    ms=5.2,
+                    color=LANG_COLOR[lang],
+                    mec="white",
+                    mew=0.5,
+                    elinewidth=0.8,
+                    capsize=0,
+                    zorder=3,
+                )
+                for r in group:
+                    ax.annotate(
+                        SHORT[r["row"]],
+                        (float(r["tpf_mean"]), float(r["wb_per_100"])),
+                        xytext=(4, 2),
+                        textcoords="offset points",
+                        fontsize=7.0,
+                        color=LANG_COLOR[lang],
+                    )
+        ax.set_yscale("symlog", linthresh=0.1, linscale=0.6)
+        ax.set_ylim(-0.02, 30)
+        ax.set_yticks([0, 0.1, 1, 10])
+        ax.yaxis.set_major_formatter(
+            matplotlib.ticker.FuncFormatter(lambda v, _: es_num(v, 1 if v else 0))
+        )
+        ax.set_title(title, loc="left", fontsize=9)
+        ax.set_xlabel("tokens por forward realizados (media por ítem, es/en/de/fr/ru)")
+        grid(ax, "both")
+    axes[0].set_xlim(0.85, 3.7)
+    axes[1].set_xlim(0.85, 6.6)
+    for ax in axes:
+        ax.set_ylabel("palabras rotas por 100 palabras (escala simétrica log)", fontsize=8)
+    handles = [
+        plt.Line2D([], [], marker="o", color=LANG_COLOR[lg], lw=1.1, ms=5, label=lg)
+        for lg in ("es", "en", "de", "fr", "ru")
+    ] + [
+        plt.Line2D(
+            [],
+            [],
+            marker="D",
+            ls="--",
+            color=LANG_COLOR["es"],
+            lw=1.1,
+            ms=5,
+            label="M0, sweep τ (es)",
+        )
+    ]
+    fig.legend(handles=handles, loc="upper center", ncol=6, fontsize=8, bbox_to_anchor=(0.5, -0.01))
+    fig.text(
+        0.0,
+        -0.09,
+        "Barras: IC 95 % de cada celda (bootstrap sobre ítems, 10.000 remuestreos, semilla 0; gap_h4.cell_rate).\n"
+        "Filas de corridas distintas: la composición de lote difiere entre filas. Métrica de palabras rotas sin validar.",
+        color=MUTED,
+        fontsize=7.2,
+    )
+    fig.tight_layout()
+    save(fig, "fig-crudos-rotas-paralelismo.png")
+
+
 def main() -> None:
     fig_tau()
     fig_cl()
     fig_delta_share()
     fig_mezcla()
+    fig_raw()
 
 
 if __name__ == "__main__":

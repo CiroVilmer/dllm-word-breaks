@@ -185,12 +185,13 @@ def pdf_pages() -> list[str]:
     pages = []
     for i, p in enumerate(reader.pages, start=1):
         text = (p.extract_text() or "").replace(" ", " ").replace("\xa0", " ")
-        # drop the page footer: the page number as the last token of the page
-        stripped = text.rstrip()
-        tail = re.search(r"(\d+)\s*$", stripped)
-        if tail and tail.group(1) == str(i):
-            text = stripped[: tail.start()]
-        pages.append(text)
+        # drop the page footer: the page number alone on one line (the extraction may put it
+        # anywhere on the page, so the last such line is removed, once)
+        lines = text.split("\n")
+        hits = [j for j, line in enumerate(lines) if line.strip() == str(i)]
+        if hits:
+            del lines[hits[-1]]
+        pages.append("\n".join(lines))
     return pages
 
 
@@ -222,8 +223,59 @@ def check_pdf(registered: set[str]) -> int:
     return len(pages)
 
 
+RAW = "reports/paper_gaps/data/raw_results.csv"
+
+
+def check_raw() -> None:
+    """Section 2: every row of raw_results.csv recomputed from its items file (counts, word and break
+    totals, the ratio of sums, the mean tokens per forward and, where the items carry the column,
+    the mean accuracy). The paired-bootstrap CI is produced by gap_h4.cell_rate and is not replayed
+    here; the check only requires the estimate to lie inside its CI."""
+    global checked
+    cache: dict[str, list[dict]] = {}
+    for r in read_csv(RAW):
+        if r["source"] not in cache:
+            cache[r["source"]] = read_csv(r["source"])
+        cell = [
+            x
+            for x in cache[r["source"]]
+            if x["model"] == r["model"] and x["setting"] == r["setting"] and x["lang"] == r["lang"]
+        ]
+        tag = f"raw {r['block']} {r['row']} {r['lang']}"
+        if len(cell) != int(r["n_items"]):
+            fail(f"{tag}: {len(cell)} items, CSV says {r['n_items']}")
+        scored = [x for x in cell if x["bw_words"] != ""]
+        words = sum(float(x["bw_words"]) for x in scored)
+        broken = sum(float(x["bw_non_word"]) + float(x["bw_splice"]) for x in scored)
+        n_pos = sum(1 for x in scored if float(x["bw_words"]) > 0)
+        if int(float(r["words"])) != int(words) or int(float(r["broken"])) != int(broken):
+            fail(f"{tag}: words/broken {words}/{broken}, CSV {r['words']}/{r['broken']}")
+        if n_pos != int(r["n_scored"]):
+            fail(f"{tag}: scored {n_pos}, CSV {r['n_scored']}")
+        est = 100 * broken / words
+        if abs(est - float(r["wb_per_100"])) > 1e-6 * max(1.0, est):
+            fail(f"{tag}: ratio {est!r} != CSV {r['wb_per_100']}")
+        lo, hi = float(r["wb_ci_low"]), float(r["wb_ci_high"])
+        if not (lo <= float(r["wb_per_100"]) <= hi):
+            fail(f"{tag}: estimate outside its CI")
+        tpf = sum(float(x["tpf_content"]) for x in cell) / len(cell)
+        if abs(tpf - float(r["tpf_mean"])) > 1e-9:
+            fail(f"{tag}: mean tpf {tpf!r} != CSV {r['tpf_mean']}")
+        has_col = "mgsm_final_correct" in cell[0]
+        if has_col and all(x["mgsm_final_correct"] != "" for x in cell):
+            acc = sum(float(x["mgsm_final_correct"]) for x in cell) / len(cell)
+            if abs(acc - float(r["acc_mean"])) > 1e-9:
+                fail(f"{tag}: accuracy {acc!r} != CSV {r['acc_mean']}")
+            if not r["acc_source"].startswith("items column"):
+                fail(f"{tag}: accuracy comes from the column but the CSV says {r['acc_source']}")
+        elif not r["acc_source"].startswith("recomputed"):
+            fail(f"{tag}: no accuracy column, but the CSV does not say it was recomputed")
+        checked += 1
+
+
 def main() -> int:
     build_pdf.main()
+    check_raw()
     reg = build_pdf.REG
     print(f"PDF written with {len(reg)} registered numbers")
     for e in reg:
