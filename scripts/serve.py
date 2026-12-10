@@ -155,6 +155,7 @@ def main(argv: list[str] | None = None) -> None:
         chat_dir=chat_dir,
         agent_sessions_dir=args.agent_sessions_dir,
         persona_sessions_dir=args.persona_sessions_dir,
+        warm_chat_stats=True,  # score the chat store's replies per planner in the background
     )
     try:
         uvicorn.run(app, host=HOST, port=args.port, log_level="info")

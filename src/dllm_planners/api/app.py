@@ -68,6 +68,7 @@ def create_app(
     persona_sessions_dir: Path | None = None,
     chat_dir: Path | None = None,
     walkthrough_config: Path | None = None,
+    warm_chat_stats: bool = False,
 ) -> FastAPI:
     app = FastAPI(
         title="dllm-planners trace API",
@@ -116,7 +117,11 @@ def create_app(
     # the chat store is read with no model: past chats and session replies stay readable
     app.include_router(
         build_chat_store_router(
-            Path(chat_dir or Path(runs_dir) / "chat"), tokenizers, agent_root, persona_root
+            Path(chat_dir or Path(runs_dir) / "chat"),
+            tokenizers,
+            agent_root,
+            persona_root,
+            warm=warm_chat_stats,
         )
     )
     app.include_router(

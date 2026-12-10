@@ -194,3 +194,35 @@ def test_a_conversation_without_a_readable_run_has_no_planner(tmp_path):
     (summary,) = store_app(tmp_path).get("/api/chat-store/conversations").json()
     assert summary["conversation_id"] == cid
     assert summary["planner_name"] is None and summary["planner_params"] == {}
+
+
+def test_planner_stats_pool_replies_by_planner(tmp_path, monkeypatch):
+    from dllm_planners.api import chat_store
+
+    monkeypatch.setattr(chat_store, "_SCORES", {})
+    one_turn(tmp_path)
+    (stat,) = store_app(tmp_path).get("/api/chat-store/planner-stats").json()
+    (run_dir,) = (tmp_path / "chat" / "runs").iterdir()
+    planner = json.loads((run_dir / "manifest.json").read_text())["planner"]
+    assert stat["planner_name"] == planner["name"] and stat["lang"] == "all"
+    assert stat["n_replies"] == 1 and stat["n_conversations"] == 1
+    assert stat["tokens_per_forward"] > 0
+    # a manual chat has no language, so no broken words
+    assert stat["n_scored"] == 0 and stat["broken_per_100"] is None
+
+
+def test_planner_stats_score_a_persona_reply_in_its_language(tmp_path, monkeypatch):
+    from dllm_planners.api import chat_store
+    from dllm_planners.api.sessions import ConversationOrigin
+    from dllm_planners.serving.store import ServerStore
+    from tests.support.fake_lexicon import fake_lexicon
+
+    monkeypatch.setattr(chat_store, "_SCORES", {})
+    monkeypatch.setattr(chat_store, "_LEXICON", [fake_lexicon()])
+    cid, _, _ = one_turn(tmp_path)
+    origin = ConversationOrigin(kind="persona", session="s", label="es-cocina")
+    stats = chat_store.planner_stats(ServerStore(tmp_path / "chat"), {cid: origin})
+    by_lang = {s.lang: s for s in stats}
+    assert set(by_lang) == {"all", "es"}
+    assert by_lang["es"].n_scored == 1 and by_lang["es"].broken_per_100 is not None
+    assert by_lang["all"].n_replies == by_lang["es"].n_replies == 1

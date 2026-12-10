@@ -3,6 +3,7 @@ import styles from "@/components/agents/Sessions.module.css";
 import c from "@/components/chat/Conversation.module.css";
 import { ForwardExplainer } from "@/components/chat/GenerationPanel";
 import { NewConversationButton } from "@/components/chat/NewConversationButton";
+import { PlannerStatsTable } from "@/components/chat/PlannerStatsTable";
 import empty from "@/components/runs/RunsPage.module.css";
 import { IconArrowRight, IconPersonas, IconPlus } from "@/components/shell/icons";
 import { LoadFailure } from "@/components/shell/LoadFailure";
@@ -13,9 +14,10 @@ import { StubNotice } from "./ServerNotice";
 
 export default async function ChatPage() {
   const api = apiForServer();
-  const [conversations, info] = await Promise.all([
+  const [conversations, info, stats] = await Promise.all([
     load(() => api.listChatConversations()),
     load(() => api.chatInfo()),
+    load(() => api.chatPlannerStats()),
   ]);
   const groups = conversations.ok ? groupByPlanner(conversations.data) : [];
   return (
@@ -81,6 +83,23 @@ export default async function ChatPage() {
       </section>
 
       <ForwardExplainer />
+
+      {stats.ok && stats.data.length > 0 ? (
+        <section className={styles.section} aria-labelledby="desempeno">
+          <h2 className={styles.sectionTitle} id="desempeno">
+            Desempeño por planner
+          </h2>
+          <p className={styles.help}>
+            Todas las respuestas guardadas, agrupadas por planner. <strong>tok/fwd</strong>: tokens
+            que el modelo fija por forward (más es más rápido). <strong>rotas/100</strong>: palabras
+            rotas cada 100 palabras (<code>broken_words@2</code>, la métrica del paper), en el
+            idioma de la persona. Entre corchetes, intervalo de 95% por bootstrap sobre
+            conversaciones. Exploratorio: usuarios simulados, sin revisión humana; no es dato del
+            paper.
+          </p>
+          <PlannerStatsTable stats={stats.data} />
+        </section>
+      ) : null}
 
       <section className={styles.section} aria-labelledby="guardadas">
         <h2 className={styles.sectionTitle} id="guardadas">

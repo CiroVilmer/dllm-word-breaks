@@ -3483,6 +3483,117 @@
         "title": "PlannerInfo",
         "type": "object"
       },
+      "PlannerStat": {
+        "description": "The stored replies of one planner on one model, scored as in the committed reports:\ntokens kept per reveal forward, and broken_words@2 per 100 words in the persona's language.\nExploratory: simulated conversations, never paper data.",
+        "properties": {
+          "broken_per_100": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broken Per 100"
+          },
+          "broken_per_100_ci95": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Broken Per 100 Ci95",
+            "type": "array"
+          },
+          "cut_at_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cut At Limit"
+          },
+          "lang": {
+            "title": "Lang",
+            "type": "string"
+          },
+          "model_key": {
+            "title": "Model Key",
+            "type": "string"
+          },
+          "n_conversations": {
+            "title": "N Conversations",
+            "type": "integer"
+          },
+          "n_replies": {
+            "title": "N Replies",
+            "type": "integer"
+          },
+          "n_scored": {
+            "title": "N Scored",
+            "type": "integer"
+          },
+          "planner_name": {
+            "title": "Planner Name",
+            "type": "string"
+          },
+          "planner_params": {
+            "additionalProperties": true,
+            "title": "Planner Params",
+            "type": "object"
+          },
+          "tokens_per_forward": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Per Forward"
+          },
+          "tokens_per_forward_ci95": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Tokens Per Forward Ci95",
+            "type": "array"
+          }
+        },
+        "required": [
+          "model_key",
+          "planner_name",
+          "planner_params",
+          "lang",
+          "n_replies",
+          "n_conversations",
+          "tokens_per_forward",
+          "tokens_per_forward_ci95",
+          "n_scored",
+          "broken_per_100",
+          "broken_per_100_ci95",
+          "cut_at_limit"
+        ],
+        "title": "PlannerStat",
+        "type": "object"
+      },
       "PlannersOut": {
         "properties": {
           "groupings": {
@@ -6818,6 +6929,29 @@
           }
         },
         "summary": "Get Conversation"
+      }
+    },
+    "/api/chat-store/planner-stats": {
+      "get": {
+        "description": "Per model and planner: tokens kept per forward and broken words per 100 words\n(broken_words@2) of the stored replies, overall and per persona language, with 95%\nbootstrap CIs over conversations. Exploratory: simulated users, never paper data.",
+        "operationId": "get_planner_stats_api_chat_store_planner_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlannerStat"
+                  },
+                  "title": "Response Get Planner Stats Api Chat Store Planner Stats Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Planner Stats"
       }
     },
     "/api/chat-store/requests/{request_id}/bundle": {
