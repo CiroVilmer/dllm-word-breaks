@@ -103,3 +103,4 @@ Todo lo de arriba salvo las decisiones de Ciro: los costos, los argumentos de la
 - **ft-es checkpoint 3:** `ft_report.py` en la laptop y RESULT.md.
 - **H4:** un subagente escribió `analysis/gap_h4.py` y su test, que reproduce la fila MGSM de la tabla 37. Los commiteó (`27deb6f`) antes de leer los números, y después los corrió (`99f455a`).
 - **Resultados** (commit `98e6cbd`, rama `cv/exp-paper-gap-results`, sin push): resumen en [[2026-12-09-paper-gap-runs-plan]], «Resultados».
+- Reporte PDF en español: `reports/paper_gaps/huecos-paper-resultados.pdf` (11 páginas, 5 figuras, `check_numbers` OK). Lo armó un subagente (commits `58b962e`, `4d4e58c`, `8b94f92`, `0f1816b`). A pedido de Ciro incluye una sección «Resultados sin restas»: palabras rotas y aciertos por modelo, idioma y decodificador, con los tokens por forward medidos; el gráfico une solo los decodificadores de la misma familia. Sin revisión humana.
