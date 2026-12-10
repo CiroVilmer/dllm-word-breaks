@@ -14,6 +14,7 @@ from tests.support.agent_fakes import make_server
 from tests.support.scripted_chat import ScriptedChatModel, call
 
 GEN = {"prompt": "hola", "planner": "threshold-prefix", "tau": 0.9, "max_new_tokens": 64}
+GEN_B = {**GEN, "tau": 1.0}
 
 
 @pytest.fixture
@@ -95,7 +96,7 @@ def test_free_quota_then_gate(box):
         asked.append((name, number))
         return False
 
-    model = ScriptedChatModel([call("generate", GEN) + call("generate", GEN), "Answer."])
+    model = ScriptedChatModel([call("generate", GEN) + call("generate", GEN_B), "Answer."])
     result = AgentLoop(model, box, limits=Limits(free_generations=1), approve=gate).run("q")
     outs = [json.loads(m["content"]) for m in _tool_messages(model.seen[1])]
     assert "error" not in outs[0], outs[0]
@@ -182,12 +183,69 @@ def test_prompt_measured_before_sending(box):
     assert result.stop_reason == "max_prompt_tokens" and model.seen == []
 
 
-def test_calls_past_the_per_reply_cap_are_not_run(box):
-    model = ScriptedChatModel([call("budget_status") * 3, "Answer."])
-    AgentLoop(model, box, limits=Limits(max_calls_per_reply=2)).run("q")
+def _trims(transcript):
+    return [e for e in transcript.events() if e["kind"] == "guard" and "trimmed" in e]
+
+
+def test_calls_past_the_per_reply_cap_are_not_run(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    model = ScriptedChatModel(
+        [
+            call("budget_status")
+            + call("list_planners")
+            + call("get_trace_summary", {"request_id": "x"}),
+            "Answer.",
+        ]
+    )
+    AgentLoop(model, box, limits=Limits(max_calls_per_reply=2), transcript=transcript).run("q")
     outs = [json.loads(m["content"]) for m in _tool_messages(model.seen[1])]
-    assert "generations" in outs[0] and "generations" in outs[1]
-    assert outs[2]["error"].startswith("not run: more than 2 tool calls")
+    assert len(outs) == 2 and all("error" not in o for o in outs)
+    assert len(model.seen[1][-3]["tool_calls"]) == 2
+    (trim,) = _trims(transcript)
+    assert trim["trimmed"] == [{"tool": "get_trace_summary", "reason": "cap"}]
+    assert not any("not run: more than" in json.dumps(e) for e in transcript.events())
+
+
+def test_calls_after_generate_in_the_same_reply_are_dropped(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    reply = (
+        call("generate", GEN) + call("generate", GEN_B) + call("compare", {"a": ["x"], "b": ["y"]})
+    )
+    model = ScriptedChatModel([reply, "Answer."])
+    loop = AgentLoop(model, box, limits=Limits(free_generations=2), transcript=transcript)
+    assert loop.run("q").generations == 2
+    assert len(_tool_messages(model.seen[1])) == 2
+    assert [c["function"]["name"] for c in model.seen[1][-3]["tool_calls"]] == ["generate"] * 2
+    (trim,) = _trims(transcript)
+    assert trim["trimmed"] == [{"tool": "compare", "reason": "after-generate"}]
+    assert [e["tool"] for e in transcript.events() if e["kind"] == "tool_call"] == ["generate"] * 2
+
+
+def test_repeated_calls_run_once(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    model = ScriptedChatModel([call("budget_status") * 3, "Answer."])
+    AgentLoop(model, box, transcript=transcript).run("q")
+    assert len(_tool_messages(model.seen[1])) == 1
+    (trim,) = _trims(transcript)
+    assert [t["reason"] for t in trim["trimmed"]] == ["repeat", "repeat"]
+
+
+def test_trimmed_reply_drops_malformed_blocks(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    reply = call("budget_status") * 2 + '<tool_call>{"name": oops</tool_call>'
+    model = ScriptedChatModel([reply, "Answer."])
+    AgentLoop(model, box, transcript=transcript).run("q")
+    tool_msgs = _tool_messages(model.seen[1])
+    assert len(tool_msgs) == 1 and "error" not in json.loads(tool_msgs[0]["content"])
+    (trim,) = _trims(transcript)
+    assert trim["malformed_dropped"] == 1
+
+
+def test_untrimmed_reply_has_no_trim_guard(box, tmp_path):
+    transcript = Transcript(tmp_path / "t.jsonl")
+    model = ScriptedChatModel([call("budget_status") + call("list_planners"), "Answer."])
+    AgentLoop(model, box, transcript=transcript).run("q")
+    assert _trims(transcript) == []
 
 
 def test_no_tool_runs_on_the_turn_that_hits_a_limit(box, tmp_path):
