@@ -1,10 +1,10 @@
 # Sessions replayed by the "Cómo funciona" page (engineering project). Recorded data only.
 agent:
   sessions_root: runs/s004/agent-sessions
-  session: 20261204T191029693336Z-eval/new-run-tau   # replaced by the 2026-12-09 web-approval session once recorded
-  chat_dir: runs/s004/chat
-  stand: false     # true once the web-approval session replaces it
-  note_es: "Sesión de evaluación del 4-dic (tarea new-run-tau), corrida con --yes: no tiene plan ni aprobación humana. Se reemplaza por la sesión con aprobación por la web cuando esté grabada."
+  session: 20261210T010003055036Z-eval/new-run-tau   # 2026-12-10, s004 labo-18, Qwen 7B, approval typed by Franco in the terminal
+  chat_dir: runs/s004/chat-20261210
+  stand: true
+  note_es: "Sesión del 10-dic en s004 (Qwen 7B). La aprobación la escribió una persona en la terminal (--approve-via cli): la red del laboratorio no deja que la página web llegue a s004. El agente no escribió un plan antes de llamar a las herramientas."
 personas:
   sessions_root: runs/s004/persona-sessions
   session: 20261204T200022519419Z
