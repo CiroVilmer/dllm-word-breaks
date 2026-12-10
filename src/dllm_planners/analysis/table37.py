@@ -254,14 +254,22 @@ def _setting(rows: Sequence[Mapping[str, Any]], model: str, k: int) -> str:
 
 
 def _select(
-    rows: Iterable[Mapping[str, Any]], *, model: str, k_low: int, k_high: int, tau: float
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    model: str,
+    k_low: int,
+    k_high: int,
+    tau: float,
+    langs: Sequence[str] = LANGS,
 ) -> tuple[list[Mapping[str, Any]], str, str]:
+    """The model's rows of the two plain top-k settings in `langs` (table 37: es and en; the H4
+    analysis, `analysis/gap_h4.py`, passes more languages), with the benchmark and tau checks."""
     rows = list(rows)
     low, high = _setting(rows, model, k_low), _setting(rows, model, k_high)
     picked = [
         r
         for r in rows
-        if r["model"] == model and r["setting"] in (low, high) and r["lang"] in LANGS
+        if r["model"] == model and r["setting"] in (low, high) and r["lang"] in tuple(langs)
     ]
     benches = {r["benchmark"] for r in picked}
     if benches - set(STRATA):
@@ -343,11 +351,13 @@ def _prepare(
     return [{**r, "bw_word_break": word_break_count(r)} for r in rows], excluded
 
 
-def descriptive(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+def descriptive(
+    rows: Sequence[Mapping[str, Any]], langs: Sequence[str] = LANGS
+) -> list[dict[str, Any]]:
     """Per scope (pooled + each benchmark), setting and language: word breaks per 100 words,
     repetition (duplicates per 100 words) and the loop-sample rate (`LOOP_DUP_FRACTION`).
     Descriptive, never labelled. Rows with a null count are skipped. `rows` come from
-    `_prepare`."""
+    `_prepare`. `langs`: the languages, in print order (table 37: es, en)."""
     usable = [
         r
         for r in rows
@@ -357,7 +367,7 @@ def descriptive(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     for scope in ("pooled", *STRATA):
         part = usable if scope == "pooled" else [r for r in usable if r["benchmark"] == scope]
         for setting in sorted({r["setting"] for r in part}):
-            for lang in LANGS:
+            for lang in langs:
                 cell = [r for r in part if r["setting"] == setting and r["lang"] == lang]
                 if not cell:
                     continue
@@ -463,29 +473,45 @@ def quality_scores(
     return out
 
 
-def _weights(model: str, low: str, high: str) -> dict:
+def _weights(model: str, low: str, high: str, lang: str = "es", ref: str = "en") -> dict:
+    """(BW_lang(high) - BW_lang(low)) - (BW_ref(high) - BW_ref(low)); table 37: es minus en."""
     return QUESTION.build(
-        k_es=(model, high, "es"),
-        k1_es=(model, low, "es"),
-        k_en=(model, high, "en"),
-        k1_en=(model, low, "en"),
+        k_es=(model, high, lang),
+        k1_es=(model, low, lang),
+        k_en=(model, high, ref),
+        k1_en=(model, low, ref),
     )
 
 
 def _bootstrap(
-    rows, *, model, low, high, n_resamples, seed, draw_sizes=None, metric=DEFAULT_METRIC
+    rows,
+    *,
+    model,
+    low,
+    high,
+    n_resamples,
+    seed,
+    draw_sizes=None,
+    metric=DEFAULT_METRIC,
+    weights=None,
+    stats=None,
+    keep_replicates=False,
 ):
-    out, strata, dropped = contrast_rows_pooled(rows, METRICS[metric])
+    """Paired bootstrap, stratified by benchmark, of table 37's contrast or, with `weights`
+    ({(model, setting, lang): w}), of any contrast of the same cells (the H4 analysis).
+    `stats`: the `items.CONTRAST_STATS` layout, default the metric's (`METRICS`)."""
+    out, strata, dropped = contrast_rows_pooled(rows, stats or METRICS[metric])
     if not out:
         return None, strata, dropped
     result = C.bootstrap_contrast(
         out,
-        _weights(model, low, high),
+        weights if weights is not None else _weights(model, low, high),
         C.broken_words_per_100(),
         n_resamples=n_resamples,
         seed=seed,
         strata=strata,
         draw_sizes=draw_sizes,
+        keep_replicates=keep_replicates,
     )
     return result, strata, dropped
 
