@@ -4,6 +4,7 @@ import { Notice } from "@/components/shell/Notice";
 import { RunViewer } from "@/components/viewer/RunViewer";
 import { apiForServer, load } from "@/lib/api/client";
 import { compareHrefForGroup, decodeSegment } from "@/lib/routes";
+import { runsToCompare } from "@/lib/runs/selection";
 import { revealIndex } from "@/lib/trace/canvas";
 
 export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]">) {
@@ -34,10 +35,12 @@ export default async function RunPage(props: PageProps<"/runs/[runId]/[sampleId]
   }
   // The comparator link is a convenience: when the groups cannot be read, the viewer still opens.
   const groups = await load(() => apiForServer().listGroups());
-  const group = groups.ok
-    ? groups.data.find((candidate) => candidate.runs.some((run) => run.run_id === runId))
-    : undefined;
-  const compareHref = group ? compareHrefForGroup(group.runs.map((run) => run.run_id)) : null;
+  const isThisRun = (run: { run_id: string }) => run.run_id === runId;
+  const group = groups.ok ? groups.data.find((candidate) => candidate.runs.some(isThisRun)) : undefined;
+  // Without repeated planners, as in /compare, unless that would leave this run out.
+  const picked = runsToCompare(group?.runs ?? []);
+  const compared = picked.some(isThisRun) ? picked : (group?.runs ?? []);
+  const compareHref = compareHrefForGroup(compared.map((run) => run.run_id));
   // Keyed by sample: moving to another sample of the run starts the forward at 1 again.
   return <RunViewer key={`${runId}/${sampleId}`} bundle={bundle.data} compareHref={compareHref} />;
 }

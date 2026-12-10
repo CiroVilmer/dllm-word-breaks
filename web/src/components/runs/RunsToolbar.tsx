@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MAX_COMPARE_RUNS } from "@/lib/routes";
 import type { CompareState } from "@/lib/runs/selection";
 import { NO_FILTERS, isFiltered, type Filters } from "@/lib/runs/table";
+import { ruleName } from "@/lib/trace/planner";
 import styles from "./RunsToolbar.module.css";
 
 type Props = {
@@ -54,6 +55,7 @@ export function RunsToolbar(props: Props) {
           label="Planner"
           value={filters.planner}
           values={options.planners}
+          labelOf={ruleName}
           onChange={(planner) => onFilters({ ...filters, planner })}
         />
         {isFiltered(filters) ? (
@@ -106,16 +108,18 @@ type FilterPillProps = {
   label: string;
   value: string | null;
   values: string[];
+  /** How a value is shown; as it is by default. */
+  labelOf?: (value: string) => string;
   onChange: (value: string | null) => void;
 };
 
 /** A native select dressed as a ghost pill: keyboard, screen reader and mobile pickers for free. */
-function FilterPill({ label, value, values, onChange }: FilterPillProps) {
+function FilterPill({ label, value, values, labelOf = String, onChange }: FilterPillProps) {
   return (
     <label className={styles.pill} data-active={value !== null}>
       <span className={styles.pillLabel}>{label}</span>
       <span className={styles.pillValue} aria-hidden="true">
-        {value ?? "Todos"}
+        {value === null ? "Todos" : labelOf(value)}
       </span>
       <select
         className={styles.select}
@@ -126,7 +130,7 @@ function FilterPill({ label, value, values, onChange }: FilterPillProps) {
         <option value="">Todos</option>
         {values.map((option) => (
           <option key={option} value={option}>
-            {option}
+            {labelOf(option)}
           </option>
         ))}
       </select>

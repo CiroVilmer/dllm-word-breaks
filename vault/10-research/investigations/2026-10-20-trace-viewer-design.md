@@ -204,6 +204,8 @@ Referencia elegida por Ciro: captura de una UI de chat de IA oscura ("Zyricon", 
 
 **Interacción firma: "desempañar".** Las posiciones enmascaradas son celdas de vidrio esmerilado vacías. Al avanzar el timeline, los tokens revelados en ese forward pasan de desenfocados a nítidos con un brillo violeta breve: la difusión como desempañado. Las piezas co-reveladas de una misma palabra se unen con un subrayado común (dato para [[H-001-co-reveal-broken-words]]). Al arrastrar el timeline no hay animación (el estado manda); se anima solo al dar un paso o en play. Con `prefers-reduced-motion`, solo opacidad.
 
+**Cambio (2026-12-10, Lorenzo, sin revisión humana):** desde 1200 px de ancho, las tres tarjetas del panel de decisión van al costado del canvas en lugar de abajo, y el timeline se pega al borde inferior. Motivo y detalle: [[2026-12-10-stand-comparator-and-viewer]].
+
 **Material y rendimiento** [fuente: research de esta sesión, ver abajo]:
 - Nebulosa con `radial-gradient` apilados en un pseudo-elemento fijo, no con blobs desenfocados.
 - Grano con un SVG `feTurbulence` chico.

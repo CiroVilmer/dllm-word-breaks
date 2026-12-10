@@ -4,6 +4,7 @@ import {
   describePlanner,
   describeRegime,
   describeSampling,
+  ruleName,
   runLabels,
   runTime,
   thresholdOf,
@@ -26,8 +27,16 @@ test("the regime line lists steps, block size and the canvas length", () => {
 // is "<count rule> x <grouping rule>" and the params are those of the count rule.
 test("a top-k planner shows k, a threshold planner shows tau with a decimal comma", () => {
   assert.equal(describePlanner("top-k x co-reveal", { k: 2 }), "top-k k=2");
-  assert.equal(describePlanner("threshold x co-reveal", { tau: 0.3 }), "threshold τ 0,3");
-  assert.equal(describePlanner("threshold x co-reveal", { tau: 0.9 }), "threshold τ 0,9");
+  assert.equal(describePlanner("threshold x co-reveal", { tau: 0.3 }), "threshold τ = 0,3");
+  assert.equal(describePlanner("threshold x co-reveal", { tau: 0.9 }), "threshold τ = 0,9");
+});
+
+test("threshold-prefix is shown as PARD, and as L2R when its tau is 1", () => {
+  assert.equal(describePlanner("threshold-prefix x co-reveal", { tau: 0.9 }), "PARD τ = 0,9");
+  assert.equal(describePlanner("threshold-prefix x co-reveal", { tau: 0.7 }), "PARD τ = 0,7");
+  assert.equal(describePlanner("threshold-prefix x co-reveal", { tau: 1 }), "L2R (PARD τ = 1,0)");
+  assert.equal(ruleName("threshold-prefix"), "PARD");
+  assert.equal(ruleName("threshold"), "threshold");
 });
 
 test("a scheduled planner shows its steps and hides the schedule arrays", () => {
@@ -45,7 +54,7 @@ test("a scheduled planner shows its steps and hides the schedule arrays", () => 
 test("the grouping rule is named only when it is not the default co-reveal", () => {
   assert.equal(
     describePlanner("threshold x one-per-word", { tau: 0.3 }),
-    "threshold τ 0,3 · one-per-word",
+    "threshold τ = 0,3 · one-per-word",
   );
   assert.equal(describePlanner("top-k x co-reveal", {}), "top-k");
 });

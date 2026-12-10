@@ -1026,6 +1026,11 @@ export interface components {
              * @description Dotted config fields whose values differ between the runs.
              */
             differing: string[];
+            /**
+             * Prompt Preview
+             * @description The prompt the runs share, as in the runs list.
+             */
+            prompt_preview: string;
             /** Runs */
             runs: components["schemas"]["CompareRow"][];
         };

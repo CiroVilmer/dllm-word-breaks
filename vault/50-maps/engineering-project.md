@@ -7,7 +7,7 @@ author: franco
 written_by: claude-code
 tags: [map, engineering-project, agents, mcp, personas, demo]
 stage: both
-related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]", "[[2026-12-09-how-it-works-page]]", "[[2026-12-09-benchmarks-overview]]", "[[2026-12-10-franco-ai-fest-prep]]"]
+related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]", "[[2026-12-09-how-it-works-page]]", "[[2026-12-09-benchmarks-overview]]", "[[2026-12-10-franco-ai-fest-prep]]", "[[2026-12-10-stand-comparator-and-viewer]]"]
 ---
 
 # Proyecto de ingeniería: servidor de dLLMs con agentes (cierre, 2026-12-05)
@@ -96,5 +96,7 @@ La web tiene `/how-it-works` (barra lateral, sección "Proyecto"): repite paso a
 
 ## Cómo mostrarlo
 
-- Repeticiones: `uv run python scripts/serve.py --chat-dir runs/s004/chat --persona-sessions-dir runs/s004/persona-sessions --agent-sessions-dir runs/s004/agent-sessions` y `pnpm --dir web dev`, después `/personas`.
+- Repeticiones: `uv run python scripts/serve.py --runs-dir runs/s004/chat/runs --chat-dir runs/s004/chat --persona-sessions-dir runs/s004/persona-sessions --agent-sessions-dir runs/s004/agent-sessions` y `pnpm --dir web dev`, después `/personas` o `/compare`. Sin `--runs-dir`, Corridas y Comparar no muestran las corridas de s004.
+- En el stand conviene la versión de producción (`pnpm --dir web build` y `pnpm --dir web start` en lugar de `dev`): no muestra el ícono ni los avisos de desarrollo de Next.
+- Comparar lista las preguntas y abre un planner por columna, con el mismo tope de tokens ([[2026-12-10-stand-comparator-and-viewer]]).
 - MCP en vivo: `uv run python scripts/serve.py --chat-model fast-dllm-v2-1.5b`, después `claude mcp add dllm-tools -- uv run python scripts/mcp_server.py` (o `--mcp-config` para una sola corrida, como en [[2026-12-05-mcp-real-model]]).

@@ -57,14 +57,25 @@ test("reasons carry their Spanish labels and the forced flag", () => {
   ]);
 });
 
+test("PARD's fallback reads as a planner minimum, not as an adapter reveal", () => {
+  assert.deepEqual(chosenReasons({ chosen: [3], why: ["forced_leftmost"] }), [
+    {
+      pos: 3,
+      reason: "forced_leftmost",
+      label: "mínimo forzado (la primera no supera τ)",
+      forced: false,
+    },
+  ]);
+});
+
 test("a reason the labels do not know is shown as it is", () => {
   assert.equal(whyLabel("new_rule"), "new_rule");
 });
 
 test("the threshold label is tau with a Spanish decimal comma, two to three digits", () => {
-  assert.equal(thresholdLabel(0.3), "τ 0,30");
-  assert.equal(thresholdLabel(0.9), "τ 0,90");
-  assert.equal(thresholdLabel(0.875), "τ 0,875");
+  assert.equal(thresholdLabel(0.3), "τ = 0,30");
+  assert.equal(thresholdLabel(0.9), "τ = 0,90");
+  assert.equal(thresholdLabel(0.875), "τ = 0,875");
 });
 
 // A sampling step shaped like a Dream trace: `score` ranks the candidates (negative entropy, so

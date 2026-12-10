@@ -59,7 +59,7 @@ test("a run row carries the paradigm, so the runs list can mark an AR run", () =
 
 test("a run summary becomes a row with the planner label and first-sample totals", () => {
   const result = toRow(summary({ planner_name: "threshold x word-serial", planner_params: { tau: 0.3 } }), NOW);
-  assert.equal(result.planner, "threshold τ 0,3 · word-serial");
+  assert.equal(result.planner, "threshold τ = 0,3 · word-serial");
   assert.equal(result.plannerRule, "threshold");
   assert.equal(result.sampleId, "s0");
   assert.equal(result.nfe, 25);
@@ -101,7 +101,7 @@ test("text columns sort case and accent insensitive, with numbers in natural ord
   const rows = [
     row({ runId: "x", planner: "top-k k=10" }),
     row({ runId: "y", planner: "Top-k k=2" }),
-    row({ runId: "z", planner: "threshold τ 0,9" }),
+    row({ runId: "z", planner: "threshold τ = 0,9" }),
   ];
   assert.deepEqual(
     sortRows(rows, { key: "planner", direction: "ascending" }).map((r) => r.runId),
