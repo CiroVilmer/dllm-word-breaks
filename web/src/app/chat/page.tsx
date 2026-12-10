@@ -6,7 +6,8 @@ import { NewConversationButton } from "@/components/chat/NewConversationButton";
 import empty from "@/components/runs/RunsPage.module.css";
 import { IconArrowRight, IconPersonas, IconPlus } from "@/components/shell/icons";
 import { LoadFailure } from "@/components/shell/LoadFailure";
-import { apiForServer, load } from "@/lib/api/client";
+import { apiForServer, load, type ConversationSummary } from "@/lib/api/client";
+import { groupByPlanner } from "@/lib/chat/groups";
 import { agentSessionHref, chatConversationHref, personaSessionHref } from "@/lib/routes";
 import { StubNotice } from "./ServerNotice";
 
@@ -16,6 +17,7 @@ export default async function ChatPage() {
     load(() => api.listChatConversations()),
     load(() => api.chatInfo()),
   ]);
+  const groups = conversations.ok ? groupByPlanner(conversations.data) : [];
   return (
     <div className="page page-wide">
       <header className="page-head">
@@ -91,55 +93,82 @@ export default async function ChatPage() {
             <p className={empty.emptyTitle}>Todavía no hay conversaciones en el chat store.</p>
           </div>
         ) : (
-          <ul className={c.cards}>
-            {conversations.data.map((conv) => (
-              <li key={conv.conversation_id} className={c.card}>
-                <div className={c.body}>
-                  <h3 className={c.cardTitle}>{conv.title}</h3>
-                  {conv.last_content ? (
-                    <p className={c.cardText}>Último: {conv.last_content.slice(0, 160)}</p>
-                  ) : null}
-                </div>
-                <div className={c.chips}>
-                  {conv.origin ? (
-                    <Link
-                      href={
-                        conv.origin.kind === "persona"
-                          ? personaSessionHref(conv.origin.session)
-                          : agentSessionHref(conv.origin.session)
-                      }
-                      prefetch={false}
-                      className={styles.chip}
-                    >
-                      {conv.origin.kind === "persona" ? "de una corrida de personas" : "de una sesión de agente"}
-                    </Link>
-                  ) : (
-                    <span className={styles.flag}>chat manual</span>
-                  )}
-                </div>
-                <dl className={c.counts}>
-                  <div className={c.count}>
-                    <dt>turnos</dt>
-                    <dd>{conv.n_turns}</dd>
-                  </div>
-                </dl>
-                <div className={c.cardActions}>
-                  <Link
-                    href={chatConversationHref(conv.conversation_id)}
-                    prefetch={false}
-                    className={c.primary}
-                    aria-label={`Abrir la conversación ${conv.title}`}
-                  >
-                    Abrir
-                    <IconArrowRight />
-                  </Link>
-                  <span className={c.sub}>{conv.conversation_id}</span>
-                </div>
-              </li>
+          <>
+            <p className={styles.help}>
+              Agrupadas por el planner de la primera respuesta. Una misma pregunta aparece bajo
+              varios planners: con top-k a k alto se rompen palabras; PARD revela solo lo que supera
+              τ de izquierda a derecha.
+            </p>
+            <nav className={styles.chips} aria-label="Planners">
+              {groups.map((group) => (
+                <a key={group.key} href={`#${group.key}`} className={styles.chip}>
+                  {group.label} · {group.conversations.length}
+                </a>
+              ))}
+            </nav>
+            {groups.map((group) => (
+              <section key={group.key} className={styles.section} aria-labelledby={group.key}>
+                <h3 className={styles.sectionTitle} id={group.key}>
+                  {group.label} ({group.conversations.length})
+                </h3>
+                <ConversationCards conversations={group.conversations} />
+              </section>
             ))}
-          </ul>
+          </>
         )}
       </section>
     </div>
+  );
+}
+
+function ConversationCards({ conversations }: { conversations: readonly ConversationSummary[] }) {
+  return (
+    <ul className={c.cards}>
+      {conversations.map((conv) => (
+        <li key={conv.conversation_id} className={c.card}>
+          <div className={c.body}>
+            <h4 className={c.cardTitle}>{conv.title}</h4>
+            {conv.last_content ? (
+              <p className={c.cardText}>Último: {conv.last_content.slice(0, 160)}</p>
+            ) : null}
+          </div>
+          <div className={c.chips}>
+            {conv.origin ? (
+              <Link
+                href={
+                  conv.origin.kind === "persona"
+                    ? personaSessionHref(conv.origin.session)
+                    : agentSessionHref(conv.origin.session)
+                }
+                prefetch={false}
+                className={styles.chip}
+              >
+                {conv.origin.kind === "persona" ? "de una corrida de personas" : "de una sesión de agente"}
+              </Link>
+            ) : (
+              <span className={styles.flag}>chat manual</span>
+            )}
+          </div>
+          <dl className={c.counts}>
+            <div className={c.count}>
+              <dt>turnos</dt>
+              <dd>{conv.n_turns}</dd>
+            </div>
+          </dl>
+          <div className={c.cardActions}>
+            <Link
+              href={chatConversationHref(conv.conversation_id)}
+              prefetch={false}
+              className={c.primary}
+              aria-label={`Abrir la conversación ${conv.title}`}
+            >
+              Abrir
+              <IconArrowRight />
+            </Link>
+            <span className={c.sub}>{conv.conversation_id}</span>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

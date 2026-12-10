@@ -7,12 +7,14 @@ past conversations and the replies that agent and persona sessions link to stay 
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from dllm_planners.api.errors import Conflict, NotFound
+from dllm_planners.api.errors import Conflict, InvalidRequest, NotFound
 from dllm_planners.api.jsonl import read_jsonl
 from dllm_planners.api.models import SampleBundle
 from dllm_planners.api.paths import check_run_id
@@ -30,6 +32,10 @@ class ConversationSummary(BaseModel):
     title: str  # a readable name: its origin and its first user message
     origin: ConversationOrigin | None  # the persona or agent session that wrote it, if any
     updated: float  # mtime of the conversation file, seconds since the epoch
+    # The planner of its first reply's run, as in the run's manifest ("<count rule> x <grouping
+    # rule>" and the count rule's params); None when no reply has a readable run.
+    planner_name: str | None = None
+    planner_params: dict[str, Any] = {}
 
 
 class ChatTurn(BaseModel):
@@ -85,6 +91,24 @@ def title_for(turns: list[dict], origin: ConversationOrigin | None) -> str:
     return title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1].rstrip() + "…"
 
 
+def _planner(
+    store: ServerStore, turns: list[dict], records: dict[str, dict]
+) -> tuple[str | None, dict[str, Any]]:
+    """The planner of the first reply that has a run whose manifest reads."""
+    for turn in turns:
+        record = records.get(turn.get("request_id")) if turn.get("role") == "assistant" else None
+        run_id = record.get("run_id") if record else None
+        if not isinstance(run_id, str):
+            continue
+        try:
+            check_run_id(run_id)
+            planner = json.loads((store.runs_dir / run_id / "manifest.json").read_text())["planner"]
+            return planner["name"], dict(planner["count"]["params"])
+        except (OSError, ValueError, KeyError, TypeError, InvalidRequest):
+            continue
+    return None, {}
+
+
 def list_conversations(
     store: ServerStore, origins: dict[str, ConversationOrigin] | None = None
 ) -> list[ConversationSummary]:
@@ -92,10 +116,12 @@ def list_conversations(
     directory = store.conversations_dir
     if not directory.is_dir():
         return []
+    records, _ = _records(store)
     out = []
     for path in directory.glob("*.jsonl"):
         turns, _ = _turns(store, path.stem)
         origin = origins.get(path.stem)
+        planner_name, planner_params = _planner(store, turns, records)
         out.append(
             ConversationSummary(
                 conversation_id=path.stem,
@@ -104,6 +130,8 @@ def list_conversations(
                 n_turns=len(turns),
                 last_content=turns[-1].get("content") if turns else None,
                 updated=path.stat().st_mtime,
+                planner_name=planner_name,
+                planner_params=planner_params,
             )
         )
     out.sort(key=lambda c: c.updated, reverse=True)

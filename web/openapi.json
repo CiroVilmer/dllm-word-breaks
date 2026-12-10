@@ -1131,6 +1131,23 @@
               }
             ]
           },
+          "planner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Name"
+          },
+          "planner_params": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Planner Params",
+            "type": "object"
+          },
           "title": {
             "title": "Title",
             "type": "string"
