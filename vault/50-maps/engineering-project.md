@@ -2,12 +2,12 @@
 type: map
 status: active
 created: 2026-12-05
-updated: 2026-12-09
+updated: 2026-12-10
 author: franco
 written_by: claude-code
 tags: [map, engineering-project, agents, mcp, personas, demo]
 stage: both
-related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]", "[[2026-12-09-how-it-works-page]]"]
+related: ["[[project-overview]]", "[[2026-12-05-mcp-real-model]]", "[[2026-12-04-s004-demo-run]]", "[[2026-11-25-dllm-agent-server]]", "[[2026-12-09-how-it-works-page]]", "[[2026-12-09-benchmarks-overview]]", "[[2026-12-10-franco-ai-fest-prep]]"]
 ---
 
 # Proyecto de ingeniería: servidor de dLLMs con agentes (cierre, 2026-12-05)
@@ -70,19 +70,29 @@ Un subagente inspector (solo lectura) revisó el proyecto. Todos sus hallazgos s
 7. Un corte con `--swap-models` dejaba el modelo cargado → toda corrida termina con los dos modelos liberados, y mientras la persona usa la GPU el servidor rechaza trabajos en vez de recargar (`POST /api/chat/model/release?hold=`).
 8. (Prueba MCP) Los errores de las herramientas llegaban como éxito → `is_error = True`.
 
-## Página "Cómo funciona" (2026-12-09)
+## Página "Cómo funciona" (2026-12-09, actualizada 2026-12-10)
 
-La web tiene `/how-it-works` (en la barra lateral, sección "Proyecto"): repite paso a paso tres sesiones grabadas (agente: sesión de evaluación sin aprobación humana, se reemplazará por una con aprobación web; chat con personas; Claude por MCP) sobre un diagrama del sistema, con los conceptos de cada paso y la revelación del dLLM por forward pass. `?auto=1` es el modo stand (reproducción automática en bucle; un clic la detiene y un botón la reanuda). Diseño y decisiones: [[2026-12-09-how-it-works-page]]. Solo muestra datos grabados; sin revisión humana; nadie la vio en un navegador todavía.
+La web tiene `/how-it-works` (barra lateral, sección "Proyecto"): repite paso a paso tres sesiones grabadas sobre un diagrama del sistema, con los conceptos de cada paso y la revelación del dLLM por forward pass. `?auto=1` es el modo stand (loop automático; tras un clic se reanuda solo a los 60 s sin actividad, reintenta generaciones fallidas y se recarga si la API no responde). Diseño y decisiones: [[2026-12-09-how-it-works-page]].
+
+- Agente: sesión `20261210T010003055036Z-eval/new-run-tau` (s004 labo-18, Qwen2.5-7B + Fast-dLLM v2 1.5B). Aprobación humana real, escrita por Franco en la terminal (`--approve-via cli`): la red del laboratorio no deja que la web llegue a s004 (el gateway rechaza el reenvío de puertos y la VPN no enruta del laboratorio al cliente) `[medido: log [[2026-12-10-franco-ai-fest-prep]]]`. Evaluación: pasó. El agente no escribió un plan; la nota del escenario lo dice.
+- Chat con personas: sesión del 2026-12-04 en s004.
+- Claude por MCP: solo las llamadas reales del log de Claude del 2026-12-05.
+- Revisión final de toda la rama (12 hallazgos corregidos, re-revisión limpia) hecha por subagentes; ninguna persona la vio todavía en un navegador.
+
+## Benchmarks en formato paper (2026-12-09)
+
+`/benchmarks` muestra los resultados de los experimentos como en un paper (tablas y figuras numeradas, fuente al pie). Si falta el dataset local (FLORES+ es gated), la API cae a los `report.json` commiteados. Franco aprobó los resultados mostrados ("todo esto esta aprobado por humanos", 2026-12-09); el registro vive en `src/dllm_planners/api/approvals.yaml` y no toca ningún `HUMAN_APPROVED`. Diseño: [[2026-12-09-benchmarks-overview]].
 
 ## Qué queda abierto
 
 - Nadie revisó todavía el código, las notas ni los conteos del proyecto de ingeniería.
+- Nadie vio en un navegador `/how-it-works` (normal y `?auto=1`) ni `/benchmarks`.
 - La lista de conceptos nunca se comparó con el programa de la materia (ver [[open-questions]]).
-- Falta grabar una sesión con aprobación humana real por la web y con un evento `plan`. Hace falta GPU: s004 con los pesos de nuevo, o la 4090 del grupo.
+- El modo stand sin internet no se probó (fuentes self-hosted por next/font: verificado solo en el CSS).
+- La sesión del agente no tiene evento `plan`; regrabar en s004 es opcional (copia de ~26 GB, aprobación por terminal).
 - La primera generación se cobra la carga del modelo (69 s con el 1.5B en la laptop).
-- La rama `fs/feat-chat-like-ui` (interfaz tipo chat, panel "Ver cómo se generó") espera que Franco la mire en el navegador.
-- Elegir con Ciro las conversaciones para la demo del 2026-12-12.
-- `runs/s004/` existe solo en la laptop de Franco, sin respaldo.
+- Elegir con Ciro las conversaciones para la demo del 2026-12-12 ([[2026-12-04-franco-demo-selection-and-review]]).
+- `runs/s004/` y `runs/mcp-test/` existen solo en la laptop de Franco; respaldo del 2026-12-10 en `~/backups/dllm-demo-runs-20261210.tar.gz` (17 MB, copia en Descargas de Windows), falta subirlo a un lugar compartido.
 
 ## Cómo mostrarlo
 
