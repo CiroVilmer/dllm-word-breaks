@@ -5,21 +5,25 @@ share the builder's helpers. Run from the repository root:
     uv run --no-project --with reportlab --with pillow --with pypdf python reports/paper_gaps/check_numbers.py
 
 What it does:
-1. Rebuilds the PDF through build_pdf.main() and takes the registry of printed numbers (REG).
+1. Rebuilds the PDF through build_pdf.main(). That also writes data/pdf_tables.json: every table's cells as
+   printed, in document order.
 2. Replays each registry entry from its source with its own reader and formatter:
    - csv / csvrow: the cell of the row selected by column values (exactly one row) or by index;
-   - label: the CSV text mapped to Spanish (yes -> sí);
-   - lit: the needle must occur in the text file, and the value must print as written;
-   - json: the dotted path of the JSON file;
-   - jcount: entries of the JSON map with the prefix whose first_diff_token is None;
-   - count: rows of the CSV that match the column values;
+   - label: the CSV text mapped to Spanish (yes, no, reverse, inconclusive);
+   - lit: the passage (prefix + number + suffix) must occur in the file, and the number is extracted from
+     the file at that place (the builder's printed text is only compared, never used as the source);
+   - ident: a decoder identifier must occur in its file;
+   - json / jcount / count: the JSON path, identical-output counts, and row counts;
    - calc: the formula, re-typed here (pct_change, sum, hours, usd), over its replayed inputs;
-   - konst: the price assumption, against the value written here.
-3. Extracts the PDF text, drops the page footers (the page number that closes each page) and the
-   structural labels «Cuadro N» / «Figura N» (which must run 1..k in order), and checks that:
-   - every registered number appears in the text, and
-   - every other number in the text is a single digit (section, design and cell numbers such as
-     «k = 4»), as in the ft-es reports.
+   - konst: the constants of this report, written again here.
+3. Checks the table cells in their rows: every table's rows must appear, in order and each row contiguous,
+   in the text extracted from the PDF (after removing whitespace). A changed, moved or missing cell breaks it.
+4. Checks the numbers in the PDF text with their sign: every registered number must appear with its sign,
+   and every number with a sign (or with more than one digit) must be registered. Only unsigned single digits
+   are exempt (section, design and cell numbers such as «k = 4»), as in the ft-es reports. Page footers and
+   the labels «Cuadro N» / «Figura N» (which must run 1..k in order) are removed first.
+
+Figure annotations are not read from the PNGs: they are drawn from the CSVs in figures.py (see README).
 Exit code 0 when everything passes. Not reviewed by a human.
 """
 
@@ -38,9 +42,17 @@ sys.path.insert(0, str(HERE))
 import build_pdf  # noqa: E402
 
 PDF = build_pdf.PDF
-KONST = {"rate": 0.85, "s_per_hour": 3600.0}  # the constants of this report, written again here
-LABELS = {"yes": "sí", "no": "no"}
-NUM = re.compile(r"[+−]?\d+(?:[.,]\d+)*")
+TABLES_JSON = HERE / "data" / "pdf_tables.json"
+KONST = {
+    "rate": 0.85,
+    "s_per_hour": 3600.0,
+    "alpha": 0.05,
+}  # the constants of this report, written again here
+LABELS = {"yes": "sí", "no": "no", "reverse": "invertido", "inconclusive": "no concluyente"}
+NUM_RX = r"[+\-−]?\d+(?:[.,]\d+)*"
+STR_RX = r"[\w.]+"
+SIGNED_TOKEN = re.compile(r"(?<![\w@/\-.])([+\-−]?\d+(?:[.,]\d+)*)(?![\w/\-])")
+FULL_NUM = re.compile(r"[+\-−]?\d+(?:[.,]\d+)*")
 fails: list[str] = []
 checked = 0
 
@@ -73,6 +85,10 @@ def own_fmt(x, kind: str) -> str:
     return ("+" if signed else "") + body
 
 
+def own_num(raw: str) -> float:
+    return float(raw.replace("−", "-").replace("+", "").replace(",", ""))
+
+
 def read_csv(rel: str) -> list[dict]:
     with open(ROOT / rel, encoding="utf-8", newline="") as fh:
         return list(csv.DictReader(fh))
@@ -93,6 +109,21 @@ def read_text(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+def passage_value(rel: str, prefix: str, suffix: str, kind: str) -> str:
+    """The number (or string) that stands between prefix and suffix in the file. Exactly one value."""
+    rx = (
+        re.escape(prefix)
+        + "(?P<v>"
+        + (STR_RX if kind == "str" else NUM_RX)
+        + ")"
+        + re.escape(suffix)
+    )
+    hits = {m.group("v") for m in re.finditer(rx, read_text(rel))}
+    if len(hits) != 1:
+        raise ValueError(f"{rel}: passage {prefix!r}..{suffix!r} gives {sorted(hits)}")
+    return hits.pop()
+
+
 def replay_input(spec: list) -> float:
     tag = spec[0]
     if tag == "csv":
@@ -102,10 +133,8 @@ def replay_input(spec: list) -> float:
         _, rel, col, idx = spec
         return float(read_csv(rel)[idx][col])
     if tag == "lit":
-        _, rel, needle, value = spec
-        if needle not in read_text(rel):
-            fail(f"calc input: {rel} lacks {needle!r}")
-        return float(value)
+        _, rel, prefix, suffix = spec
+        return own_num(passage_value(rel, prefix, suffix, "num"))
     if tag == "konst":
         _, name, value = spec
         if abs(KONST[name] - float(value)) > 1e-12:
@@ -135,9 +164,12 @@ def check_entry(e: dict) -> None:
     elif t == "label":
         want = own_fmt(only(e["src"], e["sel"])[e["col"]], "label")
     elif t == "lit":
-        if e["needle"] not in read_text(e["src"]):
-            fail(f"lit: {e['src']} lacks {e['needle']!r}")
-        want = e["value"] if e["kind"] == "str" else own_fmt(float(e["value"]), e["kind"])
+        raw = passage_value(e["src"], e["prefix"], e["suffix"], e["kind"])
+        want = raw if e["kind"] == "str" else own_fmt(own_num(raw), e["kind"])
+    elif t == "ident":
+        if e["token"] not in read_text(e["src"]):
+            fail(f"ident: {e['src']} lacks {e['token']!r}")
+        want = e["token"]
     elif t == "json":
         v = read_json(e["src"])
         for part in e["path"].split("."):
@@ -152,18 +184,10 @@ def check_entry(e: dict) -> None:
         want = own_fmt(n, e["kind"])
     elif t == "calc":
         vals = [replay_input(i) for i in e["inputs"]]
-        if e["name"] == "pct_change":
-            v = FORMULAS["pct_change"](vals[0], vals[1])
-        elif e["name"] == "sum":
-            v = FORMULAS["sum"](*vals)
-        elif e["name"] == "hours":
-            v = FORMULAS["hours"](*vals)
-        elif e["name"] == "usd":
-            v = FORMULAS["usd"](vals[0], vals[1])
-        else:
+        if e["name"] not in FORMULAS:
             fail(f"unknown formula {e['name']}")
             return
-        want = own_fmt(v, e["kind"])
+        want = own_fmt(FORMULAS[e["name"]](*vals), e["kind"])
     elif t == "konst":
         if abs(KONST[e["name"]] - float(e["value"])) > 1e-12:
             fail(f"konst {e['name']}: {e['value']} != {KONST[e['name']]}")
@@ -181,12 +205,10 @@ def check_entry(e: dict) -> None:
 def pdf_pages() -> list[str]:
     from pypdf import PdfReader
 
-    reader = PdfReader(str(PDF))
     pages = []
-    for i, p in enumerate(reader.pages, start=1):
+    for i, p in enumerate(PdfReader(str(PDF)).pages, start=1):
         text = (p.extract_text() or "").replace(" ", " ").replace("\xa0", " ")
-        # drop the page footer: the page number alone on one line (the extraction may put it
-        # anywhere on the page, so the last such line is removed, once)
+        # the footer: the page number alone on one line (the extraction may put it anywhere on the page)
         lines = text.split("\n")
         hits = [j for j, line in enumerate(lines) if line.strip() == str(i)]
         if hits:
@@ -195,31 +217,49 @@ def pdf_pages() -> list[str]:
     return pages
 
 
+def check_tables(text: str) -> None:
+    """Each table's rows, in order and each row contiguous, in the text extracted from the PDF."""
+    norm = "".join(text.split())
+    pos = 0
+    for t in json.loads(TABLES_JSON.read_text(encoding="utf-8")):
+        for row in t["cells"]:
+            key = "".join("".join(c.split()) for c in row)
+            if not key:
+                continue
+            found = norm.find(key, pos)
+            if found < 0:
+                fail(
+                    f"table {t['num']}: row not found in order in the PDF: {[c[:30] for c in row[:3]]}"
+                )
+                return
+            pos = found + len(key)
+        checked_tables.append(t["num"])
+
+
+checked_tables: list[int] = []
+
+
 def check_pdf(registered: set[str]) -> int:
     pages = pdf_pages()
     text = "\n".join(pages)
-    # structural labels: Cuadro N and Figura N must run 1..k in order
     for kind in ("Cuadro", "Figura"):
         found = [int(m.group(1)) for m in re.finditer(rf"{kind} (\d+)\.", text)]
         if found != list(range(1, len(found) + 1)):
             fail(f"{kind} numbers are not 1..{len(found)} in order: {found}")
         text = re.sub(rf"{kind} \d+\.", f"{kind}.", text)
-    # keep only tokens not glued to letters, slashes, dashes or dots (paths, dates, identifiers)
-    toks = []
-    for m in re.finditer(r"(?<![\w@/\-.])[+−]?\d+(?:[.,]\d+)*(?![\w/\-])", text):
-        toks.append(m.group(0))
+    check_tables(text)
+    tokens = [m.group(1) for m in SIGNED_TOKEN.finditer(text)]
     seen: dict[str, int] = {}
-    for t in toks:
-        key = t.lstrip("+−")
-        seen[key] = seen.get(key, 0) + 1
-    reg_keys = {r.lstrip("+−") for r in registered if NUM.fullmatch(r)}
-    for r in sorted(reg_keys):
+    for tok in tokens:
+        seen[tok] = seen.get(tok, 0) + 1
+    reg = {r for r in registered if FULL_NUM.fullmatch(r)}
+    for r in sorted(reg):
         if r not in seen:
-            fail(f"registered number not found in the PDF text: {r!r}")
-    for key in sorted(seen):
-        if key in reg_keys or (len(key) == 1 and key.isdigit()):
+            fail(f"registered number not found in the PDF text (with its sign): {r!r}")
+    for tok in sorted(seen):
+        if tok in reg or (tok.isdigit() and len(tok) == 1):
             continue
-        fail(f"number in the PDF text with no registry entry: {key!r} (x{seen[key]})")
+        fail(f"number in the PDF text with no registry entry: {tok!r} (x{seen[tok]})")
     return len(pages)
 
 
@@ -280,7 +320,7 @@ def main() -> int:
     print(f"PDF written with {len(reg)} registered numbers")
     for e in reg:
         check_entry(e)
-    registered = {e["text"] for e in reg}
+    registered = {e["text"] for e in reg if e["type"] != "ident"}
     n_pages = check_pdf(registered)
     if fails:
         print(f"FAIL: {len(fails)} problem(s)")
@@ -288,8 +328,8 @@ def main() -> int:
             print(" -", f)
         return 1
     print(
-        f"OK: {checked} checks passed (registry replayed from the sources; PDF of {n_pages} pages text scanned, "
-        "every number registered or a single digit)"
+        f"OK: {checked} checks passed (registry replayed from the sources, {len(checked_tables)} tables checked row by row, "
+        f"signed numbers scanned in the text of {n_pages} pages)"
     )
     return 0
 

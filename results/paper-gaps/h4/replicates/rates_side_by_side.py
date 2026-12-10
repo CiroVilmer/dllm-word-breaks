@@ -1,16 +1,22 @@
 """Section 3.5 replicates: word breaks per 100 words (non_word + splice, metric unvalidated) and
 MGSM scores of the shared es/en items, old run vs new run, side by side. CPU only.
 
+`mgsm_final_correct` is read from the items file where it exists. Where the old items file lacks it
+(checkpoint 1's Fast-dLLM v2 cells), it is recomputed from the run's output_text with the function
+that writes the column (`items.mgsm_final_columns`), as the raw-results table of the report does.
+
 uv run python results/paper-gaps/h4/replicates/rates_side_by_side.py
 """
 
 import csv
+import json
 from pathlib import Path
 
-from dllm_planners.analysis.items import read_items_csv
+from dllm_planners.analysis.items import mgsm_final_columns, read_items_csv
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
+ANALYSIS_RUNS = ROOT.parent / "dllm-planners-analysis" / "runs"
 CASES = [
     (
         "nemotron k4-b32",
@@ -36,12 +42,28 @@ CASES = [
 ]
 
 
+def run_dir(run_id):
+    for base in (ROOT / "runs", ANALYSIS_RUNS):
+        if (base / run_id).is_dir():
+            return base / run_id
+    raise SystemExit(f"no run folder for {run_id}")
+
+
 def cell(path, model, setting, lang):
-    return {
+    rows = {
         r["item_id"]: r
         for r in read_items_csv(ROOT / path)
         if r["model"] == model and r["setting"] == setting and r["lang"] == lang
     }
+    for r in rows.values():
+        if r.get("mgsm_final_correct") is None:
+            d = run_dir(r["run_id"])
+            result = json.loads(
+                (d / "samples" / r["item_id"] / "result.json").read_text(encoding="utf-8")
+            )
+            cols = mgsm_final_columns("mgsm", result["output_text"], r["gold_answer"])
+            r["mgsm_final_correct"] = cols["mgsm_final_correct"]
+    return rows
 
 
 def stats(rows):

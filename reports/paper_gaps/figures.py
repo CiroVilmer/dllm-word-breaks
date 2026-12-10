@@ -137,8 +137,15 @@ def fig_tau() -> None:
             )
     ax.set_xlabel("tokens por forward (media por ítem)")
     ax.set_ylabel("exactitud, final_answer")
-    ax.set_xlim(1.9, 4.1)
-    ax.set_ylim(0.72, 0.92)
+    # limits from the outermost interval endpoints (no clipped CI), with a small padding
+    ax.set_xlim(
+        min(float(r["tpf_ci_lo"]) for r in pts) - 0.05,
+        max(float(r["tpf_ci_hi"]) for r in pts) + 0.05,
+    )
+    ax.set_ylim(
+        min(float(r["accuracy_ci_lo"]) for r in pts) - 0.01,
+        max(float(r["accuracy_ci_hi"]) for r in pts) + 0.01,
+    )
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: es_num(v, 2)))
     ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: es_num(v, 1)))
     grid(ax, "both")
@@ -190,7 +197,9 @@ def fig_cl() -> None:
     ax.set_yticks(range(n))
     ax.set_yticklabels([f"{lang}" for lang in reversed(LANGS)], color=INK)
     ax.set_xlabel("C_L = Δ_L − Δ_en, palabras rotas por 100 palabras (k = 4 frente a k = 1)")
-    ax.set_xlim(-0.5, 23.5)
+    lo_all = min(float(r["ci95_low"]) for r in data.values())
+    hi_all = max(float(r["ci95_high"]) for r in data.values())
+    ax.set_xlim(min(-0.5, lo_all - 0.5), max(hi_all + 1.5, 1.5))
     ax.set_ylim(-0.6, n - 0.2)
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
@@ -217,6 +226,18 @@ def fig_cl() -> None:
 
 # ------------------------------------------------------------------ H4: Delta_L against multi-token share
 def fig_delta_share() -> None:
+    # limits over every model and language, from the CI endpoints (no clipped bars)
+    all_rises = [
+        r
+        for m in (NEMO, V2)
+        for r in rows(H4 / m / "rises.csv")
+        if r["quantity"] == "delta_word_break"
+    ]
+    min_lo = min(float(r["ci95_low"]) for r in all_rises)
+    max_hi = max(float(r["ci95_high"]) for r in all_rises)
+    max_share = max(
+        float(r["multi_token_share"]) * 100 for m in (NEMO, V2) for r in rows(H4 / m / "cells.csv")
+    )
     langs = ("en", "es", "de", "fr", "ru")
     fig, axes = plt.subplots(1, 2, figsize=(8.0, 3.6), sharey=True)
     for ax, m in zip(axes, (NEMO, V2), strict=True):
@@ -253,8 +274,8 @@ def fig_delta_share() -> None:
             )
         ax.set_title(NAME_H4[m], loc="left", fontsize=9)
         ax.set_xlabel("parte de palabras multi-token en la salida k = 1 (%)")
-        ax.set_xlim(0, 65)
-        ax.set_ylim(-1, 22)
+        ax.set_xlim(0, max(65.0, 1.1 * max_share))
+        ax.set_ylim(min(-1.0, min_lo - 1.0), max_hi + 1.5)
         grid(ax, "both")
     axes[0].set_ylabel("Δ_L: subida de palabras rotas\npor 100 palabras (k = 4 − k = 1)")
     fig.text(
@@ -287,7 +308,8 @@ def fig_mezcla() -> None:
             ):
                 comp = by[(lang, ref_key, "composition")]
                 within = by[(lang, ref_key, "within")]
-                share = by[(lang, ref_key, "share (composition / C_L)")]
+                share = by.get((lang, ref_key, "share (composition / C_L)"))
+                share_txt = "—" if share is None else es_num(float(share["estimate"]), 2)
                 for part, r, mk, col in (
                     ("composition", comp, "s", "#7a7a7a"),
                     ("within", within, "o", COLOR_H4[m]),
@@ -309,7 +331,7 @@ def fig_mezcla() -> None:
                 ylabels.append(
                     (
                         -y,
-                        f"{lang} · {ref_label}\nparte {es_num(float(share['estimate']), 2)}",
+                        f"{lang} · {ref_label}\nparte {share_txt}",
                     )
                 )
                 y += 1
@@ -319,7 +341,11 @@ def fig_mezcla() -> None:
         ax.axvline(0, color="#777777", lw=0.9)
         ax.set_title(NAME_H4[m], loc="left", fontsize=9)
         ax.set_xlabel("partes con signo (palabras rotas por 100)")
-        ax.set_xlim(-0.5, 22)
+        mix = [r for r in parts if r["part"] != "share (composition / C_L)"]
+        ax.set_xlim(
+            min(0.0, min(float(r["ci95_low"]) for r in mix)) - 0.5,
+            max(float(r["ci95_high"]) for r in mix) + 1.5,
+        )
         ax.tick_params(axis="y", length=0)
         ax.spines["left"].set_visible(False)
         grid(ax, "x")
@@ -417,7 +443,7 @@ def fig_raw() -> None:
         ("Nemotron 3B", ("nemotron", "m0sweep")),
         ("Fast-dLLM v2 7B", ("fast", "reference")),
     )
-    fig, axes = plt.subplots(2, 1, figsize=(6.6, 7.8), sharey=True)
+    fig, axes = plt.subplots(2, 1, figsize=(6.6, 8.6), sharey=True)
     for ax, (title, blocks) in zip(axes, panels, strict=True):
         for lang in LANG_ORDER:
             for fam in ("topk", "prefix", "sweep", "ar", "thr"):
@@ -467,7 +493,7 @@ def fig_raw() -> None:
                         color=LANG_COLOR[lang],
                     )
         ax.set_yscale("symlog", linthresh=0.1, linscale=0.6)
-        ax.set_ylim(-0.02, 30)
+        ax.set_ylim(-0.02, max(30.0, 1.3 * max(float(r["wb_ci_high"]) for r in data)))
         ax.set_yticks([0, 0.1, 1, 10])
         ax.yaxis.set_major_formatter(
             matplotlib.ticker.FuncFormatter(lambda v, _: es_num(v, 1 if v else 0))
@@ -476,8 +502,9 @@ def fig_raw() -> None:
         ax.set_xlabel("tokens por forward realizados (media por ítem)")
         ax.set_ylabel("palabras rotas por 100 palabras (escala simétrica log)", fontsize=8)
         grid(ax, "both")
-    axes[0].set_xlim(0.45, 3.7)
-    axes[1].set_xlim(0.45, 6.6)
+    for ax, (_title, blocks) in zip(axes, panels, strict=True):
+        xs = [float(r["tpf_mean"]) for r in data if r["block"] in blocks]
+        ax.set_xlim(min(xs) - 0.5, max(xs) + 0.4)
     fam_handles = [
         plt.Line2D(
             [],

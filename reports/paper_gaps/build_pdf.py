@@ -23,7 +23,9 @@ Labels: [medido] measured by us, [fuente: ...] read from a named file, [hipótes
 from __future__ import annotations
 
 import csv
+import html
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -35,9 +37,29 @@ import pdfkit  # noqa: E402
 
 pdfkit.HEADER = "Huecos del paper · resultados de las corridas (H2, H3, H4) · sin revisión humana"
 
-from pdfkit import TEXT_W, Doc, box, btable, bullets, figure, heading, para  # noqa: E402
+from pdfkit import TEXT_W, Doc, box, bullets, figure, heading, para  # noqa: E402
+from pdfkit import btable as _btable  # noqa: E402
 from reportlab.lib.units import cm  # noqa: E402
 from reportlab.platypus import Spacer  # noqa: E402
+
+TABLES: list[dict] = []  # every table's cell strings, in document order (the checker reads them)
+
+
+def _plain(c) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", str(c).replace("<br/>", "\n")))
+
+
+def btable(header, rows, widths, caption, note, cov, *args, **kwargs):
+    """pdfkit.btable, recording the cells as they are printed."""
+    out = _btable(header, rows, widths, caption, note, cov, *args, **kwargs)
+    TABLES.append(
+        {
+            "num": cov["num"],
+            "cells": [[_plain(h) for h in header]] + [[_plain(c) for c in r] for r in rows],
+        }
+    )
+    return out
+
 
 PDF = HERE / "huecos-paper-resultados.pdf"
 FIGS = "reports/paper_gaps/figures"
@@ -46,7 +68,6 @@ C3R = "results/ft-es/checkpoint-3/RESULT.md"
 PRE = "specs/paper_gaps/preregistration.md"
 PRE_FT = "specs/ft_es_experiment/preregistration.md"
 LOG = "results/paper-gaps/RUNLOG.md"
-SETUP = "results/paper-gaps/setup_vm.log"
 DRV_OLD = "results/comparison-final/checkpoint-1/launch-env.txt"
 T37 = "results/comparison-final/checkpoint-1/tables/table37.md"
 TAU = "results/ft-es/checkpoint-3/tables/report-20261210T001403Z"
@@ -83,7 +104,7 @@ H = "<i>[hipótesis]</i>"
 NP = "<i>[no previsto]</i>"
 X = "<i>[exploratorio]</i>"
 MODELS = ("M0", "M1", "M2")
-LABEL = {"yes": "sí", "no": "no"}
+LABEL = {"yes": "sí", "no": "no", "reverse": "invertido", "inconclusive": "no concluyente"}
 TAU_CELL = {
     "0.95": "M0@tau0.95",
     "0.9": "M0",
@@ -181,15 +202,55 @@ def ci(rel: str, cols: tuple[str, str, str], kind: str, sep: str, **sel) -> str:
     return f"{v}{sep}[{lo}; {hi}]"
 
 
-def lit(rel: str, needle: str, value: str, kind: str) -> str:
-    """`value` is printed as written in the text file, where `needle` occurs."""
-    if needle not in _txt(rel):
-        raise SystemExit(f"{rel}: needle not found: {needle!r}")
-    s = value if kind == "str" else fmt(float(value), kind)
+NUM_RE = r"[+\-−]?\d+(?:[.,]\d+)*"
+STR_RE = r"[\w.]+"
+
+
+def passage(rel: str, needle: str, slot: str, kind: str) -> tuple[str, str, str]:
+    """The value that stands in the slot of `needle` in the file, extracted from the file: returns
+    (raw value, prefix, suffix). `slot` is the first occurrence of its text in `needle`; the value
+    is whatever the file holds there, never a copy of the caller's text."""
+    if slot not in needle:
+        raise SystemExit(f"{rel}: slot {slot!r} is not in the passage {needle!r}")
+    i = needle.index(slot)
+    prefix, suffix = needle[:i], needle[i + len(slot) :]
+    rx = (
+        re.escape(prefix)
+        + "(?P<v>"
+        + (STR_RE if kind == "str" else NUM_RE)
+        + ")"
+        + re.escape(suffix)
+    )
+    hits = {m.group("v") for m in re.finditer(rx, _txt(rel))}
+    if not hits:
+        raise SystemExit(f"{rel}: passage not found: {needle!r}")
+    if len(hits) != 1:
+        raise SystemExit(f"{rel}: passage {needle!r} holds several values {sorted(hits)}")
+    return hits.pop(), prefix, suffix
+
+
+def num_of(raw: str) -> float:
+    return float(raw.replace("−", "-").replace("+", "").replace(",", ""))
+
+
+def lit(rel: str, needle: str, slot: str, kind: str) -> str:
+    """A literal of the text file: `needle` is the passage, `slot` the part of it that is the number.
+    The printed value is the number the file holds in that slot."""
+    raw, prefix, suffix = passage(rel, needle, slot, kind)
+    s = raw if kind == "str" else fmt(num_of(raw), kind)
     REG.append(
-        {"type": "lit", "src": rel, "needle": needle, "value": value, "kind": kind, "text": s}
+        {"type": "lit", "src": rel, "prefix": prefix, "suffix": suffix, "kind": kind, "text": s}
     )
     return s
+
+
+def ident(rel: str, token: str) -> str:
+    """A decoder identifier (a setting name such as ptau0.9-b32), printed verbatim; it must occur in the
+    source file. Identifiers are names, not measured values, so they are not parsed as numbers."""
+    if token not in _txt(rel):
+        raise SystemExit(f"{rel}: identifier not found: {token!r}")
+    REG.append({"type": "ident", "src": rel, "token": token, "text": token})
+    return token
 
 
 def jval(rel: str, path: str, kind: str) -> str:
@@ -233,9 +294,11 @@ def _ref(spec: tuple) -> float:
     if tag == "csvrow":
         return float(_rows(spec[1])[spec[3]][spec[2]])
     if tag == "lit":
-        if spec[2] not in _txt(spec[1]):
-            raise SystemExit(f"{spec[1]}: needle not found: {spec[2]!r}")
-        return float(spec[3])
+        rx = re.escape(spec[2]) + "(?P<v>" + NUM_RE + ")" + re.escape(spec[3])
+        hits = {m.group("v") for m in re.finditer(rx, _txt(spec[1]))}
+        if len(hits) != 1:
+            raise SystemExit(f"{spec[1]}: calc input passage gives {sorted(hits)}")
+        return num_of(hits.pop())
     if tag == "konst":
         return float(spec[2])
     if tag == "count":
@@ -263,8 +326,9 @@ def csv_in(rel: str, col: str, **sel) -> tuple:
     return ("csv", rel, col, sel)
 
 
-def lit_in(rel: str, needle: str, value: str) -> tuple:
-    return ("lit", rel, needle, value)
+def lit_in(rel: str, needle: str, slot: str) -> tuple:
+    _raw, prefix, suffix = passage(rel, needle, slot, "num")
+    return ("lit", rel, prefix, suffix)
 
 
 def count_in(rel: str, **sel) -> tuple:
@@ -347,19 +411,19 @@ def raw_section(cov: dict) -> list:
     """Section 2: per model and language, word breaks per 100 words with its 95 % CI and the realized
     tokens per forward, and MGSM accuracy, one table per model with the sweep block of M0 at the end.
     Values come from data/raw_results.csv (written by raw_results.py, from the items files)."""
-    n_boot = lit(RES, "10,000 resamples, seed 0", "10000", "int")
+    n_boot = lit(RES, "10,000 resamples, seed 0", "10,000", "int")
     tau = {
-        "A10": lit(f"{NEMO_A}", "ptau1.0-b32", "1.0", "f1"),
-        "A09": lit(f"{NEMO_A}", "ptau0.9-b32", "0.9", "f1"),
-        "C4_10": lit(CP4_ITEMS, "ptau1.0-b16", "1.0", "f1"),
-        "C1_09": lit(CP1_ITEMS, "tau0.9-b16", "0.9", "f1"),
-        "C3_09": lit(CP3_ITEMS, "ptau0.9-b16", "0.9", "f1"),
-        "S095": lit(C3_ITEMS, "ptau0.95-b32", "0.95", "f2"),
-        "S08": lit(C3_ITEMS, "ptau0.8-b32", "0.8", "f1"),
-        "S07": lit(C3_ITEMS, "ptau0.7-b32", "0.7", "f1"),
-        "S06": lit(C3_ITEMS, "ptau0.6-b32", "0.6", "f1"),
-        "S055": lit(C3_ITEMS, "ptau0.55-b32", "0.55", "f2"),
-        "S09": lit(C1_ITEMS, "ptau0.9-b32", "0.9", "f1"),
+        "A10": ident(NEMO_A, "ptau1.0-b32"),
+        "A09": ident(NEMO_A, "ptau0.9-b32"),
+        "C4_10": ident(CP4_ITEMS, "ptau1.0-b16"),
+        "C1_09": ident(CP1_ITEMS, "tau0.9-b16"),
+        "C3_09": ident(CP3_ITEMS, "ptau0.9-b16"),
+        "S095": ident(C3_ITEMS, "ptau0.95-b32"),
+        "S08": ident(C3_ITEMS, "ptau0.8-b32"),
+        "S07": ident(C3_ITEMS, "ptau0.7-b32"),
+        "S06": ident(C3_ITEMS, "ptau0.6-b32"),
+        "S055": ident(C3_ITEMS, "ptau0.55-b32"),
+        "S09": ident(C1_ITEMS, "ptau0.9-b32"),
     }
     n_scored_ru = cell(RAW, "n_scored", "int", block="fast", row="top-k k = 1 (k1-b16)", lang="ru")
     n_items = lit(RES, "n = 200 problems per language", "200", "int")
@@ -372,28 +436,28 @@ def raw_section(cov: dict) -> list:
     def rlabel(block: str, row: str) -> str:
         table = {
             ("nemotron", "AR (ar-b32)"): "AR, modo autorregresivo",
-            ("nemotron", "L2R τ 1.0 (ptau1.0-b32)"): f"L2R, τ {tau['A10']}",
+            ("nemotron", "L2R τ 1.0 (ptau1.0-b32)"): f"L2R ({tau['A10']})",
             ("nemotron", "top-k k = 1 (k1-b32)"): "top-k, k = 1",
             ("nemotron", "top-k k = 2 (k2-b32)"): "top-k, k = 2",
-            ("nemotron", "PARD τ 0.9 (ptau0.9-b32)"): f"PARD, τ {tau['A09']}",
+            ("nemotron", "PARD τ 0.9 (ptau0.9-b32)"): f"PARD ({tau['A09']})",
             ("nemotron", "top-k k = 4 (k4-b32)"): "top-k, k = 4",
-            ("fast", "L2R τ 1.0 (ptau1.0-b16)"): f"L2R, τ {tau['C4_10']}",
+            ("fast", "L2R τ 1.0 (ptau1.0-b16)"): f"L2R ({tau['C4_10']})",
             ("fast", "top-k k = 1 (k1-b16)"): "top-k, k = 1",
             ("fast", "top-k k = 2 (k2-b16)"): "top-k, k = 2",
-            ("fast", "threshold τ 0.9 (tau0.9-b16)"): f"umbral, τ {tau['C1_09']}",
-            ("fast", "PARD τ 0.9 (ptau0.9-b16)"): f"PARD, τ {tau['C3_09']}",
+            ("fast", "threshold τ 0.9 (tau0.9-b16)"): f"umbral ({tau['C1_09']})",
+            ("fast", "PARD τ 0.9 (ptau0.9-b16)"): f"PARD ({tau['C3_09']})",
             ("fast", "top-k k = 4 (k4-b16)"): "top-k, k = 4",
             ("fast", "top-k k = 8 (k8-b16)"): "top-k, k = 8",
             (
                 "reference",
                 "Qwen2.5-7B-Instruct AR (ar-gen-b16)",
             ): "Qwen2.5-7B-Instruct, AR (referencia)",
-            ("m0sweep", "M0 PARD τ 0.95"): f"M0, PARD τ {tau['S095']}",
-            ("m0sweep", "M0 PARD τ 0.9"): f"M0, PARD τ {tau['S09']} (checkpoint 1)",
-            ("m0sweep", "M0 PARD τ 0.8"): f"M0, PARD τ {tau['S08']}",
-            ("m0sweep", "M0 PARD τ 0.7"): f"M0, PARD τ {tau['S07']}",
-            ("m0sweep", "M0 PARD τ 0.6"): f"M0, PARD τ {tau['S06']}",
-            ("m0sweep", "M0 PARD τ 0.55"): f"M0, PARD τ {tau['S055']}",
+            ("m0sweep", "M0 PARD τ 0.95"): f"M0 PARD ({tau['S095']})",
+            ("m0sweep", "M0 PARD τ 0.9"): f"M0 PARD ({tau['S09']}), checkpoint 1",
+            ("m0sweep", "M0 PARD τ 0.8"): f"M0 PARD ({tau['S08']})",
+            ("m0sweep", "M0 PARD τ 0.7"): f"M0 PARD ({tau['S07']})",
+            ("m0sweep", "M0 PARD τ 0.6"): f"M0 PARD ({tau['S06']})",
+            ("m0sweep", "M0 PARD τ 0.55"): f"M0 PARD ({tau['S055']})",
         }
         return table[(block, row)]
 
@@ -479,9 +543,10 @@ def raw_section(cov: dict) -> list:
         )
     st.append(
         para(
-            f"{M} Nota sobre una celda repetida: Fast-dLLM v2 a k = 1 también existe en <i>cp1-main-mgsm</i> (corrida distinta): "
-            f"en español da {k1_cp1_es} palabras rotas por 100 palabras, frente a {k1_gap_es} en la fila de arriba. La diferencia "
-            "viene de la composición de lote (réplica de lote de H4), no de un cambio de decodificador."
+            f"{M} Nota sobre una celda repetida: Fast-dLLM v2 a k = 1 también existe en <i>cp1-main-mgsm</i> (otra corrida): "
+            f"en español da {k1_cp1_es} palabras rotas por 100 palabras, frente a {k1_gap_es} en la fila de arriba. Entre ambas "
+            "cambiaron la máquina, la composición de lote y la revisión de código. Que la composición de lote explique la diferencia "
+            f"es una {H} (preregistración, réplica de lote de H4)."
         )
     )
     st += figure(
@@ -500,6 +565,7 @@ def raw_section(cov: dict) -> list:
 
 def build_story() -> list:
     REG.clear()
+    TABLES.clear()
     st: list = []
     cov: dict = {}
 
@@ -507,14 +573,14 @@ def build_story() -> list:
     p95 = lit(RES, "[95 % CI]", "95", "int")
     IC = f"IC {p95} %"
     n200 = lit(RES, "n = 200 problems per language", "200", "int")
-    n_boot = lit(RES, "10,000 resamples, seed 0", "10000", "int")
+    n_boot = lit(RES, "10,000 resamples, seed 0", "10,000", "int")
     zipf = lit(RES, "Zipf τ 1.5", "1.5", "g")
     block = lit(C3R, "block 32", "32", "int")
     batch3 = lit(C3R, "B = 32 padded", "32", "int")
     cap512 = lit(C3R, "cap 512", "512", "int")
     batch16 = lit(PRE, "batch 16, finished rows", "16", "int")
     batch32 = lit(PRE, "batched 32 padded", "32", "int")
-    ifeval_tok = lit(PRE, "up to 1,280 tokens", "1280", "int")
+    ifeval_tok = lit(PRE, "up to 1,280 tokens", "1,280", "int")
     margin = lit(PRE, "margin 1", "1", "int")
     per100 = lit(RES, "per 100 words", "100", "int")
     s_per_h = konst("s_per_hour", 3600.0, "int")
@@ -586,10 +652,10 @@ def build_story() -> list:
         [count_in(IT_H2), count_in(IT_H3), count_in(IT_HN), count_in(IT_HV), count_in(C3IT)],
         "int",
     )
-    vm_h = lit(RES, "6.29 h", "6.29", "f2")
+    vm_h = lit(RES, "(stopped): 6.29 h", "6.29", "f2")
     rate = konst("rate", RATE, "f2")
-    usd = calc("usd", [lit_in(RES, "6.29 h", "6.29"), konst_in("rate", RATE)], "f1")
-    drv_new = lit(SETUP, "NVIDIA L4, 580.196.07, 23034 MiB", "580.196.07", "str")
+    usd = calc("usd", [lit_in(RES, "(stopped): 6.29 h", "6.29"), konst_in("rate", RATE)], "f1")
+    drv_new = lit(LOG, "gpu: NVIDIA L4, 580.196.07, 23034 MiB", "580.196.07", "str")
     drv_old = lit(DRV_OLD, "gpu: NVIDIA L4, 580.178.04", "580.178.04", "str")
     torch_v = lit(RES, "torch 2.9.1+cu128", "2.9.1", "str")
     tf_v = lit(RES, "transformers 4.57.6", "4.57.6", "str")
@@ -788,9 +854,11 @@ def build_story() -> list:
     )
     st += bullets(
         [
-            f"{M} Lectura de la preregistración (H2, fila «ambos idénticos»): el VM nuevo reprodujo token por token las dos celdas de "
-            "Fast-dLLM v2 de las dos máquinas anteriores, así que esas dos coinciden en estas celdas. "
-            f"{H} Que coincidan también en otros planners o en IFEval (mismos kernels y mismos pesos) es una hipótesis.",
+            f"{M} Lectura de la preregistración (H2, fila «ambos idénticos»): el VM nuevo reprodujo token por token dos celdas, cada una "
+            f"contra su propio original: el k = 2 de Fast-dLLM v2 contra <i>dllm-research-l4</i> (checkpoint 1) y el PARD τ {t09} de "
+            "Fast-dLLM v2 contra <i>fs-l4</i> (checkpoint 4). Las dos máquinas anteriores no se compararon en ninguna celda común. "
+            f"{H} Que coincidan entre sí (equivalencia de máquinas, independiente de la celda, con mismos kernels y pesos) es una "
+            "hipótesis, lo mismo que para otros planners e IFEval.",
             f"{M} H3: las tres celdas de Nemotron coinciden con checkpoint 1 ítem por ítem. La regla de la preregistración (H3) dice que la "
             f"curva de τ {t09} de ft-es use las filas de checkpoint 1, que son los mismos tokens. La versión del adapter PEFT "
             "también reprodujo entre máquinas en estas tres celdas.",
@@ -1024,6 +1092,8 @@ def build_story() -> list:
                 label(f"{HV}/contrasts.csv", "label", lang=lang),
             ]
         )
+    alpha = konst("alpha", 0.05, "f2")
+    ci90 = lit(f"{HN}/h4.md", "(90% CI inside ±1)", "90", "int")
     p_holm_n = cell(f"{HN}/contrasts.csv", "p_holm", "f4", lang="es")
     p_holm_v = cell(f"{HV}/contrasts.csv", "p_holm", "f4", lang="es")
     st += btable(
@@ -1037,8 +1107,10 @@ def build_story() -> list:
         ca_rows,
         [1.4, 4.2, 2.0, 4.2, 2.0],
         f"C_L = Δ_L − Δ_en, en palabras rotas por {per100} palabras, con {IC} pareado {M}.",
-        f"Fuente: <i>contrasts.csv</i> de cada modelo. Etiqueta «sí» = el contraste supera el margen {margin} tras Holm (cuatro "
-        f"lenguas por modelo). p de Holm = {p_holm_n} (Nemotron) y {p_holm_v} (Fast-dLLM v2) en todas las lenguas. Ningún remuestreo cruzó 0.",
+        f"Fuente: <i>contrasts.csv</i> de cada modelo. Etiquetas con Holm (cuatro lenguas por modelo): «sí» = el IC {p95} % del "
+        f"contraste está por encima de 0 y su p de Holm es menor que {alpha}; «no» = el IC {ci90} % queda dentro de ±{margin}, "
+        "y «no» tiene precedencia sobre «sí»; «invertido» = el IC está por debajo de 0; «no concluyente» en los demás casos. "
+        f"p de Holm = {p_holm_n} para es con Nemotron y {p_holm_v} con Fast-dLLM v2. Ningún remuestreo cruzó 0.",
         cov,
         font=7.8,
     )
@@ -1128,13 +1200,23 @@ def build_story() -> list:
                     reference=ref_key,
                     part="within",
                 )
-                shr = cell(
-                    f"{rel}/word_mix_parts.csv",
-                    "estimate",
-                    "f2",
-                    lang=lang,
-                    reference=ref_key,
-                    part="share (composition / C_L)",
+                shr_present = any(
+                    r["lang"] == lang
+                    and r["reference"] == ref_key
+                    and r["part"] == "share (composition / C_L)"
+                    for r in _rows(f"{rel}/word_mix_parts.csv")
+                )
+                shr = (
+                    cell(
+                        f"{rel}/word_mix_parts.csv",
+                        "estimate",
+                        "f2",
+                        lang=lang,
+                        reference=ref_key,
+                        part="share (composition / C_L)",
+                    )
+                    if shr_present
+                    else "—"
                 )
                 mx_rows.append([mname, lang, ref_txt, comp, wth, shr])
     st += btable(
@@ -1151,7 +1233,8 @@ def build_story() -> list:
         f"Descomposición de la mezcla de palabras para C_L, en palabras rotas por {per100} palabras con signo {M}.",
         "Fuente: <i>word_mix_parts.csv</i> de cada modelo. Composición: la lengua tiene más palabras multi-token. Dentro de grupo: la lengua "
         "parte más a igual número de tokens. La parte depende fuertemente de la referencia: con las tasas del inglés y con las de la "
-        "propia lengua salen valores muy distintos. La preregistración no prefiere ninguna referencia, así que se reportan las dos.",
+        "propia lengua salen valores muy distintos. La preregistración no prefiere ninguna referencia, así que se reportan las dos. "
+        "La parte se da solo para las lenguas con etiqueta «sí»; donde no existe, «—».",
         cov,
         align_right=(3, 4, 5),
         font=7.2,
@@ -1249,6 +1332,33 @@ def build_story() -> list:
         align_right=(1, 2, 3, 4, 5),
         font=7.6,
     )
+    ac_rows = []
+    for case_label, case_key, _rel in (
+        ("Nemotron k = 4, lote 32", "nemotron k4-b32", RJ_NK4),
+        ("Fast-dLLM v2 k = 1, lote 16", "fast-dllm-v2 k1-b16", RJ_FK1),
+        ("Fast-dLLM v2 k = 4, lote 16", "fast-dllm-v2 k4-b16", RJ_FK4),
+    ):
+        ac_rows.append(
+            [
+                case_label,
+                f"{cell(RSBS, 'old_final_answer', 'f3', case=case_key, lang='es')} / {cell(RSBS, 'new_final_answer', 'f3', case=case_key, lang='es')}",
+                cell(RSBS, "diff_final_answer", "f3s", case=case_key, lang="es"),
+                f"{cell(RSBS, 'old_final_answer', 'f3', case=case_key, lang='en')} / {cell(RSBS, 'new_final_answer', 'f3', case=case_key, lang='en')}",
+                cell(RSBS, "diff_final_answer", "f3s", case=case_key, lang="en"),
+            ]
+        )
+    st += btable(
+        ["Réplica", "es: antes / después", "Δ es", "en: antes / después", "Δ en"],
+        ac_rows,
+        [4.4, 3.2, 1.8, 3.2, 1.8],
+        f"Exactitud MGSM (<i>final_answer</i>) de las mismas réplicas {M}.",
+        "Fuente: <i>rates_side_by_side.csv</i>. La exactitud antes de Fast-dLLM v2 (checkpoint 1) no está en su <i>items.csv</i>: se "
+        "recalculó desde las salidas del run con <i>items.mgsm_final_columns</i>, la misma ruta de la tabla cruda de la sección 2. "
+        "Sin validar contra humanos.",
+        cov,
+        align_right=(1, 2, 3, 4),
+        font=7.6,
+    )
     st.append(
         para(
             f"{M} En Fast-dLLM v2 a k = 4, la diferencia de es es {cell(RSBS, 'diff_word_break_per_100', 'f2s', case='fast-dllm-v2 k4-b16', lang='es')} "
@@ -1294,15 +1404,16 @@ def build_story() -> list:
             "<i>final_answer</i>, en la corrida vieja y en la nueva. Lo más probable es un problema del extractor (H5, sin validar), no del modelo.",
             f"{M} Piso del detector a k = 1 en Nemotron (palabras rotas por {per100}): en {fl['en']}, es {fl['es']}, de {fl['de']} y ru {fl['ru']}. "
             f"El piso AR de la preregistración es en {fl_en}, fr {fl_fr}, es {fl_es}, ru {fl_ru} y de {fl_de}. Los de y ru de k = 1 "
-            "están casi al doble de ese piso; el RESULT.md (corregido) lo lee como hipótesis: k = 1 ya rompe algunas palabras allí, "
-            "o las dos corridas difieren en sus salidas.",
+            "están casi al doble de ese piso. La causa queda abierta: k = 1 revela un token por paso, así que no co-revela nada. "
+            f"Una posibilidad, sin comprobar {H}, es que revele en orden de confianza y no de izquierda a derecha, de modo que una "
+            "pieza posterior de una palabra se revele antes que una anterior.",
             "La métrica de palabras rotas no está validada: no hay etiquetas humanas fuera de español e inglés. H1 (validar las hojas "
             "existentes) sigue pendiente. Toda cifra de palabras rotas de este reporte lleva esa advertencia.",
             f"Una semilla, {n200} problemas por lengua, greedy: no hay variación entre semillas. H7 (variación entre corridas) sigue "
             "abierta: la lectura de H2 y de la réplica de lote no aísla una sola causa, y la decisión es de Ciro.",
             f"{H} En la réplica de lote de Fast-dLLM v2 a k = 4, la diferencia de es es de "
             f"{cell(RSBS, 'diff_word_break_per_100', 'f2s', case='fast-dllm-v2 k4-b16', lang='es')}: probablemente sale del lote, no de la "
-            "máquina (H2 dice que las máquinas coinciden con lote fijo).",
+            "máquina (H2 y H3 muestran tokens idénticos en las celdas probadas, con lote fijo; en las demás celdas es una hipótesis).",
             "H5 (extractor de respuestas) sigue abierto. El extractor de <i>final_answer</i> no tiene validación humana en este reporte.",
         ]
     )
@@ -1319,7 +1430,7 @@ def build_story() -> list:
             "Que el usuario franco corresponde a <i>fs-l4</i>, la VM de Franco, se apoya en el RESULT.md de checkpoint 2 («Franco's GCP L4 VM») "
             "y en la preregistración de H2 a H4, que atribuye el dato a los <i>launch-env.txt</i>; esos archivos no contienen el nombre de la VM. "
             "Checkpoint 1 corresponde a <i>dllm-research-l4</i>, la VM de Ciro, según la preregistración.",
-            "Archivos leídos: <i>results/paper-gaps/RESULT.md</i>, <i>RUNLOG.md</i>, <i>setup_vm.log</i>, <i>h2/</i>, <i>h3/</i>, <i>h4/</i> "
+            "Archivos leídos: <i>results/paper-gaps/RESULT.md</i>, <i>RUNLOG.md</i>, <i>h2/</i>, <i>h3/</i>, <i>h4/</i> "
             "(CSV y JSON); <i>results/ft-es/checkpoint-3/RESULT.md</i> y su <i>tables/report-20261210T001403Z/</i>; <i>results/ft-es-c3-tau/</i>; "
             "<i>results/ft-es-c1-mgsm-es/</i>; los <i>items.csv</i> de cada spec; <i>results/comparison-final/checkpoint-1/tables/table37.md</i>; "
             "<i>specs/paper_gaps/preregistration.md</i>; <i>specs/ft_es_experiment/preregistration.md</i>; y "
@@ -1333,6 +1444,9 @@ def main() -> None:
     story = build_story()
     doc = Doc(PDF, title=TITLE, author="dllm-planners (Claude Code, para Ciro)")
     doc.multiBuild(story)
+    (HERE / "data" / "pdf_tables.json").write_text(
+        json.dumps(TABLES, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     print(
         f"wrote {PDF.relative_to(ROOT)} ({PDF.stat().st_size // 1024} KB); {len(REG)} registered numbers"
     )
