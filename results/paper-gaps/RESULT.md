@@ -4,7 +4,7 @@ Descriptive, written by Claude Code from the stored runs. **No human has reviewe
 
 ## Setup
 
-- **VM:** `cv-l4`, project `dllm-planners-baltasar` (Baltasar agreed), us-central1-c, `g2-standard-8`, Standard. NVIDIA L4, driver 580.196.07, image `common-cu129-ubuntu-2404-nvidia-580-v20261208`. torch 2.9.1+cu128, transformers 4.57.6, Python 3.11.18 [measured: `setup_vm.log`].
+- **VM:** `cv-l4` (stopped by hand at 01:10Z after the copy; the launcher's own shutdown was held off on purpose by a process keeping the GPU busy, as `RUNLOG.md` records), project `dllm-planners-baltasar` (Baltasar agreed), us-central1-c, `g2-standard-8`, Standard. NVIDIA L4, driver 580.196.07, image `common-cu129-ubuntu-2404-nvidia-580-v20261208`. torch 2.9.1+cu128, transformers 4.57.6, Python 3.11.18 [measured: `setup_vm.log`].
   - The old VMs had driver 580.178.04.
   - Billing was disabled on the projects of `dllm-research-l4` and `fs-l4` on 2026-12-09 [measured: `gcloud billing projects describe`].
 - **Code:** commit `f8818513`, dirty 0 at launch [measured: `RUNLOG.md`].
@@ -136,7 +136,7 @@ Row 1 for both models: C_L is "yes" for de, fr and ru.
 1. **Russian on Fast-dLLM v2 at k = 1:** 36 of 200 answers have no scored word. They are entirely in English (subagent's reading; the language was not checked by a tool). So the ru-k1 rate rests on 164 samples, and Δ_ru and C_ru of Fast-dLLM v2 also mix a change of response language between k = 1 and k = 4. Any sensitivity without those items would be exploratory.
 2. **Fast-dLLM v2's accuracy collapses at k = 4** in es, de, fr and ru (0.105-0.20). German has 26.5 % loop samples. Per §3.6 and §3.8, those word breaks are measured on degraded text, where duplicates dilute the per-word rate.
 3. **`flexible-extract` on Nemotron in English** gives 0.11-0.125, against 0.79-0.90 with `final_answer`, in the old and the new run alike. An extractor issue (H5, unvalidated), not a model change [hypothesis].
-4. **The detector's floor at k = 1** is high for de and ru on Nemotron (0.91 and 0.99 per 100 words, vs 0.14 for es). This is consistent with the AR floor measured before (§3.8). The rise subtracts it within each language.
+4. **The detector's floor at k = 1** is high for de and ru on Nemotron (0.91 and 0.99 per 100 words, vs 0.14 for es). It is about twice the AR floor measured before (0.48 and 0.40, §3.8), so k = 1 already co-reveals some breaks there, or the two runs differ in their outputs [hypothesis]. The rise subtracts each language's k = 1 rate.
 
 ## Not reviewed by a human
 
