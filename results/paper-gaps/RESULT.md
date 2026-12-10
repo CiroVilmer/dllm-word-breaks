@@ -1,4 +1,4 @@
-Paper gap runs (H2, H3, H4) on one new L4 VM, 2026-12-09/10. Cross-VM replicates: **5 of 5 token-identical**: Fast-dLLM v2 co-reveal k = 2 400/400 vs checkpoint 1 (`dllm-research-l4`), PARD τ 0.9 400/400 vs checkpoint 4 (`fs-l4`), Nemotron M0 / M1 / M2 τ 0.9 200/200 each vs ft-es checkpoint 1 (`fs-l4`).
+Paper gap runs (H2, H3, H4) on one new L4 VM, 2026-12-09/10. Cross-VM replicates, each new run against its original: **5 of 5 token-identical**: Fast-dLLM v2 co-reveal k = 2 400/400 vs checkpoint 1 (`dllm-research-l4`), PARD τ 0.9 400/400 vs checkpoint 4 (`fs-l4`), Nemotron M0 / M1 / M2 τ 0.9 200/200 each vs ft-es checkpoint 1 (`fs-l4`).
 
 Descriptive, written by Claude Code from the stored runs. **No human has reviewed any of it.** Analysis fixed before launch: `specs/paper_gaps/preregistration.md`. Run plan: `vault/30-experiments/2026-12-09-paper-gap-runs-plan.md`.
 
@@ -31,7 +31,7 @@ Descriptive, written by Claude Code from the stored runs. **No human has reviewe
 | PARD τ 0.9 (`0d793a8c7ca8`) | checkpoint 4, `cp4-dllm-mgsm` ptau0.9-b16 | `fs-l4` | 400 / 400 | 200 / 200 | 200 / 200 |
 
 - The per-language split follows from 400 / 400: every item is identical.
-- **Reading (preregistration §2, row 1):** the new VM reproduced both old machines token for token on these cells [measured]. So the two old VMs agree on them, through the new one. For other planners and for IFEval this is a [hypothesis] (same kernels, same weights). Nothing numeric changes in R3 or R4. The paper states both replicates and their n.
+- **Reading (preregistration §2, row 1):** the new VM reproduced `dllm-research-l4` on the k = 2 cell and `fs-l4` on the PARD cell, token for token [measured]. The two old VMs were not compared on a common cell. That they agree with each other rests on a [hypothesis]: machine equivalence does not depend on the cell (same kernels, same weights). The same hypothesis covers other planners and IFEval. Nothing numeric changes in R3 or R4. The paper states each replicate and its n.
 - The new VM's newer driver and the packages added since checkpoint 1 (accelerate, peft, mcp) did not change these tokens [measured, for these two cells].
 
 ## H3: τ = 0.9 replicate (preregistration §4)
@@ -136,7 +136,7 @@ Row 1 for both models: C_L is "yes" for de, fr and ru.
 1. **Russian on Fast-dLLM v2 at k = 1:** 36 of 200 answers have no scored word. They are entirely in English (subagent's reading; the language was not checked by a tool). So the ru-k1 rate rests on 164 samples, and Δ_ru and C_ru of Fast-dLLM v2 also mix a change of response language between k = 1 and k = 4. Any sensitivity without those items would be exploratory.
 2. **Fast-dLLM v2's accuracy collapses at k = 4** in es, de, fr and ru (0.105-0.20). German has 26.5 % loop samples. Per §3.6 and §3.8, those word breaks are measured on degraded text, where duplicates dilute the per-word rate.
 3. **`flexible-extract` on Nemotron in English** gives 0.11-0.125, against 0.79-0.90 with `final_answer`, in the old and the new run alike. An extractor issue (H5, unvalidated), not a model change [hypothesis].
-4. **The detector's floor at k = 1** is high for de and ru on Nemotron (0.91 and 0.99 per 100 words, vs 0.14 for es). It is about twice the AR floor measured before (0.48 and 0.40, §3.8), so k = 1 already co-reveals some breaks there, or the two runs differ in their outputs [hypothesis]. The rise subtracts each language's k = 1 rate.
+4. **The detector's floor at k = 1** is high for de and ru on Nemotron (0.91 and 0.99 per 100 words, vs 0.14 for es). It is about twice the AR floor measured before (0.48 and 0.40, §3.8). The cause is open. k = 1 reveals one token per step, so it co-reveals nothing. One candidate is that it reveals in confidence order rather than left to right, so a later piece of a word can be revealed before an earlier one [hypothesis, unchecked]. The rise subtracts each language's k = 1 rate.
 
 ## Not reviewed by a human
 
