@@ -1,0 +1,27 @@
+{
+  "model": "nemotron-labs-diffusion-3b",
+  "setting_low": "k1-b32",
+  "setting_high": "k4-b32",
+  "n_pairs": 200,
+  "dropped_pairs": [],
+  "spearman": {
+    "delta_vs_multi_token_share": 0.9999999999999998,
+    "delta_vs_three_plus_share": 0.9999999999999998,
+    "delta_vs_token_cost_ratio": 0.8999999999999998
+  },
+  "word_mix_draws_match_contrast": {
+    "es": true,
+    "de": true,
+    "fr": true,
+    "ru": true
+  },
+  "items": "results/gap-h4-nemo-mgsm5/items.csv",
+  "bw_files": [
+    "results/gap-h4-nemo-mgsm5/metrics/broken_words@2/gap-h4-nemo-mgsm5-nemotron-labs-diffusion-3b-k1-b32-s0.jsonl",
+    "results/gap-h4-nemo-mgsm5/metrics/broken_words@2/gap-h4-nemo-mgsm5-nemotron-labs-diffusion-3b-k4-b32-s0.jsonl"
+  ],
+  "tau": 1.5,
+  "n_resamples": 10000,
+  "seed": 0,
+  "token_cost": "nemotron"
+}

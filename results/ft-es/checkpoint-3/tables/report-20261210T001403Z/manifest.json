@@ -1,0 +1,64 @@
+{
+  "kind": "ft-es-report",
+  "created_utc": "2026-12-10T00:14:57+00:00",
+  "argv": [
+    "--items",
+    "results/ft-es-c1-mgsm-es/items.csv",
+    "results/ft-es-c3-tau/items.csv",
+    "--runs-dir",
+    "runs",
+    "--out-dir",
+    "results/ft-es/checkpoint-3/tables/report-20261210T001403Z"
+  ],
+  "git": {
+    "sha": "f55770e4b3bb0688912db5b30ba505501add3926",
+    "dirty": false,
+    "branch": "cv/docs-paper-gap-runs-wrapup"
+  },
+  "inputs": {
+    "items": [
+      {
+        "path": "results\\ft-es-c1-mgsm-es\\items.csv",
+        "sha256": "f1e44ad370ab39034078894b909628b22cacc74aecb975362a1cfe81d8b1ec34",
+        "rows": 2200
+      },
+      {
+        "path": "results\\ft-es-c3-tau\\items.csv",
+        "sha256": "59c6df9095c12223388a87ac5f562421806df08805c02a910a4f562dfca179bb",
+        "rows": 2200
+      }
+    ],
+    "runs_dir": "runs",
+    "datasets": {
+      "mgsm-cot-0shot-v1-main": "bfc5338b694c982448f43671a47cf7c3b5d67abb4af5a0f5c1352bbc582e6c13"
+    }
+  },
+  "seed": 0,
+  "n_resamples": 10000,
+  "delta": 0.05,
+  "verdict_decimals": 9,
+  "incomplete_groups": [],
+  "exit_ok": true,
+  "audit": null,
+  "outputs": [
+    "mgsm-es_side_by_side.csv",
+    "mgsm-es_differences.csv",
+    "mgsm-es_empty_outputs.csv",
+    "mgsm-es_agreement.csv",
+    "mgsm-es_e7.csv",
+    "mgsm-es_d2.csv",
+    "mgsm-es_e2_points.csv",
+    "mgsm-es_e2_overlap.csv",
+    "q2.csv"
+  ],
+  "versions": {
+    "python": "3.11.17",
+    "numpy": "2.4.6",
+    "sacrebleu": "2.6.0",
+    "dllm-planners": "0.1.0"
+  },
+  "machine": {
+    "platform": "Windows-10-10.0.26300-SP0"
+  },
+  "reviewed_by_human": false
+}

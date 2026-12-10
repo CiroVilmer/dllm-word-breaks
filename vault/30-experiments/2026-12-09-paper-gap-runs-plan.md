@@ -11,20 +11,22 @@ hypothesis: "huecos H1-H7 de [[2026-12-09-paper-contribution-plan]] §7; anális
 model: "fast-dllm-v2-7b (0661abf5), nemotron-labs-diffusion-3b (0d51902d) y sus adapters ft-es M1, M2"
 planner: "co-reveal top-k k = 1, 2, 4; PARD (threshold-prefix) τ 0,55-0,95"
 dataset: "MGSM main (es, en) y mgsm11 main (es, en, de, fr, ru), 200 problemas por idioma"
-commit: ""
-result: ""
+commit: "f881851 (corrida en cv-l4); resultados en 98e6cbd, rama cv/exp-paper-gap-results"
+result: "Corrió todo (5,80 L4-h de GPU, VM 6,29 h). 5 de 5 réplicas entre VMs idénticas token a token. H4: C_L «yes» en es, de, fr y ru en los dos modelos (métrica sin validar). ft-es: a igual tpf, M1 y M2 ~2-6 pp sobre M0 (interpolado, sin IC). Sin revisión humana."
 related: ["[[2026-12-09-paper-gap-runs]]", "[[2026-12-09-paper-contribution-plan]]", "[[runbook-gcp-l4]]", "[[2026-12-05-ft-es-eval]]", "[[open-questions]]"]
 ---
 
 # Plan de corridas para cerrar los huecos del paper (H1-H7)
 
-> **Plan, no resultados. Nada corrió todavía y nada tiene revisión humana.** Investigación: [[2026-12-09-paper-gap-runs]]. Análisis de cada celda nueva, fijado antes de lanzar: `specs/paper_gaps/preregistration.md`. Evidencia de las dos evaluaciones de subagente: `specs/paper_gaps/evidence/`. Revisión de Codex: 10 hallazgos y 4 de la revisión de control, todos arreglados (commits `d82d534`, `b445842`). Los costos son proyecciones desde tiempos medidos `[hipótesis]`. Lanzamiento aprobado por Ciro el 2026-12-09.
+> **Corrido el 2026-12-09/10; resultados en `results/paper-gaps/RESULT.md` y `results/ft-es/checkpoint-3/RESULT.md` (resumen abajo, en «Resultados»). Nada tiene revisión humana.** Investigación: [[2026-12-09-paper-gap-runs]]. Análisis de cada celda nueva, fijado antes de lanzar: `specs/paper_gaps/preregistration.md`. Evidencia de las dos evaluaciones de subagente: `specs/paper_gaps/evidence/`. Revisión de Codex: 10 hallazgos y 4 de la revisión de control, todos arreglados (commits `d82d534`, `b445842`). Los costos son proyecciones desde tiempos medidos `[hipótesis]`. Lanzamiento aprobado por Ciro el 2026-12-09.
 
 ## La máquina
 
 El 2026-12-09 la facturación estaba desactivada en `dllm-planners` (la de Ciro: `dllm-research-l4`, checkpoints 0-1) y en `dllms-planners-franco` (`fs-l4`: checkpoints 2-4, Nemotron, ft-es). La cuenta de educación de Ciro figura cerrada `[medido: gcloud billing]`. Ciro eligió el proyecto `dllm-planners-baltasar`, con el acuerdo de Baltasar: facturación activa, cuota de 1 GPU y 1 L4 en us-central1, sin VMs.
 
-VM nueva: `cv-l4`, `g2-standard-8` (1 L4, 32 GB de RAM), Estándar, us-central1, Deep Learning VM cu129 (Ubuntu 24.04, driver 580), 150 GB pd-balanced, `--max-run-duration=12h` con STOP. Todas las celdas nuevas corren ahí, así que cada comparación con una celda vieja cruza máquinas. Las réplicas de G1 y G2 lo miden.
+VM nueva: `cv-l4`, `g2-standard-8` (1 L4, 32 GB de RAM), Estándar, Deep Learning VM cu129 (Ubuntu 24.04, driver 580, imagen `common-cu129-ubuntu-2404-nvidia-580-v20261208`), 150 GB pd-balanced, `--max-run-duration=12h` con STOP.
+- Creada el 2026-12-09 a las 18:52:35Z en **us-central1-c**, al quinto intento de un reintento cada 3 minutos `[medido]`.
+- Antes, las 14 zonas con L4 probadas en us-central1, us-east1, us-east4, us-west1, us-west4, europe-west1 y europe-west4 daban sin stock (`STOCKOUT` o `ZONE_RESOURCE_POOL_EXHAUSTED`). Todas las celdas nuevas corren ahí, así que cada comparación con una celda vieja cruza máquinas. Las réplicas de G1 y G2 lo miden.
 
 ## Resumen
 
@@ -98,3 +100,18 @@ GPU: ~6,3 L4-h; con preparación y reportes, ~7,5-8 h de VM, unos 7 USD de los c
 ## No revisado por una persona
 
 Todo: los costos, los argumentos de las réplicas, la elección de idiomas, las estimaciones de los subagentes y el diseño de C1-C5.
+
+## Resultados (2026-12-10, sin revisión humana)
+
+Detalle en `results/paper-gaps/RESULT.md` y `results/ft-es/checkpoint-3/RESULT.md`. Todo `[medido]` en la VM `cv-l4`.
+
+- **Corrida:** las 5 specs completas, cada paso con salida 0. GPU 20.885 s (5,80 L4-h); la VM estuvo prendida 6,29 h (creada 18:52Z, detenida 01:10Z).
+- **H2 y H3, réplicas entre VMs: 5 de 5 idénticas token a token.** k = 2 400/400 contra `dllm-research-l4`; PARD 400/400 contra `fs-l4`; M0, M1 y M2 a τ 0,9 200/200 contra `fs-l4`. Lectura del preregistro: mezclar máquinas no cambió los tokens de esas celdas, y la curva de τ de ft-es usa los τ 0,9 del checkpoint 1.
+- **H3, ft-es checkpoint 3.** A igual tokens por forward (interpolado, sin IC), M1 y M2 sacan ~2-6 pp más que M0. M2 ≈ M1. M0 a τ 0,6 y 0,55 llegó a 3,32 y 3,56 tpf (se estimaban 3,45 y 3,74), con 79,5 % y 74,5 % de aciertos.
+- **H4.** C_L «yes» (Holm sobre 4 idiomas) en es, de, fr y ru, en los dos modelos.
+  - Nemotron: +2,06 / +3,36 / +1,68 / +8,38. Fast-dLLM v2: +7,20 / +6,78 / +6,05 / +19,00 palabras rotas cada 100.
+  - ρ(Δ_L, proporción de palabras de varios tokens) = 1,00 y 0,90 (descriptivo).
+  - La parte «dentro del grupo» de la descomposición es > 0 en todos los casos, y cuánto explica la mezcla de palabras depende mucho de la referencia.
+  - La métrica no tiene validación humana.
+  - No previsto: en v2, 36 de 200 respuestas en ruso a k = 1 no tienen ninguna palabra puntuada; según el subagente están en inglés.
+- **Pendiente:** C3 (H6), C4 (`rows`), C1 (etiquetado), H5 y H7 a conversar, y decidir si se borra `cv-l4` (el disco cobra).

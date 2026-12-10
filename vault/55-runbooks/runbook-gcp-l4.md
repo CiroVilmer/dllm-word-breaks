@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-12-05
+updated: 2026-12-09
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -305,6 +305,8 @@ done
 - **Sin memoria de CPU al cargar un modelo grande**: pasar a `g2-standard-8`; se cambia con la VM detenida (**Editar → tipo de máquina**) `[hipótesis]`.
 - **`nvidia-smi` falla después de un reinicio ("couldn't communicate with the NVIDIA driver")**: las actualizaciones automáticas de Ubuntu instalaron un kernel nuevo (en `fs-l4`, 7.0.0-1018-gcp el 2026-12-04) sin su módulo de NVIDIA (`linux-modules-nvidia-580-server-open-<kernel>`), y la VM arrancó con ese kernel [medido 2026-12-05, `fs-l4`]. Arreglo usado: arrancar el kernel anterior con su módulo (GRUB_DEFAULT en `/etc/default/grub.d/99-ftes-kernel.cfg`, `update-grub`), congelar los paquetes `linux-*gcp` con `apt-mark hold` y reiniciar desde adentro (`sudo systemctl reboot`: la instancia no se libera). Script y cómo revertirlo: `results/ft-es/launch/fix-kernel-1017.sh`. Ver [[2026-12-05-ft-es-eval]]. Si la GPU falla con la VM prendida, apagarla antes de decidir qué hacer.
 - **"This API method requires billing to be enabled"** en `describe`, `ssh` o `scp`: el proyecto quedó con `billingEnabled: false` (se ve con `gcloud billing projects describe <proyecto>`); desde ese momento no se puede ni mirar la VM [medido 2026-11-21 en `dllms-planners-franco`, a mitad de una descarga; causa sin verificar]. Lo resuelve el dueño del billing account en la consola.
+- **Facturación desactivada en dos proyectos a la vez** (2026-12-09): `dllm-planners` (la cuenta de educación de Ciro figura `OPEN False`) y `dllms-planners-franco`. Se ve con `gcloud billing projects describe <proyecto>` y `gcloud billing accounts list`; ni `instances list` responde [medido]. Se siguió en `dllm-planners-baltasar` (facturación activa, cuota de 1 L4), con una VM nueva `cv-l4`: [[2026-12-09-paper-gap-runs-plan]].
+- **Falta de stock de L4 Estándar** (2026-12-09): 14 zonas en us-central1, us-east1, us-east4, us-west1, us-west4, europe-west1 y europe-west4 daban `STOCKOUT` o `ZONE_RESOURCE_POOL_EXHAUSTED`. Un reintento cada 3 min sobre todas las zonas la consiguió en us-central1-c al quinto intento (~15 min) [medido, n = 1]. La imagen de ese día (`common-cu129-ubuntu-2404-nvidia-580-v20261208`) trae el driver 580.196.07, no el 580.178.04 de las VMs viejas.
 - **Te quedaste sin crédito**: la VM se detiene. Pedirle más al docente, que lo pide a CloudEduGrants@google.com `[fuente: FAQ higher-ed]`.
 
 ## Qué no se probó (checklist para quien lo corra primero)
