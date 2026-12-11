@@ -1,0 +1,50 @@
+\section{RQ2: Why? Word Boundaries and Order}
+\label{sec:rq2}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3-arms.pdf}
+\caption{Grouping rules at $k = 2$ (\fdv; 95\% paired bootstrap intervals; filled: Spanish, hollow: English). (a) Word breaks per 100 words, MGSM and IFEval pooled. Upper block: each rule minus plain \topk, which ran on another machine. Lower block: \opw minus each other rule, on one machine. (b) MGSM accuracy, standard extractor.}
+\label{fig:arms}
+\end{figure}
+
+\paragraph{Question and design.}
+Do the Spanish breaks of Section~\ref{sec:rq1} come from committing two pieces of one word in the same step?
+We test it with four grouping rules, which restrict the positions that plain \topk at $k = 2$ may commit together (\fdv, MGSM and IFEval).
+The rules read word membership from the model's current top prediction (Appendix~\ref{app:grouping}).
+\opw skips a candidate whose predicted word already has a piece in the step.
+\nap skips a candidate next to one already chosen.
+\rpaced is a count-matched control: it commits as many tokens as \opw would at each step, drawn at random.
+\shifted is a placebo that applies \opw to predicted word starts moved one token to the right.
+If same-step commits cause the breaks, \opw should break fewer words than the other three.
+
+\paragraph{\opw breaks the fewest words, and accuracy does not follow.}
+Per 100 Spanish words, the placebo breaks \N{arm.sb.wb.pooled.es.a}, \rpaced \N{arm.rp.wb.pooled.es.a}, \nap \N{arm.nap.wb.pooled.es.a} and \opw \N{arm.opw.wb.pooled.es.a}.
+\opw is the safest rule for word form: its difference from the placebo is \N{armsb.opw.wb.pooled.es.est} breaks per 100 words \N{armsb.opw.wb.pooled.es.ci}, its differences from the other two rules also exclude zero, and in English no rule changes the rate detectably (Figure~\ref{fig:arms}a).
+Under \opw almost no Spanish word has two pieces committed in the same pass (\N{mech.opw.es.cocommit.share}\%, against \N{mech.sb.es.cocommit.share}\% under the placebo), and the more a rule keeps the pieces of a word apart, the fewer words break (Appendix~\ref{app:grouping}).
+On Spanish MGSM, \opw against the placebo changes accuracy by \N{armsb.opw.score.mgsm.es.est} points \N{armsb.opw.score.mgsm.es.ci} (Figure~\ref{fig:arms}b), an interval that contains zero.
+\emph{Repairing word form does not detectably repair the answers} (the interval reaches \N{armsb.opw.score.mgsm.es.hi} points), a first hint that the Spanish accuracy gap is not about broken words; Section~\ref{sec:rq3} tests the planner as a whole.
+
+\paragraph{What remains: commit order.}
+Keeping the pieces of a word in separate steps leaves part of the Spanish breaks: \N{arm.opw.wb.pooled.es.a} per 100 words under \opw, and \N{c2.mi.k1.es.perword} \N{c2.mi.k1.es.perword.ci} under \topk at $k = 1$ on MGSM and IFEval, which never commits two pieces together.
+Confidence order can, however, write the end of a word before its start: we call a word \emph{out of order} when one of its pieces was committed while a piece on its left was still masked.
+Counting at $k = 1$ over the Spanish multi-token words, out-of-order words are \N{order.k1.es.out.share}\% of them but hold \N{order.k1.es.breaks.out.share}\% of the breaks, \N{order.k1.es.rate.out} per 100 such words against \N{order.k1.es.rate.in} for words written from left to right.
+We take this as a hypothesis, not a measured cause: committing a piece before the text on its left may break words, besides committing pieces together.
+The counts are confounded with confidence, since a word with an uncertain stem is committed late and may also break more often (Appendix~\ref{app:grouping}).
+
+\paragraph{Committing from the left keeps word form and most of the parallelism of \thr.}
+\ltr and \pard commit only from the left, so each token is predicted after the text on its left is written, except the tokens that \pard commits together in one pass.
+Over three benchmarks \ltr breaks \N{wb.pooled.l2r.es} Spanish words per 100 and \pard \N{wb.pooled.pard.es}, against \N{wb.pooled.qwen.es} for the AR model and \N{wb.pooled.thr.es} under \thr (Table~\ref{tab:square}); the differences from \qwen are \N{wb.pooled.l2r.vsqwen.es.est} \N{wb.pooled.l2r.vsqwen.es.ci} and \N{wb.pooled.pard.vsqwen.es.est} \N{wb.pooled.pard.vsqwen.es.ci}.
+\pard does this at \N{tpf.mgsm.pard.es} tokens per pass in Spanish on MGSM, against \N{tpf.mgsm.thr.es} for \thr.
+We hypothesize that the written left context keeps word form, so a left-to-right planner that allows parallelism, like \pard, commits several tokens per pass and keeps word breaks low (Section~\ref{sec:rq4} finds no detectable accuracy loss of \pard against the AR mode of \nld across languages).
+The parallelism is not free: on FLORES+ the registered test of \pard minus \ltr gives \N{q1wb.flores.est} Spanish breaks per 100 words \N{q1wb.flores.ci}, above its registered margin of \N{q.delta.wb} breaks.
+
+\paragraph{Reading Table~\ref{tab:square}: parallelism costs accuracy only under confidence order.}
+Under confidence order, committing several tokens costs accuracy: Spanish falls from \N{score.mgsm.k1.es}\% (\topk, $k = 1$) to \N{score.mgsm.thr.es}\% (\thr), and English from \N{score.mgsm.k1.en}\% to \N{score.mgsm.thr.en}\%, with an interval that reaches zero.
+From the left it costs almost nothing: \N{score.mgsm.l2r.es}\% with \ltr against \N{score.mgsm.pard.es}\% with \pard in Spanish.
+So several tokens per step cost Spanish accuracy under confidence order but not from the left (interaction \N{sq.inter.es} points \N{sq.inter.es.ci}; Table~\ref{tab:square-steps} in Appendix~\ref{app:bench}; the two orders ran on different machines).
+The Spanish accuracy gap, however, stays in every row (Section~\ref{sec:rq3}).
+
+\paragraph{Relation to earlier work.}
+\citet{makarov2026frontier} cross the same two choices for \fdv in English on GSM8K \citep{cobbe2021gsm8k}.
+At our window of \N{design.fd.subblock} tokens they report \N{lit.makarov.thr} for confidence order and \N{lit.makarov.pard} for the frontier with several tokens per step, against \N{score.mgsm.thr.en} and \N{score.mgsm.pard.en} here on problems of the same test set: both put the frontier first, and our lower confidence-order cell is unexplained (the machine is one candidate).

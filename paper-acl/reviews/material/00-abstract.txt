@@ -1,0 +1,10 @@
+\begin{abstract}
+Diffusion language models fill in a masked sequence in steps, and a planner chooses which predicted tokens each step commits, commonly the most confident ones, several at a time.
+Evidence on the damage to word form is English-only.
+With confidence-ordered commits, \fdv writes 2.36 [[wb.pooled.k1.es]] malformed words (breaks, by a dictionary-based detector) per 100 in Spanish at one token per step, against 0.14 [[wb.pooled.k1.en]] in English.
+Four tokens per step multiply both rates by a similar factor (4.48 [[rel.pooled.k4k1.es]] and 4.28 [[rel.pooled.k4k1.en]]), so the Spanish rise is larger by +7.75 [[t37.pooled.est]] [+6.50, +9.04] [[t37.pooled.ci]] (a contrast fixed before the main runs); with the model's threshold rule it is +0.16 [[t37thr.pooled.est]] [-0.20, +0.49] [[t37thr.pooled.ci]].
+Forbidding two pieces of one predicted word in the same step changes the Spanish rate by -4.73 [[armsb.opw.wb.pooled.es.est]] [-5.98, -3.55] [[armsb.opw.wb.pooled.es.ci]] against a placebo.
+At one token per step, words committed out of order (17.8 [[order.k1.es.out.share]]\% of multi-token words) hold 60.8 [[order.k1.es.breaks.out.share]]\% of the Spanish breaks, suggesting a second cause: order.
+Committing left to right gives 0.21 [[wb.pooled.l2r.es]] at one token per step, the level of the autoregressive source model (0.17 [[wb.pooled.qwen.es]]), and 0.42 [[wb.pooled.pard.es]] with several.
+On MGSM the Spanish--English accuracy gap is +10.0 [[gap.fdl2r.extra]] to +15.0 [[decomp.mgsm.gl2r]] points wider than the source model's, with one token per step.
+\end{abstract}

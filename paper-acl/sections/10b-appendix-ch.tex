@@ -1,0 +1,275 @@
+\section{Results per Benchmark}
+\label{app:bench}
+
+Table~\ref{tab:app-bench} gives the score and word-break rate per benchmark, planner and language.
+IFEval rates leave out the \N{t37.excluded} pairs that ask for another response language (Appendix~\ref{app:metric}).
+
+\input{generated/tables/tab-app-bench}
+
+\paragraph{Protocol.}
+Prompts use the chat template of each model as one user message, and \qwen receives the prompt ids of \fdv.
+MGSM uses the native chain-of-thought prompt with no examples.
+Outputs are capped at \N{design.maxnew.mgsm} tokens on MGSM, \N{design.maxnew.flores} on FLORES+ and \N{design.maxnew.ifeval} on IFEval.
+In IFEval\_es the response language differs in \N{ifeval.es.difflang} of \N{ifeval.es.langtargets} response-language instructions, so planners are compared within a language.
+
+\paragraph{Truncation.}
+Pooled over the benchmarks, \N{trunc.pooled.k1.es}\% of Spanish and \N{trunc.pooled.k1.en}\% of English outputs reach the cap without a stop token at $k = 1$, and \N{trunc.pooled.k4.es}\% and \N{trunc.pooled.k4.en}\% at $k = 4$.
+Table~\ref{tab:sens} gives the contrast without these pairs.
+
+\paragraph{The \llada dose.}
+We ran \llada on a random quarter of the main items as a descriptive check (Appendix~\ref{app:prereg}).
+One block as long as the cap is decoded with end-of-text confidence suppressed, and the steps are the cap (lower dose) or a quarter of it (higher dose).
+Table~\ref{tab:contrast} gives the rises.
+
+\paragraph{Preambles.}
+Some FLORES+ outputs open with an announcement such as ``Claro, aquí tienes la traducción al español:'', which the first-line scorer cuts.
+A heuristic calls an output a preamble when its first line ends with a colon and more text follows.
+The translation itself (Section~\ref{sec:rq3}), which we call the translation line, is then the first non-empty line after it, and otherwise the first line.
+\N{flores.pre.share.l2r.es}\% of the Spanish outputs of \fdv with \ltr open with a preamble, against \N{flores.pre.share.qwen.es}\% for \qwen, and the extra gap of \ltr over \qwen is \N{flores.gap.l2r.all.est} chrF++ \N{flores.gap.l2r.all.ci} by the first line and \N{flores.gap.l2r.tline.est} \N{flores.gap.l2r.tline.ci} by the translation line.
+Checked by eye on a few items, with no measured precision.
+
+\paragraph{Extractors.}
+The final-answer extractor takes the last boxed number or else, in the last sentence with a number, the last bold number, the first number after the last equals sign or the first number of that sentence.
+The extractors disagree on \N{extr.disagree.mgsm.qwen.en} of \N{extr.disagree.mgsm.qwen.en.n} English outputs of \qwen: \N{extr.disagree.mgsm.qwen.en.stdonly} are right only under the standard one and \N{extr.disagree.mgsm.qwen.en.finalonly} only under the final-answer one.
+\nld ends its answers in LaTeX markup, so the final-answer extractor alone is right on \N{extr.disagree.mgsm.nldar.es.finalonly} Spanish and \N{extr.disagree.mgsm.nldar.en.finalonly} English AR outputs, and on \N{extr.disagree.mgsm.nldpard.es.finalonly} and \N{extr.disagree.mgsm.nldpard.en.finalonly} outputs with \pard; the standard extractor alone is never right.
+Table~\ref{tab:gap} gives the gap under both.
+
+\input{generated/tables/tab-gap}
+
+\paragraph{Conversion data.}
+We read twenty consecutive records at each of ten random byte offsets in eight files of the public Llama-Nemotron dataset (\N{convdata.n} records) and labelled them with langdetect on their first two thousand characters.
+Spanish appears in \N{convdata.es} records.
+The sample is clustered, so the rule-of-three bound is rough, and the check describes that dataset, not the subset \fdv was converted on.
+\fdv answers in Spanish: \N{fid.mgsm.l2r.es}\% of its \ltr MGSM answers pass a language check.
+
+\paragraph{Training data of \nld.}
+\nld adopts the pretraining dataset of Nemotron Nano 2 \citep{fu2026nemotron}, whose multilingual part covers fifteen languages, Spanish among them \citep{nvidia2025nano2}.
+We counted the languages of the public translated question-answer part of that dataset (Translated-Diverse-QA in \texttt{nvidia/Nemotron-CC-v2}, \N{nld.train.langs} languages) from file metadata and a sample of documents per language.
+Spanish has \N{nld.train.es.docs} million documents and \N{nld.train.es.tokens} \N{nld.train.es.tokens.ci} billion tokens with the \nld tokenizer, \N{nld.train.es.share}\% of the part (interval: bootstrap over the sampled row groups).
+Which share of the dataset \nld sampled is not stated.
+
+\paragraph{Registered FLORES+ contrasts.}
+On MGSM, the registered estimate of \ltr minus \pard in Spanish accuracy is \N{q1.mgsm.est} points \N{q1.mgsm.ci}.
+On FLORES+, \ltr minus \pard in Spanish is \N{q1.flores.est} chrF++ \N{q1.flores.ci}, above zero but under the threshold of \N{q.threshold.chrf} point.
+The registered word-break test of \pard minus \ltr in Spanish on FLORES+ is \N{q1wb.flores.est} breaks per 100 words \N{q1wb.flores.ci}, outside the margin of \N{q.delta.wb} (Appendix~\ref{app:prereg}).
+The Spanish-minus-English interactions are \N{q2.flores.est} \N{q2.flores.ci} chrF++ for \ltr minus \pard and \N{q2wb.flores.est} \N{q2wb.flores.ci} breaks for \pard minus \ltr.
+
+Table~\ref{tab:square-steps} gives the differences between the cells of Table~\ref{tab:square}.
+
+\input{generated/tables/tab-square-steps}
+
+\section{Batch Size, Identity and Wall Clock}
+\label{app:batch}
+
+\paragraph{Definitions.}
+Tokens per forward pass count the tokens before the end-of-text token over the passes that committed them.
+In the first experiment, the \fdv, \qwen and \llada study of Sections~\ref{sec:rq1} to~\ref{sec:rq3}, this is a ratio of sums per cell over the decoding passes only: the prefill and the pass that closes each block are left out, though against AR they are real compute.
+For \nld and the fine-tune it is the mean of item ratios, where \topk passes that commit no answer token also count.
+Forward passes per answer (Tables~\ref{tab:app-langs} and~\ref{tab:finetune}) count every pass, the prefill included.
+
+\paragraph{Decoder checks.}
+At batch size one on real weights the loop matches the batched Threshold function of the official release token for token and pass for pass at two values of $\tau$, and the batched loop with finished rows dropped matches it on a stub and on real weights.
+Not covered: \topk, the grouping rules, \ltr, \pard and \qwen.
+Main runs keep finished rows, so they are not token-identical to the official function under batching.
+
+\paragraph{Machines, batch size and identity.}
+The first experiment ran on two virtual machines; batch sizes are \N{design.fd.batch} for \fdv, \N{design.qwen.batch} for \qwen and \N{nld.design.batch} for \nld.
+Between batch sizes one and \N{design.fd.batch}, Threshold keeps \N{batchid.es.identical} of \N{batchid.es.n} Spanish and \N{batchid.en.identical} of \N{batchid.en.n} English pilot outputs identical, \N{batchid.nocache.es.identical} and \N{batchid.nocache.en.identical} with the cache off, and \qwen \N{batchid.qwen.es.identical} and \N{batchid.qwen.en.identical}.
+The cause is not isolated.
+
+\paragraph{Replicate and composition.}
+A repeat of the \fdv PARD MGSM run on one machine matched on all \N{q.replicate.n} outputs.
+The two \nld PARD runs differ by \N{ft.m0repro.dacc.es} points in Spanish, with batch composition and code revision changed.
+
+\paragraph{Wall-clock pilot.}
+The pilot times \qwen against \fdv under Threshold on MGSM pilot items (\N{clock.es.b16.n} to \N{clock.es.b1.n} per run; cache on, finished rows kept, one repetition, L4); above one favors diffusion.
+English runs \N{clock.en.b1}, \N{clock.en.b8} and \N{clock.en.b16} at batch sizes one, eight and sixteen, and Spanish \N{clock.es.b1}, \N{clock.es.b8} and \N{clock.es.b16}.
+
+\section{Grouping Rules and the Word Rule}
+\label{app:grouping}
+
+\paragraph{The word rule.}
+Membership is read from the top prediction of each candidate, a masked position the planner could commit.
+A candidate joins the word of its left neighbor when its predicted piece has no leading space (the word marker of \qwen), the neighbor does not end in a newline, the piece starts with a letter and the neighbor ends with a letter.
+A masked neighbor breaks the join.
+
+\paragraph{How often the rule is right.}
+In the pilot the predicted words agree with the final words for \N{r3.token.es}\% of Spanish candidate tokens and \N{r3.token.en}\% of English ones, and for \N{r3.pair.es}\% and \N{r3.pair.en}\% of adjacent pairs.
+
+\paragraph{The arms.}
+\rpaced draws, with a seeded generator, as many positions as \opw would commit in the step, among the $k$ positions that \topk would commit.
+\shifted applies \opw to the predicted starts of the sub-block moved one position right; each candidate joins the word of the nearest moved start at or before it.
+
+The placebo commits \N{tpf.mi.arm.sb.es} tokens per pass in Spanish against \N{tpf.mi.arm.opw.es} for \opw, so their difference is not one of pace.
+\rpaced and the placebo are weak doses, not inert controls (Table~\ref{tab:arms}).
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{\textbf{Spanish}} & \multicolumn{2}{c}{\textbf{English}} \\
+ & \textbf{Breaks} & \textbf{Tokens} & \textbf{Co-comm.} & \textbf{Breaks} & \textbf{Tokens} \\
+\midrule
+Plain \topk & \N{arm.opw.wb.pooled.es.b} & \N{tpf.mi.arm.plain.es} & \N{mech.k2.es.cocommit.share} & \N{arm.opw.wb.pooled.en.b} & \N{tpf.mi.arm.plain.en} \\
+\opw & \N{arm.opw.wb.pooled.es.a} & \N{tpf.mi.arm.opw.es} & \N{mech.opw.es.cocommit.share} & \N{arm.opw.wb.pooled.en.a} & \N{tpf.mi.arm.opw.en} \\
+\nap & \N{arm.nap.wb.pooled.es.a} & \N{tpf.mi.arm.nap.es} & \N{mech.nap.es.cocommit.share} & \N{arm.nap.wb.pooled.en.a} & \N{tpf.mi.arm.nap.en} \\
+\rpaced & \N{arm.rp.wb.pooled.es.a} & \N{tpf.mi.arm.rp.es} & \N{mech.rp.es.cocommit.share} & \N{arm.rp.wb.pooled.en.a} & \N{tpf.mi.arm.rp.en} \\
+\shifted & \N{arm.sb.wb.pooled.es.a} & \N{tpf.mi.arm.sb.es} & \N{mech.sb.es.cocommit.share} & \N{arm.sb.wb.pooled.en.a} & \N{tpf.mi.arm.sb.en} \\
+\bottomrule
+\end{tabular}
+\caption{Grouping arms at $k = 2$ (MGSM and IFEval pooled, \N{arm.pairs.pooled} pairs). Breaks: per 100 words. Tokens: content tokens per forward pass. Co-comm.: percent of multi-token Spanish words with two pieces in one pass. Plain \topk ran on another machine.}
+\label{tab:arms}
+\end{table*}
+
+\paragraph{Order of commits.}
+At $k = 1$ in Spanish (MGSM and IFEval), \N{order.k1.es.breaks.out} of \N{order.k1.es.breaks} breaks lie on \N{order.k1.es.out} out-of-order words of \N{order.k1.es.n} multi-token words; English has \N{order.k1.en.breaks.out} of \N{order.k1.en.breaks} breaks on \N{order.k1.en.out} of \N{order.k1.en.n} words.
+Per 100 multi-token words, out-of-order words break at \N{order.k1.es.rate.out} in Spanish and \N{order.k1.en.rate.out} in English, and in-order words at \N{order.k1.es.rate.in} and \N{order.k1.en.rate.in}.
+Under \opw, out-of-order words hold \N{order.opw.es.breaks.out.share}\% of the remaining Spanish breaks.
+These counts carry no intervals and are confounded with confidence.
+
+\section{Eleven Languages}
+\label{app:langs}
+
+Table~\ref{tab:app-langs} gives the numbers of Figure~\ref{fig:languages}.
+English and Spanish come from the first evaluation stage of \nld and the other nine languages from the second, with the same weights; token cost includes pilot items.
+
+\input{generated/tables/tab-app-langs}
+
+The cap is \N{nld.design.maxnew} tokens.
+Bengali's low tokens per pass hold without capped outputs (\N{nld.tpf.pard.bn.nocut}).
+The Pearson correlation of tokens per pass with token cost is \N{nld.corr.ten} \N{nld.corr.ten.ci} without Telugu and \N{nld.corr.all} \N{nld.corr.all.ci} over all eleven languages; only this last interval excludes zero, and it rests on Telugu.
+
+\paragraph{Fixed $k$.}
+Table~\ref{tab:nld-k} gives \nld on MGSM in Spanish and English under each decoder of its first evaluation stage.
+At $k = 4$ the gap is \N{gap.nldk4.gap} points against \N{gap.nldar.gap} in AR mode; we have no paired interval for it, and the unpaired accuracy intervals (\N{nld.acc.k4.es.ci} and \N{nld.acc.k4.en.ci}) overlap, which is not a test.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{\textbf{Accuracy}} & \multicolumn{2}{c}{\textbf{Breaks}} \\
+\textbf{Decoder} & \textbf{es} & \textbf{en} & \textbf{Gap} & \textbf{es} & \textbf{en} \\
+\midrule
+AR mode & \N{nld.acc.ar.es} & \N{nld.acc.ar.en} & \N{gap.nldar.gap} & \N{nld.wb.mgsm.ar.es} & \N{nld.wb.mgsm.ar.en} \\
+\ltr & \N{nld.acc.l2r.es} & \N{nld.acc.l2r.en} & \N{gap.nldl2r.gap} & \N{nld.wb.mgsm.l2r.es} & \N{nld.wb.mgsm.l2r.en} \\
+\pard & \N{nld.acc.pard.es} & \N{nld.acc.pard.en} & \N{gap.nldpard.gap} & \N{nld.wb.mgsm.pard.es} & \N{nld.wb.mgsm.pard.en} \\
+\topk, $k = 2$ & \N{nld.acc.k2.es} & \N{nld.acc.k2.en} & \N{gap.nldk2.gap} & \N{nld.wb.mgsm.k2.es} & \N{nld.wb.mgsm.k2.en} \\
+\topk, $k = 4$ & \N{nld.acc.k4.es} & \N{nld.acc.k4.en} & \N{gap.nldk4.gap} & \N{nld.wb.mgsm.k4.es} & \N{nld.wb.mgsm.k4.en} \\
+\bottomrule
+\end{tabular}
+\caption{\nld on MGSM (final-answer extractor, \N{nld.design.items} problems per language, block of \N{nld.design.block}): accuracy, the English-minus-Spanish gap in points and word breaks per 100 words.}
+\label{tab:nld-k}
+\end{table}
+
+\section{Fine-Tuning Details}
+\label{app:finetune}
+
+M0 is \nld without adapter.
+M1 and M2 are adapters, one seed each, on the same data, under a plan headed draft and never frozen (Appendix~\ref{app:prereg}).
+Table~\ref{tab:finetune} gives the results.
+
+\input{generated/tables/tab-finetune}
+
+\paragraph{Data.}
+The prompts are \N{ft.data.src.gsm8k} translated GSM8K training problems and \N{ft.data.src.bactrian} Bactrian-X instructions in Spanish, \N{ft.data.prompts}.
+GSM8K is disjoint from MGSM, and instructions were screened for overlap with MGSM and FLORES+.
+The AR mode of \nld wrote one answer per prompt; a filter dropped \N{ft.data.rejected} of them (\N{ft.data.rej.cap} at the cap, \N{ft.data.rej.lang} not in Spanish, \N{ft.data.rej.wrong} wrong math), leaving \N{ft.data.kept}: \N{ft.train.examples} for training and \N{ft.train.val} for validation.
+
+\paragraph{Training.}
+Both adapters have rank \N{ft.train.rank}, $\alpha = \N{ft.train.alpha}$ and \N{ft.train.params.m} million parameters on seven projections per layer.
+They run \N{ft.train.steps} updates of \N{ft.train.batch} sequences over \N{ft.train.epochs} passes with AdamW (learning rate \N{ft.train.lr}, \N{ft.train.warmup} warm-up steps, cosine schedule).
+
+\paragraph{The two losses.}
+M1 masks each token of a block of \N{nld.design.block} saved-answer tokens with a per-sequence probability and minimizes the masked cross-entropy, weighted by the inverse probability.
+M2 sends each block to one of two branches with probability one half: the first has the M1 loss, and the second masks from a frontier drawn uniformly from positions one to thirty-one and uses the self-speculation loss of \citet{fu2026nemotron} against the saved answer, at temperature three over the top \N{ft.loss.topk} tokens of M0 in AR mode and of the student.
+Its active set runs from the frontier to the first position where the student's top token differs from the saved answer; the paper's set starts at its first draft position, ours at the frontier.
+Training on the decoder's own states follows \citet{najafgholizadeh2026mixft}.
+\paragraph{Checks.}
+Both registered checks use a margin of \N{ft.q.delta} points: a loss that size is ruled out only if the interval's lower end lies above minus \N{ft.q.delta}.
+M2 minus M1 is \N{ft.dtpf.m2-m1.es.est} \N{ft.dtpf.m2-m1.es.ci} tokens per pass at an accuracy difference of \N{ft.dacc.m2-m1.es.est} \N{ft.dacc.m2-m1.es.ci} points, so a quality loss is not ruled out.
+In English, M2 minus M0 is \N{ft.dacc.m2.en.est} \N{ft.dacc.m2.en.ci}, so forgetting is not ruled out, while M1's interval (\N{ft.dacc.m1.en.est} \N{ft.dacc.m1.en.ci}) rules it out.
+The held-out loss on \N{ft.val.n} of the \N{ft.train.val} validation examples rose from \N{ft.val.start} to \N{ft.val.end.m1} (M1) and \N{ft.val.end.m2} (M2), so both runs carry the trainer's divergence flag, while M2's own loss fell from \N{ft.loss.native.m2.start} to \N{ft.loss.native.m2.end}.
+After a quarter of the updates, M2 gains \N{ft.curve.m2.p25.dtpf.est} tokens per pass over M0 \N{ft.curve.m2.p25.dtpf.ci}, and M1 \N{ft.curve.m1.p25.dtpf.est} \N{ft.curve.m1.p25.dtpf.ci}.
+With either adapter, the AR mode matches M0 on \N{ft.gate.ar.b32.identical} of \N{ft.gate.ar.b32.n} items at batch size \N{ft.clock.batch} and \N{ft.gate.ar.b1.identical} of \N{ft.gate.ar.b1.n} at batch size one.
+Sharpening M1's confidence by a constant $s$ keeps its predicted tokens: $s = \N{design.ft.confscale.lo}$ gives \N{ft.tpf.m1cs115.es} tokens per pass and $s = \N{design.ft.confscale.hi}$ gives \N{ft.tpf.m1cs13.es}, against \N{ft.tpf.m2.es} for M2 (accuracy differences \N{ft.dacc.m1cs115-m2.es.est} \N{ft.dacc.m1cs115-m2.es.ci} and \N{ft.dacc.m1cs13-m2.es.est} \N{ft.dacc.m1cs13-m2.es.ci} points).
+
+\paragraph{Threshold sweep.}
+The fine-tune plan registered a sweep of the \pard threshold for M0, M1 and M2 on Spanish MGSM, read as accuracy against tokens per pass and compared at equal tokens per pass by linear interpolation, without intervals.
+It ran on another machine on \ex{9 to 10 December}, with M0 also at $\tau = \N{ft.sweep.m0.t06.tau}$ and \N{ft.sweep.m0.t055.tau} (Table~\ref{tab:sweep}), added before the run; there, a rerun of the three $\tau = 0.9$ cells was token-identical to the earlier ones.
+The sweep has two readings.
+At the same threshold, M2 commits more tokens per pass than M0 at every $\tau$, from \N{ft.sweep.eqtau.t095.dtpf.est} \N{ft.sweep.eqtau.t095.dtpf.ci} at $\tau = \N{ft.sweep.m0.t095.tau}$ to \N{ft.sweep.eqtau.t07.dtpf.est} \N{ft.sweep.eqtau.t07.dtpf.ci} at $\tau = \N{ft.sweep.m0.t07.tau}$, where it reaches \N{ft.sweep.m2.t07.tpf}; below $\tau = 0.9$ its accuracy falls faster, so at $\tau = \N{ft.sweep.m0.t07.tau}$ M2 minus M0 is \N{ft.sweep.eqtau.t07.dacc.est} \N{ft.sweep.eqtau.t07.dacc.ci} points, and M2 at $\tau = \N{ft.sweep.m0.t07.tau}$ minus M2 at $\tau = 0.9$ is \N{ft.sweep.m2.t07-t09.dacc.est} \N{ft.sweep.m2.t07-t09.dacc.ci}.
+At equal tokens per pass, the registered reading, interpolation at the \N{ft.sweep.eq.tpf} tokens per pass of M2 gives M0 \N{ft.sweep.eq.m0}\%, M1 \N{ft.sweep.eq.m1}\% and M2 \N{ft.sweep.eq.m2}\%, and M0 reaches that point only through the two added thresholds.
+Paired by item, M2 at $\tau = 0.9$ minus M0 at $\tau = \N{ft.sweep.m0.t07.tau}$ (\N{ft.sweep.m0.t07.tpf} tokens per pass) is \N{ft.sweep.dacc.m2-m0t07.est} \N{ft.sweep.dacc.m2-m0t07.ci} points, and M0 breaks \N{ft.sweep.dwb.m0t07-m2.est} \N{ft.sweep.dwb.m0t07-m2.ci} more Spanish words per 100.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+ & $\tau$ & \textbf{Tokens} & \textbf{Accuracy} & \textbf{Breaks} \\
+\midrule
+M0 & \N{ft.sweep.m0.t095.tau} & \N{ft.sweep.m0.t095.tpf} & \N{ft.sweep.m0.t095.acc} & \N{ft.sweep.m0.t095.wb} \\
+ & \N{ft.sweep.m0.t09.tau} & \N{ft.sweep.m0.t09.tpf} & \N{ft.sweep.m0.t09.acc} & \N{ft.sweep.m0.t09.wb} \\
+ & \N{ft.sweep.m0.t08.tau} & \N{ft.sweep.m0.t08.tpf} & \N{ft.sweep.m0.t08.acc} & \N{ft.sweep.m0.t08.wb} \\
+ & \N{ft.sweep.m0.t07.tau} & \N{ft.sweep.m0.t07.tpf} & \N{ft.sweep.m0.t07.acc} & \N{ft.sweep.m0.t07.wb} \\
+ & \N{ft.sweep.m0.t06.tau} & \N{ft.sweep.m0.t06.tpf} & \N{ft.sweep.m0.t06.acc} & \N{ft.sweep.m0.t06.wb} \\
+ & \N{ft.sweep.m0.t055.tau} & \N{ft.sweep.m0.t055.tpf} & \N{ft.sweep.m0.t055.acc} & \N{ft.sweep.m0.t055.wb} \\
+\addlinespace
+M1 & \N{ft.sweep.m1.t095.tau} & \N{ft.sweep.m1.t095.tpf} & \N{ft.sweep.m1.t095.acc} & \N{ft.sweep.m1.t095.wb} \\
+ & \N{ft.sweep.m1.t09.tau} & \N{ft.sweep.m1.t09.tpf} & \N{ft.sweep.m1.t09.acc} & \N{ft.sweep.m1.t09.wb} \\
+ & \N{ft.sweep.m1.t08.tau} & \N{ft.sweep.m1.t08.tpf} & \N{ft.sweep.m1.t08.acc} & \N{ft.sweep.m1.t08.wb} \\
+ & \N{ft.sweep.m1.t07.tau} & \N{ft.sweep.m1.t07.tpf} & \N{ft.sweep.m1.t07.acc} & \N{ft.sweep.m1.t07.wb} \\
+\addlinespace
+M2 & \N{ft.sweep.m2.t095.tau} & \N{ft.sweep.m2.t095.tpf} & \N{ft.sweep.m2.t095.acc} & \N{ft.sweep.m2.t095.wb} \\
+ & \N{ft.sweep.m2.t09.tau} & \N{ft.sweep.m2.t09.tpf} & \N{ft.sweep.m2.t09.acc} & \N{ft.sweep.m2.t09.wb} \\
+ & \N{ft.sweep.m2.t08.tau} & \N{ft.sweep.m2.t08.tpf} & \N{ft.sweep.m2.t08.acc} & \N{ft.sweep.m2.t08.wb} \\
+ & \N{ft.sweep.m2.t07.tau} & \N{ft.sweep.m2.t07.tpf} & \N{ft.sweep.m2.t07.acc} & \N{ft.sweep.m2.t07.wb} \\
+\bottomrule
+\end{tabular}
+\caption{Threshold sweep on Spanish MGSM (\N{nld.design.items} problems; final-answer extractor). Tokens: tokens per pass. Breaks: word breaks per 100 words. The $\tau = 0.9$ rows are those of Table~\ref{tab:finetune}.}
+\label{tab:sweep}
+\end{table}
+
+\paragraph{FLORES+.}
+Many outputs open with a label line, a first line that only announces the translation; the extracted translation skips label lines and preambles.
+Before tuning, \nld with \pard minus its AR mode is \N{nld.dchrf.flores.pard.es.est} chrF++ \N{nld.dchrf.flores.pard.es.ci} into Spanish by the first line (\ltr: \N{nld.dchrf.flores.l2r.es.est}) and \N{nld.dchrf.flores.pard.en.est} \N{nld.dchrf.flores.pard.en.ci} into English.
+M0 runs the same weights and decoder into Spanish with a longer token cap: it scores \N{ft.chrf.first.m0} chrF++ by the first line and \N{ft.chrf.m0} by the extracted translation, and \N{ft.flores.labelline.m0} of its \N{ft.n.flores} outputs open with a label line or preamble; we did not count them in the AR mode, so reading Section~\ref{sec:rq4}'s first-line difference as a format effect is a hypothesis.
+Into Spanish, M1 and M2 change extracted chrF++ against M0 by \N{ft.dchrf.m1.est} \N{ft.dchrf.m1.ci} and \N{ft.dchrf.m2.est} \N{ft.dchrf.m2.ci}; by the first line, the change is \N{ft.dchrf.first.m1.est} \N{ft.dchrf.first.m1.ci} and \N{ft.dchrf.first.m2.est} \N{ft.dchrf.first.m2.ci}.
+Fewer outputs open with a label line or preamble in M2 (\N{ft.flores.labelline.m2} of \N{ft.n.flores}, against \N{ft.flores.labelline.m0} for M0).
+
+\paragraph{Wall clock.}
+We timed M2 against M0 on Spanish MGSM with \pard on one L4, finished rows kept, as the mean of two runs: \N{ft.clock.b32.n} items in \N{ft.clock.b32.batches} batches at batch size \N{ft.clock.batch}, and \N{ft.clock.b1.n} items at batch size one.
+The time ratio to M0 (below one is faster) is \N{ft.clock.unmerged.b32} at batch size \N{ft.clock.batch} with the adapter at run time (the evaluated M2), and \N{ft.clock.unmerged.b1} at one; merged into a second copy of the weights it is \N{ft.clock.merged.b32} and \N{ft.clock.merged.b1}.
+Peak memory at batch size \N{ft.clock.batch} is \N{ft.clock.mem.merged.b32} GiB merged, \N{ft.clock.mem.unmerged.b32} GiB at run time and \N{ft.clock.mem.m0.b32} GiB for M0.
+The merged copy matches the evaluated M2 on only \N{ft.clock.merged.identical.b32} of \N{ft.clock.merged.identical.b32.n} items, and engine choices move the ratio as much as the adapter (M0 alone takes \N{ft.clock.m0active.b32} of its time with only active rows decoded).
+
+\section{Compute}
+\label{app:compute}
+
+The first experiment sums GPU job durations per checkpoint; the \nld and fine-tune evaluations count launch to end, CPU scoring included.
+Timing and smoke runs are not counted, nor are the threshold sweep and its replicate of \ex{9 to 10 December} (Appendix~\ref{app:finetune}).
+Table~\ref{tab:compute} gives the hours.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Part} & \textbf{L4 hours} \\
+\midrule
+First experiment & \N{cost.exp1.total} \\
+\nld evaluation & \N{cost.nld.total} \\
+Fine-tune data & \N{ft.cost.l4h.gen} \\
+Fine-tune adapters & \N{ft.cost.l4h.m1}, \N{ft.cost.l4h.m2} \\
+Fine-tune evaluation & \N{cost.ft.cp1}, \N{ft.cost.cp2} \\
+Total & \N{cost.total} \\
+\bottomrule
+\end{tabular}
+\caption{GPU hours per part.}
+\label{tab:compute}
+\end{table}
+
+\paragraph{Who ran the jobs.}
+An AI coding agent launched the GPU jobs under written instructions and wrote their result and cost files, and a human approved each checkpoint.
+
+\paragraph{Software.}
+The lock file records PyTorch \ex{2.9.1}, transformers \ex{4.57.6}, the evaluation harness \ex{0.4.13}, sacreBLEU \ex{2.6.0} and wordfreq \ex{3.1.1}, with Python \ex{3.11}.
+The seed is zero, and model revisions are pinned in the repository.

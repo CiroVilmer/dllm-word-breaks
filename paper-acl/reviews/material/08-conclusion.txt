@@ -1,0 +1,12 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+Under confidence-ordered decoding, Spanish already has more malformed words than English at one token per step (2.36 [[wb.pooled.k1.es]] against 0.14 [[wb.pooled.k1.en]] per 100 words).
+Four tokens per step multiply both rates by a similar factor, so the absolute rise is larger in Spanish (+7.75 [[t37.pooled.est]]; +0.16 [[t37thr.pooled.est]] with the threshold rule).
+Keeping the pieces of a word in separate steps lowers the Spanish rate against a placebo, and committing from the left brings it to the level of the AR model with \ltr and slightly above it with \pard; we hypothesize that commit order is a second mechanism.
+On MGSM a Spanish gap of +18.5 [[score.mgsm.l2r.gap]] points (standard extractor) remains with one token per pass, +10.0 [[gap.fdl2r.extra]] to +15.0 [[decomp.mgsm.gl2r]] points wider than in the AR source model, so most of it is not a cost of parallel commits.
+With weights fixed, the diffusion mode of \nld shows no detectable change of its gap or accuracy loss across ten languages.
+On MGSM, a small Spanish fine-tune raises tokens per pass by 36 [[ft.rtpf.m2.es]]\% in Spanish, and almost as much in English, with no detectable accuracy change.
+
+Three practices follow: evaluate in more than one language; report a word-form check beside accuracy; and vary the order of commits and the number of tokens per step separately when comparing planners.
+Future work should explain why a Spanish fine-tune also raises tokens per pass in English.

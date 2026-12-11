@@ -1,0 +1,22 @@
+# Regex patterns of numbers that may be written literally in sections/*.tex: names and design
+# constants, never results. One pattern per line. Lines starting with '#' are comments.
+# model names
+Qwen2\.5(?:-7B)?(?:-Instruct)?
+(?:Fast-dLLM|dLLM)~?\s?v2
+LLaDA-8B|NLD-3B|\b3B\b|\b7B\b|\b8B\b
+GSM8K|L2R|M0|M1|M2|\bL4\b|bfloat16|mT5
+Nemotron Nano 2
+# the fixed number of tokens per step and the confidence threshold (design)
+\$?k\s*=\s*[1248](?:\s*,\s*[1248])*\$?
+\$k\$\s*=\s*[1248]
+\$?\\tau\s*=\s*(?:0\.9|1\.0|1)\$?
+\$k = 2\$ or \$4\$
+# the date of the first registration document and a model size named in a cited paper
+\b2 November\b
+1\.5B
+# the unit of the word-break rate
+(?:[Pp]er|every) 100\b
+# the 95% of every interval
+\b95\\?%
+# table layout
+\{[lrcp@{}.0-9a-z]*\}

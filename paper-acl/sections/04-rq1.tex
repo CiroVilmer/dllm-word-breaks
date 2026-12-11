@@ -1,0 +1,23 @@
+\section{RQ1: Does Parallel Decoding Break More Spanish Words?}
+\label{sec:rq1}
+
+\paragraph{Spanish already breaks more words at one token per step.}
+We first run \fdv in Spanish and English with confidence-ordered commits and one token per step ($k = 1$), where no two tokens are committed together.
+Its Spanish outputs have \N{wb.pooled.k1.es} broken words per 100 \N{wb.pooled.k1.es.ci}, against \N{wb.pooled.k1.en} \N{wb.pooled.k1.en.ci} in English; the AR model it was converted from has \N{wb.pooled.qwen.es} and \N{wb.pooled.qwen.en} on the same items (Table~\ref{tab:square}).
+As $k$ grows both rates grow (Figure~\ref{fig:dose}a): at $k = 4$ they are \N{wb.pooled.k4.es} and \N{wb.pooled.k4.en}, so the Spanish rate rises \N{t37.pooled.est} per 100 words more than the English one (95\% interval \N{t37.pooled.ci}, \N{t37.pooled.pairs} item pairs).
+This is the registered contrast (Section~\ref{sec:setup}), and each benchmark shows the same sign with an interval above the margin (Table~\ref{tab:contrast}).
+In relative terms both rates are multiplied by a similar factor, \N{rel.pooled.k4k1.es} \N{rel.pooled.k4k1.es.ci} in Spanish and \N{rel.pooled.k4k1.en} \N{rel.pooled.k4k1.en.ci} in English (ratio \N{rel.pooled.k4k1.ratio} \N{rel.pooled.k4k1.ratio.ci}).
+The larger Spanish rise is therefore what its higher rate at $k = 1$ gives, and that excess is there before any two pieces of a word are committed together; Section~\ref{sec:rq2} asks where it comes from.
+
+\input{generated/tables/tab-square}
+
+\paragraph{Why Spanish: it has more words that can break.}
+At $k = 4$ the Spanish outputs have \N{c2.pooled.k4.ratio.perword} times as many word breaks per 100 words as the English ones \N{c2.pooled.k4.ratio.perword.ci}.
+\emph{Most of that factor is exposure}: \N{c2.share.k4.es}\% of the Spanish output words have two or more tokens, against \N{c2.share.k4.en}\% of the English ones, and only such words can break.
+Per multi-token word the ratio falls to \N{c2.pooled.k4.ratio.permulti} \N{c2.pooled.k4.ratio.permulti.ci}, and per word that the detector checks (\N{c2.checked.share.k4.es}\% of the Spanish multi-token words, \N{c2.checked.share.k4.en}\% of the English ones) to \N{c2.pooled.k4.ratio.perchecked}.
+Per multi-token word Spanish still breaks about twice as often, a much smaller factor than exposure.
+
+\paragraph{The fixed $k$, the threshold rule, other models and scores.}
+A fixed $k = 4$ forces commits at low-confidence positions, so it is a probe: under \thr, the rule of the speed setting of \fdv (\N{tpf.pooled.thr.es} tokens per pass in Spanish), the contrast against one token per step is \N{t37thr.pooled.est} \N{t37thr.pooled.ci}, inside the margin.
+The fixed-$k$ contrast holds without repetition loops and without outputs at the length cap (Appendix~\ref{app:metric}), and Spanish also rises more than English for \llada and \nld (Table~\ref{tab:contrast}), which differ in window, batch size and tokenizer, so they are not replications.
+Task scores fall further in Spanish from $k = 1$ to $k = 4$ on MGSM (difference \N{c1.mgsm.diff} points \N{c1.mgsm.diff.ci}, standard extractor; Figure~\ref{fig:dose}b) and FLORES+ (\N{c1.flores.diff} chrF++ \N{c1.flores.diff.ci}), not detectably on IFEval (\N{c1.ifeval.diff} \N{c1.ifeval.diff.ci}).

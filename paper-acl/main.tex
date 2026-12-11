@@ -1,0 +1,56 @@
+\documentclass[11pt]{article}
+
+% Preprint version: authors shown, no line numbers, page numbers kept. For an ARR submission
+% switch to [review] (anonymous, line numbers; acl.sty then hides the author block); for the
+% camera-ready, use [final]. Style files are acl.sty and acl_natbib.bst, unmodified except trailing whitespace, from
+% github.com/acl-org/acl-style-files (commit d5adc82).
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xspace}
+
+% Every number in the text comes from this generated file (analysis/build.py).
+\input{generated/numbers}
+\input{macros}
+
+\title{Parallel Decoding in Diffusion Language Models Breaks More Words\\in Spanish than in English: Causes and Remedies}
+
+\author{Ciro Vilmer \and Baltasar Oostdijk \and Lorenzo Door \and Franco Sandri \\
+  Universidad de San Andr\'es, Buenos Aires, Argentina}
+
+\begin{document}
+\maketitle
+
+\input{sections/00-abstract}
+\input{sections/01-introduction}
+\input{sections/02-background}
+\input{sections/03-setup}
+\input{sections/04-rq1}
+\input{sections/05-rq2}
+\input{sections/06-rq3}
+\input{sections/07-rq4}
+\input{sections/08-conclusion}
+\input{sections/09-limitations}
+
+\bibliography{custom}
+
+\appendix
+% Appendix only: let several full-width tables share a page, so each table stays near the
+% text that cites it (standard LaTeX float parameters; the style files are untouched).
+\setcounter{dbltopnumber}{4}
+\setcounter{totalnumber}{6}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\dblfloatpagefraction}{0.75}
+\input{sections/10-appendix}
+
+\end{document}

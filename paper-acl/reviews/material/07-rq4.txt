@@ -1,0 +1,40 @@
+\section{RQ4: Eleven Languages and a Fine-Tuning Pilot}
+\label{sec:rq4}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4-languages.pdf}
+\caption{\nld on MGSM, \pard against the AR mode of the same weights (final-answer extractor; 95\% bootstrap intervals; Telugu is left out). (a) Accuracy difference. (b) Tokens per pass against the tokens the questions need, relative to English. Spanish is blue, English orange and the other languages grey; most Swahili \pard outputs (dagger) are cut at the length cap.}
+\label{fig:languages}
+\end{figure*}
+
+\paragraph{Question.}
+\nld showed no wide Spanish gap (Section~\ref{sec:rq3}), so we examine it more closely.
+It decodes with the same weights in AR mode, one token per forward pass, or in diffusion mode with \pard, several.
+Across the eleven languages of MGSM, does \pard lose accuracy against the AR mode, and does it commit as many tokens per pass in each?
+The paired differences were registered without a decision rule.
+
+\paragraph{Accuracy: no detectable loss, with wide intervals.}
+Over the ten languages with usable outputs, \pard minus AR is +0.5 [[nld.dacc.pooled10.est]] points [-1.2, +2.2] [[nld.dacc.pooled10.ci]]; single languages range from -3.0 [[nld.dacc.min]] to +6.0 [[nld.dacc.max]], with intervals reaching -10.0 [[nld.dacc.lo.min]] (Figure~\ref{fig:languages}a; Appendix~\ref{app:langs}).
+Only Japanese has an interval that excludes zero (+6.0 [[nld.dacc.ja.est]] [+1.0, +11.0] [[nld.dacc.ja.ci]], in favor of \pard), one of ten uncorrected comparisons.
+We drop Telugu, where the extractor finds no answer in 109 [[nld.noans.ar.te]] and 120 [[nld.noans.pard.te]] of 200 [[nld.noans.ar.te.n]] outputs.
+Under a fixed $k$, \nld degrades less than \fdv: at $k = 4$ it keeps 71.0 [[nld.acc.k4.es]]\% Spanish MGSM accuracy (86.0 [[nld.acc.ar.es]]\% in AR mode) and breaks 2.78 [[nld.wb.mgsm.k4.es]] Spanish words per 100, against 12.0 [[score.mgsm.k4.es]]\% and 7.24 [[wb.mgsm.k4.es]] for \fdv (Table~\ref{tab:nld-k} in Appendix~\ref{app:langs}).
+The dose is lighter in a block of 32 [[nld.design.block]] than in a sub-block of 8 [[design.fd.subblock]], and the extractors differ.
+On FLORES+ into Spanish, \pard minus the AR mode is -16.0 [[nld.dchrf.flores.pard.es.est]] chrF++ by the first-line scorer, but most of these outputs open with a line that only announces the translation, so we do not read it as worse translation (Appendix~\ref{app:finetune}).
+
+\paragraph{Tokens per pass.}
+The AR mode commits one token per forward pass; \pard commits 2.43 [[nld.tpf.pard.en]] in English and 2.29 [[nld.tpf.pard.es]] in Spanish, so per answer it needs 0.42 [[nld.nfe.ratio.en]] and 0.45 [[nld.nfe.ratio.es]] times the passes of the AR mode.
+Languages whose questions need more tokens than English tend to get fewer tokens per pass (Figure~\ref{fig:languages}b), but the relation is imprecise: the registered Spearman coefficient is -0.51 [[nld.corr.all.spearman]] over eleven languages and -0.35 [[nld.corr.ten.spearman]] without Telugu (Appendix~\ref{app:langs}).
+Tokens per pass also correlate +0.96 [[nld.corr.acc.nine]] with the accuracy of the AR mode over nine languages, an alternative to token cost that we cannot separate.
+
+\paragraph{A fine-tuning pilot.}
+Training can raise the tokens a dLLM commits per pass \citep{deschenaux2025sdtt,chen2025dparallel,najafgholizadeh2026mixft}.
+We took greedy AR-mode answers of \nld to 11,587 [[ft.data.prompts]] Spanish prompts (translated GSM8K training problems and instructions), filtered them, and trained low-rank adapters \citep{hu2021lora} on them by self-distillation from the AR mode (2.0 [[ft.data.tokens]] million tokens, about 4 [[ft.cost.l4h.adapter]] L4-hours per adapter).
+We trained two adapters to separate the effect of the Spanish text from that of training on the states \pard sees: M1 trains with the standard loss, masking a random share of each block; M2 also masks, in half of the blocks, from a random frontier to the end of the block, as \pard sees it, with the drafter loss of the self-speculation of \citet{fu2026nemotron} and the AR mode as teacher.
+
+On Spanish MGSM, M2 raises tokens per pass from 2.27 [[ft.tpf.m0.es]] (M0, no adapter) to 3.08 [[ft.tpf.m2.es]] (+0.81 [[ft.dtpf.m2.es.est]] [+0.74, +0.88] [[ft.dtpf.m2.es.ci]], 36 [[ft.rtpf.m2.es]]\%) with no detectable change in accuracy (+0.5 [[ft.dacc.m2.es.est]] [-4.0, +4.5] [[ft.dacc.m2.es.ci]] points; Table~\ref{tab:finetune} in Appendix~\ref{app:finetune}).
+Tuning raises the model's confidence, and \pard commits more when the model is confident.
+The gain also appears in English, absent from the fine-tuning data, and is only slightly smaller (+0.72 [[ft.dtpf.m2.en.est]] against +0.81 [[ft.dtpf.m2.es.est]], from 2.40 [[ft.tpf.m0.en]] to 3.13 [[ft.tpf.m2.en]]), so Spanish, behind English before tuning, ends above untuned English and close to tuned English; we leave the reason for future work.
+MGSM is in-domain for the math prompts.
+Neither registered check passes (Appendix~\ref{app:finetune}): M2 gains +0.34 [[ft.dtpf.m2-m1.es.est]] tokens per pass over M1, but an accuracy loss of 5 [[ft.q.delta]] points against M1 is not ruled out, nor is forgetting in English.
+Speed in dLLMs depends on the task \citep{fayyaz2026diffusion}, and the gain transfers little to translation, nearly absent from the fine-tuning data: on FLORES+ into Spanish, tokens per pass change by +0.15 [[ft.dtpf.flores.m2.est]] and chrF++ changes by -0.59 [[ft.dchrf.m2.est]] [-0.92, -0.27] [[ft.dchrf.m2.ci]] on the extracted translation.

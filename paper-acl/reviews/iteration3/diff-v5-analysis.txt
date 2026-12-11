@@ -1,0 +1,245 @@
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_ftes.py b/analysis/numbers_ftes.py
+index ab931fe..ee0ae9d 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_ftes.py
++++ b/analysis/numbers_ftes.py
+@@ -458,6 +458,7 @@ def register(reg: Registry) -> None:
+     _register_validation_loss(reg)
+     _register_clock_details(reg)
+     _register_cost(reg)
++    _register_sweep(reg, cells["es"])
+
+
+ def _register_mgsm(reg: Registry, cells: Mapping[str, Mapping[tuple[str, str], list]]) -> None:
+@@ -1692,6 +1693,134 @@ def _register_cost(reg: Registry) -> None:
+         )
+
+
++# --------------------------------------------------------------------------- threshold sweep (H3)
++
++# ft-es checkpoint 3 (E2, gap run H3): PARD tau sweep on MGSM-es. The report of record joins the
++# tau = 0.9 cells of checkpoint 1 (a replicate on the new VM was 200/200 token-identical) with
++# the new cells of `ft-es-c3-tau`. Registered question Q6 (`specs/ft_es_experiment/preregistration.md`):
++# the score against tokens-per-forward curves and the interpolated comparison at equal tokens per
++# forward. The paired differences across thresholds are not in the report: computed here.
++C3 = "results/ft-es/checkpoint-3/tables/report-20261210T001403Z"
++EXP_TAU = "ft-es-c3-tau"
++SWEEP_TAUS = {
++    "m0": ("0.95", "0.9", "0.8", "0.7", "0.6", "0.55"),
++    "m1": ("0.95", "0.9", "0.8", "0.7"),
++    "m2": ("0.95", "0.9", "0.8", "0.7"),
++}
++SWEEP_PAIRED = ("0.7", "0.6")  # M0 thresholds compared item by item with M2 at tau 0.9
++
++
++def tau_tag(tau: str) -> str:
++    """Key fragment of a threshold: '0.7' -> 't07', '0.95' -> 't095', '0.55' -> 't055'."""
++    return "t" + tau.replace(".", "")
++
++
++def _register_sweep(reg: Registry, cells_es: Mapping[tuple[str, str], list]) -> None:
++    points = f"{C3}/mgsm-es_e2_points.csv"
++    overlap = f"{C3}/mgsm-es_e2_overlap.csv"
++    tau_rows = _cells(load_items(reg.root, [EXP_TAU]))
++    files = {"0.9": f"results/{EXP_MGSM['es']}/items.csv"}
++
++    def rows_of(m: str, tau: str) -> list[Mapping[str, str]]:
++        if tau == "0.9":
++            return cells_es[(MODEL_KEYS[m], CORE_SETTING)]
++        return tau_rows[(MODEL_KEYS[m], f"ptau{tau}-b32")]
++
++    for m, taus in SWEEP_TAUS.items():
++        for tau in taus:
++            where = {"model": REPORT_LABEL[m], "tau": tau}
++            row = _csv_row(reg, points, where)
++            rows = rows_of(m, tau)
++            _check_close(f"sweep tpf {m} {tau}", mean_tpf(rows), float(row["tpf"]))
++            _check_close(f"sweep acc {m} {tau}", accuracy(rows), 100 * float(row["accuracy"]))
++            key = f"ft.sweep.{m}.{tau_tag(tau)}"
++            reg.cell(f"{key}.tau", points, where, "tau", f".{len(tau) - 2}f", note="PARD threshold")
++            _cell_ci(
++                reg, f"{key}.tpf", points, where, ("tpf", "tpf_ci_lo", "tpf_ci_hi"), ".2f",
++                note="PARD tau sweep, checkpoint 3 report of record. " + TPF_NOTE.replace(
++                    "PARD tau 0.9, ", f"PARD tau {tau}, "
++                ),
++            )
++            _cell_ci(
++                reg, f"{key}.acc", points, where,
++                ("accuracy", "accuracy_ci_lo", "accuracy_ci_hi"), ".1f", scale=100,
++                note="PARD tau sweep, checkpoint 3 report of record. " + ACC_NOTE,
++            )
++            # Word breaks, the paper's definition (non-words + splices per 100 words), checked
++            # against the two published per-100-word columns of the bench summary.
++            exp = EXP_MGSM["es"] if tau == "0.9" else EXP_TAU
++            summary = f"results/{exp}/summary_broken_words_v2.csv"
++            srow = _csv_row(
++                reg, summary,
++                {"model": MODEL_KEYS[m], "setting": f"ptau{tau}-b32", "tau": "1.5"},
++            )
++            wb = word_breaks_per_100(rows)
++            _check_close(
++                f"sweep wb {m} {tau}",
++                wb,
++                float(srow["non_word_per_100_words"]) + float(srow["splice_per_100_words"]),
++                1e-4,
++            )
++            reg.computed(
++                f"{key}.wb", wb, ".2f",
++                source=(
++                    f"100*sum(bw_non_word+bw_splice)/sum(bw_words), {MODEL_KEYS[m]} "
++                    f"ptau{tau}-b32, results/{exp}/items.csv; equals non_word_per_100_words + "
++                    f"splice_per_100_words of {summary} (tau 1.5)"
++                ),
++                files=[f"results/{exp}/items.csv", summary],
++                status="exploratory",
++                note="Word breaks per 100 words (broken_words@2, tau 1.5, unvalidated).",
++            )
++
++    # Registered Q6 reading: accuracy of each model interpolated at M2's tau 0.9 tokens per pass.
++    m2_tpf = _csv_row(reg, points, {"model": "M2", "tau": "0.9"})["tpf"]
++    where = {"tpf": m2_tpf}
++    reg.cell("ft.sweep.eq.tpf", overlap, where, "tpf", ".2f", note="M2 at tau 0.9")
++    for col, key in (("M0", "m0"), ("M1", "m1"), ("M2", "m2")):
++        reg.cell(
++            f"ft.sweep.eq.{key}", overlap, where, col, ".1f", scale=100,
++            note="Accuracy linearly interpolated at M2's tau 0.9 tokens per pass (Q6), no interval.",
++        )
++    for col, key in (("M2 - M0", "m2-m0"), ("M2 - M1", "m2-m1")):
++        reg.cell(
++            f"ft.sweep.eq.{key}", overlap, where, col, "+.1f", scale=100,
++            note="Difference of interpolated accuracies (Q6), percentage points, no interval.",
++        )
++
++    # Paired across thresholds: M2 at tau 0.9 against M0 at a lower tau (exploratory).
++    m2_rows = rows_of("m2", "0.9")
++    for tau in SWEEP_PAIRED:
++        m0_rows = rows_of("m0", tau)
++        tag = f"m2-m0{tau_tag(tau)}"
++        src_files = [files["0.9"], f"results/{EXP_TAU}/items.csv"]
++        common = (
++            f"M2 (tau 0.9, {files['0.9']}) minus M0 (tau {tau}, results/{EXP_TAU}/items.csv), "
++            f"paired by item_id, {N_RESAMPLES} resamples, seed {SEED}"
++        )
++        a, b = aligned(m2_rows, m0_rows, lambda r: 100.0 * float(r["mgsm_final_correct"]))
++        acc = paired_diff_ci(a, b)
++        a, b = aligned(m2_rows, m0_rows, tpf_item)
++        tpf = paired_diff_ci(a, b)
++        wb = paired_ratio_diff_ci(m0_rows, m2_rows, wb_pair, scale=100.0)[:3]
++        for name, vals, fmt, what in (
++            (f"ft.sweep.dacc.{tag}", acc, "+.1f", "accuracy, percentage points"),
++            (f"ft.sweep.dtpf.{tag}", tpf, "+.2f", "tokens per pass (mean of item ratios)"),
++            (
++                f"ft.sweep.dwb.m0{tau_tag(tau)}-m2",
++                wb,
++                "+.2f",
++                "word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated)",
++            ),
++        ):
++            for suffix, val in zip(("est", "lo", "hi"), vals, strict=True):
++                reg.computed(
++                    f"{name}.{suffix}", val, fmt,
++                    source=f"{what}: {common}", files=src_files, status="exploratory",
++                )
++            reg.interval(f"{name}.ci", f"{name}.lo", f"{name}.hi")
++
++
+ # --------------------------------------------------------------------------- key listing
+
+
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_nemotron.py b/analysis/numbers_nemotron.py
+index 49f61d1..2afa125 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_nemotron.py
++++ b/analysis/numbers_nemotron.py
+@@ -1410,6 +1410,36 @@ def register(reg: Registry) -> None:
+     register_diagnostics(reg, nld)
+     register_fertility(reg)
+     register_design(reg)
++    register_training_data(reg)
++
++
++# Spanish in the pretraining data that NLD-3B adopts (fu2026nemotron, Sec. 5.1: the Nemotron Nano 2
++# pretraining dataset). Our language census of the public Translated-Diverse-QA component of
++# nvidia/Nemotron-CC-v2 (revision 2669787c), tokens counted with the NLD-3B tokenizer and a cluster
++# bootstrap over sampled row groups (method: vault/10-research/investigations/
++# 2026-12-01-training-data-nemotron-fastdllm.md). It describes that public component, not what NLD
++# sampled from it, which its paper does not state.
++CENSUS = "reports/experiment_2_nemotron/training_data/data/census_by_language.csv"
++
++
++def register_training_data(reg: Registry) -> None:
++    where = {"language": "es"}
++    note = (
++        "Translated-Diverse-QA of nvidia/Nemotron-CC-v2 @2669787c, NLD-3B tokenizer; 95% cluster "
++        "bootstrap over the 6 sampled row groups per language code (2,000 resamples)."
++    )
++    for suffix, col in (("", "tokens_nld3b_B"), (".lo", "tokens_nld3b_B_lo"), (".hi", "tokens_nld3b_B_hi")):
++        reg.cell(f"nld.train.es.tokens{suffix}", CENSUS, where, col, ".1f", note=note)
++    reg.interval("nld.train.es.tokens.ci", "nld.train.es.tokens.lo", "nld.train.es.tokens.hi")
++    reg.cell("nld.train.es.share", CENSUS, where, "tokens_nld3b_share", ".1f", scale=100, note=note)
++    reg.cell("nld.train.es.docs", CENSUS, where, "documents", ".1f", scale=1e-6, note=note)
++    reg.computed(
++        "nld.train.langs",
++        len(reg.csv(CENSUS)),
++        "int",
++        source=f"rows of {CENSUS} (one per language; zh joins the codes cn and zh)",
++        files=[CENSUS],
++    )
+
+
+ PREFIXES = ("nld.", "qwen.", "gap.")
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_derived.py b/analysis/numbers_derived.py
+index 8ecc87f..b46dfa0 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/analysis/numbers_derived.py
++++ b/analysis/numbers_derived.py
+@@ -39,6 +39,40 @@ def register(reg: Registry) -> None:
+             "+.2f",
+             how="es minus en",
+         )
++    # NLD-3B under fixed k (appendix table): English minus Spanish MGSM accuracy, final-answer
++    # extractor; AR, L2R and PARD have paired gaps registered as gap.nld{ar,l2r,pard}.gap.
++    for dec in ("k2", "k4"):
++        d(
++            f"gap.nld{dec}.gap",
++            lambda en, es: en - es,
++            [f"nld.acc.{dec}.en", f"nld.acc.{dec}.es"],
++            "+.1f",
++            how="en minus es",
++        )
++    # Fine-tune: relative gain of M2 in Spanish tokens per pass, and the English-minus-Spanish
++    # difference in tokens per pass before (M0) and after (M2) tuning.
++    d(
++        "ft.rtpf.m2.es",
++        lambda m2, m0: 100.0 * (m2 / m0 - 1.0),
++        ["ft.tpf.m2.es", "ft.tpf.m0.es"],
++        ".0f",
++        how="100 x (M2 / M0 - 1)",
++    )
++    d(
++        "ft.cost.l4h.adapter",
++        lambda m1, m2: (m1 + m2) / 2.0,
++        ["ft.cost.l4h.m1", "ft.cost.l4h.m2"],
++        ".0f",
++        how="mean of the two adapters' training hours, rounded",
++    )
++    for m in ("m0", "m2"):
++        d(
++            f"ft.tpf.gap.{m}",
++            lambda en, es: en - es,
++            [f"ft.tpf.{m}.en", f"ft.tpf.{m}.es"],
++            ".2f",
++            how="en minus es",
++        )
+     # Largest change of the English word-break rate over the four grouping arms.
+     d(
+         "arm.maxabs.wb.pooled.en",
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/analysis/literal_whitelist.txt b/analysis/literal_whitelist.txt
+index 7a9acf1..97b2e43 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/analysis/literal_whitelist.txt
++++ b/analysis/literal_whitelist.txt
+@@ -5,6 +5,7 @@ Qwen2\.5(?:-7B)?(?:-Instruct)?
+ (?:Fast-dLLM|dLLM)~?\s?v2
+ LLaDA-8B|NLD-3B|\b3B\b|\b7B\b|\b8B\b
+ GSM8K|L2R|M0|M1|M2|\bL4\b|bfloat16|mT5
++Nemotron Nano 2
+ # the fixed number of tokens per step and the confidence threshold (design)
+ \$?k\s*=\s*[1248](?:\s*,\s*[1248])*\$?
+ \$k\$\s*=\s*[1248]

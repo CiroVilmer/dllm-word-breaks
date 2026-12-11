@@ -1,0 +1,44 @@
+# Evidence review of the 8-page cut (Sections 00-09, appendix excluded)
+
+Reviewed `sections/0*.tex` as of 23:47 (newer than `reviews/material/*.txt`, 23:40; the diff was read too). Not reviewed by a human.
+
+1. Every number matches its key's meaning except two sentences (WRONG): the Limitations call the threshold contrast "the rise", and Section 7 says "rescaling confidence alone" for an M1 cell.
+2. The main contrast is "fixed before the main runs" in the abstract and Section 4 with no "exploratory", while Section 3, the Limitations and the appendix say Section 4 reports it as exploratory.
+3. Detector-floor comparisons (Threshold vs k = 1, PARD vs L2R on FLORES+, frontier vs Qwen) are stated firmly in 00, 01, 04, 05 and 08, but the Limitations say they cannot be read without human labels.
+4. Four headline phrasings are stronger than the body: "more tokens widen", "never commits two pieces", "similar factor", "eight of nine" with no "point estimates".
+5. Five citation sentences go beyond the reading logs. Makarov's conclusion in Section 2 also contradicts the −1.9 we quote from them in Section 5.
+
+| Where | Kind | Evidence | Exact fix |
+|---|---|---|---|
+| 09 item 2: "At $\tau = 0.9$ the rise is +0.16 [−0.20, +0.49]" | WRONG | `t37thr.pooled.est` = (es rise − en rise), Threshold vs k1; it is not a rise | "At $\tau$ = 0.9 the Spanish-minus-English rise is +0.16 …" |
+| 07: "so rescaling confidence alone reaches the tokens per pass of M2" | WRONG | `ft.tpf.m1cs13.es` 3.16 = "M1 decoded with … confidence scale 1.3"; no M0 was rescaled (the same sentence says so) | "so M1 with rescaled confidence reaches the tokens per pass of M2" |
+| 04: "This is the contrast we fixed before the main runs: it meets the Yes rule"; 00: "(fixed before the main runs)" | INCONSISTENT | 03: "we report the result as exploratory"; 09 item 1: "makes the main contrast exploratory"; appendix: "Section 4 reports the contrast as exploratory" (it does not) | 04: append "; we report it as exploratory because the detector is not validated (Section 3)". 00: "(fixed before the main runs; exploratory)". The abstract's −4.73 also needs "(exploratory)", as 08 now has |
+| 06: "The extra gaps of L2R and of PARD are registered estimates" vs 05: square "exploratory" | INCONSISTENT | One plan (18 Nov) lists "the decomposition, the square and the dose as reported, not tested" (App. table), but 05 reads the square as exploratory and 06 calls the decomposition registered. Registry: `sq.*` exploratory (pending H2), `decomp.*` measured | Use one label for both, e.g. "planned estimates (no test)", in 05 and 06 |
+| 04 "keeps word form near its $k = 1$ level"; 05 "PARD breaks more words than L2R"; 00/01/08 "the level of the AR model" | INCONSISTENT | 09 item 1 says these three comparisons "cannot be read without human labels". The source of `q1wb.flores` (checkpoint-4 word_breaks.md) says "Word-break metric unvalidated … it decides nothing on its own" | Add "by the detector" to each claim (05: "the detector counts more breaks under PARD"), or weaken 09 to "are less certain" |
+| 09 item 7: "the intervals of OPW ([−2.5, +11.5])" | INCONSISTENT | That is `arm.opw.score.mgsm.es.ci`, OPW minus plain top-k across machines. Section 5 reports OPW minus the placebo, `armsb…ci` [−1.0, +14.5] | "OPW minus the placebo ([−1.0, +14.5])" |
+| 01 finding 1 heading: "more tokens widen the difference" | OVERCLAIM | Threshold commits 1.59 tokens per pass (`tpf.pooled.thr.es`) at a contrast of +0.16 [−0.20, +0.49], so "more tokens" does not always widen it | "forcing more tokens per step (fixed $k$) widens the difference" |
+| 01 finding 2: "a rule that never commits two pieces of one word together"; 00 "Forbidding two pieces of one word" | OVERCLAIM | OPW reads *predicted* words. `mech.opw.es.cocommit.share` = 0.3%, and the prediction matches the final words for 86.7% of tokens (`r3.token.es`) | "…of one predicted word…" |
+| 00, 01, 08: "multiply both rates by a similar factor" | OVERCLAIM | `rel.pooled.k4k1.ratio` 1.05 [0.64, 1.67]; the English factor is [2.64, 7.01] | "by factors we cannot tell apart (4.48 and 4.28)" |
+| 01 finding 3: "saves a smaller share … in eight of nine other languages" | OVERCLAIM | 07 adds "(point estimates, without intervals)"; Swahili's exception comes from the length cap | Add "(point estimates)" |
+| 01 finding 3: "(Section~\ref{sec:rq4})" for the gap change | UNCLEAR | `gap.nldpard.extra` −0.5 is in Section 6, not 7 | "(Sections 6 and 7)" |
+| 04: "so the ratio is imprecise, while a difference of rises cancels that floor" | UNCLEAR | The edit removed the antecedent of "that floor" ("false-alarm level of the detector") | "…does not exceed the AR level, the detector's false-alarm floor, so the ratio is imprecise, while a difference of rises cancels that floor" |
+| Fig. 2 caption vs 04 "fewer than $k = 2$" | UNCLEAR | Panel (a) plots pooled tokens per pass (1.59/1.64). Panel (b) plots MGSM tokens per pass (`tpf.mgsm.thr.en` 2.44, to the right of $k = 2$) | Caption: "x: tokens per pass pooled over three benchmarks in (a), on MGSM in (b)" |
+| 09 item 8: "the one wall-clock comparison … 1.00 … 0.69" | UNCLEAR | `clock.*.b16` is at batch 16; the same pilot gives 2.23/1.51 at batch 1 (`clock.en.b1`, `clock.es.b1`) | "at batch size 16, the batch of our runs" |
+| 01 finding 3 and 08: "+18.5 points, +10.0 to +15.0 wider" | UNCLEAR | `score.mgsm.l2r.gap` uses the standard extractor; +10.0 uses the final-answer one | "+18.5 points (standard extractor)" |
+| 07: chrF++ −0.59 "on the translation line" | UNCLEAR | `ft.dchrf.m2.est` = `chrf_extracted` (flores_extract.py, label lines and preambles skipped), not the first-line scorer of 03 and not the translation-line rescoring of 06 | "on the extracted translation (preambles and label lines skipped)" |
+| 05: "the hypothesis would fail if in-order and out-of-order words broke at the same rate" | UNCLEAR | They already differ (28.5 vs 4.0) and the counts are confounded, so as written the test has already been passed | "…at matched confidence…" |
+| Fig. 4 caption: "most Swahili outputs (dagger) are cut" | UNCLEAR | 55.0% is a share of PARD outputs (`nld.cut.pard.sw`) | "most Swahili PARD outputs" |
+| 02: Makarov "conclude … accuracy is lost by committing tokens ahead of the frontier and not by committing several per step" | CITATION | No logged passage states this. group1 log: parallelism −1.9 ± 0.9 (Table 9), which excludes zero and is the −1.9 that 05 quotes | "…lost mostly by committing ahead of the frontier (+5.3 points) and less by committing several per step (−1.9)" |
+| 03: harness extractor cited to `biderman2026lessons` | CITATION | group3 log: "supports? no … README does not mention Biderman … Needs human decision". "last number-like string" appears in no log | Cite the Zenodo record the harness recommends, or get a human decision |
+| 07: "the loss of fu2026nemotron, which trains the diffusion mode to predict what its AR mode predicts" | CITATION | The round1-additions passage is the LoRA drafter loss "applied to the accepted prefix plus the first rejected position"; "teacher = the AR pathway" is the logger's note, not a quote | Log the passage that names the AR target, or write "the self-speculation drafter loss of Fu et al." |
+| 02: "Languages differ in how many tokens the same text costs [… rust2021tokenizer]" | CITATION | Rust's logged passage defines fertility and the share of continued words on UD treebanks, not on parallel text | Move Rust to the sentence before Table 1 (our metric is its "proportion of continued words") |
+| 02: rivera "attribute failures … to confidence-ordered commits" | CITATION | Log: "appears poorly suited", and "differences in tokenization and training data coverage likely also contribute" | "relate … in part to confidence-ordered commits" |
+
+## Checked and found correct
+
+- **Numbers:** about 180 in 00, 01, 04-08 and the tables, plus about 45 sampled in 02, 03, 09. Sign, unit, scope and subtraction order match the registry except in the rows above. Q1 directions were confirmed in the checkpoint-4 `word_breaks.md` (PARD − L2R) and `scores.md` (L2R − PARD).
+- **Arithmetic identities (31):** Table 2 rises, the Table 3 gap and es − en columns, 3.5 + 15.0 + 1.5 = 20.0, the square effects, 17.4 → 2.2 → 1.42, 60.8% from 17.8/28.5/4.0, the arm orderings.
+- **Interval statements (24) and counts in words (15):** all correct, including the new "includes zero" [−3.50, +0.26], "contain zero", "only the interval that includes Telugu", "holds", the k = 8 result "against the direction", "eight of the nine", "all three", "only Japanese", "neither check".
+- **Tables and figures:** 4 figures and 3 tables, all cited. The drawn values match the text.
+- **Citations:** 30 sentences checked, 25 supported.
+- **Not verifiable from the registry:** "IFEval weighs most in pooled rates" (09), and the pass numbers in Fig. 1.

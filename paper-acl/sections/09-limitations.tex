@@ -1,0 +1,35 @@
+\section*{Limitations}
+\label{sec:limitations}
+
+\begin{enumerate}
+\item \textbf{Unvalidated word-break detector.}
+Every word-form number depends on it, and the registration makes the main contrast exploratory.
+It checks \N{c2.checked.share.k4.es}\% of Spanish and \N{c2.checked.share.k4.en}\% of English multi-token words, and on fluent \qwen text it flags \N{c2.pooled.qwen.es.permulti} Spanish against \N{c2.pooled.qwen.en.permulti} English words per 100 multi-token words.
+Comparisons near that floor (the frontier planners against \qwen, \pard against \ltr on FLORES+, \thr against one token per step) are uncertain without human labels, and recall is unmeasured; it may be lower in English, where a wrong token more often forms a real word, which would inflate the Spanish excess.
+The direction of the fixed-$k$ contrast should survive (Appendix~\ref{app:metric}).
+\item \textbf{A fixed $k$ is a probe.}
+At $k = 4$ the second pass of each sub-block of \N{design.fd.subblock} positions must commit every position left, however low its confidence.
+At $\tau = \N{design.tau}$ the Spanish-minus-English rise is \N{t37thr.pooled.est} \N{t37thr.pooled.ci}, inside our margin, so read \N{t37.pooled.est} as forced parallelism, not a deployed decoder; we ran one $\tau$ and one window for \fdv.\item \textbf{Language and tokenization.}
+With two languages we cannot separate Spanish from its tokenization, and our word definition fails for Chinese, Japanese and Thai.
+\item \textbf{Benchmarks that are not parallel.}
+IFEval\_es differs from IFEval in its instruction lists, yet IFEval weighs most in pooled rates, and FLORES+ cells differ in translation direction as well as output language.
+\item \textbf{Unvalidated MGSM extractors.}
+They disagree on \N{extr.disagree.mgsm.qwen.en} of \N{extr.disagree.mgsm.qwen.en.n} English outputs of \qwen, were not checked on Spanish number formats or on the scripts of eleven languages, and \nld uses the final-answer one alone.
+We read the sign of the widening in Section~\ref{sec:rq3} (\N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r}), not its size.
+\item \textbf{Run variation and machines.}
+Intervals cover item sampling only.
+Two runs of one model and decoder under different code revisions and batch composition differ by \N{ft.m0repro.dacc.es} points of Spanish accuracy.
+The arms against plain \topk, the order effects, \pard against \thr and \qwen against the confidence rows cross machines, and our confidence-order English cell is below that of \citet{makarov2026frontier} for an unknown reason.
+\item \textbf{Small samples.}
+With \N{n.mgsm} items, the intervals of \opw minus the placebo (\N{armsb.opw.score.mgsm.es.ci}), \ltr minus \pard in Spanish accuracy (\N{q1.mgsm.ci}) and the \nld gap change (\N{gap.nldpard.extra.ci}) each allow five points or more.
+\item \textbf{Predicted word boundaries.}
+The prediction matches the final words for \N{r3.token.es}\% of Spanish candidate tokens (Appendix~\ref{app:grouping}).
+\item \textbf{Passes are not time.}
+In the one wall-clock comparison with an AR model (\N{clock.en.b16.n} items, one run, batch size \N{design.fd.batch}), \fdv with \thr ran \N{clock.en.b16} times as fast as \qwen in English and \N{clock.es.b16} in Spanish (Appendix~\ref{app:batch}).
+\item \textbf{Model families differ at once.}
+\fdv and \nld differ in size, source model, data, tokenizer, window, batch size and extractor, and \nld is compared with its own AR mode, which tests the decoding mode, not joint training.
+\item \textbf{The fine-tune is a pilot.}
+It has one seed, one task and a protocol never frozen, and its checks do not rule out a quality loss.
+\item \textbf{Late and adverse registrations.}
+We wrote the plan of Section~\ref{sec:rq3} after the \pard accuracy was known, and \pard breaks more words than \ltr on FLORES+ (\N{q1wb.flores.est}); at $k = 8$, where \N{loop.pooled.k8.es}\% of the Spanish samples loop, the registered secondary contrast is \N{t37k8.pooled.est} \N{t37k8.pooled.ci}, against the direction of the main one, and we do not read it as a result about word form. Appendix~\ref{app:prereg} lists the deviations.
+\end{enumerate}

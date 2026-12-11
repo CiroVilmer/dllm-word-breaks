@@ -1,0 +1,45 @@
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Models and decoding.}
+\fdv 7B, our main model, is \qwen-Instruct converted to block diffusion with about \N{lit.fdv2.tokens} billion tokens of conversion data \citep{wu2025fastdllmv2}, and we chose \qwen-Instruct \citep{qwen2025qwen25} as its AR control, with the same tokenizer and starting weights, because the AR model that \citet{wu2025fastdllmv2} trained on the conversion data as a baseline was not released.
+\llada-Instruct \citep{nie2025llada}, trained from scratch with another tokenizer, is a check on subsets.
+\fdv decodes blocks of \N{design.fd.block} tokens in sub-blocks of \N{design.fd.subblock}, and a planner chooses among the masked positions of the current sub-block; \nld uses blocks of \N{nld.design.block} with no sub-block.
+The planners are those of Section~\ref{sec:background}, with $\tau = \N{design.tau}$.
+We ran the experiments with a batch size of \N{design.fd.batch} for \fdv, \N{design.qwen.batch} for \qwen, \N{nld.design.batch} for \nld and \N{design.llada.batch} for \llada, on L4 GPUs.
+
+\paragraph{Benchmarks and scores.}
+MGSM \citep{shi2022mgsm} asks grade-school math questions in the language of the answer and is scored by exact match of the extracted number.
+FLORES+ \citep{nllb2022nllb,burchell2024oldi} gives translation in both directions, scored by corpus chrF++ \citep{popovic2017chrf,post2018sacrebleu} on the text before the first newline.
+IFEval \citep{zhou2023ifeval} checks verifiable instructions by prompt-level strict accuracy; its Spanish version, IFEval\_es,\footnote{\texttt{BSC-LT/IFEval\_es} on the Hugging Face Hub.} changes the instruction lists of \N{ifeval.es.difflists} of \N{ifeval.es.prompts} prompts, so its pairs are not parallel.
+We hold a pilot of \N{design.pilot} pairs per benchmark out of the reported scores and word-break rates and report the rest: \N{n.mgsm} pairs of MGSM, \N{n.flores} of FLORES+ and \N{n.ifeval} of IFEval; neither \llada nor \nld runs IFEval.
+For MGSM, \fdv, \qwen and \llada use the standard extractor of the evaluation harness \citep{biderman2026lessons}, which takes the last number-like string of the output; \nld uses a final-answer extractor that we wrote, because the standard one misread the LaTeX markup of its answers.
+
+% Floats of Section 4, declared here so they land on the page where Section 4 starts.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2-dose.pdf}
+\caption{\fdv under confidence-ordered planners, by tokens committed per forward pass (pooled in (a), on MGSM in (b)). Lines: \topk with $k = 1, 2, 4$; diamonds: \thr. (a) Word breaks per 100 words, pooled over three benchmarks. (b) MGSM accuracy with the standard extractor. Bars are 95\% bootstrap intervals; the $k = 2$ word-break points have none.}
+\label{fig:dose}
+\end{figure*}
+
+\paragraph{Word breaks.}
+An automatic, rule-based detector counts word breaks.
+It reads runs of letters as words and checks those written with two or more tokens, the only words that can split; names, acronyms and words next to digits, URLs or markup are skipped but stay in the denominator.
+A checked word is a \emph{word break} when no spelling dictionary of its language accepts it, its Zipf frequency in a word-frequency list is below \N{design.zipf}, and it is not a word of the other language (Appendix~\ref{app:metric}).
+The rate of a cell is word breaks per 100 words, a ratio of sums.
+We have not yet compared the detector with human labels (Limitations); as a reference for its false alarms we report the rate of the AR model \qwen on the same items, \N{wb.pooled.qwen.es} breaks per 100 words in Spanish and \N{wb.pooled.qwen.en} in English.
+
+\paragraph{Cost and machines.}
+We count forward passes inside the decoding loop, not wall-clock time, and report tokens per forward pass: the tokens before the end-of-text token over the passes that committed them (for \nld, the mean over items of each item's ratio; Appendix~\ref{app:batch}).
+The \fdv, \qwen and \llada runs used two virtual machines of one GPU type: the first ran \topk, \thr and \llada, the second the grouping rules, \pard, \ltr and \qwen.
+We have not compared tokens across them.
+
+\paragraph{Statistics and registration.}
+Intervals are 95\% percentile bootstrap intervals over items (\N{t37.resamples} resamples), drawing the two versions of a pair together and, for pooled contrasts, within each benchmark \citep{koehn2004bootstrap,dror2018hitchhiker}.
+Runs are greedy with one seed, so intervals cover item sampling only, and none is corrected for multiple comparisons.
+Before the main runs we fixed one contrast and the rule to read it \citep{vanmiltenburg2021prereg}: the rise in word breaks per 100 words from $k = 1$ to $k = 4$, Spanish minus English, pooled over the three benchmarks.
+The answer is Yes if its 95\% interval lies above zero, and No if its \N{design.t37.nolevel}\% interval lies within a margin of \N{t37.margin} break per 100 words around zero.
+Every analysis is exploratory (decided after seeing the data) except those we call registered (Appendix~\ref{app:prereg}), and this one is read as exploratory too, because our preregistration asked for a detector checked against human labels before giving its answer.
+
+\input{generated/tables/tab-contrast}

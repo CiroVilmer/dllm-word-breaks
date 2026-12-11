@@ -1,0 +1,30 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\paragraph{Masked and block diffusion.}
+A masked diffusion language model (dLLM) starts from a sequence of mask tokens and fills it in over several steps \citep{sahoo2024mdlm,nie2025llada}.
+Each step is one forward pass: the model predicts a distribution for every masked position given the tokens revealed so far, and a decoding rule \emph{commits} some of those predictions, which stay fixed from then on.
+Block diffusion models generate blocks of tokens from left to right and fill in each block over several steps, so they can cache the computation of finished blocks \citep{arriola2025block}.
+\fdv \citep{wu2025fastdllmv2} converts a pretrained autoregressive (AR) model into such a block model.
+Nemotron-Labs-Diffusion \citep{fu2026nemotron}, of which we use the 3B model (\nld), continues an AR model \citep{liu2026ministral3} with AR training and then with AR and diffusion objectives jointly, so the same weights decode in AR or in diffusion mode.
+
+\paragraph{Planners.}
+We call \emph{planner} the rule that picks the masked positions to commit at each step \citep{peng2026pathplanning}.
+Two choices describe the four planners of our main comparison, the two-by-two design of \citet{makarov2026frontier}.
+The first choice is how many tokens a step commits, one or several.
+\topk commits a fixed number $k$ of positions per step, the most confident ones, where the confidence of a position is the probability of its most likely token.
+\thr commits every position whose confidence exceeds a threshold $\tau$, and the most confident one when none does \citep{wu2025fastdllm}.
+The second choice is the order: any position by confidence within the current window of masked positions (for \fdv, a sub-block of \N{design.fd.subblock} tokens), or only from the \emph{frontier}, the leftmost masked position.
+\ltr commits the frontier token of each step, so it writes in the order of an AR model with the weights of the dLLM.
+\emph{We use it as the dLLM without parallel commits: what \ltr gets wrong, the model gets wrong before any cost of parallelism.}
+\pard \citep{hou2026pard} applies the threshold from the frontier: it commits the unbroken run of leftmost positions that pass $\tau$, and the frontier alone when the frontier itself fails.
+With confidences \ex{0.95}, \ex{0.93}, \ex{0.60} and \ex{0.97} at four masked positions and $\tau = 0.9$, \topk with $k = 2$ commits the first and the fourth, \thr the first, second and fourth, \ltr the first, and \pard the first and second, because the third stops the run.
+
+\paragraph{Related work.}
+Committing several tokens from independent predictions can join pieces of two different continuations, the multimodality problem of non-autoregressive translation \citep{gu2018nat,kang2026parallelbench}, and some decoders avoid committing positions that depend on each other \citep{azangulov2025punt,luxembourg2026dus,kim2026dapd}.
+Two studies measure the damage inside words, both in English \citep{xu2026subword,lee2026intenttriggered}; \citeauthor{xu2026subword} leave other languages open.
+Closest to our Section~\ref{sec:rq2}, \citet{makarov2026frontier} run these four planners on models that include \fdv and \nld and conclude, on tasks whose output is English text or code, that accuracy is lost mostly by committing tokens ahead of the frontier and less by committing several per step \citep[see also][]{zhao2026anyorder,li2026whyparallel,ni2026flexibilitytrap}.
+We add Spanish, word form as an outcome, and an intervention on the decoding rule.
+
+Languages differ in how many tokens the same text costs and how often their words split \citep{petrov2023tokenizers,ahia2023languages,rust2021tokenizer}.
+\citet{fayyaz2026diffusion} find that a dLLM needs more forward passes per token where words take more tokens, and \citet{rivera2026idiomatic} relate dLLM failures on idioms in seven languages in part to confidence-ordered commits.

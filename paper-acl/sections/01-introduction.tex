@@ -1,0 +1,41 @@
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig1-example.pdf}
+\caption{One Spanish word of a FLORES+ translation decoded by \nld; each token shows the forward pass that committed it. Confidence order with four tokens per step (top) writes the non-word ``sancada''; left to right, one token per pass (bottom), writes ``sancionada'' (\emph{sanctioned}).}
+\label{fig:example}
+\end{figure}
+
+Diffusion language models (dLLMs) commit several tokens per forward pass, where autoregressive (AR) models write one \citep{wu2025fastdllm,wu2025fastdllmv2,fu2026nemotron}.
+
+In each step of a dLLM, one forward pass predicts a token for every masked position of the current block, and a rule that we call the \emph{planner} chooses which of these predictions to commit, that is, to keep for the rest of the decoding.
+Tokens committed in the same step are predicted without seeing each other \citep{sahoo2024mdlm}.
+When two of them are pieces of one word, the pieces may not fit together, and the output holds a string that is not a word, a \emph{word break} (Figure~\ref{fig:example}).
+Spanish is more exposed to this failure than English: with the Qwen2.5 tokenizer, \N{fert.qwen.es.multi}\% of the Spanish words of the FLORES+ references take more than one token, against \N{fert.qwen.en.multi}\% of the English words (Table~\ref{tab:fertility}).
+
+\input{generated/tables/tab-fertility}
+
+The evidence on this failure is in English \citep{xu2026subword,lee2026intenttriggered}, and so is the evidence that committing tokens out of left-to-right order loses accuracy \citep{makarov2026frontier,hou2026pard}.
+We found no study of what parallel decoding does to the words of another language, or of how much of a Spanish--English accuracy gap comes from the planner.
+
+We compare the same items in Spanish and English on MGSM (math), FLORES+ (translation) and IFEval (instruction following).
+Our main model is \fdv, a dLLM converted from the AR model \qwen-Instruct, which serves as its control; Nemotron-Labs-Diffusion-3B (\nld), whose weights decode in AR or in diffusion mode, and \llada add comparisons.
+We compare four planners.
+Two follow the model's confidence: at each step they commit the positions where the model is most confident, wherever those are, either one position or several.
+Committing several by confidence is the speed setting of \fdv \citep{wu2025fastdllmv2}, and it is what we call parallel decoding.
+The other two follow the order of the text: they commit only the leftmost positions not yet written, one per step (\ltr, the order of an AR model) or several when the model is confident (\pard).
+We find:
+
+\begin{enumerate}
+\item \textbf{Spanish breaks more words already at one token per step, and a fixed $k = 4$ widens the difference.}
+With confidence-ordered commits, \fdv breaks \N{wb.pooled.k1.es} Spanish words per 100 against \N{wb.pooled.k1.en} English ones at one token per step, by an automatic dictionary-based detector.
+Four tokens per step multiply both rates by a similar factor (\N{rel.pooled.k4k1.es} and \N{rel.pooled.k4k1.en}), so the Spanish rise is larger by \N{t37.pooled.est} per 100 words \N{t37.pooled.ci}, a contrast we fixed before the main runs; with the threshold rule of \fdv the same contrast is \N{t37thr.pooled.est} \N{t37thr.pooled.ci} (Section~\ref{sec:rq1}).
+\item \textbf{Committing from the left brings Spanish breaks close to the AR level.}
+\ltr gives \N{wb.pooled.l2r.es} Spanish breaks per 100 words, the level of \qwen (\N{wb.pooled.qwen.es}), and \pard \N{wb.pooled.pard.es}.
+At two tokens per step, a rule that never commits two pieces of one predicted word together changes Spanish breaks by \N{armsb.opw.wb.pooled.es.est} \N{armsb.opw.wb.pooled.es.ci} against a placebo rule, and at one token per step the words committed out of order, \N{order.k1.es.out.share}\% of the multi-token words, hold \N{order.k1.es.breaks.out.share}\% of the breaks, so we hypothesize that commit order is a second cause (Section~\ref{sec:rq2}).
+\item \textbf{A Spanish accuracy gap remains with one token per pass.}
+With \ltr the Spanish MGSM gap of \fdv is \N{score.mgsm.l2r.gap} points (standard extractor), \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than \qwen's depending on the answer extractor, so most of it is not a cost of parallel commits (Section~\ref{sec:rq3}).
+With fixed weights, \nld shows no detectable change of its gap between AR and diffusion modes (Section~\ref{sec:rq3}), and a small Spanish fine-tune raises its Spanish MGSM tokens per pass by \N{ft.rtpf.m2.es}\% with no detectable accuracy change (Section~\ref{sec:rq4}).
+\end{enumerate}

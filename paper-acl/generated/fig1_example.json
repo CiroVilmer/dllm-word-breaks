@@ -1,0 +1,184 @@
+{
+ "confidence": {
+  "item_id": "flores-es-0265",
+  "min_reveal_fwd": 12,
+  "model_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+  "model_key": "nemotron-labs-diffusion-3b",
+  "model_revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+  "planner": {
+   "count": {
+    "params": {
+     "k": 4
+    },
+    "rule": "top-k"
+   },
+   "grouping": {
+    "params": {},
+    "rule": "co-reveal"
+   },
+   "name": "top-k x co-reveal"
+  },
+  "run_id": "nemo-a-flores-nemotron-labs-diffusion-3b-k4-b32-s0",
+  "tokens": [
+   {
+    "conf": 0.99609375,
+    "in_word": false,
+    "pos": 101,
+    "reveal_fwd": 13,
+    "text": " un"
+   },
+   {
+    "conf": 0.82421875,
+    "in_word": false,
+    "pos": 102,
+    "reveal_fwd": 12,
+    "text": " menor"
+   },
+   {
+    "conf": 0.55859375,
+    "in_word": false,
+    "pos": 103,
+    "reveal_fwd": 16,
+    "text": " sea"
+   },
+   {
+    "conf": 0.8671875,
+    "in_word": true,
+    "pos": 104,
+    "reveal_fwd": 17,
+    "text": " sanc"
+   },
+   {
+    "conf": 0.361328125,
+    "in_word": true,
+    "pos": 105,
+    "reveal_fwd": 17,
+    "text": "ada"
+   },
+   {
+    "conf": 0.66796875,
+    "in_word": false,
+    "pos": 106,
+    "reveal_fwd": 16,
+    "text": " con"
+   },
+   {
+    "conf": 0.6953125,
+    "in_word": false,
+    "pos": 107,
+    "reveal_fwd": 14,
+    "text": " una"
+   },
+   {
+    "conf": 0.8046875,
+    "in_word": false,
+    "pos": 108,
+    "reveal_fwd": 16,
+    "text": " mult"
+   }
+  ],
+  "word": "sancada",
+  "word_index": 26
+ },
+ "context_tokens": 3,
+ "frontier": {
+  "item_id": "flores-es-0265",
+  "min_reveal_fwd": 37,
+  "model_id": "nvidia/Nemotron-Labs-Diffusion-3B",
+  "model_key": "nemotron-labs-diffusion-3b",
+  "model_revision": "0d51902da1f8869f83413ce642fab402fa5641e0",
+  "planner": {
+   "count": {
+    "params": {
+     "tau": 1.0
+    },
+    "rule": "threshold-prefix"
+   },
+   "grouping": {
+    "params": {},
+    "rule": "co-reveal"
+   },
+   "name": "threshold-prefix x co-reveal"
+  },
+  "run_id": "nemo-a-flores-nemotron-labs-diffusion-3b-ptau1.0-b32-s0",
+  "tokens": [
+   {
+    "conf": 0.87890625,
+    "in_word": false,
+    "pos": 104,
+    "reveal_fwd": 37,
+    "text": " un"
+   },
+   {
+    "conf": 0.98046875,
+    "in_word": false,
+    "pos": 105,
+    "reveal_fwd": 38,
+    "text": " menor"
+   },
+   {
+    "conf": 0.68359375,
+    "in_word": false,
+    "pos": 106,
+    "reveal_fwd": 39,
+    "text": " sea"
+   },
+   {
+    "conf": 0.84765625,
+    "in_word": true,
+    "pos": 107,
+    "reveal_fwd": 40,
+    "text": " sanc"
+   },
+   {
+    "conf": 0.9296875,
+    "in_word": true,
+    "pos": 108,
+    "reveal_fwd": 41,
+    "text": "ion"
+   },
+   {
+    "conf": 0.92578125,
+    "in_word": true,
+    "pos": 109,
+    "reveal_fwd": 42,
+    "text": "ada"
+   },
+   {
+    "conf": 0.96875,
+    "in_word": false,
+    "pos": 110,
+    "reveal_fwd": 43,
+    "text": " con"
+   },
+   {
+    "conf": 0.984375,
+    "in_word": false,
+    "pos": 111,
+    "reveal_fwd": 44,
+    "text": " una"
+   },
+   {
+    "conf": 0.9921875,
+    "in_word": false,
+    "pos": 112,
+    "reveal_fwd": 45,
+    "text": " mult"
+   }
+  ],
+  "word": "sancionada",
+  "word_index": 28
+ },
+ "generator": "paper-acl/analysis/fig1_example.py",
+ "source": {
+  "confidence": {
+   "path": "runs/nemo-a-flores-nemotron-labs-diffusion-3b-k4-b32-s0/samples/flores-es-0265/result.json",
+   "sha256": "abb775560c45b85b32212ed5437a20fac27bc39ba014ce4911a87e98ee0839ba"
+  },
+  "frontier": {
+   "path": "runs/nemo-a-flores-nemotron-labs-diffusion-3b-ptau1.0-b32-s0/samples/flores-es-0265/result.json",
+   "sha256": "c61e04ab42eefb8d22891c3ba47fb3647656747ac1dd8ac699ee054192125e53"
+  }
+ },
+ "status": "exploratory, not reviewed by a human"
+}

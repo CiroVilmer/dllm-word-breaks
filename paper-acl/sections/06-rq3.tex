@@ -1,0 +1,28 @@
+\section{RQ3: Where Does the Remaining Accuracy Gap Come From?}
+\label{sec:rq3}
+
+\paragraph{Question.}
+\pard brings the Spanish word breaks of \fdv close to the AR level, yet Spanish accuracy stays behind English.
+Does that remaining gap come from committing several tokens per pass, or is it already there when \fdv commits one token per pass from left to right?
+We call \emph{gap} the English minus the Spanish accuracy on MGSM, in points, and \emph{extra gap} the gap of a model minus the gap of its reference model.
+
+\paragraph{The gap is there with one token per pass.}
+\ltr and \pard share weights and block structure and differ only in tokens per pass.
+With \pard, \fdv scores \N{gap.fdpard.std.gap} points lower on MGSM in Spanish than in English (standard extractor).
+Of these points, \N{gap.qwen.std.gap} are already in \qwen-Instruct, the AR model it was built from, \N{decomp.mgsm.gl2r} \N{decomp.mgsm.gl2r.ci} appear with \ltr, one token per pass, and \N{decomp.mgsm.i} \N{decomp.mgsm.i.ci} more with \pard.
+Most of the gap is therefore not a cost of parallel commits: the converted model loses Spanish accuracy even when it writes one token at a time.
+We read the sign of this widening, not its size: it was registered as an estimate without a test after the \pard gap was known (Appendix~\ref{app:prereg}), and with our final-answer extractor it is \N{gap.fdl2r.extra} (Table~\ref{tab:gap} in Appendix~\ref{app:bench}).
+On FLORES+, the extra gap of \ltr over \qwen is not detectable once outputs are scored on the translation itself rather than on a first line that may be a preamble (\N{flores.gap.l2r.tline.est} chrF++ \N{flores.gap.l2r.tline.ci}; Appendix~\ref{app:bench}).
+
+\paragraph{Is it particular to this model? A newer dLLM.}
+\nld was trained for diffusion on far more data: \N{lit.nld.stage2} billion tokens \citep[stated for its model family]{fu2026nemotron}, against about \N{lit.fdv2.tokens} billion for the conversion of \fdv \citep{wu2025fastdllmv2}.
+It also keeps an AR mode trained on the same data, so its two modes share weights and data and a difference between them belongs to the decoding mode.
+The data it adopts include Spanish: the pretraining set has a multilingual part in fifteen languages, Spanish among them \citep{nvidia2025nano2}, and its public translated part holds \N{nld.train.es.tokens} billion Spanish tokens by our count (Appendix~\ref{app:bench}), though how much of it \nld sampled is not stated.
+Its gap is small and does not detectably widen with \pard: with the final-answer extractor it is \N{gap.nldar.gap} points in AR mode and \N{gap.nldpard.gap} with \pard, a change of \N{gap.nldpard.extra} \N{gap.nldpard.extra.ci}, against gaps of \N{gap.fdl2r.gap} and \N{gap.fdpard.gap} for \fdv with \ltr and \pard under that extractor.
+The models also differ in size, source model and tokenizer.
+
+\paragraph{Three hypotheses for the wider gap of \fdv.}
+We did not convert a model ourselves, so we cannot separate the causes.
+The first is the conversion data, which most likely held little or no Spanish: the \fdv paper names no language and evaluates only English benchmarks \citep{wu2025fastdllmv2}, and a language identifier found Spanish in \N{convdata.es} of \N{convdata.n} records sampled from the public dataset it drew from (Appendix~\ref{app:bench}), while the data \nld adopts include Spanish.
+The second is the diffusion objective, which may discard knowledge of the AR model \citep{su2026opdlm}, although the converted model of that study keeps substantial multilingual ability.
+The third is the attention to masked positions on the right inside a block, which AR decoding does not have.

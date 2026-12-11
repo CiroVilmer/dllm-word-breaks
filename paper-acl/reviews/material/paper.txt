@@ -1,0 +1,2515 @@
+
+===== page 1 =====
+Parallel Decoding in Diffusion Language Models Breaks More Words
+in Spanish than in English: Causes and Remedies
+Ciro Vilmer and Baltasar Oostdijk and Lorenzo Door and Franco Sandri
+Universidad de San Andrés, Buenos Aires, Argentina
+Abstract
+Diffusion language models fill in a masked se-
+quence in steps, and a planner chooses which
+predicted tokens each step commits, commonly
+the most confident ones, several at a time. Evi-
+dence on the damage to word form is English-
+only. With confidence-ordered commits, Fast-
+dLLM v2 writes 2.36 malformed words (breaks,
+by a dictionary-based detector) per 100 in Span-
+ish at one token per step, against 0.14 in En-
+glish. Four tokens per step multiply both rates
+by a similar factor (4.48 and 4.28), so the
+Spanish rise is larger by +7.75 [+6.50, +9.04]
+(a contrast fixed before the main runs); with
+the model’s threshold rule it is +0.16 [−0.20,
++0.49]. Forbidding two pieces of one predicted
+word in the same step changes the Spanish rate
+by −4.73 [−5.98, −3.55] against a placebo.
+At one token per step, words committed out
+of order (17.8% of multi-token words) hold
+60.8% of the Spanish breaks, suggesting a sec-
+ond cause: order. Committing left to right gives
+0.21 at one token per step, the level of the au-
+toregressive source model (0.17), and 0.42 with
+several. On MGSM the Spanish–English accu-
+racy gap is +10.0 to +15.0 points wider than
+the source model’s, with one token per step.
+1
+Introduction
+Diffusion language models (dLLMs) commit sev-
+eral tokens per forward pass, where autoregressive
+(AR) models write one (Wu et al., 2025b,a; Fu
+et al., 2026).
+In each step of a dLLM, one forward pass pre-
+dicts a token for every masked position of the cur-
+rent block, and a rule that we call the planner
+chooses which of these predictions to commit, that
+is, to keep for the rest of the decoding. Tokens
+committed in the same step are predicted without
+seeing each other (Sahoo et al., 2024). When two
+of them are pieces of one word, the pieces may not
+fit together, and the output holds a string that is
+not a word, a word break (Figure 1). Spanish is
+Top-k, k=4: any masked position, by confidence
+“sancada”
+un
+2
+menor
+1
+sea
+5
+sanc
+6
+ada
+6
+con
+5
+una
+3
+mult
+5
+2 positions left for a word of three tokens
+L2R: one token per pass, leftmost position
+“sancionada”
+un
+1
+menor
+2
+sea
+3
+sanc
+4
+ion
+5
+ada
+6
+con
+7
+una
+8
+mult
+9
+Number under a token: forward pass that committed it (1 = first pass of the window).
+Shaded: the pieces of the word.
+Figure 1: One Spanish word of a FLORES+ translation
+decoded by NLD-3B; each token shows the forward pass
+that committed it. Confidence order with four tokens
+per step (top) writes the non-word “sancada”; left to
+right, one token per pass (bottom), writes “sancionada”
+(sanctioned).
+Tokenizer of
+es (%)
+en (%)
+es/en
+Fast-dLLM v2, Qwen2.5-7B
+33.4
+5.9
+5.7
+NLD-3B
+20.0
+6.7
+3.0
+LLaDA-8B
+49.1
+5.4
+9.1
+Table 1: Share of words that each tokenizer splits into
+two or more tokens in the FLORES+ reference trans-
+lations (1,012 sentences per language), in Spanish (es)
+and English (en), and their ratio.
+more exposed to this failure than English: with the
+Qwen2.5 tokenizer, 33.4% of the Spanish words of
+the FLORES+ references take more than one token,
+against 5.9% of the English words (Table 1).
+The evidence on this failure is in English (Xu
+and Cai, 2026; Lee and Choi, 2026), and so is the
+evidence that committing tokens out of left-to-right
+order loses accuracy (Makarov et al., 2026; Hou
+and Kwok, 2026). We found no study of what paral-
+lel decoding does to the words of another language,
+or of how much of a Spanish–English accuracy gap
+comes from the planner.
+We compare the same items in Spanish and
+English on MGSM (math), FLORES+ (transla-
+1
+
+
+===== page 2 =====
+tion) and IFEval (instruction following). Our main
+model is Fast-dLLM v2, a dLLM converted from
+the AR model Qwen2.5-7B-Instruct, which serves
+as its control; Nemotron-Labs-Diffusion-3B (NLD-
+3B), whose weights decode in AR or in diffusion
+mode, and LLaDA-8B add comparisons. We com-
+pare four planners. Two follow the model’s con-
+fidence: at each step they commit the positions
+where the model is most confident, wherever those
+are, either one position or several. Committing
+several by confidence is the speed setting of Fast-
+dLLM v2 (Wu et al., 2025a), and it is what we call
+parallel decoding. The other two follow the order
+of the text: they commit only the leftmost positions
+not yet written, one per step (L2R, the order of an
+AR model) or several when the model is confident
+(PARD). We find:
+1. Spanish breaks more words already at one
+token per step, and a fixed k = 4 widens
+the difference. With confidence-ordered com-
+mits, Fast-dLLM v2 breaks 2.36 Spanish
+words per 100 against 0.14 English ones at
+one token per step, by an automatic dictionary-
+based detector. Four tokens per step multiply
+both rates by a similar factor (4.48 and 4.28),
+so the Spanish rise is larger by +7.75 per 100
+words [+6.50, +9.04], a contrast we fixed be-
+fore the main runs; with the threshold rule
+of Fast-dLLM v2 the same contrast is +0.16
+[−0.20, +0.49] (Section 4).
+2. Committing from the left brings Spanish
+breaks close to the AR level. L2R gives 0.21
+Spanish breaks per 100 words, the level of
+Qwen2.5-7B (0.17), and PARD 0.42. At two
+tokens per step, a rule that never commits
+two pieces of one predicted word together
+changes Spanish breaks by −4.73 [−5.98,
+−3.55] against a placebo rule, and at one to-
+ken per step the words committed out of order,
+17.8% of the multi-token words, hold 60.8%
+of the breaks, so we hypothesize that commit
+order is a second cause (Section 5).
+3. A Spanish accuracy gap remains with one
+token per pass.
+With L2R the Spanish
+MGSM gap of Fast-dLLM v2 is +18.5 points
+(standard extractor), +10.0 to +15.0 points
+wider than Qwen2.5-7B’s depending on the
+answer extractor, so most of it is not a cost
+of parallel commits (Section 6). With fixed
+weights, NLD-3B shows no detectable change
+of its gap between AR and diffusion modes
+(Section 6), and a small Spanish fine-tune
+raises its Spanish MGSM tokens per pass by
+36% with no detectable accuracy change (Sec-
+tion 7).
+2
+Background and Related Work
+Masked and block diffusion.
+A masked diffu-
+sion language model (dLLM) starts from a se-
+quence of mask tokens and fills it in over several
+steps (Sahoo et al., 2024; Nie et al., 2025). Each
+step is one forward pass: the model predicts a distri-
+bution for every masked position given the tokens
+revealed so far, and a decoding rule commits some
+of those predictions, which stay fixed from then on.
+Block diffusion models generate blocks of tokens
+from left to right and fill in each block over several
+steps, so they can cache the computation of finished
+blocks (Arriola et al., 2025). Fast-dLLM v2 (Wu
+et al., 2025a) converts a pretrained autoregressive
+(AR) model into such a block model. Nemotron-
+Labs-Diffusion (Fu et al., 2026), of which we use
+the 3B model (NLD-3B), continues an AR model
+(Liu et al., 2026) with AR training and then with
+AR and diffusion objectives jointly, so the same
+weights decode in AR or in diffusion mode.
+Planners.
+We call planner the rule that picks the
+masked positions to commit at each step (Peng
+et al., 2026). Two choices describe the four plan-
+ners of our main comparison, the two-by-two de-
+sign of Makarov et al. (2026). The first choice
+is how many tokens a step commits, one or sev-
+eral. Top-k commits a fixed number k of positions
+per step, the most confident ones, where the con-
+fidence of a position is the probability of its most
+likely token. Threshold commits every position
+whose confidence exceeds a threshold τ, and the
+most confident one when none does (Wu et al.,
+2025b). The second choice is the order: any posi-
+tion by confidence within the current window of
+masked positions (for Fast-dLLM v2, a sub-block
+of 8 tokens), or only from the frontier, the leftmost
+masked position. L2R commits the frontier token
+of each step, so it writes in the order of an AR
+model with the weights of the dLLM. We use it
+as the dLLM without parallel commits: what L2R
+gets wrong, the model gets wrong before any cost
+of parallelism. PARD (Hou and Kwok, 2026) ap-
+plies the threshold from the frontier: it commits
+the unbroken run of leftmost positions that pass τ,
+and the frontier alone when the frontier itself fails.
+2
+
+
+===== page 3 =====
+With confidences 0.95, 0.93, 0.60 and 0.97 at four
+masked positions and τ = 0.9, Top-k with k = 2
+commits the first and the fourth, Threshold the first,
+second and fourth, L2R the first, and PARD the
+first and second, because the third stops the run.
+Related work.
+Committing several tokens from
+independent predictions can join pieces of two dif-
+ferent continuations, the multimodality problem
+of non-autoregressive translation (Gu et al., 2018;
+Kang et al., 2026), and some decoders avoid com-
+mitting positions that depend on each other (Azan-
+gulov et al., 2025; Luxembourg et al., 2026; Kim
+et al., 2026). Two studies measure the damage
+inside words, both in English (Xu and Cai, 2026;
+Lee and Choi, 2026); Xu and Cai leave other lan-
+guages open. Closest to our Section 5, Makarov
+et al. (2026) run these four planners on models that
+include Fast-dLLM v2 and NLD-3B and conclude,
+on tasks whose output is English text or code, that
+accuracy is lost mostly by committing tokens ahead
+of the frontier and less by committing several per
+step (see also Zhao and Guo, 2026; Li et al., 2026;
+Ni et al., 2026). We add Spanish, word form as an
+outcome, and an intervention on the decoding rule.
+Languages differ in how many tokens the same
+text costs and how often their words split (Petrov
+et al., 2023; Ahia et al., 2023; Rust et al., 2021).
+Fayyaz et al. (2026) find that a dLLM needs more
+forward passes per token where words take more to-
+kens, and Rivera et al. (2026) relate dLLM failures
+on idioms in seven languages in part to confidence-
+ordered commits.
+3
+Experimental Setup
+Models and decoding.
+Fast-dLLM v2 7B, our
+main model, is Qwen2.5-7B-Instruct converted to
+block diffusion with about 1.31 billion tokens of
+conversion data (Wu et al., 2025a), and we chose
+Qwen2.5-7B-Instruct (Qwen et al., 2025) as its
+AR control, with the same tokenizer and start-
+ing weights, because the AR model that Wu et al.
+(2025a) trained on the conversion data as a base-
+line was not released. LLaDA-8B-Instruct (Nie
+et al., 2025), trained from scratch with another
+tokenizer, is a check on subsets. Fast-dLLM v2 de-
+codes blocks of 32 tokens in sub-blocks of 8, and a
+planner chooses among the masked positions of the
+current sub-block; NLD-3B uses blocks of 32 with
+no sub-block. The planners are those of Section 2,
+with τ = 0.9. We ran the experiments with a batch
+size of 16 for Fast-dLLM v2, 16 for Qwen2.5-7B,
+32 for NLD-3B and 1 for LLaDA-8B, on L4 GPUs.
+Benchmarks and scores.
+MGSM (Shi et al.,
+2022) asks grade-school math questions in the lan-
+guage of the answer and is scored by exact match
+of the extracted number. FLORES+ (Team et al.,
+2022; Burchell et al., 2024) gives translation in
+both directions, scored by corpus chrF++ (Popovi´c,
+2017; Post, 2018) on the text before the first new-
+line. IFEval (Zhou et al., 2023) checks verifiable in-
+structions by prompt-level strict accuracy; its Span-
+ish version, IFEval_es,1 changes the instruction
+lists of 64 of 541 prompts, so its pairs are not par-
+allel. We hold a pilot of 50 pairs per benchmark
+out of the reported scores and word-break rates and
+report the rest: 200 pairs of MGSM, 962 of FLO-
+RES+ and 491 of IFEval; neither LLaDA-8B nor
+NLD-3B runs IFEval. For MGSM, Fast-dLLM v2,
+Qwen2.5-7B and LLaDA-8B use the standard ex-
+tractor of the evaluation harness (Biderman et al.,
+2026), which takes the last number-like string of
+the output; NLD-3B uses a final-answer extractor
+that we wrote, because the standard one misread
+the LaTeX markup of its answers.
+Word breaks.
+An automatic, rule-based detector
+counts word breaks. It reads runs of letters as words
+and checks those written with two or more tokens,
+the only words that can split; names, acronyms and
+words next to digits, URLs or markup are skipped
+but stay in the denominator. A checked word is
+a word break when no spelling dictionary of its
+language accepts it, its Zipf frequency in a word-
+frequency list is below 1.5, and it is not a word
+of the other language (Appendix B). The rate of
+a cell is word breaks per 100 words, a ratio of
+sums. We have not yet compared the detector with
+human labels (Limitations); as a reference for its
+false alarms we report the rate of the AR model
+Qwen2.5-7B on the same items, 0.17 breaks per
+100 words in Spanish and 0.24 in English.
+Cost and machines.
+We count forward passes
+inside the decoding loop, not wall-clock time, and
+report tokens per forward pass: the tokens before
+the end-of-text token over the passes that commit-
+ted them (for NLD-3B, the mean over items of
+each item’s ratio; Appendix D). The Fast-dLLM v2,
+Qwen2.5-7B and LLaDA-8B runs used two virtual
+machines of one GPU type: the first ran Top-k,
+Threshold and LLaDA-8B, the second the group-
+ing rules, PARD, L2R and Qwen2.5-7B. We have
+1BSC-LT/IFEval_es on the Hugging Face Hub.
+3
+
+
+===== page 4 =====
+1
+2
+3
+Tokens committed per forward pass
+0.0
+2.5
+5.0
+7.5
+10.0
+12.5
+Word breaks per 100 words
+Spanish
+English
+k=1
+k=2
+k=4
+Threshold
+Threshold
+(a) Word breaks, three benchmarks
+Top-k
+Threshold
+1
+2
+3
+Tokens committed per forward pass
+0
+20
+40
+60
+80
+100
+MGSM accuracy (%)
+English
+Spanish
+k=1
+k=2
+k=4
+Threshold
+Threshold
+(b) MGSM, standard extractor
+Figure 2: Fast-dLLM v2 under confidence-ordered planners, by tokens committed per forward pass (pooled in (a),
+on MGSM in (b)). Lines: Top-k with k = 1, 2, 4; diamonds: Threshold. (a) Word breaks per 100 words, pooled
+over three benchmarks. (b) MGSM accuracy with the standard extractor. Bars are 95% bootstrap intervals; the
+k = 2 word-break points have none.
+not compared tokens across them.
+Statistics and registration.
+Intervals are 95%
+percentile bootstrap intervals over items (10,000
+resamples), drawing the two versions of a pair to-
+gether and, for pooled contrasts, within each bench-
+mark (Koehn, 2004; Dror et al., 2018). Runs are
+greedy with one seed, so intervals cover item sam-
+pling only, and none is corrected for multiple com-
+parisons. Before the main runs we fixed one con-
+trast and the rule to read it (van Miltenburg et al.,
+2021): the rise in word breaks per 100 words from
+k = 1 to k = 4, Spanish minus English, pooled
+over the three benchmarks. The answer is Yes if
+its 95% interval lies above zero, and No if its 90%
+interval lies within a margin of 1 break per 100
+words around zero. Every analysis is exploratory
+(decided after seeing the data) except those we call
+registered (Appendix A), and this one is read as
+exploratory too, because our preregistration asked
+for a detector checked against human labels before
+giving its answer.
+4
+RQ1: Does Parallel Decoding Break
+More Spanish Words?
+Spanish already breaks more words at one token
+per step.
+We first run Fast-dLLM v2 in Spanish
+and English with confidence-ordered commits and
+one token per step (k = 1), where no two tokens
+are committed together. Its Spanish outputs have
+2.36 broken words per 100 [2.03, 2.74], against
+0.14 [0.09, 0.20] in English; the AR model it was
+converted from has 0.17 and 0.24 on the same items
+(Table 3). As k grows both rates grow (Figure 2a):
+at k = 4 they are 10.57 and 0.61, so the Spanish
+rate rises +7.75 per 100 words more than the En-
+es
+en
+es −en
+Fast-dLLM v2, k = 1 →4
+Pooled (fixed in advance)
++8.21
++0.46
++7.75 [+6.50, +9.04]
+MGSM
++6.57
++0.31
++6.26 [+4.95, +7.73]
+FLORES+
++8.23
++0.62
++7.61 [+7.01, +8.21]
+IFEval
++8.27
++0.45
++7.82 [+6.26, +9.49]
+LLaDA-8B, about one →four tokens per step
+MGSM
++2.08
++0.06
++2.02 [+1.50, +2.59]
+FLORES+
++4.59
++0.29
++4.30 [+3.41, +5.20]
+NLD-3B, k = 2 →4
+MGSM
++1.72
++0.29
++1.44 [+1.06, +1.83]
+Table 2: Rise in word breaks per 100 words when a
+confidence-ordered planner commits more tokens per
+step, in Spanish (es) and English (en), and the difference
+of the two rises with its 95% interval. Spanish rises more
+in every row.
+glish one (95% interval [+6.50, +9.04], 1,625 item
+pairs). This is the registered contrast (Section 3),
+and each benchmark shows the same sign with an
+interval above the margin (Table 2). In relative
+terms both rates are multiplied by a similar factor,
+4.48 [3.72, 5.38] in Spanish and 4.28 [2.64, 7.01] in
+English (ratio 1.05 [0.64, 1.67]). The larger Span-
+ish rise is therefore what its higher rate at k = 1
+gives, and that excess is there before any two pieces
+of a word are committed together; Section 5 asks
+where it comes from.
+Why Spanish: it has more words that can break.
+At k = 4 the Spanish outputs have 17.4 times as
+many word breaks per 100 words as the English
+ones [12.9, 24.7]. Most of that factor is exposure:
+23.1% of the Spanish output words have two or
+more tokens, against 3.0% of the English ones, and
+only such words can break. Per multi-token word
+the ratio falls to 2.2 [1.7, 3.1], and per word that the
+detector checks (88.0% of the Spanish multi-token
+4
+
+
+===== page 5 =====
+MGSM accuracy (%) Word breaks /100 words Tokens/pass
+Order
+Per step Planner
+VM
+es
+en
+en −es
+es
+en
+es −en
+es
+en
+Confidence one
+Top-k, k = 1
+1
+61.5 76.5
++15.0 2.36 0.14
++2.22 1.00
+1.00
+several
+Threshold
+1
+52.0 73.0
++21.0 2.53 0.15
++2.38 1.71
+2.44
+Frontier
+one
+L2R
+2
+64.5 83.0
++18.5 0.21 0.06
++0.16 1.00
+1.00
+several
+PARD
+2
+63.5 83.5
++20.0 0.42 0.09
++0.33 1.76
+2.25
+Qwen2.5-7B-Instruct (AR anchor)
+2
+75.5 79.0
++3.5 0.17 0.24
+−0.08 1.00
+1.00
+Table 3: Order crossed with parallelism for Fast-dLLM v2, with its AR source model as anchor, in Spanish (es) and
+English (en): MGSM accuracy with the standard extractor, word breaks over the three benchmarks, and tokens per
+pass on MGSM. VM is the virtual machine that ran the cell.
+words, 55.5% of the English ones) to 1.42. Per
+multi-token word Spanish still breaks about twice
+as often, a much smaller factor than exposure.
+The fixed k, the threshold rule, other models
+and scores.
+A fixed k = 4 forces commits at
+low-confidence positions, so it is a probe: under
+Threshold, the rule of the speed setting of Fast-
+dLLM v2 (1.59 tokens per pass in Spanish), the
+contrast against one token per step is +0.16 [−0.20,
++0.49], inside the margin. The fixed-k contrast
+holds without repetition loops and without out-
+puts at the length cap (Appendix B), and Span-
+ish also rises more than English for LLaDA-8B
+and NLD-3B (Table 2), which differ in window,
+batch size and tokenizer, so they are not replica-
+tions. Task scores fall further in Spanish from
+k = 1 to k = 4 on MGSM (difference −14.5 points
+[−25.0, −3.5], standard extractor; Figure 2b) and
+FLORES+ (−6.49 chrF++ [−7.69, −5.28]), not
+detectably on IFEval (+2.4 [−3.9, +8.8]).
+5
+RQ2: Why? Word Boundaries and
+Order
+Question and design.
+Do the Spanish breaks of
+Section 4 come from committing two pieces of
+one word in the same step? We test it with four
+grouping rules, which restrict the positions that
+plain Top-k at k = 2 may commit together (Fast-
+dLLM v2, MGSM and IFEval). The rules read
+word membership from the model’s current top
+prediction (Appendix E). ONE-PER-WORD skips a
+candidate whose predicted word already has a piece
+in the step. NO-ADJACENT-PAIR skips a candidate
+next to one already chosen. RANDOM-PACED is a
+count-matched control: it commits as many tokens
+as ONE-PER-WORD would at each step, drawn at
+random. SHIFTED-BOUNDARY is a placebo that
+applies ONE-PER-WORD to predicted word starts
+moved one token to the right. If same-step commits
+−5
+0
+Difference per 100 words
+one-per-word
+(treatment)
+no-adjacent-pair
+(no word rule)
+random-paced
+(same token count)
+shifted-boundary
+(placebo)
+shifted-boundary
+random-paced
+no-adjacent-pair
+minus plain Top-k, other machine
+plain: es 8.83, en 0.42
+one-per-word minus rule,
+same machine
+(a) Word breaks
+−10
+0
+10
+Difference in points
+minus plain Top-k: es 46.0, en 67.0
+one-per-word minus rule,
+same machine: placebo only
+(b) MGSM accuracy,
+standard extractor
+Spanish
+English
+Figure 3: Grouping rules at k = 2 (Fast-dLLM v2;
+95% paired bootstrap intervals; filled: Spanish, hollow:
+English). (a) Word breaks per 100 words, MGSM and
+IFEval pooled. Upper block: each rule minus plain Top-
+k, which ran on another machine. Lower block: ONE-
+PER-WORD minus each other rule, on one machine. (b)
+MGSM accuracy, standard extractor.
+cause the breaks, ONE-PER-WORD should break
+fewer words than the other three.
+ONE-PER-WORD breaks the fewest words, and
+accuracy does not follow.
+Per 100 Spanish
+words, the placebo breaks 8.65, RANDOM-PACED
+7.49, NO-ADJACENT-PAIR 5.33 and ONE-PER-
+WORD 3.91.
+ONE-PER-WORD is the safest rule
+for word form: its difference from the placebo is
+−4.73 breaks per 100 words [−5.98, −3.55], its
+differences from the other two rules also exclude
+zero, and in English no rule changes the rate de-
+tectably (Figure 3a). Under ONE-PER-WORD al-
+most no Spanish word has two pieces committed
+in the same pass (0.3%, against 33.2% under the
+placebo), and the more a rule keeps the pieces of
+5
+
+
+===== page 6 =====
+a word apart, the fewer words break (Appendix E).
+On Spanish MGSM, ONE-PER-WORD against the
+placebo changes accuracy by +7.0 points [−1.0,
++14.5] (Figure 3b), an interval that contains zero.
+Repairing word form does not detectably repair the
+answers (the interval reaches +14.5 points), a first
+hint that the Spanish accuracy gap is not about bro-
+ken words; Section 6 tests the planner as a whole.
+What remains: commit order.
+Keeping the
+pieces of a word in separate steps leaves part of
+the Spanish breaks: 3.91 per 100 words under ONE-
+PER-WORD, and 2.41 [2.04, 2.83] under Top-k at
+k = 1 on MGSM and IFEval, which never commits
+two pieces together. Confidence order can, how-
+ever, write the end of a word before its start: we
+call a word out of order when one of its pieces was
+committed while a piece on its left was still masked.
+Counting at k = 1 over the Spanish multi-token
+words, out-of-order words are 17.8% of them but
+hold 60.8% of the breaks, 28.5 per 100 such words
+against 4.0 for words written from left to right. We
+take this as a hypothesis, not a measured cause:
+committing a piece before the text on its left may
+break words, besides committing pieces together.
+The counts are confounded with confidence, since
+a word with an uncertain stem is committed late
+and may also break more often (Appendix E).
+Committing from the left keeps word form and
+most of the parallelism of Threshold.
+L2R and
+PARD commit only from the left, so each token is
+predicted after the text on its left is written, except
+the tokens that PARD commits together in one pass.
+Over three benchmarks L2R breaks 0.21 Spanish
+words per 100 and PARD 0.42, against 0.17 for the
+AR model and 2.53 under Threshold (Table 3); the
+differences from Qwen2.5-7B are +0.05 [−0.03,
++0.13] and +0.25 [+0.18, +0.33]. PARD does this at
+1.76 tokens per pass in Spanish on MGSM, against
+1.71 for Threshold. We hypothesize that the writ-
+ten left context keeps word form, so a left-to-right
+planner that allows parallelism, like PARD, com-
+mits several tokens per pass and keeps word breaks
+low (Section 7 finds no detectable accuracy loss
+of PARD against the AR mode of NLD-3B across
+languages). The parallelism is not free: on FLO-
+RES+ the registered test of PARD minus L2R gives
++0.47 Spanish breaks per 100 words [+0.38, +0.56],
+above its registered margin of 0.25 breaks.
+Reading Table 3: parallelism costs accuracy
+only under confidence order.
+Under confidence
+order, committing several tokens costs accuracy:
+Spanish falls from 61.5% (Top-k, k = 1) to 52.0%
+(Threshold), and English from 76.5% to 73.0%,
+with an interval that reaches zero. From the left
+it costs almost nothing: 64.5% with L2R against
+63.5% with PARD in Spanish. So several tokens
+per step cost Spanish accuracy under confidence
+order but not from the left (interaction −8.5 points
+[−16.0, −1.0]; Table 9 in Appendix C; the two
+orders ran on different machines). The Spanish
+accuracy gap, however, stays in every row (Sec-
+tion 6).
+Relation to earlier work.
+Makarov et al. (2026)
+cross the same two choices for Fast-dLLM v2 in
+English on GSM8K (Cobbe et al., 2021). At our
+window of 8 tokens they report 84.8 for confidence
+order and 86.7 for the frontier with several tokens
+per step, against 73.0 and 83.5 here on problems
+of the same test set: both put the frontier first, and
+our lower confidence-order cell is unexplained (the
+machine is one candidate).
+6
+RQ3: Where Does the Remaining
+Accuracy Gap Come From?
+Question.
+PARD brings the Spanish word breaks
+of Fast-dLLM v2 close to the AR level, yet Spanish
+accuracy stays behind English. Does that remain-
+ing gap come from committing several tokens per
+pass, or is it already there when Fast-dLLM v2
+commits one token per pass from left to right? We
+call gap the English minus the Spanish accuracy
+on MGSM, in points, and extra gap the gap of a
+model minus the gap of its reference model.
+The gap is there with one token per pass.
+L2R
+and PARD share weights and block structure and
+differ only in tokens per pass. With PARD, Fast-
+dLLM v2 scores 20.0 points lower on MGSM
+in Spanish than in English (standard extractor).
+Of these points, 3.5 are already in Qwen2.5-7B-
+Instruct, the AR model it was built from, +15.0
+[+6.5, +23.5] appear with L2R, one token per pass,
+and +1.5 [−2.0, +5.5] more with PARD. Most of
+the gap is therefore not a cost of parallel commits:
+the converted model loses Spanish accuracy even
+when it writes one token at a time. We read the sign
+of this widening, not its size: it was registered as
+an estimate without a test after the PARD gap was
+known (Appendix A), and with our final-answer
+extractor it is +10.0 (Table 8 in Appendix C). On
+FLORES+, the extra gap of L2R over Qwen2.5-
+6
+
+
+===== page 7 =====
+7B is not detectable once outputs are scored on
+the translation itself rather than on a first line that
+may be a preamble (−0.65 chrF++ [−1.35, +0.03];
+Appendix C).
+Is it particular to this model? A newer dLLM.
+NLD-3B was trained for diffusion on far more data:
+300 billion tokens (Fu et al., 2026, stated for its
+model family), against about 1.31 billion for the
+conversion of Fast-dLLM v2 (Wu et al., 2025a). It
+also keeps an AR mode trained on the same data,
+so its two modes share weights and data and a
+difference between them belongs to the decoding
+mode. The data it adopts include Spanish: the
+pretraining set has a multilingual part in fifteen
+languages, Spanish among them (NVIDIA et al.,
+2025), and its public translated part holds 43.3
+billion Spanish tokens by our count (Appendix C),
+though how much of it NLD-3B sampled is not
+stated. Its gap is small and does not detectably
+widen with PARD: with the final-answer extractor
+it is +4.5 points in AR mode and +4.0 with PARD,
+a change of −0.5 [−6.0, +5.5], against gaps of
++18.5 and +21.5 for Fast-dLLM v2 with L2R and
+PARD under that extractor. The models also differ
+in size, source model and tokenizer.
+Three hypotheses for the wider gap of Fast-
+dLLM v2.
+We did not convert a model ourselves,
+so we cannot separate the causes. The first is the
+conversion data, which most likely held little or no
+Spanish: the Fast-dLLM v2 paper names no lan-
+guage and evaluates only English benchmarks (Wu
+et al., 2025a), and a language identifier found Span-
+ish in 0 of 1,600 records sampled from the public
+dataset it drew from (Appendix C), while the data
+NLD-3B adopts include Spanish. The second is
+the diffusion objective, which may discard knowl-
+edge of the AR model (Su et al., 2026), although
+the converted model of that study keeps substantial
+multilingual ability. The third is the attention to
+masked positions on the right inside a block, which
+AR decoding does not have.
+7
+RQ4: Eleven Languages and a
+Fine-Tuning Pilot
+Question.
+NLD-3B showed no wide Spanish gap
+(Section 6), so we examine it more closely. It de-
+codes with the same weights in AR mode, one
+token per forward pass, or in diffusion mode with
+PARD, several. Across the eleven languages of
+MGSM, does PARD lose accuracy against the AR
+mode, and does it commit as many tokens per pass
+in each? The paired differences were registered
+without a decision rule.
+Accuracy: no detectable loss, with wide inter-
+vals.
+Over the ten languages with usable outputs,
+PARD minus AR is +0.5 points [−1.2, +2.2]; sin-
+gle languages range from −3.0 to +6.0, with inter-
+vals reaching −10.0 (Figure 4a; Appendix F). Only
+Japanese has an interval that excludes zero (+6.0
+[+1.0, +11.0], in favor of PARD), one of ten uncor-
+rected comparisons. We drop Telugu, where the
+extractor finds no answer in 109 and 120 of 200 out-
+puts. Under a fixed k, NLD-3B degrades less than
+Fast-dLLM v2: at k = 4 it keeps 71.0% Spanish
+MGSM accuracy (86.0% in AR mode) and breaks
+2.78 Spanish words per 100, against 12.0% and
+7.24 for Fast-dLLM v2 (Table 12 in Appendix F).
+The dose is lighter in a block of 32 than in a sub-
+block of 8, and the extractors differ. On FLORES+
+into Spanish, PARD minus the AR mode is −16.0
+chrF++ by the first-line scorer, but most of these
+outputs open with a line that only announces the
+translation, so we do not read it as worse translation
+(Appendix G).
+Tokens per pass.
+The AR mode commits one
+token per forward pass; PARD commits 2.43 in
+English and 2.29 in Spanish, so per answer it needs
+0.42 and 0.45 times the passes of the AR mode.
+Languages whose questions need more tokens than
+English tend to get fewer tokens per pass (Fig-
+ure 4b), but the relation is imprecise: the regis-
+tered Spearman coefficient is −0.51 over eleven
+languages and −0.35 without Telugu (Appendix F).
+Tokens per pass also correlate +0.96 with the ac-
+curacy of the AR mode over nine languages, an
+alternative to token cost that we cannot separate.
+A fine-tuning pilot.
+Training can raise the tokens
+a dLLM commits per pass (Deschenaux and Gul-
+cehre, 2025; Chen et al., 2025; Najafgholizadeh,
+2026). We took greedy AR-mode answers of NLD-
+3B to 11,587 Spanish prompts (translated GSM8K
+training problems and instructions), filtered them,
+and trained low-rank adapters (Hu et al., 2021) on
+them by self-distillation from the AR mode (2.0
+million tokens, about 4 L4-hours per adapter). We
+trained two adapters to separate the effect of the
+Spanish text from that of training on the states
+PARD sees: M1 trains with the standard loss, mask-
+ing a random share of each block; M2 also masks,
+in half of the blocks, from a random frontier to the
+7
+
+
+===== page 8 =====
+−10
+−5
+0
+5
+10
+PARD minus AR, MGSM accuracy (points)
+Thai (AR 73.0)
+Bengali (AR 42.0)
+Swahili† (AR 10.5)
+Japanese (AR 69.5)
+Chinese (AR 76.0)
+Russian (AR 82.0)
+German (AR 79.5)
+French (AR 76.5)
+Spanish (AR 86.0)
+English (AR 90.5)
+← AR better
+PARD better →
+(a) Accuracy against the AR mode
+1.0
+1.2
+1.4
+1.6
+1.8
+2.0
+2.2
+Tokens of the MGSM question, relative to English
+1.50
+1.75
+2.00
+2.25
+2.50
+2.75
+Tokens committed per pass (PARD)
+English
+Spanish
+French
+German
+Russian
+Chinese
+Japanese
+Swahili†
+Bengali
+Thai
+† 55.0% of the PARD outputs
+reach the length cap
+(b) Tokens per pass
+Figure 4: NLD-3B on MGSM, PARD against the AR mode of the same weights (final-answer extractor; 95%
+bootstrap intervals; Telugu is left out). (a) Accuracy difference. (b) Tokens per pass against the tokens the questions
+need, relative to English. Spanish is blue, English orange and the other languages grey; most Swahili PARD outputs
+(dagger) are cut at the length cap.
+end of the block, as PARD sees it, with the drafter
+loss of the self-speculation of Fu et al. (2026) and
+the AR mode as teacher.
+On Spanish MGSM, M2 raises tokens per pass
+from 2.27 (M0, no adapter) to 3.08 (+0.81 [+0.74,
++0.88], 36%) with no detectable change in accuracy
+(+0.5 [−4.0, +4.5] points; Table 13 in Appendix G).
+Tuning raises the model’s confidence, and PARD
+commits more when the model is confident. The
+gain also appears in English, absent from the fine-
+tuning data, and is only slightly smaller (+0.72
+against +0.81, from 2.40 to 3.13), so Spanish, be-
+hind English before tuning, ends above untuned
+English and close to tuned English; we leave the
+reason for future work. MGSM is in-domain for
+the math prompts. Neither registered check passes
+(Appendix G): M2 gains +0.34 tokens per pass over
+M1, but an accuracy loss of 5 points against M1 is
+not ruled out, nor is forgetting in English. Speed in
+dLLMs depends on the task (Fayyaz et al., 2026),
+and the gain transfers little to translation, nearly
+absent from the fine-tuning data: on FLORES+
+into Spanish, tokens per pass change by +0.15 and
+chrF++ changes by −0.59 [−0.92, −0.27] on the
+extracted translation.
+8
+Conclusion
+Under confidence-ordered decoding, Spanish al-
+ready has more malformed words than English
+at one token per step (2.36 against 0.14 per 100
+words). Four tokens per step multiply both rates
+by a similar factor, so the absolute rise is larger
+in Spanish (+7.75; +0.16 with the threshold rule).
+Keeping the pieces of a word in separate steps low-
+ers the Spanish rate against a placebo, and commit-
+ting from the left brings it to the level of the AR
+model with L2R and slightly above it with PARD;
+we hypothesize that commit order is a second mech-
+anism. On MGSM a Spanish gap of +18.5 points
+(standard extractor) remains with one token per
+pass, +10.0 to +15.0 points wider than in the AR
+source model, so most of it is not a cost of parallel
+commits. With weights fixed, the diffusion mode
+of NLD-3B shows no detectable change of its gap
+or accuracy loss across ten languages. On MGSM,
+a small Spanish fine-tune raises tokens per pass by
+36% in Spanish, and almost as much in English,
+with no detectable accuracy change.
+Three practices follow: evaluate in more than
+one language; report a word-form check beside
+accuracy; and vary the order of commits and the
+number of tokens per step separately when com-
+paring planners. Future work should explain why
+a Spanish fine-tune also raises tokens per pass in
+English.
+Limitations
+1. Unvalidated word-break detector. Every
+word-form number depends on it, and the reg-
+istration makes the main contrast exploratory.
+It checks 88.0% of Spanish and 55.5% of
+English multi-token words, and on fluent
+Qwen2.5-7B text it flags 0.48 Spanish against
+3.91 English words per 100 multi-token words.
+Comparisons near that floor (the frontier plan-
+ners against Qwen2.5-7B, PARD against L2R
+on FLORES+, Threshold against one token
+per step) are uncertain without human labels,
+and recall is unmeasured; it may be lower
+in English, where a wrong token more often
+8
+
+
+===== page 9 =====
+forms a real word, which would inflate the
+Spanish excess. The direction of the fixed-k
+contrast should survive (Appendix B).
+2. A fixed k is a probe. At k = 4 the second
+pass of each sub-block of 8 positions must
+commit every position left, however low its
+confidence. At τ = 0.9 the Spanish-minus-
+English rise is +0.16 [−0.20, +0.49], inside
+our margin, so read +7.75 as forced paral-
+lelism, not a deployed decoder; we ran one τ
+and one window for Fast-dLLM v2.
+3. Language and tokenization. With two lan-
+guages we cannot separate Spanish from its
+tokenization, and our word definition fails for
+Chinese, Japanese and Thai.
+4. Benchmarks that are not parallel.
+IFE-
+val_es differs from IFEval in its instruction
+lists, yet IFEval weighs most in pooled rates,
+and FLORES+ cells differ in translation direc-
+tion as well as output language.
+5. Unvalidated MGSM extractors. They dis-
+agree on 27 of 200 English outputs of
+Qwen2.5-7B, were not checked on Spanish
+number formats or on the scripts of eleven
+languages, and NLD-3B uses the final-answer
+one alone. We read the sign of the widening
+in Section 6 (+10.0 to +15.0), not its size.
+6. Run variation and machines.
+Intervals
+cover item sampling only.
+Two runs of
+one model and decoder under different code
+revisions and batch composition differ by
+−2.0 points of Spanish accuracy. The arms
+against plain Top-k, the order effects, PARD
+against Threshold and Qwen2.5-7B against
+the confidence rows cross machines, and our
+confidence-order English cell is below that of
+Makarov et al. (2026) for an unknown reason.
+7. Small samples. With 200 items, the inter-
+vals of ONE-PER-WORD minus the placebo
+([−1.0, +14.5]), L2R minus PARD in Spanish
+accuracy ([−2.5, +5.0]) and the NLD-3B gap
+change ([−6.0, +5.5]) each allow five points
+or more.
+8. Predicted word boundaries. The prediction
+matches the final words for 86.7% of Spanish
+candidate tokens (Appendix E).
+9. Passes are not time. In the one wall-clock
+comparison with an AR model (48 items,
+one run, batch size 16), Fast-dLLM v2 with
+Threshold ran 1.00 times as fast as Qwen2.5-
+7B in English and 0.69 in Spanish (Ap-
+pendix D).
+10. Model families differ at once. Fast-dLLM v2
+and NLD-3B differ in size, source model, data,
+tokenizer, window, batch size and extractor,
+and NLD-3B is compared with its own AR
+mode, which tests the decoding mode, not
+joint training.
+11. The fine-tune is a pilot. It has one seed,
+one task and a protocol never frozen, and its
+checks do not rule out a quality loss.
+12. Late and adverse registrations. We wrote
+the plan of Section 6 after the PARD accuracy
+was known, and PARD breaks more words
+than L2R on FLORES+ (+0.47); at k = 8,
+where 80.3% of the Spanish samples loop, the
+registered secondary contrast is −0.53 [−1.00,
+−0.03], against the direction of the main one,
+and we do not read it as a result about word
+form. Appendix A lists the deviations.
+References
+Orevaoghene Ahia, Sachin Kumar, Hila Gonen, Jungo
+Kasai, David Mortensen, Noah Smith, and Yulia
+Tsvetkov. 2023. Do all languages cost the same?
+tokenization in the era of commercial language mod-
+els. In Proceedings of the 2023 Conference on Em-
+pirical Methods in Natural Language Processing,
+pages 9904–9923, Singapore. Association for Com-
+putational Linguistics.
+Marianne Arriola, Aaron Gokaslan, Justin T. Chiu, Zhi-
+han Yang, Zhixuan Qi, Jiaqi Han, Subham Sekhar
+Sahoo, and Volodymyr Kuleshov. 2025. Block diffu-
+sion: Interpolating between autoregressive and diffu-
+sion language models. Preprint, arXiv:2503.09573.
+ArXiv comment: "ICLR 2025 Oral. We provide the
+code at this https URL".
+Iskander Azangulov, Teodora Pandeva, Niranjani
+Prasad, Javier Zazo, and Sushrut Karmalkar. 2025.
+Parallel sampling from masked diffusion models
+via conditional independence testing.
+Preprint,
+arXiv:2510.21961.
+Stella Biderman, Hailey Schoelkopf, Lintang Sutawika,
+Leo Gao, Jonathan Tow, Baber Abbasi, Alham Fikri
+Aji, Pawan Sasanka Ammanamanchi, Sidney Black,
+Jordan Clive, Anthony DiPofi, Julen Etxaniz, Ben-
+jamin Fattori, Jessica Zosa Forde, Charles Foster,
+9
+
+
+===== page 10 =====
+Jeffrey Hsu, Mimansa Jaiswal, Wilson Y. Lee, Hao-
+nan Li, and 11 others. 2026.
+Lessons from the
+trenches on reproducible evaluation of language mod-
+els. Preprint, arXiv:2405.14782.
+Laurie Burchell, Jean Maillard, Antonios Anastasopou-
+los, Christian Federmann, Philipp Koehn, and Skyler
+Wang. 2024. Findings of the WMT 2024 shared
+task of the open language data initiative. In Proceed-
+ings of the Ninth Conference on Machine Translation,
+pages 110–117, Miami, Florida, USA. Association
+for Computational Linguistics.
+Zigeng Chen, Gongfan Fang, Xinyin Ma, Ruonan Yu,
+and Xinchao Wang. 2025. dparallel: Learnable paral-
+lel decoding for dllms. Preprint, arXiv:2509.26488.
+Karl Cobbe, Vineet Kosaraju, Mohammad Bavarian,
+Mark Chen, Heewoo Jun, Lukasz Kaiser, Matthias
+Plappert, Jerry Tworek, Jacob Hilton, Reiichiro
+Nakano, Christopher Hesse, and John Schulman.
+2021. Training verifiers to solve math word prob-
+lems. Preprint, arXiv:2110.14168.
+Justin Deschenaux and Caglar Gulcehre. 2025. Beyond
+autoregression: Fast llms via self-distillation through
+time. Preprint, arXiv:2410.21035.
+Rotem Dror, Gili Baumer, Segev Shlomov, and Roi
+Reichart. 2018. The hitchhiker’s guide to testing sta-
+tistical significance in natural language processing.
+In Proceedings of the 56th Annual Meeting of the
+Association for Computational Linguistics (Volume
+1: Long Papers), pages 1383–1392, Melbourne, Aus-
+tralia. Association for Computational Linguistics.
+Mohsen Fayyaz, Ali Modarressi, Daniel Israel, Lucas
+Bandarkar, and Nanyun Peng. 2026. Diffusion lan-
+guage models change speed across tasks and lan-
+guages. Preprint, arXiv:2610.25835.
+Yonggan Fu, Lexington Whalen, Abhinav Garg,
+Chengyue Wu, Maksim Khadkevich, Nicolai Os-
+wald, Enze Xie, Daniel Egert, Sharath Turuvekere
+Sreenivas, Shizhe Diao, Chenhan Yu, Ye Yu, Wei-
+jia Chen, Sajad Norouzi, Jingyu Liu, Shiyi Lan,
+Ligeng Zhu, Jin Wang, Jindong Jiang, and 7
+others. 2026.
+Nemotron-labs-diffusion:
+A tri-
+mode language model unifying autoregressive, dif-
+fusion, and self-speculation decoding.
+Preprint,
+arXiv:2607.05722.
+Jiatao Gu, James Bradbury, Caiming Xiong, Vic-
+tor O. K. Li, and Richard Socher. 2018.
+Non-
+autoregressive neural machine translation. Preprint,
+arXiv:1711.02281. ArXiv comment: "Accepted by
+ICLR 2018".
+Kai Syun Hou and James Kwok. 2026. Rethinking the
+generation order of block diffusion language models.
+Preprint, arXiv:2607.24306.
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan
+Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang, and
+Weizhu Chen. 2021. Lora: Low-rank adaptation of
+large language models. Preprint, arXiv:2106.09685.
+Wonjun Kang, Kevin Galim, Seunghyuk Oh, Minjae
+Lee, Yuchen Zeng, Shuibai Zhang, Coleman Hooper,
+Yuezhou Hu, Hyung Il Koo, Nam Ik Cho, and Kang-
+wook Lee. 2026.
+Parallelbench: Understanding
+the trade-offs of parallel decoding in diffusion llms.
+Preprint, arXiv:2510.04767. ArXiv comment: "Ac-
+cepted at ICLR 2026".
+Bumjun Kim, Dongjae Jeon, Moongyu Jeon, and Al-
+bert No. 2026. Dapd: Dependency-aware parallel
+decoding via attention for diffusion llms. Preprint,
+arXiv:2603.12996. ArXiv comment: "Accepted at
+ICML 2026".
+Philipp Koehn. 2004. Statistical significance tests for
+machine translation evaluation. In Proceedings of the
+2004 Conference on Empirical Methods in Natural
+Language Processing, pages 388–395, Barcelona,
+Spain. Association for Computational Linguistics.
+Junhyeok Lee and Kyu Sung Choi. 2026.
+Intent-
+triggered anchoring for multi-token format units
+in parallel decoding of diffusion language models.
+Preprint, arXiv:2610.16516.
+Pengxiang Li, Dilxat Muhtar, Tianlong Chen, Lu Yin,
+and Shiwei Liu. 2026. Why diffusion language mod-
+els struggle with truly parallel (non-autoregressive)
+decoding? Preprint, arXiv:2602.23225.
+Alexander H. Liu, Kartik Khandelwal, Sandeep Sub-
+ramanian, Victor Jouault, Abhinav Rastogi, Adrien
+Sadé,
+Alan Jeffares,
+Albert Jiang,
+Alexandre
+Cahill, Alexandre Gavaudan, Alexandre Sablayrolles,
+Amélie Héliou, Amos You, Andy Ehrenberg, Andy
+Lo, Anton Eliseev, Antonia Calvi, Avinash Soori-
+yarachchi, Baptiste Bout, and 101 others. 2026.
+Ministral 3. Preprint, arXiv:2601.08584.
+Omer Luxembourg, Haim Permuter, and Eliya Nach-
+mani. 2026.
+Plan for speed: Dilated scheduling
+for masked diffusion language models.
+Preprint,
+arXiv:2506.19037. ArXiv comment: "Accepted at
+ICML 2026".
+Roman Makarov, Zhe Xu, and Jian Kang. 2026. Fast at
+the frontier, wrong at the fallback: A commit-level
+analysis of threshold decoding in diffusion language
+models. Preprint, arXiv:2611.20693.
+Amin Najafgholizadeh. 2026. Train the sampler you
+run:
+Few-step masked diffusion language mod-
+els via mixture-likelihood fine-tuning.
+Preprint,
+arXiv:2611.02666.
+Zanlin Ni, Shenzhi Wang, Yang Yue, Tianyu Yu, Weilin
+Zhao, Yeguo Hua, Tianyi Chen, Jun Song, Cheng Yu,
+Bo Zheng, and Gao Huang. 2026. The flexibility trap:
+Rethinking the value of arbitrary order in diffusion
+language models. Preprint, arXiv:2601.15165.
+Shen Nie, Fengqi Zhu, Zebin You, Xiaolu Zhang,
+Jingyang Ou, Jun Hu, Jun Zhou, Yankai Lin, Ji-Rong
+Wen, and Chongxuan Li. 2025. Large language dif-
+fusion models. Preprint, arXiv:2502.09992.
+10
+
+
+===== page 11 =====
+NVIDIA, Aarti Basant, Abhijit Khairnar, Abhijit
+Paithankar, Abhinav Khattar, Adithya Renduchin-
+tala, Aditya Malte, Akhiad Bercovich, Akshay Haz-
+are, Alejandra Rico, Aleksander Ficek, Alex Kon-
+dratenko, Alex Shaposhnikov, Alexander Bukharin,
+Ali Taghibakhshi, Amelia Barton, Ameya Sunil Ma-
+habaleshwarkar, Amy Shen, Andrew Tao, and 197
+others. 2025. Nvidia nemotron nano 2: An accurate
+and efficient hybrid mamba-transformer reasoning
+model. Preprint, arXiv:2508.14444.
+Fred Zhangzhi Peng, Zachary Bezemek, Sawan Patel,
+Jarrid Rector-Brooks, Sherwood Yao, Avishek Joey
+Bose, Alexander Tong, and Pranam Chatterjee. 2026.
+Path planning for masked diffusion model sampling.
+Preprint, arXiv:2502.03540.
+Aleksandar Petrov, Emanuele La Malfa, Philip H. S.
+Torr, and Adel Bibi. 2023.
+Language model to-
+kenizers introduce unfairness between languages.
+Preprint, arXiv:2305.15425.
+Maja Popovi´c. 2017. chrF++: words helping charac-
+ter n-grams. In Proceedings of the Second Confer-
+ence on Machine Translation, pages 612–618, Copen-
+hagen, Denmark. Association for Computational Lin-
+guistics.
+Matt Post. 2018. A call for clarity in reporting BLEU
+scores. In Proceedings of the Third Conference on
+Machine Translation: Research Papers, pages 186–
+191, Brussels, Belgium. Association for Computa-
+tional Linguistics.
+Qwen, An Yang, Baosong Yang, Beichen Zhang,
+Binyuan Hui, Bo Zheng, Bowen Yu, Chengyuan
+Li, Dayiheng Liu, Fei Huang, Haoran Wei, Huan
+Lin, Jian Yang, Jianhong Tu, Jianwei Zhang, Jianxin
+Yang, Jiaxi Yang, Jingren Zhou, Junyang Lin, and
+24 others. 2025. Qwen2.5 technical report. Preprint,
+arXiv:2412.15115.
+Joshua Chaz Rivera, Vincent Gripon, and Bastien Pasde-
+loup. 2026. Idiomatic blind spots in discrete diffusion
+models. In The Proceedings of the Third Workshop
+on Uncertainty-Aware NLP, pages 81–93, Budapest,
+Hungary. Association for Computational Linguistics.
+Phillip Rust, Jonas Pfeiffer, Ivan Vuli´c, Sebastian Ruder,
+and Iryna Gurevych. 2021. How good is your tok-
+enizer? on the monolingual performance of multilin-
+gual language models. In Proceedings of the 59th
+Annual Meeting of the Association for Computational
+Linguistics and the 11th International Joint Confer-
+ence on Natural Language Processing (Volume 1:
+Long Papers), pages 3118–3135, Online. Association
+for Computational Linguistics.
+Subham Sekhar Sahoo, Marianne Arriola, Yair Schiff,
+Aaron Gokaslan, Edgar Marroquin, Justin T Chiu,
+Alexander Rush, and Volodymyr Kuleshov. 2024.
+Simple and effective masked diffusion language mod-
+els. Preprint, arXiv:2406.07524. ArXiv comment:
+"NeurIPS 2024. We provide the code at this https
+URL".
+Freda Shi, Mirac Suzgun, Markus Freitag, Xuezhi Wang,
+Suraj Srivats, Soroush Vosoughi, Hyung Won Chung,
+Yi Tay, Sebastian Ruder, Denny Zhou, Dipanjan
+Das, and Jason Wei. 2022. Language models are
+multilingual chain-of-thought reasoners. Preprint,
+arXiv:2210.03057.
+Xingyu Su, Jacob Helwig, Shubham Parashar, Atharv
+Chagi, Lakshmi Jotsna, Degui Zhi, James Caver-
+lee,
+Dileep Kalathil,
+and Shuiwang Ji. 2026.
+Data-efficient autoregressive-to-diffusion language
+models via on-policy distillation.
+Preprint,
+arXiv:2606.06712.
+NLLB Team, Marta R. Costa-jussà, James Cross, Onur
+Çelebi, Maha Elbayad, Kenneth Heafield, Kevin Hef-
+fernan, Elahe Kalbassi, Janice Lam, Daniel Licht,
+Jean Maillard, Anna Sun, Skyler Wang, Guillaume
+Wenzek, Al Youngblood, Bapi Akula, Loic Barrault,
+Gabriel Mejia Gonzalez, Prangthip Hansanti, and
+20 others. 2022.
+No language left behind: Scal-
+ing human-centered machine translation. Preprint,
+arXiv:2207.04672.
+Emiel van Miltenburg, Chris van der Lee, and Emiel
+Krahmer. 2021. Preregistering NLP research. In
+Proceedings of the 2021 Conference of the North
+American Chapter of the Association for Computa-
+tional Linguistics: Human Language Technologies,
+pages 613–623, Online. Association for Computa-
+tional Linguistics.
+Chengyue Wu, Hao Zhang, Shuchen Xue, Shizhe
+Diao, Yonggan Fu, Zhijian Liu, Pavlo Molchanov,
+Ping Luo, Song Han, and Enze Xie. 2025a. Fast-
+dllm v2: Efficient block-diffusion llm.
+Preprint,
+arXiv:2509.26328.
+Chengyue Wu, Hao Zhang, Shuchen Xue, Zhijian Liu,
+Shizhe Diao, Ligeng Zhu, Ping Luo, Song Han, and
+Enze Xie. 2025b. Fast-dllm: Training-free accel-
+eration of diffusion llm by enabling kv cache and
+parallel decoding. Preprint, arXiv:2505.22618.
+Yaowen Xu and Ming Cai. 2026.
+Diagnosing sub-
+word boundary conflicts in diffusion language models
+through sentence simplification. In Findings of the
+Association for Computational Linguistics: EMNLP
+2026, pages 17196–17212, Budapest, Hungary. As-
+sociation for Computational Linguistics.
+Dayuan Zhao and Yiduo Guo. 2026. Any-order in the-
+ory, left-to-right in practice: The autoregressive un-
+derpinnings of dLLMs. In Findings of the Associa-
+tion for Computational Linguistics: EMNLP 2026,
+pages 50571–50580, Budapest, Hungary. Association
+for Computational Linguistics.
+Jeffrey Zhou, Tianjian Lu, Swaroop Mishra, Siddhartha
+Brahma, Sujoy Basu, Yi Luan, Denny Zhou, and
+Le Hou. 2023. Instruction-following evaluation for
+large language models. Preprint, arXiv:2311.07911.
+11
+
+
+===== page 12 =====
+A
+Registration and Deviations
+We call an analysis registered when its estimand,
+data and rule were written in a dated file before
+the runs. A test also has a margin and a decision
+rule; an estimate has an interval only. A checkpoint
+is a stage of an experiment after which a person
+read the results before the next jobs started, and a
+saved training state is a snapshot. Everything not
+in Table 4 is exploratory, and the main contrast is
+exploratory for a second reason: the detector has
+no human labels (Appendix B).
+The plans are dated files in our repository, not
+entries of a public registry. An AI coding assistant
+drafted them from the first author’s decisions; four
+of the six carry the header “draft”, and only the first
+preregistration names a reviewer, its approver.
+Deviations.
+The registration’s deviation table
+was never filled in. Table 5 is the first complete list,
+with dates.
+The NLD-3B predictions.
+The NLD-3B plan
+wrote five predictions before its run; their scor-
+ing rule was unreviewed, so we read them without
+scoring. P1, that L2R stays within three points of
+the AR mode, holds in point estimates. P2, that
+k = 4 loses accuracy against L2R and no more
+in Spanish than in English, fails: k = 4 loses in
+both languages, and by point estimates the Spanish
+loss is larger. P3, that the Spanish breaks at k = 4
+stay below those of Fast-dLLM v2, holds with un-
+paired intervals (2.78 against 7.24 per 100 words
+on MGSM). P4, that PARD sits further from the
+AR mode in Bengali, Swahili and Telugu than in
+German, Spanish, French, Japanese and Chinese,
+does not hold, and P5, that tokens per pass fall as
+token cost rises, has the predicted sign (Section 7).
+B
+The Word-Break Detector
+The detector is ours, and no human has validated
+it.
+Words and checks.
+A word is a maximal run
+of Unicode letters; hyphens and apostrophes end
+words. Text ends at end-of-text (FLORES+: first
+line). A word is checked when two or more of its
+tokens carry text and no skip applies: a digit, URL,
+LaTeX, markup or code in its chunk, an acronym,
+or a capitalised word inside a sentence. Skipped
+words stay in the denominator; special tokens and
+other-script words leave the count. The 28 IFEval
+pairs asking for another language are left out of
+word breaks.
+Known, foreign, splice and non-words.
+A
+checked word is known when its language’s dic-
+tionary accepts it (Spanish: twenty-two regional
+Hunspell dictionaries; English: US and GB) or its
+Zipf frequency in wordfreq 3.1.1 is at least 1.5,
+untuned (2.0 is a sensitivity). An unknown word
+known in the other language is foreign, not a break.
+A splice is an unknown word that divides at a token
+boundary into two parts of at least 2 characters: the
+second part ends a known word of the output, the
+first starts a known word (in the output, or with
+Zipf frequency at least 3.0), and no known word of
+the output starts with the first part and ends with
+the second. Other unknown words are non-words,
+such as “sancada” in Figure 1.
+Duplicates, rate and loops.
+A duplicate repeats
+the previous word, ignoring case, with only whites-
+pace or punctuation between; duplicates outrank
+splices, and splices outrank non-words. The rate is
+non-words plus splices per 100 words. A repetition
+loop is a sample whose duplicates are at least 15%
+of its words, an uncalibrated cut. Loops lower the
+rate, more in Spanish (28.3% against 16.7% of sam-
+ples at k = 4), so they should shrink the contrast
+(a hypothesis). Table 6 gives the contrast without
+loops, without capped outputs and under the other
+variants.
+Validation.
+The plan asks for precision and recall
+of at least 0.80 and agreement of at least 0.60, per
+language. On 11 November we drew unlabelled
+sheets of 100 flagged and 50 unflagged words per
+language; the plan asked for 400 to 800, so recall
+is not estimated.
+Coverage and floor.
+At k = 4 the detector
+checks 88.0% of Spanish and 55.5% of English
+multi-token words. On Qwen2.5-7B, the AR con-
+trol, it flags 0.48 Spanish and 3.91 English words
+per 100 multi-token words; these are false alarms
+if Qwen2.5-7B has no real breaks; neither says any-
+thing about recall. The rises are +8.21 (Spanish)
+and +0.46 (English) per 100 words; a large preci-
+sion or recall gap would be needed to produce that
+difference (a hypothesis).
+C
+Results per Benchmark
+Table 7 gives the score and word-break rate per
+benchmark, planner and language. IFEval rates
+12
+
+
+===== page 13 =====
+Plan and status
+Registered
+Reported as
+Sections
+Preregistration, 2
+November; header
+“draft”
+Word-break rise from k = 1 to k = 4: five
+Holm-corrected tests with margins; score tests;
+k = 2 and k = 8 secondary; three grouping
+tests at k = 4; human validation as
+precondition
+Pooled contrast (next row),
+exploratory; scores and grouping
+descriptive; k = 2 and k = 8
+(Table 6), the all-subtype metric
+(Table 5)
+4, 5
+Checkpoint plan, 6
+November; changed 9 to
+10 November
+One pooled contrast with the interval rule;
+scores and grouping descriptive; non-words
+plus splices
+The released table says Yes; we
+say exploratory, as the
+preregistration requires without
+validation
+4
+Plan, 18 November,
+revised 20 November;
+header “draft”; written
+after the PARD MGSM
+and IFEval runs
+FLORES+ tests of scores (threshold 1 chrF++)
+and word breaks (margin 0.25), each with an
+interaction; estimates on MGSM and IFEval
+All four tests (Section 5,
+Appendix C); the extra gaps of
+Section 6 are planned estimates
+without a test, written after the
+PARD gap was known
+5, 6
+Plan, headed “frozen”,
+28 November
+Paired decoder-minus-AR differences, no
+labels; a gate for L2R; five predictions
+As registered; gate read “skip”;
+predictions read, not scored
+7
+Plan, 3 December;
+header “draft, not
+frozen”
+M2 against M1 in tokens per pass, accuracy at
+most 5 points lower; English check against M0;
+snapshots; threshold sweep
+Both checks reported as verdicts
+of an unfrozen plan; sweep run
+with the deviations of Table 5
+(Appendix G)
+7
+Plan, 9 December;
+header “draft”
+Reruns on a new machine: replicates across
+machines, word breaks in five languages, and
+the sweep above with M0 at two more
+thresholds
+Only the sweep and its replicate
+7
+Table 4: Registration documents and their dates.
+leave out the 28 pairs that ask for another response
+language (Appendix B).
+Protocol.
+Prompts use the chat template of each
+model as one user message, and Qwen2.5-7B re-
+ceives the prompt ids of Fast-dLLM v2. MGSM
+uses the native chain-of-thought prompt with no
+examples. Outputs are capped at 512 tokens on
+MGSM, 128 on FLORES+ and 1,280 on IFEval.
+In IFEval_es the response language differs in 18 of
+31 response-language instructions, so planners are
+compared within a language.
+Truncation.
+Pooled over the benchmarks, 8.7%
+of Spanish and 3.6% of English outputs reach the
+cap without a stop token at k = 1, and 45.8% and
+30.0% at k = 4. Table 6 gives the contrast without
+these pairs.
+The LLaDA-8B dose.
+We ran LLaDA-8B on a
+random quarter of the main items as a descriptive
+check (Appendix A). One block as long as the cap
+is decoded with end-of-text confidence suppressed,
+and the steps are the cap (lower dose) or a quarter
+of it (higher dose). Table 2 gives the rises.
+Preambles.
+Some FLORES+ outputs open with
+an announcement such as “Claro, aquí tienes la
+traducción al español:”, which the first-line scorer
+cuts. A heuristic calls an output a preamble when
+its first line ends with a colon and more text follows.
+The translation itself (Section 6), which we call the
+translation line, is then the first non-empty line after
+it, and otherwise the first line. 15.9% of the Spanish
+outputs of Fast-dLLM v2 with L2R open with a
+preamble, against 2.1% for Qwen2.5-7B, and the
+extra gap of L2R over Qwen2.5-7B is +4.05 chrF++
+[+2.67, +5.45] by the first line and −0.65 [−1.35,
++0.03] by the translation line. Checked by eye on a
+few items, with no measured precision.
+Extractors.
+The final-answer extractor takes the
+last boxed number or else, in the last sentence with
+a number, the last bold number, the first number
+after the last equals sign or the first number of that
+sentence. The extractors disagree on 27 of 200
+English outputs of Qwen2.5-7B: 3 are right only
+under the standard one and 24 only under the final-
+answer one. NLD-3B ends its answers in LaTeX
+markup, so the final-answer extractor alone is right
+on 103 Spanish and 163 English AR outputs, and
+on 112 and 169 outputs with PARD; the standard
+extractor alone is never right. Table 8 gives the gap
+under both.
+Conversion data.
+We read twenty consecutive
+records at each of ten random byte offsets in eight
+13
+
+
+===== page 14 =====
+Item
+Registered and done
+Decided
+Metric
+Registered: all subtypes, repeats counted as breaks. Done: non-words plus
+splices, repeats reported apart; the 28 IFEval pairs that ask for another
+language excluded from word breaks; Zipf threshold 1.5, not tuned. All
+subtypes, no exclusion: +13.92 [+9.24, +18.53].
+9 to 10 November, after
+the pilot and before the
+main runs
+Validation and
+rule
+Registered: labels with precision 0.80 and agreement 0.60; five Holm tests.
+Done: no labels; one pooled interval rule, labelled exploratory; 50 unflagged
+words per language cannot estimate recall.
+Rule on 6 November,
+before the pilot
+Scores and
+grouping
+Registered: score tests; grouping at k = 4 of ONE-PER-WORD against plain
+Top-k, NO-ADJACENT-PAIR and the placebo. Done: descriptive;
+RANDOM-PACED added; grouping at k = 2; placebo at k = 2. At k = 4,
+ONE-PER-WORD minus plain Top-k is −7.17 [−8.65, −5.75] across
+machines; ONE-PER-WORD minus RANDOM-PACED is −4.42 [−5.74,
+−3.15] on one machine.
+Descriptive on 6
+November; k = 2 on
+12 November, after the
+main results (post hoc)
+Machines
+Registered: a replicate of the PARD MGSM run to show agreement across
+machines. Done: one machine; 400 of 400 outputs identical, determinism
+only. Five comparisons cross machines.
+Not dated
+Model, batch,
+LLaDA-8B
+Registered: the 8B model behind a gate; batch size one; LLaDA-8B in the
+tests. Done: 3B; one batch size per model (16 for Fast-dLLM v2 and
+Qwen2.5-7B, 32 for NLD-3B); LLaDA-8B descriptive, on a random quarter.
+Not dated
+Not reported or
+run
+Registered: an item-averaged rate; IFEval without language and length
+instructions; AR-gap questions; matched-cost frontiers; second-tier grouping.
+Done: none reported or run.
+n/a
+NLD-3B
+Registered: a gate for L2R; five predictions; Spearman. Done: gate applied
+after the first checkpoint and read “skip”; the rise from k = 2 to k = 4
+reported in place of L2R to k = 4; Pearson beside Spearman.
+Gate as planned;
+substitutions not dated
+Fine-tune
+Registered: a freeze condition with written predictions by two people. Done:
+dropped; only the AI assistant’s predictions predate the results. Threshold
+sweep on another machine, with M0 also at two lower thresholds. Not done:
+blinded audit and human correction of the M2 verdict; M1 timing.
+4 December, after
+training; sweep cells 9
+December, before the
+run
+Table 5: Deviations from the registration and its companion plans. “Not dated”: the plans give no date.
+Variant
+Contrast
+Main, k = 1 to k = 4
++7.75 [+6.50, +9.04]
+Zipf threshold 2.0
++8.12 [+6.84, +9.43]
+Without pairs with a loop
++10.43 [+8.42, +12.50]
+Without pairs at the length cap
++7.47 [+6.88, +8.07]
+k = 1 to k = 2
++6.01 [+5.20, +6.90]
+k = 1 to k = 8
+−0.53 [−1.00, −0.03]
+Table 6: Sensitivities of the pooled contrast (Fast-
+dLLM v2, Spanish minus English, 95% intervals). Only
+k = 8 changes the sign (IFEval negative; MGSM and
+FLORES+ positive); loop and cap rows condition on
+outputs.
+files of the public Llama-Nemotron dataset (1,600
+records) and labelled them with langdetect on their
+first two thousand characters. Spanish appears in
+0 records. The sample is clustered, so the rule-
+of-three bound is rough, and the check describes
+that dataset, not the subset Fast-dLLM v2 was
+converted on. Fast-dLLM v2 answers in Spanish:
+97.0% of its L2R MGSM answers pass a language
+check.
+Training data of NLD-3B.
+NLD-3B adopts
+the pretraining dataset of Nemotron Nano 2
+(Fu et al., 2026), whose multilingual part cov-
+ers fifteen languages,
+Spanish among them
+(NVIDIA et al., 2025).
+We counted the lan-
+guages of the public translated question-answer
+part of that dataset (Translated-Diverse-QA in
+nvidia/Nemotron-CC-v2, 15 languages) from file
+metadata and a sample of documents per language.
+Spanish has 47.9 million documents and 43.3 [42.1,
+45.0] billion tokens with the NLD-3B tokenizer,
+7.7% of the part (interval: bootstrap over the sam-
+pled row groups). Which share of the dataset NLD-
+3B sampled is not stated.
+Registered FLORES+ contrasts.
+On MGSM,
+the registered estimate of L2R minus PARD in
+Spanish accuracy is +1.0 points [−2.5, +5.0].
+On FLORES+, L2R minus PARD in Spanish is
++0.40 chrF++ [+0.29, +0.50], above zero but un-
+der the threshold of 1 point. The registered word-
+break test of PARD minus L2R in Spanish on
+FLORES+ is +0.47 breaks per 100 words [+0.38,
+14
+
+
+===== page 15 =====
+Score
+Word breaks per 100 words
+Benchmark
+Planner
+es
+en
+es
+en
+MGSM (accuracy, %)
+Top-k, k = 1
+61.5 [55.0, 68.0]
+76.5 [70.5, 82.0]
+0.67
+0.02
+Top-k, k = 4
+12.0 [7.5, 16.5]
+41.5 [34.5, 48.5]
+7.24
+0.33
+Threshold
+52.0 [45.0, 59.0]
+73.0 [66.5, 79.0]
+0.87
+0.03
+L2R
+64.5 [57.5, 71.0]
+83.0 [77.5, 88.0]
+0.06
+0.00
+PARD
+63.5 [56.5, 70.0]
+83.5 [78.0, 88.5]
+0.21
+0.01
+Qwen2.5-7B-Instruct (AR) 75.5 [69.5, 81.5]
+79.0 [73.0, 84.5]
+0.05
+0.03
+FLORES+ (chrF++)
+Top-k, k = 1
+45.59 [44.72, 46.45] 52.84 [52.01, 53.68]
+2.00
+0.14
+Top-k, k = 4
+30.79 [30.09, 31.49] 44.53 [43.75, 45.31] 10.23
+0.75
+Threshold
+44.97 [44.10, 45.83] 52.68 [51.84, 53.51]
+2.46
+0.16
+L2R
+43.55 [42.50, 44.57] 52.54 [51.65, 53.41]
+0.34
+0.05
+PARD
+43.15 [42.12, 44.15] 52.37 [51.47, 53.24]
+0.81
+0.07
+Qwen2.5-7B-Instruct (AR) 50.18 [49.46, 50.89] 55.12 [54.19, 56.04]
+0.38
+0.09
+IFEval (strict accuracy, %) Top-k, k = 1
+49.7 [45.2, 54.2]
+64.0 [59.7, 68.2]
+2.74
+0.17
+Top-k, k = 4
+30.5 [26.5, 34.6]
+42.4 [38.1, 46.6]
+11.00
+0.62
+Threshold
+47.9 [43.4, 52.3]
+64.0 [59.7, 68.2]
+2.87
+0.17
+L2R
+52.3 [47.9, 56.8]
+65.4 [61.1, 69.5]
+0.22
+0.07
+PARD
+51.7 [47.5, 56.2]
+65.4 [61.1, 69.7]
+0.38
+0.10
+Qwen2.5-7B-Instruct (AR) 66.2 [61.9, 70.3]
+74.1 [70.3, 78.0]
+0.14
+0.34
+Table 7: Task score and word breaks per benchmark for Fast-dLLM v2 under each planner, and for its AR source
+model, in Spanish (es) and English (en), with the 95% bootstrap interval (unpaired) of each score. MGSM accuracy
+uses the standard extractor. Fast-dLLM v2 ran at batch size 16 and Qwen2.5-7B at 16, on 200 MGSM, 962
+FLORES+ and 491 IFEval item pairs; the word-break rates of IFEval leave out the 28 pairs that ask for a response
+in another language. FLORES+ is scored on the text before the first newline (Section 6).
+Final-answer extractor
+Standard extractor
+Model, decoder
+es
+en
+Gap (en −es)
+Extra gap
+Gap (en −es)
+Extra gap
+Qwen2.5-7B-Instruct, AR
+81.0
+89.5
++8.5 [+3.0, +14.0]
+reference
+3.5 [−2.0, 9.5]
+reference
+Fast-dLLM v2, L2R
+67.0
+85.5
++18.5 [+11.5, +25.5]
++10.0 [+1.5, +18.5]
+18.5 [11.5, 25.5]
++15.0 [+6.5, +23.5]†
+Fast-dLLM v2, PARD
+65.0
+86.5
++21.5 [+14.5, +28.5]
++13.0 [+4.5, +21.5]
+20.0 [13.0, 27.0]
++16.5 [+8.0, +24.5]†
+NLD-3B, AR
+86.0
+90.5
++4.5 [−0.5, +10.0]
+reference
+n/a
+n/a
+NLD-3B, L2R
+86.5
+89.5
++3.0 [−0.5, +7.0]
+−1.5 [−7.0, +4.5]
+n/a
+n/a
+NLD-3B, PARD
+85.5
+89.5
++4.0 [+0.5, +8.0]
+−0.5 [−6.0, +5.5]
+n/a
+n/a
+Table 8: MGSM accuracy (%) of Spanish (es) and English (en), 200 item pairs per row. Gap is English minus
+Spanish in points; extra gap is the gap of the row minus that of its reference: Qwen2.5-7B-Instruct, the AR model
+that Fast-dLLM v2 was converted from, for Fast-dLLM v2, and the same weights in AR mode for NLD-3B. The
+left block uses the final-answer extractor, which NLD-3B needs: the standard extractor disagrees with it on 163 of
+200 English outputs of NLD-3B in AR mode. The right block uses the standard extractor, as Table 3 does. Neither
+extractor is validated. Intervals are 95% paired bootstrap intervals. All estimates are exploratory except the two
+marked †, planned estimates without a test, written after the PARD gap was known. The extra gap of Fast-dLLM v2
+is above zero under both extractors and both decoders; for NLD-3B we detect none, and the interval of PARD
+against its AR mode excludes an extra gap above +5.5. From Qwen2.5-7B to Fast-dLLM v2 with L2R, Spanish
+accuracy changes by −11.0 points with the standard extractor and −14.0 with the final-answer one, and English by
++4.0 and −4.0.
++0.56], outside the margin of 0.25 (Appendix A).
+The Spanish-minus-English interactions are +0.23
+[+0.10, +0.36] chrF++ for L2R minus PARD and
++0.45 [+0.36, +0.55] breaks for PARD minus L2R.
+Table 9 gives the differences between the cells
+of Table 3.
+D
+Batch Size, Identity and Wall Clock
+Definitions.
+Tokens per forward pass count the
+tokens before the end-of-text token over the passes
+that committed them. In the first experiment, the
+Fast-dLLM v2, Qwen2.5-7B and LLaDA-8B study
+of Sections 4 to 6, this is a ratio of sums per cell
+over the decoding passes only: the prefill and the
+pass that closes each block are left out, though
+15
+
+
+===== page 16 =====
+MGSM accuracy (points)
+Word breaks per 100 words
+Paired step Second −first cell
+es
+en
+es
+en
+Parallelism
+Threshold −Top-k, k = 1 −9.5 [−16.0, −3.0] −3.5 [−7.5, +0.0]
++0.17 [−0.18, +0.50]
++0.01 [−0.02, +0.03]
+Parallelism
+PARD −L2R
+−1.0 [−5.0, +2.5]
++0.5 [+0.0, +1.5]
++0.20 [+0.13, +0.27]
++0.03 [+0.01, +0.04]
+Order
+L2R −Top-k, k = 1
++3.0 [−4.0, +10.0]
++6.5 [+1.5, +11.5]
+−2.14 [−2.51, −1.82] −0.08 [−0.14, −0.04]
+Order
+PARD −Threshold
++11.5 [+3.5, +19.5]
++10.5 [+5.0, +16.0] −2.11 [−2.40, −1.84] −0.06 [−0.12, −0.02]
+Interaction
+confidence −frontier
+−8.5 [−16.0, −1.0] −4.0 [−8.0, +0.0]
+–
+Table 9: Differences between the cells of Table 3 for Fast-dLLM v2, with 95% paired bootstrap intervals (200
+MGSM pairs, 1,625 for word breaks). The order steps compare cells run on different machines.
+against AR they are real compute. For NLD-3B
+and the fine-tune it is the mean of item ratios,
+where Top-k passes that commit no answer token
+also count. Forward passes per answer (Tables 11
+and 13) count every pass, the prefill included.
+Decoder checks.
+At batch size one on real
+weights the loop matches the batched Threshold
+function of the official release token for token and
+pass for pass at two values of τ, and the batched
+loop with finished rows dropped matches it on a
+stub and on real weights. Not covered: Top-k,
+the grouping rules, L2R, PARD and Qwen2.5-7B.
+Main runs keep finished rows, so they are not token-
+identical to the official function under batching.
+Machines, batch size and identity.
+The first ex-
+periment ran on two virtual machines; batch sizes
+are 16 for Fast-dLLM v2, 16 for Qwen2.5-7B and
+32 for NLD-3B. Between batch sizes one and 16,
+Threshold keeps 4 of 48 Spanish and 14 of 48 En-
+glish pilot outputs identical, 8 and 16 with the cache
+off, and Qwen2.5-7B 24 and 19. The cause is not
+isolated.
+Replicate and composition.
+A repeat of the Fast-
+dLLM v2 PARD MGSM run on one machine
+matched on all 400 outputs. The two NLD-3B
+PARD runs differ by −2.0 points in Spanish, with
+batch composition and code revision changed.
+Wall-clock pilot.
+The pilot times Qwen2.5-7B
+against Fast-dLLM v2 under Threshold on MGSM
+pilot items (48 to 50 per run; cache on, finished
+rows kept, one repetition, L4); above one favors
+diffusion. English runs 2.23, 1.22 and 1.00 at batch
+sizes one, eight and sixteen, and Spanish 1.51, 1.01
+and 0.69.
+E
+Grouping Rules and the Word Rule
+The word rule.
+Membership is read from the top
+prediction of each candidate, a masked position the
+planner could commit. A candidate joins the word
+of its left neighbor when its predicted piece has no
+leading space (the word marker of Qwen2.5-7B),
+the neighbor does not end in a newline, the piece
+starts with a letter and the neighbor ends with a
+letter. A masked neighbor breaks the join.
+How often the rule is right.
+In the pilot the pre-
+dicted words agree with the final words for 86.7%
+of Spanish candidate tokens and 92.7% of English
+ones, and for 95.1% and 99.1% of adjacent pairs.
+The arms.
+RANDOM-PACED draws, with a
+seeded generator, as many positions as ONE-PER-
+WORD would commit in the step, among the k
+positions that Top-k would commit.
+SHIFTED-
+BOUNDARY applies ONE-PER-WORD to the pre-
+dicted starts of the sub-block moved one position
+right; each candidate joins the word of the nearest
+moved start at or before it.
+The placebo commits 1.805 tokens per pass in
+Spanish against 1.810 for ONE-PER-WORD, so their
+difference is not one of pace. RANDOM-PACED
+and the placebo are weak doses, not inert controls
+(Table 10).
+Order of commits.
+At k = 1 in Spanish (MGSM
+and IFEval), 2,212 of 3,641 breaks lie on 7,749
+out-of-order words of 43,431 multi-token words;
+English has 94 of 213 breaks on 1,068 of 5,882
+words. Per 100 multi-token words, out-of-order
+words break at 28.5 in Spanish and 8.8 in English,
+and in-order words at 4.0 and 2.5. Under ONE-
+PER-WORD, out-of-order words hold 46.6% of the
+remaining Spanish breaks. These counts carry no
+intervals and are confounded with confidence.
+F
+Eleven Languages
+Table 11 gives the numbers of Figure 4. English
+and Spanish come from the first evaluation stage
+of NLD-3B and the other nine languages from the
+second, with the same weights; token cost includes
+pilot items.
+16
+
+
+===== page 17 =====
+Spanish
+English
+Breaks
+Tokens
+Co-comm.
+Breaks
+Tokens
+Plain Top-k
+8.83
+1.879
+42.6
+0.42
+1.878
+ONE-PER-WORD
+3.91
+1.810
+0.3
+0.29
+1.841
+NO-ADJACENT-PAIR
+5.33
+1.775
+7.5
+0.27
+1.781
+RANDOM-PACED
+7.49
+1.790
+30.8
+0.42
+1.835
+SHIFTED-BOUNDARY
+8.65
+1.805
+33.2
+0.57
+1.833
+Table 10: Grouping arms at k = 2 (MGSM and IFEval pooled, 663 pairs). Breaks: per 100 words. Tokens: content
+tokens per forward pass. Co-comm.: percent of multi-token Spanish words with two pieces in one pass. Plain Top-k
+ran on another machine.
+Token
+Accuracy (%)
+Tokens per pass
+Forward passes per answer
+Language
+cost
+AR
+PARD
+PARD −AR
+Mean
+Pooled
+AR
+PARD
+PARD / AR
+English
+1.00
+90.5
+89.5
+−1.0 [−4.5, +2.5]
+2.43
+2.33
+298
+125
+0.42
+Spanish
+1.16
+86.0
+85.5
+−0.5 [−5.5, +4.0]
+2.29
+2.25
+241
+108
+0.45
+French
+1.16
+76.5
+78.0
++1.5 [−3.0, +6.5]
+2.14
+2.10
+233
+118
+0.51
+German
+1.18
+79.5
+78.5
+−1.0 [−5.5, +3.5]
+2.13
+2.11
+237
+116
+0.49
+Russian
+1.34
+82.0
+80.5
+−1.5 [−6.0, +3.0]
+2.06
+2.03
+232
+119
+0.51
+Chinese
+1.37
+76.0
+76.0
++0.0 [−5.5, +6.0]
+2.06
+2.02
+295
+143
+0.48
+Japanese
+1.41
+69.5
+75.5
++6.0 [+1.0, +11.0]
+1.93
+1.91
+278
+144
+0.52
+Swahili†
+1.60
+10.5
+11.5
++1.0 [−4.0, +6.0]
+2.52
+2.35
+424
+177
+0.42
+Bengali
+1.88
+42.0
+39.0
+−3.0 [−10.0, +4.0]
+1.51
+1.52
+304
+214
+0.70
+Thai
+1.97
+73.0
+76.5
++3.5 [−2.0, +9.0]
+2.16
+2.12
+283
+137
+0.48
+Telugu‡
+2.07
+2.5
+3.0
++0.5 [−2.0, +3.0]
+1.13
+1.33
+54
+38
+0.70
+Table 11: NLD-3B on MGSM in eleven languages, ordered by token cost: AR mode against PARD with the same
+weights, 200 item pairs per language, final-answer extractor (not validated). Token cost is the number of tokens the
+questions need, relative to English. The accuracy difference has a 95% paired bootstrap interval; tokens per pass is
+the mean over answers of each answer’s ratio (Mean) and the ratio of sums (Pooled); forward passes per answer
+include the prefill. † Swahili: 55.0% of the PARD outputs and 61.5% of the AR outputs reach the cap of 512 tokens,
+so its passes and tokens per pass are carried by outputs cut at the cap. ‡ Telugu: the extractor finds no answer in 109
+and 120 of 200 outputs, and the AR accuracy is near zero.
+The cap is 512 tokens. Bengali’s low tokens
+per pass hold without capped outputs (1.49). The
+Pearson correlation of tokens per pass with token
+cost is −0.44 [−0.84, +0.26] without Telugu and
+−0.66 [−0.90, −0.09] over all eleven languages;
+only this last interval excludes zero, and it rests on
+Telugu.
+Fixed k.
+Table 12 gives NLD-3B on MGSM in
+Spanish and English under each decoder of its first
+evaluation stage. At k = 4 the gap is +9.0 points
+against +4.5 in AR mode; we have no paired in-
+terval for it, and the unpaired accuracy intervals
+([64.5, 77.0] and [74.5, 85.5]) overlap, which is not
+a test.
+G
+Fine-Tuning Details
+M0 is NLD-3B without adapter. M1 and M2 are
+adapters, one seed each, on the same data, under a
+plan headed draft and never frozen (Appendix A).
+Table 13 gives the results.
+Accuracy
+Breaks
+Decoder
+es
+en
+Gap
+es
+en
+AR mode
+86.0
+90.5
++4.5
+0.08
+0.01
+L2R
+86.5
+89.5
++3.0
+0.16
+0.02
+PARD
+85.5
+89.5
++4.0
+0.21
+0.02
+Top-k, k = 2
+82.5
+85.5
++3.0
+1.06
+0.20
+Top-k, k = 4
+71.0
+80.0
++9.0
+2.78
+0.49
+Table 12: NLD-3B on MGSM (final-answer extractor,
+200 problems per language, block of 32): accuracy, the
+English-minus-Spanish gap in points and word breaks
+per 100 words.
+Data.
+The prompts are 6,587 translated GSM8K
+training problems and 5,000 Bactrian-X instruc-
+tions in Spanish, 11,587. GSM8K is disjoint from
+MGSM, and instructions were screened for over-
+lap with MGSM and FLORES+. The AR mode
+of NLD-3B wrote one answer per prompt; a filter
+dropped 3,984 of them (2,191 at the cap, 1,266 not
+in Spanish, 527 wrong math), leaving 7,603: 7,206
+for training and 397 for validation.
+17
+
+
+===== page 18 =====
+M0
+M1
+M2
+M2 −M0 (95% interval)
+M2 −M1 (95% interval)
+Tokens per pass
+es
+2.27
+2.74
+3.08
++0.81 [+0.74, +0.88]
++0.34 [+0.28, +0.40]
+en
+2.40
+2.83
+3.13
++0.72 [+0.66, +0.79]
+–
+Accuracy (%)
+es
+83.5
+84.0
+84.0
++0.5 [−4.0, +4.5]
++0.0 [−5.5, +5.0]
+en
+89.5
+89.0
+87.5
+−2.0 [−6.0, +2.0]
+–
+Passes per answer, es
+109.3
+90.8
+84.9
+−24.4 [−28.6, −20.2]
+–
+Time, es (relative to M0)
+ref.
+–
+1.24 (0.86)
+Table 13: NLD-3B with PARD on MGSM (200 items per language, final-answer extractor, τ = 0.9) before and after
+fine-tuning on Spanish text. M0: no adapter; M1: masked-diffusion loss; M2: half of the blocks on PARD-shaped
+states, with the self-speculation loss of Fu et al. Tokens per pass is the mean over items of each item’s ratio. Intervals
+are 95% paired bootstrap intervals. Passes per answer and time are for Spanish; time is relative to M0, with the
+adapter at run time and, in parentheses, merged, at batch size 32 (M1 not timed). The intervals of tokens per pass lie
+above zero in both languages. The two registered checks are the accuracy of M2 in English against M0 and of M2
+in Spanish against M1: both intervals reach below −5 points, so a loss of that size is not ruled out. M0 reruns the
+Spanish PARD cell of Table 11 (85.5%) and differs from it by −2.0 points.
+Training.
+Both adapters have rank 32, α = 64
+and 49.4 million parameters on seven projections
+per layer. They run 676 updates of 32 sequences
+over 3 passes with AdamW (learning rate 5e-05, 21
+warm-up steps, cosine schedule).
+The two losses.
+M1 masks each token of a
+block of 32 saved-answer tokens with a per-
+sequence probability and minimizes the masked
+cross-entropy, weighted by the inverse probabil-
+ity. M2 sends each block to one of two branches
+with probability one half: the first has the M1 loss,
+and the second masks from a frontier drawn uni-
+formly from positions one to thirty-one and uses
+the self-speculation loss of Fu et al. (2026) against
+the saved answer, at temperature three over the top
+200 tokens of M0 in AR mode and of the student.
+Its active set runs from the frontier to the first po-
+sition where the student’s top token differs from
+the saved answer; the paper’s set starts at its first
+draft position, ours at the frontier. Training on
+the decoder’s own states follows Najafgholizadeh
+(2026).
+Checks.
+Both registered checks use a margin of
+5 points: a loss that size is ruled out only if the
+interval’s lower end lies above minus 5. M2 minus
+M1 is +0.34 [+0.28, +0.40] tokens per pass at an
+accuracy difference of +0.0 [−5.5, +5.0] points,
+so a quality loss is not ruled out. In English, M2
+minus M0 is −2.0 [−6.0, +2.0], so forgetting is
+not ruled out, while M1’s interval (−0.5 [−4.5,
++3.5]) rules it out. The held-out loss on 256 of
+the 397 validation examples rose from 1.0942 to
+1.0996 (M1) and 1.1062 (M2), so both runs carry
+the trainer’s divergence flag, while M2’s own loss
+fell from 1.437 to 1.297. After a quarter of the
+updates, M2 gains +0.68 tokens per pass over M0
+[+0.62, +0.73], and M1 +0.32 [+0.28, +0.37]. With
+either adapter, the AR mode matches M0 on 32 of
+32 items at batch size 32 and 16 of 16 at batch size
+one. Sharpening M1’s confidence by a constant
+s keeps its predicted tokens: s = 1.15 gives 2.99
+tokens per pass and s = 1.3 gives 3.16, against 3.08
+for M2 (accuracy differences −1.5 [−6.5, +3.5]
+and −1.0 [−6.0, +4.0] points).
+Threshold sweep.
+The fine-tune plan registered
+a sweep of the PARD threshold for M0, M1 and M2
+on Spanish MGSM, read as accuracy against tokens
+per pass and compared at equal tokens per pass by
+linear interpolation, without intervals. It ran on
+another machine on 9 to 10 December, with M0
+also at τ = 0.6 and 0.55 (Table 14), added before
+the run; there, a rerun of the three τ = 0.9 cells was
+token-identical to the earlier ones. The sweep has
+two readings. At the same threshold, M2 commits
+more tokens per pass than M0 at every τ, from
++0.70 [+0.64, +0.76] at τ = 0.95 to +1.02 [+0.92,
++1.12] at τ = 0.7, where it reaches 4.01; below
+τ = 0.9 its accuracy falls faster, so at τ = 0.7 M2
+minus M0 is −6.5 [−11.5, −1.5] points, and M2
+at τ = 0.7 minus M2 at τ = 0.9 is −9.0 [−14.0,
+−4.0]. At equal tokens per pass, the registered
+reading, interpolation at the 3.08 tokens per pass
+of M2 gives M0 81.0%, M1 83.6% and M2 84.0%,
+and M0 reaches that point only through the two
+added thresholds. Paired by item, M2 at τ = 0.9
+minus M0 at τ = 0.7 (2.99 tokens per pass) is +2.5
+[−2.0, +6.5] points, and M0 breaks +0.49 [+0.33,
++0.66] more Spanish words per 100.
+18
+
+
+===== page 19 =====
+τ
+Tokens
+Accuracy
+Breaks
+M0
+0.95
+2.04
+84.0
+0.17
+0.9
+2.27
+83.5
+0.21
+0.8
+2.64
+83.5
+0.28
+0.7
+2.99
+81.5
+0.66
+0.6
+3.32
+79.5
+1.15
+0.55
+3.56
+74.5
+1.50
+M1
+0.95
+2.44
+85.5
+0.07
+0.9
+2.74
+84.0
+0.11
+0.8
+3.15
+83.5
+0.28
+0.7
+3.54
+81.0
+0.50
+M2
+0.95
+2.74
+86.0
+0.11
+0.9
+3.08
+84.0
+0.17
+0.8
+3.55
+80.0
+0.43
+0.7
+4.01
+75.0
+0.83
+Table 14: Threshold sweep on Spanish MGSM (200
+problems; final-answer extractor). Tokens: tokens per
+pass. Breaks: word breaks per 100 words. The τ = 0.9
+rows are those of Table 13.
+FLORES+.
+Many outputs open with a label line,
+a first line that only announces the translation; the
+extracted translation skips label lines and pream-
+bles. Before tuning, NLD-3B with PARD minus
+its AR mode is −16.0 chrF++ [−17.7, −14.4]
+into Spanish by the first line (L2R: −16.0) and
++1.7 [+0.9, +2.6] into English. M0 runs the same
+weights and decoder into Spanish with a longer
+token cap: it scores 13.10 chrF++ by the first line
+and 48.85 by the extracted translation, and 787 of
+its 962 outputs open with a label line or pream-
+ble; we did not count them in the AR mode, so
+reading Section 7’s first-line difference as a for-
+mat effect is a hypothesis. Into Spanish, M1 and
+M2 change extracted chrF++ against M0 by −0.82
+[−1.18, −0.49] and −0.59 [−0.92, −0.27]; by the
+first line, the change is +1.83 [+0.59, +3.09] and
++2.61 [+1.38, +3.90]. Fewer outputs open with a
+label line or preamble in M2 (747 of 962, against
+787 for M0).
+Wall clock.
+We timed M2 against M0 on Spanish
+MGSM with PARD on one L4, finished rows kept,
+as the mean of two runs: 200 items in 7 batches
+at batch size 32, and 50 items at batch size one.
+The time ratio to M0 (below one is faster) is 1.24
+at batch size 32 with the adapter at run time (the
+evaluated M2), and 1.48 at one; merged into a
+second copy of the weights it is 0.86 and 0.79. Peak
+memory at batch size 32 is 15.9 GiB merged, 10.2
+GiB at run time and 10.0 GiB for M0. The merged
+copy matches the evaluated M2 on only 123 of 200
+items, and engine choices move the ratio as much
+as the adapter (M0 alone takes 0.49 of its time with
+Part
+L4 hours
+First experiment
+54.6
+NLD-3B evaluation
+6.2
+Fine-tune data
+4.25
+Fine-tune adapters
+4.17, 4.21
+Fine-tune evaluation
+3.89, 1.74
+Total
+79.05
+Table 15: GPU hours per part.
+only active rows decoded).
+H
+Compute
+The first experiment sums GPU job durations per
+checkpoint; the NLD-3B and fine-tune evaluations
+count launch to end, CPU scoring included. Timing
+and smoke runs are not counted, nor are the thresh-
+old sweep and its replicate of 9 to 10 December
+(Appendix G). Table 15 gives the hours.
+Who ran the jobs.
+An AI coding agent launched
+the GPU jobs under written instructions and wrote
+their result and cost files, and a human approved
+each checkpoint.
+Software.
+The lock file records PyTorch 2.9.1,
+transformers 4.57.6, the evaluation harness 0.4.13,
+sacreBLEU 2.6.0 and wordfreq 3.1.1, with Python
+3.11. The seed is zero, and model revisions are
+pinned in the repository.
+19

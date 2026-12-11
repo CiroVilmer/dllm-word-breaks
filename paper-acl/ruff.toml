@@ -1,0 +1,12 @@
+# Ruff settings of paper-acl/: the repo's rules, with two local exceptions.
+extend = "../pyproject.toml"
+# Draft scripts of the planning session, kept as they were written; superseded by numbers_exp1.py.
+extend-exclude = ["analysis/exploratory"]
+
+[lint.per-file-ignores]
+# LaTeX rows, source descriptions and regex patterns are long strings by nature.
+"analysis/tables.py" = ["E501"]
+"analysis/numbers_*.py" = ["E501"]
+"analysis/check.py" = ["E501"]
+"analysis/paperlib.py" = ["E501"]
+"analysis/tests/*.py" = ["E501"]

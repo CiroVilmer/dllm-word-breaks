@@ -1,0 +1,157 @@
+\section{Registration and Deviations}
+\label{app:prereg}
+
+We call an analysis \emph{registered} when its estimand, data and rule were written in a dated file before the runs.
+A \emph{test} also has a margin and a decision rule; an \emph{estimate} has an interval only.
+A \emph{checkpoint} is a stage of an experiment after which a person read the results before the next jobs started, and a saved training state is a \emph{snapshot}.
+Everything not in Table~\ref{tab:plans} is exploratory, and the main contrast is exploratory for a second reason: the detector has no human labels (Appendix~\ref{app:metric}).
+
+The plans are dated files in our repository, not entries of a public registry.
+An AI coding assistant drafted them from the first author's decisions; four of the six carry the header ``draft'', and only the first preregistration names a reviewer, its approver.
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{5.9cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{1.2cm}@{}}
+\toprule
+\textbf{Plan and status} & \textbf{Registered} & \textbf{Reported as} & \textbf{Sections} \\
+\midrule
+Preregistration, \ex{2 November}; header ``draft''
+& Word-break rise from $k = 1$ to $k = 4$: five Holm-corrected tests with margins; score tests; $k = 2$ and $k = 8$ secondary; three grouping tests at $k = 4$; human validation as precondition
+& Pooled contrast (next row), exploratory; scores and grouping descriptive; $k = 2$ and $k = 8$ (Table~\ref{tab:sens}), the all-subtype metric (Table~\ref{tab:deviations})
+& \ref{sec:rq1}, \ref{sec:rq2} \\
+\addlinespace
+Checkpoint plan, \ex{6 November}; changed \ex{9 to 10 November}
+& One pooled contrast with the interval rule; scores and grouping descriptive; non-words plus splices
+& The released table says Yes; we say exploratory, as the preregistration requires without validation
+& \ref{sec:rq1} \\
+\addlinespace
+Plan, \ex{18 November}, revised \ex{20 November}; header ``draft''; written after the \pard MGSM and IFEval runs
+& FLORES+ tests of scores (threshold \N{q.threshold.chrf} chrF++) and word breaks (margin \N{q.delta.wb}), each with an interaction; estimates on MGSM and IFEval
+& All four tests (Section~\ref{sec:rq2}, Appendix~\ref{app:bench}); the extra gaps of Section~\ref{sec:rq3} are planned estimates without a test, written after the \pard gap was known
+& \ref{sec:rq2}, \ref{sec:rq3} \\
+\addlinespace
+Plan, headed ``frozen'', \ex{28 November}
+& Paired decoder-minus-AR differences, no labels; a gate for \ltr; five predictions
+& As registered; gate read ``skip''; predictions read, not scored
+& \ref{sec:rq4} \\
+\addlinespace
+Plan, \ex{3 December}; header ``draft, not frozen''
+& M2 against M1 in tokens per pass, accuracy at most \N{ft.q.delta} points lower; English check against M0; snapshots; threshold sweep
+& Both checks reported as verdicts of an unfrozen plan; sweep run with the deviations of Table~\ref{tab:deviations} (Appendix~\ref{app:finetune})
+& \ref{sec:rq4} \\
+\addlinespace
+Plan, \ex{9 December}; header ``draft''
+& Reruns on a new machine: replicates across machines, word breaks in five languages, and the sweep above with M0 at two more thresholds
+& Only the sweep and its replicate
+& \ref{sec:rq4} \\
+\bottomrule
+\end{tabular}
+\caption{Registration documents and their dates.}
+\label{tab:plans}
+\end{table*}
+
+\paragraph{Deviations.}
+The registration's deviation table was never filled in.
+Table~\ref{tab:deviations} is the first complete list, with dates.
+
+\begin{table*}[t]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{9.7cm}>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\toprule
+\textbf{Item} & \textbf{Registered and done} & \textbf{Decided} \\
+\midrule
+Metric
+& Registered: all subtypes, repeats counted as breaks. Done: non-words plus splices, repeats reported apart; the \N{t37.excluded} IFEval pairs that ask for another language excluded from word breaks; Zipf threshold \N{design.zipf}, not tuned. All subtypes, no exclusion: \N{t37all.pooled.est} \N{t37all.pooled.ci}.
+& \ex{9 to 10 November}, after the pilot and before the main runs \\
+\addlinespace
+Validation and rule
+& Registered: labels with precision \N{design.val.precision} and agreement \N{design.val.kappa}; five Holm tests. Done: no labels; one pooled interval rule, labelled exploratory; \N{design.sheet.unflagged} unflagged words per language cannot estimate recall.
+& Rule on \ex{6 November}, before the pilot \\
+\addlinespace
+Scores and grouping
+& Registered: score tests; grouping at $k = 4$ of \opw against plain \topk, \nap and the placebo. Done: descriptive; \rpaced added; grouping at $k = 2$; placebo at $k = 2$. At $k = 4$, \opw minus plain \topk is \N{arm4.opw.wb.mi.es.est} \N{arm4.opw.wb.mi.es.ci} across machines; \opw minus \rpaced is \N{arm4rp.opw.wb.mi.es.est} \N{arm4rp.opw.wb.mi.es.ci} on one machine.
+& Descriptive on \ex{6 November}; $k = 2$ on \ex{12 November}, after the main results (post hoc) \\
+\addlinespace
+Machines
+& Registered: a replicate of the \pard MGSM run to show agreement across machines. Done: one machine; \N{q.replicate.identical} of \N{q.replicate.n} outputs identical, determinism only. Five comparisons cross machines.
+& Not dated \\
+\addlinespace
+Model, batch, \llada
+& Registered: the 8B model behind a gate; batch size one; \llada in the tests. Done: 3B; one batch size per model (\N{design.fd.batch} for \fdv and \qwen, \N{nld.design.batch} for \nld); \llada descriptive, on a random quarter.
+& Not dated \\
+\addlinespace
+Not reported or run
+& Registered: an item-averaged rate; IFEval without language and length instructions; AR-gap questions; matched-cost frontiers; second-tier grouping. Done: none reported or run.
+& n/a \\
+\addlinespace
+\nld
+& Registered: a gate for \ltr; five predictions; Spearman. Done: gate applied after the first checkpoint and read ``skip''; the rise from $k = 2$ to $k = 4$ reported in place of \ltr to $k = 4$; Pearson beside Spearman.
+& Gate as planned; substitutions not dated \\
+\addlinespace
+Fine-tune
+& Registered: a freeze condition with written predictions by two people. Done: dropped; only the AI assistant's predictions predate the results. Threshold sweep on another machine, with M0 also at two lower thresholds. Not done: blinded audit and human correction of the M2 verdict; M1 timing.
+& \ex{4 December}, after training; sweep cells \ex{9 December}, before the run \\
+\bottomrule
+\end{tabular}
+\caption{Deviations from the registration and its companion plans. ``Not dated'': the plans give no date.}
+\label{tab:deviations}
+\end{table*}
+
+\paragraph{The \nld predictions.}
+The \nld plan wrote five predictions before its run; their scoring rule was unreviewed, so we read them without scoring.
+P1, that \ltr stays within three points of the AR mode, holds in point estimates.
+P2, that $k = 4$ loses accuracy against \ltr and no more in Spanish than in English, fails: $k = 4$ loses in both languages, and by point estimates the Spanish loss is larger.
+P3, that the Spanish breaks at $k = 4$ stay below those of \fdv, holds with unpaired intervals (\N{nld.wb.mgsm.k4.es} against \N{wb.mgsm.k4.es} per 100 words on MGSM).
+P4, that \pard sits further from the AR mode in Bengali, Swahili and Telugu than in German, Spanish, French, Japanese and Chinese, does not hold, and P5, that tokens per pass fall as token cost rises, has the predicted sign (Section~\ref{sec:rq4}).
+
+\section{The Word-Break Detector}
+\label{app:metric}
+
+The detector is ours, and no human has validated it.
+
+\paragraph{Words and checks.}
+A word is a maximal run of Unicode letters; hyphens and apostrophes end words.
+Text ends at end-of-text (FLORES+: first line).
+A word is checked when two or more of its tokens carry text and no skip applies: a digit, URL, LaTeX, markup or code in its chunk, an acronym, or a capitalised word inside a sentence.
+Skipped words stay in the denominator; special tokens and other-script words leave the count.
+The \N{t37.excluded} IFEval pairs asking for another language are left out of word breaks.
+
+\paragraph{Known, foreign, splice and non-words.}
+A checked word is \emph{known} when its language's dictionary accepts it (Spanish: twenty-two regional Hunspell dictionaries; English: US and GB) or its Zipf frequency in wordfreq \ex{3.1.1} is at least \N{design.zipf}, untuned (\N{design.zipf.alt} is a sensitivity).
+An unknown word known in the other language is \emph{foreign}, not a break.
+A \emph{splice} is an unknown word that divides at a token boundary into two parts of at least \N{design.splice.min} characters: the second part ends a known word of the output, the first starts a known word (in the output, or with Zipf frequency at least \N{design.zipf.prefix}), and no known word of the output starts with the first part and ends with the second.
+Other unknown words are \emph{non-words}, such as ``sancada'' in Figure~\ref{fig:example}.
+
+\paragraph{Duplicates, rate and loops.}
+A \emph{duplicate} repeats the previous word, ignoring case, with only whitespace or punctuation between; duplicates outrank splices, and splices outrank non-words.
+The rate is non-words plus splices per 100 words.
+A \emph{repetition loop} is a sample whose duplicates are at least \N{design.loop.share}\% of its words, an uncalibrated cut.
+Loops lower the rate, more in Spanish (\N{loop.pooled.k4.es}\% against \N{loop.pooled.k4.en}\% of samples at $k = 4$), so they should shrink the contrast (a hypothesis).
+Table~\ref{tab:sens} gives the contrast without loops, without capped outputs and under the other variants.
+
+\paragraph{Validation.}
+The plan asks for precision and recall of at least \N{design.val.precision} and agreement of at least \N{design.val.kappa}, per language.
+On \ex{11 November} we drew unlabelled sheets of \N{design.sheet.flagged} flagged and \N{design.sheet.unflagged} unflagged words per language; the plan asked for \N{design.sheet.unflagged.planned.lo} to \N{design.sheet.unflagged.planned.hi}, so recall is not estimated.
+
+\paragraph{Coverage and floor.}
+At $k = 4$ the detector checks \N{c2.checked.share.k4.es}\% of Spanish and \N{c2.checked.share.k4.en}\% of English multi-token words.
+On \qwen, the AR control, it flags \N{c2.pooled.qwen.es.permulti} Spanish and \N{c2.pooled.qwen.en.permulti} English words per 100 multi-token words; these are false alarms if \qwen has no real breaks; neither says anything about recall.
+The rises are \N{t37.pooled.rise.es} (Spanish) and \N{t37.pooled.rise.en} (English) per 100 words; a large precision or recall gap would be needed to produce that difference (a hypothesis).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Variant} & \textbf{Contrast} \\
+\midrule
+Main, $k = 1$ to $k = 4$ & \N{t37.pooled.est} {\scriptsize \N{t37.pooled.ci}} \\
+Zipf threshold \N{design.zipf.alt} & \N{t37tau2.pooled.est} {\scriptsize \N{t37tau2.pooled.ci}} \\
+Without pairs with a loop & \N{t37noloop.pooled.est} {\scriptsize \N{t37noloop.pooled.ci}} \\
+Without pairs at the length cap & \N{t37notrunc.pooled.est} {\scriptsize \N{t37notrunc.pooled.ci}} \\
+$k = 1$ to $k = 2$ & \N{t37k2.pooled.est} {\scriptsize \N{t37k2.pooled.ci}} \\
+$k = 1$ to $k = 8$ & \N{t37k8.pooled.est} {\scriptsize \N{t37k8.pooled.ci}} \\
+\bottomrule
+\end{tabular}
+\caption{Sensitivities of the pooled contrast (\fdv, Spanish minus English, 95\% intervals). Only $k = 8$ changes the sign (IFEval negative; MGSM and FLORES+ positive); loop and cap rows condition on outputs.}
+\label{tab:sens}
+\end{table}

@@ -1,0 +1,5059 @@
+# Number check report
+
+Data root: `C:\Users\cirov\OneDrive\Documentos\GitHub\dllm-planners` at `a113c50a271cec178a8c294ae76f34786b945886`.
+Entries: 4246 (cell 1946, computed_vs_published 63, computed_no_counterpart 1207, literal 86, quoted 28, derived 182, interval 734). Figure sidecars: 4.
+Result: PASS.
+
+## Problems
+None.
+
+## Computed here with no published counterpart (exploratory; covered by unit tests only)
+- `arm4.opw.score.ifeval.en.a`: 44.0 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.opw.score.ifeval.en.b`: 42.4 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.opw.score.ifeval.en.est`: +1.6 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.opw.score.ifeval.en.hi`: +4.9 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.opw.score.ifeval.en.lo`: -1.6 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.opw.score.ifeval.es.a`: 28.9 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.opw.score.ifeval.es.b`: 30.5 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.opw.score.ifeval.es.est`: -1.6 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.opw.score.ifeval.es.hi`: +2.2 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.opw.score.ifeval.es.lo`: -5.5 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.opw.score.mgsm.en.a`: 43.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.opw.score.mgsm.en.b`: 41.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.opw.score.mgsm.en.est`: +2.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.opw.score.mgsm.en.hi`: +8.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.opw.score.mgsm.en.lo`: -4.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.opw.score.mgsm.es.a`: 16.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.opw.score.mgsm.es.b`: 12.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.opw.score.mgsm.es.est`: +4.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.opw.score.mgsm.es.hi`: +10.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.opw.score.mgsm.es.lo`: -1.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.opw.wb.mi.en.a`: 0.18 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4.opw.wb.mi.en.b`: 0.59 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4.opw.wb.mi.en.est`: -0.40 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.opw.wb.mi.en.hi`: -0.17 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.opw.wb.mi.en.lo`: -0.66 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.opw.wb.mi.es.a`: 3.44 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4.opw.wb.mi.es.b`: 10.61 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4.opw.wb.mi.es.est`: -7.17 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.opw.wb.mi.es.hi`: -5.75 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.opw.wb.mi.es.lo`: -8.65 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.pairs.mi`: 663 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (pairs))
+- `arm4.rate.opw.wb.mi.en`: 0.18 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.opw.wb.mi.en.hi`: 0.34 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.opw.wb.mi.en.lo`: 0.07 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rate.opw.wb.mi.es`: 3.44 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.opw.wb.mi.es.hi`: 4.17 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.opw.wb.mi.es.lo`: 2.77 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rate.plain.wb.mi.en`: 0.59 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.plain.wb.mi.en.hi`: 0.81 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.plain.wb.mi.en.lo`: 0.40 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rate.plain.wb.mi.es`: 10.61 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.plain.wb.mi.es.hi`: 12.04 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.plain.wb.mi.es.lo`: 9.29 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rate.rp.wb.mi.en`: 0.57 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.rp.wb.mi.en.hi`: 0.86 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.rp.wb.mi.en.lo`: 0.34 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rate.rp.wb.mi.es`: 7.86 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rate.rp.wb.mi.es.hi`: 9.10 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rate.rp.wb.mi.es.lo`: 6.72 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rp.score.ifeval.en.a`: 43.8 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.rp.score.ifeval.en.b`: 42.4 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.rp.score.ifeval.en.est`: +1.4 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.rp.score.ifeval.en.hi`: +4.7 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.rp.score.ifeval.en.lo`: -1.8 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.rp.score.ifeval.es.a`: 28.9 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.rp.score.ifeval.es.b`: 30.5 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.rp.score.ifeval.es.est`: -1.6 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.rp.score.ifeval.es.hi`: +1.6 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.rp.score.ifeval.es.lo`: -4.9 (items.csv quality_primary (IFEval prompt-level strict), mean difference in pp over 491 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.rp.score.mgsm.en.a`: 42.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.rp.score.mgsm.en.b`: 41.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.rp.score.mgsm.en.est`: +1.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.rp.score.mgsm.en.hi`: +5.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.rp.score.mgsm.en.lo`: -3.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.rp.score.mgsm.es.a`: 17.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell a))
+- `arm4.rp.score.mgsm.es.b`: 12.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (cell b))
+- `arm4.rp.score.mgsm.es.est`: +5.0 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `arm4.rp.score.mgsm.es.hi`: +10.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `arm4.rp.score.mgsm.es.lo`: -0.5 (items.csv quality_primary (MGSM exact match), mean difference in pp over 200 pairs, no exclusion: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `arm4.rp.wb.mi.en.a`: 0.57 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4.rp.wb.mi.en.b`: 0.59 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4.rp.wb.mi.en.est`: -0.02 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rp.wb.mi.en.hi`: +0.31 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rp.wb.mi.en.lo`: -0.33 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4.rp.wb.mi.es.a`: 7.86 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4.rp.wb.mi.es.b`: 10.61 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4.rp.wb.mi.es.est`: -2.75 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4.rp.wb.mi.es.hi`: -1.16 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4.rp.wb.mi.es.lo`: -4.38 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4rp.opw.wb.mi.en.a`: 0.18 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4rp.opw.wb.mi.en.b`: 0.57 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4rp.opw.wb.mi.en.est`: -0.39 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4rp.opw.wb.mi.en.hi`: -0.13 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4rp.opw.wb.mi.en.lo`: -0.68 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `arm4rp.opw.wb.mi.es.a`: 3.44 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell a))
+- `arm4rp.opw.wb.mi.es.b`: 7.86 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (cell b))
+- `arm4rp.opw.wb.mi.es.est`: -4.42 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `arm4rp.opw.wb.mi.es.hi`: -3.15 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `arm4rp.opw.wb.mi.es.lo`: -5.74 (items.csv, MGSM + IFEval: plain k = 4 (k4-b16) from cp1-main-* (checkpoint 1, Ciro's VM); one-per-word and random-paced (k4-gopw-b16, k4-grp-b16) from cp3-dllm-* (checkpoint 3, Franco's VM); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `armnap.opw.wb.ifeval.en.est`: +0.03 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0)
+- `armnap.opw.wb.ifeval.en.hi`: +0.39 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 high))
+- `armnap.opw.wb.ifeval.en.lo`: -0.30 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 low))
+- `armnap.opw.wb.ifeval.es.est`: -1.49 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0)
+- `armnap.opw.wb.ifeval.es.hi`: -0.48 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 high))
+- `armnap.opw.wb.ifeval.es.lo`: -2.53 (results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 463 pairs (ifeval); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 low))
+- `armnap.opw.wb.mgsm.en.est`: -0.02 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0)
+- `armnap.opw.wb.mgsm.en.hi`: +0.02 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 high))
+- `armnap.opw.wb.mgsm.en.lo`: -0.07 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 low))
+- `armnap.opw.wb.mgsm.es.est`: -1.04 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0)
+- `armnap.opw.wb.mgsm.es.hi`: -0.64 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 high))
+- `armnap.opw.wb.mgsm.es.lo`: -1.46 (results/cp2-arms-mgsm/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 200 pairs (mgsm); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0 (CI95 low))
+- `armnap.opw.wb.pooled.en.est`: +0.02 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `armnap.opw.wb.pooled.en.hi`: +0.33 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `armnap.opw.wb.pooled.en.lo`: -0.26 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `armnap.opw.wb.pooled.es.est`: -1.42 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `armnap.opw.wb.pooled.es.hi`: -0.50 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `armnap.opw.wb.pooled.es.lo`: -2.33 (results/cp2-arms-mgsm/items.csv, results/cp2-arms-ifeval/items.csv: settings k2-gopw-b16 minus k2-gnap-b16 (both ran on Franco's VM, checkpoint 2); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 663 pairs (pooled); paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `batchid.en.identical`: 14 (results/comparison-final/checkpoint-0/tables/check-d-en.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) n_identical)
+- `batchid.en.n`: 48 (results/comparison-final/checkpoint-0/tables/check-d-en.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) n_items)
+- `batchid.en.share`: 29.2 (results/comparison-final/checkpoint-0/tables/check-d-en.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) share_identical * 100)
+- `batchid.es.identical`: 4 (results/comparison-final/checkpoint-0/tables/check-d-es.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) n_identical)
+- `batchid.es.n`: 48 (results/comparison-final/checkpoint-0/tables/check-d-es.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) n_items)
+- `batchid.es.share`: 8.3 (results/comparison-final/checkpoint-0/tables/check-d-es.json (check d: token ids of batch 1 vs batch 16, Fast-dLLM v2 threshold tau 0.9, MGSM speed pilot, items both sides hold) share_identical * 100)
+- `batchid.k1.identical`: 16 (results/comparison-final/checkpoint-0/tables/batch-effect-k1.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 1, MGSM pilot, 50 es + 50 en items) n_identical)
+- `batchid.k1.n`: 100 (results/comparison-final/checkpoint-0/tables/batch-effect-k1.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 1, MGSM pilot, 50 es + 50 en items) n_items)
+- `batchid.k1.share`: 16.0 (results/comparison-final/checkpoint-0/tables/batch-effect-k1.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 1, MGSM pilot, 50 es + 50 en items) share_identical * 100)
+- `batchid.k4.identical`: 8 (results/comparison-final/checkpoint-0/tables/batch-effect-k4.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 4, MGSM pilot, 50 es + 50 en items) n_identical)
+- `batchid.k4.n`: 100 (results/comparison-final/checkpoint-0/tables/batch-effect-k4.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 4, MGSM pilot, 50 es + 50 en items) n_items)
+- `batchid.k4.share`: 8.0 (results/comparison-final/checkpoint-0/tables/batch-effect-k4.json (batch_agreement.py: token ids of batch 1 vs batch 16; top-k k = 4, MGSM pilot, 50 es + 50 en items) share_identical * 100)
+- `batchid.nocache.en.identical`: 16 (results/comparison-final/checkpoint-0/tables/check-d-nocache-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM en, items both sides hold) n_identical)
+- `batchid.nocache.en.n`: 48 (results/comparison-final/checkpoint-0/tables/check-d-nocache-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM en, items both sides hold) n_items)
+- `batchid.nocache.en.share`: 33.3 (results/comparison-final/checkpoint-0/tables/check-d-nocache-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM en, items both sides hold) share_identical * 100)
+- `batchid.nocache.es.identical`: 8 (results/comparison-final/checkpoint-0/tables/check-d-nocache-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM es, items both sides hold) n_identical)
+- `batchid.nocache.es.n`: 48 (results/comparison-final/checkpoint-0/tables/check-d-nocache-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM es, items both sides hold) n_items)
+- `batchid.nocache.es.share`: 16.7 (results/comparison-final/checkpoint-0/tables/check-d-nocache-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Fast-dLLM v2 threshold tau 0.9 without the block cache, MGSM es, items both sides hold) share_identical * 100)
+- `batchid.qwen.en.identical`: 19 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM en, items both sides hold) n_identical)
+- `batchid.qwen.en.n`: 48 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM en, items both sides hold) n_items)
+- `batchid.qwen.en.share`: 39.6 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-en.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM en, items both sides hold) share_identical * 100)
+- `batchid.qwen.es.identical`: 24 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM es, items both sides hold) n_identical)
+- `batchid.qwen.es.n`: 48 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM es, items both sides hold) n_items)
+- `batchid.qwen.es.share`: 50.0 (results/comparison-final/checkpoint-0/tables/extra-ar-b1-vs-b16-es.json (batch_agreement.py: token ids of batch 1 vs batch 16; Qwen2.5-7B AR (hf-generate), MGSM es, items both sides hold) share_identical * 100)
+- `c1.flores.diff`: -6.49 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0)
+- `c1.flores.diff.hi`: -5.28 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.flores.diff.lo`: -7.69 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.flores.en`: -8.31 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0)
+- `c1.flores.en.hi`: -7.50 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.flores.en.lo`: -9.12 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.flores.es`: -14.80 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0)
+- `c1.flores.es.hi`: -13.90 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.flores.es.lo`: -15.67 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.flores.pairs`: 962 (C1 (exploratory), FLORES+: items.csv (cp1-main-flores) chrf_stats, corpus chrF++ of k4-b16 minus k1-b16 in points (summed sentence statistics, sacrebleu CHRF word_order 2), per language and es minus en; paired bootstrap over the 962 pairs, 10,000 resamples, seed 0)
+- `c1.ifeval.diff`: +2.4 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.ifeval.diff.ci90.hi`: +7.7 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; CI90 (5th and 95th percentiles) of the same paired bootstrap over pairs, 10,000 resamples, seed 0 (high))
+- `c1.ifeval.diff.ci90.lo`: -2.9 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; CI90 (5th and 95th percentiles) of the same paired bootstrap over pairs, 10,000 resamples, seed 0 (low))
+- `c1.ifeval.diff.hi`: +8.8 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.ifeval.diff.lo`: -3.9 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.ifeval.en`: -21.6 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.ifeval.en.hi`: -16.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.ifeval.en.lo`: -26.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.ifeval.es`: -19.1 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.ifeval.es.hi`: -14.3 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.ifeval.es.lo`: -24.2 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.ifeval.pairs`: 491 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.diff`: -14.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.diff.ci90.hi`: -5.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; CI90 (5th and 95th percentiles) of the same paired bootstrap over pairs, 10,000 resamples, seed 0 (high))
+- `c1.mgsm.diff.ci90.lo`: -23.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; CI90 (5th and 95th percentiles) of the same paired bootstrap over pairs, 10,000 resamples, seed 0 (low))
+- `c1.mgsm.diff.hi`: -3.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.mgsm.diff.lo`: -25.0 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.mgsm.diff.notrunc`: -25.3 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp, es minus en, on the MGSM pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.diff.notrunc.hi`: -9.2 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp, es minus en, on the MGSM pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.mgsm.diff.notrunc.lo`: -40.2 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp, es minus en, on the MGSM pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.mgsm.diff.notrunc.pairs`: 87 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp, es minus en, on the MGSM pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.en`: -35.0 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.en.hi`: -27.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.mgsm.en.lo`: -42.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.mgsm.es`: -49.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c1.mgsm.es.hi`: -41.5 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `c1.mgsm.es.lo`: -57.0 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `c1.mgsm.pairs`: 200 (C1 (exploratory): items.csv quality_primary, mean(k4-b16) - mean(k1-b16) in pp over pairs present in both cells and languages, es minus en; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `c2.checked.share.k1.en`: 51.0 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k1-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.k1.es`: 87.0 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k1-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.k2.en`: 51.1 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k2-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.k2.es`: 89.6 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k2-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.k4.en`: 55.5 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k4-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.k4.es`: 88.0 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of k4-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.l2r.en`: 50.7 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval); divided by items.csv sum(bw_multi) of the same pairs)
+- `c2.checked.share.l2r.es`: 88.5 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval); divided by items.csv sum(bw_multi) of the same pairs)
+- `c2.checked.share.pard.en`: 50.0 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval); divided by items.csv sum(bw_multi) of the same pairs)
+- `c2.checked.share.pard.es`: 88.4 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval); divided by items.csv sum(bw_multi) of the same pairs)
+- `c2.checked.share.thr.en`: 48.3 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of tau0.9-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.checked.share.thr.es`: 86.7 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv n_multi_words / items.csv sum(bw_multi) of tau0.9-b16, IFEval exclusion: percent of the multi-token output words the detector checks)
+- `c2.mi.k1.en.permulti`: 3.62 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.en.permulti.hi`: 5.55 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.en.permulti.lo`: 2.17 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.k1.en.perword`: 0.14 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.en.perword.hi`: 0.21 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.en.perword.lo`: 0.09 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.k1.es.permulti`: 8.38 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.es.permulti.hi`: 9.73 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.es.permulti.lo`: 7.13 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.k1.es.perword`: 2.41 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.es.perword.hi`: 2.83 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.es.perword.lo`: 2.04 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.k1.pairs`: 663 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.ratio.permulti`: 2.3 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.ratio.permulti.hi`: 3.7 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.ratio.permulti.lo`: 1.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.k1.ratio.perword`: 16.9 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.mi.k1.ratio.perword.hi`: 27.1 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.mi.k1.ratio.perword.lo`: 11.7 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.mi.l2r.en.perword`: 0.06 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `c2.mi.l2r.en.perword.hi`: 0.11 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `c2.mi.l2r.en.perword.lo`: 0.03 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `c2.mi.l2r.es.perword`: 0.19 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `c2.mi.l2r.es.perword.hi`: 0.28 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `c2.mi.l2r.es.perword.lo`: 0.12 (C2 (exploratory): items.csv, ptau1.0-b16, MGSM + IFEval, word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), IFEval exclusion; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `c2.pooled.growth.permulti.en`: 5.70 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `c2.pooled.growth.permulti.en.hi`: 9.28 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `c2.pooled.growth.permulti.en.lo`: 3.54 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `c2.pooled.growth.permulti.es`: 5.63 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `c2.pooled.growth.permulti.es.hi`: 6.60 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `c2.pooled.growth.permulti.es.lo`: 4.80 (growth of the per-multi-token rate, k4/k1 (word breaks per 100 multi-token words, bw_multi): items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `c2.pooled.k1.en.nchecked`: 3,514 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k1-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k1.en.perchecked`: 7.03 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k1-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k1.en.permulti`: 3.58 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k1.en.permulti.hi`: 5.17 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.en.permulti.lo`: 2.30 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k1.en.perword.hi`: 0.20 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.en.perword.lo`: 0.09 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k1.es.nchecked`: 43,993 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k1-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k1.es.perchecked`: 9.34 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k1-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k1.es.permulti`: 8.13 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k1.es.permulti.hi`: 9.32 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.es.permulti.lo`: 7.04 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k1.es.perword.hi`: 2.72 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.es.perword.lo`: 2.03 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k1.pairs`: 1,625 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k1.ratio.permulti`: 2.3 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k1.ratio.permulti.hi`: 3.4 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.ratio.permulti.lo`: 1.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k1.ratio.perword`: 16.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k1.ratio.perword.hi`: 24.7 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k1.ratio.perword.lo`: 12.0 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k2.en.nchecked`: 4,405 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k2-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k2.en.perchecked`: 19.43 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k2-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k2.es.nchecked`: 53,763 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k2-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k2.es.perchecked`: 33.36 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k2-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k4.en.nchecked`: 4,480 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k4-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k4.en.perchecked`: 36.76 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k4-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k4.en.permulti`: 20.42 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k4.en.permulti.hi`: 27.30 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.en.permulti.lo`: 14.66 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k4.en.perword.hi`: 0.80 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.en.perword.lo`: 0.44 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k4.es.nchecked`: 46,026 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k4-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.k4.es.perchecked`: 52.05 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of k4-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.k4.es.permulti`: 45.79 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k4.es.permulti.hi`: 49.74 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.es.permulti.lo`: 41.79 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k4.es.perword.hi`: 11.85 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.es.perword.lo`: 9.38 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k4.pairs`: 1,625 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k4.ratio.permulti`: 2.2 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k4.ratio.permulti.hi`: 3.1 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.ratio.permulti.lo`: 1.7 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.k4.ratio.perword`: 17.4 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.k4.ratio.perword.hi`: 24.7 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.k4.ratio.perword.lo`: 12.9 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.en.nchecked`: 4,005 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (checked multi-token words))
+- `c2.pooled.l2r.en.perchecked`: 2.50 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval))
+- `c2.pooled.l2r.en.perchecked.hi`: 4.12 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 high))
+- `c2.pooled.l2r.en.perchecked.lo`: 1.28 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 low))
+- `c2.pooled.l2r.en.permulti`: 1.27 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.en.permulti.hi`: 2.15 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.en.permulti.lo`: 0.64 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.en.perword`: 0.06 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.en.perword.hi`: 0.10 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.en.perword.lo`: 0.03 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.es.nchecked`: 44,248 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (checked multi-token words))
+- `c2.pooled.l2r.es.perchecked`: 0.81 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval))
+- `c2.pooled.l2r.es.perchecked.hi`: 1.10 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 high))
+- `c2.pooled.l2r.es.perchecked.lo`: 0.57 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 low))
+- `c2.pooled.l2r.es.permulti`: 0.71 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.es.permulti.hi`: 0.97 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.es.permulti.lo`: 0.50 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.es.perword`: 0.21 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.es.perword.hi`: 0.29 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.es.perword.lo`: 0.15 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.pairs`: 1,625 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.ratio.perchecked`: 0.32 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval))
+- `c2.pooled.l2r.ratio.perchecked.hi`: 0.63 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 high))
+- `c2.pooled.l2r.ratio.perchecked.lo`: 0.19 (per-word rows results/cp4-dllm-mgsm/metrics/broken_words@2/cp4-dllm-mgsm-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl, results/cp4-dllm-ifeval/metrics/broken_words@2/cp4-dllm-ifeval-fast-dllm-v2-7b-ptau1.0-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp4-dllm-mgsm; cp4-dllm-flores; cp4-dllm-ifeval) (CI95 low))
+- `c2.pooled.l2r.ratio.permulti`: 0.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.ratio.permulti.hi`: 1.1 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.ratio.permulti.lo`: 0.3 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.l2r.ratio.perword`: 3.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.l2r.ratio.perword.hi`: 7.1 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.l2r.ratio.perword.lo`: 2.2 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.en.nchecked`: 4,002 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (checked multi-token words))
+- `c2.pooled.pard.en.perchecked`: 3.60 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval))
+- `c2.pooled.pard.en.perchecked.hi`: 5.60 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 high))
+- `c2.pooled.pard.en.perchecked.lo`: 2.15 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 low))
+- `c2.pooled.pard.en.permulti`: 1.80 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.en.permulti.hi`: 2.89 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.en.permulti.lo`: 1.04 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.en.perword`: 0.09 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.en.perword.hi`: 0.14 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.en.perword.lo`: 0.05 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.es.nchecked`: 43,544 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (checked multi-token words))
+- `c2.pooled.pard.es.perchecked`: 1.58 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval))
+- `c2.pooled.pard.es.perchecked.hi`: 1.85 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 high))
+- `c2.pooled.pard.es.perchecked.lo`: 1.34 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 low))
+- `c2.pooled.pard.es.permulti`: 1.40 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.es.permulti.hi`: 1.64 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.es.permulti.lo`: 1.18 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.es.perword`: 0.42 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.es.perword.hi`: 0.49 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.es.perword.lo`: 0.35 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.pairs`: 1,625 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.ratio.perchecked`: 0.44 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval))
+- `c2.pooled.pard.ratio.perchecked.hi`: 0.72 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 high))
+- `c2.pooled.pard.ratio.perchecked.lo`: 0.29 (per-word rows results/cp3-dllm-mgsm/metrics/broken_words@2/cp3-dllm-mgsm-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp4-dllm-flores/metrics/broken_words@2/cp4-dllm-flores-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl, results/cp3-dllm-ifeval/metrics/broken_words@2/cp3-dllm-ifeval-fast-dllm-v2-7b-ptau0.9-b16-s0.jsonl (broken_words@2, tau 1.5) joined to items.csv by item id: 100 * word breaks among checked multi-token words / checked multi-token words; IFEval exclusion; paired bootstrap over pairs stratified by benchmark, 10,000 resamples, seed 0 (cp3-dllm-mgsm; cp4-dllm-flores; cp3-dllm-ifeval) (CI95 low))
+- `c2.pooled.pard.ratio.permulti`: 0.8 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.ratio.permulti.hi`: 1.3 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.ratio.permulti.lo`: 0.5 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.pard.ratio.perword`: 4.8 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.pard.ratio.perword.hi`: 8.0 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.pard.ratio.perword.lo`: 3.2 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.qwen.en.permulti`: 3.91 (C2 (exploratory): items.csv of cp3-ar-{mgsm,flores,ifeval}, qwen2.5-7b-instruct-ar ar-gen-b16, (bw_non_word + bw_splice) per 100 bw_multi, ratio of sums, IFEval response-language exclusion; 343 breaks over 8,779 multi-token words)
+- `c2.pooled.qwen.es.permulti`: 0.48 (C2 (exploratory): items.csv of cp3-ar-{mgsm,flores,ifeval}, qwen2.5-7b-instruct-ar ar-gen-b16, (bw_non_word + bw_splice) per 100 bw_multi, ratio of sums, IFEval response-language exclusion; 204 breaks over 42,313 multi-token words)
+- `c2.pooled.thr.en.nchecked`: 3,599 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of tau0.9-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.thr.en.perchecked`: 7.47 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of tau0.9-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.thr.en.permulti`: 3.61 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.thr.en.permulti.hi`: 5.16 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.en.permulti.lo`: 2.42 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.thr.en.perword.hi`: 0.21 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.en.perword.lo`: 0.10 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.thr.es.nchecked`: 45,377 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of tau0.9-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval (n_multi_words))
+- `c2.pooled.thr.es.perchecked`: 9.86 (results/comparison-final/checkpoint-1/plots/data/mechanism.csv: sum of word_breaks / sum of n_multi_words over the co-reveal bins of tau0.9-b16, IFEval response-language exclusion, MGSM + FLORES+ + IFEval)
+- `c2.pooled.thr.es.permulti`: 8.55 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.thr.es.permulti.hi`: 9.50 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.es.permulti.lo`: 7.68 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.thr.es.perword.hi`: 2.82 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.es.perword.lo`: 2.27 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.thr.pairs`: 1,625 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.thr.ratio.permulti`: 2.4 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.thr.ratio.permulti.hi`: 3.5 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.ratio.permulti.lo`: 1.6 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.pooled.thr.ratio.perword`: 16.8 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3))
+- `c2.pooled.thr.ratio.perword.hi`: 24.5 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 high))
+- `c2.pooled.thr.ratio.perword.lo`: 11.9 (C2 (exploratory): items.csv, word breaks (bw_non_word + bw_splice) per 100 words (bw_words) and per 100 multi-token words (bw_multi), ratio of sums, IFEval response-language exclusion; es/en ratio; paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (as stated in Section 3) (CI95 low))
+- `c2.share.k1.en`: 4.0 (C2 (exploratory): items.csv, 100 * sum(bw_multi) / sum(bw_words), top-k k1 (k1-b16) outputs, MGSM + FLORES+ + IFEval, IFEval exclusion)
+- `c2.share.k1.es`: 29.0 (C2 (exploratory): items.csv, 100 * sum(bw_multi) / sum(bw_words), top-k k1 (k1-b16) outputs, MGSM + FLORES+ + IFEval, IFEval exclusion)
+- `c2.share.k4.en`: 3.0 (C2 (exploratory): items.csv, 100 * sum(bw_multi) / sum(bw_words), top-k k4 (k4-b16) outputs, MGSM + FLORES+ + IFEval, IFEval exclusion)
+- `c2.share.k4.es`: 23.1 (C2 (exploratory): items.csv, 100 * sum(bw_multi) / sum(bw_words), top-k k4 (k4-b16) outputs, MGSM + FLORES+ + IFEval, IFEval exclusion)
+- `convdata.es`: 0 (results/comparison-final/checkpoint-4/analysis/nemotron/language.csv: sampled records of the Fast-dLLM v2 adaptation data (8 files x 200 records); n = sum of n over the input rows, es = records detected as Spanish in any field)
+- `convdata.n`: 1,600 (results/comparison-final/checkpoint-4/analysis/nemotron/language.csv: sampled records of the Fast-dLLM v2 adaptation data (8 files x 200 records); n = sum of n over the input rows, es = records detected as Spanish in any field)
+- `extr.disagree.mgsm.fdl2r.en`: 9 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (all))
+- `extr.disagree.mgsm.fdl2r.en.finalonly`: 7 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.fdl2r.en.n`: 200 (items in the cell, cp4-dllm-mgsm)
+- `extr.disagree.mgsm.fdl2r.en.stdonly`: 2 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.fdl2r.es`: 7 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (all))
+- `extr.disagree.mgsm.fdl2r.es.finalonly`: 6 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.fdl2r.es.n`: 200 (items in the cell, cp4-dllm-mgsm)
+- `extr.disagree.mgsm.fdl2r.es.stdonly`: 1 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.fdpard.en`: 8 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (all))
+- `extr.disagree.mgsm.fdpard.en.finalonly`: 7 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.fdpard.en.n`: 200 (items in the cell, cp4-dllm-mgsm)
+- `extr.disagree.mgsm.fdpard.en.stdonly`: 1 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.fdpard.es`: 7 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (all))
+- `extr.disagree.mgsm.fdpard.es.finalonly`: 5 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.fdpard.es.n`: 200 (items in the cell, cp4-dllm-mgsm)
+- `extr.disagree.mgsm.fdpard.es.stdonly`: 2 (items where quality_primary and mgsm_final_correct differ in correctness, cp4-dllm-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.nldar.en`: 163 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (all))
+- `extr.disagree.mgsm.nldar.en.finalonly`: 163 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.nldar.en.n`: 200 (items in the cell, nemo-a-mgsm)
+- `extr.disagree.mgsm.nldar.en.stdonly`: 0 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.nldar.es`: 103 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (all))
+- `extr.disagree.mgsm.nldar.es.finalonly`: 103 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.nldar.es.n`: 200 (items in the cell, nemo-a-mgsm)
+- `extr.disagree.mgsm.nldar.es.stdonly`: 0 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.nldpard.en`: 169 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (all))
+- `extr.disagree.mgsm.nldpard.en.finalonly`: 169 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.nldpard.en.n`: 200 (items in the cell, nemo-a-mgsm)
+- `extr.disagree.mgsm.nldpard.en.stdonly`: 0 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.nldpard.es`: 112 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (all))
+- `extr.disagree.mgsm.nldpard.es.finalonly`: 112 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.nldpard.es.n`: 200 (items in the cell, nemo-a-mgsm)
+- `extr.disagree.mgsm.nldpard.es.stdonly`: 0 (items where quality_primary and mgsm_final_correct differ in correctness, nemo-a-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.qwen.en`: 27 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (all))
+- `extr.disagree.mgsm.qwen.en.finalonly`: 24 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.qwen.en.n`: 200 (items in the cell, cp3-ar-mgsm)
+- `extr.disagree.mgsm.qwen.en.stdonly`: 3 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (right only under the standard extractor))
+- `extr.disagree.mgsm.qwen.es`: 23 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (all))
+- `extr.disagree.mgsm.qwen.es.finalonly`: 17 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (right only under the final-answer extractor))
+- `extr.disagree.mgsm.qwen.es.n`: 200 (items in the cell, cp3-ar-mgsm)
+- `extr.disagree.mgsm.qwen.es.stdonly`: 6 (items where quality_primary and mgsm_final_correct differ in correctness, cp3-ar-mgsm (right only under the standard extractor))
+- `fert.nld.en.multi`: 6.7 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.en.multi.hi`: 7.1 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.en.multi.lo`: 6.3 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.es.multi`: 20.0 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.es.multi.hi`: 20.5 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.es.multi.lo`: 19.5 (datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.ratio.multi`: 3.0 (es share / en share of fert.nld.<lang>.multi; datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.ratio.multi.hi`: 3.1 (es share / en share of fert.nld.<lang>.multi; datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `fert.nld.ratio.multi.lo`: 2.8 (es share / en share of fert.nld.<lang>.multi; datasets/gated/flores-plus-devtest-v1.jsonl: 100 * multi-token words / words over the 1012 devtest references, Nemotron-Labs-Diffusion-3B tokenizer (revision 0d51902d), method of scripts/fertility.py (checked against results/comparison-final/checkpoint-0/tables/35.csv for the Qwen tokenizer); bootstrap over sentences, 10000 resamples, seed 0)
+- `flores.cut.k1.en`: 4.5 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell k1-b16)
+- `flores.cut.k1.en.n`: 43 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell k1-b16)
+- `flores.cut.k1.es`: 9.5 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell k1-b16)
+- `flores.cut.k1.es.n`: 91 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell k1-b16)
+- `flores.cut.k4.en`: 19.6 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell k4-b16)
+- `flores.cut.k4.en.n`: 189 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell k4-b16)
+- `flores.cut.k4.es`: 31.2 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell k4-b16)
+- `flores.cut.k4.es.n`: 300 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell k4-b16)
+- `flores.cut.l2r.en`: 6.0 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ptau1.0-b16)
+- `flores.cut.l2r.en.n`: 58 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ptau1.0-b16)
+- `flores.cut.l2r.es`: 18.3 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ptau1.0-b16)
+- `flores.cut.l2r.es.n`: 176 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ptau1.0-b16)
+- `flores.cut.pard.en`: 6.1 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ptau0.9-b16)
+- `flores.cut.pard.en.n`: 59 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ptau0.9-b16)
+- `flores.cut.pard.es`: 18.3 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ptau0.9-b16)
+- `flores.cut.pard.es.n`: 176 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ptau0.9-b16)
+- `flores.cut.qwen.en`: 5.7 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ar-gen-b16)
+- `flores.cut.qwen.en.n`: 55 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ar-gen-b16)
+- `flores.cut.qwen.es`: 8.7 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell ar-gen-b16)
+- `flores.cut.qwen.es.n`: 84 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell ar-gen-b16)
+- `flores.cut.thr.en`: 4.3 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell tau0.9-b16)
+- `flores.cut.thr.en.n`: 41 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell tau0.9-b16)
+- `flores.cut.thr.es`: 9.7 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: share of 962 outputs (%), cell tau0.9-b16)
+- `flores.cut.thr.es.n`: 93 (items.csv flores_newline_cut (the first-newline cut changed the stripped text), all 962 FLORES+ pairs, no exclusion: count, cell tau0.9-b16)
+- `fpw.flores.k2.en`: 0.80 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.flores.k2.es`: 1.12 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.flores.l2r.en`: 1.46 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.flores.l2r.es`: 2.31 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.flores.pard.en`: 1.11 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.flores.pard.es`: 1.96 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.ifeval.l2r.en`: 1.46 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.ifeval.l2r.es`: 1.73 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.mgsm.l2r.en`: 1.99 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.mgsm.l2r.es`: 2.28 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.k2.en`: 0.84 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.k2.es`: 1.07 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.l2r.en`: 1.54 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.l2r.es`: 1.88 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.pard.en`: 1.00 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.pard.es`: 1.31 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.qwen.en`: 1.58 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `fpw.pooled.qwen.es`: 1.98 (items.csv: sum(nfe_gen) / sum(out_words) (decode + commit forwards per output word, prefill excluded), all items)
+- `ft.cost.l4h.m1.chain`: 4.17 (results/ft-es/training/logs/s2s3-chain.txt: time from 'train m1 start' to 'train m1 exit=')
+- `ft.cost.l4h.m1.loop`: 4.13 (results/ft-es/training/runs/m1/log.jsonl: elapsed_s of the last train record / 3600)
+- `ft.cost.l4h.m2.chain`: 4.21 (results/ft-es/training/logs/s2s3-chain.txt: time from 'train m2 start' to 'train m2 exit=')
+- `ft.cost.l4h.m2.loop`: 4.16 (results/ft-es/training/runs/m2/log.jsonl: elapsed_s of the last train record / 3600)
+- `ft.curve.m1.p25.tpf.hi`: 2.66 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p25 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m1.p25.tpf.lo`: 2.52 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p25 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m1.p50.tpf.hi`: 2.75 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p50 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m1.p50.tpf.lo`: 2.60 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p50 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m1.p75.tpf.hi`: 2.79 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p75 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m1.p75.tpf.lo`: 2.64 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m1-p75 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p25.tpf.hi`: 3.03 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p25 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p25.tpf.lo`: 2.86 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p25 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p50.tpf.hi`: 3.17 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p50 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p50.tpf.lo`: 2.97 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p50 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p75.tpf.hi`: 3.23 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p75 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.m2.p75.tpf.lo`: 3.03 (mean tpf_content of nemotron-labs-diffusion-3b-ft-m2-p75 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.curve.p100.epochs`: 3.00 (ft.curve.p100.steps * ft.train.batch / ft.train.examples (step from results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_e7.csv, batch and examples from the M2 manifest))
+- `ft.curve.p25.epochs`: 0.75 (ft.curve.p25.steps * ft.train.batch / ft.train.examples (step from results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_e7.csv, batch and examples from the M2 manifest))
+- `ft.curve.p50.epochs`: 1.50 (ft.curve.p50.steps * ft.train.batch / ft.train.examples (step from results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_e7.csv, batch and examples from the M2 manifest))
+- `ft.curve.p75.epochs`: 2.25 (ft.curve.p75.steps * ft.train.batch / ft.train.examples (step from results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-es_e7.csv, batch and examples from the M2 manifest))
+- `ft.data.rej.cap`: 2,191 (results/ft-es/data/data/filter-v1.manifest.json: counts.by_source.*.rejected (capped, gsm8k-es + bactrian-x))
+- `ft.data.rej.cap.bactrian`: 2,079 (results/ft-es/data/data/filter-v1.manifest.json: counts.by_source.*.rejected (capped, bactrian-x))
+- `ft.data.rej.lang`: 1,266 (results/ft-es/data/data/filter-v1.manifest.json: counts.by_source.*.rejected (not_spanish, gsm8k-es + bactrian-x))
+- `ft.data.rej.wrong`: 527 (results/ft-es/data/data/filter-v1.manifest.json: counts.by_source.*.rejected (wrong_answer, gsm8k-es))
+- `ft.data.src.bactrian`: 5,000 (results/ft-es/data/data/prompts-v1.counts.json: counts.by_source.bactrian-x.kept)
+- `ft.data.src.gsm8k`: 6,587 (results/ft-es/data/data/prompts-v1.counts.json: counts.by_source.gsm8k-es.kept)
+- `ft.data.tokens`: 2.0 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (prompt + answer, millions))
+- `ft.data.tokens.answer`: 1.5 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (answer (model-written), millions))
+- `ft.data.tokens.answer.exact`: 1,529,459 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (answer (model-written)))
+- `ft.data.tokens.exact`: 2,044,040 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (prompt + answer))
+- `ft.data.tokens.manifest`: 2.16 (sum of prompt_tokens + target_tokens over counts.by_source of results/ft-es/data/data/filter-v1.manifest.json)
+- `ft.data.tokens.prompt`: 0.5 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (prompt, millions))
+- `ft.data.tokens.prompt.exact`: 514,581 (sum of len(prompt_ids) + len(target_ids) over the 7206 examples of datasets/ft-es/train-v1.jsonl (prompt))
+- `ft.dnfe.rel.m1.en.est`: -17.7 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m1.en.hi`: -14.8 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m1.en.lo`: -20.5 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m1.es.est`: -16.9 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dnfe.rel.m1.es.hi`: -14.0 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dnfe.rel.m1.es.lo`: -19.9 (100*(mean nfe_total m1 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dnfe.rel.m2.en.est`: -21.7 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m2.en.hi`: -18.8 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m2.en.lo`: -24.5 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dnfe.rel.m2.es.est`: -22.3 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dnfe.rel.m2.es.hi`: -18.7 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dnfe.rel.m2.es.lo`: -25.7 (100*(mean nfe_total m2 / mean nfe_total m0 - 1), results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m1.en.est`: +0.35 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m1.en.hi`: +0.40 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m1.en.lo`: +0.30 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m1.es.est`: +0.41 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m1.es.hi`: +0.47 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m1.es.lo`: +0.36 (pooled tpf of m1 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m2.en.est`: +0.60 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m2.en.hi`: +0.66 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m2.en.lo`: +0.54 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.dtpf.pooled.m2.es.est`: +0.68 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m2.es.hi`: +0.75 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dtpf.pooled.m2.es.lo`: +0.60 (pooled tpf of m2 minus pooled tpf of m0, paired by item_id, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m1.es.est`: -0.10 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m1 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m1.es.hi`: -0.02 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m1 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m1.es.lo`: -0.20 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m1 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m2.es.est`: -0.05 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m2 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m2.es.hi`: +0.04 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m2 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.dwb.m2.es.lo`: -0.14 (100*(sum(bw_non_word+bw_splice)/sum(bw_words) of nemotron-labs-diffusion-3b-ft-m2 - the same of nemotron-labs-diffusion-3b), ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.gate.ar.identical`: 96 (tests.x1.<adapter>.<b1|b32>.n_identical / n summed over both adapters (results/ft-es/checkpoint-1/adapter_acceptance.json))
+- `ft.gate.ar.n`: 96 (tests.x1.<adapter>.<b1|b32>.n_identical / n summed over both adapters (results/ft-es/checkpoint-1/adapter_acceptance.json))
+- `ft.loss.native.m2.end`: 1.297 (results/ft-es/training/runs/m2/log.jsonl [kind=val, step=676] m2_native)
+- `ft.loss.native.m2.start`: 1.437 (results/ft-es/training/runs/m2/log.jsonl [kind=val, step=0] m2_native)
+- `ft.m0repro.acc.ft`: 83.5 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.acc.nemo`: 85.5 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.dacc.es`: -2.0 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv; accuracy of the ft-es run minus the nemo-a run)
+- `ft.m0repro.flips`: 8 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.flips.ftonly`: 2 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.flips.nemoonly`: 6 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.n`: 200 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.m0repro.same`: 89 (join by item_id of the M0 cells of results/nemo-a-mgsm/items.csv and results/ft-es-c1-mgsm-es/items.csv)
+- `ft.q2.ruledout`: 0 (results/ft-es/checkpoint-1/tables/report-20261205T183436Z/q2.csv [comparison=M2 - M1] verdict = 'more_tpf_quality_loss_not_ruled_out'; 1 iff 'more_tpf_quality_within_margin')
+- `ft.q3.m1.ruledout`: 1 (results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_q3.csv [comparison=M1 - M0] verdict = 'no_detectable_forgetting'; 1 iff 'no_detectable_forgetting')
+- `ft.q3.m2.ruledout`: 0 (results/ft-es/checkpoint-1/tables/report-20261205T183436Z/mgsm-en_q3.csv [comparison=M2 - M0] verdict = 'forgetting_not_ruled_out'; 1 iff 'no_detectable_forgetting')
+- `ft.sweep.dacc.m2-m0t06.est`: +4.5 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dacc.m2-m0t06.hi`: +9.5 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dacc.m2-m0t06.lo`: -1.0 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dacc.m2-m0t07.est`: +2.5 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dacc.m2-m0t07.hi`: +6.5 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dacc.m2-m0t07.lo`: -2.0 (accuracy, percentage points: M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t06.est`: -0.24 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t06.hi`: -0.17 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t06.lo`: -0.32 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t07.est`: +0.09 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t07.hi`: +0.16 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dtpf.m2-m0t07.lo`: +0.02 (tokens per pass (mean of item ratios): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t06-m2.est`: +0.98 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t06-m2.hi`: +1.19 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t06-m2.lo`: +0.78 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.6, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t07-m2.est`: +0.49 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t07-m2.hi`: +0.66 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.dwb.m0t07-m2.lo`: +0.33 (word breaks per 100 words, M0 minus M2 (ratio of sums, unvalidated): M2 (tau 0.9, results/ft-es-c1-mgsm-es/items.csv) minus M0 (tau 0.7, results/ft-es-c3-tau/items.csv), paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dacc.est`: -6.5 (accuracy, points: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dacc.hi`: -1.5 (accuracy, points: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dacc.lo`: -11.5 (accuracy, points: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dtpf.est`: +1.02 (tokens per pass: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dtpf.hi`: +1.12 (tokens per pass: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t07.dtpf.lo`: +0.92 (tokens per pass: M2 minus M0 at tau 0.7, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dacc.est`: -3.5 (accuracy, points: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dacc.hi`: +1.5 (accuracy, points: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dacc.lo`: -8.5 (accuracy, points: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dtpf.est`: +0.91 (tokens per pass: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dtpf.hi`: +0.99 (tokens per pass: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t08.dtpf.lo`: +0.83 (tokens per pass: M2 minus M0 at tau 0.8, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dacc.est`: +2.0 (accuracy, points: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dacc.hi`: +5.5 (accuracy, points: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dacc.lo`: -1.5 (accuracy, points: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dtpf.est`: +0.70 (tokens per pass: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dtpf.hi`: +0.76 (tokens per pass: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.eqtau.t095.dtpf.lo`: +0.64 (tokens per pass: M2 minus M0 at tau 0.95, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m0.t055.wb`: 1.50 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.55-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m0.t06.wb`: 1.15 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.6-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m0.t07.wb`: 0.66 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.7-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m0.t08.wb`: 0.28 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.8-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m0.t09.wb`: 0.21 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c1-mgsm-es/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m0.t095.wb`: 0.17 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.95-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m1.t07.wb`: 0.50 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m1 ptau0.7-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m1.t08.wb`: 0.28 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m1 ptau0.8-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m1.t09.wb`: 0.11 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m1 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c1-mgsm-es/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m1.t095.wb`: 0.07 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m1 ptau0.95-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m2.t07-t09.dacc.est`: -9.0 (accuracy, points: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07-t09.dacc.hi`: -4.0 (accuracy, points: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07-t09.dacc.lo`: -14.0 (accuracy, points: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07-t09.dtpf.est`: +0.93 (tokens per pass: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07-t09.dtpf.hi`: +1.01 (tokens per pass: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07-t09.dtpf.lo`: +0.86 (tokens per pass: M2 at tau 0.7 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t07.wb`: 0.83 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m2 ptau0.7-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m2.t08-t09.dacc.est`: -4.0 (accuracy, points: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08-t09.dacc.hi`: +0.0 (accuracy, points: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08-t09.dacc.lo`: -8.0 (accuracy, points: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08-t09.dtpf.est`: +0.47 (tokens per pass: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08-t09.dtpf.hi`: +0.52 (tokens per pass: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08-t09.dtpf.lo`: +0.43 (tokens per pass: M2 at tau 0.8 minus M2 at tau 0.9, paired by item_id, 10000 resamples, seed 0)
+- `ft.sweep.m2.t08.wb`: 0.43 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m2 ptau0.8-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m2.t09.wb`: 0.17 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m2 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c1-mgsm-es/summary_broken_words_v2.csv (tau 1.5))
+- `ft.sweep.m2.t095.wb`: 0.11 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m2 ptau0.95-b32, results/ft-es-c3-tau/items.csv; equals non_word_per_100_words + splice_per_100_words of results/ft-es-c3-tau/summary_broken_words_v2.csv (tau 1.5))
+- `ft.tpf.pooled.m0.en`: 2.31 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b ptau0.9-b32, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.tpf.pooled.m0.es`: 2.22 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.tpf.pooled.m1.en`: 2.66 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b-ft-m1 ptau0.9-b32, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.tpf.pooled.m1.es`: 2.63 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b-ft-m1 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.tpf.pooled.m2.en`: 2.91 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b-ft-m2 ptau0.9-b32, results/ft-es-c1-mgsm-en/items.csv)
+- `ft.tpf.pooled.m2.es`: 2.90 (sum n_content / sum nfe_to_last_content, nemotron-labs-diffusion-3b-ft-m2 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.val.end.m1`: 1.0996 (results/ft-es/training/runs/m1/log.jsonl [kind=val, step=676] val_fixed)
+- `ft.val.end.m2`: 1.1062 (results/ft-es/training/runs/m2/log.jsonl [kind=val, step=676] val_fixed)
+- `ft.val.start`: 1.0942 (results/ft-es/training/runs/m1/log.jsonl [kind=val, step=0] val_fixed (identical in the M2 log))
+- `ft.wb.m0.es`: 0.21 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.wb.m1.es`: 0.11 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m1 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `ft.wb.m2.es`: 0.17 (100*sum(bw_non_word+bw_splice)/sum(bw_words), nemotron-labs-diffusion-3b-ft-m2 ptau0.9-b32, results/ft-es-c1-mgsm-es/items.csv)
+- `gap.fdl2r.den.final`: -4.0 (fdl2r accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.den.final.hi`: +1.5 (fdl2r accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.den.final.lo`: -9.5 (fdl2r accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.den.std`: +4.0 (fdl2r accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.den.std.hi`: +10.0 (fdl2r accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.den.std.lo`: -1.5 (fdl2r accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.final`: -14.0 (fdl2r accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.final.hi`: -7.0 (fdl2r accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.final.lo`: -21.0 (fdl2r accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.std`: -11.0 (fdl2r accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.std.hi`: -4.0 (fdl2r accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.des.std.lo`: -18.0 (fdl2r accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.extra`: +10.0 (gap.fdl2r.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.extra.hi`: +18.5 (gap.fdl2r.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.extra.lo`: +1.5 (gap.fdl2r.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.gap`: +18.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.gap.hi`: +25.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.gap.lo`: +11.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.en`: 83.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.en.hi`: 88.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.en.lo`: 77.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.es`: 64.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.es.hi`: 71.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.es.lo`: 57.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.extra.hi`: +23.5 (gap.fdl2r.std.gap minus gap.qwen.std.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.extra.lo`: +6.5 (gap.fdl2r.std.gap minus gap.qwen.std.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.gap`: 18.5 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.gap.hi`: 25.5 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdl2r.std.gap.lo`: 11.5 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.final`: -3.0 (fdpard accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.final.hi`: +2.0 (fdpard accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.final.lo`: -8.5 (fdpard accuracy minus Qwen accuracy in en, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.std`: +4.5 (fdpard accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.std.hi`: +10.0 (fdpard accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.den.std.lo`: -1.0 (fdpard accuracy minus Qwen accuracy in en, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.final`: -16.0 (fdpard accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.final.hi`: -9.0 (fdpard accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.final.lo`: -23.0 (fdpard accuracy minus Qwen accuracy in es, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.std`: -12.0 (fdpard accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.std.hi`: -5.0 (fdpard accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.des.std.lo`: -19.0 (fdpard accuracy minus Qwen accuracy in es, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.extra`: +13.0 (gap.fdpard.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.extra.hi`: +21.5 (gap.fdpard.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.extra.lo`: +4.5 (gap.fdpard.gap minus gap.qwen.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.gap`: +21.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.gap.hi`: +28.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.gap.lo`: +14.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.i.final`: +3.0 ((PARD gap - Qwen gap) - (L2R gap - Qwen gap) = PARD gap - L2R gap, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.i.final.hi`: +7.0 ((PARD gap - Qwen gap) - (L2R gap - Qwen gap) = PARD gap - L2R gap, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.i.final.lo`: -1.0 ((PARD gap - Qwen gap) - (L2R gap - Qwen gap) = PARD gap - L2R gap, final-answer extractor (mgsm_final_correct; Qwen and Fast-dLLM v2 from runs/), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.i.std.hi`: +5.5 ((PARD gap - Qwen gap) - (L2R gap - Qwen gap) = PARD gap - L2R gap, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.i.std.lo`: -2.0 ((PARD gap - Qwen gap) - (L2R gap - Qwen gap) = PARD gap - L2R gap, standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.en`: 83.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.en.hi`: 88.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.en.lo`: 78.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.es`: 63.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.es.hi`: 70.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.es.lo`: 56.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.extra.hi`: +24.5 (gap.fdpard.std.gap minus gap.qwen.std.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.extra.lo`: +8.0 (gap.fdpard.std.gap minus gap.qwen.std.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.gap`: 20.0 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.gap.hi`: 27.0 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdpard.std.gap.lo`: 13.0 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.fdvsnld.l2r`: +11.5 ((gap.fdl2r.extra) - (gap.nldl2r.extra), i.e. (Fast-dLLM v2 L2R gap - Qwen gap) - (Nemotron L2R gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.fdvsnld.l2r.hi`: +21.5 ((gap.fdl2r.extra) - (gap.nldl2r.extra), i.e. (Fast-dLLM v2 L2R gap - Qwen gap) - (Nemotron L2R gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.fdvsnld.l2r.lo`: +1.5 ((gap.fdl2r.extra) - (gap.nldl2r.extra), i.e. (Fast-dLLM v2 L2R gap - Qwen gap) - (Nemotron L2R gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.fdvsnld.pard`: +13.5 ((gap.fdpard.extra) - (gap.nldpard.extra), i.e. (Fast-dLLM v2 PARD gap - Qwen gap) - (Nemotron PARD gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.fdvsnld.pard.hi`: +24.0 ((gap.fdpard.extra) - (gap.nldpard.extra), i.e. (Fast-dLLM v2 PARD gap - Qwen gap) - (Nemotron PARD gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.fdvsnld.pard.lo`: +3.0 ((gap.fdpard.extra) - (gap.nldpard.extra), i.e. (Fast-dLLM v2 PARD gap - Qwen gap) - (Nemotron PARD gap - Nemotron AR gap), final-answer extractor, the 200 problem ids resampled jointly across the eight cells (paired bootstrap over pair ids, 10000 resamples, seed 0); the pair ids and gold answers of cp3-ar-mgsm, cp4-dllm-mgsm and nemo-a-mgsm are identical, checked per pair)
+- `gap.nldar.gap`: +4.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldar.gap.hi`: +10.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldar.gap.lo`: -0.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.extra`: -1.5 (gap.nldl2r.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.extra.hi`: +4.5 (gap.nldl2r.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.extra.lo`: -7.0 (gap.nldl2r.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.gap`: +3.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.gap.hi`: +7.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldl2r.gap.lo`: -0.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.extra`: -0.5 (gap.nldpard.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.extra.hi`: +5.5 (gap.nldpard.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.extra.lo`: -6.0 (gap.nldpard.gap minus gap.nldar.gap, 200 pairs shared by the four cells, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.gap`: +4.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.gap.hi`: +8.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.nldpard.gap.lo`: +0.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.gap`: +8.5 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.gap.hi`: +14.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.gap.lo`: +3.0 (English minus Spanish accuracy, 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.en`: 79.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.en.hi`: 84.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.en.lo`: 73.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.es`: 75.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.es.hi`: 81.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.es.lo`: 69.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.gap`: 3.5 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.gap.hi`: 9.5 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `gap.qwen.std.gap.lo`: -2.0 (English minus Spanish accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `llada.flores.high.en`: 0.40 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.high.en.hi`: 0.58 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.high.en.lo`: 0.23 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.high.en.tpf`: 3.82 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.flores.high.es`: 7.83 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.high.es.hi`: 8.70 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.high.es.lo`: 6.99 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.high.es.tpf`: 3.89 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.flores.low.en`: 0.10 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.low.en.hi`: 0.21 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.low.en.lo`: 0.02 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.low.en.tpf`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.flores.low.es`: 3.24 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.low.es.hi`: 3.71 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.low.es.lo`: 2.78 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.low.es.tpf`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.flores.n`: 240 (items.csv: pairs in both LLaDA cells and languages)
+- `llada.flores.rise.diff`: +4.30 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.rise.diff.hi`: +5.20 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.rise.diff.lo`: +3.41 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.rise.en`: +0.29 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.rise.en.hi`: +0.45 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.rise.en.lo`: +0.16 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.flores.rise.es`: +4.59 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.flores.rise.es.hi`: +5.50 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.flores.rise.es.lo`: +3.71 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.high.en`: 0.06 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.high.en.hi`: 0.13 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.high.en.lo`: 0.01 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.high.en.tpf`: 3.98 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.mgsm.high.es`: 2.40 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.high.es.hi`: 2.98 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.high.es.lo`: 1.87 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.high.es.tpf`: 3.98 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.mgsm.low.en`: 0.00 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.low.en.hi`: 0.00 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.low.en.lo`: 0.00 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.low.en.tpf`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.mgsm.low.es`: 0.32 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.low.es.hi`: 0.48 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.low.es.lo`: 0.17 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.low.es.tpf`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds))
+- `llada.mgsm.n`: 50 (items.csv: pairs in both LLaDA cells and languages)
+- `llada.mgsm.rise.diff`: +2.02 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.rise.diff.hi`: +2.59 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.rise.diff.lo`: +1.50 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.rise.en`: +0.06 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.rise.en.hi`: +0.13 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.rise.en.lo`: +0.01 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `llada.mgsm.rise.es`: +2.08 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory))
+- `llada.mgsm.rise.es.hi`: +2.67 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 high))
+- `llada.mgsm.rise.es.lo`: +1.55 (LLaDA control (descriptive): items.csv word breaks (bw_non_word + bw_splice) per 100 words, ratio of sums over the 25% seeded subset; rise = high cell (~4 tokens per step) - low cell (1 token per step); CI95 paired bootstrap over pairs, 10,000 resamples, seed 0 (exploratory) (CI95 low))
+- `nld.accstd.ar.en`: 9.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.ar.en.hi`: 13.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.ar.en.lo`: 5.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.ar.es`: 34.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.ar.es.hi`: 41.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.ar.es.lo`: 28.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.en`: 5.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.en.hi`: 8.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.en.lo`: 2.0 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.es`: 29.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.es.hi`: 35.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.accstd.pard.es.lo`: 23.5 (accuracy under the standard extractor (quality_primary, lm-eval flexible-extract), 200 pairs, paired bootstrap over pair ids, 10000 resamples, seed 0)
+- `nld.corr.all`: -0.66 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn, te; interval: Fisher z transform with n = 11 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.all.hi`: -0.09 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn, te; interval: Fisher z transform with n = 11 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.all.lo`: -0.90 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn, te; interval: Fisher z transform with n = 11 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.all.n`: 11 (languages in nld.corr.all)
+- `nld.corr.all.spearman`: -0.51 (spearman(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn, te (average ranks for ties))
+- `nld.corr.ten`: -0.44 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn; interval: Fisher z transform with n = 10 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.ten.hi`: +0.26 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn; interval: Fisher z transform with n = 10 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.ten.lo`: -0.84 (pearson(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn; interval: Fisher z transform with n = 10 languages (a bootstrap over problem ids is not possible: the token cost per question is not stored per item, and the 11 languages are the sample))
+- `nld.corr.ten.n`: 10 (languages in nld.corr.ten)
+- `nld.corr.ten.spearman`: -0.35 (spearman(nld.tpf.pard.<lang>, nld.cost.<lang>) over en, es, de, fr, ru, zh, ja, th, sw, bn (average ranks for ties))
+- `nld.dacc.lo.min`: -10.0 (min over nld.dacc.<lang>.lo of the ten languages (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T6_paired_differences.csv))
+- `nld.dacc.lo.min.nobn`: -6.0 (min over nld.dacc.<lang>.lo of nine, no bn (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T6_paired_differences.csv))
+- `nld.dacc.max`: +6.0 (max results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T6_paired_differences.csv: over nld.dacc.<lang>.est, 11 languages)
+- `nld.dacc.min`: -3.0 (min results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T6_paired_differences.csv: over nld.dacc.<lang>.est, 11 languages)
+- `nld.dacc.nexcl`: 1 (count of 95% intervals with lo > 0 or hi < 0 in results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T6_paired_differences.csv: over nld.dacc.<lang>.est, 11 languages)
+- `nld.dacc.pooled10.est`: +0.5 (PARD minus AR final-answer accuracy pooled over en, es, de, fr, ru, zh, ja, th, sw, bn (200 problem ids resampled jointly across the languages, 10000 resamples, seed 0))
+- `nld.dacc.pooled10.hi`: +2.2 (PARD minus AR final-answer accuracy pooled over en, es, de, fr, ru, zh, ja, th, sw, bn (200 problem ids resampled jointly across the languages, 10000 resamples, seed 0))
+- `nld.dacc.pooled10.lo`: -1.2 (PARD minus AR final-answer accuracy pooled over en, es, de, fr, ru, zh, ja, th, sw, bn (200 problem ids resampled jointly across the languages, 10000 resamples, seed 0))
+- `nld.dup.pard.sw.cut`: 13.0 (100 * sum(bw_duplicate) / sum(bw_words) over the PARD outputs that hit the cap (110 items), broken_words@2 duplicates per 100 words)
+- `nld.dup.pard.sw.nocut`: 0.3 (100 * sum(bw_duplicate) / sum(bw_words) over the PARD outputs that did not hit the cap (90 items), broken_words@2 duplicates per 100 words)
+- `nld.nfe.ratio.bn`: 0.70 (nld.nfe.pard.bn / nld.nfe.ar.bn (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.de`: 0.49 (nld.nfe.pard.de / nld.nfe.ar.de (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.en`: 0.42 (nld.nfe.pard.en / nld.nfe.ar.en (results/nemotron/checkpoint-1/tables/report-20261128T231418Z/T2_speed.csv))
+- `nld.nfe.ratio.es`: 0.45 (nld.nfe.pard.es / nld.nfe.ar.es (results/nemotron/checkpoint-1/tables/report-20261128T231418Z/T2_speed.csv))
+- `nld.nfe.ratio.fr`: 0.51 (nld.nfe.pard.fr / nld.nfe.ar.fr (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.ja`: 0.52 (nld.nfe.pard.ja / nld.nfe.ar.ja (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.ru`: 0.51 (nld.nfe.pard.ru / nld.nfe.ar.ru (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.sw`: 0.42 (nld.nfe.pard.sw / nld.nfe.ar.sw (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.te`: 0.70 (nld.nfe.pard.te / nld.nfe.ar.te (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.th`: 0.48 (nld.nfe.pard.th / nld.nfe.ar.th (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.nfe.ratio.zh`: 0.48 (nld.nfe.pard.zh / nld.nfe.ar.zh (results/nemotron/checkpoint-2/tables/report-20261129T053620Z/T2_speed.csv))
+- `nld.noans.ar.bn`: 11 (items with an empty mgsm_final_answer (no number extracted), ar)
+- `nld.noans.ar.bn.n`: 200 (items in the cell, ar bn)
+- `nld.noans.ar.te`: 109 (items with an empty mgsm_final_answer (no number extracted), ar)
+- `nld.noans.ar.te.n`: 200 (items in the cell, ar te)
+- `nld.noans.pard.bn`: 12 (items with an empty mgsm_final_answer (no number extracted), pard)
+- `nld.noans.pard.bn.n`: 200 (items in the cell, pard bn)
+- `nld.noans.pard.te`: 120 (items with an empty mgsm_final_answer (no number extracted), pard)
+- `nld.noans.pard.te.n`: 200 (items in the cell, pard te)
+- `nld.rise.flores.diff`: +0.69 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.diff.hi`: +0.99 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.diff.lo`: +0.39 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.en`: +0.36 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.en.hi`: +0.46 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.en.lo`: +0.26 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.es`: +1.05 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.es.hi`: +1.34 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.es.lo`: +0.76 (results/nemo-a-flores/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 962 pair ids, 10000 resamples, seed 0)
+- `nld.rise.flores.pairs`: 962 (pair ids present in k2 and k4, es and en, of results/nemo-a-flores/items.csv)
+- `nld.rise.mgsm.diff`: +1.44 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.diff.hi`: +1.83 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.diff.lo`: +1.06 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.en`: +0.29 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.en.hi`: +0.41 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.en.lo`: +0.17 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.es`: +1.72 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.es.hi`: +2.11 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.es.lo`: +1.36 (results/nemo-a-mgsm/items.csv: pooled rate(k4) - rate(k2) of (bw_non_word + bw_splice) / bw_words * 100, paired bootstrap over 200 pair ids, 10000 resamples, seed 0)
+- `nld.rise.mgsm.pairs`: 200 (pair ids present in k2 and k4, es and en, of results/nemo-a-mgsm/items.csv)
+- `nld.te.nowords.ar`: 6 (count of te items with out_words = 0 in results/nemo-b-mgsm11/items.csv)
+- `nld.te.nowords.pard`: 3 (count of te items with out_words = 0 in results/nemo-b-mgsm11/items.csv)
+- `nld.tpf.pard.bn.cut`: 1.55 (mean of per-item tpf_content (the T2 definition) of the PARD outputs that hit the 512-token cap (truncated), nemo-b-mgsm11)
+- `nld.tpf.pard.bn.cut.n`: 46 (PARD outputs that hit the cap, bn)
+- `nld.tpf.pard.bn.nocut`: 1.49 (mean of per-item tpf_content (the T2 definition) of the PARD outputs that did not hit the 512-token cap (truncated), nemo-b-mgsm11)
+- `nld.tpf.pard.bn.nocut.n`: 154 (PARD outputs that did not hit the cap, bn)
+- `nld.tpf.pard.sw.cut`: 3.04 (mean of per-item tpf_content (the T2 definition) of the PARD outputs that hit the 512-token cap (truncated), nemo-b-mgsm11)
+- `nld.tpf.pard.sw.cut.n`: 110 (PARD outputs that hit the cap, sw)
+- `nld.tpf.pard.sw.nocut`: 1.88 (mean of per-item tpf_content (the T2 definition) of the PARD outputs that did not hit the 512-token cap (truncated), nemo-b-mgsm11)
+- `nld.tpf.pard.sw.nocut.n`: 90 (PARD outputs that did not hit the cap, sw)
+- `nld.tpf.pooled.pard.bn`: 1.52 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.bn.hi`: 1.55 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.bn.lo`: 1.49 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.de`: 2.11 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.de.hi`: 2.16 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.de.lo`: 2.06 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.en`: 2.33 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.en.hi`: 2.40 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.en.lo`: 2.27 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.es`: 2.25 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.es.hi`: 2.31 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.es.lo`: 2.19 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.fr`: 2.10 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.fr.hi`: 2.16 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.fr.lo`: 2.04 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ja`: 1.91 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ja.hi`: 1.96 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ja.lo`: 1.86 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ru`: 2.03 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ru.hi`: 2.08 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.ru.lo`: 1.98 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.sw`: 2.35 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.sw.hi`: 2.47 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.sw.lo`: 2.25 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.te`: 1.33 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.te.hi`: 1.43 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.te.lo`: 1.23 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.th`: 2.12 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.th.hi`: 2.18 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.th.lo`: 2.07 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.zh`: 2.02 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.zh.hi`: 2.07 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.tpf.pooled.pard.zh.lo`: 1.97 (sum(n_content) / sum(nfe_to_last_content) over the PARD items, 200 items, bootstrap over items, 10000 resamples, seed 0)
+- `nld.train.langs`: 15 (rows of reports/experiment_2_nemotron/training_data/data/census_by_language.csv (one per language; zh joins the codes cn and zh))
+- `order.k1.en.breaks`: 213 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.breaks.out`: 94 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.breaks.out.share`: 44.1 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.n`: 5,882 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.out`: 1,068 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.out.share`: 18.2 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.rate.in`: 2.5 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.en.rate.out`: 8.8 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.breaks`: 3,641 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.breaks.out`: 2,212 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.breaks.out.share`: 60.8 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.n`: 43,431 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.out`: 7,749 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.out.share`: 17.8 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.rate.in`: 4.0 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.k1.es.rate.out`: 28.5 (plain top-k k = 1 (cp1-main-*; word rows read from the sibling checkout dllm-planners-analysis, not the main checkout): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.breaks`: 505 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.breaks.out`: 112 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.breaks.out.share`: 22.2 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.n`: 7,208 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.out`: 1,054 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.out.share`: 14.6 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.rate.in`: 6.4 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.en.rate.out`: 10.6 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.breaks`: 7,072 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.breaks.out`: 3,298 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.breaks.out.share`: 46.6 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.n`: 47,286 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.out`: 10,191 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.out.share`: 21.6 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.rate.in`: 10.2 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `order.opw.es.rate.out`: 32.4 (one-per-word, k = 2 (cp2-arms-*): per-word rows (broken_words@2 JSONL, reveal_fwds), MGSM + IFEval, IFEval exclusion; multi-token words without the metric's excluded skips; out of order = some piece committed in a strictly earlier forward pass than a piece to its left; break = non_word or splice (det2, Zipf tau 1.5); the break counts equal items.csv)
+- `pvt.wb.pooled3.en.a`: 0.09 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (cell a))
+- `pvt.wb.pooled3.en.b`: 0.15 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (cell b))
+- `pvt.wb.pooled3.en.est`: -0.06 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step'))
+- `pvt.wb.pooled3.en.hi`: -0.02 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (CI95 high))
+- `pvt.wb.pooled3.en.lo`: -0.12 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (CI95 low))
+- `pvt.wb.pooled3.es.a`: 0.42 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (cell a))
+- `pvt.wb.pooled3.es.b`: 2.53 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (cell b))
+- `pvt.wb.pooled3.es.est`: -2.11 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step'))
+- `pvt.wb.pooled3.es.hi`: -1.84 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (CI95 high))
+- `pvt.wb.pooled3.es.lo`: -2.40 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark; PARD minus Threshold tau 0.9 (the step 'order at several tokens per step') (CI95 low))
+- `q.replicate.identical`: 400 (results/comparison-final/checkpoint-4/tables/replicate-mgsm.json (batch_agreement.py --replicate: token ids of cp3 vs cp4 PARD MGSM runs, both languages) n_identical)
+- `q.replicate.n`: 400 (results/comparison-final/checkpoint-4/tables/replicate-mgsm.json (batch_agreement.py --replicate: token ids of cp3 vs cp4 PARD MGSM runs, both languages) n_items)
+- `q.replicate.share`: 100.0 (results/comparison-final/checkpoint-4/tables/replicate-mgsm.json (batch_agreement.py --replicate: token ids of cp3 vs cp4 PARD MGSM runs, both languages) share_identical * 100)
+- `r3.conflict.en`: 5.3 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.en steps_conflict_changed / steps_multi (= share_steps_conflict_changed), in percent)
+- `r3.conflict.es`: 26.5 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.es steps_conflict_changed / steps_multi (= share_steps_conflict_changed), in percent)
+- `r3.pair.en`: 99.1 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.en (pair_agree over its denominator, in percent; samples as stored))
+- `r3.pair.es`: 95.1 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.es (pair_agree over its denominator, in percent; samples as stored))
+- `r3.samples.en`: 450 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.en (samples_agree over its denominator, in percent; samples as stored))
+- `r3.samples.es`: 450 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.es (samples_agree over its denominator, in percent; samples as stored))
+- `r3.token.en`: 92.7 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.en (token_agree over its denominator, in percent; samples as stored))
+- `r3.token.es`: 86.7 (results/comparison-final/checkpoint-0/tables/word_rule_agreement.json: by_language.es (token_agree over its denominator, in percent; samples as stored))
+- `rel.flores.k4k1.en`: 5.52 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.flores.k4k1.en.hi`: 8.53 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.flores.k4k1.en.lo`: 3.89 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.flores.k4k1.es`: 5.11 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.flores.k4k1.es.hi`: 5.64 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.flores.k4k1.es.lo`: 4.63 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.flores.k4k1.ratio`: 0.93 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.flores.k4k1.ratio.hi`: 1.32 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.flores.k4k1.ratio.lo`: 0.59 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.ifeval.k4k1.en`: 3.67 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.ifeval.k4k1.en.hi`: 6.79 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.ifeval.k4k1.en.lo`: 2.07 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.ifeval.k4k1.es`: 4.02 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.ifeval.k4k1.es.hi`: 4.99 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.ifeval.k4k1.es.lo`: 3.25 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.ifeval.k4k1.ratio`: 1.10 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.ifeval.k4k1.ratio.hi`: 1.92 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.ifeval.k4k1.ratio.lo`: 0.60 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.mgsm.k4k1.en`: 14.43 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.mgsm.k4k1.en.hi`: 75.14 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.mgsm.k4k1.en.lo`: 5.92 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.mgsm.k4k1.es`: 10.82 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.mgsm.k4k1.es.hi`: 14.68 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.mgsm.k4k1.es.lo`: 8.07 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.mgsm.k4k1.ratio`: 0.75 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.mgsm.k4k1.ratio.hi`: 1.96 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.mgsm.k4k1.ratio.lo`: 0.15 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.pooled.k4k1.en`: 4.28 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.pooled.k4k1.en.hi`: 7.01 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.pooled.k4k1.en.lo`: 2.64 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.pooled.k4k1.es`: 4.48 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.pooled.k4k1.es.hi`: 5.38 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.pooled.k4k1.es.lo`: 3.72 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `rel.pooled.k4k1.ratio`: 1.05 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `rel.pooled.k4k1.ratio.hi`: 1.67 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `rel.pooled.k4k1.ratio.lo`: 0.64 (relative rise k4/k1 of the word-break rate: items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `sq.inter.diff`: -4.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.inter.diff.hi`: +4.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.inter.diff.lo`: -13.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.inter.en`: -4.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.inter.en.hi`: +0.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.inter.en.lo`: -8.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.inter.es`: -8.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.inter.es.hi`: -1.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.inter.es.lo`: -16.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; interaction = (Threshold - k1) - (PARD - L2R), pp; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.order.diff`: -1.25 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.order.diff.hi`: +7.25 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.order.diff.lo`: -9.75 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.order.en`: +8.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.order.en.hi`: +13.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.order.en.lo`: +3.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.order.es`: +7.25 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.order.es.hi`: +13.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.order.es.lo`: +0.75 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.ordermany.diff`: +1.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.ordermany.diff.hi`: +10.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.ordermany.diff.lo`: -9.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.ordermany.en`: +10.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.ordermany.en.hi`: +16.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.ordermany.en.lo`: +5.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.ordermany.es`: +11.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.ordermany.es.hi`: +19.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.ordermany.es.lo`: +3.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.orderone.diff`: -3.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.orderone.diff.hi`: +5.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.orderone.diff.lo`: -12.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.orderone.en`: +6.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.orderone.en.hi`: +11.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.orderone.en.lo`: +1.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.orderone.es`: +3.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.orderone.es.hi`: +10.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.orderone.es.lo`: -4.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.pairs`: 200 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.par.diff`: -3.75 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.par.diff.hi`: +0.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.par.diff.lo`: -8.00 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.par.en`: -1.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.par.en.hi`: +0.26 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.par.en.lo`: -3.50 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.par.es`: -5.25 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.par.es.hi`: -1.75 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.par.es.lo`: -8.75 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parconf.diff`: -6.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parconf.diff.hi`: +1.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parconf.diff.lo`: -13.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parconf.en`: -3.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parconf.en.hi`: +0.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parconf.en.lo`: -7.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parconf.es`: -9.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parconf.es.hi`: -3.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parconf.es.lo`: -16.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parfront.diff`: -1.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parfront.diff.hi`: +2.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parfront.diff.lo`: -5.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parfront.en`: +0.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parfront.en.hi`: +1.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parfront.en.lo`: +0.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.parfront.es`: -1.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0)
+- `sq.parfront.es.hi`: +2.5 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 high))
+- `sq.parfront.es.lo`: -5.0 (C3 (exploratory): items.csv MGSM quality_primary (official score), pairs in all four cells (k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16) and both languages; paired bootstrap over pairs, 10,000 resamples, seed 0 (CI95 low))
+- `sq.wb.order.diff`: -2.06 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.order.diff.hi`: -1.81 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.order.diff.lo`: -2.31 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.order.en`: -0.07 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.order.en.hi`: -0.03 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.order.en.lo`: -0.13 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.order.es`: -2.13 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.order.es.hi`: -1.88 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.order.es.lo`: -2.40 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.ordermany.diff`: -2.05 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.ordermany.diff.hi`: -1.78 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.ordermany.diff.lo`: -2.33 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.ordermany.en`: -0.06 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.ordermany.en.hi`: -0.02 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.ordermany.en.lo`: -0.12 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.ordermany.es`: -2.11 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.ordermany.es.hi`: -1.84 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.ordermany.es.lo`: -2.40 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.orderone.diff`: -2.06 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.orderone.diff.hi`: -1.75 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.orderone.diff.lo`: -2.40 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.orderone.en`: -0.08 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.orderone.en.hi`: -0.04 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.orderone.en.lo`: -0.14 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.orderone.es`: -2.14 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.orderone.es.hi`: -1.82 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.orderone.es.lo`: -2.51 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.pairs`: 1,625 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.par.diff`: +0.17 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.par.diff.hi`: +0.34 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.par.diff.lo`: -0.01 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.par.en`: +0.02 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.par.en.hi`: +0.03 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.par.en.lo`: +0.00 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.par.es`: +0.19 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.par.es.hi`: +0.35 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.par.es.lo`: +0.01 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parconf.diff`: +0.16 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parconf.diff.hi`: +0.49 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parconf.diff.lo`: -0.20 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parconf.en`: +0.01 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parconf.en.hi`: +0.03 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parconf.en.lo`: -0.02 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parconf.es`: +0.17 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parconf.es.hi`: +0.50 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parconf.es.lo`: -0.18 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parfront.diff`: +0.18 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parfront.diff.hi`: +0.25 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parfront.diff.lo`: +0.10 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parfront.en`: +0.03 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parfront.en.hi`: +0.04 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parfront.en.lo`: +0.01 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `sq.wb.parfront.es`: +0.20 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark)
+- `sq.wb.parfront.es.hi`: +0.27 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 high))
+- `sq.wb.parfront.es.lo`: +0.13 (items.csv, MGSM + FLORES+ + IFEval, cells k1-b16, tau0.9-b16, ptau1.0-b16, ptau0.9-b16 on the pairs present in all four; word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); word-break version of the square (rate(a) - rate(b) in word breaks per 100 words; par = mean of Threshold - k1 and PARD - L2R; order = mean of PARD - Threshold and L2R - k1); 1625 pairs; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark (CI95 low))
+- `t37noloop.pooled.est`: +10.43 (table-37 contrast (k4 vs k1) on pairs where none of the four cells holds a looping sample (bw_duplicate >= 15% of bw_words, table37.py); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37noloop.pooled.hi`: +12.50 (table-37 contrast (k4 vs k1) on pairs where none of the four cells holds a looping sample (bw_duplicate >= 15% of bw_words, table37.py); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37noloop.pooled.lo`: +8.42 (table-37 contrast (k4 vs k1) on pairs where none of the four cells holds a looping sample (bw_duplicate >= 15% of bw_words, table37.py); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37noloop.pooled.pairs`: 998 (pairs where none of the four cells holds a looping sample (bw_duplicate >= 15% of bw_words, table37.py); of the 1625 pairs of table 37)
+- `t37notrunc.pooled.est`: +7.47 (table-37 contrast (k4 vs k1) on pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37notrunc.pooled.hi`: +8.07 (table-37 contrast (k4 vs k1) on pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37notrunc.pooled.lo`: +6.88 (table-37 contrast (k4 vs k1) on pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37notrunc.pooled.pairs`: 670 (pairs where none of the four cells (k1, k4 x es, en) stopped at the token cap (items.csv truncated); of the 1625 pairs of table 37)
+- `t37thr.flores.est`: +0.43 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37thr.flores.hi`: +0.53 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37thr.flores.lo`: +0.33 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37thr.flores.pairs`: 962 (pairs present in the k1-b16 and tau0.9-b16 cells, both languages, IFEval exclusion)
+- `t37thr.ifeval.est`: +0.12 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37thr.ifeval.hi`: +0.57 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37thr.ifeval.lo`: -0.35 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37thr.ifeval.pairs`: 463 (pairs present in the k1-b16 and tau0.9-b16 cells, both languages, IFEval exclusion)
+- `t37thr.mgsm.est`: +0.20 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37thr.mgsm.hi`: +0.38 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37thr.mgsm.lo`: +0.02 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37thr.mgsm.pairs`: 200 (pairs present in the k1-b16 and tau0.9-b16 cells, both languages, IFEval exclusion)
+- `t37thr.pooled.est`: +0.16 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0)
+- `t37thr.pooled.hi`: +0.49 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 high))
+- `t37thr.pooled.lo`: -0.20 (table-37 contrast with Threshold (tau0.9-b16) in place of k = 4: (rate_es(thr) - rate_es(k1)) - (rate_en(thr) - rate_en(k1)); items.csv (cp1-main-*): word breaks (bw_non_word + bw_splice) per 100 words (bw_words), ratio of sums over the pairs present in every cell and both languages, IFEval response-language exclusion; paired bootstrap over pairs stratified by benchmark with the draws of table 37 (contrasts.bootstrap_contrast: strata in sorted order, one generator per stratum), 10,000 resamples, seed 0 (CI95 low))
+- `t37thr.pooled.pairs`: 1,625 (pairs present in the k1-b16 and tau0.9-b16 cells, both languages, IFEval exclusion)
+- `tpf.flores.k2.en`: 1.83 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.flores.k2.es`: 1.83 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.flores.qwen.en`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.flores.qwen.es`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.ifeval.arm.nap.en`: 1.784 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.nap.es`: 1.779 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.opw.en`: 1.835 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.opw.es`: 1.806 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.plain.en`: 1.879 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.plain.es`: 1.880 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.rp.en`: 1.829 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.rp.es`: 1.781 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.sb.en`: 1.825 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.arm.sb.es`: 1.798 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.ifeval.k2.en`: 1.88 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.ifeval.k2.es`: 1.88 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.ifeval.qwen.en`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.ifeval.qwen.es`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.mgsm.arm.nap.en`: 1.769 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.nap.es`: 1.752 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.opw.en`: 1.867 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.opw.es`: 1.834 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.plain.en`: 1.873 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.plain.es`: 1.874 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.rp.en`: 1.868 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.rp.es`: 1.840 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.sb.en`: 1.870 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.arm.sb.es`: 1.850 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mgsm.k2.en`: 1.87 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.mgsm.k2.es`: 1.87 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.mgsm.qwen.en`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.mgsm.qwen.es`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.mi.arm.nap.en`: 1.781 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.nap.es`: 1.775 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.opw.en`: 1.841 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.opw.es`: 1.810 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.plain.en`: 1.878 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.plain.es`: 1.879 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.rp.en`: 1.835 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.rp.es`: 1.790 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.sb.en`: 1.833 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.mi.arm.sb.es`: 1.805 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell (the definition of the tpf.* entries) (plain = top-k k = 2 from cp1-main-*, Ciro's VM; arms: cp2-arms-*, Franco's VM))
+- `tpf.pooled.k2.en`: 1.87 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.k2.es`: 1.87 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.l2r.en`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.l2r.es`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.pard.en`: 1.54 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.pard.es`: 1.45 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.qwen.en`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `tpf.pooled.qwen.es`: 1.00 (items.csv: sum(n_content) / sum(n_content_fwds), all items of the cell)
+- `trunc.flores.k1.en`: 1.9 (items.csv: items with truncated = true / all items of k1-b16 (flores; 962 items), no exclusion)
+- `trunc.flores.k1.en.n`: 18 (items.csv: items with truncated = true / all items of k1-b16 (flores; 962 items), no exclusion (count))
+- `trunc.flores.k1.es`: 5.8 (items.csv: items with truncated = true / all items of k1-b16 (flores; 962 items), no exclusion)
+- `trunc.flores.k1.es.n`: 56 (items.csv: items with truncated = true / all items of k1-b16 (flores; 962 items), no exclusion (count))
+- `trunc.flores.k4.en`: 19.8 (items.csv: items with truncated = true / all items of k4-b16 (flores; 962 items), no exclusion)
+- `trunc.flores.k4.en.n`: 190 (items.csv: items with truncated = true / all items of k4-b16 (flores; 962 items), no exclusion (count))
+- `trunc.flores.k4.es`: 29.8 (items.csv: items with truncated = true / all items of k4-b16 (flores; 962 items), no exclusion)
+- `trunc.flores.k4.es.n`: 287 (items.csv: items with truncated = true / all items of k4-b16 (flores; 962 items), no exclusion (count))
+- `trunc.ifeval.k1.en`: 10.6 (items.csv: items with truncated = true / all items of k1-b16 (ifeval; 491 items), no exclusion)
+- `trunc.ifeval.k1.en.n`: 52 (items.csv: items with truncated = true / all items of k1-b16 (ifeval; 491 items), no exclusion (count))
+- `trunc.ifeval.k1.es`: 17.1 (items.csv: items with truncated = true / all items of k1-b16 (ifeval; 491 items), no exclusion)
+- `trunc.ifeval.k1.es.n`: 84 (items.csv: items with truncated = true / all items of k1-b16 (ifeval; 491 items), no exclusion (count))
+- `trunc.ifeval.k4.en`: 60.7 (items.csv: items with truncated = true / all items of k4-b16 (ifeval; 491 items), no exclusion)
+- `trunc.ifeval.k4.en.n`: 298 (items.csv: items with truncated = true / all items of k4-b16 (ifeval; 491 items), no exclusion (count))
+- `trunc.ifeval.k4.es`: 79.4 (items.csv: items with truncated = true / all items of k4-b16 (ifeval; 491 items), no exclusion)
+- `trunc.ifeval.k4.es.n`: 390 (items.csv: items with truncated = true / all items of k4-b16 (ifeval; 491 items), no exclusion (count))
+- `trunc.mgsm.k1.en`: 3.0 (items.csv: items with truncated = true / all items of k1-b16 (mgsm; 200 items), no exclusion)
+- `trunc.mgsm.k1.en.n`: 6 (items.csv: items with truncated = true / all items of k1-b16 (mgsm; 200 items), no exclusion (count))
+- `trunc.mgsm.k1.es`: 7.0 (items.csv: items with truncated = true / all items of k1-b16 (mgsm; 200 items), no exclusion)
+- `trunc.mgsm.k1.es.n`: 14 (items.csv: items with truncated = true / all items of k1-b16 (mgsm; 200 items), no exclusion (count))
+- `trunc.mgsm.k4.en`: 13.0 (items.csv: items with truncated = true / all items of k4-b16 (mgsm; 200 items), no exclusion)
+- `trunc.mgsm.k4.en.n`: 26 (items.csv: items with truncated = true / all items of k4-b16 (mgsm; 200 items), no exclusion (count))
+- `trunc.mgsm.k4.es`: 46.5 (items.csv: items with truncated = true / all items of k4-b16 (mgsm; 200 items), no exclusion)
+- `trunc.mgsm.k4.es.n`: 93 (items.csv: items with truncated = true / all items of k4-b16 (mgsm; 200 items), no exclusion (count))
+- `trunc.pooled.k1.en`: 3.6 (items.csv: items with truncated = true / all items of k1-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set))
+- `trunc.pooled.k1.en.n`: 58 (items.csv: items with truncated = true / all items of k1-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set) (count))
+- `trunc.pooled.k1.es`: 8.7 (items.csv: items with truncated = true / all items of k1-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set))
+- `trunc.pooled.k1.es.n`: 142 (items.csv: items with truncated = true / all items of k1-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set) (count))
+- `trunc.pooled.k4.en`: 30.0 (items.csv: items with truncated = true / all items of k4-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set))
+- `trunc.pooled.k4.en.n`: 488 (items.csv: items with truncated = true / all items of k4-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set) (count))
+- `trunc.pooled.k4.es`: 45.8 (items.csv: items with truncated = true / all items of k4-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set))
+- `trunc.pooled.k4.es.n`: 745 (items.csv: items with truncated = true / all items of k4-b16 (mgsm, flores, ifeval; 1625 items), IFEval response-language exclusion (the table-37 pair set) (count))
+- `wb.pooled.l2r.en`: 0.06 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.l2r.en.hi`: 0.10 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.l2r.en.lo`: 0.03 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `wb.pooled.l2r.es`: 0.21 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.l2r.es.hi`: 0.29 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.l2r.es.lo`: 0.15 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `wb.pooled.l2r.gapci.hi`: +0.23 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: Spanish minus English rate, CI95 high)
+- `wb.pooled.l2r.gapci.lo`: +0.09 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: Spanish minus English rate, CI95 low)
+- `wb.pooled.l2r.gapvsqwen.est`: +0.23 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen)
+- `wb.pooled.l2r.gapvsqwen.hi`: +0.42 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen (CI95 high))
+- `wb.pooled.l2r.gapvsqwen.lo`: +0.09 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen (CI95 low))
+- `wb.pooled.l2r.vsqwen.en.est`: -0.19 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs))
+- `wb.pooled.l2r.vsqwen.en.hi`: -0.06 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs) (CI95 high))
+- `wb.pooled.l2r.vsqwen.en.lo`: -0.35 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs) (CI95 low))
+- `wb.pooled.l2r.vsqwen.es.est`: +0.05 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs))
+- `wb.pooled.l2r.vsqwen.es.hi`: +0.13 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs) (CI95 high))
+- `wb.pooled.l2r.vsqwen.es.lo`: -0.03 (items.csv, MGSM + FLORES+ + IFEval: ptau1.0-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs) (CI95 low))
+- `wb.pooled.pard.en`: 0.09 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.pard.en.hi`: 0.14 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.pard.en.lo`: 0.05 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `wb.pooled.pard.es`: 0.42 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.pard.es.hi`: 0.49 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.pard.es.lo`: 0.35 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `wb.pooled.pard.gapci.hi`: +0.40 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: Spanish minus English rate, CI95 high)
+- `wb.pooled.pard.gapci.lo`: +0.27 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: Spanish minus English rate, CI95 low)
+- `wb.pooled.pard.gapvsqwen.est`: +0.41 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen)
+- `wb.pooled.pard.gapvsqwen.hi`: +0.58 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen (CI95 high))
+- `wb.pooled.pard.gapvsqwen.lo`: +0.27 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: (es - en) rate of the decoder minus (es - en) rate of Qwen (CI95 low))
+- `wb.pooled.pard.vsqwen.en.est`: -0.16 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs))
+- `wb.pooled.pard.vsqwen.en.hi`: -0.03 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs) (CI95 high))
+- `wb.pooled.pard.vsqwen.en.lo`: -0.32 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: en rate of the decoder minus the Qwen rate (same pairs) (CI95 low))
+- `wb.pooled.pard.vsqwen.es.est`: +0.25 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs))
+- `wb.pooled.pard.vsqwen.es.hi`: +0.33 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs) (CI95 high))
+- `wb.pooled.pard.vsqwen.es.lo`: +0.18 (items.csv, MGSM + FLORES+ + IFEval: ptau0.9-b16 vs ar-gen-b16 (PARD IFEval/MGSM cells from cp3, FLORES+ from cp4); word breaks = 100 * sum(bw_non_word + bw_splice) / sum(bw_words) (ratio of sums), Zipf tau 1.5, IFEval response-language exclusion (28 pairs); 1625 pairs present in the decoder and the Qwen cell; paired bootstrap over item pairs (es and en drawn together), 10,000 resamples, seed 0, stratified by benchmark: es rate of the decoder minus the Qwen rate (same pairs) (CI95 low))
+- `wb.pooled.qwen.en`: 0.24 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.qwen.en.hi`: 0.41 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.qwen.en.lo`: 0.12 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+- `wb.pooled.qwen.es`: 0.17 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0)
+- `wb.pooled.qwen.es.hi`: 0.21 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 high))
+- `wb.pooled.qwen.es.lo`: 0.13 (items.csv: 100 * sum(bw_non_word + bw_splice) / sum(bw_words), IFEval response-language exclusion, pooled over MGSM, FLORES+ and IFEval; CI95 paired bootstrap stratified by benchmark, 10,000 resamples, seed 0 (CI95 low))
+
+## Numbers that depend on a pending gap run
+- H2: `pvt.score.ifeval.en.ci`
+- H2: `pvt.score.ifeval.en.est`
+- H2: `pvt.score.ifeval.en.hi`
+- H2: `pvt.score.ifeval.en.lo`
+- H2: `pvt.score.ifeval.es.ci`
+- H2: `pvt.score.ifeval.es.est`
+- H2: `pvt.score.ifeval.es.hi`
+- H2: `pvt.score.ifeval.es.lo`
+- H2: `pvt.score.mgsm.en.ci`
+- H2: `pvt.score.mgsm.en.est`
+- H2: `pvt.score.mgsm.en.hi`
+- H2: `pvt.score.mgsm.en.lo`
+- H2: `pvt.score.mgsm.es.ci`
+- H2: `pvt.score.mgsm.es.est`
+- H2: `pvt.score.mgsm.es.hi`
+- H2: `pvt.score.mgsm.es.lo`
+- H2: `pvt.wb.ifeval.en.a`
+- H2: `pvt.wb.ifeval.en.b`
+- H2: `pvt.wb.ifeval.en.ci`
+- H2: `pvt.wb.ifeval.en.est`
+- H2: `pvt.wb.ifeval.en.hi`
+- H2: `pvt.wb.ifeval.en.lo`
+- H2: `pvt.wb.ifeval.es.a`
+- H2: `pvt.wb.ifeval.es.b`
+- H2: `pvt.wb.ifeval.es.ci`
+- H2: `pvt.wb.ifeval.es.est`
+- H2: `pvt.wb.ifeval.es.hi`
+- H2: `pvt.wb.ifeval.es.lo`
+- H2: `pvt.wb.mgsm.en.a`
+- H2: `pvt.wb.mgsm.en.b`
+- H2: `pvt.wb.mgsm.en.ci`
+- H2: `pvt.wb.mgsm.en.est`
+- H2: `pvt.wb.mgsm.en.hi`
+- H2: `pvt.wb.mgsm.en.lo`
+- H2: `pvt.wb.mgsm.es.a`
+- H2: `pvt.wb.mgsm.es.b`
+- H2: `pvt.wb.mgsm.es.ci`
+- H2: `pvt.wb.mgsm.es.est`
+- H2: `pvt.wb.mgsm.es.hi`
+- H2: `pvt.wb.mgsm.es.lo`
+- H2: `pvt.wb.mi.en.a`
+- H2: `pvt.wb.mi.en.b`
+- H2: `pvt.wb.mi.en.ci`
+- H2: `pvt.wb.mi.en.est`
+- H2: `pvt.wb.mi.en.hi`
+- H2: `pvt.wb.mi.en.lo`
+- H2: `pvt.wb.mi.es.a`
+- H2: `pvt.wb.mi.es.b`
+- H2: `pvt.wb.mi.es.ci`
+- H2: `pvt.wb.mi.es.est`
+- H2: `pvt.wb.mi.es.hi`
+- H2: `pvt.wb.mi.es.lo`
+- H2: `pvt.wb.pooled3.en.a`
+- H2: `pvt.wb.pooled3.en.b`
+- H2: `pvt.wb.pooled3.en.ci`
+- H2: `pvt.wb.pooled3.en.est`
+- H2: `pvt.wb.pooled3.en.hi`
+- H2: `pvt.wb.pooled3.en.lo`
+- H2: `pvt.wb.pooled3.es.a`
+- H2: `pvt.wb.pooled3.es.b`
+- H2: `pvt.wb.pooled3.es.ci`
+- H2: `pvt.wb.pooled3.es.est`
+- H2: `pvt.wb.pooled3.es.hi`
+- H2: `pvt.wb.pooled3.es.lo`
+- H2: `sq.inter.diff`
+- H2: `sq.inter.diff.ci`
+- H2: `sq.inter.diff.hi`
+- H2: `sq.inter.diff.lo`
+- H2: `sq.inter.en`
+- H2: `sq.inter.en.ci`
+- H2: `sq.inter.en.hi`
+- H2: `sq.inter.en.lo`
+- H2: `sq.inter.es`
+- H2: `sq.inter.es.ci`
+- H2: `sq.inter.es.hi`
+- H2: `sq.inter.es.lo`
+- H2: `sq.order.diff`
+- H2: `sq.order.diff.ci`
+- H2: `sq.order.diff.hi`
+- H2: `sq.order.diff.lo`
+- H2: `sq.order.en`
+- H2: `sq.order.en.ci`
+- H2: `sq.order.en.hi`
+- H2: `sq.order.en.lo`
+- H2: `sq.order.es`
+- H2: `sq.order.es.ci`
+- H2: `sq.order.es.hi`
+- H2: `sq.order.es.lo`
+- H2: `sq.ordermany.diff`
+- H2: `sq.ordermany.diff.ci`
+- H2: `sq.ordermany.diff.hi`
+- H2: `sq.ordermany.diff.lo`
+- H2: `sq.ordermany.en`
+- H2: `sq.ordermany.en.ci`
+- H2: `sq.ordermany.en.hi`
+- H2: `sq.ordermany.en.lo`
+- H2: `sq.ordermany.es`
+- H2: `sq.ordermany.es.ci`
+- H2: `sq.ordermany.es.hi`
+- H2: `sq.ordermany.es.lo`
+- H2: `sq.orderone.diff`
+- H2: `sq.orderone.diff.ci`
+- H2: `sq.orderone.diff.hi`
+- H2: `sq.orderone.diff.lo`
+- H2: `sq.orderone.en`
+- H2: `sq.orderone.en.ci`
+- H2: `sq.orderone.en.hi`
+- H2: `sq.orderone.en.lo`
+- H2: `sq.orderone.es`
+- H2: `sq.orderone.es.ci`
+- H2: `sq.orderone.es.hi`
+- H2: `sq.orderone.es.lo`
+- H2: `sq.pairs`
+- H2: `sq.par.diff`
+- H2: `sq.par.diff.ci`
+- H2: `sq.par.diff.hi`
+- H2: `sq.par.diff.lo`
+- H2: `sq.par.en`
+- H2: `sq.par.en.ci`
+- H2: `sq.par.en.hi`
+- H2: `sq.par.en.lo`
+- H2: `sq.par.es`
+- H2: `sq.par.es.ci`
+- H2: `sq.par.es.hi`
+- H2: `sq.par.es.lo`
+- H2: `sq.parconf.diff`
+- H2: `sq.parconf.diff.ci`
+- H2: `sq.parconf.diff.hi`
+- H2: `sq.parconf.diff.lo`
+- H2: `sq.parconf.en`
+- H2: `sq.parconf.en.ci`
+- H2: `sq.parconf.en.hi`
+- H2: `sq.parconf.en.lo`
+- H2: `sq.parconf.es`
+- H2: `sq.parconf.es.ci`
+- H2: `sq.parconf.es.hi`
+- H2: `sq.parconf.es.lo`
+- H2: `sq.parfront.diff`
+- H2: `sq.parfront.diff.ci`
+- H2: `sq.parfront.diff.hi`
+- H2: `sq.parfront.diff.lo`
+- H2: `sq.parfront.en`
+- H2: `sq.parfront.en.ci`
+- H2: `sq.parfront.en.hi`
+- H2: `sq.parfront.en.lo`
+- H2: `sq.parfront.es`
+- H2: `sq.parfront.es.ci`
+- H2: `sq.parfront.es.hi`
+- H2: `sq.parfront.es.lo`
+- H2: `sq.wb.order.diff`
+- H2: `sq.wb.order.diff.ci`
+- H2: `sq.wb.order.diff.hi`
+- H2: `sq.wb.order.diff.lo`
+- H2: `sq.wb.order.en`
+- H2: `sq.wb.order.en.ci`
+- H2: `sq.wb.order.en.hi`
+- H2: `sq.wb.order.en.lo`
+- H2: `sq.wb.order.es`
+- H2: `sq.wb.order.es.ci`
+- H2: `sq.wb.order.es.hi`
+- H2: `sq.wb.order.es.lo`
+- H2: `sq.wb.ordermany.diff`
+- H2: `sq.wb.ordermany.diff.ci`
+- H2: `sq.wb.ordermany.diff.hi`
+- H2: `sq.wb.ordermany.diff.lo`
+- H2: `sq.wb.ordermany.en`
+- H2: `sq.wb.ordermany.en.ci`
+- H2: `sq.wb.ordermany.en.hi`
+- H2: `sq.wb.ordermany.en.lo`
+- H2: `sq.wb.ordermany.es`
+- H2: `sq.wb.ordermany.es.ci`
+- H2: `sq.wb.ordermany.es.hi`
+- H2: `sq.wb.ordermany.es.lo`
+- H2: `sq.wb.orderone.diff`
+- H2: `sq.wb.orderone.diff.ci`
+- H2: `sq.wb.orderone.diff.hi`
+- H2: `sq.wb.orderone.diff.lo`
+- H2: `sq.wb.orderone.en`
+- H2: `sq.wb.orderone.en.ci`
+- H2: `sq.wb.orderone.en.hi`
+- H2: `sq.wb.orderone.en.lo`
+- H2: `sq.wb.orderone.es`
+- H2: `sq.wb.orderone.es.ci`
+- H2: `sq.wb.orderone.es.hi`
+- H2: `sq.wb.orderone.es.lo`
+- H2: `sq.wb.pairs`
+- H2: `sq.wb.par.diff`
+- H2: `sq.wb.par.diff.ci`
+- H2: `sq.wb.par.diff.hi`
+- H2: `sq.wb.par.diff.lo`
+- H2: `sq.wb.par.en`
+- H2: `sq.wb.par.en.ci`
+- H2: `sq.wb.par.en.hi`
+- H2: `sq.wb.par.en.lo`
+- H2: `sq.wb.par.es`
+- H2: `sq.wb.par.es.ci`
+- H2: `sq.wb.par.es.hi`
+- H2: `sq.wb.par.es.lo`
+- H2: `sq.wb.parconf.diff`
+- H2: `sq.wb.parconf.diff.ci`
+- H2: `sq.wb.parconf.diff.hi`
+- H2: `sq.wb.parconf.diff.lo`
+- H2: `sq.wb.parconf.en`
+- H2: `sq.wb.parconf.en.ci`
+- H2: `sq.wb.parconf.en.hi`
+- H2: `sq.wb.parconf.en.lo`
+- H2: `sq.wb.parconf.es`
+- H2: `sq.wb.parconf.es.ci`
+- H2: `sq.wb.parconf.es.hi`
+- H2: `sq.wb.parconf.es.lo`
+- H2: `sq.wb.parfront.diff`
+- H2: `sq.wb.parfront.diff.ci`
+- H2: `sq.wb.parfront.diff.hi`
+- H2: `sq.wb.parfront.diff.lo`
+- H2: `sq.wb.parfront.en`
+- H2: `sq.wb.parfront.en.ci`
+- H2: `sq.wb.parfront.en.hi`
+- H2: `sq.wb.parfront.en.lo`
+- H2: `sq.wb.parfront.es`
+- H2: `sq.wb.parfront.es.ci`
+- H2: `sq.wb.parfront.es.hi`
+- H2: `sq.wb.parfront.es.lo`
+- H4: `nld.rise.flores.diff`
+- H4: `nld.rise.flores.diff.ci`
+- H4: `nld.rise.flores.diff.hi`
+- H4: `nld.rise.flores.diff.lo`
+- H4: `nld.rise.flores.en`
+- H4: `nld.rise.flores.en.ci`
+- H4: `nld.rise.flores.en.hi`
+- H4: `nld.rise.flores.en.lo`
+- H4: `nld.rise.flores.es`
+- H4: `nld.rise.flores.es.ci`
+- H4: `nld.rise.flores.es.hi`
+- H4: `nld.rise.flores.es.lo`
+- H4: `nld.rise.flores.pairs`
+- H4: `nld.rise.mgsm.diff`
+- H4: `nld.rise.mgsm.diff.ci`
+- H4: `nld.rise.mgsm.diff.hi`
+- H4: `nld.rise.mgsm.diff.lo`
+- H4: `nld.rise.mgsm.en`
+- H4: `nld.rise.mgsm.en.ci`
+- H4: `nld.rise.mgsm.en.hi`
+- H4: `nld.rise.mgsm.en.lo`
+- H4: `nld.rise.mgsm.es`
+- H4: `nld.rise.mgsm.es.ci`
+- H4: `nld.rise.mgsm.es.hi`
+- H4: `nld.rise.mgsm.es.lo`
+- H4: `nld.rise.mgsm.pairs`
+- H5: `extr.disagree.mgsm.fdl2r.en`
+- H5: `extr.disagree.mgsm.fdl2r.en.finalonly`
+- H5: `extr.disagree.mgsm.fdl2r.en.stdonly`
+- H5: `extr.disagree.mgsm.fdl2r.es`
+- H5: `extr.disagree.mgsm.fdl2r.es.finalonly`
+- H5: `extr.disagree.mgsm.fdl2r.es.stdonly`
+- H5: `extr.disagree.mgsm.fdpard.en`
+- H5: `extr.disagree.mgsm.fdpard.en.finalonly`
+- H5: `extr.disagree.mgsm.fdpard.en.stdonly`
+- H5: `extr.disagree.mgsm.fdpard.es`
+- H5: `extr.disagree.mgsm.fdpard.es.finalonly`
+- H5: `extr.disagree.mgsm.fdpard.es.stdonly`
+- H5: `extr.disagree.mgsm.nldar.en`
+- H5: `extr.disagree.mgsm.nldar.en.finalonly`
+- H5: `extr.disagree.mgsm.nldar.en.stdonly`
+- H5: `extr.disagree.mgsm.nldar.es`
+- H5: `extr.disagree.mgsm.nldar.es.finalonly`
+- H5: `extr.disagree.mgsm.nldar.es.stdonly`
+- H5: `extr.disagree.mgsm.nldpard.en`
+- H5: `extr.disagree.mgsm.nldpard.en.finalonly`
+- H5: `extr.disagree.mgsm.nldpard.en.stdonly`
+- H5: `extr.disagree.mgsm.nldpard.es`
+- H5: `extr.disagree.mgsm.nldpard.es.finalonly`
+- H5: `extr.disagree.mgsm.nldpard.es.stdonly`
+- H5: `extr.disagree.mgsm.qwen.en`
+- H5: `extr.disagree.mgsm.qwen.en.finalonly`
+- H5: `extr.disagree.mgsm.qwen.en.stdonly`
+- H5: `extr.disagree.mgsm.qwen.es`
+- H5: `extr.disagree.mgsm.qwen.es.finalonly`
+- H5: `extr.disagree.mgsm.qwen.es.stdonly`
+- H5: `gap.fdl2r.den.final`
+- H5: `gap.fdl2r.den.final.ci`
+- H5: `gap.fdl2r.den.final.hi`
+- H5: `gap.fdl2r.den.final.lo`
+- H5: `gap.fdl2r.des.final`
+- H5: `gap.fdl2r.des.final.ci`
+- H5: `gap.fdl2r.des.final.hi`
+- H5: `gap.fdl2r.des.final.lo`
+- H5: `gap.fdl2r.en`
+- H5: `gap.fdl2r.en.ci`
+- H5: `gap.fdl2r.en.hi`
+- H5: `gap.fdl2r.en.lo`
+- H5: `gap.fdl2r.es`
+- H5: `gap.fdl2r.es.ci`
+- H5: `gap.fdl2r.es.hi`
+- H5: `gap.fdl2r.es.lo`
+- H5: `gap.fdl2r.extra`
+- H5: `gap.fdl2r.extra.ci`
+- H5: `gap.fdl2r.extra.hi`
+- H5: `gap.fdl2r.extra.lo`
+- H5: `gap.fdl2r.gap`
+- H5: `gap.fdl2r.gap.ci`
+- H5: `gap.fdl2r.gap.hi`
+- H5: `gap.fdl2r.gap.lo`
+- H5: `gap.fdpard.den.final`
+- H5: `gap.fdpard.den.final.ci`
+- H5: `gap.fdpard.den.final.hi`
+- H5: `gap.fdpard.den.final.lo`
+- H5: `gap.fdpard.des.final`
+- H5: `gap.fdpard.des.final.ci`
+- H5: `gap.fdpard.des.final.hi`
+- H5: `gap.fdpard.des.final.lo`
+- H5: `gap.fdpard.en`
+- H5: `gap.fdpard.en.ci`
+- H5: `gap.fdpard.en.hi`
+- H5: `gap.fdpard.en.lo`
+- H5: `gap.fdpard.es`
+- H5: `gap.fdpard.es.ci`
+- H5: `gap.fdpard.es.hi`
+- H5: `gap.fdpard.es.lo`
+- H5: `gap.fdpard.extra`
+- H5: `gap.fdpard.extra.ci`
+- H5: `gap.fdpard.extra.hi`
+- H5: `gap.fdpard.extra.lo`
+- H5: `gap.fdpard.gap`
+- H5: `gap.fdpard.gap.ci`
+- H5: `gap.fdpard.gap.hi`
+- H5: `gap.fdpard.gap.lo`
+- H5: `gap.fdpard.i.final`
+- H5: `gap.fdpard.i.final.ci`
+- H5: `gap.fdpard.i.final.hi`
+- H5: `gap.fdpard.i.final.lo`
+- H5: `gap.fdvsnld.l2r`
+- H5: `gap.fdvsnld.l2r.ci`
+- H5: `gap.fdvsnld.l2r.hi`
+- H5: `gap.fdvsnld.l2r.lo`
+- H5: `gap.fdvsnld.pard`
+- H5: `gap.fdvsnld.pard.ci`
+- H5: `gap.fdvsnld.pard.hi`
+- H5: `gap.fdvsnld.pard.lo`
+- H5: `gap.nldar.en`
+- H5: `gap.nldar.en.ci`
+- H5: `gap.nldar.en.hi`
+- H5: `gap.nldar.en.lo`
+- H5: `gap.nldar.es`
+- H5: `gap.nldar.es.ci`
+- H5: `gap.nldar.es.hi`
+- H5: `gap.nldar.es.lo`
+- H5: `gap.nldar.gap`
+- H5: `gap.nldar.gap.ci`
+- H5: `gap.nldar.gap.hi`
+- H5: `gap.nldar.gap.lo`
+- H5: `gap.nldl2r.en`
+- H5: `gap.nldl2r.en.ci`
+- H5: `gap.nldl2r.en.hi`
+- H5: `gap.nldl2r.en.lo`
+- H5: `gap.nldl2r.es`
+- H5: `gap.nldl2r.es.ci`
+- H5: `gap.nldl2r.es.hi`
+- H5: `gap.nldl2r.es.lo`
+- H5: `gap.nldl2r.extra`
+- H5: `gap.nldl2r.extra.ci`
+- H5: `gap.nldl2r.extra.hi`
+- H5: `gap.nldl2r.extra.lo`
+- H5: `gap.nldl2r.gap`
+- H5: `gap.nldl2r.gap.ci`
+- H5: `gap.nldl2r.gap.hi`
+- H5: `gap.nldl2r.gap.lo`
+- H5: `gap.nldpard.en`
+- H5: `gap.nldpard.en.ci`
+- H5: `gap.nldpard.en.hi`
+- H5: `gap.nldpard.en.lo`
+- H5: `gap.nldpard.es`
+- H5: `gap.nldpard.es.ci`
+- H5: `gap.nldpard.es.hi`
+- H5: `gap.nldpard.es.lo`
+- H5: `gap.nldpard.extra`
+- H5: `gap.nldpard.extra.ci`
+- H5: `gap.nldpard.extra.hi`
+- H5: `gap.nldpard.extra.lo`
+- H5: `gap.nldpard.gap`
+- H5: `gap.nldpard.gap.ci`
+- H5: `gap.nldpard.gap.hi`
+- H5: `gap.nldpard.gap.lo`
+- H5: `gap.qwen.en`
+- H5: `gap.qwen.en.ci`
+- H5: `gap.qwen.en.hi`
+- H5: `gap.qwen.en.lo`
+- H5: `gap.qwen.es`
+- H5: `gap.qwen.es.ci`
+- H5: `gap.qwen.es.hi`
+- H5: `gap.qwen.es.lo`
+- H5: `gap.qwen.gap`
+- H5: `gap.qwen.gap.ci`
+- H5: `gap.qwen.gap.hi`
+- H5: `gap.qwen.gap.lo`
+- H5: `nld.dacc.pooled10.ci`
+- H5: `nld.dacc.pooled10.est`
+- H5: `nld.dacc.pooled10.hi`
+- H5: `nld.dacc.pooled10.lo`
+- H5: `nld.noans.ar.bn`
+- H5: `nld.noans.ar.te`
+- H5: `nld.noans.pard.bn`
+- H5: `nld.noans.pard.te`
+
+## Registered but not used in the text or tables
+- `arm.maxabs.wb.pooled.en`
+- `arm.nap.score.ifeval.en.ci`
+- `arm.nap.score.ifeval.en.est`
+- `arm.nap.score.ifeval.en.hi`
+- `arm.nap.score.ifeval.en.lo`
+- `arm.nap.score.ifeval.es.ci`
+- `arm.nap.score.ifeval.es.est`
+- `arm.nap.score.ifeval.es.hi`
+- `arm.nap.score.ifeval.es.lo`
+- `arm.nap.score.mgsm.en.ci`
+- `arm.nap.score.mgsm.en.est`
+- `arm.nap.score.mgsm.en.hi`
+- `arm.nap.score.mgsm.en.lo`
+- `arm.nap.score.mgsm.es.ci`
+- `arm.nap.score.mgsm.es.est`
+- `arm.nap.score.mgsm.es.hi`
+- `arm.nap.score.mgsm.es.lo`
+- `arm.nap.wb.ifeval.en.a`
+- `arm.nap.wb.ifeval.en.b`
+- `arm.nap.wb.ifeval.en.ci`
+- `arm.nap.wb.ifeval.en.est`
+- `arm.nap.wb.ifeval.en.hi`
+- `arm.nap.wb.ifeval.en.lo`
+- `arm.nap.wb.ifeval.es.a`
+- `arm.nap.wb.ifeval.es.b`
+- `arm.nap.wb.ifeval.es.ci`
+- `arm.nap.wb.ifeval.es.est`
+- `arm.nap.wb.ifeval.es.hi`
+- `arm.nap.wb.ifeval.es.lo`
+- `arm.nap.wb.mgsm.en.a`
+- `arm.nap.wb.mgsm.en.b`
+- `arm.nap.wb.mgsm.en.ci`
+- `arm.nap.wb.mgsm.en.est`
+- `arm.nap.wb.mgsm.en.hi`
+- `arm.nap.wb.mgsm.en.lo`
+- `arm.nap.wb.mgsm.es.a`
+- `arm.nap.wb.mgsm.es.b`
+- `arm.nap.wb.mgsm.es.ci`
+- `arm.nap.wb.mgsm.es.est`
+- `arm.nap.wb.mgsm.es.hi`
+- `arm.nap.wb.mgsm.es.lo`
+- `arm.nap.wb.pooled.en.b`
+- `arm.nap.wb.pooled.en.ci`
+- `arm.nap.wb.pooled.en.est`
+- `arm.nap.wb.pooled.en.hi`
+- `arm.nap.wb.pooled.en.lo`
+- `arm.nap.wb.pooled.es.b`
+- `arm.nap.wb.pooled.es.ci`
+- `arm.nap.wb.pooled.es.est`
+- `arm.nap.wb.pooled.es.hi`
+- `arm.nap.wb.pooled.es.lo`
+- `arm.opw.score.ifeval.en.ci`
+- `arm.opw.score.ifeval.en.est`
+- `arm.opw.score.ifeval.en.hi`
+- `arm.opw.score.ifeval.en.lo`
+- `arm.opw.score.ifeval.es.ci`
+- `arm.opw.score.ifeval.es.est`
+- `arm.opw.score.ifeval.es.hi`
+- `arm.opw.score.ifeval.es.lo`
+- `arm.opw.score.mgsm.en.ci`
+- `arm.opw.score.mgsm.en.est`
+- `arm.opw.score.mgsm.en.hi`
+- `arm.opw.score.mgsm.en.lo`
+- `arm.opw.score.mgsm.es.ci`
+- `arm.opw.score.mgsm.es.est`
+- `arm.opw.score.mgsm.es.hi`
+- `arm.opw.score.mgsm.es.lo`
+- `arm.opw.wb.ifeval.en.a`
+- `arm.opw.wb.ifeval.en.b`
+- `arm.opw.wb.ifeval.en.ci`
+- `arm.opw.wb.ifeval.en.est`
+- `arm.opw.wb.ifeval.en.hi`
+- `arm.opw.wb.ifeval.en.lo`
+- `arm.opw.wb.ifeval.es.a`
+- `arm.opw.wb.ifeval.es.b`
+- `arm.opw.wb.ifeval.es.ci`
+- `arm.opw.wb.ifeval.es.est`
+- `arm.opw.wb.ifeval.es.hi`
+- `arm.opw.wb.ifeval.es.lo`
+- `arm.opw.wb.mgsm.en.a`
+- `arm.opw.wb.mgsm.en.b`
+- `arm.opw.wb.mgsm.en.ci`
+- `arm.opw.wb.mgsm.en.est`
+- `arm.opw.wb.mgsm.en.hi`
+- `arm.opw.wb.mgsm.en.lo`
+- `arm.opw.wb.mgsm.es.a`
+- `arm.opw.wb.mgsm.es.b`
+- `arm.opw.wb.mgsm.es.ci`
+- `arm.opw.wb.mgsm.es.est`
+- `arm.opw.wb.mgsm.es.hi`
+- `arm.opw.wb.mgsm.es.lo`
+- `arm.opw.wb.pooled.en.ci`
+- `arm.opw.wb.pooled.en.est`
+- `arm.opw.wb.pooled.en.hi`
+- `arm.opw.wb.pooled.en.lo`
+- `arm.opw.wb.pooled.es.ci`
+- `arm.opw.wb.pooled.es.est`
+- `arm.opw.wb.pooled.es.hi`
+- `arm.opw.wb.pooled.es.lo`
+- `arm.pairs.ifeval`
+- `arm.pairs.mgsm`
+- `arm.rp.score.ifeval.en.ci`
+- `arm.rp.score.ifeval.en.est`
+- `arm.rp.score.ifeval.en.hi`
+- `arm.rp.score.ifeval.en.lo`
+- `arm.rp.score.ifeval.es.ci`
+- `arm.rp.score.ifeval.es.est`
+- `arm.rp.score.ifeval.es.hi`
+- `arm.rp.score.ifeval.es.lo`
+- `arm.rp.score.mgsm.en.ci`
+- `arm.rp.score.mgsm.en.est`
+- `arm.rp.score.mgsm.en.hi`
+- `arm.rp.score.mgsm.en.lo`
+- `arm.rp.score.mgsm.es.ci`
+- `arm.rp.score.mgsm.es.est`
+- `arm.rp.score.mgsm.es.hi`
+- `arm.rp.score.mgsm.es.lo`
+- `arm.rp.wb.ifeval.en.a`
+- `arm.rp.wb.ifeval.en.b`
+- `arm.rp.wb.ifeval.en.ci`
+- `arm.rp.wb.ifeval.en.est`
+- `arm.rp.wb.ifeval.en.hi`
+- `arm.rp.wb.ifeval.en.lo`
+- `arm.rp.wb.ifeval.es.a`
+- `arm.rp.wb.ifeval.es.b`
+- `arm.rp.wb.ifeval.es.ci`
+- `arm.rp.wb.ifeval.es.est`
+- `arm.rp.wb.ifeval.es.hi`
+- `arm.rp.wb.ifeval.es.lo`
+- `arm.rp.wb.mgsm.en.a`
+- `arm.rp.wb.mgsm.en.b`
+- `arm.rp.wb.mgsm.en.ci`
+- `arm.rp.wb.mgsm.en.est`
+- `arm.rp.wb.mgsm.en.hi`
+- `arm.rp.wb.mgsm.en.lo`
+- `arm.rp.wb.mgsm.es.a`
+- `arm.rp.wb.mgsm.es.b`
+- `arm.rp.wb.mgsm.es.ci`
+- `arm.rp.wb.mgsm.es.est`
+- `arm.rp.wb.mgsm.es.hi`
+- `arm.rp.wb.mgsm.es.lo`
+- `arm.rp.wb.pooled.en.b`
+- `arm.rp.wb.pooled.en.ci`
+- `arm.rp.wb.pooled.en.est`
+- `arm.rp.wb.pooled.en.hi`
+- `arm.rp.wb.pooled.en.lo`
+- `arm.rp.wb.pooled.es.b`
+- `arm.rp.wb.pooled.es.ci`
+- `arm.rp.wb.pooled.es.est`
+- `arm.rp.wb.pooled.es.hi`
+- `arm.rp.wb.pooled.es.lo`
+- `arm.sb.score.ifeval.en.ci`
+- `arm.sb.score.ifeval.en.est`
+- `arm.sb.score.ifeval.en.hi`
+- `arm.sb.score.ifeval.en.lo`
+- `arm.sb.score.ifeval.es.ci`
+- `arm.sb.score.ifeval.es.est`
+- `arm.sb.score.ifeval.es.hi`
+- `arm.sb.score.ifeval.es.lo`
+- `arm.sb.score.mgsm.en.ci`
+- `arm.sb.score.mgsm.en.est`
+- `arm.sb.score.mgsm.en.hi`
+- `arm.sb.score.mgsm.en.lo`
+- `arm.sb.score.mgsm.es.ci`
+- `arm.sb.score.mgsm.es.est`
+- `arm.sb.score.mgsm.es.hi`
+- `arm.sb.score.mgsm.es.lo`
+- `arm.sb.wb.ifeval.en.a`
+- `arm.sb.wb.ifeval.en.b`
+- `arm.sb.wb.ifeval.en.ci`
+- `arm.sb.wb.ifeval.en.est`
+- `arm.sb.wb.ifeval.en.hi`
+- `arm.sb.wb.ifeval.en.lo`
+- `arm.sb.wb.ifeval.es.a`
+- `arm.sb.wb.ifeval.es.b`
+- `arm.sb.wb.ifeval.es.ci`
+- `arm.sb.wb.ifeval.es.est`
+- `arm.sb.wb.ifeval.es.hi`
+- `arm.sb.wb.ifeval.es.lo`
+- `arm.sb.wb.mgsm.en.a`
+- `arm.sb.wb.mgsm.en.b`
+- `arm.sb.wb.mgsm.en.ci`
+- `arm.sb.wb.mgsm.en.est`
+- `arm.sb.wb.mgsm.en.hi`
+- `arm.sb.wb.mgsm.en.lo`
+- `arm.sb.wb.mgsm.es.a`
+- `arm.sb.wb.mgsm.es.b`
+- `arm.sb.wb.mgsm.es.ci`
+- `arm.sb.wb.mgsm.es.est`
+- `arm.sb.wb.mgsm.es.hi`
+- `arm.sb.wb.mgsm.es.lo`
+- `arm.sb.wb.pooled.en.b`
+- `arm.sb.wb.pooled.en.ci`
+- `arm.sb.wb.pooled.en.est`
+- `arm.sb.wb.pooled.en.hi`
+- `arm.sb.wb.pooled.en.lo`
+- `arm.sb.wb.pooled.es.b`
+- `arm.sb.wb.pooled.es.ci`
+- `arm.sb.wb.pooled.es.est`
+- `arm.sb.wb.pooled.es.hi`
+- `arm.sb.wb.pooled.es.lo`
+- `arm4.opw.score.ifeval.en.a`
+- `arm4.opw.score.ifeval.en.b`
+- `arm4.opw.score.ifeval.en.ci`
+- `arm4.opw.score.ifeval.en.est`
+- `arm4.opw.score.ifeval.en.hi`
+- `arm4.opw.score.ifeval.en.lo`
+- `arm4.opw.score.ifeval.es.a`
+- `arm4.opw.score.ifeval.es.b`
+- `arm4.opw.score.ifeval.es.ci`
+- `arm4.opw.score.ifeval.es.est`
+- `arm4.opw.score.ifeval.es.hi`
+- `arm4.opw.score.ifeval.es.lo`
+- `arm4.opw.score.mgsm.en.a`
+- `arm4.opw.score.mgsm.en.b`
+- `arm4.opw.score.mgsm.en.ci`
+- `arm4.opw.score.mgsm.en.est`
+- `arm4.opw.score.mgsm.en.hi`
+- `arm4.opw.score.mgsm.en.lo`
+- `arm4.opw.score.mgsm.es.a`
+- `arm4.opw.score.mgsm.es.b`
+- `arm4.opw.score.mgsm.es.ci`
+- `arm4.opw.score.mgsm.es.est`
+- `arm4.opw.score.mgsm.es.hi`
+- `arm4.opw.score.mgsm.es.lo`
+- `arm4.opw.wb.mi.en.a`
+- `arm4.opw.wb.mi.en.b`
+- `arm4.opw.wb.mi.en.ci`
+- `arm4.opw.wb.mi.en.est`
+- `arm4.opw.wb.mi.en.hi`
+- `arm4.opw.wb.mi.en.lo`
+- `arm4.opw.wb.mi.es.a`
+- `arm4.opw.wb.mi.es.b`
+- `arm4.opw.wb.mi.es.hi`
+- `arm4.opw.wb.mi.es.lo`
+- `arm4.pairs.mi`
+- `arm4.rate.opw.wb.mi.en`
+- `arm4.rate.opw.wb.mi.en.ci`
+- `arm4.rate.opw.wb.mi.en.hi`
+- `arm4.rate.opw.wb.mi.en.lo`
+- `arm4.rate.opw.wb.mi.es`
+- `arm4.rate.opw.wb.mi.es.ci`
+- `arm4.rate.opw.wb.mi.es.hi`
+- `arm4.rate.opw.wb.mi.es.lo`
+- `arm4.rate.plain.wb.mi.en`
+- `arm4.rate.plain.wb.mi.en.ci`
+- `arm4.rate.plain.wb.mi.en.hi`
+- `arm4.rate.plain.wb.mi.en.lo`
+- `arm4.rate.plain.wb.mi.es`
+- `arm4.rate.plain.wb.mi.es.ci`
+- `arm4.rate.plain.wb.mi.es.hi`
+- `arm4.rate.plain.wb.mi.es.lo`
+- `arm4.rate.rp.wb.mi.en`
+- `arm4.rate.rp.wb.mi.en.ci`
+- `arm4.rate.rp.wb.mi.en.hi`
+- `arm4.rate.rp.wb.mi.en.lo`
+- `arm4.rate.rp.wb.mi.es`
+- `arm4.rate.rp.wb.mi.es.ci`
+- `arm4.rate.rp.wb.mi.es.hi`
+- `arm4.rate.rp.wb.mi.es.lo`
+- `arm4.rp.score.ifeval.en.a`
+- `arm4.rp.score.ifeval.en.b`
+- `arm4.rp.score.ifeval.en.ci`
+- `arm4.rp.score.ifeval.en.est`
+- `arm4.rp.score.ifeval.en.hi`
+- `arm4.rp.score.ifeval.en.lo`
+- `arm4.rp.score.ifeval.es.a`
+- `arm4.rp.score.ifeval.es.b`
+- `arm4.rp.score.ifeval.es.ci`
+- `arm4.rp.score.ifeval.es.est`
+- `arm4.rp.score.ifeval.es.hi`
+- `arm4.rp.score.ifeval.es.lo`
+- `arm4.rp.score.mgsm.en.a`
+- `arm4.rp.score.mgsm.en.b`
+- `arm4.rp.score.mgsm.en.ci`
+- `arm4.rp.score.mgsm.en.est`
+- `arm4.rp.score.mgsm.en.hi`
+- `arm4.rp.score.mgsm.en.lo`
+- `arm4.rp.score.mgsm.es.a`
+- `arm4.rp.score.mgsm.es.b`
+- `arm4.rp.score.mgsm.es.ci`
+- `arm4.rp.score.mgsm.es.est`
+- `arm4.rp.score.mgsm.es.hi`
+- `arm4.rp.score.mgsm.es.lo`
+- `arm4.rp.wb.mi.en.a`
+- `arm4.rp.wb.mi.en.b`
+- `arm4.rp.wb.mi.en.ci`
+- `arm4.rp.wb.mi.en.est`
+- `arm4.rp.wb.mi.en.hi`
+- `arm4.rp.wb.mi.en.lo`
+- `arm4.rp.wb.mi.es.a`
+- `arm4.rp.wb.mi.es.b`
+- `arm4.rp.wb.mi.es.ci`
+- `arm4.rp.wb.mi.es.est`
+- `arm4.rp.wb.mi.es.hi`
+- `arm4.rp.wb.mi.es.lo`
+- `arm4rp.opw.wb.mi.en.a`
+- `arm4rp.opw.wb.mi.en.b`
+- `arm4rp.opw.wb.mi.en.ci`
+- `arm4rp.opw.wb.mi.en.est`
+- `arm4rp.opw.wb.mi.en.hi`
+- `arm4rp.opw.wb.mi.en.lo`
+- `arm4rp.opw.wb.mi.es.a`
+- `arm4rp.opw.wb.mi.es.b`
+- `arm4rp.opw.wb.mi.es.hi`
+- `arm4rp.opw.wb.mi.es.lo`
+- `armnap.opw.wb.ifeval.en.a`
+- `armnap.opw.wb.ifeval.en.b`
+- `armnap.opw.wb.ifeval.en.ci`
+- `armnap.opw.wb.ifeval.en.est`
+- `armnap.opw.wb.ifeval.en.hi`
+- `armnap.opw.wb.ifeval.en.lo`
+- `armnap.opw.wb.ifeval.es.a`
+- `armnap.opw.wb.ifeval.es.b`
+- `armnap.opw.wb.ifeval.es.ci`
+- `armnap.opw.wb.ifeval.es.est`
+- `armnap.opw.wb.ifeval.es.hi`
+- `armnap.opw.wb.ifeval.es.lo`
+- `armnap.opw.wb.mgsm.en.a`
+- `armnap.opw.wb.mgsm.en.b`
+- `armnap.opw.wb.mgsm.en.ci`
+- `armnap.opw.wb.mgsm.en.est`
+- `armnap.opw.wb.mgsm.en.hi`
+- `armnap.opw.wb.mgsm.en.lo`
+- `armnap.opw.wb.mgsm.es.a`
+- `armnap.opw.wb.mgsm.es.b`
+- `armnap.opw.wb.mgsm.es.ci`
+- `armnap.opw.wb.mgsm.es.est`
+- `armnap.opw.wb.mgsm.es.hi`
+- `armnap.opw.wb.mgsm.es.lo`
+- `armnap.opw.wb.pooled.en.a`
+- `armnap.opw.wb.pooled.en.b`
+- `armnap.opw.wb.pooled.en.ci`
+- `armnap.opw.wb.pooled.en.est`
+- `armnap.opw.wb.pooled.en.hi`
+- `armnap.opw.wb.pooled.en.lo`
+- `armnap.opw.wb.pooled.es.a`
+- `armnap.opw.wb.pooled.es.b`
+- `armnap.opw.wb.pooled.es.ci`
+- `armnap.opw.wb.pooled.es.est`
+- `armnap.opw.wb.pooled.es.hi`
+- `armnap.opw.wb.pooled.es.lo`
+- `armrp.opw.wb.ifeval.en.a`
+- `armrp.opw.wb.ifeval.en.b`
+- `armrp.opw.wb.ifeval.en.ci`
+- `armrp.opw.wb.ifeval.en.est`
+- `armrp.opw.wb.ifeval.en.hi`
+- `armrp.opw.wb.ifeval.en.lo`
+- `armrp.opw.wb.ifeval.es.a`
+- `armrp.opw.wb.ifeval.es.b`
+- `armrp.opw.wb.ifeval.es.ci`
+- `armrp.opw.wb.ifeval.es.est`
+- `armrp.opw.wb.ifeval.es.hi`
+- `armrp.opw.wb.ifeval.es.lo`
+- `armrp.opw.wb.mgsm.en.a`
+- `armrp.opw.wb.mgsm.en.b`
+- `armrp.opw.wb.mgsm.en.ci`
+- `armrp.opw.wb.mgsm.en.est`
+- `armrp.opw.wb.mgsm.en.hi`
+- `armrp.opw.wb.mgsm.en.lo`
+- `armrp.opw.wb.mgsm.es.a`
+- `armrp.opw.wb.mgsm.es.b`
+- `armrp.opw.wb.mgsm.es.ci`
+- `armrp.opw.wb.mgsm.es.est`
+- `armrp.opw.wb.mgsm.es.hi`
+- `armrp.opw.wb.mgsm.es.lo`
+- `armrp.opw.wb.pooled.en.a`
+- `armrp.opw.wb.pooled.en.b`
+- `armrp.opw.wb.pooled.en.ci`
+- `armrp.opw.wb.pooled.en.est`
+- `armrp.opw.wb.pooled.en.hi`
+- `armrp.opw.wb.pooled.en.lo`
+- `armrp.opw.wb.pooled.es.a`
+- `armrp.opw.wb.pooled.es.b`
+- `armrp.opw.wb.pooled.es.ci`
+- `armrp.opw.wb.pooled.es.est`
+- `armrp.opw.wb.pooled.es.hi`
+- `armrp.opw.wb.pooled.es.lo`
+- `armsb.opw.score.ifeval.en.ci`
+- `armsb.opw.score.ifeval.en.est`
+- `armsb.opw.score.ifeval.en.hi`
+- `armsb.opw.score.ifeval.en.lo`
+- `armsb.opw.score.ifeval.es.ci`
+- `armsb.opw.score.ifeval.es.est`
+- `armsb.opw.score.ifeval.es.hi`
+- `armsb.opw.score.ifeval.es.lo`
+- `armsb.opw.score.mgsm.en.ci`
+- `armsb.opw.score.mgsm.en.est`
+- `armsb.opw.score.mgsm.en.hi`
+- `armsb.opw.score.mgsm.en.lo`
+- `armsb.opw.score.mgsm.es.lo`
+- `armsb.opw.wb.ifeval.en.a`
+- `armsb.opw.wb.ifeval.en.b`
+- `armsb.opw.wb.ifeval.en.ci`
+- `armsb.opw.wb.ifeval.en.est`
+- `armsb.opw.wb.ifeval.en.hi`
+- `armsb.opw.wb.ifeval.en.lo`
+- `armsb.opw.wb.ifeval.es.a`
+- `armsb.opw.wb.ifeval.es.b`
+- `armsb.opw.wb.ifeval.es.ci`
+- `armsb.opw.wb.ifeval.es.est`
+- `armsb.opw.wb.ifeval.es.hi`
+- `armsb.opw.wb.ifeval.es.lo`
+- `armsb.opw.wb.mgsm.en.a`
+- `armsb.opw.wb.mgsm.en.b`
+- `armsb.opw.wb.mgsm.en.ci`
+- `armsb.opw.wb.mgsm.en.est`
+- `armsb.opw.wb.mgsm.en.hi`
+- `armsb.opw.wb.mgsm.en.lo`
+- `armsb.opw.wb.mgsm.es.a`
+- `armsb.opw.wb.mgsm.es.b`
+- `armsb.opw.wb.mgsm.es.ci`
+- `armsb.opw.wb.mgsm.es.est`
+- `armsb.opw.wb.mgsm.es.hi`
+- `armsb.opw.wb.mgsm.es.lo`
+- `armsb.opw.wb.pooled.en.a`
+- `armsb.opw.wb.pooled.en.b`
+- `armsb.opw.wb.pooled.en.ci`
+- `armsb.opw.wb.pooled.en.est`
+- `armsb.opw.wb.pooled.en.hi`
+- `armsb.opw.wb.pooled.en.lo`
+- `armsb.opw.wb.pooled.es.a`
+- `armsb.opw.wb.pooled.es.b`
+- `armsb.opw.wb.pooled.es.hi`
+- `armsb.opw.wb.pooled.es.lo`
+- `batchid.en.share`
+- `batchid.es.share`
+- `batchid.k1.identical`
+- `batchid.k1.n`
+- `batchid.k1.share`
+- `batchid.k4.identical`
+- `batchid.k4.n`
+- `batchid.k4.share`
+- `batchid.nocache.en.n`
+- `batchid.nocache.en.share`
+- `batchid.nocache.es.n`
+- `batchid.nocache.es.share`
+- `batchid.qwen.en.n`
+- `batchid.qwen.en.share`
+- `batchid.qwen.es.n`
+- `batchid.qwen.es.share`
+- `c1.flores.diff.hi`
+- `c1.flores.diff.lo`
+- `c1.flores.en`
+- `c1.flores.en.ci`
+- `c1.flores.en.hi`
+- `c1.flores.en.lo`
+- `c1.flores.es`
+- `c1.flores.es.ci`
+- `c1.flores.es.hi`
+- `c1.flores.es.lo`
+- `c1.flores.pairs`
+- `c1.ifeval.diff.ci90.ci`
+- `c1.ifeval.diff.ci90.hi`
+- `c1.ifeval.diff.ci90.lo`
+- `c1.ifeval.diff.hi`
+- `c1.ifeval.diff.lo`
+- `c1.ifeval.en`
+- `c1.ifeval.en.ci`
+- `c1.ifeval.en.hi`
+- `c1.ifeval.en.lo`
+- `c1.ifeval.es`
+- `c1.ifeval.es.ci`
+- `c1.ifeval.es.hi`
+- `c1.ifeval.es.lo`
+- `c1.ifeval.pairs`
+- `c1.mgsm.diff.ci90.ci`
+- `c1.mgsm.diff.ci90.hi`
+- `c1.mgsm.diff.ci90.lo`
+- `c1.mgsm.diff.hi`
+- `c1.mgsm.diff.lo`
+- `c1.mgsm.diff.notrunc`
+- `c1.mgsm.diff.notrunc.ci`
+- `c1.mgsm.diff.notrunc.hi`
+- `c1.mgsm.diff.notrunc.lo`
+- `c1.mgsm.diff.notrunc.pairs`
+- `c1.mgsm.en`
+- `c1.mgsm.en.ci`
+- `c1.mgsm.en.hi`
+- `c1.mgsm.en.lo`
+- `c1.mgsm.es`
+- `c1.mgsm.es.ci`
+- `c1.mgsm.es.hi`
+- `c1.mgsm.es.lo`
+- `c1.mgsm.pairs`
+- `c2.checked.share.k1.en`
+- `c2.checked.share.k1.es`
+- `c2.checked.share.k2.en`
+- `c2.checked.share.k2.es`
+- `c2.checked.share.l2r.en`
+- `c2.checked.share.l2r.es`
+- `c2.checked.share.pard.en`
+- `c2.checked.share.pard.es`
+- `c2.checked.share.thr.en`
+- `c2.checked.share.thr.es`
+- `c2.mi.k1.en.permulti`
+- `c2.mi.k1.en.permulti.ci`
+- `c2.mi.k1.en.permulti.hi`
+- `c2.mi.k1.en.permulti.lo`
+- `c2.mi.k1.en.perword`
+- `c2.mi.k1.en.perword.ci`
+- `c2.mi.k1.en.perword.hi`
+- `c2.mi.k1.en.perword.lo`
+- `c2.mi.k1.es.permulti`
+- `c2.mi.k1.es.permulti.ci`
+- `c2.mi.k1.es.permulti.hi`
+- `c2.mi.k1.es.permulti.lo`
+- `c2.mi.k1.es.perword.hi`
+- `c2.mi.k1.es.perword.lo`
+- `c2.mi.k1.pairs`
+- `c2.mi.k1.ratio.permulti`
+- `c2.mi.k1.ratio.permulti.ci`
+- `c2.mi.k1.ratio.permulti.hi`
+- `c2.mi.k1.ratio.permulti.lo`
+- `c2.mi.k1.ratio.perword`
+- `c2.mi.k1.ratio.perword.ci`
+- `c2.mi.k1.ratio.perword.hi`
+- `c2.mi.k1.ratio.perword.lo`
+- `c2.mi.l2r.en.perword`
+- `c2.mi.l2r.en.perword.ci`
+- `c2.mi.l2r.en.perword.hi`
+- `c2.mi.l2r.en.perword.lo`
+- `c2.mi.l2r.es.perword`
+- `c2.mi.l2r.es.perword.ci`
+- `c2.mi.l2r.es.perword.hi`
+- `c2.mi.l2r.es.perword.lo`
+- `c2.pooled.growth.permulti.en`
+- `c2.pooled.growth.permulti.en.ci`
+- `c2.pooled.growth.permulti.en.hi`
+- `c2.pooled.growth.permulti.en.lo`
+- `c2.pooled.growth.permulti.es`
+- `c2.pooled.growth.permulti.es.ci`
+- `c2.pooled.growth.permulti.es.hi`
+- `c2.pooled.growth.permulti.es.lo`
+- `c2.pooled.k1.en.nchecked`
+- `c2.pooled.k1.en.perchecked`
+- `c2.pooled.k1.en.permulti`
+- `c2.pooled.k1.en.permulti.ci`
+- `c2.pooled.k1.en.permulti.hi`
+- `c2.pooled.k1.en.permulti.lo`
+- `c2.pooled.k1.en.perword`
+- `c2.pooled.k1.en.perword.ci`
+- `c2.pooled.k1.en.perword.hi`
+- `c2.pooled.k1.en.perword.lo`
+- `c2.pooled.k1.es.nchecked`
+- `c2.pooled.k1.es.perchecked`
+- `c2.pooled.k1.es.permulti`
+- `c2.pooled.k1.es.permulti.ci`
+- `c2.pooled.k1.es.permulti.hi`
+- `c2.pooled.k1.es.permulti.lo`
+- `c2.pooled.k1.es.perword`
+- `c2.pooled.k1.es.perword.ci`
+- `c2.pooled.k1.es.perword.hi`
+- `c2.pooled.k1.es.perword.lo`
+- `c2.pooled.k1.pairs`
+- `c2.pooled.k1.ratio.perchecked`
+- `c2.pooled.k1.ratio.permulti`
+- `c2.pooled.k1.ratio.permulti.ci`
+- `c2.pooled.k1.ratio.permulti.hi`
+- `c2.pooled.k1.ratio.permulti.lo`
+- `c2.pooled.k1.ratio.perword`
+- `c2.pooled.k1.ratio.perword.ci`
+- `c2.pooled.k1.ratio.perword.hi`
+- `c2.pooled.k1.ratio.perword.lo`
+- `c2.pooled.k2.en.nchecked`
+- `c2.pooled.k2.en.perchecked`
+- `c2.pooled.k2.es.nchecked`
+- `c2.pooled.k2.es.perchecked`
+- `c2.pooled.k2.ratio.perchecked`
+- `c2.pooled.k4.en.nchecked`
+- `c2.pooled.k4.en.perchecked`
+- `c2.pooled.k4.en.permulti`
+- `c2.pooled.k4.en.permulti.ci`
+- `c2.pooled.k4.en.permulti.hi`
+- `c2.pooled.k4.en.permulti.lo`
+- `c2.pooled.k4.en.perword`
+- `c2.pooled.k4.en.perword.ci`
+- `c2.pooled.k4.en.perword.hi`
+- `c2.pooled.k4.en.perword.lo`
+- `c2.pooled.k4.es.nchecked`
+- `c2.pooled.k4.es.perchecked`
+- `c2.pooled.k4.es.permulti`
+- `c2.pooled.k4.es.permulti.ci`
+- `c2.pooled.k4.es.permulti.hi`
+- `c2.pooled.k4.es.permulti.lo`
+- `c2.pooled.k4.es.perword`
+- `c2.pooled.k4.es.perword.ci`
+- `c2.pooled.k4.es.perword.hi`
+- `c2.pooled.k4.es.perword.lo`
+- `c2.pooled.k4.pairs`
+- `c2.pooled.k4.ratio.permulti.hi`
+- `c2.pooled.k4.ratio.permulti.lo`
+- `c2.pooled.k4.ratio.perword.hi`
+- `c2.pooled.k4.ratio.perword.lo`
+- `c2.pooled.l2r.en.nchecked`
+- `c2.pooled.l2r.en.perchecked`
+- `c2.pooled.l2r.en.perchecked.ci`
+- `c2.pooled.l2r.en.perchecked.hi`
+- `c2.pooled.l2r.en.perchecked.lo`
+- `c2.pooled.l2r.en.permulti`
+- `c2.pooled.l2r.en.permulti.ci`
+- `c2.pooled.l2r.en.permulti.hi`
+- `c2.pooled.l2r.en.permulti.lo`
+- `c2.pooled.l2r.en.perword`
+- `c2.pooled.l2r.en.perword.ci`
+- `c2.pooled.l2r.en.perword.hi`
+- `c2.pooled.l2r.en.perword.lo`
+- `c2.pooled.l2r.es.nchecked`
+- `c2.pooled.l2r.es.perchecked`
+- `c2.pooled.l2r.es.perchecked.ci`
+- `c2.pooled.l2r.es.perchecked.hi`
+- `c2.pooled.l2r.es.perchecked.lo`
+- `c2.pooled.l2r.es.permulti`
+- `c2.pooled.l2r.es.permulti.ci`
+- `c2.pooled.l2r.es.permulti.hi`
+- `c2.pooled.l2r.es.permulti.lo`
+- `c2.pooled.l2r.es.perword`
+- `c2.pooled.l2r.es.perword.ci`
+- `c2.pooled.l2r.es.perword.hi`
+- `c2.pooled.l2r.es.perword.lo`
+- `c2.pooled.l2r.pairs`
+- `c2.pooled.l2r.ratio.perchecked`
+- `c2.pooled.l2r.ratio.perchecked.ci`
+- `c2.pooled.l2r.ratio.perchecked.hi`
+- `c2.pooled.l2r.ratio.perchecked.lo`
+- `c2.pooled.l2r.ratio.permulti`
+- `c2.pooled.l2r.ratio.permulti.ci`
+- `c2.pooled.l2r.ratio.permulti.hi`
+- `c2.pooled.l2r.ratio.permulti.lo`
+- `c2.pooled.l2r.ratio.perword`
+- `c2.pooled.l2r.ratio.perword.ci`
+- `c2.pooled.l2r.ratio.perword.hi`
+- `c2.pooled.l2r.ratio.perword.lo`
+- `c2.pooled.pard.en.nchecked`
+- `c2.pooled.pard.en.perchecked`
+- `c2.pooled.pard.en.perchecked.ci`
+- `c2.pooled.pard.en.perchecked.hi`
+- `c2.pooled.pard.en.perchecked.lo`
+- `c2.pooled.pard.en.permulti`
+- `c2.pooled.pard.en.permulti.ci`
+- `c2.pooled.pard.en.permulti.hi`
+- `c2.pooled.pard.en.permulti.lo`
+- `c2.pooled.pard.en.perword`
+- `c2.pooled.pard.en.perword.ci`
+- `c2.pooled.pard.en.perword.hi`
+- `c2.pooled.pard.en.perword.lo`
+- `c2.pooled.pard.es.nchecked`
+- `c2.pooled.pard.es.perchecked`
+- `c2.pooled.pard.es.perchecked.ci`
+- `c2.pooled.pard.es.perchecked.hi`
+- `c2.pooled.pard.es.perchecked.lo`
+- `c2.pooled.pard.es.permulti`
+- `c2.pooled.pard.es.permulti.ci`
+- `c2.pooled.pard.es.permulti.hi`
+- `c2.pooled.pard.es.permulti.lo`
+- `c2.pooled.pard.es.perword`
+- `c2.pooled.pard.es.perword.ci`
+- `c2.pooled.pard.es.perword.hi`
+- `c2.pooled.pard.es.perword.lo`
+- `c2.pooled.pard.pairs`
+- `c2.pooled.pard.ratio.perchecked`
+- `c2.pooled.pard.ratio.perchecked.ci`
+- `c2.pooled.pard.ratio.perchecked.hi`
+- `c2.pooled.pard.ratio.perchecked.lo`
+- `c2.pooled.pard.ratio.permulti`
+- `c2.pooled.pard.ratio.permulti.ci`
+- `c2.pooled.pard.ratio.permulti.hi`
+- `c2.pooled.pard.ratio.permulti.lo`
+- `c2.pooled.pard.ratio.perword`
+- `c2.pooled.pard.ratio.perword.ci`
+- `c2.pooled.pard.ratio.perword.hi`
+- `c2.pooled.pard.ratio.perword.lo`
+- `c2.pooled.thr.en.nchecked`
+- `c2.pooled.thr.en.perchecked`
+- `c2.pooled.thr.en.permulti`
+- `c2.pooled.thr.en.permulti.ci`
+- `c2.pooled.thr.en.permulti.hi`
+- `c2.pooled.thr.en.permulti.lo`
+- `c2.pooled.thr.en.perword`
+- `c2.pooled.thr.en.perword.ci`
+- `c2.pooled.thr.en.perword.hi`
+- `c2.pooled.thr.en.perword.lo`
+- `c2.pooled.thr.es.nchecked`
+- `c2.pooled.thr.es.perchecked`
+- `c2.pooled.thr.es.permulti`
+- `c2.pooled.thr.es.permulti.ci`
+- `c2.pooled.thr.es.permulti.hi`
+- `c2.pooled.thr.es.permulti.lo`
+- `c2.pooled.thr.es.perword`
+- `c2.pooled.thr.es.perword.ci`
+- `c2.pooled.thr.es.perword.hi`
+- `c2.pooled.thr.es.perword.lo`
+- `c2.pooled.thr.pairs`
+- `c2.pooled.thr.ratio.perchecked`
+- `c2.pooled.thr.ratio.permulti`
+- `c2.pooled.thr.ratio.permulti.ci`
+- `c2.pooled.thr.ratio.permulti.hi`
+- `c2.pooled.thr.ratio.permulti.lo`
+- `c2.pooled.thr.ratio.perword`
+- `c2.pooled.thr.ratio.perword.ci`
+- `c2.pooled.thr.ratio.perword.hi`
+- `c2.pooled.thr.ratio.perword.lo`
+- `c2.share.k1.en`
+- `c2.share.k1.es`
+- `clock.en.b1.n`
+- `clock.en.b8.n`
+- `clock.es.b8.n`
+- `cost.exp1.cp0`
+- `cost.exp1.cp1`
+- `cost.exp1.cp2`
+- `cost.exp1.cp3`
+- `cost.exp1.cp4`
+- `cost.nld.cp1`
+- `cost.nld.cp2`
+- `decomp.flores.gl2r`
+- `decomp.flores.gl2r.ci`
+- `decomp.flores.gl2r.hi`
+- `decomp.flores.gl2r.lo`
+- `decomp.flores.gpard`
+- `decomp.flores.gpard.ci`
+- `decomp.flores.gpard.hi`
+- `decomp.flores.gpard.lo`
+- `decomp.flores.i`
+- `decomp.flores.i.ci`
+- `decomp.flores.i.hi`
+- `decomp.flores.i.lo`
+- `decomp.flores.ndef`
+- `decomp.flores.share`
+- `decomp.flores.share.ci`
+- `decomp.flores.share.hi`
+- `decomp.flores.share.lo`
+- `decomp.ifeval.gl2r`
+- `decomp.ifeval.gl2r.ci`
+- `decomp.ifeval.gl2r.hi`
+- `decomp.ifeval.gl2r.lo`
+- `decomp.ifeval.gpard`
+- `decomp.ifeval.gpard.ci`
+- `decomp.ifeval.gpard.hi`
+- `decomp.ifeval.gpard.lo`
+- `decomp.ifeval.i`
+- `decomp.ifeval.i.ci`
+- `decomp.ifeval.i.hi`
+- `decomp.ifeval.i.lo`
+- `decomp.ifeval.ndef`
+- `decomp.ifeval.share`
+- `decomp.ifeval.share.ci`
+- `decomp.ifeval.share.hi`
+- `decomp.ifeval.share.lo`
+- `decomp.mgsm.gl2r.hi`
+- `decomp.mgsm.gl2r.lo`
+- `decomp.mgsm.gpard`
+- `decomp.mgsm.gpard.ci`
+- `decomp.mgsm.gpard.hi`
+- `decomp.mgsm.gpard.lo`
+- `decomp.mgsm.i.hi`
+- `decomp.mgsm.i.lo`
+- `decomp.mgsm.ndef`
+- `decomp.mgsm.share`
+- `decomp.mgsm.share.ci`
+- `decomp.mgsm.share.hi`
+- `decomp.mgsm.share.lo`
+- `decomp.mi.gl2r`
+- `decomp.mi.gl2r.ci`
+- `decomp.mi.gl2r.hi`
+- `decomp.mi.gl2r.lo`
+- `decomp.mi.gpard`
+- `decomp.mi.gpard.ci`
+- `decomp.mi.gpard.hi`
+- `decomp.mi.gpard.lo`
+- `decomp.mi.i`
+- `decomp.mi.i.ci`
+- `decomp.mi.i.hi`
+- `decomp.mi.i.lo`
+- `decomp.mi.ndef`
+- `decomp.mi.share`
+- `decomp.mi.share.ci`
+- `decomp.mi.share.hi`
+- `decomp.mi.share.lo`
+- `design.boot.resamples`
+- `design.boot.seed`
+- `design.llada.mgsm.pairs`
+- `dose.same.flores.en`
+- `dose.same.flores.es`
+- `dose.same.ifeval.en`
+- `dose.same.ifeval.es`
+- `dose.same.mgsm.en`
+- `dose.same.mgsm.es`
+- `extr.disagree.mgsm.fdl2r.en`
+- `extr.disagree.mgsm.fdl2r.en.finalonly`
+- `extr.disagree.mgsm.fdl2r.en.n`
+- `extr.disagree.mgsm.fdl2r.en.stdonly`
+- `extr.disagree.mgsm.fdl2r.es`
+- `extr.disagree.mgsm.fdl2r.es.finalonly`
+- `extr.disagree.mgsm.fdl2r.es.n`
+- `extr.disagree.mgsm.fdl2r.es.stdonly`
+- `extr.disagree.mgsm.fdpard.en`
+- `extr.disagree.mgsm.fdpard.en.finalonly`
+- `extr.disagree.mgsm.fdpard.en.n`
+- `extr.disagree.mgsm.fdpard.en.stdonly`
+- `extr.disagree.mgsm.fdpard.es`
+- `extr.disagree.mgsm.fdpard.es.finalonly`
+- `extr.disagree.mgsm.fdpard.es.n`
+- `extr.disagree.mgsm.fdpard.es.stdonly`
+- `extr.disagree.mgsm.nldar.en.stdonly`
+- `extr.disagree.mgsm.nldar.es`
+- `extr.disagree.mgsm.nldar.es.n`
+- `extr.disagree.mgsm.nldar.es.stdonly`
+- `extr.disagree.mgsm.nldpard.en`
+- `extr.disagree.mgsm.nldpard.en.n`
+- `extr.disagree.mgsm.nldpard.en.stdonly`
+- `extr.disagree.mgsm.nldpard.es`
+- `extr.disagree.mgsm.nldpard.es.n`
+- `extr.disagree.mgsm.nldpard.es.stdonly`
+- `extr.disagree.mgsm.qwen.es`
+- `extr.disagree.mgsm.qwen.es.finalonly`
+- `extr.disagree.mgsm.qwen.es.n`
+- `extr.disagree.mgsm.qwen.es.stdonly`
+- `fert.en.words`
+- `fert.es.words`
+- `fert.llada.en.multi.ci`
+- `fert.llada.en.multi.hi`
+- `fert.llada.en.multi.lo`
+- `fert.llada.en.tpw`
+- `fert.llada.es.multi.ci`
+- `fert.llada.es.multi.hi`
+- `fert.llada.es.multi.lo`
+- `fert.llada.es.tpw`
+- `fert.nld.en.multi.ci`
+- `fert.nld.en.multi.hi`
+- `fert.nld.en.multi.lo`
+- `fert.nld.es.multi.ci`
+- `fert.nld.es.multi.hi`
+- `fert.nld.es.multi.lo`
+- `fert.nld.ratio.multi.ci`
+- `fert.nld.ratio.multi.hi`
+- `fert.nld.ratio.multi.lo`
+- `fert.qwen.en.multi.ci`
+- `fert.qwen.en.multi.hi`
+- `fert.qwen.en.multi.lo`
+- `fert.qwen.en.tpw`
+- `fert.qwen.es.multi.ci`
+- `fert.qwen.es.multi.hi`
+- `fert.qwen.es.multi.lo`
+- `fert.qwen.es.tpw`
+- `fid.mgsm.l2r.en`
+- `fid.mgsm.l2r.en.ci`
+- `fid.mgsm.l2r.en.hi`
+- `fid.mgsm.l2r.en.lo`
+- `fid.mgsm.l2r.es.ci`
+- `fid.mgsm.l2r.es.hi`
+- `fid.mgsm.l2r.es.lo`
+- `fid.mgsm.pard.en`
+- `fid.mgsm.pard.en.ci`
+- `fid.mgsm.pard.en.hi`
+- `fid.mgsm.pard.en.lo`
+- `fid.mgsm.pard.es`
+- `fid.mgsm.pard.es.ci`
+- `fid.mgsm.pard.es.hi`
+- `fid.mgsm.pard.es.lo`
+- `flores.cut.k1.en`
+- `flores.cut.k1.en.n`
+- `flores.cut.k1.es`
+- `flores.cut.k1.es.n`
+- `flores.cut.k4.en`
+- `flores.cut.k4.en.n`
+- `flores.cut.k4.es`
+- `flores.cut.k4.es.n`
+- `flores.cut.l2r.en`
+- `flores.cut.l2r.en.n`
+- `flores.cut.l2r.es`
+- `flores.cut.l2r.es.n`
+- `flores.cut.pard.en`
+- `flores.cut.pard.en.n`
+- `flores.cut.pard.es`
+- `flores.cut.pard.es.n`
+- `flores.cut.qwen.en`
+- `flores.cut.qwen.en.n`
+- `flores.cut.qwen.es`
+- `flores.cut.qwen.es.n`
+- `flores.cut.thr.en`
+- `flores.cut.thr.en.n`
+- `flores.cut.thr.es`
+- `flores.cut.thr.es.n`
+- `flores.gap.l2r.all.hi`
+- `flores.gap.l2r.all.lo`
+- `flores.gap.l2r.nopre.ci`
+- `flores.gap.l2r.nopre.est`
+- `flores.gap.l2r.nopre.hi`
+- `flores.gap.l2r.nopre.lo`
+- `flores.gap.l2r.tline.hi`
+- `flores.gap.l2r.tline.lo`
+- `flores.gap.pairs.all`
+- `flores.gap.pairs.nopre`
+- `flores.gap.pard.all.ci`
+- `flores.gap.pard.all.est`
+- `flores.gap.pard.all.hi`
+- `flores.gap.pard.all.lo`
+- `flores.gap.pard.nopre.ci`
+- `flores.gap.pard.nopre.est`
+- `flores.gap.pard.nopre.hi`
+- `flores.gap.pard.nopre.lo`
+- `flores.gap.pard.tline.ci`
+- `flores.gap.pard.tline.est`
+- `flores.gap.pard.tline.hi`
+- `flores.gap.pard.tline.lo`
+- `flores.pre.n.l2r.es`
+- `flores.pre.share.k1.en`
+- `flores.pre.share.k1.es`
+- `flores.pre.share.l2r.en`
+- `flores.pre.share.pard.en`
+- `flores.pre.share.pard.es`
+- `flores.pre.share.qwen.en`
+- `flores.pre.share.thr.en`
+- `flores.pre.share.thr.es`
+- `fpw.flores.k1.en`
+- `fpw.flores.k1.es`
+- `fpw.flores.k2.en`
+- `fpw.flores.k2.es`
+- `fpw.flores.k4.en`
+- `fpw.flores.k4.es`
+- `fpw.flores.l2r.en`
+- `fpw.flores.l2r.es`
+- `fpw.flores.pard.en`
+- `fpw.flores.pard.es`
+- `fpw.flores.qwen.en`
+- `fpw.flores.qwen.es`
+- `fpw.flores.thr.en`
+- `fpw.flores.thr.es`
+- `fpw.ifeval.k1.en`
+- `fpw.ifeval.k1.es`
+- `fpw.ifeval.k2.en`
+- `fpw.ifeval.k2.es`
+- `fpw.ifeval.k4.en`
+- `fpw.ifeval.k4.es`
+- `fpw.ifeval.l2r.en`
+- `fpw.ifeval.l2r.es`
+- `fpw.ifeval.pard.en`
+- `fpw.ifeval.pard.es`
+- `fpw.ifeval.qwen.en`
+- `fpw.ifeval.qwen.es`
+- `fpw.ifeval.thr.en`
+- `fpw.ifeval.thr.es`
+- `fpw.mgsm.k1.en`
+- `fpw.mgsm.k1.es`
+- `fpw.mgsm.k2.en`
+- `fpw.mgsm.k2.es`
+- `fpw.mgsm.k4.en`
+- `fpw.mgsm.k4.es`
+- `fpw.mgsm.l2r.en`
+- `fpw.mgsm.l2r.es`
+- `fpw.mgsm.pard.en`
+- `fpw.mgsm.pard.es`
+- `fpw.mgsm.qwen.en`
+- `fpw.mgsm.qwen.es`
+- `fpw.mgsm.thr.en`
+- `fpw.mgsm.thr.es`
+- `fpw.pooled.k1.en`
+- `fpw.pooled.k1.es`
+- `fpw.pooled.k2.en`
+- `fpw.pooled.k2.es`
+- `fpw.pooled.k4.en`
+- `fpw.pooled.k4.es`
+- `fpw.pooled.l2r.en`
+- `fpw.pooled.l2r.es`
+- `fpw.pooled.pard.en`
+- `fpw.pooled.pard.es`
+- `fpw.pooled.qwen.en`
+- `fpw.pooled.qwen.es`
+- `fpw.pooled.thr.en`
+- `fpw.pooled.thr.es`
+- `fpw.ratio.flores.k1`
+- `fpw.ratio.flores.k4`
+- `fpw.ratio.flores.thr`
+- `fpw.ratio.ifeval.k1`
+- `fpw.ratio.ifeval.k4`
+- `fpw.ratio.ifeval.thr`
+- `fpw.ratio.mgsm.k1`
+- `fpw.ratio.mgsm.k4`
+- `fpw.ratio.mgsm.thr`
+- `fpw.ratio.pooled.k1`
+- `fpw.ratio.pooled.k4`
+- `fpw.ratio.pooled.thr`
+- `ft.acc.m0.en.ci`
+- `ft.acc.m0.en.hi`
+- `ft.acc.m0.en.lo`
+- `ft.acc.m0.es.ci`
+- `ft.acc.m0.es.hi`
+- `ft.acc.m0.es.lo`
+- `ft.acc.m1.en.ci`
+- `ft.acc.m1.en.hi`
+- `ft.acc.m1.en.lo`
+- `ft.acc.m1.es.ci`
+- `ft.acc.m1.es.hi`
+- `ft.acc.m1.es.lo`
+- `ft.acc.m1cs115.es`
+- `ft.acc.m1cs115.es.ci`
+- `ft.acc.m1cs115.es.hi`
+- `ft.acc.m1cs115.es.lo`
+- `ft.acc.m1cs13.es`
+- `ft.acc.m1cs13.es.ci`
+- `ft.acc.m1cs13.es.hi`
+- `ft.acc.m1cs13.es.lo`
+- `ft.acc.m2.en.ci`
+- `ft.acc.m2.en.hi`
+- `ft.acc.m2.en.lo`
+- `ft.acc.m2.es.ci`
+- `ft.acc.m2.es.hi`
+- `ft.acc.m2.es.lo`
+- `ft.chrf.first.m0.ci`
+- `ft.chrf.first.m0.hi`
+- `ft.chrf.first.m0.lo`
+- `ft.chrf.first.m1`
+- `ft.chrf.first.m1.ci`
+- `ft.chrf.first.m1.hi`
+- `ft.chrf.first.m1.lo`
+- `ft.chrf.first.m2`
+- `ft.chrf.first.m2.ci`
+- `ft.chrf.first.m2.hi`
+- `ft.chrf.first.m2.lo`
+- `ft.chrf.m0.ci`
+- `ft.chrf.m0.hi`
+- `ft.chrf.m0.lo`
+- `ft.chrf.m1`
+- `ft.chrf.m1.ci`
+- `ft.chrf.m1.hi`
+- `ft.chrf.m1.lo`
+- `ft.chrf.m2`
+- `ft.chrf.m2.ci`
+- `ft.chrf.m2.hi`
+- `ft.chrf.m2.lo`
+- `ft.clock.acc.m0.b1`
+- `ft.clock.acc.m0.b1.ci`
+- `ft.clock.acc.m0.b1.hi`
+- `ft.clock.acc.m0.b1.lo`
+- `ft.clock.acc.m0.b32`
+- `ft.clock.acc.m0.b32.ci`
+- `ft.clock.acc.m0.b32.hi`
+- `ft.clock.acc.m0.b32.lo`
+- `ft.clock.acc.merged.b1`
+- `ft.clock.acc.merged.b1.ci`
+- `ft.clock.acc.merged.b1.hi`
+- `ft.clock.acc.merged.b1.lo`
+- `ft.clock.acc.merged.b32`
+- `ft.clock.acc.merged.b32.ci`
+- `ft.clock.acc.merged.b32.hi`
+- `ft.clock.acc.merged.b32.lo`
+- `ft.clock.acc.unmerged.b1`
+- `ft.clock.acc.unmerged.b1.ci`
+- `ft.clock.acc.unmerged.b1.hi`
+- `ft.clock.acc.unmerged.b1.lo`
+- `ft.clock.acc.unmerged.b32`
+- `ft.clock.acc.unmerged.b32.ci`
+- `ft.clock.acc.unmerged.b32.hi`
+- `ft.clock.acc.unmerged.b32.lo`
+- `ft.clock.b1.batches`
+- `ft.clock.b1.passes`
+- `ft.clock.b32.passes`
+- `ft.clock.batch.b1`
+- `ft.clock.fused.b1`
+- `ft.clock.fused.b32`
+- `ft.clock.mem.m0.b1`
+- `ft.clock.mem.merged.b1`
+- `ft.clock.mem.unmerged.b1`
+- `ft.clock.merged.b1.p1`
+- `ft.clock.merged.b1.p2`
+- `ft.clock.merged.b32.p1`
+- `ft.clock.merged.b32.p2`
+- `ft.clock.merged.diffitems.b1`
+- `ft.clock.merged.diffitems.b32`
+- `ft.clock.merged.identical.b1`
+- `ft.clock.merged.identical.b1.n`
+- `ft.clock.merged.identical.b1.share`
+- `ft.clock.merged.identical.b32.share`
+- `ft.clock.sps.m0.b1`
+- `ft.clock.sps.m0.b32`
+- `ft.clock.sps.merged.b1`
+- `ft.clock.sps.merged.b32`
+- `ft.clock.sps.unmerged.b1`
+- `ft.clock.sps.unmerged.b32`
+- `ft.clock.tpf.m0.b1`
+- `ft.clock.tpf.m0.b1.ci`
+- `ft.clock.tpf.m0.b1.hi`
+- `ft.clock.tpf.m0.b1.lo`
+- `ft.clock.tpf.m0.b32`
+- `ft.clock.tpf.m0.b32.ci`
+- `ft.clock.tpf.m0.b32.hi`
+- `ft.clock.tpf.m0.b32.lo`
+- `ft.clock.tpf.merged.b1`
+- `ft.clock.tpf.merged.b1.ci`
+- `ft.clock.tpf.merged.b1.hi`
+- `ft.clock.tpf.merged.b1.lo`
+- `ft.clock.tpf.merged.b32`
+- `ft.clock.tpf.merged.b32.ci`
+- `ft.clock.tpf.merged.b32.hi`
+- `ft.clock.tpf.merged.b32.lo`
+- `ft.clock.tpf.unmerged.b1`
+- `ft.clock.tpf.unmerged.b1.ci`
+- `ft.clock.tpf.unmerged.b1.hi`
+- `ft.clock.tpf.unmerged.b1.lo`
+- `ft.clock.tpf.unmerged.b32`
+- `ft.clock.tpf.unmerged.b32.ci`
+- `ft.clock.tpf.unmerged.b32.hi`
+- `ft.clock.tpf.unmerged.b32.lo`
+- `ft.clock.unmerged.b1.p1`
+- `ft.clock.unmerged.b1.p2`
+- `ft.clock.unmerged.b32.p1`
+- `ft.clock.unmerged.b32.p2`
+- `ft.cost.l4h.m1.chain`
+- `ft.cost.l4h.m1.loop`
+- `ft.cost.l4h.m2.chain`
+- `ft.cost.l4h.m2.loop`
+- `ft.cost.l4h.vm`
+- `ft.curve.m1.p100.acc`
+- `ft.curve.m1.p100.dacc.ci`
+- `ft.curve.m1.p100.dacc.est`
+- `ft.curve.m1.p100.dacc.hi`
+- `ft.curve.m1.p100.dacc.lo`
+- `ft.curve.m1.p100.dtpf.ci`
+- `ft.curve.m1.p100.dtpf.est`
+- `ft.curve.m1.p100.dtpf.hi`
+- `ft.curve.m1.p100.dtpf.lo`
+- `ft.curve.m1.p100.tpf`
+- `ft.curve.m1.p100.tpf.ci`
+- `ft.curve.m1.p100.tpf.hi`
+- `ft.curve.m1.p100.tpf.lo`
+- `ft.curve.m1.p25.acc`
+- `ft.curve.m1.p25.dacc.ci`
+- `ft.curve.m1.p25.dacc.est`
+- `ft.curve.m1.p25.dacc.hi`
+- `ft.curve.m1.p25.dacc.lo`
+- `ft.curve.m1.p25.dtpf.hi`
+- `ft.curve.m1.p25.dtpf.lo`
+- `ft.curve.m1.p25.share`
+- `ft.curve.m1.p25.tpf`
+- `ft.curve.m1.p25.tpf.ci`
+- `ft.curve.m1.p25.tpf.hi`
+- `ft.curve.m1.p25.tpf.lo`
+- `ft.curve.m1.p50.acc`
+- `ft.curve.m1.p50.dacc.ci`
+- `ft.curve.m1.p50.dacc.est`
+- `ft.curve.m1.p50.dacc.hi`
+- `ft.curve.m1.p50.dacc.lo`
+- `ft.curve.m1.p50.dtpf.ci`
+- `ft.curve.m1.p50.dtpf.est`
+- `ft.curve.m1.p50.dtpf.hi`
+- `ft.curve.m1.p50.dtpf.lo`
+- `ft.curve.m1.p50.share`
+- `ft.curve.m1.p50.tpf`
+- `ft.curve.m1.p50.tpf.ci`
+- `ft.curve.m1.p50.tpf.hi`
+- `ft.curve.m1.p50.tpf.lo`
+- `ft.curve.m1.p75.acc`
+- `ft.curve.m1.p75.dacc.ci`
+- `ft.curve.m1.p75.dacc.est`
+- `ft.curve.m1.p75.dacc.hi`
+- `ft.curve.m1.p75.dacc.lo`
+- `ft.curve.m1.p75.dtpf.ci`
+- `ft.curve.m1.p75.dtpf.est`
+- `ft.curve.m1.p75.dtpf.hi`
+- `ft.curve.m1.p75.dtpf.lo`
+- `ft.curve.m1.p75.share`
+- `ft.curve.m1.p75.tpf`
+- `ft.curve.m1.p75.tpf.ci`
+- `ft.curve.m1.p75.tpf.hi`
+- `ft.curve.m1.p75.tpf.lo`
+- `ft.curve.m2.p100.acc`
+- `ft.curve.m2.p100.dacc.ci`
+- `ft.curve.m2.p100.dacc.est`
+- `ft.curve.m2.p100.dacc.hi`
+- `ft.curve.m2.p100.dacc.lo`
+- `ft.curve.m2.p100.dtpf.ci`
+- `ft.curve.m2.p100.dtpf.est`
+- `ft.curve.m2.p100.dtpf.hi`
+- `ft.curve.m2.p100.dtpf.lo`
+- `ft.curve.m2.p100.tpf`
+- `ft.curve.m2.p100.tpf.ci`
+- `ft.curve.m2.p100.tpf.hi`
+- `ft.curve.m2.p100.tpf.lo`
+- `ft.curve.m2.p25.acc`
+- `ft.curve.m2.p25.dacc.ci`
+- `ft.curve.m2.p25.dacc.est`
+- `ft.curve.m2.p25.dacc.hi`
+- `ft.curve.m2.p25.dacc.lo`
+- `ft.curve.m2.p25.dtpf.hi`
+- `ft.curve.m2.p25.dtpf.lo`
+- `ft.curve.m2.p25.share`
+- `ft.curve.m2.p25.tpf`
+- `ft.curve.m2.p25.tpf.ci`
+- `ft.curve.m2.p25.tpf.hi`
+- `ft.curve.m2.p25.tpf.lo`
+- `ft.curve.m2.p50.acc`
+- `ft.curve.m2.p50.dacc.ci`
+- `ft.curve.m2.p50.dacc.est`
+- `ft.curve.m2.p50.dacc.hi`
+- `ft.curve.m2.p50.dacc.lo`
+- `ft.curve.m2.p50.dtpf.ci`
+- `ft.curve.m2.p50.dtpf.est`
+- `ft.curve.m2.p50.dtpf.hi`
+- `ft.curve.m2.p50.dtpf.lo`
+- `ft.curve.m2.p50.share`
+- `ft.curve.m2.p50.tpf`
+- `ft.curve.m2.p50.tpf.ci`
+- `ft.curve.m2.p50.tpf.hi`
+- `ft.curve.m2.p50.tpf.lo`
+- `ft.curve.m2.p75.acc`
+- `ft.curve.m2.p75.dacc.ci`
+- `ft.curve.m2.p75.dacc.est`
+- `ft.curve.m2.p75.dacc.hi`
+- `ft.curve.m2.p75.dacc.lo`
+- `ft.curve.m2.p75.dtpf.ci`
+- `ft.curve.m2.p75.dtpf.est`
+- `ft.curve.m2.p75.dtpf.hi`
+- `ft.curve.m2.p75.dtpf.lo`
+- `ft.curve.m2.p75.share`
+- `ft.curve.m2.p75.tpf`
+- `ft.curve.m2.p75.tpf.ci`
+- `ft.curve.m2.p75.tpf.hi`
+- `ft.curve.m2.p75.tpf.lo`
+- `ft.curve.p100.epochs`
+- `ft.curve.p100.steps`
+- `ft.curve.p100.tokens`
+- `ft.curve.p25.epochs`
+- `ft.curve.p25.steps`
+- `ft.curve.p25.tokens`
+- `ft.curve.p50.epochs`
+- `ft.curve.p50.steps`
+- `ft.curve.p50.tokens`
+- `ft.curve.p75.epochs`
+- `ft.curve.p75.steps`
+- `ft.curve.p75.tokens`
+- `ft.dacc.m1.en.hi`
+- `ft.dacc.m1.en.lo`
+- `ft.dacc.m1.es.ci`
+- `ft.dacc.m1.es.est`
+- `ft.dacc.m1.es.hi`
+- `ft.dacc.m1.es.lo`
+- `ft.dacc.m1cs115-m2.es.hi`
+- `ft.dacc.m1cs115-m2.es.lo`
+- `ft.dacc.m1cs13-m2.es.hi`
+- `ft.dacc.m1cs13-m2.es.lo`
+- `ft.dacc.m2-m1.es.hi`
+- `ft.dacc.m2-m1.es.lo`
+- `ft.dacc.m2.en.hi`
+- `ft.dacc.m2.en.lo`
+- `ft.dacc.m2.es.hi`
+- `ft.dacc.m2.es.lo`
+- `ft.data.rej.cap.bactrian`
+- `ft.data.tokens.answer`
+- `ft.data.tokens.answer.exact`
+- `ft.data.tokens.exact`
+- `ft.data.tokens.manifest`
+- `ft.data.tokens.prompt`
+- `ft.data.tokens.prompt.exact`
+- `ft.dchrf.first.m1.hi`
+- `ft.dchrf.first.m1.lo`
+- `ft.dchrf.first.m2.hi`
+- `ft.dchrf.first.m2.lo`
+- `ft.dchrf.m1.hi`
+- `ft.dchrf.m1.lo`
+- `ft.dchrf.m2.hi`
+- `ft.dchrf.m2.lo`
+- `ft.dnfe.m1.en.ci`
+- `ft.dnfe.m1.en.est`
+- `ft.dnfe.m1.en.hi`
+- `ft.dnfe.m1.en.lo`
+- `ft.dnfe.m1.es.ci`
+- `ft.dnfe.m1.es.est`
+- `ft.dnfe.m1.es.hi`
+- `ft.dnfe.m1.es.lo`
+- `ft.dnfe.m2.en.ci`
+- `ft.dnfe.m2.en.est`
+- `ft.dnfe.m2.en.hi`
+- `ft.dnfe.m2.en.lo`
+- `ft.dnfe.m2.es.hi`
+- `ft.dnfe.m2.es.lo`
+- `ft.dnfe.rel.m1.en.ci`
+- `ft.dnfe.rel.m1.en.est`
+- `ft.dnfe.rel.m1.en.hi`
+- `ft.dnfe.rel.m1.en.lo`
+- `ft.dnfe.rel.m1.es.ci`
+- `ft.dnfe.rel.m1.es.est`
+- `ft.dnfe.rel.m1.es.hi`
+- `ft.dnfe.rel.m1.es.lo`
+- `ft.dnfe.rel.m2.en.ci`
+- `ft.dnfe.rel.m2.en.est`
+- `ft.dnfe.rel.m2.en.hi`
+- `ft.dnfe.rel.m2.en.lo`
+- `ft.dnfe.rel.m2.es.ci`
+- `ft.dnfe.rel.m2.es.est`
+- `ft.dnfe.rel.m2.es.hi`
+- `ft.dnfe.rel.m2.es.lo`
+- `ft.dtpf.flores.m1.ci`
+- `ft.dtpf.flores.m1.est`
+- `ft.dtpf.flores.m1.hi`
+- `ft.dtpf.flores.m1.lo`
+- `ft.dtpf.flores.m2.ci`
+- `ft.dtpf.flores.m2.hi`
+- `ft.dtpf.flores.m2.lo`
+- `ft.dtpf.m1.en.ci`
+- `ft.dtpf.m1.en.est`
+- `ft.dtpf.m1.en.hi`
+- `ft.dtpf.m1.en.lo`
+- `ft.dtpf.m1.es.ci`
+- `ft.dtpf.m1.es.est`
+- `ft.dtpf.m1.es.hi`
+- `ft.dtpf.m1.es.lo`
+- `ft.dtpf.m1cs115-m2.es.ci`
+- `ft.dtpf.m1cs115-m2.es.est`
+- `ft.dtpf.m1cs115-m2.es.hi`
+- `ft.dtpf.m1cs115-m2.es.lo`
+- `ft.dtpf.m1cs13-m2.es.ci`
+- `ft.dtpf.m1cs13-m2.es.est`
+- `ft.dtpf.m1cs13-m2.es.hi`
+- `ft.dtpf.m1cs13-m2.es.lo`
+- `ft.dtpf.m2-m1.es.hi`
+- `ft.dtpf.m2-m1.es.lo`
+- `ft.dtpf.m2.en.hi`
+- `ft.dtpf.m2.en.lo`
+- `ft.dtpf.m2.es.hi`
+- `ft.dtpf.m2.es.lo`
+- `ft.dtpf.pooled.m1.en.ci`
+- `ft.dtpf.pooled.m1.en.est`
+- `ft.dtpf.pooled.m1.en.hi`
+- `ft.dtpf.pooled.m1.en.lo`
+- `ft.dtpf.pooled.m1.es.ci`
+- `ft.dtpf.pooled.m1.es.est`
+- `ft.dtpf.pooled.m1.es.hi`
+- `ft.dtpf.pooled.m1.es.lo`
+- `ft.dtpf.pooled.m2.en.ci`
+- `ft.dtpf.pooled.m2.en.est`
+- `ft.dtpf.pooled.m2.en.hi`
+- `ft.dtpf.pooled.m2.en.lo`
+- `ft.dtpf.pooled.m2.es.ci`
+- `ft.dtpf.pooled.m2.es.est`
+- `ft.dtpf.pooled.m2.es.hi`
+- `ft.dtpf.pooled.m2.es.lo`
+- `ft.dwb.all.m1.es.ci`
+- `ft.dwb.all.m1.es.est`
+- `ft.dwb.all.m1.es.hi`
+- `ft.dwb.all.m1.es.lo`
+- `ft.dwb.all.m2.es.ci`
+- `ft.dwb.all.m2.es.est`
+- `ft.dwb.all.m2.es.hi`
+- `ft.dwb.all.m2.es.lo`
+- `ft.dwb.m1.es.ci`
+- `ft.dwb.m1.es.est`
+- `ft.dwb.m1.es.hi`
+- `ft.dwb.m1.es.lo`
+- `ft.dwb.m2.es.ci`
+- `ft.dwb.m2.es.est`
+- `ft.dwb.m2.es.hi`
+- `ft.dwb.m2.es.lo`
+- `ft.flores.firstline.m0`
+- `ft.flores.firstline.m1`
+- `ft.flores.firstline.m2`
+- `ft.flores.inlinelabel.m0`
+- `ft.flores.inlinelabel.m1`
+- `ft.flores.inlinelabel.m2`
+- `ft.flores.labelline.m1`
+- `ft.gate.ar.identical`
+- `ft.gate.ar.loracalls`
+- `ft.gate.ar.n`
+- `ft.gate.tests`
+- `ft.m0repro.acc.ft`
+- `ft.m0repro.flips`
+- `ft.m0repro.flips.ftonly`
+- `ft.m0repro.flips.nemoonly`
+- `ft.m0repro.n`
+- `ft.m0repro.same`
+- `ft.n.mgsm.en`
+- `ft.n.mgsm.es`
+- `ft.nfe.m0.en`
+- `ft.nfe.m0.en.ci`
+- `ft.nfe.m0.en.hi`
+- `ft.nfe.m0.en.lo`
+- `ft.nfe.m0.es.ci`
+- `ft.nfe.m0.es.hi`
+- `ft.nfe.m0.es.lo`
+- `ft.nfe.m1.en`
+- `ft.nfe.m1.en.ci`
+- `ft.nfe.m1.en.hi`
+- `ft.nfe.m1.en.lo`
+- `ft.nfe.m1.es.ci`
+- `ft.nfe.m1.es.hi`
+- `ft.nfe.m1.es.lo`
+- `ft.nfe.m2.en`
+- `ft.nfe.m2.en.ci`
+- `ft.nfe.m2.en.hi`
+- `ft.nfe.m2.en.lo`
+- `ft.nfe.m2.es.ci`
+- `ft.nfe.m2.es.hi`
+- `ft.nfe.m2.es.lo`
+- `ft.q2.ruledout`
+- `ft.q3.m1.ruledout`
+- `ft.q3.m2.ruledout`
+- `ft.sweep.dacc.m2-m0t06.ci`
+- `ft.sweep.dacc.m2-m0t06.est`
+- `ft.sweep.dacc.m2-m0t06.hi`
+- `ft.sweep.dacc.m2-m0t06.lo`
+- `ft.sweep.dacc.m2-m0t07.hi`
+- `ft.sweep.dacc.m2-m0t07.lo`
+- `ft.sweep.dtpf.m2-m0t06.ci`
+- `ft.sweep.dtpf.m2-m0t06.est`
+- `ft.sweep.dtpf.m2-m0t06.hi`
+- `ft.sweep.dtpf.m2-m0t06.lo`
+- `ft.sweep.dtpf.m2-m0t07.ci`
+- `ft.sweep.dtpf.m2-m0t07.est`
+- `ft.sweep.dtpf.m2-m0t07.hi`
+- `ft.sweep.dtpf.m2-m0t07.lo`
+- `ft.sweep.dwb.m0t06-m2.ci`
+- `ft.sweep.dwb.m0t06-m2.est`
+- `ft.sweep.dwb.m0t06-m2.hi`
+- `ft.sweep.dwb.m0t06-m2.lo`
+- `ft.sweep.dwb.m0t07-m2.hi`
+- `ft.sweep.dwb.m0t07-m2.lo`
+- `ft.sweep.eq.m2-m0`
+- `ft.sweep.eq.m2-m1`
+- `ft.sweep.eqtau.t07.dacc.hi`
+- `ft.sweep.eqtau.t07.dacc.lo`
+- `ft.sweep.eqtau.t07.dtpf.hi`
+- `ft.sweep.eqtau.t07.dtpf.lo`
+- `ft.sweep.eqtau.t08.dacc.ci`
+- `ft.sweep.eqtau.t08.dacc.est`
+- `ft.sweep.eqtau.t08.dacc.hi`
+- `ft.sweep.eqtau.t08.dacc.lo`
+- `ft.sweep.eqtau.t08.dtpf.ci`
+- `ft.sweep.eqtau.t08.dtpf.est`
+- `ft.sweep.eqtau.t08.dtpf.hi`
+- `ft.sweep.eqtau.t08.dtpf.lo`
+- `ft.sweep.eqtau.t095.dacc.ci`
+- `ft.sweep.eqtau.t095.dacc.est`
+- `ft.sweep.eqtau.t095.dacc.hi`
+- `ft.sweep.eqtau.t095.dacc.lo`
+- `ft.sweep.eqtau.t095.dtpf.hi`
+- `ft.sweep.eqtau.t095.dtpf.lo`
+- `ft.sweep.m0.t055.acc.ci`
+- `ft.sweep.m0.t055.acc.hi`
+- `ft.sweep.m0.t055.acc.lo`
+- `ft.sweep.m0.t055.tpf.ci`
+- `ft.sweep.m0.t055.tpf.hi`
+- `ft.sweep.m0.t055.tpf.lo`
+- `ft.sweep.m0.t06.acc.ci`
+- `ft.sweep.m0.t06.acc.hi`
+- `ft.sweep.m0.t06.acc.lo`
+- `ft.sweep.m0.t06.tpf.ci`
+- `ft.sweep.m0.t06.tpf.hi`
+- `ft.sweep.m0.t06.tpf.lo`
+- `ft.sweep.m0.t07.acc.ci`
+- `ft.sweep.m0.t07.acc.hi`
+- `ft.sweep.m0.t07.acc.lo`
+- `ft.sweep.m0.t07.tpf.ci`
+- `ft.sweep.m0.t07.tpf.hi`
+- `ft.sweep.m0.t07.tpf.lo`
+- `ft.sweep.m0.t08.acc.ci`
+- `ft.sweep.m0.t08.acc.hi`
+- `ft.sweep.m0.t08.acc.lo`
+- `ft.sweep.m0.t08.tpf.ci`
+- `ft.sweep.m0.t08.tpf.hi`
+- `ft.sweep.m0.t08.tpf.lo`
+- `ft.sweep.m0.t09.acc.ci`
+- `ft.sweep.m0.t09.acc.hi`
+- `ft.sweep.m0.t09.acc.lo`
+- `ft.sweep.m0.t09.tpf.ci`
+- `ft.sweep.m0.t09.tpf.hi`
+- `ft.sweep.m0.t09.tpf.lo`
+- `ft.sweep.m0.t095.acc.ci`
+- `ft.sweep.m0.t095.acc.hi`
+- `ft.sweep.m0.t095.acc.lo`
+- `ft.sweep.m0.t095.tpf.ci`
+- `ft.sweep.m0.t095.tpf.hi`
+- `ft.sweep.m0.t095.tpf.lo`
+- `ft.sweep.m1.t07.acc.ci`
+- `ft.sweep.m1.t07.acc.hi`
+- `ft.sweep.m1.t07.acc.lo`
+- `ft.sweep.m1.t07.tpf.ci`
+- `ft.sweep.m1.t07.tpf.hi`
+- `ft.sweep.m1.t07.tpf.lo`
+- `ft.sweep.m1.t08.acc.ci`
+- `ft.sweep.m1.t08.acc.hi`
+- `ft.sweep.m1.t08.acc.lo`
+- `ft.sweep.m1.t08.tpf.ci`
+- `ft.sweep.m1.t08.tpf.hi`
+- `ft.sweep.m1.t08.tpf.lo`
+- `ft.sweep.m1.t09.acc.ci`
+- `ft.sweep.m1.t09.acc.hi`
+- `ft.sweep.m1.t09.acc.lo`
+- `ft.sweep.m1.t09.tpf.ci`
+- `ft.sweep.m1.t09.tpf.hi`
+- `ft.sweep.m1.t09.tpf.lo`
+- `ft.sweep.m1.t095.acc.ci`
+- `ft.sweep.m1.t095.acc.hi`
+- `ft.sweep.m1.t095.acc.lo`
+- `ft.sweep.m1.t095.tpf.ci`
+- `ft.sweep.m1.t095.tpf.hi`
+- `ft.sweep.m1.t095.tpf.lo`
+- `ft.sweep.m2.t07-t09.dacc.hi`
+- `ft.sweep.m2.t07-t09.dacc.lo`
+- `ft.sweep.m2.t07-t09.dtpf.ci`
+- `ft.sweep.m2.t07-t09.dtpf.est`
+- `ft.sweep.m2.t07-t09.dtpf.hi`
+- `ft.sweep.m2.t07-t09.dtpf.lo`
+- `ft.sweep.m2.t07.acc.ci`
+- `ft.sweep.m2.t07.acc.hi`
+- `ft.sweep.m2.t07.acc.lo`
+- `ft.sweep.m2.t07.tpf.ci`
+- `ft.sweep.m2.t07.tpf.hi`
+- `ft.sweep.m2.t07.tpf.lo`
+- `ft.sweep.m2.t08-t09.dacc.ci`
+- `ft.sweep.m2.t08-t09.dacc.est`
+- `ft.sweep.m2.t08-t09.dacc.hi`
+- `ft.sweep.m2.t08-t09.dacc.lo`
+- `ft.sweep.m2.t08-t09.dtpf.ci`
+- `ft.sweep.m2.t08-t09.dtpf.est`
+- `ft.sweep.m2.t08-t09.dtpf.hi`
+- `ft.sweep.m2.t08-t09.dtpf.lo`
+- `ft.sweep.m2.t08.acc.ci`
+- `ft.sweep.m2.t08.acc.hi`
+- `ft.sweep.m2.t08.acc.lo`
+- `ft.sweep.m2.t08.tpf.ci`
+- `ft.sweep.m2.t08.tpf.hi`
+- `ft.sweep.m2.t08.tpf.lo`
+- `ft.sweep.m2.t09.acc.ci`
+- `ft.sweep.m2.t09.acc.hi`
+- `ft.sweep.m2.t09.acc.lo`
+- `ft.sweep.m2.t09.tpf.ci`
+- `ft.sweep.m2.t09.tpf.hi`
+- `ft.sweep.m2.t09.tpf.lo`
+- `ft.sweep.m2.t095.acc.ci`
+- `ft.sweep.m2.t095.acc.hi`
+- `ft.sweep.m2.t095.acc.lo`
+- `ft.sweep.m2.t095.tpf.ci`
+- `ft.sweep.m2.t095.tpf.hi`
+- `ft.sweep.m2.t095.tpf.lo`
+- `ft.tpf.flores.m0`
+- `ft.tpf.flores.m0.ci`
+- `ft.tpf.flores.m0.hi`
+- `ft.tpf.flores.m0.lo`
+- `ft.tpf.flores.m1`
+- `ft.tpf.flores.m1.ci`
+- `ft.tpf.flores.m1.hi`
+- `ft.tpf.flores.m1.lo`
+- `ft.tpf.flores.m2`
+- `ft.tpf.flores.m2.ci`
+- `ft.tpf.flores.m2.hi`
+- `ft.tpf.flores.m2.lo`
+- `ft.tpf.gap.m0`
+- `ft.tpf.gap.m2`
+- `ft.tpf.m0.en.ci`
+- `ft.tpf.m0.en.hi`
+- `ft.tpf.m0.en.lo`
+- `ft.tpf.m0.es.ci`
+- `ft.tpf.m0.es.hi`
+- `ft.tpf.m0.es.lo`
+- `ft.tpf.m1.en.ci`
+- `ft.tpf.m1.en.hi`
+- `ft.tpf.m1.en.lo`
+- `ft.tpf.m1.es.ci`
+- `ft.tpf.m1.es.hi`
+- `ft.tpf.m1.es.lo`
+- `ft.tpf.m1cs115.es.ci`
+- `ft.tpf.m1cs115.es.hi`
+- `ft.tpf.m1cs115.es.lo`
+- `ft.tpf.m1cs13.es.ci`
+- `ft.tpf.m1cs13.es.hi`
+- `ft.tpf.m1cs13.es.lo`
+- `ft.tpf.m2.en.ci`
+- `ft.tpf.m2.en.hi`
+- `ft.tpf.m2.en.lo`
+- `ft.tpf.m2.es.ci`
+- `ft.tpf.m2.es.hi`
+- `ft.tpf.m2.es.lo`
+- `ft.tpf.pooled.m0.en`
+- `ft.tpf.pooled.m0.es`
+- `ft.tpf.pooled.m1.en`
+- `ft.tpf.pooled.m1.es`
+- `ft.tpf.pooled.m2.en`
+- `ft.tpf.pooled.m2.es`
+- `ft.train.diverged.m1`
+- `ft.train.diverged.m2`
+- `ft.train.lora.layers`
+- `ft.train.maxlen`
+- `ft.train.modules`
+- `ft.train.params`
+- `ft.train.tokens`
+- `ft.train.tokens.exact`
+- `ft.wb.all.m0.es`
+- `ft.wb.all.m0.es.ci`
+- `ft.wb.all.m0.es.hi`
+- `ft.wb.all.m0.es.lo`
+- `ft.wb.all.m1.es`
+- `ft.wb.all.m1.es.ci`
+- `ft.wb.all.m1.es.hi`
+- `ft.wb.all.m1.es.lo`
+- `ft.wb.all.m2.es`
+- `ft.wb.all.m2.es.ci`
+- `ft.wb.all.m2.es.hi`
+- `ft.wb.all.m2.es.lo`
+- `ft.wb.m0.es`
+- `ft.wb.m1.es`
+- `ft.wb.m2.es`
+- `gap.fdl2r.den.final.ci`
+- `gap.fdl2r.den.final.hi`
+- `gap.fdl2r.den.final.lo`
+- `gap.fdl2r.den.std.ci`
+- `gap.fdl2r.den.std.hi`
+- `gap.fdl2r.den.std.lo`
+- `gap.fdl2r.des.final.ci`
+- `gap.fdl2r.des.final.hi`
+- `gap.fdl2r.des.final.lo`
+- `gap.fdl2r.des.std.ci`
+- `gap.fdl2r.des.std.hi`
+- `gap.fdl2r.des.std.lo`
+- `gap.fdl2r.en.ci`
+- `gap.fdl2r.en.hi`
+- `gap.fdl2r.en.lo`
+- `gap.fdl2r.es.ci`
+- `gap.fdl2r.es.hi`
+- `gap.fdl2r.es.lo`
+- `gap.fdl2r.extra.hi`
+- `gap.fdl2r.extra.lo`
+- `gap.fdl2r.gap.hi`
+- `gap.fdl2r.gap.lo`
+- `gap.fdl2r.std.en`
+- `gap.fdl2r.std.en.ci`
+- `gap.fdl2r.std.en.hi`
+- `gap.fdl2r.std.en.lo`
+- `gap.fdl2r.std.es`
+- `gap.fdl2r.std.es.ci`
+- `gap.fdl2r.std.es.hi`
+- `gap.fdl2r.std.es.lo`
+- `gap.fdl2r.std.extra.hi`
+- `gap.fdl2r.std.extra.lo`
+- `gap.fdl2r.std.gap.hi`
+- `gap.fdl2r.std.gap.lo`
+- `gap.fdpard.den.final`
+- `gap.fdpard.den.final.ci`
+- `gap.fdpard.den.final.hi`
+- `gap.fdpard.den.final.lo`
+- `gap.fdpard.den.std`
+- `gap.fdpard.den.std.ci`
+- `gap.fdpard.den.std.hi`
+- `gap.fdpard.den.std.lo`
+- `gap.fdpard.des.final`
+- `gap.fdpard.des.final.ci`
+- `gap.fdpard.des.final.hi`
+- `gap.fdpard.des.final.lo`
+- `gap.fdpard.des.std`
+- `gap.fdpard.des.std.ci`
+- `gap.fdpard.des.std.hi`
+- `gap.fdpard.des.std.lo`
+- `gap.fdpard.en.ci`
+- `gap.fdpard.en.hi`
+- `gap.fdpard.en.lo`
+- `gap.fdpard.es.ci`
+- `gap.fdpard.es.hi`
+- `gap.fdpard.es.lo`
+- `gap.fdpard.extra.hi`
+- `gap.fdpard.extra.lo`
+- `gap.fdpard.gap.hi`
+- `gap.fdpard.gap.lo`
+- `gap.fdpard.i.final`
+- `gap.fdpard.i.final.ci`
+- `gap.fdpard.i.final.hi`
+- `gap.fdpard.i.final.lo`
+- `gap.fdpard.i.std`
+- `gap.fdpard.i.std.ci`
+- `gap.fdpard.i.std.hi`
+- `gap.fdpard.i.std.lo`
+- `gap.fdpard.std.en`
+- `gap.fdpard.std.en.ci`
+- `gap.fdpard.std.en.hi`
+- `gap.fdpard.std.en.lo`
+- `gap.fdpard.std.es`
+- `gap.fdpard.std.es.ci`
+- `gap.fdpard.std.es.hi`
+- `gap.fdpard.std.es.lo`
+- `gap.fdpard.std.extra.hi`
+- `gap.fdpard.std.extra.lo`
+- `gap.fdpard.std.gap.hi`
+- `gap.fdpard.std.gap.lo`
+- `gap.fdvsnld.l2r`
+- `gap.fdvsnld.l2r.ci`
+- `gap.fdvsnld.l2r.hi`
+- `gap.fdvsnld.l2r.lo`
+- `gap.fdvsnld.pard`
+- `gap.fdvsnld.pard.ci`
+- `gap.fdvsnld.pard.hi`
+- `gap.fdvsnld.pard.lo`
+- `gap.nldar.en.ci`
+- `gap.nldar.en.hi`
+- `gap.nldar.en.lo`
+- `gap.nldar.es.ci`
+- `gap.nldar.es.hi`
+- `gap.nldar.es.lo`
+- `gap.nldar.gap.hi`
+- `gap.nldar.gap.lo`
+- `gap.nldl2r.en.ci`
+- `gap.nldl2r.en.hi`
+- `gap.nldl2r.en.lo`
+- `gap.nldl2r.es.ci`
+- `gap.nldl2r.es.hi`
+- `gap.nldl2r.es.lo`
+- `gap.nldl2r.extra.hi`
+- `gap.nldl2r.extra.lo`
+- `gap.nldl2r.gap.hi`
+- `gap.nldl2r.gap.lo`
+- `gap.nldpard.en.ci`
+- `gap.nldpard.en.hi`
+- `gap.nldpard.en.lo`
+- `gap.nldpard.es.ci`
+- `gap.nldpard.es.hi`
+- `gap.nldpard.es.lo`
+- `gap.nldpard.extra.lo`
+- `gap.nldpard.gap.hi`
+- `gap.nldpard.gap.lo`
+- `gap.qwen.en.ci`
+- `gap.qwen.en.hi`
+- `gap.qwen.en.lo`
+- `gap.qwen.es.ci`
+- `gap.qwen.es.hi`
+- `gap.qwen.es.lo`
+- `gap.qwen.gap.hi`
+- `gap.qwen.gap.lo`
+- `gap.qwen.std.en`
+- `gap.qwen.std.en.ci`
+- `gap.qwen.std.en.hi`
+- `gap.qwen.std.en.lo`
+- `gap.qwen.std.es`
+- `gap.qwen.std.es.ci`
+- `gap.qwen.std.es.hi`
+- `gap.qwen.std.es.lo`
+- `gap.qwen.std.gap.hi`
+- `gap.qwen.std.gap.lo`
+- `len.mgsm.l2r.en.trunc`
+- `len.mgsm.l2r.es.trunc`
+- `len.mgsm.pard.en.trunc`
+- `len.mgsm.pard.es.trunc`
+- `len.mgsm.qwen.en.trunc`
+- `len.mgsm.qwen.es.trunc`
+- `lit.d3llm.rank`
+- `lit.fayyaz.langs`
+- `lit.fayyaz.r`
+- `lit.fayyaz.sentences`
+- `lit.fayyaz.spaced`
+- `lit.fdv2.ifeval.dllm`
+- `lit.fdv2.ifeval.ntp`
+- `lit.flores.devtest`
+- `lit.ifeval.prompts`
+- `lit.lee.hi`
+- `lit.lee.lo`
+- `lit.makarov.order`
+- `lit.makarov.par`
+- `lit.makarov.window`
+- `lit.mgsm.problems`
+- `lit.nld.sft`
+- `lit.nld.stage1`
+- `lit.pard.l2rgap`
+- `lit.pard.vsconf`
+- `lit.xu.fdv2`
+- `lit.xu.fdv2.sb32`
+- `lit.xu.fdv2.sb4`
+- `lit.xu.outputs`
+- `lit.xu.sbc`
+- `llada.flores.high.en`
+- `llada.flores.high.en.ci`
+- `llada.flores.high.en.hi`
+- `llada.flores.high.en.lo`
+- `llada.flores.high.en.score`
+- `llada.flores.high.en.score.ci`
+- `llada.flores.high.en.score.hi`
+- `llada.flores.high.en.score.lo`
+- `llada.flores.high.en.tpf`
+- `llada.flores.high.es`
+- `llada.flores.high.es.ci`
+- `llada.flores.high.es.hi`
+- `llada.flores.high.es.lo`
+- `llada.flores.high.es.score`
+- `llada.flores.high.es.score.ci`
+- `llada.flores.high.es.score.hi`
+- `llada.flores.high.es.score.lo`
+- `llada.flores.high.es.tpf`
+- `llada.flores.low.en`
+- `llada.flores.low.en.ci`
+- `llada.flores.low.en.hi`
+- `llada.flores.low.en.lo`
+- `llada.flores.low.en.score`
+- `llada.flores.low.en.score.ci`
+- `llada.flores.low.en.score.hi`
+- `llada.flores.low.en.score.lo`
+- `llada.flores.low.en.tpf`
+- `llada.flores.low.es`
+- `llada.flores.low.es.ci`
+- `llada.flores.low.es.hi`
+- `llada.flores.low.es.lo`
+- `llada.flores.low.es.score`
+- `llada.flores.low.es.score.ci`
+- `llada.flores.low.es.score.hi`
+- `llada.flores.low.es.score.lo`
+- `llada.flores.low.es.tpf`
+- `llada.flores.n`
+- `llada.flores.rise.diff.hi`
+- `llada.flores.rise.diff.lo`
+- `llada.flores.rise.en.ci`
+- `llada.flores.rise.en.hi`
+- `llada.flores.rise.en.lo`
+- `llada.flores.rise.es.ci`
+- `llada.flores.rise.es.hi`
+- `llada.flores.rise.es.lo`
+- `llada.mgsm.high.en`
+- `llada.mgsm.high.en.ci`
+- `llada.mgsm.high.en.hi`
+- `llada.mgsm.high.en.lo`
+- `llada.mgsm.high.en.score`
+- `llada.mgsm.high.en.score.ci`
+- `llada.mgsm.high.en.score.hi`
+- `llada.mgsm.high.en.score.lo`
+- `llada.mgsm.high.en.tpf`
+- `llada.mgsm.high.es`
+- `llada.mgsm.high.es.ci`
+- `llada.mgsm.high.es.hi`
+- `llada.mgsm.high.es.lo`
+- `llada.mgsm.high.es.score`
+- `llada.mgsm.high.es.score.ci`
+- `llada.mgsm.high.es.score.hi`
+- `llada.mgsm.high.es.score.lo`
+- `llada.mgsm.high.es.tpf`
+- `llada.mgsm.low.en`
+- `llada.mgsm.low.en.ci`
+- `llada.mgsm.low.en.hi`
+- `llada.mgsm.low.en.lo`
+- `llada.mgsm.low.en.score`
+- `llada.mgsm.low.en.score.ci`
+- `llada.mgsm.low.en.score.hi`
+- `llada.mgsm.low.en.score.lo`
+- `llada.mgsm.low.en.tpf`
+- `llada.mgsm.low.es`
+- `llada.mgsm.low.es.ci`
+- `llada.mgsm.low.es.hi`
+- `llada.mgsm.low.es.lo`
+- `llada.mgsm.low.es.score`
+- `llada.mgsm.low.es.score.ci`
+- `llada.mgsm.low.es.score.hi`
+- `llada.mgsm.low.es.score.lo`
+- `llada.mgsm.low.es.tpf`
+- `llada.mgsm.n`
+- `llada.mgsm.rise.diff.hi`
+- `llada.mgsm.rise.diff.lo`
+- `llada.mgsm.rise.en.ci`
+- `llada.mgsm.rise.en.hi`
+- `llada.mgsm.rise.en.lo`
+- `llada.mgsm.rise.es.ci`
+- `llada.mgsm.rise.es.hi`
+- `llada.mgsm.rise.es.lo`
+- `loop.pooled.k1.en`
+- `loop.pooled.k1.es`
+- `loop.pooled.k2.en`
+- `loop.pooled.k2.es`
+- `loop.pooled.k8.en`
+- `mech.k1.en.b1.breaks`
+- `mech.k1.en.b1.n`
+- `mech.k1.en.breaks.all`
+- `mech.k1.en.breaks.notco`
+- `mech.k1.en.breaks.notco.share`
+- `mech.k1.en.rate.all`
+- `mech.k1.en.rate.notco`
+- `mech.k1.en.total`
+- `mech.k1.es.b1.breaks`
+- `mech.k1.es.b1.n`
+- `mech.k1.es.breaks.all`
+- `mech.k1.es.breaks.notco`
+- `mech.k1.es.breaks.notco.share`
+- `mech.k1.es.rate.all`
+- `mech.k1.es.rate.notco`
+- `mech.k1.es.total`
+- `mech.k2.en.b1.breaks`
+- `mech.k2.en.b1.n`
+- `mech.k2.en.b2.breaks`
+- `mech.k2.en.b2.n`
+- `mech.k2.en.breaks.all`
+- `mech.k2.en.breaks.co`
+- `mech.k2.en.breaks.notco`
+- `mech.k2.en.breaks.notco.share`
+- `mech.k2.en.cocommit.n`
+- `mech.k2.en.cocommit.share`
+- `mech.k2.en.rate.all`
+- `mech.k2.en.rate.co`
+- `mech.k2.en.rate.notco`
+- `mech.k2.en.total`
+- `mech.k2.es.b1.breaks`
+- `mech.k2.es.b1.n`
+- `mech.k2.es.b2.breaks`
+- `mech.k2.es.b2.n`
+- `mech.k2.es.breaks.all`
+- `mech.k2.es.breaks.co`
+- `mech.k2.es.breaks.notco`
+- `mech.k2.es.breaks.notco.share`
+- `mech.k2.es.cocommit.n`
+- `mech.k2.es.rate.all`
+- `mech.k2.es.rate.co`
+- `mech.k2.es.rate.notco`
+- `mech.k2.es.total`
+- `mech.k4.en.b1.breaks`
+- `mech.k4.en.b1.n`
+- `mech.k4.en.b2.breaks`
+- `mech.k4.en.b2.n`
+- `mech.k4.en.b3.breaks`
+- `mech.k4.en.b3.n`
+- `mech.k4.en.breaks.all`
+- `mech.k4.en.breaks.co`
+- `mech.k4.en.breaks.notco`
+- `mech.k4.en.breaks.notco.share`
+- `mech.k4.en.cocommit.n`
+- `mech.k4.en.cocommit.share`
+- `mech.k4.en.rate.all`
+- `mech.k4.en.rate.co`
+- `mech.k4.en.rate.notco`
+- `mech.k4.en.total`
+- `mech.k4.es.b1.breaks`
+- `mech.k4.es.b1.n`
+- `mech.k4.es.b2.breaks`
+- `mech.k4.es.b2.n`
+- `mech.k4.es.b3.breaks`
+- `mech.k4.es.b3.n`
+- `mech.k4.es.breaks.all`
+- `mech.k4.es.breaks.co`
+- `mech.k4.es.breaks.notco`
+- `mech.k4.es.breaks.notco.share`
+- `mech.k4.es.cocommit.n`
+- `mech.k4.es.cocommit.share`
+- `mech.k4.es.rate.all`
+- `mech.k4.es.rate.co`
+- `mech.k4.es.rate.notco`
+- `mech.k4.es.total`
+- `mech.nap.en.b1.breaks`
+- `mech.nap.en.b1.n`
+- `mech.nap.en.b2.breaks`
+- `mech.nap.en.b2.n`
+- `mech.nap.en.breaks.all`
+- `mech.nap.en.breaks.co`
+- `mech.nap.en.breaks.notco`
+- `mech.nap.en.breaks.notco.share`
+- `mech.nap.en.cocommit.n`
+- `mech.nap.en.cocommit.share`
+- `mech.nap.en.rate.all`
+- `mech.nap.en.rate.co`
+- `mech.nap.en.rate.notco`
+- `mech.nap.en.total`
+- `mech.nap.es.b1.breaks`
+- `mech.nap.es.b1.n`
+- `mech.nap.es.b2.breaks`
+- `mech.nap.es.b2.n`
+- `mech.nap.es.breaks.all`
+- `mech.nap.es.breaks.co`
+- `mech.nap.es.breaks.notco`
+- `mech.nap.es.breaks.notco.share`
+- `mech.nap.es.cocommit.n`
+- `mech.nap.es.rate.all`
+- `mech.nap.es.rate.co`
+- `mech.nap.es.rate.notco`
+- `mech.nap.es.total`
+- `mech.opw.en.b1.breaks`
+- `mech.opw.en.b1.n`
+- `mech.opw.en.b2.breaks`
+- `mech.opw.en.b2.n`
+- `mech.opw.en.breaks.all`
+- `mech.opw.en.breaks.co`
+- `mech.opw.en.breaks.notco`
+- `mech.opw.en.breaks.notco.share`
+- `mech.opw.en.cocommit.n`
+- `mech.opw.en.cocommit.share`
+- `mech.opw.en.rate.all`
+- `mech.opw.en.rate.co`
+- `mech.opw.en.rate.notco`
+- `mech.opw.en.total`
+- `mech.opw.es.b1.breaks`
+- `mech.opw.es.b1.n`
+- `mech.opw.es.b2.breaks`
+- `mech.opw.es.b2.n`
+- `mech.opw.es.breaks.all`
+- `mech.opw.es.breaks.co`
+- `mech.opw.es.breaks.notco`
+- `mech.opw.es.breaks.notco.share`
+- `mech.opw.es.cocommit.n`
+- `mech.opw.es.rate.all`
+- `mech.opw.es.rate.co`
+- `mech.opw.es.rate.notco`
+- `mech.opw.es.total`
+- `mech.rp.en.b1.breaks`
+- `mech.rp.en.b1.n`
+- `mech.rp.en.b2.breaks`
+- `mech.rp.en.b2.n`
+- `mech.rp.en.breaks.all`
+- `mech.rp.en.breaks.co`
+- `mech.rp.en.breaks.notco`
+- `mech.rp.en.breaks.notco.share`
+- `mech.rp.en.cocommit.n`
+- `mech.rp.en.cocommit.share`
+- `mech.rp.en.rate.all`
+- `mech.rp.en.rate.co`
+- `mech.rp.en.rate.notco`
+- `mech.rp.en.total`
+- `mech.rp.es.b1.breaks`
+- `mech.rp.es.b1.n`
+- `mech.rp.es.b2.breaks`
+- `mech.rp.es.b2.n`
+- `mech.rp.es.breaks.all`
+- `mech.rp.es.breaks.co`
+- `mech.rp.es.breaks.notco`
+- `mech.rp.es.breaks.notco.share`
+- `mech.rp.es.cocommit.n`
+- `mech.rp.es.rate.all`
+- `mech.rp.es.rate.co`
+- `mech.rp.es.rate.notco`
+- `mech.rp.es.total`
+- `mech.sb.en.b1.breaks`
+- `mech.sb.en.b1.n`
+- `mech.sb.en.b2.breaks`
+- `mech.sb.en.b2.n`
+- `mech.sb.en.breaks.all`
+- `mech.sb.en.breaks.co`
+- `mech.sb.en.breaks.notco`
+- `mech.sb.en.breaks.notco.share`
+- `mech.sb.en.cocommit.n`
+- `mech.sb.en.cocommit.share`
+- `mech.sb.en.rate.all`
+- `mech.sb.en.rate.co`
+- `mech.sb.en.rate.notco`
+- `mech.sb.en.total`
+- `mech.sb.es.b1.breaks`
+- `mech.sb.es.b1.n`
+- `mech.sb.es.b2.breaks`
+- `mech.sb.es.b2.n`
+- `mech.sb.es.breaks.all`
+- `mech.sb.es.breaks.co`
+- `mech.sb.es.breaks.notco`
+- `mech.sb.es.breaks.notco.share`
+- `mech.sb.es.cocommit.n`
+- `mech.sb.es.rate.all`
+- `mech.sb.es.rate.co`
+- `mech.sb.es.rate.notco`
+- `mech.sb.es.total`
+- `n.ifeval.wb`
+- `nld.acc.ar.bn.ci`
+- `nld.acc.ar.bn.hi`
+- `nld.acc.ar.bn.lo`
+- `nld.acc.ar.de.ci`
+- `nld.acc.ar.de.hi`
+- `nld.acc.ar.de.lo`
+- `nld.acc.ar.en.ci`
+- `nld.acc.ar.en.hi`
+- `nld.acc.ar.en.lo`
+- `nld.acc.ar.es.ci`
+- `nld.acc.ar.es.hi`
+- `nld.acc.ar.es.lo`
+- `nld.acc.ar.fr.ci`
+- `nld.acc.ar.fr.hi`
+- `nld.acc.ar.fr.lo`
+- `nld.acc.ar.ja.ci`
+- `nld.acc.ar.ja.hi`
+- `nld.acc.ar.ja.lo`
+- `nld.acc.ar.ru.ci`
+- `nld.acc.ar.ru.hi`
+- `nld.acc.ar.ru.lo`
+- `nld.acc.ar.sw.ci`
+- `nld.acc.ar.sw.hi`
+- `nld.acc.ar.sw.lo`
+- `nld.acc.ar.te.ci`
+- `nld.acc.ar.te.hi`
+- `nld.acc.ar.te.lo`
+- `nld.acc.ar.th.ci`
+- `nld.acc.ar.th.hi`
+- `nld.acc.ar.th.lo`
+- `nld.acc.ar.zh.ci`
+- `nld.acc.ar.zh.hi`
+- `nld.acc.ar.zh.lo`
+- `nld.acc.k2.en.ci`
+- `nld.acc.k2.en.hi`
+- `nld.acc.k2.en.lo`
+- `nld.acc.k2.es.ci`
+- `nld.acc.k2.es.hi`
+- `nld.acc.k2.es.lo`
+- `nld.acc.k4.en.hi`
+- `nld.acc.k4.en.lo`
+- `nld.acc.k4.es.hi`
+- `nld.acc.k4.es.lo`
+- `nld.acc.l2r.en.ci`
+- `nld.acc.l2r.en.hi`
+- `nld.acc.l2r.en.lo`
+- `nld.acc.l2r.es.ci`
+- `nld.acc.l2r.es.hi`
+- `nld.acc.l2r.es.lo`
+- `nld.acc.pard.bn.ci`
+- `nld.acc.pard.bn.hi`
+- `nld.acc.pard.bn.lo`
+- `nld.acc.pard.de.ci`
+- `nld.acc.pard.de.hi`
+- `nld.acc.pard.de.lo`
+- `nld.acc.pard.en.ci`
+- `nld.acc.pard.en.hi`
+- `nld.acc.pard.en.lo`
+- `nld.acc.pard.es.ci`
+- `nld.acc.pard.es.hi`
+- `nld.acc.pard.es.lo`
+- `nld.acc.pard.fr.ci`
+- `nld.acc.pard.fr.hi`
+- `nld.acc.pard.fr.lo`
+- `nld.acc.pard.ja.ci`
+- `nld.acc.pard.ja.hi`
+- `nld.acc.pard.ja.lo`
+- `nld.acc.pard.ru.ci`
+- `nld.acc.pard.ru.hi`
+- `nld.acc.pard.ru.lo`
+- `nld.acc.pard.sw.ci`
+- `nld.acc.pard.sw.hi`
+- `nld.acc.pard.sw.lo`
+- `nld.acc.pard.te.ci`
+- `nld.acc.pard.te.hi`
+- `nld.acc.pard.te.lo`
+- `nld.acc.pard.th.ci`
+- `nld.acc.pard.th.hi`
+- `nld.acc.pard.th.lo`
+- `nld.acc.pard.zh.ci`
+- `nld.acc.pard.zh.hi`
+- `nld.acc.pard.zh.lo`
+- `nld.accstd.ar.en`
+- `nld.accstd.ar.en.ci`
+- `nld.accstd.ar.en.hi`
+- `nld.accstd.ar.en.lo`
+- `nld.accstd.ar.es`
+- `nld.accstd.ar.es.ci`
+- `nld.accstd.ar.es.hi`
+- `nld.accstd.ar.es.lo`
+- `nld.accstd.pard.en`
+- `nld.accstd.pard.en.ci`
+- `nld.accstd.pard.en.hi`
+- `nld.accstd.pard.en.lo`
+- `nld.accstd.pard.es`
+- `nld.accstd.pard.es.ci`
+- `nld.accstd.pard.es.hi`
+- `nld.accstd.pard.es.lo`
+- `nld.corr.all.hi`
+- `nld.corr.all.lo`
+- `nld.corr.all.n`
+- `nld.corr.ten.hi`
+- `nld.corr.ten.lo`
+- `nld.corr.ten.n`
+- `nld.cut.ar.bn`
+- `nld.cut.ar.de`
+- `nld.cut.ar.en`
+- `nld.cut.ar.es`
+- `nld.cut.ar.fr`
+- `nld.cut.ar.ja`
+- `nld.cut.ar.ru`
+- `nld.cut.ar.te`
+- `nld.cut.ar.th`
+- `nld.cut.ar.zh`
+- `nld.cut.pard.bn`
+- `nld.cut.pard.de`
+- `nld.cut.pard.en`
+- `nld.cut.pard.es`
+- `nld.cut.pard.fr`
+- `nld.cut.pard.ja`
+- `nld.cut.pard.ru`
+- `nld.cut.pard.te`
+- `nld.cut.pard.th`
+- `nld.cut.pard.zh`
+- `nld.dacc.bn.hi`
+- `nld.dacc.bn.lo`
+- `nld.dacc.de.hi`
+- `nld.dacc.de.lo`
+- `nld.dacc.en.hi`
+- `nld.dacc.en.lo`
+- `nld.dacc.es.hi`
+- `nld.dacc.es.lo`
+- `nld.dacc.fr.hi`
+- `nld.dacc.fr.lo`
+- `nld.dacc.ja.hi`
+- `nld.dacc.ja.lo`
+- `nld.dacc.lo.min.nobn`
+- `nld.dacc.nexcl`
+- `nld.dacc.pooled10.hi`
+- `nld.dacc.pooled10.lo`
+- `nld.dacc.ru.hi`
+- `nld.dacc.ru.lo`
+- `nld.dacc.sw.hi`
+- `nld.dacc.sw.lo`
+- `nld.dacc.te.hi`
+- `nld.dacc.te.lo`
+- `nld.dacc.th.hi`
+- `nld.dacc.th.lo`
+- `nld.dacc.zh.hi`
+- `nld.dacc.zh.lo`
+- `nld.dchrf.flores.k2.en.ci`
+- `nld.dchrf.flores.k2.en.est`
+- `nld.dchrf.flores.k2.en.hi`
+- `nld.dchrf.flores.k2.en.lo`
+- `nld.dchrf.flores.k2.es.ci`
+- `nld.dchrf.flores.k2.es.est`
+- `nld.dchrf.flores.k2.es.hi`
+- `nld.dchrf.flores.k2.es.lo`
+- `nld.dchrf.flores.k4.en.ci`
+- `nld.dchrf.flores.k4.en.est`
+- `nld.dchrf.flores.k4.en.hi`
+- `nld.dchrf.flores.k4.en.lo`
+- `nld.dchrf.flores.k4.es.ci`
+- `nld.dchrf.flores.k4.es.est`
+- `nld.dchrf.flores.k4.es.hi`
+- `nld.dchrf.flores.k4.es.lo`
+- `nld.dchrf.flores.l2r.en.ci`
+- `nld.dchrf.flores.l2r.en.est`
+- `nld.dchrf.flores.l2r.en.hi`
+- `nld.dchrf.flores.l2r.en.lo`
+- `nld.dchrf.flores.l2r.es.ci`
+- `nld.dchrf.flores.l2r.es.hi`
+- `nld.dchrf.flores.l2r.es.lo`
+- `nld.dchrf.flores.pard.en.hi`
+- `nld.dchrf.flores.pard.en.lo`
+- `nld.dchrf.flores.pard.es.hi`
+- `nld.dchrf.flores.pard.es.lo`
+- `nld.design.flores.items`
+- `nld.design.flores.maxnew`
+- `nld.design.resamples`
+- `nld.dup.pard.sw.cut`
+- `nld.dup.pard.sw.nocut`
+- `nld.fpw.ar.bn`
+- `nld.fpw.ar.de`
+- `nld.fpw.ar.en`
+- `nld.fpw.ar.es`
+- `nld.fpw.ar.fr`
+- `nld.fpw.ar.ru`
+- `nld.fpw.ar.sw`
+- `nld.fpw.ar.te`
+- `nld.fpw.k2.en`
+- `nld.fpw.k2.es`
+- `nld.fpw.k4.en`
+- `nld.fpw.k4.es`
+- `nld.fpw.l2r.en`
+- `nld.fpw.l2r.es`
+- `nld.fpw.pard.bn`
+- `nld.fpw.pard.de`
+- `nld.fpw.pard.en`
+- `nld.fpw.pard.es`
+- `nld.fpw.pard.fr`
+- `nld.fpw.pard.ru`
+- `nld.fpw.pard.sw`
+- `nld.fpw.pard.te`
+- `nld.nfe.ar.bn.ci`
+- `nld.nfe.ar.bn.hi`
+- `nld.nfe.ar.bn.lo`
+- `nld.nfe.ar.de.ci`
+- `nld.nfe.ar.de.hi`
+- `nld.nfe.ar.de.lo`
+- `nld.nfe.ar.en.ci`
+- `nld.nfe.ar.en.hi`
+- `nld.nfe.ar.en.lo`
+- `nld.nfe.ar.es.ci`
+- `nld.nfe.ar.es.hi`
+- `nld.nfe.ar.es.lo`
+- `nld.nfe.ar.fr.ci`
+- `nld.nfe.ar.fr.hi`
+- `nld.nfe.ar.fr.lo`
+- `nld.nfe.ar.ja.ci`
+- `nld.nfe.ar.ja.hi`
+- `nld.nfe.ar.ja.lo`
+- `nld.nfe.ar.ru.ci`
+- `nld.nfe.ar.ru.hi`
+- `nld.nfe.ar.ru.lo`
+- `nld.nfe.ar.sw.ci`
+- `nld.nfe.ar.sw.hi`
+- `nld.nfe.ar.sw.lo`
+- `nld.nfe.ar.te.ci`
+- `nld.nfe.ar.te.hi`
+- `nld.nfe.ar.te.lo`
+- `nld.nfe.ar.th.ci`
+- `nld.nfe.ar.th.hi`
+- `nld.nfe.ar.th.lo`
+- `nld.nfe.ar.zh.ci`
+- `nld.nfe.ar.zh.hi`
+- `nld.nfe.ar.zh.lo`
+- `nld.nfe.pard.bn.ci`
+- `nld.nfe.pard.bn.hi`
+- `nld.nfe.pard.bn.lo`
+- `nld.nfe.pard.de.ci`
+- `nld.nfe.pard.de.hi`
+- `nld.nfe.pard.de.lo`
+- `nld.nfe.pard.en.ci`
+- `nld.nfe.pard.en.hi`
+- `nld.nfe.pard.en.lo`
+- `nld.nfe.pard.es.ci`
+- `nld.nfe.pard.es.hi`
+- `nld.nfe.pard.es.lo`
+- `nld.nfe.pard.fr.ci`
+- `nld.nfe.pard.fr.hi`
+- `nld.nfe.pard.fr.lo`
+- `nld.nfe.pard.ja.ci`
+- `nld.nfe.pard.ja.hi`
+- `nld.nfe.pard.ja.lo`
+- `nld.nfe.pard.ru.ci`
+- `nld.nfe.pard.ru.hi`
+- `nld.nfe.pard.ru.lo`
+- `nld.nfe.pard.sw.ci`
+- `nld.nfe.pard.sw.hi`
+- `nld.nfe.pard.sw.lo`
+- `nld.nfe.pard.te.ci`
+- `nld.nfe.pard.te.hi`
+- `nld.nfe.pard.te.lo`
+- `nld.nfe.pard.th.ci`
+- `nld.nfe.pard.th.hi`
+- `nld.nfe.pard.th.lo`
+- `nld.nfe.pard.zh.ci`
+- `nld.nfe.pard.zh.hi`
+- `nld.nfe.pard.zh.lo`
+- `nld.nfe.saved.bn`
+- `nld.nfe.saved.en`
+- `nld.nfe.saved.es`
+- `nld.noans.ar.bn`
+- `nld.noans.ar.bn.n`
+- `nld.noans.pard.bn`
+- `nld.noans.pard.bn.n`
+- `nld.noans.pard.te.n`
+- `nld.p4.tier0`
+- `nld.p4.tier2`
+- `nld.rise.flores.diff`
+- `nld.rise.flores.diff.ci`
+- `nld.rise.flores.diff.hi`
+- `nld.rise.flores.diff.lo`
+- `nld.rise.flores.en`
+- `nld.rise.flores.en.ci`
+- `nld.rise.flores.en.hi`
+- `nld.rise.flores.en.lo`
+- `nld.rise.flores.es`
+- `nld.rise.flores.es.ci`
+- `nld.rise.flores.es.hi`
+- `nld.rise.flores.es.lo`
+- `nld.rise.flores.pairs`
+- `nld.rise.mgsm.diff.hi`
+- `nld.rise.mgsm.diff.lo`
+- `nld.rise.mgsm.en.ci`
+- `nld.rise.mgsm.en.hi`
+- `nld.rise.mgsm.en.lo`
+- `nld.rise.mgsm.es.ci`
+- `nld.rise.mgsm.es.hi`
+- `nld.rise.mgsm.es.lo`
+- `nld.rise.mgsm.pairs`
+- `nld.te.nowords.ar`
+- `nld.te.nowords.pard`
+- `nld.te.words.ar`
+- `nld.te.words.pard`
+- `nld.tpf.k2.flores.en`
+- `nld.tpf.k2.flores.en.ci`
+- `nld.tpf.k2.flores.en.hi`
+- `nld.tpf.k2.flores.en.lo`
+- `nld.tpf.k2.flores.es`
+- `nld.tpf.k2.flores.es.ci`
+- `nld.tpf.k2.flores.es.hi`
+- `nld.tpf.k2.flores.es.lo`
+- `nld.tpf.k2.mgsm.en`
+- `nld.tpf.k2.mgsm.en.ci`
+- `nld.tpf.k2.mgsm.en.hi`
+- `nld.tpf.k2.mgsm.en.lo`
+- `nld.tpf.k2.mgsm.es`
+- `nld.tpf.k2.mgsm.es.ci`
+- `nld.tpf.k2.mgsm.es.hi`
+- `nld.tpf.k2.mgsm.es.lo`
+- `nld.tpf.k4.flores.en`
+- `nld.tpf.k4.flores.en.ci`
+- `nld.tpf.k4.flores.en.hi`
+- `nld.tpf.k4.flores.en.lo`
+- `nld.tpf.k4.flores.es`
+- `nld.tpf.k4.flores.es.ci`
+- `nld.tpf.k4.flores.es.hi`
+- `nld.tpf.k4.flores.es.lo`
+- `nld.tpf.k4.mgsm.en`
+- `nld.tpf.k4.mgsm.en.ci`
+- `nld.tpf.k4.mgsm.en.hi`
+- `nld.tpf.k4.mgsm.en.lo`
+- `nld.tpf.k4.mgsm.es`
+- `nld.tpf.k4.mgsm.es.ci`
+- `nld.tpf.k4.mgsm.es.hi`
+- `nld.tpf.k4.mgsm.es.lo`
+- `nld.tpf.pard.bn.ci`
+- `nld.tpf.pard.bn.cut`
+- `nld.tpf.pard.bn.cut.n`
+- `nld.tpf.pard.bn.hi`
+- `nld.tpf.pard.bn.lo`
+- `nld.tpf.pard.bn.nocut.n`
+- `nld.tpf.pard.de.ci`
+- `nld.tpf.pard.de.hi`
+- `nld.tpf.pard.de.lo`
+- `nld.tpf.pard.en.ci`
+- `nld.tpf.pard.en.hi`
+- `nld.tpf.pard.en.lo`
+- `nld.tpf.pard.es.ci`
+- `nld.tpf.pard.es.hi`
+- `nld.tpf.pard.es.lo`
+- `nld.tpf.pard.fr.ci`
+- `nld.tpf.pard.fr.hi`
+- `nld.tpf.pard.fr.lo`
+- `nld.tpf.pard.ja.ci`
+- `nld.tpf.pard.ja.hi`
+- `nld.tpf.pard.ja.lo`
+- `nld.tpf.pard.ru.ci`
+- `nld.tpf.pard.ru.hi`
+- `nld.tpf.pard.ru.lo`
+- `nld.tpf.pard.sw.ci`
+- `nld.tpf.pard.sw.cut`
+- `nld.tpf.pard.sw.cut.n`
+- `nld.tpf.pard.sw.hi`
+- `nld.tpf.pard.sw.lo`
+- `nld.tpf.pard.sw.nocut`
+- `nld.tpf.pard.sw.nocut.n`
+- `nld.tpf.pard.te.ci`
+- `nld.tpf.pard.te.hi`
+- `nld.tpf.pard.te.lo`
+- `nld.tpf.pard.th.ci`
+- `nld.tpf.pard.th.hi`
+- `nld.tpf.pard.th.lo`
+- `nld.tpf.pard.zh.ci`
+- `nld.tpf.pard.zh.hi`
+- `nld.tpf.pard.zh.lo`
+- `nld.tpf.pooled.pard.bn.ci`
+- `nld.tpf.pooled.pard.bn.hi`
+- `nld.tpf.pooled.pard.bn.lo`
+- `nld.tpf.pooled.pard.de.ci`
+- `nld.tpf.pooled.pard.de.hi`
+- `nld.tpf.pooled.pard.de.lo`
+- `nld.tpf.pooled.pard.en.ci`
+- `nld.tpf.pooled.pard.en.hi`
+- `nld.tpf.pooled.pard.en.lo`
+- `nld.tpf.pooled.pard.es.ci`
+- `nld.tpf.pooled.pard.es.hi`
+- `nld.tpf.pooled.pard.es.lo`
+- `nld.tpf.pooled.pard.fr.ci`
+- `nld.tpf.pooled.pard.fr.hi`
+- `nld.tpf.pooled.pard.fr.lo`
+- `nld.tpf.pooled.pard.ja.ci`
+- `nld.tpf.pooled.pard.ja.hi`
+- `nld.tpf.pooled.pard.ja.lo`
+- `nld.tpf.pooled.pard.ru.ci`
+- `nld.tpf.pooled.pard.ru.hi`
+- `nld.tpf.pooled.pard.ru.lo`
+- `nld.tpf.pooled.pard.sw.ci`
+- `nld.tpf.pooled.pard.sw.hi`
+- `nld.tpf.pooled.pard.sw.lo`
+- `nld.tpf.pooled.pard.te.ci`
+- `nld.tpf.pooled.pard.te.hi`
+- `nld.tpf.pooled.pard.te.lo`
+- `nld.tpf.pooled.pard.th.ci`
+- `nld.tpf.pooled.pard.th.hi`
+- `nld.tpf.pooled.pard.th.lo`
+- `nld.tpf.pooled.pard.zh.ci`
+- `nld.tpf.pooled.pard.zh.hi`
+- `nld.tpf.pooled.pard.zh.lo`
+- `nld.train.es.tokens.hi`
+- `nld.train.es.tokens.lo`
+- `nld.wb.flores.ar.en`
+- `nld.wb.flores.ar.en.ci`
+- `nld.wb.flores.ar.en.hi`
+- `nld.wb.flores.ar.en.lo`
+- `nld.wb.flores.ar.es`
+- `nld.wb.flores.ar.es.ci`
+- `nld.wb.flores.ar.es.hi`
+- `nld.wb.flores.ar.es.lo`
+- `nld.wb.flores.k2.en`
+- `nld.wb.flores.k2.en.ci`
+- `nld.wb.flores.k2.en.hi`
+- `nld.wb.flores.k2.en.lo`
+- `nld.wb.flores.k2.es`
+- `nld.wb.flores.k2.es.ci`
+- `nld.wb.flores.k2.es.hi`
+- `nld.wb.flores.k2.es.lo`
+- `nld.wb.flores.k4.en`
+- `nld.wb.flores.k4.en.ci`
+- `nld.wb.flores.k4.en.hi`
+- `nld.wb.flores.k4.en.lo`
+- `nld.wb.flores.k4.es`
+- `nld.wb.flores.k4.es.ci`
+- `nld.wb.flores.k4.es.hi`
+- `nld.wb.flores.k4.es.lo`
+- `nld.wb.flores.l2r.en`
+- `nld.wb.flores.l2r.en.ci`
+- `nld.wb.flores.l2r.en.hi`
+- `nld.wb.flores.l2r.en.lo`
+- `nld.wb.flores.l2r.es`
+- `nld.wb.flores.l2r.es.ci`
+- `nld.wb.flores.l2r.es.hi`
+- `nld.wb.flores.l2r.es.lo`
+- `nld.wb.flores.pard.en`
+- `nld.wb.flores.pard.en.ci`
+- `nld.wb.flores.pard.en.hi`
+- `nld.wb.flores.pard.en.lo`
+- `nld.wb.flores.pard.es`
+- `nld.wb.flores.pard.es.ci`
+- `nld.wb.flores.pard.es.hi`
+- `nld.wb.flores.pard.es.lo`
+- `nld.wb.mgsm.ar.en.ci`
+- `nld.wb.mgsm.ar.en.hi`
+- `nld.wb.mgsm.ar.en.lo`
+- `nld.wb.mgsm.ar.es.ci`
+- `nld.wb.mgsm.ar.es.hi`
+- `nld.wb.mgsm.ar.es.lo`
+- `nld.wb.mgsm.k2.en.ci`
+- `nld.wb.mgsm.k2.en.hi`
+- `nld.wb.mgsm.k2.en.lo`
+- `nld.wb.mgsm.k2.es.ci`
+- `nld.wb.mgsm.k2.es.hi`
+- `nld.wb.mgsm.k2.es.lo`
+- `nld.wb.mgsm.k4.en.ci`
+- `nld.wb.mgsm.k4.en.hi`
+- `nld.wb.mgsm.k4.en.lo`
+- `nld.wb.mgsm.k4.es.ci`
+- `nld.wb.mgsm.k4.es.hi`
+- `nld.wb.mgsm.k4.es.lo`
+- `nld.wb.mgsm.l2r.en.ci`
+- `nld.wb.mgsm.l2r.en.hi`
+- `nld.wb.mgsm.l2r.en.lo`
+- `nld.wb.mgsm.l2r.es.ci`
+- `nld.wb.mgsm.l2r.es.hi`
+- `nld.wb.mgsm.l2r.es.lo`
+- `nld.wb.mgsm.pard.en.ci`
+- `nld.wb.mgsm.pard.en.hi`
+- `nld.wb.mgsm.pard.en.lo`
+- `nld.wb.mgsm.pard.es.ci`
+- `nld.wb.mgsm.pard.es.hi`
+- `nld.wb.mgsm.pard.es.lo`
+- `order.k1.en.breaks.out.share`
+- `order.k1.en.out.share`
+- `order.opw.en.breaks`
+- `order.opw.en.breaks.out`
+- `order.opw.en.breaks.out.share`
+- `order.opw.en.n`
+- `order.opw.en.out`
+- `order.opw.en.out.share`
+- `order.opw.en.rate.in`
+- `order.opw.en.rate.out`
+- `order.opw.es.breaks`
+- `order.opw.es.breaks.out`
+- `order.opw.es.n`
+- `order.opw.es.out`
+- `order.opw.es.out.share`
+- `order.opw.es.rate.in`
+- `order.opw.es.rate.out`
+- `pvt.score.ifeval.en.ci`
+- `pvt.score.ifeval.en.est`
+- `pvt.score.ifeval.en.hi`
+- `pvt.score.ifeval.en.lo`
+- `pvt.score.ifeval.es.ci`
+- `pvt.score.ifeval.es.est`
+- `pvt.score.ifeval.es.hi`
+- `pvt.score.ifeval.es.lo`
+- `pvt.score.mgsm.en.ci`
+- `pvt.score.mgsm.en.est`
+- `pvt.score.mgsm.en.hi`
+- `pvt.score.mgsm.en.lo`
+- `pvt.score.mgsm.es.ci`
+- `pvt.score.mgsm.es.est`
+- `pvt.score.mgsm.es.hi`
+- `pvt.score.mgsm.es.lo`
+- `pvt.wb.ifeval.en.a`
+- `pvt.wb.ifeval.en.b`
+- `pvt.wb.ifeval.en.ci`
+- `pvt.wb.ifeval.en.est`
+- `pvt.wb.ifeval.en.hi`
+- `pvt.wb.ifeval.en.lo`
+- `pvt.wb.ifeval.es.a`
+- `pvt.wb.ifeval.es.b`
+- `pvt.wb.ifeval.es.ci`
+- `pvt.wb.ifeval.es.est`
+- `pvt.wb.ifeval.es.hi`
+- `pvt.wb.ifeval.es.lo`
+- `pvt.wb.mgsm.en.a`
+- `pvt.wb.mgsm.en.b`
+- `pvt.wb.mgsm.en.ci`
+- `pvt.wb.mgsm.en.est`
+- `pvt.wb.mgsm.en.hi`
+- `pvt.wb.mgsm.en.lo`
+- `pvt.wb.mgsm.es.a`
+- `pvt.wb.mgsm.es.b`
+- `pvt.wb.mgsm.es.ci`
+- `pvt.wb.mgsm.es.est`
+- `pvt.wb.mgsm.es.hi`
+- `pvt.wb.mgsm.es.lo`
+- `pvt.wb.mi.en.a`
+- `pvt.wb.mi.en.b`
+- `pvt.wb.mi.en.ci`
+- `pvt.wb.mi.en.est`
+- `pvt.wb.mi.en.hi`
+- `pvt.wb.mi.en.lo`
+- `pvt.wb.mi.es.a`
+- `pvt.wb.mi.es.b`
+- `pvt.wb.mi.es.ci`
+- `pvt.wb.mi.es.est`
+- `pvt.wb.mi.es.hi`
+- `pvt.wb.mi.es.lo`
+- `pvt.wb.pooled3.en.a`
+- `pvt.wb.pooled3.en.b`
+- `pvt.wb.pooled3.en.ci`
+- `pvt.wb.pooled3.en.est`
+- `pvt.wb.pooled3.en.hi`
+- `pvt.wb.pooled3.en.lo`
+- `pvt.wb.pooled3.es.a`
+- `pvt.wb.pooled3.es.b`
+- `pvt.wb.pooled3.es.ci`
+- `pvt.wb.pooled3.es.est`
+- `pvt.wb.pooled3.es.hi`
+- `pvt.wb.pooled3.es.lo`
+- `q.delta.chrf`
+- `q.delta.pp`
+- `q.replicate.score.en`
+- `q.replicate.score.es`
+- `q.replicate.share`
+- `q.threshold.pp`
+- `q1.flores.hi`
+- `q1.flores.lo`
+- `q1.flores.pairs`
+- `q1.flores.tline.ci`
+- `q1.flores.tline.est`
+- `q1.flores.tline.hi`
+- `q1.flores.tline.lo`
+- `q1.ifeval.ci`
+- `q1.ifeval.est`
+- `q1.ifeval.hi`
+- `q1.ifeval.lo`
+- `q1.ifeval.pairs`
+- `q1.mgsm.hi`
+- `q1.mgsm.lo`
+- `q1.mgsm.pairs`
+- `q1.mi.ci`
+- `q1.mi.est`
+- `q1.mi.hi`
+- `q1.mi.lo`
+- `q1.mi.pairs`
+- `q1wb.flores.hi`
+- `q1wb.flores.lo`
+- `q1wb.flores.pairs`
+- `q1wb.ifeval.ci`
+- `q1wb.ifeval.est`
+- `q1wb.ifeval.hi`
+- `q1wb.ifeval.lo`
+- `q1wb.ifeval.pairs`
+- `q1wb.mgsm.ci`
+- `q1wb.mgsm.est`
+- `q1wb.mgsm.hi`
+- `q1wb.mgsm.lo`
+- `q1wb.mgsm.pairs`
+- `q2.flores.hi`
+- `q2.flores.lo`
+- `q2.flores.pairs`
+- `q2.flores.tline.ci`
+- `q2.flores.tline.est`
+- `q2.flores.tline.hi`
+- `q2.flores.tline.lo`
+- `q2.ifeval.ci`
+- `q2.ifeval.est`
+- `q2.ifeval.hi`
+- `q2.ifeval.lo`
+- `q2.ifeval.pairs`
+- `q2.mgsm.ci`
+- `q2.mgsm.est`
+- `q2.mgsm.hi`
+- `q2.mgsm.lo`
+- `q2.mgsm.pairs`
+- `q2.mi.ci`
+- `q2.mi.est`
+- `q2.mi.hi`
+- `q2.mi.lo`
+- `q2.mi.pairs`
+- `q2wb.flores.hi`
+- `q2wb.flores.lo`
+- `q2wb.flores.pairs`
+- `q2wb.ifeval.ci`
+- `q2wb.ifeval.est`
+- `q2wb.ifeval.hi`
+- `q2wb.ifeval.lo`
+- `q2wb.ifeval.pairs`
+- `q2wb.mgsm.ci`
+- `q2wb.mgsm.est`
+- `q2wb.mgsm.hi`
+- `q2wb.mgsm.lo`
+- `q2wb.mgsm.pairs`
+- `qwen.cost.bn`
+- `qwen.cost.de`
+- `qwen.cost.en`
+- `qwen.cost.es`
+- `qwen.cost.fr`
+- `qwen.cost.ja`
+- `qwen.cost.ru`
+- `qwen.cost.sw`
+- `qwen.cost.te`
+- `qwen.cost.th`
+- `qwen.cost.zh`
+- `r3.conflict.en`
+- `r3.conflict.es`
+- `r3.samples.en`
+- `r3.samples.es`
+- `rel.flores.k2.en`
+- `rel.flores.k2.en.ci`
+- `rel.flores.k2.en.hi`
+- `rel.flores.k2.en.lo`
+- `rel.flores.k2.es`
+- `rel.flores.k2.es.ci`
+- `rel.flores.k2.es.hi`
+- `rel.flores.k2.es.lo`
+- `rel.flores.k4.en`
+- `rel.flores.k4.en.ci`
+- `rel.flores.k4.en.hi`
+- `rel.flores.k4.en.lo`
+- `rel.flores.k4.es`
+- `rel.flores.k4.es.ci`
+- `rel.flores.k4.es.hi`
+- `rel.flores.k4.es.lo`
+- `rel.flores.k4k1.en`
+- `rel.flores.k4k1.en.ci`
+- `rel.flores.k4k1.en.hi`
+- `rel.flores.k4k1.en.lo`
+- `rel.flores.k4k1.es`
+- `rel.flores.k4k1.es.ci`
+- `rel.flores.k4k1.es.hi`
+- `rel.flores.k4k1.es.lo`
+- `rel.flores.k4k1.ratio`
+- `rel.flores.k4k1.ratio.ci`
+- `rel.flores.k4k1.ratio.hi`
+- `rel.flores.k4k1.ratio.lo`
+- `rel.flores.k8.en`
+- `rel.flores.k8.en.ci`
+- `rel.flores.k8.en.hi`
+- `rel.flores.k8.en.lo`
+- `rel.flores.k8.es`
+- `rel.flores.k8.es.ci`
+- `rel.flores.k8.es.hi`
+- `rel.flores.k8.es.lo`
+- `rel.ifeval.k2.en`
+- `rel.ifeval.k2.en.ci`
+- `rel.ifeval.k2.en.hi`
+- `rel.ifeval.k2.en.lo`
+- `rel.ifeval.k2.es`
+- `rel.ifeval.k2.es.ci`
+- `rel.ifeval.k2.es.hi`
+- `rel.ifeval.k2.es.lo`
+- `rel.ifeval.k4.en`
+- `rel.ifeval.k4.en.ci`
+- `rel.ifeval.k4.en.hi`
+- `rel.ifeval.k4.en.lo`
+- `rel.ifeval.k4.es`
+- `rel.ifeval.k4.es.ci`
+- `rel.ifeval.k4.es.hi`
+- `rel.ifeval.k4.es.lo`
+- `rel.ifeval.k4k1.en`
+- `rel.ifeval.k4k1.en.ci`
+- `rel.ifeval.k4k1.en.hi`
+- `rel.ifeval.k4k1.en.lo`
+- `rel.ifeval.k4k1.es`
+- `rel.ifeval.k4k1.es.ci`
+- `rel.ifeval.k4k1.es.hi`
+- `rel.ifeval.k4k1.es.lo`
+- `rel.ifeval.k4k1.ratio`
+- `rel.ifeval.k4k1.ratio.ci`
+- `rel.ifeval.k4k1.ratio.hi`
+- `rel.ifeval.k4k1.ratio.lo`
+- `rel.ifeval.k8.en`
+- `rel.ifeval.k8.en.ci`
+- `rel.ifeval.k8.en.hi`
+- `rel.ifeval.k8.en.lo`
+- `rel.ifeval.k8.es`
+- `rel.ifeval.k8.es.ci`
+- `rel.ifeval.k8.es.hi`
+- `rel.ifeval.k8.es.lo`
+- `rel.mgsm.k2.en`
+- `rel.mgsm.k2.en.ci`
+- `rel.mgsm.k2.en.hi`
+- `rel.mgsm.k2.en.lo`
+- `rel.mgsm.k2.es`
+- `rel.mgsm.k2.es.ci`
+- `rel.mgsm.k2.es.hi`
+- `rel.mgsm.k2.es.lo`
+- `rel.mgsm.k4.en`
+- `rel.mgsm.k4.en.ci`
+- `rel.mgsm.k4.en.hi`
+- `rel.mgsm.k4.en.lo`
+- `rel.mgsm.k4.es`
+- `rel.mgsm.k4.es.ci`
+- `rel.mgsm.k4.es.hi`
+- `rel.mgsm.k4.es.lo`
+- `rel.mgsm.k4k1.en`
+- `rel.mgsm.k4k1.en.ci`
+- `rel.mgsm.k4k1.en.hi`
+- `rel.mgsm.k4k1.en.lo`
+- `rel.mgsm.k4k1.es`
+- `rel.mgsm.k4k1.es.ci`
+- `rel.mgsm.k4k1.es.hi`
+- `rel.mgsm.k4k1.es.lo`
+- `rel.mgsm.k4k1.ratio`
+- `rel.mgsm.k4k1.ratio.ci`
+- `rel.mgsm.k4k1.ratio.hi`
+- `rel.mgsm.k4k1.ratio.lo`
+- `rel.mgsm.k8.en`
+- `rel.mgsm.k8.en.ci`
+- `rel.mgsm.k8.en.hi`
+- `rel.mgsm.k8.en.lo`
+- `rel.mgsm.k8.es`
+- `rel.mgsm.k8.es.ci`
+- `rel.mgsm.k8.es.hi`
+- `rel.mgsm.k8.es.lo`
+- `rel.pooled.k4k1.en.hi`
+- `rel.pooled.k4k1.en.lo`
+- `rel.pooled.k4k1.es.hi`
+- `rel.pooled.k4k1.es.lo`
+- `rel.pooled.k4k1.ratio.hi`
+- `rel.pooled.k4k1.ratio.lo`
+- `rep.pooled.k1.en`
+- `rep.pooled.k1.es`
+- `rep.pooled.k2.en`
+- `rep.pooled.k2.es`
+- `rep.pooled.k4.en`
+- `rep.pooled.k4.es`
+- `rep.pooled.k8.en`
+- `rep.pooled.k8.es`
+- `score.flores.k1.en.hi`
+- `score.flores.k1.en.lo`
+- `score.flores.k1.es.hi`
+- `score.flores.k1.es.lo`
+- `score.flores.k2.en`
+- `score.flores.k2.en.ci`
+- `score.flores.k2.en.hi`
+- `score.flores.k2.en.lo`
+- `score.flores.k2.es`
+- `score.flores.k2.es.ci`
+- `score.flores.k2.es.hi`
+- `score.flores.k2.es.lo`
+- `score.flores.k4.en.hi`
+- `score.flores.k4.en.lo`
+- `score.flores.k4.es.hi`
+- `score.flores.k4.es.lo`
+- `score.flores.l2r.en.hi`
+- `score.flores.l2r.en.lo`
+- `score.flores.l2r.es.hi`
+- `score.flores.l2r.es.lo`
+- `score.flores.pard.en.hi`
+- `score.flores.pard.en.lo`
+- `score.flores.pard.es.hi`
+- `score.flores.pard.es.lo`
+- `score.flores.qwen.en.hi`
+- `score.flores.qwen.en.lo`
+- `score.flores.qwen.es.hi`
+- `score.flores.qwen.es.lo`
+- `score.flores.thr.en.hi`
+- `score.flores.thr.en.lo`
+- `score.flores.thr.es.hi`
+- `score.flores.thr.es.lo`
+- `score.ifeval.k1.en.hi`
+- `score.ifeval.k1.en.lo`
+- `score.ifeval.k1.es.hi`
+- `score.ifeval.k1.es.lo`
+- `score.ifeval.k2.en`
+- `score.ifeval.k2.en.ci`
+- `score.ifeval.k2.en.hi`
+- `score.ifeval.k2.en.lo`
+- `score.ifeval.k2.es`
+- `score.ifeval.k2.es.ci`
+- `score.ifeval.k2.es.hi`
+- `score.ifeval.k2.es.lo`
+- `score.ifeval.k4.en.hi`
+- `score.ifeval.k4.en.lo`
+- `score.ifeval.k4.es.hi`
+- `score.ifeval.k4.es.lo`
+- `score.ifeval.l2r.en.hi`
+- `score.ifeval.l2r.en.lo`
+- `score.ifeval.l2r.es.hi`
+- `score.ifeval.l2r.es.lo`
+- `score.ifeval.pard.en.hi`
+- `score.ifeval.pard.en.lo`
+- `score.ifeval.pard.es.hi`
+- `score.ifeval.pard.es.lo`
+- `score.ifeval.qwen.en.hi`
+- `score.ifeval.qwen.en.lo`
+- `score.ifeval.qwen.es.hi`
+- `score.ifeval.qwen.es.lo`
+- `score.ifeval.thr.en.hi`
+- `score.ifeval.thr.en.lo`
+- `score.ifeval.thr.es.hi`
+- `score.ifeval.thr.es.lo`
+- `score.mgsm.k1.en.hi`
+- `score.mgsm.k1.en.lo`
+- `score.mgsm.k1.es.hi`
+- `score.mgsm.k1.es.lo`
+- `score.mgsm.k2.en`
+- `score.mgsm.k2.en.ci`
+- `score.mgsm.k2.en.hi`
+- `score.mgsm.k2.en.lo`
+- `score.mgsm.k2.es`
+- `score.mgsm.k2.es.ci`
+- `score.mgsm.k2.es.hi`
+- `score.mgsm.k2.es.lo`
+- `score.mgsm.k4.en.hi`
+- `score.mgsm.k4.en.lo`
+- `score.mgsm.k4.es.hi`
+- `score.mgsm.k4.es.lo`
+- `score.mgsm.l2r.en.hi`
+- `score.mgsm.l2r.en.lo`
+- `score.mgsm.l2r.es.hi`
+- `score.mgsm.l2r.es.lo`
+- `score.mgsm.pard.en.hi`
+- `score.mgsm.pard.en.lo`
+- `score.mgsm.pard.es.hi`
+- `score.mgsm.pard.es.lo`
+- `score.mgsm.qwen.en.hi`
+- `score.mgsm.qwen.en.lo`
+- `score.mgsm.qwen.es.hi`
+- `score.mgsm.qwen.es.lo`
+- `score.mgsm.thr.en.hi`
+- `score.mgsm.thr.en.lo`
+- `score.mgsm.thr.es.hi`
+- `score.mgsm.thr.es.lo`
+- `shortfall.ifeval.arm.nap.en`
+- `shortfall.ifeval.arm.nap.es`
+- `shortfall.ifeval.arm.opw.en`
+- `shortfall.ifeval.arm.opw.es`
+- `shortfall.ifeval.arm.rp.en`
+- `shortfall.ifeval.arm.rp.es`
+- `shortfall.ifeval.arm.sb.en`
+- `shortfall.ifeval.arm.sb.es`
+- `shortfall.mgsm.arm.nap.en`
+- `shortfall.mgsm.arm.nap.es`
+- `shortfall.mgsm.arm.opw.en`
+- `shortfall.mgsm.arm.opw.es`
+- `shortfall.mgsm.arm.rp.en`
+- `shortfall.mgsm.arm.rp.es`
+- `shortfall.mgsm.arm.sb.en`
+- `shortfall.mgsm.arm.sb.es`
+- `shortfall.mi.arm.nap.en`
+- `shortfall.mi.arm.nap.es`
+- `shortfall.mi.arm.opw.en`
+- `shortfall.mi.arm.opw.es`
+- `shortfall.mi.arm.rp.en`
+- `shortfall.mi.arm.rp.es`
+- `shortfall.mi.arm.sb.en`
+- `shortfall.mi.arm.sb.es`
+- `sq.inter.diff`
+- `sq.inter.diff.ci`
+- `sq.inter.diff.hi`
+- `sq.inter.diff.lo`
+- `sq.inter.en.hi`
+- `sq.inter.en.lo`
+- `sq.inter.es.hi`
+- `sq.inter.es.lo`
+- `sq.order.diff`
+- `sq.order.diff.ci`
+- `sq.order.diff.hi`
+- `sq.order.diff.lo`
+- `sq.order.en`
+- `sq.order.en.ci`
+- `sq.order.en.hi`
+- `sq.order.en.lo`
+- `sq.order.es`
+- `sq.order.es.ci`
+- `sq.order.es.hi`
+- `sq.order.es.lo`
+- `sq.ordermany.diff`
+- `sq.ordermany.diff.ci`
+- `sq.ordermany.diff.hi`
+- `sq.ordermany.diff.lo`
+- `sq.ordermany.en.hi`
+- `sq.ordermany.en.lo`
+- `sq.ordermany.es.hi`
+- `sq.ordermany.es.lo`
+- `sq.orderone.diff`
+- `sq.orderone.diff.ci`
+- `sq.orderone.diff.hi`
+- `sq.orderone.diff.lo`
+- `sq.orderone.en.hi`
+- `sq.orderone.en.lo`
+- `sq.orderone.es.hi`
+- `sq.orderone.es.lo`
+- `sq.par.diff`
+- `sq.par.diff.ci`
+- `sq.par.diff.hi`
+- `sq.par.diff.lo`
+- `sq.par.en`
+- `sq.par.en.ci`
+- `sq.par.en.hi`
+- `sq.par.en.lo`
+- `sq.par.es`
+- `sq.par.es.ci`
+- `sq.par.es.hi`
+- `sq.par.es.lo`
+- `sq.parconf.diff`
+- `sq.parconf.diff.ci`
+- `sq.parconf.diff.hi`
+- `sq.parconf.diff.lo`
+- `sq.parconf.en.hi`
+- `sq.parconf.en.lo`
+- `sq.parconf.es.hi`
+- `sq.parconf.es.lo`
+- `sq.parfront.diff`
+- `sq.parfront.diff.ci`
+- `sq.parfront.diff.hi`
+- `sq.parfront.diff.lo`
+- `sq.parfront.en.hi`
+- `sq.parfront.en.lo`
+- `sq.parfront.es.hi`
+- `sq.parfront.es.lo`
+- `sq.wb.order.diff`
+- `sq.wb.order.diff.ci`
+- `sq.wb.order.diff.hi`
+- `sq.wb.order.diff.lo`
+- `sq.wb.order.en`
+- `sq.wb.order.en.ci`
+- `sq.wb.order.en.hi`
+- `sq.wb.order.en.lo`
+- `sq.wb.order.es`
+- `sq.wb.order.es.ci`
+- `sq.wb.order.es.hi`
+- `sq.wb.order.es.lo`
+- `sq.wb.ordermany.diff`
+- `sq.wb.ordermany.diff.ci`
+- `sq.wb.ordermany.diff.hi`
+- `sq.wb.ordermany.diff.lo`
+- `sq.wb.ordermany.en.hi`
+- `sq.wb.ordermany.en.lo`
+- `sq.wb.ordermany.es.hi`
+- `sq.wb.ordermany.es.lo`
+- `sq.wb.orderone.diff`
+- `sq.wb.orderone.diff.ci`
+- `sq.wb.orderone.diff.hi`
+- `sq.wb.orderone.diff.lo`
+- `sq.wb.orderone.en.hi`
+- `sq.wb.orderone.en.lo`
+- `sq.wb.orderone.es.hi`
+- `sq.wb.orderone.es.lo`
+- `sq.wb.par.diff`
+- `sq.wb.par.diff.ci`
+- `sq.wb.par.diff.hi`
+- `sq.wb.par.diff.lo`
+- `sq.wb.par.en`
+- `sq.wb.par.en.ci`
+- `sq.wb.par.en.hi`
+- `sq.wb.par.en.lo`
+- `sq.wb.par.es`
+- `sq.wb.par.es.ci`
+- `sq.wb.par.es.hi`
+- `sq.wb.par.es.lo`
+- `sq.wb.parconf.diff`
+- `sq.wb.parconf.diff.ci`
+- `sq.wb.parconf.diff.hi`
+- `sq.wb.parconf.diff.lo`
+- `sq.wb.parconf.en.hi`
+- `sq.wb.parconf.en.lo`
+- `sq.wb.parconf.es.hi`
+- `sq.wb.parconf.es.lo`
+- `sq.wb.parfront.diff`
+- `sq.wb.parfront.diff.ci`
+- `sq.wb.parfront.diff.hi`
+- `sq.wb.parfront.diff.lo`
+- `sq.wb.parfront.en.hi`
+- `sq.wb.parfront.en.lo`
+- `sq.wb.parfront.es.hi`
+- `sq.wb.parfront.es.lo`
+- `t37.flores.hi`
+- `t37.flores.lo`
+- `t37.flores.pairs`
+- `t37.ifeval.hi`
+- `t37.ifeval.lo`
+- `t37.ifeval.pairs`
+- `t37.mgsm.hi`
+- `t37.mgsm.lo`
+- `t37.mgsm.pairs`
+- `t37.pooled.ci90.ci`
+- `t37.pooled.ci90.hi`
+- `t37.pooled.ci90.lo`
+- `t37.pooled.hi`
+- `t37.pooled.lo`
+- `t37.pooled.se`
+- `t37all.pooled.hi`
+- `t37all.pooled.lo`
+- `t37all.pooled.pairs`
+- `t37k2.flores.ci`
+- `t37k2.flores.est`
+- `t37k2.flores.hi`
+- `t37k2.flores.lo`
+- `t37k2.flores.pairs`
+- `t37k2.ifeval.ci`
+- `t37k2.ifeval.est`
+- `t37k2.ifeval.hi`
+- `t37k2.ifeval.lo`
+- `t37k2.ifeval.pairs`
+- `t37k2.mgsm.ci`
+- `t37k2.mgsm.est`
+- `t37k2.mgsm.hi`
+- `t37k2.mgsm.lo`
+- `t37k2.mgsm.pairs`
+- `t37k2.pooled.hi`
+- `t37k2.pooled.lo`
+- `t37k2.pooled.pairs`
+- `t37k8.flores.ci`
+- `t37k8.flores.est`
+- `t37k8.flores.hi`
+- `t37k8.flores.lo`
+- `t37k8.flores.pairs`
+- `t37k8.ifeval.ci`
+- `t37k8.ifeval.est`
+- `t37k8.ifeval.hi`
+- `t37k8.ifeval.lo`
+- `t37k8.ifeval.pairs`
+- `t37k8.mgsm.ci`
+- `t37k8.mgsm.est`
+- `t37k8.mgsm.hi`
+- `t37k8.mgsm.lo`
+- `t37k8.mgsm.pairs`
+- `t37k8.pooled.hi`
+- `t37k8.pooled.lo`
+- `t37k8.pooled.pairs`
+- `t37noloop.pooled.hi`
+- `t37noloop.pooled.lo`
+- `t37noloop.pooled.pairs`
+- `t37notrunc.pooled.hi`
+- `t37notrunc.pooled.lo`
+- `t37notrunc.pooled.pairs`
+- `t37tau2.flores.ci`
+- `t37tau2.flores.est`
+- `t37tau2.flores.hi`
+- `t37tau2.flores.lo`
+- `t37tau2.flores.pairs`
+- `t37tau2.ifeval.ci`
+- `t37tau2.ifeval.est`
+- `t37tau2.ifeval.hi`
+- `t37tau2.ifeval.lo`
+- `t37tau2.ifeval.pairs`
+- `t37tau2.mgsm.ci`
+- `t37tau2.mgsm.est`
+- `t37tau2.mgsm.hi`
+- `t37tau2.mgsm.lo`
+- `t37tau2.mgsm.pairs`
+- `t37tau2.pooled.hi`
+- `t37tau2.pooled.lo`
+- `t37tau2.pooled.pairs`
+- `t37thr.flores.ci`
+- `t37thr.flores.est`
+- `t37thr.flores.hi`
+- `t37thr.flores.lo`
+- `t37thr.flores.pairs`
+- `t37thr.ifeval.ci`
+- `t37thr.ifeval.est`
+- `t37thr.ifeval.hi`
+- `t37thr.ifeval.lo`
+- `t37thr.ifeval.pairs`
+- `t37thr.mgsm.ci`
+- `t37thr.mgsm.est`
+- `t37thr.mgsm.hi`
+- `t37thr.mgsm.lo`
+- `t37thr.mgsm.pairs`
+- `t37thr.pooled.hi`
+- `t37thr.pooled.lo`
+- `t37thr.pooled.pairs`
+- `tpf.flores.k1.en`
+- `tpf.flores.k1.es`
+- `tpf.flores.k2.en`
+- `tpf.flores.k2.es`
+- `tpf.flores.k4.en`
+- `tpf.flores.k4.es`
+- `tpf.flores.l2r.en`
+- `tpf.flores.l2r.es`
+- `tpf.flores.pard.en`
+- `tpf.flores.pard.es`
+- `tpf.flores.qwen.en`
+- `tpf.flores.qwen.es`
+- `tpf.flores.thr.en`
+- `tpf.flores.thr.es`
+- `tpf.ifeval.arm.nap.en`
+- `tpf.ifeval.arm.nap.es`
+- `tpf.ifeval.arm.opw.en`
+- `tpf.ifeval.arm.opw.es`
+- `tpf.ifeval.arm.plain.en`
+- `tpf.ifeval.arm.plain.es`
+- `tpf.ifeval.arm.rp.en`
+- `tpf.ifeval.arm.rp.es`
+- `tpf.ifeval.arm.sb.en`
+- `tpf.ifeval.arm.sb.es`
+- `tpf.ifeval.k1.en`
+- `tpf.ifeval.k1.es`
+- `tpf.ifeval.k2.en`
+- `tpf.ifeval.k2.es`
+- `tpf.ifeval.k4.en`
+- `tpf.ifeval.k4.es`
+- `tpf.ifeval.l2r.en`
+- `tpf.ifeval.l2r.es`
+- `tpf.ifeval.pard.en`
+- `tpf.ifeval.pard.es`
+- `tpf.ifeval.qwen.en`
+- `tpf.ifeval.qwen.es`
+- `tpf.ifeval.thr.en`
+- `tpf.ifeval.thr.es`
+- `tpf.mgsm.arm.nap.en`
+- `tpf.mgsm.arm.nap.es`
+- `tpf.mgsm.arm.opw.en`
+- `tpf.mgsm.arm.opw.es`
+- `tpf.mgsm.arm.plain.en`
+- `tpf.mgsm.arm.plain.es`
+- `tpf.mgsm.arm.rp.en`
+- `tpf.mgsm.arm.rp.es`
+- `tpf.mgsm.arm.sb.en`
+- `tpf.mgsm.arm.sb.es`
+- `tpf.mgsm.k2.en`
+- `tpf.mgsm.k2.es`
+- `tpf.mgsm.k4.en`
+- `tpf.mgsm.k4.es`
+- `tpf.pooled.k1.en`
+- `tpf.pooled.k1.es`
+- `tpf.pooled.k2.en`
+- `tpf.pooled.k2.es`
+- `tpf.pooled.k4.en`
+- `tpf.pooled.k4.es`
+- `tpf.pooled.l2r.en`
+- `tpf.pooled.l2r.es`
+- `tpf.pooled.pard.en`
+- `tpf.pooled.pard.es`
+- `tpf.pooled.qwen.en`
+- `tpf.pooled.qwen.es`
+- `tpf.pooled.thr.en`
+- `tpfl.ifeval.arm.nap.en`
+- `tpfl.ifeval.arm.nap.es`
+- `tpfl.ifeval.arm.opw.en`
+- `tpfl.ifeval.arm.opw.es`
+- `tpfl.ifeval.arm.plain.en`
+- `tpfl.ifeval.arm.plain.es`
+- `tpfl.ifeval.arm.rp.en`
+- `tpfl.ifeval.arm.rp.es`
+- `tpfl.ifeval.arm.sb.en`
+- `tpfl.ifeval.arm.sb.es`
+- `tpfl.mgsm.arm.nap.en`
+- `tpfl.mgsm.arm.nap.es`
+- `tpfl.mgsm.arm.opw.en`
+- `tpfl.mgsm.arm.opw.es`
+- `tpfl.mgsm.arm.plain.en`
+- `tpfl.mgsm.arm.plain.es`
+- `tpfl.mgsm.arm.rp.en`
+- `tpfl.mgsm.arm.rp.es`
+- `tpfl.mgsm.arm.sb.en`
+- `tpfl.mgsm.arm.sb.es`
+- `tpfl.mi.arm.nap.en`
+- `tpfl.mi.arm.nap.es`
+- `tpfl.mi.arm.opw.en`
+- `tpfl.mi.arm.opw.es`
+- `tpfl.mi.arm.plain.en`
+- `tpfl.mi.arm.plain.es`
+- `tpfl.mi.arm.rp.en`
+- `tpfl.mi.arm.rp.es`
+- `tpfl.mi.arm.sb.en`
+- `tpfl.mi.arm.sb.es`
+- `trunc.flores.k1.en`
+- `trunc.flores.k1.en.n`
+- `trunc.flores.k1.es`
+- `trunc.flores.k1.es.n`
+- `trunc.flores.k4.en`
+- `trunc.flores.k4.en.n`
+- `trunc.flores.k4.es`
+- `trunc.flores.k4.es.n`
+- `trunc.ifeval.k1.en`
+- `trunc.ifeval.k1.en.n`
+- `trunc.ifeval.k1.es`
+- `trunc.ifeval.k1.es.n`
+- `trunc.ifeval.k4.en`
+- `trunc.ifeval.k4.en.n`
+- `trunc.ifeval.k4.es`
+- `trunc.ifeval.k4.es.n`
+- `trunc.mgsm.k1.en`
+- `trunc.mgsm.k1.en.n`
+- `trunc.mgsm.k1.es`
+- `trunc.mgsm.k1.es.n`
+- `trunc.mgsm.k4.en`
+- `trunc.mgsm.k4.en.n`
+- `trunc.mgsm.k4.es`
+- `trunc.mgsm.k4.es.n`
+- `trunc.pooled.k1.en.n`
+- `trunc.pooled.k1.es.n`
+- `trunc.pooled.k4.en.n`
+- `trunc.pooled.k4.es.n`
+- `wb.flores.k1.en.ci`
+- `wb.flores.k1.en.hi`
+- `wb.flores.k1.en.lo`
+- `wb.flores.k1.es.ci`
+- `wb.flores.k1.es.hi`
+- `wb.flores.k1.es.lo`
+- `wb.flores.k2.en`
+- `wb.flores.k2.es`
+- `wb.flores.k4.en.ci`
+- `wb.flores.k4.en.hi`
+- `wb.flores.k4.en.lo`
+- `wb.flores.k4.es.ci`
+- `wb.flores.k4.es.hi`
+- `wb.flores.k4.es.lo`
+- `wb.flores.k8.en`
+- `wb.flores.k8.es`
+- `wb.flores.qwen.en.ci`
+- `wb.flores.qwen.en.hi`
+- `wb.flores.qwen.en.lo`
+- `wb.flores.qwen.es.ci`
+- `wb.flores.qwen.es.hi`
+- `wb.flores.qwen.es.lo`
+- `wb.flores.thr.en.ci`
+- `wb.flores.thr.en.hi`
+- `wb.flores.thr.en.lo`
+- `wb.flores.thr.es.ci`
+- `wb.flores.thr.es.hi`
+- `wb.flores.thr.es.lo`
+- `wb.ifeval.k1.en.ci`
+- `wb.ifeval.k1.en.hi`
+- `wb.ifeval.k1.en.lo`
+- `wb.ifeval.k1.es.ci`
+- `wb.ifeval.k1.es.hi`
+- `wb.ifeval.k1.es.lo`
+- `wb.ifeval.k2.en`
+- `wb.ifeval.k2.es`
+- `wb.ifeval.k4.en.ci`
+- `wb.ifeval.k4.en.hi`
+- `wb.ifeval.k4.en.lo`
+- `wb.ifeval.k4.es.ci`
+- `wb.ifeval.k4.es.hi`
+- `wb.ifeval.k4.es.lo`
+- `wb.ifeval.k8.en`
+- `wb.ifeval.k8.es`
+- `wb.ifeval.pard.en.ci`
+- `wb.ifeval.pard.en.hi`
+- `wb.ifeval.pard.en.lo`
+- `wb.ifeval.pard.es.ci`
+- `wb.ifeval.pard.es.hi`
+- `wb.ifeval.pard.es.lo`
+- `wb.ifeval.qwen.en.ci`
+- `wb.ifeval.qwen.en.hi`
+- `wb.ifeval.qwen.en.lo`
+- `wb.ifeval.qwen.es.ci`
+- `wb.ifeval.qwen.es.hi`
+- `wb.ifeval.qwen.es.lo`
+- `wb.ifeval.thr.en.ci`
+- `wb.ifeval.thr.en.hi`
+- `wb.ifeval.thr.en.lo`
+- `wb.ifeval.thr.es.ci`
+- `wb.ifeval.thr.es.hi`
+- `wb.ifeval.thr.es.lo`
+- `wb.mgsm.k1.en.ci`
+- `wb.mgsm.k1.en.hi`
+- `wb.mgsm.k1.en.lo`
+- `wb.mgsm.k1.es.ci`
+- `wb.mgsm.k1.es.hi`
+- `wb.mgsm.k1.es.lo`
+- `wb.mgsm.k2.en`
+- `wb.mgsm.k2.es`
+- `wb.mgsm.k4.en.ci`
+- `wb.mgsm.k4.en.hi`
+- `wb.mgsm.k4.en.lo`
+- `wb.mgsm.k4.es.ci`
+- `wb.mgsm.k4.es.hi`
+- `wb.mgsm.k4.es.lo`
+- `wb.mgsm.k8.en`
+- `wb.mgsm.k8.es`
+- `wb.mgsm.pard.en.ci`
+- `wb.mgsm.pard.en.hi`
+- `wb.mgsm.pard.en.lo`
+- `wb.mgsm.pard.es.ci`
+- `wb.mgsm.pard.es.hi`
+- `wb.mgsm.pard.es.lo`
+- `wb.mgsm.qwen.en.ci`
+- `wb.mgsm.qwen.en.hi`
+- `wb.mgsm.qwen.en.lo`
+- `wb.mgsm.qwen.es.ci`
+- `wb.mgsm.qwen.es.hi`
+- `wb.mgsm.qwen.es.lo`
+- `wb.mgsm.thr.en.ci`
+- `wb.mgsm.thr.en.hi`
+- `wb.mgsm.thr.en.lo`
+- `wb.mgsm.thr.es.ci`
+- `wb.mgsm.thr.es.hi`
+- `wb.mgsm.thr.es.lo`
+- `wb.pooled.k1.en.hi`
+- `wb.pooled.k1.en.lo`
+- `wb.pooled.k1.es.hi`
+- `wb.pooled.k1.es.lo`
+- `wb.pooled.k2.en`
+- `wb.pooled.k2.es`
+- `wb.pooled.k4.en.ci`
+- `wb.pooled.k4.en.hi`
+- `wb.pooled.k4.en.lo`
+- `wb.pooled.k4.es.ci`
+- `wb.pooled.k4.es.hi`
+- `wb.pooled.k4.es.lo`
+- `wb.pooled.k8.en`
+- `wb.pooled.k8.es`
+- `wb.pooled.l2r.en.ci`
+- `wb.pooled.l2r.en.hi`
+- `wb.pooled.l2r.en.lo`
+- `wb.pooled.l2r.es.ci`
+- `wb.pooled.l2r.es.hi`
+- `wb.pooled.l2r.es.lo`
+- `wb.pooled.l2r.gapci`
+- `wb.pooled.l2r.gapci.hi`
+- `wb.pooled.l2r.gapci.lo`
+- `wb.pooled.l2r.gapvsqwen.ci`
+- `wb.pooled.l2r.gapvsqwen.est`
+- `wb.pooled.l2r.gapvsqwen.hi`
+- `wb.pooled.l2r.gapvsqwen.lo`
+- `wb.pooled.l2r.vsqwen.en.ci`
+- `wb.pooled.l2r.vsqwen.en.est`
+- `wb.pooled.l2r.vsqwen.en.hi`
+- `wb.pooled.l2r.vsqwen.en.lo`
+- `wb.pooled.l2r.vsqwen.es.hi`
+- `wb.pooled.l2r.vsqwen.es.lo`
+- `wb.pooled.pard.en.ci`
+- `wb.pooled.pard.en.hi`
+- `wb.pooled.pard.en.lo`
+- `wb.pooled.pard.es.ci`
+- `wb.pooled.pard.es.hi`
+- `wb.pooled.pard.es.lo`
+- `wb.pooled.pard.gapci`
+- `wb.pooled.pard.gapci.hi`
+- `wb.pooled.pard.gapci.lo`
+- `wb.pooled.pard.gapvsqwen.ci`
+- `wb.pooled.pard.gapvsqwen.est`
+- `wb.pooled.pard.gapvsqwen.hi`
+- `wb.pooled.pard.gapvsqwen.lo`
+- `wb.pooled.pard.vsqwen.en.ci`
+- `wb.pooled.pard.vsqwen.en.est`
+- `wb.pooled.pard.vsqwen.en.hi`
+- `wb.pooled.pard.vsqwen.en.lo`
+- `wb.pooled.pard.vsqwen.es.hi`
+- `wb.pooled.pard.vsqwen.es.lo`
+- `wb.pooled.qwen.en.ci`
+- `wb.pooled.qwen.en.hi`
+- `wb.pooled.qwen.en.lo`
+- `wb.pooled.qwen.es.ci`
+- `wb.pooled.qwen.es.hi`
+- `wb.pooled.qwen.es.lo`
+- `wb.pooled.thr.en.ci`
+- `wb.pooled.thr.en.hi`
+- `wb.pooled.thr.en.lo`
+- `wb.pooled.thr.es.ci`
+- `wb.pooled.thr.es.hi`
+- `wb.pooled.thr.es.lo`

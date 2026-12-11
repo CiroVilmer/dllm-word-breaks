@@ -1,0 +1,353 @@
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/00-abstract.tex b/sections/00-abstract.tex
+index 6a96a36..84da895 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/00-abstract.tex
++++ b/sections/00-abstract.tex
+@@ -2,8 +2,8 @@
+Diffusion language models fill in a masked sequence in steps, and a planner chooses which predicted tokens each step commits, commonly the most confident ones, several at a time.
+Evidence on the damage to word form is English-only.
+With confidence-ordered commits, \fdv writes \N{wb.pooled.k1.es} malformed words (breaks, by a dictionary-based detector) per 100 in Spanish at one token per step, against \N{wb.pooled.k1.en} in English.
+Four tokens per step multiply both rates by a similar factor (\N{rel.pooled.k4k1.es} and \N{rel.pooled.k4k1.en}), so the Spanish rise is larger by \N{t37.pooled.est} \N{t37.pooled.ci} [-(fixed-]{+(a contrast fixed+} before the main [-runs; exploratory);-]{+runs);+} with the model's threshold rule it is \N{t37thr.pooled.est} \N{t37thr.pooled.ci}.
+Forbidding two pieces of one predicted word in the same step changes the Spanish rate by \N{armsb.opw.wb.pooled.es.est} \N{armsb.opw.wb.pooled.es.ci} against a [-placebo (exploratory).-]{+placebo.+}
+At one token per step, words committed out of order (\N{order.k1.es.out.share}\% of multi-token words) hold \N{order.k1.es.breaks.out.share}\% of the Spanish breaks, suggesting a second cause: order.
+Committing left to right gives \N{wb.pooled.l2r.es} at one token per step, the level of the autoregressive source model (\N{wb.pooled.qwen.es}), and \N{wb.pooled.pard.es} with several.
+On MGSM the Spanish--English accuracy gap is \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than the source model's, with one token per step.
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/01-introduction.tex b/sections/01-introduction.tex
+index d3c212c..b791f73 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/01-introduction.tex
++++ b/sections/01-introduction.tex
+@@ -37,5 +37,5 @@ Four tokens per step multiply both rates by a similar factor (\N{rel.pooled.k4k1
+At two tokens per step, a rule that never commits two pieces of one predicted word together changes Spanish breaks by \N{armsb.opw.wb.pooled.es.est} \N{armsb.opw.wb.pooled.es.ci} against a placebo rule, and at one token per step the words committed out of order, \N{order.k1.es.out.share}\% of the multi-token words, hold \N{order.k1.es.breaks.out.share}\% of the breaks, so we hypothesize that commit order is a second cause (Section~\ref{sec:rq2}).
+\item \textbf{A Spanish accuracy gap remains with one token per pass.}
+With \ltr the Spanish MGSM gap of \fdv is \N{score.mgsm.l2r.gap} points (standard extractor), \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than \qwen's depending on the answer extractor, so most of it is not a cost of parallel commits (Section~\ref{sec:rq3}).
+With fixed weights, \nld shows no detectable change of its gap between AR and diffusion modes (Section~\ref{sec:rq3}); it saves a smaller share of forward passes than in English in eight of nine other languages (point [-estimates)-]{+estimates),+} and [-gains-]{+a small Spanish fine-tune raises its+} tokens per pass [-from a pilot fine-tune that does not rule out-]{+by \N{ft.rtpf.m2.es}\% with no detectable accuracy change, close to what+} a [-quality loss-]{+lower threshold gives+} (Section~\ref{sec:rq4}).
+\end{enumerate}
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/02-background.tex b/sections/02-background.tex
+index a5d2ae5..49ff06a 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/02-background.tex
++++ b/sections/02-background.tex
+@@ -26,7 +26,5 @@ Two studies measure the damage inside words, both in English \citep{xu2026subwor
+Closest to our Section~\ref{sec:rq2}, \citet{makarov2026frontier} run these four planners on models that include \fdv and \nld and conclude, on tasks whose output is English text or code, that accuracy is lost mostly by committing tokens ahead of the frontier and less by committing several per step \citep[see also][]{zhao2026anyorder,li2026whyparallel,ni2026flexibilitytrap}.
+We add Spanish, word form as an outcome, and an intervention on the decoding rule.
+
+Languages differ in how many tokens the same text costs[-\citep{petrov2023tokenizers,ahia2023languages}-] and[-in-] how often their words split [-\citep{rust2021tokenizer}.-]{+\citep{petrov2023tokenizers,ahia2023languages,rust2021tokenizer}.+}
+\citet{fayyaz2026diffusion} find that a dLLM needs more forward passes per token [-in languages with-]{+where words take+} more [-tokens per word, without holding quality fixed across languages,-]{+tokens,+} and \citet{rivera2026idiomatic} relate {+dLLM+} failures[-of dLLMs-] on idioms in seven languages in part to confidence-ordered commits.[-Training can raise the tokens a dLLM commits per forward pass \citep{deschenaux2025sdtt,chen2025dparallel,qian2026d3llm,najafgholizadeh2026mixft}.-]
+[-Starting a dLLM from an AR model saves pretraining \citep{gong2025diffullama,wu2025fastdllmv2,tian2026nextblock,fu2026nemotron}, but \citet{su2026opdlm} argue that the change of objective can discard knowledge of the AR model; Section~\ref{sec:rq3} measures what one conversion cost in Spanish.-]
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/03-setup.tex b/sections/03-setup.tex
+index 560764f..ff69160 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/03-setup.tex
++++ b/sections/03-setup.tex
+@@ -40,6 +40,6 @@ Intervals are 95\% percentile bootstrap intervals over items (\N{t37.resamples}
+Runs are greedy with one seed, so intervals cover item sampling only, and none is corrected for multiple comparisons.
+Before the main runs we fixed one contrast and the rule to read it \citep{vanmiltenburg2021prereg}: the rise in word breaks per 100 words from $k = 1$ to $k = 4$, Spanish minus English, pooled over the three benchmarks.
+The answer is Yes if its 95\% interval lies above zero, and No if its \N{design.t37.nolevel}\% interval lies within a margin of \N{t37.margin} break per 100 words around zero.
+[-Our-]{+Every analysis is exploratory except those we call registered (Appendix~\ref{app:prereg}), and this one is read as exploratory too, because our+} preregistration asked for a detector checked against human labels before giving [-that answer, so we report the result as exploratory, like every analysis that we do not call registered (Appendix~\ref{app:prereg}).-]{+its answer.+}
+
+\input{generated/tables/tab-contrast}
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/04-rq1.tex b/sections/04-rq1.tex
+index 7f2479d..6b98e1d 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/04-rq1.tex
++++ b/sections/04-rq1.tex
+@@ -5,13 +5,13 @@
+We first run \fdv in Spanish and English with confidence-ordered commits and one token per step ($k = 1$), where no two tokens are committed together.
+Its Spanish outputs have \N{wb.pooled.k1.es} broken words per 100 \N{wb.pooled.k1.es.ci}, against \N{wb.pooled.k1.en} \N{wb.pooled.k1.en.ci} in English; the AR model it was converted from has \N{wb.pooled.qwen.es} and \N{wb.pooled.qwen.en} on the same items.
+As $k$ grows both rates grow (Figure~\ref{fig:dose}a): at $k = 4$ they are \N{wb.pooled.k4.es} and \N{wb.pooled.k4.en}, so the Spanish rate rises \N{t37.pooled.est} per 100 words more than the English one (95\% interval \N{t37.pooled.ci}, \N{t37.pooled.pairs} item pairs).
+This is the {+registered+} contrast [-we fixed before the main runs (exploratory, Section~\ref{sec:setup}),-]{+(Section~\ref{sec:setup}),+} and each benchmark shows the same sign with an interval above the margin (Table~\ref{tab:contrast}).
+In relative terms both rates are multiplied by a similar factor, \N{rel.pooled.k4k1.es} \N{rel.pooled.k4k1.es.ci} in Spanish and \N{rel.pooled.k4k1.en} \N{rel.pooled.k4k1.en.ci} in English (ratio \N{rel.pooled.k4k1.ratio} \N{rel.pooled.k4k1.ratio.ci}).
+The larger Spanish rise is therefore what its higher rate at $k = 1$ gives, and that excess is there before any two pieces of a word are committed together; Section~\ref{sec:rq2} asks where it comes from.
+
+\input{generated/tables/tab-square}
+
+\paragraph{Why Spanish: it has more words that can [-break (exploratory).}-]{+break.}+}
+At $k = 4$ the Spanish outputs have \N{c2.pooled.k4.ratio.perword} times as many word breaks per 100 words as the English ones \N{c2.pooled.k4.ratio.perword.ci}.
+\emph{Most of that factor is exposure}: \N{c2.share.k4.es}\% of the Spanish output words have two or more tokens, against \N{c2.share.k4.en}\% of the English ones, and only such words can break.
+Per multi-token word the ratio falls to \N{c2.pooled.k4.ratio.permulti} \N{c2.pooled.k4.ratio.permulti.ci}, and per word that the detector checks (\N{c2.checked.share.k4.es}\% of the Spanish multi-token words, \N{c2.checked.share.k4.en}\% of the English ones) to \N{c2.pooled.k4.ratio.perchecked}.
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/05-rq2.tex b/sections/05-rq2.tex
+index b1e3f6b..30638eb 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/05-rq2.tex
++++ b/sections/05-rq2.tex
+@@ -17,7 +17,6 @@ The rules read word membership from the model's current top prediction (Appendix
+\rpaced is a count-matched control: it commits as many tokens as \opw would at each step, drawn at random.
+\shifted is a placebo that applies \opw to predicted word starts moved one token to the right.
+If same-step commits cause the breaks, \opw should break fewer words than the other three.
+[-The arms ran after the main runs, so this section is exploratory except for one registered test.-]
+
+\paragraph{\opw breaks the fewest words, and accuracy does not follow.}
+Per 100 Spanish words, the placebo breaks \N{arm.sb.wb.pooled.es.a}, \rpaced \N{arm.rp.wb.pooled.es.a}, \nap \N{arm.nap.wb.pooled.es.a} and \opw \N{arm.opw.wb.pooled.es.a}.
+@@ -27,18 +26,18 @@ On Spanish MGSM, \opw against the placebo changes accuracy by \N{armsb.opw.score
+\emph{Repairing word form does not detectably repair the answers} (the interval reaches \N{armsb.opw.score.mgsm.es.hi} points), a first hint that the Spanish accuracy gap is not about broken words; Section~\ref{sec:rq3} tests the planner as a whole.
+
+\paragraph{What remains: commit order.}
+[-\opw-]{+Keeping the pieces of a word in separate steps+} leaves {+part of the Spanish breaks:+} \N{arm.opw.wb.pooled.es.a}[-breaks-] per 100 [-Spanish words,-]{+words under \opw,+} and {+\N{c2.mi.k1.es.perword} \N{c2.mi.k1.es.perword.ci} under+} \topk at $k = 1$, which never commits two pieces [-together, leaves \N{c2.mi.k1.es.perword} \N{c2.mi.k1.es.perword.ci} on-]{+together.+}
+{+Confidence order can, however, write+} the [-same benchmarks.-]
+[-Call-]{+end of+} a word [-out-]{+before its start: we call a word \emph{out+} of [-order-]{+order}+} when [-some piece-]{+one of its pieces+} was committed [-in an earlier pass than-]{+while+} a piece on its [-left.-]
+[-At-]{+left was still masked.+}
+{+Counting at+} $k = 1$ [-such words are \N{order.k1.es.out.share}\% of-]{+over+} the Spanish multi-token {+words, out-of-order+} words [-and-]{+are \N{order.k1.es.out.share}\% of them but+} hold \N{order.k1.es.breaks.out.share}\% of the breaks,[-with-] \N{order.k1.es.rate.out}[-breaks-] per 100 [-multi-token-]{+such+} words against \N{order.k1.es.rate.in} for [-the others.-]{+words written from left to right.+}
+We [-read-]{+take+} this as a [-hypothesis: commit order is-]{+hypothesis, not a measured cause: committing+} a [-second mechanism-]{+piece before the text on its left may break words,+} besides {+committing+} pieces[-committed-] together.
+The counts are[-descriptive and-] confounded with confidence, since a word {+with an uncertain stem+} is {+both+} committed late [-when its stem is uncertain-]{+and more likely to break+} (Appendix~\ref{app:grouping}).
+
+\paragraph{Committing from the left keeps word form and most of the parallelism of \thr.}
+\ltr and \pard commit only from the left, so each token is predicted after the text on its left is written, except the tokens that \pard commits together in one pass.
+Over three benchmarks \ltr breaks \N{wb.pooled.l2r.es} Spanish words per 100 and \pard \N{wb.pooled.pard.es}, against \N{wb.pooled.qwen.es} for the AR model and \N{wb.pooled.thr.es} under \thr (Table~\ref{tab:square}); the differences from \qwen are \N{wb.pooled.l2r.vsqwen.es.est} \N{wb.pooled.l2r.vsqwen.es.ci} and \N{wb.pooled.pard.vsqwen.es.est} \N{wb.pooled.pard.vsqwen.es.ci}.
+\pard does this at \N{tpf.mgsm.pard.es} tokens per pass in Spanish on MGSM, against \N{tpf.mgsm.thr.es} for \thr.
+{+We hypothesize that the written left context keeps word form, so a left-to-right planner that allows parallelism, like \pard, commits several tokens per pass and keeps word breaks low (Section~\ref{sec:rq4} finds \pard level in accuracy with the AR mode of \nld across languages).+}
+The parallelism is not free: on FLORES+ the registered test of \pard minus \ltr gives \N{q1wb.flores.est} Spanish breaks per 100 words \N{q1wb.flores.ci}, beyond its registered margin.
+[-We hypothesize that the written left context keeps word form; the tokens that \pard commits together lack it.-]
+
+\paragraph{Reading Table~\ref{tab:square}: parallelism costs accuracy only under confidence order.}
+Table~\ref{tab:square} crosses the two orders with one or several tokens per step on MGSM.
+@@ -49,5 +48,4 @@ The Spanish accuracy gap, however, stays in every row (Section~\ref{sec:rq3}).
+
+\paragraph{Relation to earlier work.}
+\citet{makarov2026frontier} cross the same two choices for \fdv in English on GSM8K \citep{cobbe2021gsm8k}.
+At our window of \N{design.fd.subblock} tokens they report \N{lit.makarov.thr} for confidence order and \N{lit.makarov.pard} for the frontier with several tokens per step, against \N{score.mgsm.thr.en} and \N{score.mgsm.pard.en} here on \N{n.mgsm} problems of the same test [-set.-]
+[-Both-]{+set: both+} put the frontier [-above confidence order, but we cannot explain-]{+first, and+} our lower confidence-order [-cell; the-]{+cell is unexplained (the+} machine is one [-candidate.-]{+candidate).+}
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/06-rq3.tex b/sections/06-rq3.tex
+index a19bb22..fadd0d0 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/06-rq3.tex
++++ b/sections/06-rq3.tex
+@@ -8,25 +8,21 @@ We call \emph{gap} the English minus the Spanish accuracy on MGSM, in points, an
+
+\paragraph{The gap is there with one token per pass.}
+\ltr and \pard share weights and block structure and differ only in tokens per pass.
+With [-\pard the gap of-]{+\pard,+} \fdv [-is-]{+scores+} \N{gap.fdpard.std.gap} points [-\N{gap.fdpard.std.gap.ci}-]{+lower on MGSM in Spanish than in English+} (standard [-extractor), against-]{+extractor).+}
+{+Of these points,+} \N{gap.qwen.std.gap} [-for-]{+are already in+} \qwen-Instruct, the AR model it was built [-from.-]
+[-Of those \N{gap.fdpard.std.gap} points, \N{gap.qwen.std.gap} were already in \qwen, \ltr adds-]{+from,+} \N{decomp.mgsm.gl2r} \N{decomp.mgsm.gl2r.ci} {+appear with \ltr, one token per pass,+} and[-\pard a further-] \N{decomp.mgsm.i} [-\N{decomp.mgsm.i.ci}; \ltr minus \pard in Spanish accuracy is \N{q1.mgsm.est} points \N{q1.mgsm.ci}, an interval that contains zero.-]
+[-So most-]{+\N{decomp.mgsm.i.ci} more with \pard.+}
+{+Most+} of the gap is {+therefore+} not a cost of parallel commits:[-it is already there when-] the converted model {+loses Spanish accuracy even when it+} writes one token at a time.
+[-With our final-answer extractor (exploratory) the extra gap of \ltr is \N{gap.fdl2r.extra} \N{gap.fdl2r.extra.ci} (Table~\ref{tab:gap} in Appendix~\ref{app:bench}), so we-]{+We+} read the sign of [-the widening and-]{+this widening,+} not its [-size.-]
+[-The standard-extractor extra gaps are planned estimates-]{+size: it was registered as an estimate+} without a [-test, and the plan was written-]{+test+} after the \pard gap was known [-(Appendix~\ref{app:prereg}).-]{+(Appendix~\ref{app:prereg}), and with our final-answer extractor it is \N{gap.fdl2r.extra} (Table~\ref{tab:gap} in Appendix~\ref{app:bench}).+}
+{+On FLORES+, the extra gap of \ltr over \qwen is not detectable once outputs are scored on the translation itself rather than on a first line that may be a preamble (\N{flores.gap.l2r.tline.est} chrF++ \N{flores.gap.l2r.tline.ci}; Appendix~\ref{app:bench}).+}
+
+\paragraph{Is it particular to this model? A newer dLLM.}
+[-\fdv was trained from its AR model on about \N{lit.fdv2.tokens} billion tokens with block diffusion \citep{wu2025fastdllmv2}.-]
+[-\nld is-]{+\nld,+} a newer [-dLLM whose training keeps the AR objective beside the diffusion one-]{+dLLM, was trained+} for {+diffusion on far more data:+} \N{lit.nld.stage2} billion tokens \citep[stated for its model [-family]{fu2026nemotron}.-]
+[-We therefore ran-]{+family]{fu2026nemotron}, against about \N{lit.fdv2.tokens} billion for+} the [-same comparison-]{+conversion of \fdv \citep{wu2025fastdllmv2}.+}
+{+It also keeps an AR mode trained+} on[-it, to see whether-] the [-gap appears in a model with-]{+same data, so its two modes share weights and data and+} a [-longer conversion.-]{+comparison between them isolates the decoding.+}
+{+Its data include Spanish: the pretraining set it adopts covers fifteen languages, Spanish among them \citep{nvidia2025nano2}, and its public translated part holds \N{nld.train.es.tokens} billion Spanish tokens by our count (Appendix~\ref{app:bench}), though how much of it \nld sampled is not stated.+}
+Its gap is small and does not detectably widen with \pard: with the final-answer extractor it is \N{gap.nldar.gap} points[-\N{gap.nldar.gap.ci}-] in AR mode and \N{gap.nldpard.gap}[-\N{gap.nldpard.gap.ci}-] with \pard, a change of \N{gap.nldpard.extra} \N{gap.nldpard.extra.ci}, against gaps of \N{gap.fdl2r.gap} and \N{gap.fdpard.gap} for \fdv with \ltr and [-\pard under the same extractor.-]{+\pard.+}
+This compares two [-systems and-]{+systems,+} not two training recipes: the models also differ in size, source model and [-tokenizer, and the reference of \nld is its own AR mode, not the model it started from.-]{+tokenizer.+}
+
+\paragraph{Three hypotheses for the wider gap of \fdv.}
+We did not convert a model ourselves, so we cannot separate the causes.
+[-One candidate-]{+The first+} is the conversion [-data:-]{+data, which most likely held little or no Spanish:+} the \fdv paper names no language and evaluates only English benchmarks \citep{wu2025fastdllmv2}, and a language identifier found Spanish in \N{convdata.es} of \N{convdata.n} records sampled from the public dataset it drew from [-(Appendix~\ref{app:bench}).-]
+[-Another-]{+(Appendix~\ref{app:bench}), while the data of \nld include Spanish.+}
+{+The second+} is the diffusion objective, which may discard knowledge of the AR model \citep{su2026opdlm}, although the converted model of that study keeps substantial multilingual ability.
+The third is the attention to masked positions on the right inside a block, which AR decoding does not have.
+
+[-\paragraph{Translation.}-]
+[-On FLORES+ the registered contrast of \ltr minus \pard in Spanish is \N{q1.flores.est} chrF++ \N{q1.flores.ci}, above zero but under the threshold of \N{q.threshold.chrf} chrF++ point.-]
+[-The extra gap of \ltr over \qwen there, \N{flores.gap.l2r.all.est} chrF++ \N{flores.gap.l2r.all.ci} with our first-line scorer, becomes \N{flores.gap.l2r.tline.est} \N{flores.gap.l2r.tline.ci} when outputs are scored on the translation itself (exploratory): \N{flores.pre.share.l2r.es}\% of the Spanish outputs of \fdv with \ltr open with a preamble, against \N{flores.pre.share.qwen.es}\% for \qwen.-]
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/07-rq4.tex b/sections/07-rq4.tex
+index b2a8635..f6f8734 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/07-rq4.tex
++++ b/sections/07-rq4.tex
+@@ -9,32 +9,35 @@
+\end{figure*}
+
+\paragraph{Question.}
+[-Section~\ref{sec:rq3} found a-]{+\nld showed no+} wide Spanish gap [-in \fdv and none of that size in \nld, a newer model with a much longer conversion to diffusion, among other differences,-]{+(Section~\ref{sec:rq3}),+} so we examine [-\nld-]{+it+} more closely.
+It decodes {+with the same weights+} in AR mode, one token per forward pass, or in diffusion mode with \pard, [-several, with the same weights, so a difference between the modes belongs to the decoding.-]{+several.+}
+Across the eleven languages of MGSM, does \pard lose accuracy against the AR mode, and does it save the same share of forward passes in each?
+The paired differences were registered without a decision rule.
+
+\paragraph{Accuracy: no detectable loss, with wide intervals.}
+Over the ten languages with usable outputs, \pard minus AR is \N{nld.dacc.pooled10.est} points [-\N{nld.dacc.pooled10.ci}, and-]{+\N{nld.dacc.pooled10.ci};+} single languages range from \N{nld.dacc.min} to [-\N{nld.dacc.max}-]{+\N{nld.dacc.max}, with intervals reaching \N{nld.dacc.lo.min}+} (Figure~\ref{fig:languages}a; Appendix~\ref{app:langs}).
+Only Japanese has an interval that excludes [-zero, \N{nld.dacc.ja.est} \N{nld.dacc.ja.ci}-]{+zero (\N{nld.dacc.ja.est} \N{nld.dacc.ja.ci},+} in favor of [-\pard,-]{+\pard),+} one of ten uncorrected [-comparisons; the lowest lower end is \N{nld.dacc.lo.min} points, so losses of that size are not excluded.-]{+comparisons.+}
+We drop Telugu, where the extractor finds no answer in \N{nld.noans.ar.te} and \N{nld.noans.pard.te} of \N{nld.noans.ar.te.n} outputs.
+{+Under a fixed $k$, \nld degrades less than \fdv: at $k = 4$ it keeps \N{nld.acc.k4.es}\% Spanish MGSM accuracy (\N{nld.acc.ar.es}\% in AR mode) and breaks \N{nld.wb.mgsm.k4.es} Spanish words per 100, against \N{score.mgsm.k4.es}\% and \N{wb.mgsm.k4.es} for \fdv (Table~\ref{tab:nld-k} in Appendix~\ref{app:langs}).+}
+{+The dose is lighter, since a block of \N{nld.design.block} gives the planner more positions to choose from than a sub-block of \N{design.fd.subblock}, and the extractors differ.+}
+On FLORES+ into Spanish, \pard minus the AR mode is \N{nld.dchrf.flores.pard.es.est} chrF++ [-\N{nld.dchrf.flores.pard.es.ci}, against \N{nld.dchrf.flores.pard.en.est} \N{nld.dchrf.flores.pard.en.ci} into English (first-line-]{+by the first-line+} scorer, [-not rescored;-]{+but+} most of these outputs open with a line that only announces the translation, [-Appendix~\ref{app:finetune}).-]{+so we do not read it as worse translation (Appendix~\ref{app:finetune}).+}
+
+\paragraph{Forward passes.}
+{+The AR mode spends one forward pass per token; \pard spends fewer, because some passes commit several tokens.+}
+{+Per answer,+} \pard [-uses-]{+needs+} \N{nld.nfe.ratio.en} {+times the passes+} of the AR [-passes-]{+mode+} in English, \N{nld.nfe.ratio.es} in Spanish and \N{nld.nfe.ratio.bn} in Bengali, [-and its ratio is higher-]{+so it saves a smaller share of passes+} than [-English's-]{+in English+} in eight of the nine other [-languages-]{+languages, Spanish among them+} (point estimates).
+[-Swahili is the-]{+The+} exception, [-but-]{+Swahili, has+} \N{nld.cut.pard.sw}\% of its \pard outputs [-reach-]{+at+} the token [-cap, so we do not read its saving as a property of the language.-]
+[-Tokens per pass-]{+cap.+}
+{+Languages whose questions need more tokens than English+} tend to [-fall as the token cost of a language rises-]{+get fewer tokens per pass+} (Figure~\ref{fig:languages}b), but the relation is imprecise: the registered Spearman coefficient is \N{nld.corr.all.spearman} over eleven languages and \N{nld.corr.ten.spearman} without Telugu [-(Pearson \N{nld.corr.ten} \N{nld.corr.ten.ci} without Telugu, an interval that contains zero).-]{+(Appendix~\ref{app:langs}).+}
+Tokens per pass also correlate \N{nld.corr.acc.nine} with the accuracy of the AR mode over nine languages, an alternative to token cost that we cannot separate.
+
+\paragraph{A fine-tuning pilot.}
+A more confident model should commit more tokens under [-\pard.-]{+\pard, and training can raise the tokens a dLLM commits per pass \citep{deschenaux2025sdtt,chen2025dparallel,najafgholizadeh2026mixft}.+}
+We took greedy AR-mode answers of \nld to \N{ft.data.prompts} Spanish prompts (translated GSM8K training problems and instructions), filtered them, and trained low-rank adapters \citep{hu2021lora}[-for \N{ft.train.epochs} epochs-] on [-\N{ft.train.examples} examples-]{+them+} (\N{ft.data.tokens} million [-tokens).-]{+tokens, about \N{ft.cost.l4h.adapter} L4-hours per adapter).+}
+{+Two adapters separate the effect of the Spanish text from that of training on the states \pard sees:+} M1 [-masks-]{+trains with the standard loss, masking+} a random share of each [-block and predicts it.-]{+block;+} M2 also masks, in half of the blocks, from a random frontier to the end of the block, as \pard [-does,-]{+sees it,+} with the drafter loss [-that-]{+of the self-speculation of+} \citet{fu2026nemotron} [-use for self-speculation, here with-]{+and+} the AR mode[-of the same weights-] as [-teacher; training on the decoder's own states follows \citet{najafgholizadeh2026mixft}.-]{+teacher.+}
+
+On Spanish MGSM, {+M2 raises+} tokens per pass[-go-] from \N{ft.tpf.m0.es}[-(M0, no adapter)-] to[-\N{ft.tpf.m1.es} (M1) and-] \N{ft.tpf.m2.es} [-(M2); M2 minus M0 is \N{ft.dtpf.m2.es.est}-]{+(\N{ft.dtpf.m2.es.est}+} \N{ft.dtpf.m2.es.ci}, {+\N{ft.rtpf.m2.es}\%) with no detectable change in accuracy (\N{ft.dacc.m2.es.est} \N{ft.dacc.m2.es.ci} points; Table~\ref{tab:finetune} in Appendix~\ref{app:finetune}).+}
+{+Tuning raises the model's confidence,+} and {+\pard commits more when the model is confident.+}
+{+The gain is not specific to Spanish:+} English, absent from the training data, [-gains \N{ft.dtpf.m2.en.est} \N{ft.dtpf.m2.en.ci} (Table~\ref{tab:finetune}-]{+goes from \N{ft.tpf.m0.en} to \N{ft.tpf.m2.en}, so Spanish, behind English before tuning, ends above untuned English and close to tuned English.+}
+{+A lower threshold gives the untuned model nearly the same speed: at $\tau = \N{ft.sweep.m0.t07.tau}$, M0 commits \N{ft.sweep.m0.t07.tpf} tokens per pass, and M2 minus M0+} in[-Appendix~\ref{app:finetune}).-]
+[-Spanish-] accuracy [-against M0 changes by \N{ft.dacc.m2.es.est}-]{+is \N{ft.sweep.dacc.m2-m0t07.est}+} points [-\N{ft.dacc.m2.es.ci}.-]{+\N{ft.sweep.dacc.m2-m0t07.ci}, a difference we cannot detect, though M0 breaks more Spanish words (\N{ft.sweep.m0.t07.wb} against \N{ft.sweep.m2.t09.wb} per 100; Appendix~\ref{app:finetune}).+}
+{+MGSM is in-domain for the math prompts.+}
+Neither registered check [-passes.-]{+passes (Appendix~\ref{app:finetune}):+} M2 [-against M1 gives-]{+gains+} \N{ft.dtpf.m2-m1.es.est}[-\N{ft.dtpf.m2-m1.es.ci}-] tokens per pass [-at \N{ft.dacc.m2-m1.es.est} \N{ft.dacc.m2-m1.es.ci} points, and the rule needs the lower end above $-$\N{ft.q.delta}, so a quality loss is not ruled out; in English the-]{+over M1, but an+} accuracy {+loss+} of [-M2-]{+\N{ft.q.delta} points+} against [-M0 changes by \N{ft.dacc.m2.en.est} \N{ft.dacc.m2.en.ci}, so forgetting-]{+M1+} is not ruled [-out either.-]
+[-The pilot does not show that-]{+out, nor is forgetting in English.+}
+{+Speed in dLLMs depends on+} the [-adapters beat a lower threshold: M1 with its confidence rescaled by a constant reaches-]{+task \citep{fayyaz2026diffusion}, and+} the [-tokens per pass of M2 (\N{ft.tpf.m1cs13.es}, at \N{ft.dacc.m1cs13-m2.es.est} points \N{ft.dacc.m1cs13-m2.es.ci}-]{+gain transfers little to translation, absent+} from[-M2), and we have no M0 at a lower $\tau$.-]
+[-MGSM is in-domain for-] the [-math prompts, and-]{+training data:+} on FLORES+ into [-Spanish-]{+Spanish, tokens per pass change by \N{ft.dtpf.flores.m2.est} and+} chrF++ changes by \N{ft.dchrf.m2.est} \N{ft.dchrf.m2.ci} on the extracted translation.
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/08-conclusion.tex b/sections/08-conclusion.tex
+index ad1512e..efc82d4 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/08-conclusion.tex
++++ b/sections/08-conclusion.tex
+@@ -3,8 +3,9 @@
+
+Under confidence-ordered decoding, Spanish already has more malformed words than English at one token per step (\N{wb.pooled.k1.es} against \N{wb.pooled.k1.en} per 100 words).
+Four tokens per step multiply both rates by a similar factor, so the absolute rise is larger in Spanish (\N{t37.pooled.est}; \N{t37thr.pooled.est} with the threshold rule).
+Keeping the pieces of a word in separate steps lowers the Spanish rate against a [-placebo (exploratory),-]{+placebo,+} and committing from the left brings it to the level of the AR model with \ltr and slightly above it with \pard; we hypothesize that commit order is a second mechanism.
+On MGSM a Spanish gap of \N{score.mgsm.l2r.gap} points (standard extractor) remains with one token per pass, \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than in the AR source model, so most of it is not a cost of parallel commits.
+With weights fixed, the diffusion mode of \nld shows no detectable change of its gap [-and no detectable-]{+or+} accuracy loss across ten languages, but[-it-] saves fewer passes than in English in eight of nine (point estimates).
+{+A small Spanish fine-tune raises its Spanish tokens per pass by \N{ft.rtpf.m2.es}\% with no detectable accuracy change, and English gains almost as much; a lower threshold comes close in speed but breaks more Spanish words.+}
+
+Three practices follow: evaluate in more than one language; report a word-form check beside accuracy; and vary the order of commits and the number of tokens per step separately when comparing planners.
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/09-limitations.tex b/sections/09-limitations.tex
+index 3bb465f..d360f47 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/09-limitations.tex
++++ b/sections/09-limitations.tex
+@@ -29,7 +29,7 @@ In the one wall-clock comparison with an AR model (\N{clock.en.b16.n} items, one
+\item \textbf{Model families differ at once.}
+\fdv and \nld differ in size, source model, data, tokenizer, window, batch size and extractor, and \nld is compared with its own AR mode, which tests the decoding mode, not joint training.
+\item \textbf{The fine-tune is a pilot.}
+It has one seed, one task and a protocol never frozen,[-and-] its checks do not rule out a quality [-loss.-]{+loss, and with \N{nld.design.items} problems we cannot tell its accuracy from that of the untuned model at a lower threshold and equal speed.+}
+\item \textbf{Late and adverse registrations.}
+We wrote the plan of Section~\ref{sec:rq3} after the \pard accuracy was known, and \pard breaks more words than \ltr on FLORES+ (\N{q1wb.flores.est}); at $k = 8$, where \N{loop.pooled.k8.es}\% of the Spanish samples loop, the registered secondary contrast is \N{t37k8.pooled.est} \N{t37k8.pooled.ci}, against the direction of the main one, and we do not read it as a result about word form. Appendix~\ref{app:prereg} lists the deviations.
+\end{enumerate}
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/10a-appendix-ab.tex b/sections/10a-appendix-ab.tex
+index 2ec0eb9..2484650 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/10a-appendix-ab.tex
++++ b/sections/10a-appendix-ab.tex
+@@ -7,7 +7,7 @@ A \emph{checkpoint} is a stage of an experiment after which a person read the re
+Everything not in Table~\ref{tab:plans} is exploratory, and the main contrast is exploratory for a second reason: the detector has no human labels (Appendix~\ref{app:metric}).
+
+The plans are dated files in our repository, not entries of a public registry.
+An AI coding assistant drafted them from the first author's decisions; four of the six carry the header [-``draft'' (three in Table~\ref{tab:plans} and the omitted one),-]{+``draft'',+} and only the first preregistration names a reviewer, its approver.
+
+\begin{table*}[t]
+\centering\small
+@@ -27,7 +27,7 @@ Checkpoint plan, \ex{6 November}; changed \ex{9 to 10 November}
+\addlinespace
+Plan, \ex{18 November}, revised \ex{20 November}; header ``draft''; written after the \pard MGSM and IFEval runs
+& FLORES+ tests of scores (threshold \N{q.threshold.chrf} chrF++) and word breaks (margin \N{q.delta.wb}), each with an interaction; estimates on MGSM and IFEval
+& All four tests [-(Section~\ref{sec:rq3},-]{+(Section~\ref{sec:rq2},+} Appendix~\ref{app:bench}); the extra gaps of Section~\ref{sec:rq3} are planned estimates without a test, written after the \pard gap was known
+& \ref{sec:rq3} \\
+\addlinespace
+Plan, headed ``frozen'', \ex{28 November}
+@@ -37,11 +37,16 @@ Plan, headed ``frozen'', \ex{28 November}
+\addlinespace
+Plan, \ex{3 December}; header ``draft, not frozen''
+& M2 against M1 in tokens per pass, accuracy at most \N{ft.q.delta} points lower; English check against M0; snapshots; threshold sweep
+& Both checks reported as verdicts of an unfrozen plan; sweep [-not run-]{+as planned (Appendix~\ref{app:finetune})+}
+{+& \ref{sec:rq4} \\+}
+{+\addlinespace+}
+{+Plan, \ex{9 December}; header ``draft''+}
+{+& Reruns on a new machine: replicates across machines, word breaks in five languages, and the sweep above with M0 at two more thresholds+}
+{+& Only the sweep and its replicate+}
+& \ref{sec:rq4} \\
+\bottomrule
+\end{tabular}
+\caption{Registration documents and their [-dates. A plan of \ex{9 December} for reruns not reported here is omitted.}-]{+dates.}+}
+\label{tab:plans}
+\end{table*}
+
+@@ -84,8 +89,8 @@ Not reported or run
+& Gate as planned; substitutions not dated \\
+\addlinespace
+Fine-tune
+& Registered: a freeze condition with written predictions by two people. Done: dropped; only the AI assistant's predictions predate the results. {+Threshold sweep on another machine, with M0 also at two lower thresholds.+} Not done: blinded audit and human correction of the M2 verdict; M1 [-timing; threshold sweep.-]{+timing.+}
+& \ex{4 December}, after [-training-]{+training; sweep cells \ex{9 December}, before the run+} \\
+\bottomrule
+\end{tabular}
+\caption{Deviations from the registration and its companion plans. ``Not dated'': the plans give no date.}
+diff --git a/_backup/2026-12-10-v5-before-third-iteration/sections/10b-appendix-ch.tex b/sections/10b-appendix-ch.tex
+index 96cda7a..4d7a91a 100644
+--- a/_backup/2026-12-10-v5-before-third-iteration/sections/10b-appendix-ch.tex
++++ b/sections/10b-appendix-ch.tex
+@@ -25,6 +25,7 @@ Table~\ref{tab:contrast} gives the rises.
+Some FLORES+ outputs open with an announcement such as ``Claro, aquí tienes la traducción al español:'', which the first-line scorer cuts.
+A heuristic calls an output a preamble when its first line ends with a colon and more text follows.
+The translation line of Section~\ref{sec:rq3} is then the first non-empty line after it, and otherwise the first line.
+{+\N{flores.pre.share.l2r.es}\% of the Spanish outputs of \fdv with \ltr open with a preamble, against \N{flores.pre.share.qwen.es}\% for \qwen, and the extra gap of \ltr over \qwen is \N{flores.gap.l2r.all.est} chrF++ \N{flores.gap.l2r.all.ci} by the first line and \N{flores.gap.l2r.tline.est} \N{flores.gap.l2r.tline.ci} by the translation line.+}
+Checked by eye on a few items, with no measured precision.
+
+\paragraph{Extractors.}
+@@ -41,7 +42,14 @@ Spanish appears in \N{convdata.es} records.
+The sample is clustered, so the rule-of-three bound is rough, and the check describes that dataset, not the subset \fdv was converted on.
+\fdv answers in Spanish: \N{fid.mgsm.l2r.es}\% of its \ltr MGSM answers pass a language check.
+
+{+\paragraph{Training data of \nld.}+}
+{+\nld adopts the pretraining dataset of Nemotron Nano 2 \citep{fu2026nemotron}, whose multilingual part covers fifteen languages, Spanish among them \citep{nvidia2025nano2}.+}
+{+We counted the languages of the public translated question-answer part of that dataset (Translated-Diverse-QA in \texttt{nvidia/Nemotron-CC-v2}, \N{nld.train.langs} languages) from file metadata and a sample of documents per language.+}
+{+Spanish has \N{nld.train.es.docs} million documents and \N{nld.train.es.tokens} \N{nld.train.es.tokens.ci} billion tokens with the \nld tokenizer, \N{nld.train.es.share}\% of the part (interval: bootstrap over the sampled row groups).+}
+{+Which share of the dataset \nld sampled is not stated.+}
+
+\paragraph{Registered FLORES+ contrasts.}
+{+\ltr minus \pard in Spanish is \N{q1.flores.est} chrF++ \N{q1.flores.ci}, above zero but under the threshold of \N{q.threshold.chrf} point.+}
+The registered word-break test of \pard minus \ltr in Spanish on FLORES+ is \N{q1wb.flores.est} breaks per 100 words \N{q1wb.flores.ci}, outside the margin of \N{q.delta.wb} (Appendix~\ref{app:prereg}).
+The Spanish-minus-English interactions are \N{q2.flores.est} \N{q2.flores.ci} chrF++ for \ltr minus \pard and \N{q2wb.flores.est} \N{q2wb.flores.ci} breaks for \pard minus \ltr.
+
+@@ -128,7 +136,29 @@ English and Spanish come from the first evaluation stage of \nld and the other n
+
+The cap is \N{nld.design.maxnew} tokens.
+Bengali's low tokens per pass hold without capped outputs (\N{nld.tpf.pard.bn.nocut}).
+The Pearson correlation of tokens per pass with token cost {+is \N{nld.corr.ten} \N{nld.corr.ten.ci} without Telugu and \N{nld.corr.all} \N{nld.corr.all.ci}+} over all eleven [-languages is \N{nld.corr.all} \N{nld.corr.all.ci};-]{+languages;+} only this {+last+} interval excludes zero, and it rests on Telugu.
+
+{+\paragraph{Fixed $k$.}+}
+{+Table~\ref{tab:nld-k} gives \nld on MGSM in Spanish and English under each decoder of its first evaluation stage.+}
+{+At $k = 4$ the Spanish and English accuracy intervals overlap (\N{nld.acc.k4.es.ci} and \N{nld.acc.k4.en.ci}).+}
+
+{+\begin{table}[t]+}
+{+\centering\small+}
+{+\begin{tabular}{@{}lrrrrr@{}}+}
+{+\toprule+}
+{+ & \multicolumn{3}{c}{\textbf{Accuracy}} & \multicolumn{2}{c}{\textbf{Breaks}} \\+}
+{+\textbf{Decoder} & \textbf{es} & \textbf{en} & \textbf{Gap} & \textbf{es} & \textbf{en} \\+}
+{+\midrule+}
+{+AR mode & \N{nld.acc.ar.es} & \N{nld.acc.ar.en} & \N{gap.nldar.gap} & \N{nld.wb.mgsm.ar.es} & \N{nld.wb.mgsm.ar.en} \\+}
+{+\ltr & \N{nld.acc.l2r.es} & \N{nld.acc.l2r.en} & \N{gap.nldl2r.gap} & \N{nld.wb.mgsm.l2r.es} & \N{nld.wb.mgsm.l2r.en} \\+}
+{+\pard & \N{nld.acc.pard.es} & \N{nld.acc.pard.en} & \N{gap.nldpard.gap} & \N{nld.wb.mgsm.pard.es} & \N{nld.wb.mgsm.pard.en} \\+}
+{+\topk, $k = 2$ & \N{nld.acc.k2.es} & \N{nld.acc.k2.en} & \N{gap.nldk2.gap} & \N{nld.wb.mgsm.k2.es} & \N{nld.wb.mgsm.k2.en} \\+}
+{+\topk, $k = 4$ & \N{nld.acc.k4.es} & \N{nld.acc.k4.en} & \N{gap.nldk4.gap} & \N{nld.wb.mgsm.k4.es} & \N{nld.wb.mgsm.k4.en} \\+}
+{+\bottomrule+}
+{+\end{tabular}+}
+{+\caption{\nld on MGSM (final-answer extractor, \N{nld.design.items} problems per language, block of \N{nld.design.block}): accuracy, the English-minus-Spanish gap in points and word breaks per 100 words.}+}
+{+\label{tab:nld-k}+}
+{+\end{table}+}
+
+\section{Fine-Tuning Details}
+\label{app:finetune}
+@@ -161,6 +191,40 @@ After a quarter of the updates, M2 gains \N{ft.curve.m2.p25.dtpf.est} tokens per
+With either adapter, the AR mode matches M0 on \N{ft.gate.ar.b32.identical} of \N{ft.gate.ar.b32.n} items at batch size \N{ft.clock.batch} and \N{ft.gate.ar.b1.identical} of \N{ft.gate.ar.b1.n} at batch size one.
+Sharpening M1's confidence by a constant $s$ keeps its predicted tokens: $s = \N{design.ft.confscale.lo}$ gives \N{ft.tpf.m1cs115.es} tokens per pass and $s = \N{design.ft.confscale.hi}$ gives \N{ft.tpf.m1cs13.es}, against \N{ft.tpf.m2.es} for M2 (accuracy differences \N{ft.dacc.m1cs115-m2.es.est} \N{ft.dacc.m1cs115-m2.es.ci} and \N{ft.dacc.m1cs13-m2.es.est} \N{ft.dacc.m1cs13-m2.es.ci} points).
+
+{+\paragraph{Threshold sweep.}+}
+{+The fine-tune plan registered a sweep of the \pard threshold for M0, M1 and M2 on Spanish MGSM, read as accuracy against tokens per pass and compared at equal tokens per pass by linear interpolation, without intervals.+}
+{+It ran on another machine on \ex{9 to 10 December}, with M0 also at $\tau = \N{ft.sweep.m0.t06.tau}$ and \N{ft.sweep.m0.t055.tau}, added before the run; there, a rerun of the three $\tau = 0.9$ cells was token-identical to the earlier ones (Table~\ref{tab:sweep}).+}
+{+At the \N{ft.sweep.eq.tpf} tokens per pass of M2, interpolation gives M0 \N{ft.sweep.eq.m0}\%, M1 \N{ft.sweep.eq.m1}\% and M2 \N{ft.sweep.eq.m2}\%.+}
+{+Paired by item, M2 at $\tau = 0.9$ minus M0 at $\tau = \N{ft.sweep.m0.t07.tau}$ is \N{ft.sweep.dacc.m2-m0t07.est} \N{ft.sweep.dacc.m2-m0t07.ci} points and \N{ft.sweep.dtpf.m2-m0t07.est} \N{ft.sweep.dtpf.m2-m0t07.ci} tokens per pass, and M0 breaks \N{ft.sweep.dwb.m0t07-m2.est} \N{ft.sweep.dwb.m0t07-m2.ci} more Spanish words per 100; against M0 at $\tau = \N{ft.sweep.m0.t06.tau}$ the differences are \N{ft.sweep.dacc.m2-m0t06.est} \N{ft.sweep.dacc.m2-m0t06.ci} points, \N{ft.sweep.dtpf.m2-m0t06.est} \N{ft.sweep.dtpf.m2-m0t06.ci} tokens per pass and \N{ft.sweep.dwb.m0t06-m2.est} \N{ft.sweep.dwb.m0t06-m2.ci} breaks.+}
+
+{+\begin{table}[t]+}
+{+\centering\small+}
+{+\begin{tabular}{@{}llrrr@{}}+}
+{+\toprule+}
+{+ & $\tau$ & \textbf{Tokens} & \textbf{Accuracy} & \textbf{Breaks} \\+}
+{+\midrule+}
+{+M0 & \N{ft.sweep.m0.t095.tau} & \N{ft.sweep.m0.t095.tpf} & \N{ft.sweep.m0.t095.acc} & \N{ft.sweep.m0.t095.wb} \\+}
+{+ & \N{ft.sweep.m0.t09.tau} & \N{ft.sweep.m0.t09.tpf} & \N{ft.sweep.m0.t09.acc} & \N{ft.sweep.m0.t09.wb} \\+}
+{+ & \N{ft.sweep.m0.t08.tau} & \N{ft.sweep.m0.t08.tpf} & \N{ft.sweep.m0.t08.acc} & \N{ft.sweep.m0.t08.wb} \\+}
+{+ & \N{ft.sweep.m0.t07.tau} & \N{ft.sweep.m0.t07.tpf} & \N{ft.sweep.m0.t07.acc} & \N{ft.sweep.m0.t07.wb} \\+}
+{+ & \N{ft.sweep.m0.t06.tau} & \N{ft.sweep.m0.t06.tpf} & \N{ft.sweep.m0.t06.acc} & \N{ft.sweep.m0.t06.wb} \\+}
+{+ & \N{ft.sweep.m0.t055.tau} & \N{ft.sweep.m0.t055.tpf} & \N{ft.sweep.m0.t055.acc} & \N{ft.sweep.m0.t055.wb} \\+}
+{+\addlinespace+}
+{+M1 & \N{ft.sweep.m1.t095.tau} & \N{ft.sweep.m1.t095.tpf} & \N{ft.sweep.m1.t095.acc} & \N{ft.sweep.m1.t095.wb} \\+}
+{+ & \N{ft.sweep.m1.t09.tau} & \N{ft.sweep.m1.t09.tpf} & \N{ft.sweep.m1.t09.acc} & \N{ft.sweep.m1.t09.wb} \\+}
+{+ & \N{ft.sweep.m1.t08.tau} & \N{ft.sweep.m1.t08.tpf} & \N{ft.sweep.m1.t08.acc} & \N{ft.sweep.m1.t08.wb} \\+}
+{+ & \N{ft.sweep.m1.t07.tau} & \N{ft.sweep.m1.t07.tpf} & \N{ft.sweep.m1.t07.acc} & \N{ft.sweep.m1.t07.wb} \\+}
+{+\addlinespace+}
+{+M2 & \N{ft.sweep.m2.t095.tau} & \N{ft.sweep.m2.t095.tpf} & \N{ft.sweep.m2.t095.acc} & \N{ft.sweep.m2.t095.wb} \\+}
+{+ & \N{ft.sweep.m2.t09.tau} & \N{ft.sweep.m2.t09.tpf} & \N{ft.sweep.m2.t09.acc} & \N{ft.sweep.m2.t09.wb} \\+}
+{+ & \N{ft.sweep.m2.t08.tau} & \N{ft.sweep.m2.t08.tpf} & \N{ft.sweep.m2.t08.acc} & \N{ft.sweep.m2.t08.wb} \\+}
+{+ & \N{ft.sweep.m2.t07.tau} & \N{ft.sweep.m2.t07.tpf} & \N{ft.sweep.m2.t07.acc} & \N{ft.sweep.m2.t07.wb} \\+}
+{+\bottomrule+}
+{+\end{tabular}+}
+{+\caption{Threshold sweep on Spanish MGSM (\N{nld.design.items} problems; final-answer extractor). Tokens: tokens per pass. Breaks: word breaks per 100 words. The $\tau = 0.9$ rows are those of Table~\ref{tab:finetune}.}+}
+{+\label{tab:sweep}+}
+{+\end{table}+}
+
+\paragraph{FLORES+.}
+Many outputs open with a label line, a first line that only announces the translation; the extracted score skips label lines and preambles.
+Into Spanish, M1 and M2 change extracted chrF++ against M0 by \N{ft.dchrf.m1.est} \N{ft.dchrf.m1.ci} and \N{ft.dchrf.m2.est} \N{ft.dchrf.m2.ci}; by the first line, the change is \N{ft.dchrf.first.m1.est} \N{ft.dchrf.first.m1.ci} and \N{ft.dchrf.first.m2.est} \N{ft.dchrf.first.m2.ci}.

@@ -1,0 +1,4 @@
+# Local snapshots taken before each round of edits; git history holds the versions from 2026-12-11.
+_backup/
+# Page renders for reviewers; rebuilt by `python analysis/render_for_review.py` and pymupdf.
+reviews/material/page-*.png
