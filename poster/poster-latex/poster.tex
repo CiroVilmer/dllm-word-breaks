@@ -1,0 +1,328 @@
+% ---------------------------------------------------------------------------
+% Póster A0 · ¿Increíblemente rápido o sorprendíblemente roto? El español en dLLMs
+% Procesamiento de Lenguaje Natural · UdeSA · 2026
+% Ciro Vilmer · Baltasar Oostdijk · Lorenzo Door · Franco Sandri
+%
+% Compilar con XeLaTeX (usa fontspec y las fuentes de ./fonts):
+%   latexmk -xelatex poster.tex
+% En Overleaf: Menu -> Compiler -> XeLaTeX.
+%
+% Diagramación: cada bloque se ubica con coordenadas absolutas en "px" de un
+% lienzo de 1682 x 2378 (1 px = 0,5 mm, así 1682 px = 841 mm = ancho A0).
+% Para mover un bloque, cambiá sus coordenadas (x, y) en \bloque{x}{y}{ancho}.
+% ---------------------------------------------------------------------------
+\documentclass{article}
+\usepackage[paperwidth=841mm,paperheight=1189mm,margin=0mm]{geometry}
+\usepackage{fontspec}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+
+% ---------- Unidades y fuentes ----------
+\newlength{\px}\setlength{\px}{0.5mm}
+\newcommand{\fs}[2]{\fontsize{#1\px}{#2\px}\selectfont}
+
+\setmainfont{Inter}[Path=fonts/, Extension=.otf,
+  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
+\newfontfamily\serif{SourceSerif4}[Path=fonts/, Extension=.ttf,
+  UprightFont=*-Regular, BoldFont=*-Bold, ItalicFont=*-Italic, BoldItalicFont=*-BoldItalic]
+\newfontfamily\interbold{Inter-Bold.otf}[Path=fonts/] % para ≈ dentro de títulos serif
+
+% Sin cortes de palabra, como en la versión web; párrafos justificados.
+\hyphenpenalty=10000 \exhyphenpenalty=10000
+\setlength{\parindent}{0pt}
+\frenchspacing
+\setlength{\emergencystretch}{3em}
+
+% ---------- Paleta A: azul tinta + naranja (español) + gris (inglés) ----------
+\definecolor{azul}{HTML}{1E3A5F}      % estructura
+\definecolor{tinta}{HTML}{142B47}     % subtítulos
+\definecolor{azulmedio}{HTML}{2A5A8C} % "sorprend"
+\definecolor{es}{HTML}{D55E00}        % español
+\definecolor{en}{HTML}{6E767E}        % inglés
+\definecolor{texto}{HTML}{1E2328}
+\definecolor{texto2}{HTML}{2B3036}
+\definecolor{cuerpo}{HTML}{3A3F45}
+\definecolor{etiqueta}{HTML}{4E545C}
+\definecolor{gris}{HTML}{6B7178}
+\definecolor{grisclaro}{HTML}{8A8F96}
+\definecolor{punto}{HTML}{9AA0A6}
+\definecolor{divisor}{HTML}{B3BECA}
+\definecolor{linea}{HTML}{E8ECF0}
+\definecolor{lineagrupo}{HTML}{C3CCD6}
+\definecolor{tintees}{HTML}{FDF1EA}
+\definecolor{tinteazul}{HTML}{EEF2F7}
+\definecolor{fondoej}{HTML}{F4F6F9}
+\definecolor{fondoF4}{HTML}{E3EBF5}
+\definecolor{cajaF4}{HTML}{CFDCEB}
+\definecolor{lineaF4}{HTML}{C9D5E3}
+\definecolor{colM2}{HTML}{FBE1D0}
+\definecolor{cruz}{HTML}{C0392B}
+
+% ---------- Estilos de texto ----------
+\newcommand{\cuerpo}{\fs{16}{19.4}\color{texto}}           % texto general
+\newcommand{\bajada}{\fs{15}{20.25}\color{cuerpo}}         % bajadas de bloque
+\newcommand{\subtitulo}[1]{{\serif\bfseries\fs{22}{25.3}\color{tinta}#1}}
+\newcommand{\rotulo}[1]{{\bfseries\fs{12}{14.4}\color{azul}#1}} % rótulos de gráficos
+
+% ---------- Primitivas de ubicación (coordenadas en px, origen arriba a la izquierda) ----------
+% \bloque{x}{y}{ancho}{contenido}: caja de texto anclada por su esquina superior izquierda
+\newcommand{\bloque}[4]{%
+  \node[anchor=north west,inner sep=0pt,outer sep=0pt] at (#1\px,-#2\px)
+    {\begin{minipage}[t]{#3\px}\vspace{0pt}#4\end{minipage}};}
+% \imagen{x}{y}{ancho}{alto}{archivo}
+\newcommand{\imagen}[5]{%
+  \node[anchor=north west,inner sep=0pt] at (#1\px,-#2\px)
+    {\includegraphics[width=#3\px,height=#4\px]{#5}};}
+% \rect{x}{y}{ancho}{alto}{color}
+\newcommand{\rect}[5]{\fill[#5] (#1\px,-#2\px) rectangle ++(#3\px,-#4\px);}
+% \numpanel{x}{y}{número}{título}
+\newcommand{\numpanel}[4]{%
+  \node[circle,fill=azul,minimum size=32\px,inner sep=0pt] at (#1\px+16\px,-#2\px-16\px)
+    {\color{white}\bfseries\fs{17}{17}#3};
+  \node[anchor=west,inner sep=0pt] at (#1\px+44\px,-#2\px-16\px)
+    {\serif\bfseries\fs{28}{30.8}\color{texto}#4};}
+% \destacado{x}{y}{ancho}{color}{grosor}{contenido}: recuadro con línea vertical a la izquierda
+\newcommand{\destacado}[6]{%
+  \node[anchor=north west,inner sep=0pt] (d) at (#1\px+#5\px+12\px,-#2\px-4\px)
+    {\begin{minipage}[t]{\dimexpr #3\px-#5\px-12\px\relax}\vspace{0pt}#6\end{minipage}};
+  \fill[#4] (#1\px,-#2\px) rectangle ([yshift=-4\px]d.south west -| {#1\px+#5\px,0});}
+% \rotulografico{x}{y}{ancho}{texto}: rótulo con línea azul debajo
+\newcommand{\rotulografico}[4]{%
+  \bloque{#1}{#2}{#3}{\rotulo{#4}}
+  \fill[azul] (#1\px,-#2\px-18\px) rectangle ++(#3\px,-2\px);}
+
+% Celdas numéricas de la tabla del panel 2: valor MGSM arriba, IFEval abajo (en gris)
+\newcommand{\dos}[2]{#1\\[-0.15em]{\color{gris}#2}}
+
+\begin{document}
+\begin{tikzpicture}[remember picture,overlay,shift={(current page.north west)}]
+
+% =========================================================================
+% ENCABEZADO
+% =========================================================================
+\bloque{44}{28}{1303}{\bfseries\fs{14}{17}\color{azul}\addfontfeature{LetterSpace=8}%
+  PROCESAMIENTO DE LENGUAJE NATURAL · LUCIANO DEL CORRO · 2026}
+\bloque{44}{51}{1303}{\serif\bfseries\fs{50}{54}\color{texto}%
+  ¿Increíblemente rápido o {\color{azulmedio}sorprend}{\color{es}íblemente} roto?}
+\bloque{44}{111}{1303}{\serif\bfseries\fs{36}{39.6}\color{texto}El español en dLLMs}
+\bloque{44}{157}{1093}{\raggedright\serif\fs{19}{25.08}\color{texto2}%
+  Para acelerar la inferencia, los dLLMs revelan varios tokens por paso, muestreados de forma
+  condicionalmente independiente. Medimos cuántas palabras se rompen en español, un idioma de alta
+  fertilidad, y si la culpa es del planner o del modelo.}
+\imagen{1498}{32}{140}{101}{figuras/logo_udesa.png}
+\bloque{1377}{157}{261}{\raggedleft\bfseries\fs{18}{25}\color{texto}%
+  Ciro Vilmer {\mdseries\color{punto}·} Baltasar Oostdijk\\
+  Lorenzo Door {\mdseries\color{punto}·} Franco Sandri}
+\rect{44}{239}{1594}{4}{azul}
+
+% =========================================================================
+% PANEL 1 · Rápidos en inglés, rotos en español
+% =========================================================================
+\numpanel{44}{255}{1}{Rápidos en inglés, rotos en español}
+\rect{574}{297}{2}{620}{divisor}
+\rect{1106}{297}{2}{620}{divisor}
+
+% --- Bloque 1: Cada token se elige sin mirar a los demás
+\bloque{44}{297}{514}{\subtitulo{Cada token se elige sin mirar a los demás}}
+\bloque{44}{331}{514}{\bajada Un \textbf{planner} es la regla que decide qué tokens revela el dLLM en
+  cada paso: puede elegir los más seguros, ir de izquierda a derecha o cuidar que no se mezclen piezas
+  de una misma palabra. Cuantos más tokens revela por paso, más rápido termina, pero más arriesga.}
+\imagen{44}{421}{514}{181}{figuras/ar_vs_dllm.png}
+\bloque{44}{611}{514}{\cuerpo Los tokens de un mismo paso se muestrean de
+  \textbf{p(x\textsubscript{i}|c)·p(x\textsubscript{j}|c)}, como si fueran independientes, y no de la
+  conjunta \textbf{p(x\textsubscript{i}, x\textsubscript{j}|c)}. Si el modelo duda entre dos palabras,
+  puede mezclarlas.}
+% Ejemplo de tokens
+\fill[fondoej,rounded corners=8\px] (44\px,-686\px) rectangle ++(514\px,-231\px);
+\foreach \x/\pos in {58/1,229/2,400/3}{
+  \node[anchor=south,inner sep=0pt] at (\x\px+72\px,-716\px) {\fs{12.5}{14}\color{gris}posición \pos};}
+\newcommand{\chip}[5]{% x, y, color, token, prob
+  \fill[#3,rounded corners=6\px] (#1\px,-#2\px) rectangle ++(144\px,-38\px);
+  \node[anchor=west,inner sep=0pt] at (#1\px+11\px,-#2\px-19\px) {\color{white}\bfseries\fs{17}{17}#4};
+  \node[anchor=east,inner sep=0pt] at (#1\px+133\px,-#2\px-19\px) {\color{white}\fs{17}{17}#5};}
+\newcommand{\fantasma}[4]{% x, y, token, prob
+  \draw[punto!60,dashed,line width=1.2\px,rounded corners=6\px] (#1\px,-#2\px) rectangle ++(144\px,-36\px);
+  \node[anchor=west,inner sep=0pt] at (#1\px+11\px,-#2\px-18\px) {\color{grisclaro}\fs{17}{17}#3};
+  \node[anchor=east,inner sep=0pt] at (#1\px+133\px,-#2\px-18\px) {\color{grisclaro}\fs{17}{17}#4};}
+\chip{58}{722}{azul}{sorprend}{0,55}
+\chip{229}{722}{es}{íble}{0,52}
+\chip{400}{722}{es}{mente}{0,99}
+\fantasma{58}{766}{incre}{0,45}
+\fantasma{229}{766}{ente}{0,48}
+\node[inner sep=0pt] at (215\px,-764\px) {\color{grisclaro}\fs{22}{22}+};
+\node[inner sep=0pt] at (386\px,-764\px) {\color{grisclaro}\fs{22}{22}+};
+\node[inner sep=0pt] at (301\px,-836\px) {\serif\bfseries\fs{38}{41.8}\color{texto}%
+  = {\color{azulmedio}sorprend}{\color{es}íblemente} {\bfseries\fs{28}{28}\color{cruz}\interbold ✗}};
+\node[inner sep=0pt,align=center,font=\fs{13}{16},text=gris] at (301\px,-885\px) {%
+  Ejemplo ilustrativo. Cada posición elige su token más probable por separado:\\
+  \textit{increíblemente} y \textit{sorprendentemente} son válidas; la mezcla, no.};
+
+% --- Bloque 2: El español es más fértil y tarda más
+\bloque{594}{297}{495}{\subtitulo{El español es más fértil y tarda más}}
+\bloque{594}{331}{495}{\bajada Comparamos \textbf{Qwen2.5-7B} (AR) con \textbf{Fast-dLLM v2}, el mismo
+  Qwen re-entrenado para generar como dLLM. Misma base y tokenizador.}
+\imagen{594}{381}{495}{160}{figuras/fertilidad.pdf}
+\imagen{594}{550}{495}{277}{figuras/velocidad.pdf}
+\destacado{594}{836}{495}{es}{5}{%
+  {\serif\bfseries\fs{26}{29.9}\color{texto}{\color{en}2,2×} en inglés y {\color{es}1,5×} en español}\par
+  \vspace{3\px}\cuerpo veces más rápido que Qwen generando de a una pregunta (batch\_size=1). En español,
+  la ventaja se achica.}
+
+% --- Bloque 3: Más paralelo, más roto
+\bloque{1126}{297}{512}{\subtitulo{Más paralelo, más roto}}
+\bloque{1126}{331}{512}{\bajada Subimos \textbf{k} (de 1 a 8), la cantidad de tokens que revela por
+  paso, en matemática (MGSM), traducción (FLORES+) e instrucciones (IFEval).}
+\imagen{1126}{380}{512}{398}{figuras/paralelismo_k.pdf}
+\destacado{1126}{787}{512}{es}{5}{%
+  {\serif\bfseries\fs{26}{29.12}\color{texto}+7,7 palabras rotas cada 100 en español}\par
+  \vspace{3\px}\cuerpo que en inglés, al pasar de k = 1 a k = 4. Con k = 4 el español conserva el
+  \textbf{20~\%} de sus aciertos en matemática; el inglés, el 54\textbf{\%}.}
+
+% =========================================================================
+% PANEL 2 · El problema es el modelo, no el planner
+% =========================================================================
+\rect{44}{929}{1594}{2}{divisor}
+\rect{841}{945}{2}{636}{divisor}
+\numpanel{44}{945}{2}{El problema es el modelo, no el planner}
+
+% Tabla de planners: columnas en x = 44 (planner), 333 (tarea), 396/466 (tokens es/en),
+% 537/608 (rotas es/en), 679/750 (aciertos es/en). Filas de 50 px desde y = 1053.
+\foreach \x in {396,537,679}{\rect{\x}{1030}{71}{321}{tintees}}
+\rect{44}{1202}{777}{50}{tinteazul}
+\rect{44}{1006}{777}{2}{azul}
+\foreach \x/\t in {396/{Tokens por paso},537/{Palabras rotas c/100},679/{Aciertos (\%)}}{
+  \node[inner sep=0pt] at (\x\px+71\px,-1019\px) {\rotulo{\fs{11.5}{13.8}\t}};
+  \fill[lineagrupo] (\x\px+3\px,-1030\px) rectangle ++(136\px,-1\px);}
+\node[anchor=west,inner sep=0pt] at (49\px,-1042\px) {\rotulo{\fs{11.5}{13.8}Planner}};
+\node[anchor=west,inner sep=0pt] at (338\px,-1042\px) {\rotulo{\fs{11.5}{13.8}Tarea}};
+\foreach \x/\t in {396/español,466/inglés,537/español,608/inglés,679/español,750/inglés}{
+  \node[anchor=east,inner sep=0pt] at (\x\px+66\px,-1042\px) {\rotulo{\fs{11.5}{13.8}\t}};}
+\rect{44}{1052}{777}{1.5}{azul}
+% \fila{y}{nombre}{definición}{tok es}{tok en}{rot es}{rot en}{acc es}{acc en}{estilo}
+\newcommand{\fila}[9]{%
+  \node[anchor=north west,inner sep=0pt] at (49\px,-#1\px-5\px)
+    {\begin{minipage}[t]{280\px}\vspace{0pt}{\bfseries\fs{14}{17}\estilo #2}\\[1\px]{\fs{12}{15.6}\color{gris}#3}\end{minipage}};
+  \node[anchor=north west,inner sep=0pt] at (338\px,-#1\px-5\px)
+    {\begin{minipage}[t]{55\px}\vspace{0pt}\fs{11.5}{17.8}\color{gris}MGSM\\IFEval\end{minipage}};
+  \foreach \x/\v in {396/#4,466/#5,537/#6,608/#7,679/#8,750/#9}{
+    \node[anchor=north east,inner sep=0pt] at (\x\px+66\px,-#1\px-5\px)
+      {\begin{minipage}[t]{60\px}\vspace{0pt}\raggedleft\fs{14}{20.3}\estilonum\v\end{minipage}};}
+  \fill[linea] (44\px,-#1\px-49\px) rectangle ++(777\px,-1\px);}
+\newcommand{\estilo}{\color{texto}}\newcommand{\estilonum}{\color{texto}}
+\fila{1053}{top-k}{Los 4 tokens más seguros, estén donde estén.}{\dos{3,51}{3,54}}{\dos{3,50}{3,53}}{\dos{7,24}{11,00}}{\dos{0,33}{0,62}}{\dos{12,0}{30,5}}{\dos{41,5}{42,4}}
+\fila{1103}{control al azar}{Tantos como \textit{one-per-word}, pero al azar.}{\dos{3,15}{2,75}}{\dos{3,45}{3,27}}{\dos{5,82}{8,08}}{\dos{0,36}{0,59}}{\dos{17,0}{28,9}}{\dos{42,5}{43,8}}
+\fila{1152}{one-per-word}{Máximo un token por palabra en cada paso.}{\dos{3,20}{3,21}}{\dos{3,45}{3,33}}{\dos{1,78}{3,60}}{\dos{0,05}{0,20}}{\dos{16,5}{28,9}}{\dos{43,5}{44,0}}
+\renewcommand{\estilonum}{\color{texto}\bfseries}
+\fila{1202}{PARD {\mdseries\fs{12}{14}\color{gris}($\tau$ = 0,9)}}{En orden, si la confianza supera el umbral.}{\dos{1,75}{1,46}}{\dos{2,24}{1,45}}{\dos{0,21}{0,38}}{\dos{0,01}{0,10}}{\dos{63,5}{51,7}}{\dos{83,5}{65,4}}
+\renewcommand{\estilonum}{\color{texto}}
+\fila{1252}{L2R}{De a un token, de izquierda a derecha.}{\dos{1,00}{1,00}}{\dos{1,00}{1,00}}{\dos{0,06}{0,22}}{\dos{0,00}{0,07}}{\dos{64,5}{52,3}}{\dos{83,0}{65,4}}
+\renewcommand{\estilo}{\color{gris}\itshape}\renewcommand{\estilonum}{\color{gris}\itshape}
+\fila{1301}{Qwen (AR)}{El modelo original, de a un token.}{\dos{1}{1}}{\dos{1}{1}}{\dos{0,05}{0,14}}{\dos{0,03}{0,34}}{\dos{75,5}{66,2}}{\dos{79,0}{74,1}}
+\rect{44}{1351}{777}{2}{azul}
+
+\destacado{44}{1382}{777}{azul}{4}{\cuerpo
+  \textbf{Cuidar las palabras funciona}, \textit{one-per-word} rompe 4 veces menos que top-k (1,8 contra
+  7,2 cada 100 en matemática). \textbf{Pero acierta lo mismo}, 16,5~\%, contra 17,0~\% del azar y
+  12,0~\% de top-k.\par\vspace{6\px}
+  \textbf{PARD} casi no rompe (0,2) y acierta más (63,5~\%), pero revela menos de 2 tokens por paso
+  (1,75). \textbf{Más seguro, pero más lento}, y sigue acertando menos que Qwen (75,5~\%).}
+\bloque{44}{1501}{777}{\cuerpo \textbf{Sanity check:} L2R usa los mismos pesos que PARD, pero genera
+  como un AR. Si el problema fuera el paralelismo, debería acercarse a Qwen. \textbf{No pasa,} empata
+  con PARD en matemática (64,5 contra 63,5), traducción (43,5 contra 43,1) e instrucciones (52,3 contra
+  51,7). \textbf{La caída ya está sin paralelismo} y una posible causa es que Fast-dLLM se convirtió con
+  datos solo en inglés.}
+
+% =========================================================================
+% PANEL 3 · Con datos en español, el paralelismo no castiga
+% =========================================================================
+\numpanel{863}{945}{3}{Con datos en español, el paralelismo no castiga}
+\bloque{863}{985}{775}{\bajada \textbf{Nemotron-Labs-Diffusion 3B} (NVIDIA) es un dLLM entrenado en
+  varios idiomas, español incluido. Sus \textbf{mismos pesos} generan como AR o como dLLM, lo que
+  permite realizar una comparación más limpia.}
+\imagen{863}{1033}{775}{352}{figuras/nemotron.pdf}
+\destacado{863}{1393}{775}{es}{5}{%
+  {\serif\bfseries\fs{30}{33.6}\color{texto}85,5 {\interbold ≈} 86,0}\par
+  \vspace{3\px}\cuerpo En español, Nemotron con PARD acierta lo mismo que su propio modo AR. La brecha
+  con el inglés cae de 21,5 puntos (Fast-dLLM) a 4 puntos.}
+\destacado{863}{1486}{775}{azul}{4}{\cuerpo Revelar muchos tokens por paso todavía tiene un costo. Con
+  k = 4 el español pierde 15 puntos y el inglés 10,5. Aun así, Nemotron rompe menos palabras que
+  Fast-dLLM (2,8 cada 100 contra 7,2).}
+\bloque{863}{1538}{775}{\cuerpo \textbf{En los otros idiomas pasa lo mismo}, PARD ≈ AR en 7 de los 8
+  idiomas bien representados en sus datos. Lo que queda: el español necesita \textbf{30~\% más pasos por
+  palabra} que el inglés (1,32 contra 1,01).}
+
+% =========================================================================
+% PANEL 4 · Podemos especializar Nemotron en español
+% =========================================================================
+\rect{44}{1593}{1594}{2}{divisor}
+\fill[fondoF4,rounded corners=10\px] (44\px,-1607\px) rectangle ++(1594\px,-563\px);
+\numpanel{62}{1621}{4}{Podemos especializar Nemotron en español}
+\bloque{62}{1663}{1558}{\bajada Fine-tuning con \textbf{LoRA} sobre \textasciitilde7.200 ejemplos en
+  español, con respuestas del propio modelo. No aprende contenido nuevo, aprende a generarlo \textbf{en
+  menos pasos}.\\ \textbf{M1}: pérdida estándar (tokens tapados al azar). \textbf{M2}: pérdida alineada
+  a PARD, entrena sobre los estados que ve PARD al generar.}
+
+% Columna 1: progreso del entrenamiento
+\rotulografico{62}{1713}{605}{Tokens por paso y aciertos a lo largo del entrenamiento (MGSM-es, PARD)}
+\imagen{62}{1740}{605}{352}{figuras/finetune_progreso.pdf}
+
+% Columna 2: tabla M0 / M1 / M2 (filas de 85 px desde y = 1759)
+\rotulografico{701}{1713}{396}{Resultados en MGSM-es con PARD}
+\rect{1024}{1740}{73}{359}{colM2}
+\foreach \x/\t in {877/M0 (base),951/M1,1024/M2}{
+  \node[anchor=east,inner sep=0pt] at (\x\px+69\px,-1750\px) {\rotulo{\t}};}
+\rect{701}{1758}{396}{1.5}{azul}
+\newcommand{\filaF}[5]{% y, etiqueta, M0, M1, M2
+  \node[anchor=west,inner sep=0pt] at (705\px,-#1\px-42\px) {\fs{16}{20}\color{etiqueta}#2};
+  \node[anchor=east,inner sep=0pt] at (946\px,-#1\px-42\px) {\fs{16}{20}\color{texto}#3};
+  \node[anchor=east,inner sep=0pt] at (1020\px,-#1\px-42\px) {\fs{16}{20}\color{texto}#4};
+  \node[anchor=east,inner sep=0pt] at (1093\px,-#1\px-42\px) {\fs{16}{20}\color{texto}\bfseries #5};
+  \fill[lineaF4] (701\px,-#1\px-84\px) rectangle ++(396\px,-1\px);}
+\filaF{1759}{Aciertos (\%)}{83,5}{84,0}{84,0}
+\filaF{1844}{Tokens por paso}{2,27}{2,74}{3,08}
+\filaF{1929}{Pasos por palabra}{1,29}{1,05}{0,96}
+\filaF{2014}{Palabras rotas c/100}{0,22}{0,16}{0,23}
+\rect{701}{2099}{396}{2}{azul}
+
+% Columna 3: velocidad
+\rotulografico{1131}{1713}{489}{Tiempo por respuesta de M2 frente a M0 (menos es mejor)}
+\imagen{1131}{1743}{489}{195}{figuras/finetune_velocidad.pdf}
+\bloque{1131}{1947}{489}{\cuerpo \textbf{¿Más rápido de verdad?} M2 hace \textbf{23~\% menos pasos} por
+  respuesta. Con el adapter aparte cada paso cuesta más, pero al \textbf{fusionar sus pesos} con el
+  modelo la ventaja se nota.}
+\fill[cajaF4,rounded corners=8\px] (1131\px,-2023\px) rectangle ++(489\px,-78\px);
+\bloque{1143}{2032}{465}{\cuerpo \textbf{Alcanza con poco entrenamiento:} con solo el 25~\% (menos de
+  una pasada por los datos), M2 ya tenía el \textbf{84~\%} de su ganancia.}
+
+% Franja de resultado
+\rect{62}{2111}{5}{45}{es}
+\node[anchor=base west,inner sep=0pt] at (81\px,-2143\px) {\serif\bfseries\fs{30}{33}\color{texto}%
+  +36~\% tokens por paso, mismos aciertos};
+\node[anchor=base west,inner sep=0pt] at (686\px,-2143\px) {\fs{17}{20}\color{texto}%
+  Con M2, el español baja de 1,29 a 0,96 pasos por palabra, y su desventaja frente al inglés, de 27~\% a 16,5~\%.};
+
+% =========================================================================
+% CONCLUSIONES
+% =========================================================================
+\rect{44}{2182}{1594}{4}{azul}
+\bloque{44}{2198}{500}{\serif\bfseries\fs{24}{29}\color{azul}Conclusiones}
+\newcommand{\conclusion}[4]{% x, número, título, texto
+  \bloque{#1}{2237}{324}{{\bfseries\fs{16}{20}\color{tinta}{\color{es}#2}\, #3}\par\vspace{3\px}
+    {\fs{14.5}{19.14}\color{texto2}#4\par}}}
+\conclusion{44}{1}{El paralelismo rompe al español}{Con Fast-dLLM v2 y k = 4, el español rompe 7,7
+  palabras más cada 100 que el inglés y conserva solo el 20~\% de sus aciertos en matemática (el inglés,
+  el 54~\%).}
+\conclusion{408}{2}{El culpable es el modelo}{Cuidar las palabras no recupera aciertos, y la caída ya
+  está generando de a un token, L2R y PARD puntúan casi igual.}
+\conclusion{771}{3}{Con datos en español, no hay castigo}{Nemotron con PARD acierta en español lo mismo
+  que su propio modo AR (85,5 ≈ 86,0), y PARD ≈ AR en 7 de 8 idiomas con datos.}
+\conclusion{1135}{4}{Se puede entrenar para ir más rápido}{Un fine-tuning corto, alineado a PARD, revela
+  36~\% más tokens por paso con los mismos aciertos: hasta 1,27× más rápido con los pesos fusionados.}
+\imagen{1506}{2201}{132}{132}{figuras/qr_linktree.png}
+\node[inner sep=0pt] at (1572\px,-2343\px) {\rotulo{Código y datos}};
+
+\end{tikzpicture}
+\end{document}
