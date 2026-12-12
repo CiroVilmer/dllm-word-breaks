@@ -9,6 +9,7 @@ Reportes del experimento 3: dos adapters LoRA sobre Nemotron-Labs-Diffusion-3B, 
 | Carpeta | Qué tiene |
 |---|---|
 | `checkpoint_1/` | Reporte del checkpoint 1 (MGSM-es y MGSM-en, E7, D1, D2, D2b, timing). |
+| `checkpoint_2/` | Reporte del checkpoint 2 (E5, FLORES+ en→es): `ft-es-checkpoint-2.pdf`, figuras y scripts. |
 | `speed_options/` | Opciones para que el modelo con adapter sea más rápido: análisis sin GPU (trazas del checkpoint 1, fusión en bf16 en CPU) y el reporte `ft-es-velocidad.pdf` de la fase 1 (microbenchmark) y la fase 2 (punta a punta en la L4, B = 32 y B = 1). Sin revisión humana. |
 
-Los checkpoints 2 (E5, FLORES+ en→es) y 3 (E2, barrido de τ) van en `checkpoint_2/` y `checkpoint_3/` cuando existan.
+El checkpoint 3 (E2, barrido de τ) no tiene carpeta acá. Su resultado está en `results/ft-es/checkpoint-3/` (`RESULT.md` y `tables/`). Ese `RESULT.md` lo escribió Claude Code, no el worker, y la carpeta no tiene `DONE` ni `HUMAN_APPROVED`.

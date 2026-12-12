@@ -19,9 +19,9 @@ The measurement spec for Stage 1 and Stage 2 of the project: dLLMs vs AR models,
 | `spec-final/` | The reviewed spec. It starts from `spec-claude/`, which stays untouched; every change is in the revision log at the top of `spec-final/deviation-log.md`. |
 | `attempts/` | Earlier attempts that stopped on our side, with their redacted traces (see "Runs"). |
 | `redact_trace.py` | Removes the runner's global CLAUDE.md, emails and key-like tokens from a trace before it is committed. |
-| `run-codex.sh` | The same prompt for Codex (`gpt-5.6-sol`, xhigh), ready for Juan. Not run by us. |
-| `spec-claude/`, `spec-codex/` | Outputs of each run. Created by the scripts. |
-| `run.json`, `run-codex.jsonl` | Run metadata and traces. The Claude session trace is `~/.claude/projects/<cwd-folder>/<session_id>.jsonl`; `run.sh` prints its path. |
+| `run-codex.sh` | The same prompt for Codex (`gpt-5.6-sol`, xhigh). Written, never run. |
+| `spec-claude/` | Output of the Claude run, created by `run.sh`. There is no `spec-codex/`: the Codex run was never done. |
+| `run.json` | Run metadata. The Claude session trace is `~/.claude/projects/<cwd-folder>/<session_id>.jsonl`; `run.sh` prints its path. |
 
 The research behind the decisions is in:
 - `vault/10-research/investigations/2026-10-31-experiment-spec-research.md`

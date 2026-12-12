@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-10-25
+updated: 2026-12-12
 author: ciro
 written_by: claude-code
 tags: [meta, readme, entry-point]
@@ -16,7 +16,7 @@ Base de conocimiento compartida del proyecto de investigación sobre planners de
 
 ## Cómo navegar
 
-1. Empezá por [[project-overview]] (`50-maps/project-overview.md`): el problema, el mecanismo, las dos etapas, el estado y el próximo paso.
+1. Empezá por [[project-overview]] (`50-maps/project-overview.md`): el problema, el mecanismo, las dos etapas y el estado final (el proyecto está cerrado; el paper está en `paper-acl/`).
 2. Para el vocabulario: [[glossary]].
 3. Para decisiones tomadas: la sección "Decisiones" del log; `40-decisions/` solo para contratos de equipo (ver [[conventions]]). Para retomar trabajo de otra sesión: un prompt `open` en `70-prompts/`.
 4. Para preguntas sin resolver: [[open-questions]].

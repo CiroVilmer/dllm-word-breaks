@@ -19,10 +19,11 @@ El resultado es una página A0 (841 × 1189 mm) lista para imprimir al 100 %, si
 
 ```
 poster.tex      fuente del póster
-poster.pdf      póster compilado
 figuras/        gráficos en PDF vectorial, figura 1, logo y QR
 fonts/          Inter y Source Serif 4 (licencia SIL Open Font License 1.1)
 ```
+
+El PDF compilado que se versiona es `poster/poster_dllm.pdf`, una carpeta más arriba. Esta carpeta no tiene `poster.pdf`.
 
 ## Cómo editar
 
