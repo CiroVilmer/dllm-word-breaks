@@ -1,0 +1,118 @@
+# AI Fest demo runs (2026-12-12): L4 launch kit
+
+Demo material, **not paper data**. Two GPU jobs on the L4 VM, HUMAN-RUN:
+
+1. **Demo traces**: `configs/experiments/demo-aifest-es.yaml` (50 Spanish chat prompts of
+   `datasets/es-handwritten-v1.jsonl`, an agent draft without human review). Nemotron-Labs-Diffusion-3B
+   M0, M1, M2 at PARD tau 0.9 and M0, M2 at top-k k = 4, engine batched, **B = 1** (so a trace's `fwd`
+   index is the answer's own forwards, not the batch's), max_new_tokens 512, seed 0. 250 samples.
+2. **Fair B = 1 timing** of base vs LoRA, on the existing spec `configs/experiments/ft-es-c1-mgsm-es.yaml`,
+   the same 50 MGSM-es items, B = 1 and 2 passes as `results/ft-es/speed/phase2-b1/` (that measurement
+   had M0 and M2 only), plus M1. Five configs: M0, M1 peft-fp32, M1 merged-bf16, M2 peft-fp32,
+   M2 merged-bf16.
+
+The prose spec is **not** timed: `ft_diagnostics.py timing` needs exactly one batched cell per model key
+without `conf_scale` (`_timing_cell`), and M0 and M2 have two in `demo-aifest-es` (PARD and top-k); it
+refuses with "the spec needs exactly one batched cell of this model without conf_scale, found 2". Also
+`speed_report.py` reads MGSM datasets only.
+
+Budget: cap the VM at 4 h. Expected time [hypothesis, not measured on prose: from 4.4 s per sample for
+M0 at B = 1 on MGSM-es, `results/ft-es/speed/phase2-b1/summary.md`, and 512 new tokens at most]: the
+demo decode about 20-40 min (250 samples), the timing about 45-60 min (500 timed samples plus loads
+and warm-ups). `bench.py plan` estimates 0.11 h for the demo spec, from its fallback constants
+(2.2 s/sample PARD, 0.6 s/sample top-k), which it labels rough extrapolations. On the laptop the plan
+took 8.5 min (adapter fingerprints hashed from OneDrive); expect it to take minutes on the VM too.
+
+## VM facts
+
+- VM `cv-l4`, project `dllm-planners-baltasar`, zone `us-central1-c`; user on the VM `cvilmer`; repo at
+  `~/dllm-planners`, at commit `f881851`.
+- Weights and the M1/M2 adapters (`artifacts/ft-es/`, gitignored) were put on the VM on 2026-12-09.
+  Check them with `bench.py plan` (step 3): it recomputes the adapter fingerprints and refuses a cell
+  whose files do not match `configs/models.yaml`.
+- The VM has no git credentials: code arrives by `git bundle`.
+
+## Steps
+
+Laptop commands are for Git Bash (or PowerShell) from the repo root; on Windows give `gcloud compute scp`
+full paths and `--strict-host-key-checking=no`.
+
+### 1. Cap and start the VM (laptop)
+
+The cap is set while the VM is stopped:
+
+```
+gcloud compute instances stop cv-l4 --zone us-central1-c --project dllm-planners-baltasar
+gcloud compute instances set-scheduling cv-l4 --zone us-central1-c --project dllm-planners-baltasar --max-run-duration=4h --instance-termination-action=STOP
+gcloud compute instances start cv-l4 --zone us-central1-c --project dllm-planners-baltasar
+```
+
+### 2. Bring the code (laptop, then VM)
+
+```
+# laptop, repo root
+git bundle create demo.bundle f881851..cv/feat-nemotron-demo
+gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.bundle cvilmer@cv-l4:/home/cvilmer/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+
+# VM (gcloud compute ssh cvilmer@cv-l4 --zone us-central1-c --project dllm-planners-baltasar)
+cd ~/dllm-planners
+git fetch ~/demo.bundle cv/feat-nemotron-demo:cv/feat-nemotron-demo && git checkout cv/feat-nemotron-demo && uv sync --locked
+git log --oneline -1   # must be the bundled branch tip
+```
+
+### 3. Checks (VM, no GPU work)
+
+```
+export PATH="$HOME/.local/bin:$PATH"
+nvidia-smi   # the L4, no compute process
+uv run python scripts/bench.py plan configs/experiments/demo-aifest-es.yaml --check-prompts      # must print "no problems"
+uv run python scripts/bench.py plan configs/experiments/ft-es-c1-mgsm-es.yaml --check-prompts    # adapter fingerprints for M1/M2
+```
+
+### 4. Run, inside tmux (VM)
+
+```
+tmux new -s cv-demo
+cd ~/dllm-planners && export PATH="$HOME/.local/bin:$PATH"
+
+# 4a. demo traces first: plan, run (--max-hours 1.0), status, report, broken_words@2, rows; log in results/demo-aifest/RUNLOG.md
+GAPS_SPECS="demo-aifest-es:1.0" GAPS_OUT=results/demo-aifest bash specs/paper_gaps/run_gpu.sh
+
+# 4b. then the fair B = 1 timing (one job, five configs, two passes: given order, then reversed)
+uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml \
+  --config nemotron-labs-diffusion-3b \
+  --config nemotron-labs-diffusion-3b-ft-m1 \
+  --config nemotron-labs-diffusion-3b-ft-m1,lora_impl=merged-bf16 \
+  --config nemotron-labs-diffusion-3b-ft-m2 \
+  --config nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16 \
+  --passes 2 --batch-size 1 --limit 50 \
+  --out results/ft-es/speed/demo-b1/timing/b1.csv
+
+# 4c. then the report (CPU, tokenizer only)
+uv run python scripts/speed_report.py --timing results/ft-es/speed/demo-b1/timing/b1.csv \
+  --dataset datasets/mgsm-cot-0shot-v1-main.jsonl --out-dir results/ft-es/speed/demo-b1
+# detach: Ctrl-b then d; back: tmux attach -t cv-demo
+```
+
+`run_gpu.sh` stops at the first failed step and logs every step; it removes and rewrites
+`results/demo-aifest/GPU_DONE`. Leave `GAPS_SHUTDOWN` unset: the timing job runs after it.
+The timing job deletes an earlier `b1-manifest.json` and `b1-pass*-config*.jsonl` of the same stem when it
+starts; its manifest says `"complete": true` only at the end.
+
+Optional, on the laptop after bring-back: `phase2-b1` also passed `--reference-run
+runs/ft-es-c1-mgsm-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b32-s0` (the B = 32 bench run, present
+in the laptop's `runs/`); rerun 4c there with that flag to add `reference_run.csv`.
+
+### 5. Bring back and stop (VM, then laptop)
+
+```
+# VM
+cd ~/dllm-planners && tar czf ~/demo-aifest.tgz runs/demo-aifest-es-* results/demo-aifest-es results/demo-aifest results/ft-es/speed/demo-b1
+
+# laptop, repo root
+gcloud compute scp cvilmer@cv-l4:/home/cvilmer/demo-aifest.tgz C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+tar xzf demo-aifest.tgz && rm demo-aifest.tgz
+gcloud compute instances stop cv-l4 --zone us-central1-c --project dllm-planners-baltasar
+```
+
+Stop the VM also on any blocker, before asking. Package the result as an add-on to the v3 archive.

@@ -1,0 +1,34 @@
+# Demo for the AI Fest 2026-12-12, NOT paper data: traces of Nemotron-Labs-Diffusion-3B (M0) and our Spanish
+# LoRA adapters M1 and M2 writing Spanish prose, for the web trace viewer. No study, no preregistration, no
+# claim is read from these runs; they only feed the demo pages.
+# Prompts: datasets/es-handwritten-v1.jsonl, 50 Spanish chat prompts (`chat: true`), an agent draft
+# (author claude-code-draft) without human review. Every item is Spanish, so no `langs` key.
+# Cells, in run order (a --max-hours cap drops whole cells from the end):
+#   1-3. PARD (threshold-prefix x co-reveal) at tau = 0.9: M0 (nemotron-labs-diffusion-3b), M1 (-ft-m1),
+#        M2 (-ft-m2) (slug ptau0.9-b1);
+#   4-5. top-k k = 4, co-reveal (the default grouping): M0 and M2 (slug k4-b1).
+# Batch size 1, not the experiments' 32: at B = 32 a trace's `fwd` index is the batch's forward counter, so
+# the viewer's timeline would show the batch, not the answer; at B = 1 it is the answer's own forwards.
+# Settings: greedy, seed 0, bf16 (the registry default), engine batched, padded (the default of `batching`),
+# finished rows keep (the bench default), max_new_tokens 512 (a multiple of the block of 32), as in
+# ft-es-c1-mgsm-es.yaml and nemo-a-mgsm.yaml.
+# The adapter keys need their files in the gitignored artifacts/ft-es/: `bench.py plan` recomputes their
+# fingerprints and refuses the adapter cells without them.
+# Run (L4 VM): see specs/aifest_demo/README.md.
+# Plan: uv run python scripts/bench.py plan configs/experiments/demo-aifest-es.yaml --check-prompts
+name: demo-aifest-es
+description: Demo for the AI Fest 2026-12-12, not paper data. es-handwritten-v1 (50 Spanish chat prompts, agent draft without human review), Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.9 and M0 / M2 at top-k k=4, batched 1.
+dataset: datasets/es-handwritten-v1.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b-ft-m1
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b-ft-m2
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: topk, k: [4], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b-ft-m2
+    rate: {kind: topk, k: [4], engine: batched, batch: [1]}
