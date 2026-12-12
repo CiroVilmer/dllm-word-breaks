@@ -47,13 +47,13 @@ no problems
 - 2026-12-12T04:36:44Z END demo-aifest-es run exit=0 elapsed=4671s
 
 ```
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ptau0.9-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ptau0.9-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-k4-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-k4-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-k4-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-k4-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-k4-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-k4-b1-s0
-  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ar-ar-b1-s0  /home/cirov/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ar-ar-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ptau0.9-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ptau0.9-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-ptau0.9-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-ptau0.9-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-k4-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-k4-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-k4-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m2-k4-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-k4-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ft-m1-k4-b1-s0
+  50/50   demo-aifest-es-nemotron-labs-diffusion-3b-ar-ar-b1-s0  ~/dllm-planners/runs/demo-aifest-es-nemotron-labs-diffusion-3b-ar-ar-b1-s0
 done 350/350 samples
 ```
 

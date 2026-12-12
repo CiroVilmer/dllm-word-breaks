@@ -51,7 +51,7 @@ expect it to take minutes on the VM too.
 ## Steps
 
 Laptop commands are for Git Bash (or PowerShell) from the main checkout root,
-`C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners` (the bundle is created there and copied from
+`<main-checkout>` (the bundle is created there and copied from
 there; the archive is copied back there); on Windows give `gcloud compute scp` full paths and
 `--strict-host-key-checking=no`.
 
@@ -68,9 +68,9 @@ gcloud compute instances start cv-l4 --zone us-central1-c --project dllm-planner
 ### 2. Bring the code (laptop, then VM)
 
 ```
-# laptop, main checkout root (C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners)
+# laptop, main checkout root (<main-checkout>)
 git bundle create demo.bundle f881851..cv/feat-nemotron-demo
-gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.bundle cirov@cv-l4:/home/cirov/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+gcloud compute scp <main-checkout>/demo.bundle cirov@cv-l4:/home/cirov/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 
 # VM (gcloud compute ssh cirov@cv-l4 --zone us-central1-c --project dllm-planners-baltasar)
 cd ~/dllm-planners
@@ -176,8 +176,8 @@ in the laptop's `runs/`); rerun 4c there with that flag to add `reference_run.cs
 # VM
 cd ~/dllm-planners && tar czf ~/demo-aifest.tgz runs/demo-aifest-es-* results/demo-aifest-es results/demo-aifest results/ft-es/speed/demo-b1 configs/experiments/demo-aifest-es.yaml
 
-# laptop, main checkout root (C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners)
-gcloud compute scp cirov@cv-l4:/home/cirov/demo-aifest.tgz C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+# laptop, main checkout root (<main-checkout>)
+gcloud compute scp cirov@cv-l4:/home/cirov/demo-aifest.tgz <main-checkout>/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 tar xzf demo-aifest.tgz && rm demo-aifest.tgz
 gcloud compute instances stop cv-l4 --zone us-central1-c --project dllm-planners-baltasar
 ```

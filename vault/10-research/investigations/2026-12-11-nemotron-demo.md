@@ -20,7 +20,7 @@ Qué hace falta para que la app del proyecto de ingeniería muestre Nemotron-Lab
 
 ## Restricción de esta noche
 
-`gcloud compute instances list --project dllm-planners-baltasar` falla: el token de `cvilmer@udesa.edu.ar` pide `gcloud auth login`, que es interactivo `[medido: 2026-12-12 02:14Z]`. El handoff dice que en ese caso se planifica y se programa sin la VM, así que la fase 1 sale de las corridas que ya están en el laptop.
+`gcloud compute instances list --project dllm-planners-baltasar` falla: el token de la cuenta de gcloud pide `gcloud auth login`, que es interactivo `[medido: 2026-12-12 02:14Z]`. El handoff dice que en ese caso se planifica y se programa sin la VM, así que la fase 1 sale de las corridas que ya están en el laptop.
 
 > **Actualización (2026-12-12 ~02:37Z):** Ciro hizo `gcloud auth login` y la fase 2 corrió esta misma noche en `cv-l4`. Lo que salió está en el log de la sesión ([[2026-12-12-ciro-nemotron-demo]]).
 
