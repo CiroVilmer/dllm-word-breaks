@@ -131,7 +131,7 @@ Never:
 
 ## Language
 
-English: code, comments, commits, PRs, issues, these root docs, vault folder/file names, frontmatter keys and values. Exception: `README.md` is in Spanish (the default); `README.en.md` is its English version. Keep both in sync whenever either changes. Spanish: vault note content (technical terms stay English). Reply to the human in the language they use.
+English: code, comments, commits, PRs, issues, these root docs, vault folder/file names, frontmatter keys and values. Exception: `README.md` is in English (the default); `README.es.md` is its Spanish version. Keep both in sync whenever either changes. Spanish: vault note content (technical terms stay English). Reply to the human in the language they use.
 
 ## Vault writing
 

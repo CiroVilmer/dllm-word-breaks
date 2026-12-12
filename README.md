@@ -1,102 +1,104 @@
 # dllm-planners
 
-**Español** | [English](README.en.md)
+**English** · [Español](README.es.md)
 
-Investigación en la Universidad de San Andrés (UDESA) sobre **planners** para modelos de lenguaje de difusión enmascarada (dLLMs). Un dLLM escribe una secuencia en pasos de desenmascarado, y en cada paso confirma algunos de los tokens que predice. Un planner decide qué posiciones confirmar en cada paso. Este repositorio contiene el harness de decodificación, las especificaciones de los experimentos y sus resultados, el paper que reporta el estudio y las notas que lo respaldan.
+Research at Universidad de San Andrés (UDESA) on **planners** for masked diffusion language models (dLLMs). A dLLM writes a sequence in denoising steps, and each step commits some of the tokens it predicts. A planner decides which positions to commit at each step. This repository holds the decoding harness, the experiment specs and their results, the paper that reports the study, and the notes behind it.
 
-También hay una aplicación web para navegar las trazas de decodificación y los resultados: [`web/`](web/)
+There is also a web app to browse decoding traces and results: [`web/`](web/)
 
-## La pregunta
+## The question
 
-Los tokens confirmados en el mismo paso se predicen sin verse entre sí. Cuando dos de ellos son fragmentos de una misma palabra, pueden no encajar, y la salida contiene entonces una cadena que no es una palabra: una **ruptura de palabra** (*word break*). Las palabras en español se dividen en más tokens que las del inglés (el paper lo mide sobre las referencias de FLORES+), así que el estudio pregunta si la decodificación en paralelo rompe más palabras en español que en inglés, qué decisiones del planner lo causan y si un cambio de planner lo reduce.
+Tokens committed in the same step are predicted without seeing each other. When two of them are pieces of one word, they may not fit together, and the output then contains a string that is not a word: a **word break**. Spanish words split into more tokens than English words do (the paper measures this on the FLORES+ references), so the study asks whether parallel decoding breaks more Spanish words than English ones, which planner choices cause it, and whether a change of planner reduces it.
 
-## El estudio
+## The study
 
-El paper compara los mismos ítems en español y en inglés en tres benchmarks: MGSM (matemática), FLORES+ (traducción) e IFEval (seguimiento de instrucciones).
+The paper compares the same items in Spanish and English on three benchmarks: MGSM (math), FLORES+ (translation) and IFEval (instruction following).
 
-- **Modelos.** Fast-dLLM v2 7B, un dLLM convertido desde Qwen2.5-7B-Instruct, es el modelo principal. Qwen2.5-7B-Instruct, el modelo autorregresivo (AR) del que se convirtió, es el control. Nemotron-Labs-Diffusion-3B, que decodifica en modo AR o en modo difusión, y LLaDA-8B agregan comparaciones.
-- **Planners.** Cuatro planners en dos familias. Orden por confianza: top-k, que confirma las k posiciones más seguras en cada paso (k = 1, 2 y 4 en los resultados principales), y una regla de umbral con tau = 0.9. Orden del texto: L2R, que confirma una posición por paso de izquierda a derecha, y PARD, que confirma desde la izquierda, varios tokens a la vez cuando el modelo está seguro.
-- **Medidas.** Rupturas de palabra por cada 100 palabras, con un detector basado en reglas que verifica las palabras de varios tokens contra diccionarios ortográficos y una lista de frecuencias de palabras; exactitud en los benchmarks; y tokens por pasada hacia adelante, contando las pasadas dentro del bucle de decodificación.
+- **Models.** Fast-dLLM v2 7B, a dLLM converted from Qwen2.5-7B-Instruct, is the main model. Qwen2.5-7B-Instruct, the autoregressive (AR) model it was converted from, is the control. Nemotron-Labs-Diffusion-3B, which decodes in AR or in diffusion mode, and LLaDA-8B add comparisons.
+- **Planners.** Four planners in two families. Confidence order: top-k, which commits the k most confident positions per step (k = 1, 2 and 4 in the main results), and a threshold rule with tau = 0.9. Text order: L2R, which commits one position per step from the left, and PARD, which commits from the left, several tokens at a time when the model is confident.
+- **Measures.** Word breaks per 100 words, from a rule-based detector that checks multi-token words against spelling dictionaries and a word-frequency list; benchmark accuracy; and tokens per forward pass, with forward passes counted inside the decoding loop.
 
-## Resultados
+## Findings
 
-Los resultados que siguen son del paper. El paper da los intervalos, las condiciones y los análisis en [`paper-acl/sections/`](paper-acl/sections/).
+The results below are the paper's. The paper gives the intervals, the conditions and the analyses in [`paper-acl/sections/`](paper-acl/sections/).
 
-- **El español rompe más palabras con un token por paso.** Con orden por confianza, Fast-dLLM v2 escribe 2.36 rupturas de palabra por cada 100 palabras en español, contra 0.14 por cada 100 en inglés, con un token por paso.
-- **Un k = 4 fijo amplía la diferencia.** Cuando k pasa de 1 a 4, la tasa en español sube 7.75 más por cada 100 palabras que la tasa en inglés. Ambas tasas crecen por un factor parecido (4.48 y 4.28), así que la mayor subida en español sale de su tasa más alta con k = 1. El paper fijó este contraste antes de las corridas principales y lo trata como exploratorio. Con la regla de umbral del ajuste de velocidad del modelo, el paper no detecta esa diferencia (+0.16 por cada 100 palabras).
-- **Dos cambios en la decodificación bajan la tasa en español.** Con dos tokens por paso, una regla que nunca confirma juntos dos fragmentos de una misma palabra predicha deja 3.91 rupturas en español por cada 100 palabras, contra 8.65 cuando la misma regla sigue fronteras de palabra desplazadas un token. Confirmar de izquierda a derecha acerca las rupturas en español al nivel del control AR. El paper plantea como hipótesis que el orden de confirmación es una segunda causa de las rupturas.
-- **La mayor parte de la brecha de MGSM en español ya está con un token por pasada.** Con un token por pasada y confirmaciones de izquierda a derecha, Fast-dLLM v2 saca 18.5 puntos menos en MGSM en español que en inglés (extractor estándar). Esa brecha es de 10.0 a 15.0 puntos mayor que la del control AR, según el extractor de respuestas; el paper lee el signo de este ensanchamiento, no su tamaño.
-- **Nemotron tiene una brecha pequeña en modo difusión.** Nemotron-Labs-Diffusion-3B, entrenado para difusión con muchos más datos, tiene una brecha pequeña y no se detecta pérdida de exactitud en modo difusión en diez idiomas.
-- **Un fine-tune pequeño en español confirma más tokens por pasada.** Adaptadores de bajo rango entrenados en español suben los tokens por pasada de Nemotron en MGSM un 36 % en español, y casi lo mismo en inglés, sin cambio de exactitud detectable. Es un piloto (una semilla, una tarea, un protocolo que nunca se congeló), y sus controles no descartan una pérdida de calidad.
+- **Spanish breaks more words at one token per step.** With confidence order, Fast-dLLM v2 writes 2.36 word breaks per 100 Spanish words against 0.14 per 100 English words, at one token per step.
+- **A fixed k = 4 widens the difference.** When k goes from 1 to 4, the Spanish rate rises 7.75 more per 100 words than the English rate. Both rates grow by a similar factor (4.48 and 4.28), so the larger Spanish rise comes from its higher rate at k = 1. The paper fixed this contrast before the main runs and treats it as exploratory. Under the threshold rule of the model's speed setting, the paper detects no such difference (+0.16 per 100 words).
+- **Two decoding changes lower the Spanish rate.** At two tokens per step, a rule that never commits two pieces of one predicted word together leaves 3.91 Spanish breaks per 100 words, against 8.65 when the same rule follows word boundaries shifted by one token. Committing from the left brings Spanish breaks close to the level of the AR control. The paper hypothesizes that commit order is a second cause of the breaks.
+- **Most of the Spanish MGSM gap is already there at one token per pass.** With one token per pass and left-to-right commits, Fast-dLLM v2 scores 18.5 points lower on MGSM in Spanish than in English (standard extractor). That gap is 10.0 to 15.0 points wider than the AR control's, depending on the answer extractor; the paper reads the sign of this widening, not its size.
+- **Nemotron has a small gap in diffusion mode.** Nemotron-Labs-Diffusion-3B, trained for diffusion on far more data, has a small gap and no detectable accuracy loss in diffusion mode across ten languages.
+- **A small Spanish fine-tune commits more tokens per pass.** Low-rank adapters trained on Spanish raise Nemotron's tokens per pass on MGSM by 36% in Spanish, and almost as much in English, with no detectable accuracy change. This is a pilot (one seed, one task, a protocol that was never frozen), and its checks do not rule out a quality loss.
 
-El paper cierra con tres prácticas: evaluar en más de un idioma, reportar un control de forma de palabra junto a la exactitud, y variar por separado el orden de las confirmaciones y el número de tokens por paso al comparar planners.
+The paper ends with three practices: evaluate in more than one language, report a word-form check beside accuracy, and vary the order of commits and the number of tokens per step separately when comparing planners.
 
-## Límites
+## Limits
 
-La sección de limitaciones del paper ([`paper-acl/sections/09-limitations.tex`](paper-acl/sections/09-limitations.tex)) enumera más. Los principales:
+The paper's limitations section ([`paper-acl/sections/09-limitations.tex`](paper-acl/sections/09-limitations.tex)) lists more. The main ones:
 
-- El detector de rupturas es basado en reglas y no se verificó contra etiquetas humanas. Por eso el paper trata el contraste principal como exploratorio.
-- Con k = 4, la segunda pasada de cada subbloque de 8 posiciones confirma toda posición que quede enmascarada. Es una sonda de paralelismo forzado, no un decodificador en uso. El paper usó un solo umbral y una sola ventana para Fast-dLLM v2.
-- El estudio de rupturas cubre dos idiomas, así que no separa el español de su tokenización. La definición de palabra falla para chino, japonés y tailandés.
-- Los intervalos cubren solo el muestreo de ítems. Las corridas son greedy, con una semilla.
-- Los modelos comparados difieren en tamaño, modelo de origen, datos y tokenizador, así que cada contraste mezcla varias diferencias.
-- Las pasadas hacia adelante no son tiempo. En la única comparación de tiempo de reloj con un modelo AR (una corrida, 48 ítems, tamaño de lote 16), Fast-dLLM v2 con la regla de umbral corrió 1.00 veces tan rápido como Qwen2.5-7B-Instruct en inglés y 0.69 veces en español.
+- The word-break detector is rule-based and has not been checked against human labels. The paper treats the main contrast as exploratory for that reason.
+- At k = 4 the second pass of each 8-position sub-block commits every position still masked. It is a probe of forced parallelism, not a decoder in use. The paper ran one threshold and one window for Fast-dLLM v2.
+- The word-break study covers two languages, so it cannot separate Spanish from its tokenization. The word definition fails for Chinese, Japanese and Thai.
+- Intervals cover item sampling only. Runs are greedy, with one seed.
+- The compared models differ in size, source model, data and tokenizer, so each contrast mixes several differences.
+- Forward passes are not time. In the one wall-clock comparison with an AR model (one run, 48 items, batch size 16), Fast-dLLM v2 with the threshold rule ran 1.00 times as fast as Qwen2.5-7B-Instruct in English and 0.69 times in Spanish.
 
-## Repositorio
+## Repository
 
-- **`src/dllm_planners/`**: el harness, un bucle de decodificación con adaptadores de modelo, planners y trazas por paso. El diseño, los invariantes y el estado están en [`ARCHITECTURE.md`](ARCHITECTURE.md).
-- **`scripts/`**: puntos de entrada de línea de comandos para decodificar, puntuar, generar tablas y figuras. Ver [`scripts/README.md`](scripts/README.md).
-- **`configs/`**: el registro de modelos, con revisiones de Hugging Face fijadas ([`configs/models.yaml`](configs/models.yaml)), y las especificaciones de experimentos ([`configs/experiments/`](configs/experiments/)).
-- **`specs/`**: especificaciones escritas de los experimentos, incluido el preregistro del fine-tune ([`specs/ft_es_experiment/preregistration.md`](specs/ft_es_experiment/preregistration.md)).
-- **`results/`**: agregados versionados (CSV y JSON) y los registros de las corridas (logs, comandos, transcripciones de agentes), unos 60 MB.
-- **`paper-acl/`**: el paper en formato ACL (LaTeX). Los números del texto salen de un registro generado por `analysis/`. Ver [`paper-acl/README.md`](paper-acl/README.md).
-- **`reports/`**: reportes en español, una carpeta por experimento o análisis (`experiment_1`, `experiment_2_nemotron`, `experiment_3_ft_es`, `checkpoint_4`, `paper_gaps`).
-- **`poster/`**: un póster del proyecto ([`poster/poster_dllm.pdf`](poster/poster_dllm.pdf)), con su código LaTeX en `poster/poster-latex/`.
-- **`datasets/`**: los archivos de prompts y de benchmarks, con sus licencias en [`datasets/README.md`](datasets/README.md). FLORES+ es de acceso restringido y no está en el repositorio; el README explica cómo reconstruirlo con acceso.
-- **Datos crudos.** Las generaciones, las trazas por paso y los archivos por ítem del primer experimento son demasiado grandes para git. Están en el dataset de Hugging Face [CiroVil/dllm-planners-experiment-1](https://huggingface.co/datasets/CiroVil/dllm-planners-experiment-1). La página es pública; los archivos requieren solicitar acceso.
-- **`vault/`**: un vault de Obsidian en español con literatura, hipótesis, decisiones y registros. Abrir la carpeta `vault/` como vault y empezar por [`vault/README.md`](vault/README.md).
-- **`literature/`**: el índice de los papers que lee el estudio, en [`literature/README.md`](literature/README.md). Los PDF no están en git.
+- **`src/dllm_planners/`**: the harness, one decode loop with model adapters, planners and per-step traces. Design, invariants and status are in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- **`scripts/`**: command-line entry points for decoding, scoring, tables and figures. See [`scripts/README.md`](scripts/README.md).
+- **`configs/`**: the model registry, with pinned Hugging Face revisions ([`configs/models.yaml`](configs/models.yaml)), and the experiment specs ([`configs/experiments/`](configs/experiments/)). The registry also holds the AR baselines (`paradigm: autoregressive`), which run in the same decode loop; [`scripts/speed_ar.py`](scripts/speed_ar.py) measures their wall clock.
+- **`specs/`**: written specs of the experiments, including the preregistration of the fine-tune ([`specs/ft_es_experiment/preregistration.md`](specs/ft_es_experiment/preregistration.md)).
+- **`results/`**: committed aggregates (CSV and JSON) and the records of the runs (logs, commands, agent transcripts), about 60 MB.
+- **`paper-acl/`**: the paper in ACL format (LaTeX). The numbers in the text come from a registry generated by `analysis/`. See [`paper-acl/README.md`](paper-acl/README.md).
+- **`reports/`**: reports in Spanish, one folder per experiment or analysis (`experiment_1`, `experiment_2_nemotron`, `experiment_3_ft_es`, `checkpoint_4`, `paper_gaps`).
+- **`poster/`**: a poster of the project ([`poster/poster_dllm.pdf`](poster/poster_dllm.pdf)), with its LaTeX source in `poster/poster-latex/`.
+- **`datasets/`**: the prompt and benchmark files, with their licenses in [`datasets/README.md`](datasets/README.md). FLORES+ is gated and is not in the repository; the README explains how to rebuild it with access.
+- **Raw data.** The generations, per-step traces and per-item files of the first experiment are too large for git. They are in the Hugging Face dataset [CiroVil/dllm-planners-experiment-1](https://huggingface.co/datasets/CiroVil/dllm-planners-experiment-1). The page is public; the files need an access request.
+- **`vault/`**: an Obsidian vault in Spanish with literature, hypotheses, decisions and logs. Open `vault/` as the vault and start at [`vault/README.md`](vault/README.md).
+- **`literature/`**: the index of the papers the study reads, in [`literature/README.md`](literature/README.md). The PDFs are not in git.
 
-## Inicio rápido
+## Quick start
 
-Requisitos:
+Prerequisites:
 
-- [`git`](https://git-scm.com/) y [`uv`](https://docs.astral.sh/uv/). uv instala la versión de Python fijada en [`.python-version`](.python-version) (3.11).
-- Una GPU NVIDIA con un driver compatible con la compilación CUDA de PyTorch, para decodificar. `scripts/run.py` requiere CUDA. Los tests y la regeneración de tablas corren en CPU, pero en Linux y Windows `uv sync` igual instala la compilación CUDA de PyTorch, una descarga grande.
+- [`git`](https://git-scm.com/) and [`uv`](https://docs.astral.sh/uv/). uv installs the Python version pinned in [`.python-version`](.python-version) (3.11).
+- An NVIDIA GPU with a driver that supports the CUDA build of PyTorch, for decoding. `scripts/run.py` requires CUDA. The tests and the table rebuilds run on CPU, but `uv sync` still installs the CUDA build of PyTorch on Linux and Windows, a large download.
 
 ```bash
 git clone https://github.com/CiroVilmer/dllm-planners.git
 cd dllm-planners
 uv sync
-uv run pytest                      # solo CPU
+uv run pytest                      # CPU only
 ```
 
-Descargar los pesos de un modelo chico (unos 3 GB en 16 bits, estimación a partir del número de parámetros) y decodificar un prompt:
+Download the weights of a small model (about 3 GB in 16-bit precision, an estimate from the parameter count) and decode one prompt:
 
 ```bash
 uv run python scripts/download_models.py fast-dllm-v2-1.5b
 uv run python scripts/run.py --model fast-dllm-v2-1.5b --prompt "Hola" --chat --planner threshold --tau 0.9 --max-new-tokens 64
 ```
 
-La corrida escribe en `runs/<run_id>/`, que git ignora. Para las demás opciones, ver [`scripts/README.md`](scripts/README.md).
+The run writes to `runs/<run_id>/`, which git ignores. For the other options, see [`scripts/README.md`](scripts/README.md).
 
-Para regenerar el PDF del paper (requiere una distribución de LaTeX):
+To rebuild the PDF of the paper (needs a LaTeX distribution):
 
 ```bash
 cd paper-acl
 latexmk -pdf main.tex
 ```
 
-El PDF compilado ya está en el repositorio: [`paper-acl/main.pdf`](paper-acl/main.pdf). Los números que imprime están versionados en `paper-acl/generated/`. `analysis/build.py` los regenera a partir de archivos por ítem que no son todos públicos: el dataset de Hugging Face tiene solo el primer experimento.
+The compiled paper is already in the repository as [`paper-acl/main.pdf`](paper-acl/main.pdf). The numbers it prints are committed in `paper-acl/generated/`. `analysis/build.py` rebuilds them from per-item files that are not all public: the Hugging Face dataset holds the first experiment only.
 
 ## Paper
 
-El paper, *Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, en formato ACL, es un borrador de preprint. No está revisado por pares ni publicado. Según [`paper-acl/README.md`](paper-acl/README.md) (11 de diciembre de 2026), ningún humano revisó todavía su texto, sus números ni sus análisis, así que conviene leer los resultados de arriba como afirmaciones del paper. Fuente: [`paper-acl/main.tex`](paper-acl/main.tex).
+*Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, in ACL format, is a preprint draft. It is not peer reviewed or published. According to [`paper-acl/README.md`](paper-acl/README.md) (2026-12-11), no human has reviewed its text, numbers or analyses, so read the findings above as the paper's claims. Source: [`paper-acl/main.tex`](paper-acl/main.tex).
 
-## Equipo
+## Team
 
-Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door y Franco Sandri, Universidad de San Andrés (UDESA).
+Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door and Franco Sandri, Universidad de San Andrés (UDESA).
 
-## Licencia
+We thank Prof. Juan Wisznia, who supervised the project, for his guidance and support throughout.
 
-Todavía no se eligió una licencia.
+## License
+
+No license has been chosen yet.

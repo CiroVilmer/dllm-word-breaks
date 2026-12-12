@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-DOCS = ["ARCHITECTURE.md", "README.md", "README.en.md", "AGENTS.md"]
+DOCS = ["ARCHITECTURE.md", "README.md", "README.es.md", "AGENTS.md"]
 # `autoregressive` inside a code span, e.g. `paradigm: autoregressive` or `kind: autoregressive`.
 # A code span only: prose "semi-autoregressive" (dLLM block decoding) must not satisfy it.
 AR_TERM = re.compile(r"`[^`\n]*(?<![-\w])autoregressive[^`\n]*`")
