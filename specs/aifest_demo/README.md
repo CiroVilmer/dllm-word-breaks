@@ -11,6 +11,12 @@ Demo material, **not paper data**. Two GPU jobs on the L4 VM, HUMAN-RUN:
    had M0 and M2 only), plus M1. Five configs: M0, M1 peft-fp32, M1 merged-bf16, M2 peft-fp32,
    M2 merged-bf16.
 
+Run order: the spec header's "Cells, in run order (a --max-hours cap drops whole cells from the end)" is
+inaccurate. The bench runs the cells grouped by model load, in order of first appearance (M0 PARD, M0 top-k,
+M1 PARD, M1 top-k, M2 PARD, M2 top-k, AR), and a cap stops after the sample in progress, so it can leave a
+cell partial. The spec file is kept byte-identical to its ffaa350 version anyway: the runs record its
+sha256 (`ca3fef8db85d...`).
+
 The prose spec is **not** timed: `ft_diagnostics.py timing` needs exactly one batched cell per model key
 without `conf_scale` (`_timing_cell`), and M0, M1 and M2 each have two in `demo-aifest-es` (PARD and top-k); it
 refuses with "the spec needs exactly one batched cell of this model without conf_scale, found 2". Also

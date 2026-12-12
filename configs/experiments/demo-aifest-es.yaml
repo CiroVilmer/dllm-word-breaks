@@ -3,9 +3,7 @@
 # claim is read from these runs; they only feed the demo pages.
 # Prompts: datasets/es-handwritten-v1.jsonl, 50 Spanish chat prompts (`chat: true`), an agent draft
 # (author claude-code-draft) without human review. Every item is Spanish, so no `langs` key.
-# Cells, in spec order (the bench runs them grouped by model load, in order of first appearance: M0 PARD,
-# M0 top-k, M1 PARD, M1 top-k, M2 PARD, M2 top-k, AR; `--max-hours` stops after the sample in progress, so the
-# cell in progress can stay partial and the later ones unstarted; a rerun resumes the missing samples):
+# Cells, in run order (a --max-hours cap drops whole cells from the end):
 #   1-3. PARD (threshold-prefix x co-reveal) at tau = 0.9: M0 (nemotron-labs-diffusion-3b), M1 (-ft-m1),
 #        M2 (-ft-m2) (slug ptau0.9-b1);
 #   4-5. top-k k = 4, co-reveal (the default grouping): M0 and M2 (slug k4-b1);
