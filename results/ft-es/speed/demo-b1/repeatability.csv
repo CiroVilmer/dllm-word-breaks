@@ -1,0 +1,6 @@
+config_id,label,pass,against_pass,time_s,time_pass1_s,time_ratio,n_paired,identical_outputs,identical_outputs_share,identical_content,identical_content_share,n_differ,first_diff_min,first_diff_q25,first_diff_median,first_diff_mean,first_diff_q75,first_diff_max
+"nemotron-labs-diffusion-3b,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",M0 peft-fp32 all/keep,2,1,222.21952567699918,219.21592663499814,1.013701554846433,50,50,1.0,50,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m1,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",M1 peft-fp32 all/keep,2,1,322.66130619199976,326.5471943079983,0.9881000719536625,50,50,1.0,50,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m1,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",M1 merged-bf16 all/keep,2,1,185.78227282199987,185.11655866,1.0035961891622163,50,50,1.0,50,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=peft-fp32,decode_rows=all,finished_rows=keep",M2 peft-fp32 all/keep,2,1,332.847556890998,334.04350862600586,0.996419772562182,50,50,1.0,50,1.0,0,,,,,,
+"nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16,decode_rows=all,finished_rows=keep",M2 merged-bf16 all/keep,2,1,176.4155032019935,175.1923794150007,1.0069816038293278,50,50,1.0,50,1.0,0,,,,,,
