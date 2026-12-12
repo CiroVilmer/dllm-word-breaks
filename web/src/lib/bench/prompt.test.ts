@@ -224,6 +224,25 @@ test("compareRunIds stops at four when more columns have output", () => {
   assert.deepEqual(compareRunIds(columns), ["r1", "r2", "r3", "r4"]);
 });
 
+test("compareRunIds follows spec order, not the model-sorted display order", () => {
+  // Spec order: base, two LoRA arms, then more base cells. Display order sorts by model, so the
+  // base's three cells come first and would push the LoRA arms out of the first four.
+  const spec = [
+    cell({ cell_id: "m0", run_id: "r-base-1", model: "zz-base", setting: "s1" }),
+    cell({ cell_id: "m1", run_id: "r-lora-1", model: "aa-lora", setting: "s1" }),
+    cell({ cell_id: "m2", run_id: "r-lora-2", model: "aa-lora", setting: "s2", done: false, kept_text: null, totals: null, words: null }),
+    cell({ cell_id: "m3", run_id: "r-lora-3", model: "bb-lora", setting: "s1" }),
+    cell({ cell_id: "m4", run_id: "r-base-2", model: "zz-base", setting: "s2" }),
+    cell({ cell_id: "m5", run_id: "r-base-3", model: "zz-base", setting: "s3" }),
+  ];
+  const columns = promptColumns(spec, new Map());
+  assert.deepEqual(
+    columns.map((column) => column.runId),
+    ["r-lora-1", "r-lora-2", "r-lora-3", "r-base-1", "r-base-2", "r-base-3"],
+  );
+  assert.deepEqual(compareRunIds(columns), ["r-base-1", "r-lora-1", "r-lora-3", "r-base-2"]);
+});
+
 test("21 cells are ordered by model, tag, seed and setting, and grouped by model", () => {
   const models = ["qwen", "dream", "llada"];
   const settings = ["tau0.7", "tau0.9", "tau1.0", "steps64", "steps128", "steps256", "tau0.5"];

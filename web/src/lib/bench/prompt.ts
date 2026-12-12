@@ -45,6 +45,9 @@ export type ColumnState = "excluded" | "error" | "pending" | "scored" | "unscore
 
 export type PromptColumn = {
   cellId: string;
+  /** Position of the cell in the API's `cells` (spec order); the columns themselves are shown
+   * sorted by model. */
+  specIndex: number;
   runId: string;
   model: string;
   hue: number;
@@ -87,15 +90,17 @@ export function promptColumns(
   cells: readonly PromptCell[],
   hues: ReadonlyMap<string, number>,
 ): PromptColumn[] {
-  return [...cells]
-    .sort((a, b) => compareGroup(a, b) || compareText(a.setting, b.setting))
-    .map((cell) => {
+  return cells
+    .map((cell, specIndex) => ({ cell, specIndex }))
+    .sort((a, b) => compareGroup(a.cell, b.cell) || compareText(a.cell.setting, b.cell.setting))
+    .map(({ cell, specIndex }) => {
       const state = stateOf(cell);
       const text = cell.kept_text;
       const segmentation =
         text === null ? null : segmentText(text, state === "scored" ? cell.words : null);
       return {
         cellId: cell.cell_id,
+        specIndex,
         runId: cell.run_id,
         model: cell.model,
         hue: hues.get(cell.model) ?? 0,
@@ -119,12 +124,14 @@ export function promptColumns(
 export const outputCount = (columns: readonly PromptColumn[]): number =>
   columns.filter((column) => column.linkable).length;
 
-/** Run ids of the columns with an output (the `outputCount` rule), in column order, at most
+/** Run ids of the columns with an output (the `outputCount` rule), in spec order (not the
+ * model-sorted display order, which would fill the slots with one model's cells), at most
  * `max` (the comparator takes up to four runs). Whether the API accepts the set (one base model)
  * is its call; the comparator shows its refusal. */
 export function compareRunIds(columns: readonly PromptColumn[], max = MAX_COMPARE_RUNS): string[] {
   return columns
     .filter((column) => column.linkable)
+    .sort((a, b) => a.specIndex - b.specIndex)
     .slice(0, max)
     .map((column) => column.runId);
 }

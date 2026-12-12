@@ -9,7 +9,7 @@ import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load } from "@/lib/api/client";
 import { compareRunIds, groupByModel, outputCount, promptColumns, promptNav } from "@/lib/bench/prompt";
 import { experimentHues } from "@/lib/bench/rateChart";
-import { benchmarkHref, benchmarkPromptHref, compareHref, decodeSegment } from "@/lib/routes";
+import { MAX_COMPARE_RUNS, benchmarkHref, benchmarkPromptHref, compareHref, decodeSegment } from "@/lib/routes";
 import { hueSlots } from "@/lib/theme/hues";
 
 export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/prompts/[sampleId]">) {
@@ -99,7 +99,7 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
                 Comparar en el tiempo
               </Link>
               {done > compareIds.length ? (
-                <span className={nav.position}>(las primeras 4 celdas con salida)</span>
+                <span className={nav.position}>(las primeras {MAX_COMPARE_RUNS} celdas del spec con salida)</span>
               ) : null}
             </>
           ) : null}
