@@ -347,7 +347,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Compare Runs */
+        /**
+         * Compare Runs
+         * @description Compare 2 to 4 runs (comma-separated `run_ids`) on one sample: `sample` in every run,
+         *     else each run's first sample. The runs must share the base weights (hf_id and revision,
+         *     so a base model, its LoRA adapters and its AR mode compare) and the sample's prompt.
+         *     400 for a malformed sample id, 404 when a run lacks the sample, 409 for different base
+         *     weights or prompts.
+         */
         get: operations["compare_runs_api_compare_get"];
         put?: never;
         post?: never;
@@ -1060,6 +1067,11 @@ export interface components {
         CompareRow: {
             /** Group Key */
             group_key: string;
+            /**
+             * Model Key
+             * @description The run's model key (manifest `model.key`).
+             */
+            model_key: string;
             /** Planner Name */
             planner_name: string;
             /** Planner Params */
@@ -3537,6 +3549,7 @@ export interface operations {
         parameters: {
             query: {
                 run_ids: string;
+                sample?: string | null;
             };
             header?: never;
             path?: never;

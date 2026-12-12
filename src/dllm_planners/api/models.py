@@ -83,6 +83,7 @@ class GroupSummary(ApiModel):
 class CompareRow(ApiModel):
     run_id: str
     sample_id: str
+    model_key: str = Field(description="The run's model key (manifest `model.key`).")
     group_key: str
     planner_name: str
     planner_params: dict[str, Any]

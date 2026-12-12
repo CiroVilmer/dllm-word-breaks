@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from dllm_planners.api.app import create_app
 from dllm_planners.models.fake import FakeTokenizer
-from tests.support.traces import make_fake_run
+from tests.support.traces import add_sample, make_fake_run
 
 
 def client_for(runs_dir):
@@ -160,3 +160,25 @@ def test_run_summary_carries_the_manifest_paradigm(tmp_path):
     runs = {r["run_id"]: r for r in client_for(tmp_path).get("/api/runs").json()}
     assert runs["20261021-000006-a"]["paradigm"] == "autoregressive"
     assert runs["20261021-000007-b"]["paradigm"] == original != "autoregressive"
+
+
+def test_compare_route_passes_sample(tmp_path):
+    a = make_fake_run(tmp_path, "20261021-000011-a", k=2)
+    b = make_fake_run(tmp_path, "20261021-000012-b", k=3)
+    for run_dir in (a, b):
+        add_sample(run_dir, "s1", run_dir / "samples" / "s0", prompt_text="prompt")
+    response = client_for(tmp_path).get(
+        "/api/compare", params={"run_ids": "20261021-000011-a,20261021-000012-b", "sample": "s1"}
+    )
+    assert response.status_code == 200
+    assert [row["sample_id"] for row in response.json()["runs"]] == ["s1", "s1"]
+
+
+def test_compare_route_bad_sample_id_is_400(tmp_path):
+    make_fake_run(tmp_path, "20261021-000013-a")
+    make_fake_run(tmp_path, "20261021-000014-b")
+    response = client_for(tmp_path).get(
+        "/api/compare", params={"run_ids": "20261021-000013-a,20261021-000014-b", "sample": "../x"}
+    )
+    assert response.status_code == 400
+    assert isinstance(response.json()["detail"], str)

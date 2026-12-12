@@ -51,6 +51,7 @@ CONFIG_FIELDS = (
     "planner.grouping",
     "regime",
     "sampling",
+    "model.adapter",
 )
 
 
@@ -224,9 +225,16 @@ def _differs(manifests: Sequence[Mapping[str, Any]], field: str) -> bool:
     return len({json.dumps(_dotted(m, field), sort_keys=True) for m in manifests}) > 1
 
 
-def compare(runs_dir: Path, run_ids: Sequence[str]) -> CompareResponse:
-    """Totals and derived summary of the first sample of each run, plus the config fields that
-    differ. All runs must share one group key (same prompt, model and revision)."""
+def compare(
+    runs_dir: Path, run_ids: Sequence[str], sample_id: str | None = None
+) -> CompareResponse:
+    """Totals and derived summary of one sample of each run, plus the config fields that differ.
+
+    The compared sample is `sample_id` in every run, else each run's own first sample. The runs
+    must share the base weights (`model.hf_id` and `model.revision`, so a base model, its LoRA
+    adapters and its AR mode compare) and the compared sample's prompt. InvalidRequest for a
+    malformed sample id, NotFound when a run lacks the sample, Conflict for different base
+    weights or prompts."""
     ids = list(run_ids)
     if not MIN_COMPARE_RUNS <= len(ids) <= MAX_COMPARE_RUNS:
         raise InvalidRequest(
@@ -234,34 +242,40 @@ def compare(runs_dir: Path, run_ids: Sequence[str]) -> CompareResponse:
         )
     if len(set(ids)) != len(ids):
         raise InvalidRequest("run ids must be distinct")
-    run_dirs = [run_dir_of(runs_dir, run_id) for run_id in ids]
-    summaries = [read_run_summary(run_dir) for run_dir in run_dirs]
-    if len({summary.group_key for summary in summaries}) > 1:
-        raise Conflict("the runs belong to different prompts or models; compare runs of one group")
-    rows: list[CompareRow] = []
-    manifests: list[dict[str, Any]] = []
-    for run_dir, summary in zip(run_dirs, summaries, strict=True):
+    if sample_id is not None and not SAMPLE_ID_PATTERN.fullmatch(sample_id):
+        raise InvalidRequest(f"invalid sample id {sample_id!r}")
+    loaded: list[tuple[Path, Manifest, str, Path, dict[str, Any], str]] = []
+    for run_id in ids:
+        run_dir = run_dir_of(runs_dir, run_id)
         manifest = load_manifest(run_dir)
-        sample_id = first_sample_id(run_dir)
-        sample_dir = sample_dir_of(run_dir, sample_id)
+        sid = sample_id if sample_id is not None else first_sample_id(run_dir)
+        sample_dir = sample_dir_of(run_dir, sid)
         raw = trace_io.read_result(sample_dir)
-        rows.append(
-            CompareRow(
-                run_id=run_dir.name,
-                sample_id=sample_id,
-                group_key=summary.group_key,
-                planner_name=manifest.planner.name,
-                planner_params=manifest.planner.count.params,
-                regime=manifest.regime,
-                totals=Totals.model_validate(raw["totals"]),
-                summary=derive_summary(
-                    raw["tokens"], trace_io.read_steps(sample_dir), manifest.model.stop_ids
-                ),
-            )
+        sha = raw.get("prompt_sha256") or prompt_sha256(raw["prompt_ids"])
+        loaded.append((run_dir, manifest, sid, sample_dir, raw, sha))
+    if len({f"{m.model.hf_id}@{m.model.revision}" for _, m, *_ in loaded}) > 1:
+        raise Conflict("the runs use different base weights; compare runs of one base model")
+    if len({sha for *_, sha in loaded}) > 1:
+        raise Conflict("the compared samples have different prompts; compare one prompt")
+    rows = [
+        CompareRow(
+            run_id=run_dir.name,
+            sample_id=sid,
+            model_key=manifest.model.key,
+            group_key=group_key(manifest.model.key, manifest.model.revision, sha),
+            planner_name=manifest.planner.name,
+            planner_params=manifest.planner.count.params,
+            regime=manifest.regime,
+            totals=Totals.model_validate(raw["totals"]),
+            summary=derive_summary(
+                raw["tokens"], trace_io.read_steps(sample_dir), manifest.model.stop_ids
+            ),
         )
-        manifests.append(manifest.model_dump(mode="json"))
+        for run_dir, manifest, sid, sample_dir, raw, sha in loaded
+    ]
+    manifests = [manifest.model_dump(mode="json") for _, manifest, *_ in loaded]
     return CompareResponse(
-        prompt_preview=summaries[0].prompt_preview,
+        prompt_preview=_preview(loaded[0][4]["prompt_text"]),
         runs=rows,
         differing=[field for field in CONFIG_FIELDS if _differs(manifests, field)],
     )

@@ -864,6 +864,11 @@
             "title": "Group Key",
             "type": "string"
           },
+          "model_key": {
+            "description": "The run's model key (manifest `model.key`).",
+            "title": "Model Key",
+            "type": "string"
+          },
           "planner_name": {
             "title": "Planner Name",
             "type": "string"
@@ -896,6 +901,7 @@
         "required": [
           "run_id",
           "sample_id",
+          "model_key",
           "group_key",
           "planner_name",
           "planner_params",
@@ -7536,6 +7542,7 @@
     },
     "/api/compare": {
       "get": {
+        "description": "Compare 2 to 4 runs (comma-separated `run_ids`) on one sample: `sample` in every run,\nelse each run's first sample. The runs must share the base weights (hf_id and revision,\nso a base model, its LoRA adapters and its AR mode compare) and the sample's prompt.\n400 for a malformed sample id, 404 when a run lacks the sample, 409 for different base\nweights or prompts.",
         "operationId": "compare_runs_api_compare_get",
         "parameters": [
           {
@@ -7545,6 +7552,22 @@
             "schema": {
               "title": "Run Ids",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sample"
             }
           }
         ],

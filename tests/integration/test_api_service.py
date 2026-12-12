@@ -3,7 +3,13 @@ import shutil
 
 import pytest
 
-from dllm_planners.api.errors import Conflict, InvalidRequest, TokenizerUnavailable, UnknownModel
+from dllm_planners.api.errors import (
+    Conflict,
+    InvalidRequest,
+    NotFound,
+    TokenizerUnavailable,
+    UnknownModel,
+)
 from dllm_planners.api.service import (
     _preview,
     compare,
@@ -18,7 +24,7 @@ from dllm_planners.models.registry import get_entry
 from dllm_planners.trace.io import read_result
 from dllm_planners.trace.pieces import PRESENTATION_KEYS
 from tests.support.links import make_directory_link
-from tests.support.traces import make_fake_run
+from tests.support.traces import add_sample, make_fake_run, set_adapter
 
 REGISTRY_ENTRY = get_entry("qwen3-0.6b-mdlm")
 
@@ -199,3 +205,59 @@ def test_compare_names_the_prompt_the_runs_share(tmp_path):
     make_fake_run(tmp_path, "20261021-000016-b", k=3)
     response = compare(tmp_path, ["20261021-000015-a", "20261021-000016-b"])
     assert response.prompt_preview == list_runs(tmp_path)[0].prompt_preview
+
+
+def test_compare_accepts_adapter_runs_of_one_base(tmp_path):
+    make_fake_run(tmp_path, "20261021-000017-a", model_key="nemotron-labs-diffusion-3b")
+    tuned = make_fake_run(
+        tmp_path, "20261021-000018-b", model_key="nemotron-labs-diffusion-3b-ft-m2"
+    )
+    set_adapter(tuned)
+    response = compare(tmp_path, ["20261021-000017-a", "20261021-000018-b"])
+    assert len(response.runs) == 2
+    assert response.runs[0].model_key == "nemotron-labs-diffusion-3b"
+    assert response.runs[1].model_key == "nemotron-labs-diffusion-3b-ft-m2"
+    assert "model.key" in response.differing
+    assert "model.adapter" in response.differing
+
+
+def test_compare_refuses_different_base_weights(tmp_path):
+    make_fake_run(tmp_path, "20261021-000019-a")
+    make_fake_run(tmp_path, "20261021-000020-b", hf_id="fake/other-model")
+    with pytest.raises(Conflict):
+        compare(tmp_path, ["20261021-000019-a", "20261021-000020-b"])
+
+
+def two_sample_runs(tmp_path, *run_ids):
+    """Runs whose samples are s-0000 (the 40-token prompt) and s-0001 (a 41-token prompt named
+    "second prompt"), the same in every run."""
+    source = make_fake_run(tmp_path / "source", "20261021-000099-src", prompt_len=41)
+    for run_id in run_ids:
+        run_dir = make_fake_run(tmp_path, run_id)
+        (run_dir / "samples" / "s0").rename(run_dir / "samples" / "s-0000")
+        add_sample(run_dir, "s-0001", source / "samples" / "s0", prompt_text="second prompt")
+
+
+def test_compare_uses_the_requested_sample(tmp_path):
+    two_sample_runs(tmp_path, "20261021-000021-a", "20261021-000022-b")
+    ids = ["20261021-000021-a", "20261021-000022-b"]
+    response = compare(tmp_path, ids, sample_id="s-0001")
+    assert [row.sample_id for row in response.runs] == ["s-0001", "s-0001"]
+    assert response.prompt_preview == "second prompt"
+    default = compare(tmp_path, ids)
+    assert [row.sample_id for row in default.runs] == ["s-0000", "s-0000"]
+    assert default.prompt_preview == "prompt"
+
+
+def test_compare_sample_missing_in_one_run_is_not_found(tmp_path):
+    two_sample_runs(tmp_path, "20261021-000023-a")
+    make_fake_run(tmp_path, "20261021-000024-b")
+    with pytest.raises(NotFound, match="20261021-000024-b"):
+        compare(tmp_path, ["20261021-000023-a", "20261021-000024-b"], sample_id="s-0001")
+
+
+def test_compare_rejects_a_malformed_sample_id(tmp_path):
+    make_fake_run(tmp_path, "20261021-000025-a")
+    make_fake_run(tmp_path, "20261021-000026-b")
+    with pytest.raises(InvalidRequest):
+        compare(tmp_path, ["20261021-000025-a", "20261021-000026-b"], sample_id="../x")
