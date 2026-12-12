@@ -1,10 +1,11 @@
 # paper-acl
 
-Draft of the ACL long paper "Parallel Decoding in Diffusion Language Models Breaks More Words in
-Spanish than in English: Causes and Remedies". Written by Claude Code in one pass (2026-12-09).
-**No human has reviewed the text, the numbers or the analyses.** Plan and outline:
-`vault/10-research/investigations/2026-12-09-paper-contribution-plan.md` and
-`2026-12-09-paper-outline.md`.
+The ACL long paper "Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish
+than in English: Causes and Remedies", the final write-up of the project, as a preprint. The
+authors wrote it with Claude Code as a writing and analysis assistant, over four iterations from
+2026-12-09 to 2026-12-11, and reviewed the text, the numbers and the analyses in each one. LLM
+judges reviewed the drafts along the way; their simulated reviews are in `reviews/`. The paper has
+not been peer reviewed.
 
 ## Rebuild
 

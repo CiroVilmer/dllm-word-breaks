@@ -6,6 +6,9 @@
 % github.com/acl-org/acl-style-files (commit d5adc82).
 \usepackage[preprint]{acl}
 
+% Keep the absolute paths of the included figure PDFs out of the output (pdfTeX only).
+\ifdefined\pdfsuppressptexinfo\pdfsuppressptexinfo=-1\fi
+
 \usepackage{times}
 \usepackage{latexsym}
 \usepackage[T1]{fontenc}

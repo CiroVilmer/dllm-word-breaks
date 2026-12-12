@@ -1,5 +1,9 @@
 # Open issues after round 2
 
+> Simulated reviews by LLM judges, not peer review (see `README.md` in this folder). Snapshot of
+> 2026-12-09: the third and fourth iterations revised the paper after it and this list was not
+> updated, so some items may be resolved.
+
 Synthesis for the human author, written 2026-12-09 by a read-only pass. Nothing in the paper was edited.
 **No human has reviewed any finding below.** Every "verified" means checked by an agent against the
 current `sections/*.tex`, `generated/tables/*.tex`, `generated/keys_all.md` and `reviews/material/paper.txt`
