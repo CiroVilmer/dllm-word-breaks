@@ -23,11 +23,11 @@ analysis/build.py --check` if the system Python lacks them). Figure 1 reads
 `generated/fig1_example.json`; rebuild it with
 `python analysis/fig1_example.py --write --item flores-es-0265 --word-conf 26 --word-frontier 28`.
 
-## State (2026-12-10)
+## State (2026-12-11)
 
-19-page PDF after the third iteration: content on pages 1 to 8 (the ACL limit; the Conclusion ends
-on the last line of page 8, so there is no slack), Limitations and references to page 11, appendix
-on pages 12 to 19. `python analysis/layout_report.py` (after `latexmk`) prints where each section
+19-page PDF (`main.pdf`, committed) after the fourth iteration: authors and acknowledgments,
+preprint mode; content on pages 1 to 8 (the ACL limit; the Conclusion ends on the last line of
+page 8, so there is no slack), Limitations and references to page 11, appendix on pages 12 to 19. `python analysis/layout_report.py` (after `latexmk`) prints where each section
 starts and how far each table and figure sits from its first mention; rerun it after any edit.
 Versions before 2026-12-11 are local snapshots in `_backup/` on the author's machine, not in git
 (`.gitignore`): `2026-12-09-v1-before-cuts/` (39 pages, the full draft the first judges reviewed),

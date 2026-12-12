@@ -2,7 +2,7 @@
 \label{sec:setup}
 
 \paragraph{Models and decoding.}
-\fdv 7B, our main model, is \qwen-Instruct converted to block diffusion with about \N{lit.fdv2.tokens} billion tokens of conversion data \citep{wu2025fastdllmv2}, and we chose \qwen-Instruct \citep{qwen2025qwen25} as its AR control, with the same tokenizer and starting weights, because the AR model that \citet{wu2025fastdllmv2} trained on the conversion data as a baseline was not released.
+\fdv 7B, our main model, is \qwen-Instruct converted to block diffusion with about \N{lit.fdv2.tokens} billion tokens of conversion data \citep{wu2025fastdllmv2}, and we chose \qwen-Instruct \citep{qwen2025qwen25} as its AR control, with the same tokenizer and starting weights, because the AR baseline that \citet{wu2025fastdllmv2} trained on the same data was not released.
 \llada-Instruct \citep{nie2025llada}, trained from scratch with another tokenizer, is a check on subsets.
 \fdv decodes blocks of \N{design.fd.block} tokens in sub-blocks of \N{design.fd.subblock}, and a planner chooses among the masked positions of the current sub-block; \nld uses blocks of \N{nld.design.block} with no sub-block.
 The planners are those of Section~\ref{sec:background}, with $\tau = \N{design.tau}$.
@@ -28,12 +28,15 @@ An automatic, rule-based detector counts word breaks.
 It reads runs of letters as words and checks those written with two or more tokens, the only words that can split; names, acronyms and words next to digits, URLs or markup are skipped but stay in the denominator.
 A checked word is a \emph{word break} when no spelling dictionary of its language accepts it, its Zipf frequency in a word-frequency list is below \N{design.zipf}, and it is not a word of the other language (Appendix~\ref{app:metric}).
 The rate of a cell is word breaks per 100 words, a ratio of sums.
-We have not yet compared the detector with human labels (Limitations); as a reference for its false alarms we report the rate of the AR model \qwen on the same items, \N{wb.pooled.qwen.es} breaks per 100 words in Spanish and \N{wb.pooled.qwen.en} in English.
+Like any dictionary-based check it is not perfect (Limitations); as a reference for its false alarms we report the rate of the AR model \qwen on the same items, \N{wb.pooled.qwen.es} breaks per 100 words in Spanish and \N{wb.pooled.qwen.en} in English.
+
+% Table 2 is first cited in Section 4, on the same page; declared here so that it fills the top of
+% a column instead of leaving a gap before the Section 4 heading.
+\input{generated/tables/tab-contrast}
 
 \paragraph{Cost and machines.}
 We count forward passes inside the decoding loop, not wall-clock time, and report tokens per forward pass: the tokens before the end-of-text token over the passes that committed them (for \nld, the mean over items of each item's ratio; Appendix~\ref{app:batch}).
-The \fdv, \qwen and \llada runs used two virtual machines of one GPU type: the first ran \topk, \thr and \llada, the second the grouping rules, \pard, \ltr and \qwen.
-We have not compared tokens across them.
+The \fdv, \qwen and \llada runs used two virtual machines of one GPU type: the first ran \topk, \thr and \llada, the second the grouping rules, \pard, \ltr and \qwen; we have not compared tokens across them.
 
 \paragraph{Statistics and registration.}
 Intervals are 95\% percentile bootstrap intervals over items (\N{t37.resamples} resamples), drawing the two versions of a pair together and, for pooled contrasts, within each benchmark \citep{koehn2004bootstrap,dror2018hitchhiker}.
@@ -42,4 +45,6 @@ Before the main runs we fixed one contrast and the rule to read it \citep{vanmil
 The answer is Yes if its 95\% interval lies above zero, and No if its \N{design.t37.nolevel}\% interval lies within a margin of \N{t37.margin} break per 100 words around zero.
 Every analysis is exploratory (decided after seeing the data) except those we call registered (Appendix~\ref{app:prereg}), and this one is read as exploratory too, because our preregistration asked for a detector checked against human labels before giving its answer.
 
-\input{generated/tables/tab-contrast}
+% Table 3 is first cited in Section 4; declared here so that, as a full-width float, it lands at
+% the top of the page after its first mention rather than two pages later.
+\input{generated/tables/tab-square}

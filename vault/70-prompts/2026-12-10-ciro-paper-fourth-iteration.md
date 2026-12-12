@@ -1,14 +1,14 @@
 ---
 type: prompt
-status: open
+status: consumed
 created: 2026-12-10
-updated: 2026-12-10
+updated: 2026-12-11
 author: ciro
 written_by: claude-code
 tags: [prompt, paper, acl, writing, iteration]
 stage: both
 log: "[[2026-12-10-ciro-paper-acl-third-iteration]]"
-consumed_by: ""
+consumed_by: "[[2026-12-11-ciro-paper-acl-fourth-iteration]]"
 related: ["[[2026-12-10-ciro-paper-third-iteration]]", "[[2026-12-10-paper-iteration3-nld-languages-and-tau-sweep]]", "[[ADR-0007-claims-and-evidence]]"]
 ---
 

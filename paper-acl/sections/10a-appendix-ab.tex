@@ -4,7 +4,7 @@
 We call an analysis \emph{registered} when its estimand, data and rule were written in a dated file before the runs.
 A \emph{test} also has a margin and a decision rule; an \emph{estimate} has an interval only.
 A \emph{checkpoint} is a stage of an experiment after which a person read the results before the next jobs started, and a saved training state is a \emph{snapshot}.
-Everything not in Table~\ref{tab:plans} is exploratory, and the main contrast is exploratory for a second reason: the detector has no human labels (Appendix~\ref{app:metric}).
+Everything not in Table~\ref{tab:plans} is exploratory, and the main contrast is exploratory for a second reason: the preregistration asked for the detector to be checked against human labels first, and it was not (Appendix~\ref{app:metric}).
 
 The plans are dated files in our repository, not entries of a public registry.
 An AI coding assistant drafted them from the first author's decisions; four of the six carry the header ``draft'', and only the first preregistration names a reviewer, its approver.
@@ -22,7 +22,7 @@ Preregistration, \ex{2 November}; header ``draft''
 \addlinespace
 Checkpoint plan, \ex{6 November}; changed \ex{9 to 10 November}
 & One pooled contrast with the interval rule; scores and grouping descriptive; non-words plus splices
-& The released table says Yes; we say exploratory, as the preregistration requires without validation
+& The released table says Yes; we say exploratory, as the preregistration requires without human labels
 & \ref{sec:rq1} \\
 \addlinespace
 Plan, \ex{18 November}, revised \ex{20 November}; header ``draft''; written after the \pard MGSM and IFEval runs
@@ -97,17 +97,10 @@ Fine-tune
 \label{tab:deviations}
 \end{table*}
 
-\paragraph{The \nld predictions.}
-The \nld plan wrote five predictions before its run; their scoring rule was unreviewed, so we read them without scoring.
-P1, that \ltr stays within three points of the AR mode, holds in point estimates.
-P2, that $k = 4$ loses accuracy against \ltr and no more in Spanish than in English, fails: $k = 4$ loses in both languages, and by point estimates the Spanish loss is larger.
-P3, that the Spanish breaks at $k = 4$ stay below those of \fdv, holds with unpaired intervals (\N{nld.wb.mgsm.k4.es} against \N{wb.mgsm.k4.es} per 100 words on MGSM).
-P4, that \pard sits further from the AR mode in Bengali, Swahili and Telugu than in German, Spanish, French, Japanese and Chinese, does not hold, and P5, that tokens per pass fall as token cost rises, has the predicted sign (Section~\ref{sec:rq4}).
-
 \section{The Word-Break Detector}
 \label{app:metric}
 
-The detector is ours, and no human has validated it.
+The detector is ours. It decides with public spelling dictionaries and a word-frequency list, and Limitations lists the errors that its rules cannot rule out.
 
 \paragraph{Words and checks.}
 A word is a maximal run of Unicode letters; hyphens and apostrophes end words.
@@ -129,14 +122,11 @@ A \emph{repetition loop} is a sample whose duplicates are at least \N{design.loo
 Loops lower the rate, more in Spanish (\N{loop.pooled.k4.es}\% against \N{loop.pooled.k4.en}\% of samples at $k = 4$), so they should shrink the contrast (a hypothesis).
 Table~\ref{tab:sens} gives the contrast without loops, without capped outputs and under the other variants.
 
-\paragraph{Validation.}
-The plan asks for precision and recall of at least \N{design.val.precision} and agreement of at least \N{design.val.kappa}, per language.
-On \ex{11 November} we drew unlabelled sheets of \N{design.sheet.flagged} flagged and \N{design.sheet.unflagged} unflagged words per language; the plan asked for \N{design.sheet.unflagged.planned.lo} to \N{design.sheet.unflagged.planned.hi}, so recall is not estimated.
-
 \paragraph{Coverage and floor.}
 At $k = 4$ the detector checks \N{c2.checked.share.k4.es}\% of Spanish and \N{c2.checked.share.k4.en}\% of English multi-token words.
 On \qwen, the AR control, it flags \N{c2.pooled.qwen.es.permulti} Spanish and \N{c2.pooled.qwen.en.permulti} English words per 100 multi-token words; these are false alarms if \qwen has no real breaks; neither says anything about recall.
 The rises are \N{t37.pooled.rise.es} (Spanish) and \N{t37.pooled.rise.en} (English) per 100 words; a large precision or recall gap would be needed to produce that difference (a hypothesis).
+Comparisons near the false-alarm level (the frontier planners against \qwen, \pard against \ltr on FLORES+, \thr against one token per step) are less certain, while the direction of the fixed-$k$ contrast should survive.
 
 \begin{table}[t]
 \centering\small

@@ -10,7 +10,7 @@
 
 \paragraph{Question and design.}
 Do the Spanish breaks of Section~\ref{sec:rq1} come from committing two pieces of one word in the same step?
-We test it with four grouping rules, which restrict the positions that plain \topk at $k = 2$ may commit together (\fdv, MGSM and IFEval).
+We test it with four grouping rules (Figure~\ref{fig:arms}), which restrict the positions that plain \topk at $k = 2$ may commit together (\fdv, MGSM and IFEval).
 The rules read word membership from the model's current top prediction (Appendix~\ref{app:grouping}).
 \opw skips a candidate whose predicted word already has a piece in the step.
 \nap skips a candidate next to one already chosen.
@@ -37,7 +37,7 @@ The counts are confounded with confidence, since a word with an uncertain stem i
 Over three benchmarks \ltr breaks \N{wb.pooled.l2r.es} Spanish words per 100 and \pard \N{wb.pooled.pard.es}, against \N{wb.pooled.qwen.es} for the AR model and \N{wb.pooled.thr.es} under \thr (Table~\ref{tab:square}); the differences from \qwen are \N{wb.pooled.l2r.vsqwen.es.est} \N{wb.pooled.l2r.vsqwen.es.ci} and \N{wb.pooled.pard.vsqwen.es.est} \N{wb.pooled.pard.vsqwen.es.ci}.
 \pard does this at \N{tpf.mgsm.pard.es} tokens per pass in Spanish on MGSM, against \N{tpf.mgsm.thr.es} for \thr.
 We hypothesize that the written left context keeps word form, so a left-to-right planner that allows parallelism, like \pard, commits several tokens per pass and keeps word breaks low (Section~\ref{sec:rq4} finds no detectable accuracy loss of \pard against the AR mode of \nld across languages).
-The parallelism is not free: on FLORES+ the registered test of \pard minus \ltr gives \N{q1wb.flores.est} Spanish breaks per 100 words \N{q1wb.flores.ci}, above its registered margin of \N{q.delta.wb} breaks.
+The parallelism is not free: on FLORES+ the registered test of \pard minus \ltr gives \N{q1wb.flores.est} Spanish breaks per 100 words \N{q1wb.flores.ci}, above its registered margin of \N{q.delta.wb} breaks: a small effect, under one broken word per 100, but a detectable one.
 
 \paragraph{Reading Table~\ref{tab:square}: parallelism costs accuracy only under confidence order.}
 Under confidence order, committing several tokens costs accuracy: Spanish falls from \N{score.mgsm.k1.es}\% (\topk, $k = 1$) to \N{score.mgsm.thr.es}\% (\thr), and English from \N{score.mgsm.k1.en}\% to \N{score.mgsm.thr.en}\%, with an interval that reaches zero.

@@ -13,6 +13,13 @@ the local PDF was extracted with pymupdf. Not reviewed by a human.
 | nvidia2026super (not cited) | arXiv HTML 2604.12374v1 | Sec. 3.1.1, "Multilingual." | "We reuse the line-by-line translation pipeline from Nemotron 3 Nano, translating into six languages (German, Spanish, French, Italian, Japanese, and Chinese) using Qwen2.5-Instruct-14b." This is the SFT set that fu2026nemotron cites as [24]; kept here as evidence, not cited in the paper. |
 | fayyaz2026diffusion | local PDF `literature/pdfs/2610.25835-dlm-speed-tasks-languages.pdf` | abstract | "we analyze two diffusion models across 10 tasks. We find that the number of forward passes per token depends heavily on the task. Text copied or lightly edited from the input is cheap, while open-ended writing is costly." |
 
+## Added 2026-12-11 (batching and wall clock, for Limitations item "Passes are not time")
+
+| key | source read | where | verbatim |
+|---|---|---|---|
+| peng2025efficiency | local PDF `literature/pdfs/2510.18480-how-efficient-are-dlms.pdf` (pymupdf) | abstract | "we demonstrate that AR models generally achieve higher throughput, while DLMs consistently lag. We also investigate acceleration strategies, finding that techniques like dual cache and parallel decoding mainly offer gains at small batch sizes, with their benefits diminishing upon scaling." |
+| kim2025beyond | local PDF `literature/pdfs/2510.04146-perf-characterization-dlm-vs-arm.pdf` (pymupdf) | abstract | "We also examine batched inference and find that ARMs exhibit superior throughput as they benefit more from parallelism across sequences in the batch." |
+
 ## Our check of released weights (2026-12-11)
 
 The AR baseline that wu2025fastdllmv2 trained on the conversion data (Table 1 rows

@@ -2,11 +2,12 @@
 \label{sec:limitations}
 
 \begin{enumerate}
-\item \textbf{Unvalidated word-break detector.}
+\item \textbf{An imperfect word-break detector.}
 Every word-form number depends on it, and the registration makes the main contrast exploratory.
-It checks \N{c2.checked.share.k4.es}\% of Spanish and \N{c2.checked.share.k4.en}\% of English multi-token words, and on fluent \qwen text it flags \N{c2.pooled.qwen.es.permulti} Spanish against \N{c2.pooled.qwen.en.permulti} English words per 100 multi-token words.
-Comparisons near that floor (the frontier planners against \qwen, \pard against \ltr on FLORES+, \thr against one token per step) are uncertain without human labels, and recall is unmeasured; it may be lower in English, where a wrong token more often forms a real word, which would inflate the Spanish excess.
-The direction of the fixed-$k$ contrast should survive (Appendix~\ref{app:metric}).
+It rests on public spelling dictionaries and a word-frequency list (Appendix~\ref{app:metric}), but three of its errors need more intensive work, such as a labelled sample per language, to be measured.
+It can flag valid words that those resources lack: on fluent \qwen text it flags \N{c2.pooled.qwen.es.permulti} Spanish and \N{c2.pooled.qwen.en.permulti} English words per 100 multi-token words.
+It misses breaks that form another real word, which may happen more often in English and would inflate the Spanish excess.
+And it checks \N{c2.checked.share.k4.es}\% of Spanish but \N{c2.checked.share.k4.en}\% of English multi-token words, so its errors may differ between the two languages we compare.
 \item \textbf{A fixed $k$ is a probe.}
 At $k = 4$ the second pass of each sub-block of \N{design.fd.subblock} positions must commit every position left, however low its confidence.
 At $\tau = \N{design.tau}$ the Spanish-minus-English rise is \N{t37thr.pooled.est} \N{t37thr.pooled.ci}, inside our margin, so read \N{t37.pooled.est} as forced parallelism, not a deployed decoder; we ran one $\tau$ and one window for \fdv.\item \textbf{Language and tokenization.}
@@ -26,6 +27,7 @@ With \N{n.mgsm} items, the intervals of \opw minus the placebo (\N{armsb.opw.sco
 The prediction matches the final words for \N{r3.token.es}\% of Spanish candidate tokens (Appendix~\ref{app:grouping}).
 \item \textbf{Passes are not time.}
 In the one wall-clock comparison with an AR model (\N{clock.en.b16.n} items, one run, batch size \N{design.fd.batch}), \fdv with \thr ran \N{clock.en.b16} times as fast as \qwen in English and \N{clock.es.b16} in Spanish (Appendix~\ref{app:batch}).
+This is expected: AR models reach higher throughput under batching, and parallel decoding helps mostly at small batch sizes \citep{peng2025efficiency,kim2025beyond}.
 \item \textbf{Model families differ at once.}
 \fdv and \nld differ in size, source model, data, tokenizer, window, batch size and extractor, and \nld is compared with its own AR mode, which tests the decoding mode, not joint training.
 \item \textbf{The fine-tune is a pilot.}

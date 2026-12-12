@@ -2402,6 +2402,9 @@ None.
 - `design.boot.resamples`
 - `design.boot.seed`
 - `design.llada.mgsm.pairs`
+- `design.sheet.flagged`
+- `design.sheet.unflagged.planned.hi`
+- `design.sheet.unflagged.planned.lo`
 - `dose.same.flores.en`
 - `dose.same.flores.es`
 - `dose.same.ifeval.en`

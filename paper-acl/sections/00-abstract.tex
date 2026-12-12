@@ -1,10 +1,8 @@
 \begin{abstract}
-Diffusion language models fill in a masked sequence in steps, and a planner chooses which predicted tokens each step commits, commonly the most confident ones, several at a time.
-Evidence on the damage to word form is English-only.
-With confidence-ordered commits, \fdv writes \N{wb.pooled.k1.es} malformed words (breaks, by a dictionary-based detector) per 100 in Spanish at one token per step, against \N{wb.pooled.k1.en} in English.
-Four tokens per step multiply both rates by a similar factor (\N{rel.pooled.k4k1.es} and \N{rel.pooled.k4k1.en}), so the Spanish rise is larger by \N{t37.pooled.est} \N{t37.pooled.ci} (a contrast fixed before the main runs); with the model's threshold rule it is \N{t37thr.pooled.est} \N{t37thr.pooled.ci}.
-Forbidding two pieces of one predicted word in the same step changes the Spanish rate by \N{armsb.opw.wb.pooled.es.est} \N{armsb.opw.wb.pooled.es.ci} against a placebo.
-At one token per step, words committed out of order (\N{order.k1.es.out.share}\% of multi-token words) hold \N{order.k1.es.breaks.out.share}\% of the Spanish breaks, suggesting a second cause: order.
-Committing left to right gives \N{wb.pooled.l2r.es} at one token per step, the level of the autoregressive source model (\N{wb.pooled.qwen.es}), and \N{wb.pooled.pard.es} with several.
-On MGSM the Spanish--English accuracy gap is \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than the source model's, with one token per step.
+Diffusion language models (dLLMs) fill in a masked sequence in steps, and a planner chooses which predicted tokens each step commits, often the most confident ones, several at a time.
+Evidence on the damage this does to word form exists only for English; we compare Spanish and English on math, translation and instruction following.
+With confidence-ordered commits, \fdv already writes \N{wb.pooled.k1.es} malformed words per 100 in Spanish at one token per step, against \N{wb.pooled.k1.en} in English, and four tokens per step make the Spanish rate rise \N{t37.pooled.est} per 100 words more; under the threshold rule of its speed setting we detect no such difference.
+A rule that never commits two pieces of one predicted word together leaves \N{arm.opw.wb.pooled.es.a} Spanish breaks per 100 words, against \N{arm.sb.wb.pooled.es.a} on shifted word boundaries, and committing from the left keeps breaks near the level of the autoregressive source model.
+With one token per pass, the Spanish accuracy gap on MGSM is \N{gap.fdl2r.extra} to \N{decomp.mgsm.gl2r} points wider than the source model's.
+Nemotron-Labs-Diffusion-3B, trained for diffusion on far more data, has a small gap and no detectable accuracy loss in diffusion mode across ten languages, and a small Spanish fine-tune raises its tokens per pass by \N{ft.rtpf.m2.es}\%.
 \end{abstract}
