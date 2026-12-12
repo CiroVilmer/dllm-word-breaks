@@ -14,7 +14,7 @@ related: ["[[2026-12-11-nemotron-demo]]", "[[2026-12-05-ft-es-speed-plan]]", "[[
 
 # 2026-12-12 Nemotron 3B y el LoRA español en la demo de la AI Fest
 
-> Sesión autónoma de Claude Code, noche del 2026-12-11 al 12 (02:14-06:xxZ). Ciro estuvo de 02:37 a ~03:20Z: hizo `gcloud auth login` y dejó dos reglas, no pushear a `main` y pushear la rama al final. Arrancó desde un handoff fuera del vault (`~/Documents/dllm-handoffs/2026-12-11-nemotron-demo.md`, marcado como usado). **Nada de esto tiene revisión humana.**
+> Sesión autónoma de Claude Code, noche del 2026-12-11 al 12 (02:14-06:10Z). Ciro estuvo de 02:37 a ~03:20Z: hizo `gcloud auth login` y dejó dos reglas, no pushear a `main` y pushear la rama al final. Arrancó desde un handoff fuera del vault (`~/Documents/dllm-handoffs/2026-12-11-nemotron-demo.md`, marcado como usado). **Nada de esto tiene revisión humana.**
 
 ## Objetivo de la sesión
 
@@ -36,7 +36,7 @@ Sumar Nemotron-Labs-Diffusion-3B y los adapters LoRA M1/M2 a la demo del proyect
   - prendió a las 02:46Z, al tercer intento por falta de stock;
   - 4a, trazas de demo: `demo-aifest-es`, 50 prompts de prosa en español a B = 1, con M0/M1/M2 a PARD τ 0,9 y a top-k k = 4 y el modo AR. 350/350 muestras;
   - 4b-4c, timing justo a B = 1 en MGSM-es: M0, y M1 y M2 con y sin pesos mergeados;
-  - 4d, timing crudo en prosa: primeros 25 prompts, M0/M1/M2 mergeados (ver "Próximos pasos").
+  - 4d, timing crudo en prosa: primeros 25 prompts, M0/M1/M2 mergeados, 2 pasadas. Terminó a las 05:57Z, y la VM se apagó a las 06:01:55Z: 3 h 15 min encendida, unas 3,25 L4-h de las 8 del presupuesto.
 - **Vault:** [[runbook-gcp-l4]] (incidente de unattended-upgrades y `systemd-run`), [[2026-12-05-ft-es-speed-plan]] (réplica con M1), [[open-questions]] (prosa).
 
 ## Decisiones
@@ -63,6 +63,7 @@ Sumar Nemotron-Labs-Diffusion-3B y los adapters LoRA M1/M2 a la demo del proyect
   - PARD τ 0,9 revela 1,12 tokens por forward en M0 y 1,17 en M2 (AR: 1,00);
   - la mediana de NFE de M2 sobre M0 es 0,975, y M2 usa menos forwards en 29 de 50 prompts;
   - k = 4 revela ~3,5 tokens por forward con 37-39 palabras rotas cada 100 (PARD 0,27-0,39; AR 0,24) y deja cortadas en 512 tokens 16-26 de 50 respuestas.
+  - Timing crudo en prosa, primeros 25 prompts, B = 1, 2 pasadas `[medido: runs/speed/demo-prose-b1/b1.csv, sin reporte ni IC]`: M0 tarda 13,9-14,1 s por respuesta, M1 mergeado 13,1 (0,93-0,95 de M0) y M2 mergeado 13,0 (0,92-0,94).
   - Lectura: la ganancia del LoRA se ve en MGSM, no en prosa libre `[hipótesis sobre la causa: confianza baja en texto abierto o dominio del fine-tuning]`. Quedó como pregunta en [[open-questions]].
 - **Ejemplos para la demo** `[medido]`:
   - `mgsm-es-0171`: NFE 75 / 61 / 31 para M0 / M1 / M2; es el 3.º de 200 con más diferencia, no un caso típico;
@@ -100,7 +101,7 @@ Sumar Nemotron-Labs-Diffusion-3B y los adapters LoRA M1/M2 a la demo del proyect
   - aceptar o no el review de Codex (la terminal `rev-nemotron-demo` sigue abierta en Herdr);
   - decidir si se borra `cv-l4`, porque el disco cobra.
 - Revisión humana de la rama: el cambio de contrato de `/api/compare` (ahora acepta distinto `model.key` con mismos pesos) es una interfaz pública.
-- Reporte de velocidad en prosa: modo no-MGSM en `speed_report.py`. Faltan además los adapters sin mergear en prosa (otra sesión de VM).
+- Reporte de velocidad en prosa: modo no-MGSM en `speed_report.py`. Los datos crudos están en `runs/speed/demo-prose-b1/` del worktree (gitignored) y en `~/Documents/dllm-demo-4d`. Faltan además los adapters sin mergear en prosa (otra sesión de VM).
 - Fase 3, solo diseño: Nemotron en el servidor de chat (adapter por `max_new_tokens`, `set_adapter`, modelo en la clave de batch; toca ADR-0015) y un panel de velocidad.
 
 ## Sin revisión humana
