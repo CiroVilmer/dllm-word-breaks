@@ -125,7 +125,12 @@ Step 4d writes the same files as 4b (the CSV, one JSONL per pass and config, and
 `results/demo-aifest/prose-timing/`. They are raw data kept out of git, like 4b's. There is no report for them
 yet: `speed_report.py` reads MGSM only, so the prose speed report waits for a non-MGSM mode of it (after the
 fest). Before the launch the 4d line passed the spec and argument checks on CPU (GPU hidden, Hub offline) and
-stopped before loading any weights; it has not run on the VM.
+stopped before loading any weights.
+
+Known gap (lead ruling, 2026-12-12): 4d times only the merged adapters, not the unmerged `peft-fp32` ones that
+Task 4 times on MGSM. Adding M1 and M2 `peft-fp32` would have run past the VM's 4 h cap that night. The
+per-forward overhead of the unmerged adapter at B = 1 is measured by 4b on MGSM (same GPU, same B); timing it
+on prose too needs another VM session.
 
 #### run_gpu.sh and rows
 
