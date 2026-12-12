@@ -116,7 +116,7 @@ uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/demo-a
   --config nemotron-labs-diffusion-3b \
   --config nemotron-labs-diffusion-3b-ft-m1,lora_impl=merged-bf16 \
   --config nemotron-labs-diffusion-3b-ft-m2,lora_impl=merged-bf16 \
-  --passes 2 --batch-size 1 \
+  --passes 2 --batch-size 1 --limit 25 \
   --out results/demo-aifest/prose-timing/b1.csv
 # detach: Ctrl-b then d; back: tmux attach -t cv-demo
 ```
@@ -126,6 +126,10 @@ Step 4d writes the same files as 4b (the CSV, one JSONL per pass and config, and
 yet: `speed_report.py` reads MGSM only, so the prose speed report waits for a non-MGSM mode of it (after the
 fest). Before the launch the 4d line passed the spec and argument checks on CPU (GPU hidden, Hub offline) and
 stopped before loading any weights.
+
+`--limit 25` (the first 25 prompts, sorted): the lead cut 4d from 50 to 25 prompts on 2026-12-12 so it ends before the
+VM's 4 h cap, after 4a and 4b took longer than estimated (about 13 s per answer for M0 and 23 s for the unmerged
+adapters at B = 1 on prose).
 
 Known gap (lead ruling, 2026-12-12): 4d times only the merged adapters, not the unmerged `peft-fp32` ones that
 Task 4 times on MGSM. Adding M1 and M2 `peft-fp32` would have run past the VM's 4 h cap that night. The
