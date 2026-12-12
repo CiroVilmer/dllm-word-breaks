@@ -12,16 +12,19 @@ Demo material, **not paper data**. Two GPU jobs on the L4 VM, HUMAN-RUN:
    M2 merged-bf16.
 
 The prose spec is **not** timed: `ft_diagnostics.py timing` needs exactly one batched cell per model key
-without `conf_scale` (`_timing_cell`), and M0 and M2 have two in `demo-aifest-es` (PARD and top-k); it
+without `conf_scale` (`_timing_cell`), and M0, M1 and M2 each have two in `demo-aifest-es` (PARD and top-k); it
 refuses with "the spec needs exactly one batched cell of this model without conf_scale, found 2". Also
 `speed_report.py` reads MGSM datasets only.
 
 Budget: cap the VM at 4 h. Expected time [hypothesis, not measured on prose: from 4.4 s per sample for
 M0 at B = 1 on MGSM-es, `results/ft-es/speed/phase2-b1/summary.md`, and 512 new tokens at most]: the
-demo decode about 20-40 min (250 samples), the timing about 45-60 min (500 timed samples plus loads
-and warm-ups). `bench.py plan` estimates 0.11 h for the demo spec, from its fallback constants
-(2.2 s/sample PARD, 0.6 s/sample top-k), which it labels rough extrapolations. On the laptop the plan
-took 8.5 min (adapter fingerprints hashed from OneDrive); expect it to take minutes on the VM too.
+demo decode about 30-60 min (7 cells, 350 samples; the AR cell decodes one token per forward, so it is
+likely the slowest), the timing about 45-60 min (500 timed samples plus loads and warm-ups).
+`bench.py plan` on the VM printed "estimated 0.14 h" for the demo spec, from its fallback constants
+(2.2 s/sample PARD, 0.6 s/sample top-k, which it labels rough extrapolations); the AR cell has no
+fallback constant, so that estimate leaves it out. The demo bench run was launched with a 1.5 h cap
+(`demo-aifest-es:1.5`). On the laptop the plan took 8.5 min (adapter fingerprints hashed from OneDrive);
+expect it to take minutes on the VM too.
 
 ## VM facts
 
@@ -34,8 +37,10 @@ took 8.5 min (adapter fingerprints hashed from OneDrive); expect it to take minu
 
 ## Steps
 
-Laptop commands are for Git Bash (or PowerShell) from the repo root; on Windows give `gcloud compute scp`
-full paths and `--strict-host-key-checking=no`.
+Laptop commands are for Git Bash (or PowerShell) from the main checkout root,
+`C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners` (the bundle is created there and copied from
+there; the archive is copied back there); on Windows give `gcloud compute scp` full paths and
+`--strict-host-key-checking=no`.
 
 ### 1. Cap and start the VM (laptop)
 
@@ -50,7 +55,7 @@ gcloud compute instances start cv-l4 --zone us-central1-c --project dllm-planner
 ### 2. Bring the code (laptop, then VM)
 
 ```
-# laptop, repo root
+# laptop, main checkout root (C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners)
 git bundle create demo.bundle f881851..cv/feat-nemotron-demo
 gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.bundle cirov@cv-l4:/home/cirov/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 
@@ -75,8 +80,8 @@ uv run python scripts/bench.py plan configs/experiments/ft-es-c1-mgsm-es.yaml --
 tmux new -s cv-demo
 cd ~/dllm-planners && export PATH="$HOME/.local/bin:$PATH"
 
-# 4a. demo traces first: plan, run (--max-hours 1.0), status, report, broken_words@2, rows; log in results/demo-aifest/RUNLOG.md
-GAPS_SPECS="demo-aifest-es:1.0" GAPS_OUT=results/demo-aifest bash specs/paper_gaps/run_gpu.sh
+# 4a. demo traces first: plan, run (--max-hours 1.5), status, report, broken_words@2, rows; log in results/demo-aifest/RUNLOG.md
+GAPS_SPECS="demo-aifest-es:1.5" GAPS_OUT=results/demo-aifest bash specs/paper_gaps/run_gpu.sh
 
 # 4b. then the fair B = 1 timing (one job, five configs, two passes: given order, then reversed)
 uv run python scripts/ft_diagnostics.py timing --spec configs/experiments/ft-es-c1-mgsm-es.yaml \
@@ -96,6 +101,11 @@ uv run python scripts/speed_report.py --timing results/ft-es/speed/demo-b1/timin
 
 `run_gpu.sh` stops at the first failed step and logs every step; it removes and rewrites
 `results/demo-aifest/GPU_DONE`. Leave `GAPS_SHUTDOWN` unset: the timing job runs after it.
+If the 1.5 h cap is reached, `bench.py run` stops after the sample in progress (a cell can stay partial)
+and `run_gpu.sh` stops at `status` ("incomplete decode"), so `report`, `broken_words@2` and `rows` never
+run and the viewer's item view has no `metrics/` words. Recovery: rerun the same line with a larger cap,
+e.g. `GAPS_SPECS="demo-aifest-es:1.0" GAPS_OUT=results/demo-aifest bash specs/paper_gaps/run_gpu.sh`;
+`bench.py run` resumes, skipping finished samples, and the reports then run.
 The timing job deletes an earlier `b1-manifest.json` and `b1-pass*-config*.jsonl` of the same stem when it
 starts; its manifest says `"complete": true` only at the end.
 
@@ -109,10 +119,18 @@ in the laptop's `runs/`); rerun 4c there with that flag to add `reference_run.cs
 # VM
 cd ~/dllm-planners && tar czf ~/demo-aifest.tgz runs/demo-aifest-es-* results/demo-aifest-es results/demo-aifest results/ft-es/speed/demo-b1
 
-# laptop, repo root
+# laptop, main checkout root (C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners)
 gcloud compute scp cirov@cv-l4:/home/cirov/demo-aifest.tgz C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 tar xzf demo-aifest.tgz && rm demo-aifest.tgz
 gcloud compute instances stop cv-l4 --zone us-central1-c --project dllm-planners-baltasar
 ```
 
 Stop the VM also on any blocker, before asking. Package the result as an add-on to the v3 archive.
+
+### 6. What to commit from `results/ft-es/speed/demo-b1/`
+
+Mirror `results/ft-es/speed/phase2-b1/`, which commits only the `speed_report.py` outputs
+(`differences.csv`, `first_diff_items.csv`, `items.csv`, `manifest.json`, `pairs.csv`, `quality.csv`,
+`reference_run.csv` if the optional laptop rerun adds it, `repeatability.csv`, `speed.csv`, `summary.md`)
+plus the folder's `README.md`. Its timing CSV and JSONLs lived in the gitignored `runs/speed/`; here they are
+in `demo-b1/timing/`: keep them out of git (move them to `runs/speed/demo-b1/`, or leave them untracked).
