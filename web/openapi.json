@@ -861,6 +861,7 @@
         "additionalProperties": false,
         "properties": {
           "group_key": {
+            "description": "model@revision#prompt-sha of the compared sample; rows of one comparison may differ in model.",
             "title": "Group Key",
             "type": "string"
           },

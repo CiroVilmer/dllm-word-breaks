@@ -84,7 +84,12 @@ class CompareRow(ApiModel):
     run_id: str
     sample_id: str
     model_key: str = Field(description="The run's model key (manifest `model.key`).")
-    group_key: str
+    group_key: str = Field(
+        description=(
+            "model@revision#prompt-sha of the compared sample; rows of one comparison may "
+            "differ in model."
+        )
+    )
     planner_name: str
     planner_params: dict[str, Any]
     regime: dict[str, Any]

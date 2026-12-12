@@ -1065,7 +1065,10 @@ export interface components {
         };
         /** CompareRow */
         CompareRow: {
-            /** Group Key */
+            /**
+             * Group Key
+             * @description model@revision#prompt-sha of the compared sample; rows of one comparison may differ in model.
+             */
             group_key: string;
             /**
              * Model Key
