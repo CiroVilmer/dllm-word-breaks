@@ -67,7 +67,7 @@ gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.
 
 # VM (gcloud compute ssh cirov@cv-l4 --zone us-central1-c --project dllm-planners-baltasar)
 cd ~/dllm-planners
-git fetch ~/demo.bundle cv/feat-nemotron-demo:cv/feat-nemotron-demo && git checkout cv/feat-nemotron-demo && uv sync --locked
+git fetch ~/demo.bundle cv/feat-nemotron-demo && git checkout -B cv/feat-nemotron-demo FETCH_HEAD && uv sync --locked
 git log --oneline -1   # must be the bundled branch tip
 ```
 
@@ -109,7 +109,7 @@ uv run python scripts/speed_report.py --timing results/ft-es/speed/demo-b1/timin
 `results/demo-aifest/GPU_DONE`. Leave `GAPS_SHUTDOWN` unset: the timing job runs after it.
 If the 1.5 h cap is reached, `bench.py run` stops after the sample in progress (a cell can stay partial)
 and `run_gpu.sh` stops at `status` ("incomplete decode"), so `report`, `broken_words@2` and `rows` never
-run and the viewer's item view has no `metrics/` words. Recovery: rerun the same line with a larger cap,
+run and the viewer's item view has no `metrics/` words. Recovery: rerun the same line with a fresh cap (max-hours counts from each invocation's start),
 e.g. `GAPS_SPECS="demo-aifest-es:1.0" GAPS_OUT=results/demo-aifest bash specs/paper_gaps/run_gpu.sh`;
 `bench.py run` resumes, skipping finished samples, and the reports then run.
 The timing job deletes an earlier `b1-manifest.json` and `b1-pass*-config*.jsonl` of the same stem when it

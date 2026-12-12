@@ -1,1 +1,1 @@
-The phase2-b1 timing protocol (50 MGSM-es items, B = 1, 2 passes) re-run on 2026-12-12 on the L4 VM cv-l4 with M1 added (M0, M1, M2 peft-fp32; M1, M2 merged-bf16), motivated by the AI Fest demo; not reviewed by a human.
+Protocol of phase2-b1 re-run on cv-l4 (launched 2026-12-12) with M1 added; motivated by the AI Fest demo; not reviewed by a human. Configs: M0 (base, no adapter), M1 and M2 each with peft-fp32 and merged-bf16.
