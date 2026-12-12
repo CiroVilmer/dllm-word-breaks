@@ -47,4 +47,6 @@ test("differing config fields read as human labels, unknown ones stay as they ar
   assert.equal(differingLabel("planner.count"), "regla de conteo");
   assert.equal(differingLabel("model.revision"), "revisión del modelo");
   assert.equal(differingLabel("something.new"), "something.new");
+  assert.equal(differingLabel("model.adapter"), "adapter");
+  assert.equal(differingLabel("model.key"), "modelo");
 });

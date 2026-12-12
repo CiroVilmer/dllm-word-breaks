@@ -36,6 +36,15 @@ test("compare joins the run ids with a comma inside one parameter", async () => 
   assert.equal(calls[0].url, `${BASE}/api/compare?run_ids=a%2Cb`);
 });
 
+test("compare adds the sample only when one is given", async () => {
+  const { calls, fetchImpl } = fakeFetch(200, { runs: [], differing: [] });
+  const client = createApiClient(BASE, fetchImpl);
+  await client.compare(["a", "b"], "mgsm-es-0171");
+  await client.compare(["a", "b"], "");
+  assert.equal(calls[0].url, `${BASE}/api/compare?run_ids=a%2Cb&sample=mgsm-es-0171`);
+  assert.equal(calls[1].url, `${BASE}/api/compare?run_ids=a%2Cb`);
+});
+
 test("a non-2xx response throws an ApiError with its status", async () => {
   const { fetchImpl } = fakeFetch(422, { detail: "invalid run id" });
   await assert.rejects(createApiClient(BASE, fetchImpl).listGroups(), (error: unknown) => {

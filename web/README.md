@@ -52,6 +52,8 @@ Navigate with ← → Home End Space.
 
 Lists the questions that have two or more runs and opens one column per planner on a shared timeline. A telemetry table below gives NFE, passes per token, time and tokens. A tag flags what differs between the runs, such as the count rule or the regime.
 
+Runs of one base model can be compared too: the base, its LoRA adapters and its AR mode. When the models differ, each column label starts with its model key. `?sample=<id>` opens any sample the runs share. In Benchmarks, an item's page links here with "Comparar en el tiempo" (up to the first four cells with an output).
+
 ![Two planners on the same question at pass 71: threshold-prefix (PARD) with τ = 0.7 against τ = 0.9. The τ = 0.7 column shows «¡Poraro!» underlined: a broken word whose pieces were revealed together.](docs/screenshots/compare.jpg)
 
 ### Benchmarks (`/benchmarks`)

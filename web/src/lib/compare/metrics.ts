@@ -55,6 +55,7 @@ export const COMPARE_ROWS: readonly MetricRow[] = [
 // The fields the API reports as differing (service.CONFIG_FIELDS), in the team's words.
 const DIFFERING_LABELS: Readonly<Record<string, string>> = {
   "model.key": "modelo",
+  "model.adapter": "adapter",
   "model.revision": "revisión del modelo",
   "dtype.effective": "dtype efectivo",
   "planner.name": "planner",

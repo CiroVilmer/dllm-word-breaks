@@ -33,6 +33,14 @@ test("a compare link carries the run ids, encoded and comma separated", () => {
   assert.equal(compareHref(["a#1", "b@2"]), "/compare?runs=a%231%2Cb%402");
 });
 
+test("compareHref without a sample has no sample param", () => {
+  assert.equal(compareHref(["a", "b"]), "/compare?runs=a%2Cb");
+});
+
+test("compareHref with a sample", () => {
+  assert.equal(compareHref(["a", "b"], "mgsm-es-0171"), "/compare?runs=a%2Cb&sample=mgsm-es-0171");
+});
+
 test("the group compare link needs two to four runs", () => {
   assert.equal(compareHrefForGroup(["only"]), null);
   assert.equal(compareHrefForGroup(["1", "2", "3", "4", "5"]), null);

@@ -4,6 +4,7 @@ import type { PromptCell, PromptEntry, PromptWord } from "../api/client.ts";
 import {
   columnStateLabel,
   columnStateNote,
+  compareRunIds,
   groupByModel,
   highlightSummary,
   outputCount,
@@ -196,6 +197,31 @@ test("outputCount counts the cells with a usable output", () => {
     new Map(),
   );
   assert.equal(outputCount(columns), 2);
+});
+
+test("compareRunIds keeps the first four with output", () => {
+  const columns = promptColumns(
+    [
+      cell({ cell_id: "a", run_id: "ra", setting: "s1" }),
+      cell({ cell_id: "b", run_id: "rb", setting: "s2", done: false, kept_text: null, totals: null, words: null }),
+      cell({ cell_id: "c", run_id: "rc", setting: "s3" }),
+      cell({ cell_id: "d", run_id: "rd", setting: "s4" }),
+      cell({ cell_id: "e", run_id: "re", setting: "s5", kept_text: null, totals: null, words: null, error: "x" }),
+      cell({ cell_id: "f", run_id: "rf", setting: "s6" }),
+    ],
+    new Map(),
+  );
+  assert.equal(outputCount(columns), 4);
+  assert.deepEqual(compareRunIds(columns), ["ra", "rc", "rd", "rf"]);
+  assert.deepEqual(compareRunIds(columns, 2), ["ra", "rc"]);
+});
+
+test("compareRunIds stops at four when more columns have output", () => {
+  const columns = promptColumns(
+    ["1", "2", "3", "4", "5", "6"].map((n) => cell({ cell_id: n, run_id: `r${n}`, setting: `s${n}` })),
+    new Map(),
+  );
+  assert.deepEqual(compareRunIds(columns), ["r1", "r2", "r3", "r4"]);
 });
 
 test("21 cells are ordered by model, tag, seed and setting, and grouped by model", () => {

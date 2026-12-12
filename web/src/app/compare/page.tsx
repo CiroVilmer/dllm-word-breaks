@@ -6,7 +6,9 @@ import { apiForServer, load } from "@/lib/api/client";
 import { revealIndex } from "@/lib/trace/canvas";
 
 export default async function ComparePage(props: PageProps<"/compare">) {
-  const { runs } = await props.searchParams;
+  const { runs, sample } = await props.searchParams;
+  // Only a non-empty string is a sample; the API answers 400 to an empty one.
+  const sampleId = typeof sample === "string" && sample.length > 0 ? sample : undefined;
   const ids = (typeof runs === "string" ? runs : "")
     .split(",")
     .map((id) => id.trim())
@@ -21,7 +23,7 @@ export default async function ComparePage(props: PageProps<"/compare">) {
       </div>
     );
   }
-  const comparison = await load(() => apiForServer().compare(ids));
+  const comparison = await load(() => apiForServer().compare(ids, sampleId));
   if (!comparison.ok) {
     if (comparison.status === null) {
       return (

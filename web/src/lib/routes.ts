@@ -16,9 +16,12 @@ export function runHref(runId: string, sampleId: string): string {
   return `/runs/${encodeURIComponent(runId)}/${encodeURIComponent(sampleId)}`;
 }
 
-/** The comparator page for these runs (`/compare?runs=id1,id2`). */
-export function compareHref(runIds: readonly string[]): string {
-  return `/compare?${new URLSearchParams({ runs: runIds.join(",") }).toString()}`;
+/** The comparator page for these runs (`/compare?runs=id1,id2`), on one sample when given
+ * (`&sample=<id>`); without it the API picks the sample. */
+export function compareHref(runIds: readonly string[], sampleId?: string): string {
+  const query = new URLSearchParams({ runs: runIds.join(",") });
+  if (sampleId) query.set("sample", sampleId);
+  return `/compare?${query.toString()}`;
 }
 
 export const MIN_COMPARE_RUNS = 2;

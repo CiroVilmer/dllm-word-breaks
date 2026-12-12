@@ -7,9 +7,9 @@ import { ProvisionalBadge } from "@/components/bench/ProvisionalBadge";
 import { LoadFailure } from "@/components/shell/LoadFailure";
 import { TopBar } from "@/components/shell/TopBar";
 import { apiForServer, load } from "@/lib/api/client";
-import { groupByModel, outputCount, promptColumns, promptNav } from "@/lib/bench/prompt";
+import { compareRunIds, groupByModel, outputCount, promptColumns, promptNav } from "@/lib/bench/prompt";
 import { experimentHues } from "@/lib/bench/rateChart";
-import { benchmarkHref, benchmarkPromptHref, decodeSegment } from "@/lib/routes";
+import { benchmarkHref, benchmarkPromptHref, compareHref, decodeSegment } from "@/lib/routes";
 import { hueSlots } from "@/lib/theme/hues";
 
 export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/prompts/[sampleId]">) {
@@ -52,6 +52,8 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
   const groups = groupByModel(columns);
   const position = prompts.ok ? promptNav(prompts.data, prompt.sample_id) : null;
   const done = outputCount(columns);
+  // The comparator replays up to four of these outputs step by step on this very item.
+  const compareIds = compareRunIds(columns);
   const scored = columns.filter((column) => column.state === "scored").length;
 
   return (
@@ -91,6 +93,16 @@ export default async function PromptPage(props: PageProps<"/benchmarks/[exp]/pro
               Siguiente ›
             </span>
           )}
+          {compareIds.length >= 2 ? (
+            <>
+              <Link className="pill" href={compareHref(compareIds, prompt.sample_id)} prefetch={false}>
+                Comparar en el tiempo
+              </Link>
+              {done > compareIds.length ? (
+                <span className={nav.position}>(las primeras 4 celdas con salida)</span>
+              ) : null}
+            </>
+          ) : null}
         </nav>
         <div className={nav.item}>
           <span className={nav.itemLabel}>Texto del ítem</span>
