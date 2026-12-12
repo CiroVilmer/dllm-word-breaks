@@ -1,4 +1,4 @@
-# dllm-planners
+# dllm-word-breaks
 
 **English** · [Español](README.es.md)
 
@@ -65,8 +65,8 @@ Prerequisites:
 - An NVIDIA GPU with a driver that supports the CUDA build of PyTorch, for decoding. `scripts/run.py` requires CUDA. The tests and the table rebuilds run on CPU, but `uv sync` still installs the CUDA build of PyTorch on Linux and Windows, a large download.
 
 ```bash
-git clone https://github.com/CiroVilmer/dllm-planners.git
-cd dllm-planners
+git clone https://github.com/CiroVilmer/dllm-word-breaks.git
+cd dllm-word-breaks
 uv sync
 uv run pytest                      # CPU only
 ```
@@ -91,7 +91,9 @@ The compiled paper is already in the repository as [`paper-acl/main.pdf`](paper-
 
 ## Paper
 
-*Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, in ACL format, is a preprint draft. It is not peer reviewed or published. According to [`paper-acl/README.md`](paper-acl/README.md) (2026-12-11), no human has reviewed its text, numbers or analyses, so read the findings above as the paper's claims. Source: [`paper-acl/main.tex`](paper-acl/main.tex).
+*Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, in ACL format, is a preprint. It is not peer reviewed or published. We wrote it with Claude Code as a writing and analysis assistant, over four iterations, and reviewed its text, numbers and analyses in each one. LLM judges reviewed the drafts along the way; their simulated reviews are in [`paper-acl/reviews/`](paper-acl/reviews/). Source: [`paper-acl/main.tex`](paper-acl/main.tex).
+
+To cite the paper or this repository, use [`CITATION.cff`](CITATION.cff); GitHub turns it into the "Cite this repository" button.
 
 ## Team
 
@@ -101,4 +103,4 @@ We thank Prof. Juan Wisznia, who supervised the project, for his guidance and su
 
 ## License
 
-No license has been chosen yet.
+The code is under the Apache License 2.0 ([`LICENSE`](LICENSE)). The paper, reports, poster, figures and notes are under CC BY 4.0 ([`LICENSE-docs`](LICENSE-docs)). Datasets and third-party files keep their own licenses: see [`NOTICE`](NOTICE) and [`datasets/NOTICE`](datasets/NOTICE).

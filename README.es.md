@@ -1,4 +1,4 @@
-# dllm-planners
+# dllm-word-breaks
 
 [English](README.md) · **Español**
 
@@ -65,8 +65,8 @@ Requisitos:
 - Una GPU NVIDIA con un driver compatible con la compilación CUDA de PyTorch, para decodificar. `scripts/run.py` requiere CUDA. Los tests y la regeneración de tablas corren en CPU, pero en Linux y Windows `uv sync` igual instala la compilación CUDA de PyTorch, una descarga grande.
 
 ```bash
-git clone https://github.com/CiroVilmer/dllm-planners.git
-cd dllm-planners
+git clone https://github.com/CiroVilmer/dllm-word-breaks.git
+cd dllm-word-breaks
 uv sync
 uv run pytest                      # solo CPU
 ```
@@ -91,7 +91,9 @@ El PDF compilado ya está en el repositorio: [`paper-acl/main.pdf`](paper-acl/ma
 
 ## Paper
 
-El paper, *Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, en formato ACL, es un borrador de preprint. No está revisado por pares ni publicado. Según [`paper-acl/README.md`](paper-acl/README.md) (11 de diciembre de 2026), ningún humano revisó todavía su texto, sus números ni sus análisis, así que conviene leer los resultados de arriba como afirmaciones del paper. Fuente: [`paper-acl/main.tex`](paper-acl/main.tex).
+El paper, *Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies*, en formato ACL, es un preprint. No está revisado por pares ni publicado. Lo escribimos con Claude Code como asistente de redacción y análisis, en cuatro iteraciones, y en cada una revisamos su texto, sus números y sus análisis. Jueces LLM revisaron los borradores en el camino; sus revisiones simuladas están en [`paper-acl/reviews/`](paper-acl/reviews/). Fuente: [`paper-acl/main.tex`](paper-acl/main.tex).
+
+Para citar el paper o este repositorio, usar [`CITATION.cff`](CITATION.cff); GitHub lo convierte en el botón "Cite this repository".
 
 ## Equipo
 
@@ -101,4 +103,4 @@ Agradecemos al Prof. Juan Wisznia, que supervisó el proyecto, por su guía y su
 
 ## Licencia
 
-Todavía no se eligió una licencia.
+El código está bajo la Apache License 2.0 ([`LICENSE`](LICENSE)). El paper, los reportes, el póster, las figuras y las notas están bajo CC BY 4.0 ([`LICENSE-docs`](LICENSE-docs)). Los datasets y los archivos de terceros mantienen su propia licencia: ver [`NOTICE`](NOTICE) y [`datasets/NOTICE`](datasets/NOTICE).

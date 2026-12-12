@@ -86,7 +86,7 @@ bash specs/comparison_experiment/worker/run.sh   # HUMAN-RUN on the L4 VM only: 
 - `vault/_meta/conventions.md`: note naming, frontmatter, templates.
 - `web/`: Next.js app (trace viewer + Benchmarks pages) + local FastAPI in `src/dllm_planners/api/` (ADR-0012; read scope widened by ADR-0013, proposed; read-only API and pages built, pending human review); own rules in `web/AGENTS.md`.
 - `literature/`: dLLM paper index (`README.md`, start here for literature); PDFs gitignored, fetch with `uv run python scripts/fetch_literature.py`.
-- `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper/`.
+- `src/dllm_planners/`: package; `configs/`, `scripts/`, `tests/` (see `tests/README.md`), `notebooks/`, `runs/` (gitignored), `results/`, `paper-acl/` (the paper), `reports/`, `poster/`.
 
 ## Stack
 
