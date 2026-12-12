@@ -20,7 +20,9 @@ Qué hace falta para que la app del proyecto de ingeniería muestre Nemotron-Lab
 
 ## Restricción de esta noche
 
-`gcloud compute instances list --project dllm-planners-baltasar` falla: el token de `cvilmer@udesa.edu.ar` pide `gcloud auth login`, que es interactivo `[medido: 2026-12-12 02:14Z]`. El handoff dice que en ese caso se planifica y se programa sin la VM. Entonces **esta noche no se genera nada en la L4 de Baltasar**: la fase 1 sale de las corridas que ya están en el laptop y la generación nueva queda lista para lanzar (fase 2).
+`gcloud compute instances list --project dllm-planners-baltasar` falla: el token de `cvilmer@udesa.edu.ar` pide `gcloud auth login`, que es interactivo `[medido: 2026-12-12 02:14Z]`. El handoff dice que en ese caso se planifica y se programa sin la VM, así que la fase 1 sale de las corridas que ya están en el laptop.
+
+> **Actualización (2026-12-12 ~02:37Z):** Ciro hizo `gcloud auth login` y la fase 2 corrió esta misma noche en `cv-l4`. Lo que salió está en el log de la sesión ([[2026-12-12-ciro-nemotron-demo]]).
 
 ## Notas del vault y código existente consultados
 
@@ -29,7 +31,7 @@ Qué hace falta para que la app del proyecto de ingeniería muestre Nemotron-Lab
 
 ## Qué existe (verificado esta noche)
 
-**Serving.** `serve.py --chat-model nemotron-labs-diffusion-3b` sale con 1 y el mensaje de `nemotron_refusal` `[medido]`. El motivo está en el código: el servidor guarda un solo adapter cargado y el adapter de Nemotron se queda con el `max_new_tokens` del primer pedido, que fija dónde termina su último bloque.
+**Serving.** `serve.py --chat-model nemotron-labs-diffusion-3b` sale con 1 y el mensaje de `nemotron_refusal` `[medido]`. El motivo está en el código `[fuente: src/dllm_planners/serving/backend.py, nemotron_refusal]`: el servidor guarda un solo adapter cargado y el adapter de Nemotron se queda con el `max_new_tokens` del primer pedido, que fija dónde termina su último bloque.
 
 **Corridas.** `runs/` tiene 48 corridas de Nemotron con trazas por paso (`steps.jsonl` por muestra): ft-es c1 (MGSM-es y -en, 11 + 3 celdas), c2 (FLORES+), c3 (barrido de τ), gap-h3 y gap-h4, nemo-a y nemo-b `[medido: ls runs/]`. La API de solo lectura las sirve: la muestra `mgsm-es-0000` de M2 carga en 0,14 s, con los campos de presentación ya escritos (no carga tokenizer) `[medido, puerto 8011]`. Tamaños: una corrida de 200 muestras pesa ~75 MB y ~15 MB en tar.gz; `results/<exp>/metrics/` (gitignored) pesa ~200-560 MB por spec `[medido: du]`.
 
@@ -52,7 +54,7 @@ Qué hace falta para que la app del proyecto de ingeniería muestre Nemotron-Lab
 | M2, pesos fusionados en bf16 | 3,475 | 0,788 | 2,977 | 85,2 |
 
 - B = 32, 200 ítems, `keep`: M2 fusionado 0,86 de M0 `[medido: phase2-b32/summary.md]`. Los pesos fusionados cuestan por forward lo mismo que M0 en todos los B `[medido: fase 1, [[2026-12-06-ciro-ft-es-speed-options]]]`, así que la ganancia en reloj viene de hacer menos forwards.
-- Falta: M1 (no tiene timing), prompts que no sean MGSM (prosa en español, donde se ven palabras rotas) y una medición en `cv-l4`. Los tiempos de las corridas del bench a B = 32 (`wall_s`) son el reloj del batch dividido por sus filas: no son latencia por respuesta y no sirven para la demo.
+- Falta: M1 sin mergear tiene una sola medición (checkpoint 1, B = 32, una pasada, 1,20 de M0 `[medido: results/ft-es/checkpoint-1/RESULT.md]`) y ninguna con pesos mergeados; también faltan prompts que no sean MGSM (prosa en español, donde se ven palabras rotas) y una medición en `cv-l4`. Los tiempos de las corridas del bench a B = 32 (`wall_s`) son el reloj del batch dividido por sus filas: no son latencia por respuesta y no sirven para la demo `[fuente: manifest de cada corrida, regime.engine.wall_s]`.
 
 **Calidad (para el guion, sin revisión humana).** MGSM-es, n = 200: aciertos M0 83,5 %, M1 84,0 %, M2 84,0 % (extractor `final_answer` sin validar); tokens por forward 2,27 / 2,74 / 3,08 `[medido: [[2026-12-05-ft-es-eval]]]`. La mediana por ítem de NFE de M2 sobre NFE de M0 es 0,75 (0,73 en los 149 ítems que los tres aciertan) `[medido: results/ft-es-c1-mgsm-es/items.csv, esta noche]`. Ítems donde la diferencia se ve mucho (elegidos a propósito, no típicos): `mgsm-es-0171` (75 / 61 / 31 forwards; 166 / 207 / 159 tokens) y `mgsm-es-0132` (130 / 89 / 62; 285 / 273 / 254).
 
@@ -91,8 +93,8 @@ Descartado: copiar corridas a `runs/s004/chat/runs` (mezcla stores y en el lapto
 
 - Mismos ítems, mismo orden, mismo B (1, como un chat), misma política (`finished_rows: keep`, todas las filas), bf16 en el base, greedy, seed 0, misma VM.
 - M0 contra M1 y M2 con `lora_impl=merged-bf16` (el que se usaría para servir; mismo costo por forward que M0) y con `peft-fp32` (el del bench), para separar "menos forwards" de "forward más caro".
-- 1 pasada de calentamiento y 2 medidas; `ft_diagnostics.py timing --config` y `speed_report.py`: s/muestra, tokens por forward, NFE, salidas idénticas, IC 95 % bootstrap pareado por ítem.
-- Prompts: MGSM-es (comparable con fase 2) y `es-handwritten-v1` (prosa). Riesgo: `es-handwritten-v1` lo redactó un agente y no tiene revisión humana; sirve para la demo, no para el paper.
+- Un batch de calentamiento sin medir por cada carga de modelo, y 2 pasadas medidas (la segunda en orden inverso); `ft_diagnostics.py timing --config` y `speed_report.py`: s/muestra, tokens por forward, NFE, salidas idénticas, IC 95 % bootstrap pareado por ítem.
+- Prompts: MGSM-es (comparable con fase 2) y `es-handwritten-v1` (prosa). Para la prosa, `timing` rechaza el spec de la demo (dos celdas por modelo) y `speed_report.py` solo puntúa MGSM: se usa un spec aparte solo para timing y el reporte de prosa queda para después de la feria. Riesgo: `es-handwritten-v1` lo redactó un agente y no tiene revisión humana; sirve para la demo, no para el paper.
 
 ## Preguntas abiertas
 
