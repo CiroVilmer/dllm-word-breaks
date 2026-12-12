@@ -52,6 +52,44 @@ export const COMPARE_ROWS: readonly MetricRow[] = [
   },
 ];
 
+type MaybeBatched = { totals: { batch?: { batch_size: number } | null } };
+
+/** The batch size of the compared rows when any of them ran in a batch of more than one row
+ * (the one shared size, or 0 when the batched rows disagree); null for batch-1 and non-batched
+ * runs. In a batched run `fwd` is the batch's forward index and `wall_s` the batch clock over its
+ * rows, which is not the speed of one answer (trace/schema.py, Totals.batch). */
+export function batchSize(rows: readonly MaybeBatched[]): number | null {
+  const sizes = new Set(
+    rows.flatMap((row) => {
+      const size = row.totals.batch?.batch_size ?? 1;
+      return size > 1 ? [size] : [];
+    }),
+  );
+  if (sizes.size === 0) return null;
+  return sizes.size === 1 ? [...sizes][0] : 0;
+}
+
+/** The table rows for these runs: wall time is not ranked when a run is batched. */
+export function compareRows(rows: readonly MaybeBatched[]): readonly MetricRow[] {
+  if (batchSize(rows) === null) return COMPARE_ROWS;
+  return COMPARE_ROWS.map((metric) =>
+    metric.key === "wall_s" ? { ...metric, direction: "none" as const } : metric,
+  );
+}
+
+export function wallTimeNote(rows: readonly MaybeBatched[]): string | null {
+  return batchSize(rows) === null
+    ? null
+    : "Tiempo de pared en corridas por batch: reloj del batch dividido por sus filas; no es la velocidad de una respuesta.";
+}
+
+export function batchAxisNote(rows: readonly MaybeBatched[]): string | null {
+  const size = batchSize(rows);
+  if (size === null) return null;
+  const batch = size > 0 ? `batch de ${size}` : "batch";
+  return `Eje: forwards del ${batch}; los forwards de cada respuesta son el NFE de la tabla.`;
+}
+
 // The fields the API reports as differing (service.CONFIG_FIELDS), in the team's words.
 const DIFFERING_LABELS: Readonly<Record<string, string>> = {
   "model.key": "modelo",

@@ -5,6 +5,7 @@ import {
   describeRegime,
   describeSampling,
   ruleName,
+  runLabelParts,
   runLabels,
   runTime,
   thresholdOf,
@@ -149,4 +150,26 @@ test("a greedy run shows only its alg, and nothing when the regime names none", 
   );
   assert.equal(describeSampling({ temperature: 0, top_p: null }, { steps: 64 }), null);
   assert.equal(describeSampling(undefined, {}), null);
+});
+
+test("runLabelParts splits the model off when models differ, without repeating it", () => {
+  const planner = { planner_name: "top-k x co-reveal", planner_params: { k: 1 } };
+  const parts = runLabelParts([
+    { run_id: "20261020-235413-a", model_key: "nemotron-labs-diffusion-3b", ...planner },
+    { run_id: "20261020-235414-b", model_key: "nemotron-labs-diffusion-3b-ft-m2", ...planner },
+  ]);
+  assert.equal(parts[0].model, "nemotron-labs-diffusion-3b");
+  assert.equal(parts[1].model, "nemotron-labs-diffusion-3b-ft-m2");
+  assert.ok(!parts[1].label.includes("ft-m2"), parts[1].label);
+  assert.equal(parts[1].label, describePlanner(planner.planner_name, planner.planner_params));
+});
+
+test("runLabelParts has no model line for one model and equals runLabels", () => {
+  const runs = [
+    { run_id: "20261020-235413-a", model_key: "m", planner_name: "top-k x co-reveal", planner_params: { k: 1 } },
+    { run_id: "20261020-235414-b", model_key: "m", planner_name: "top-k x co-reveal", planner_params: { k: 2 } },
+  ];
+  const parts = runLabelParts(runs);
+  assert.deepEqual(parts.map((part) => part.model), [null, null]);
+  assert.deepEqual(parts.map((part) => part.label), runLabels(runs));
 });

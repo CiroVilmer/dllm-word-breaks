@@ -1,12 +1,13 @@
 import type { CSSProperties } from "react";
 import type { CompareRow } from "@/lib/api/client";
-import { COMPARE_ROWS, bestIndices, formatMetric } from "@/lib/compare/metrics";
+import { bestIndices, compareRows, formatMetric, wallTimeNote } from "@/lib/compare/metrics";
 import { runLabels } from "@/lib/trace/planner";
 
 /** One column per run (headed by its colour and label), one row per metric. The best value of
  * each ranked row is violet; rows with no agreed best direction are never highlighted. */
 export function TelemetryTable({ rows }: { rows: CompareRow[] }) {
   const labels = runLabels(rows);
+  const note = wallTimeNote(rows);
   return (
     <div className="glass-table">
       <table className="telemetry">
@@ -28,7 +29,7 @@ export function TelemetryTable({ rows }: { rows: CompareRow[] }) {
           </tr>
         </thead>
         <tbody>
-          {COMPARE_ROWS.map((metric) => {
+          {compareRows(rows).map((metric) => {
             const values = rows.map((row) => metric.read(row));
             const best = bestIndices(values, metric.direction);
             return (
@@ -47,6 +48,7 @@ export function TelemetryTable({ rows }: { rows: CompareRow[] }) {
           })}
         </tbody>
       </table>
+      {note ? <p className="telemetry-note">{note}</p> : null}
     </div>
   );
 }

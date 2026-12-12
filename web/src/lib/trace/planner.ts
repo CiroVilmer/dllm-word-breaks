@@ -141,3 +141,18 @@ export function runLabels(runs: readonly Labelled[]): string[] {
     (timedCounts.get(label) ?? 0) < 2 ? label : `${base[index]} · ${runs[index].run_id}`,
   );
 }
+
+/** The same labels with the model split off: when the runs carry two or more distinct model keys,
+ * `model` is the run's key and `label` has no model prefix (a view can give the model its own
+ * line); otherwise `model` is null and `label` equals runLabels. */
+export function runLabelParts(
+  runs: readonly Labelled[],
+): { model: string | null; label: string }[] {
+  const models = new Set(runs.flatMap((run) => (run.model_key ? [run.model_key] : [])));
+  const labels = runLabels(runs);
+  return runs.map((run, index) => {
+    if (models.size < 2 || !run.model_key) return { model: null, label: labels[index] };
+    const prefix = `${run.model_key} · `;
+    return { model: run.model_key, label: labels[index].slice(prefix.length) };
+  });
+}
