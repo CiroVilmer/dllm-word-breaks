@@ -23,7 +23,7 @@ Sumar Nemotron-Labs-Diffusion-3B y los adapters LoRA M1/M2 a la demo del proyect
 ## Qué se hizo
 
 - **Investigación y plan.** Nota [[2026-12-11-nemotron-demo]] (opciones A-E, fases, diseño de velocidad justa) y plan `docs/plans/2026-12-11-nemotron-demo.md` (4 tareas). Ejecución con un subagente por tarea, review por tarea, review final de la rama y review cruzado con Codex.
-- **Fase 1, archivo de demo con corridas existentes**, probado contra `main` limpio. Primero salió el v3 y después el v3.1, que es el que vale: `~/Downloads/dllm-demo-runs-20261212-v3.1.tar.gz` (322,7 MB, sha256 `5e568001…709c`) con su guía `…-v3.1-LEEME.md`, que también queda en `runs/DEMO-NEMOTRON.md` al extraerlo.
+- **Fase 1, archivo de demo con corridas existentes**, probado contra `main` limpio. Primero salió el v3 y después el v3.1, que es el que vale: `~/Downloads/dllm-demo-runs-20261212-v3.1.tar.gz` (322,7 MB, sha256 `dbd64508…c95f`) con su guía `…-v3.1-LEEME.md`, que también queda en `runs/DEMO-NEMOTRON.md` al extraerlo.
   - Trae el v2, 17 corridas de Nemotron en `runs/aifest/`, las filas de métricas que usa la vista por ítem y el spec de la demo.
   - Se lanza con un solo comando: `serve.py --runs-dir runs/aifest …`.
   - Un subagente independiente revisó la guía número por número (22 afirmaciones). Se corrigieron todas las imprecisiones y re-verifiqué cada número nuevo contra los archivos.
