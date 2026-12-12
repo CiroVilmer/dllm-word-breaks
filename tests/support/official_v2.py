@@ -4,6 +4,9 @@ use_block_cache=False, no scores or hidden states.
 Source: Efficient-Large-Model/Fast_dLLM_v2_1.5B, revision 25093b6f63300adfd57f72145083c8a528fe4f16,
 modeling.py L653-822 plus sample_with_top_p (temperature == 0 branch). Only `self` became `model`
 and the model-specific defaults became arguments. Keep it verbatim: it is the oracle.
+
+Original code by the Fast-dLLM v2 authors (NVIDIA), Apache License 2.0. Apache-2.0 section 4: the
+license text is redistributed next to this file as tests/support/LICENSE-FastDLLM.
 """
 
 import torch

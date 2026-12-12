@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the paper below."
+title: "dllm-word-breaks"
+type: software
+authors:
+  - family-names: Vilmer
+    given-names: Ciro
+    affiliation: Universidad de San Andrés
+  - family-names: Oostdijk
+    given-names: Baltasar
+    affiliation: Universidad de San Andrés
+  - family-names: Door
+    given-names: Lorenzo
+    affiliation: Universidad de San Andrés
+  - family-names: Sandri
+    given-names: Franco
+    affiliation: Universidad de San Andrés
+repository-code: "https://github.com/CiroVilmer/dllm-word-breaks"
+license: Apache-2.0
+keywords:
+  - diffusion language models
+  - parallel decoding
+  - Spanish
+  - multilingual NLP
+preferred-citation:
+  type: article
+  status: preprint
+  title: "Parallel Decoding in Diffusion Language Models Breaks More Words in Spanish than in English: Causes and Remedies"
+  authors:
+    - family-names: Vilmer
+      given-names: Ciro
+      affiliation: Universidad de San Andrés
+    - family-names: Oostdijk
+      given-names: Baltasar
+      affiliation: Universidad de San Andrés
+    - family-names: Door
+      given-names: Lorenzo
+      affiliation: Universidad de San Andrés
+    - family-names: Sandri
+      given-names: Franco
+      affiliation: Universidad de San Andrés
+  year: 2026
+  url: "https://github.com/CiroVilmer/dllm-word-breaks/blob/main/paper-acl/main.pdf"

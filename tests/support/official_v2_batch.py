@@ -3,7 +3,8 @@
 Source: NVlabs/Fast-dLLM `v2/generation_functions.py` @ a9b81e4caa240c8cad4f7dc1889ff4852a0fca5b,
 lines 16-168 (`batch_sample`), and `sample_with_top_p` from HF
 `Efficient-Large-Model/Fast_dLLM_v2_7B` @ 0661abf5f9f0ee338970d091052a26c8efa51974 `modeling.py`
-L834-866. Both are Apache-2.0 licensed (see tests/support/LICENSE-dLLM).
+L834-866. Original code by the Fast-dLLM v2 authors (NVIDIA), Apache License 2.0. Apache-2.0
+section 4: the license text is redistributed next to this file as tests/support/LICENSE-FastDLLM.
 
 Changes: the methods sit on a small sampler class that delegates `forward` and `device` to the
 wrapped model, and the one line carrying a PATCH comment replaces the official key_cache /

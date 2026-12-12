@@ -1,0 +1,64 @@
+dllm-word-breaks
+Copyright 2026 Ciro Vilmer, Baltasar Oostdijk, Lorenzo Door and Franco Sandri
+Universidad de San Andrés (UDESA)
+
+Source code: Apache License 2.0 (LICENSE).
+Text, figures, paper, reports, poster and notes: CC BY 4.0 (LICENSE-docs).
+
+The repository also contains third-party material, which keeps its own license.
+
+Code copied or transcribed from other projects (used as test oracles)
+---------------------------------------------------------------------
+
+- tests/support/official_v2.py
+  Transcription of Fast_dLLM_QwenForCausalLM.generate() from
+  Efficient-Large-Model/Fast_dLLM_v2_1.5B (Hugging Face, NVIDIA), modeling.py.
+  Apache License 2.0: tests/support/LICENSE-FastDLLM. Changes are listed in
+  the file's docstring.
+
+- tests/support/official_v2_batch.py
+  Copy of batch_sample from NVlabs/Fast-dLLM v2/generation_functions.py and
+  sample_with_top_p from Efficient-Large-Model/Fast_dLLM_v2_7B modeling.py
+  (NVIDIA). Apache License 2.0: tests/support/LICENSE-FastDLLM. Changes are
+  listed in the file's docstring.
+
+- tests/support/official_mdlm.py
+  Copy from ZHZisZZ/dllm (the dLLM authors). Apache License 2.0:
+  tests/support/LICENSE-dLLM.
+
+- tests/support/official_dream.py
+  Copy of generation_utils.py from Dream-org/Dream-v0-Instruct-7B (the Dream
+  team, HKUNLP Group and the HuggingFace Inc. team). Apache License 2.0:
+  tests/support/LICENSE-Dream.
+
+- tests/support/official_lcb.py
+  Copy from for-ai/language-confusion (the LCB authors). Apache License 2.0:
+  tests/support/LICENSE-LCB.
+
+Datasets
+--------
+
+- datasets/: benchmark prompts rendered from MGSM, IFEval, IFEval_es and
+  MMLU-ProX-Lite. Each keeps its upstream license; see datasets/NOTICE.
+  FLORES+ is not redistributed.
+
+Paper and poster
+----------------
+
+- paper-acl/acl.sty and paper-acl/acl_natbib.bst: ACL style files from
+  github.com/acl-org/acl-style-files. acl_natbib.bst is distributed under the
+  LaTeX Project Public License (see its header).
+
+- poster/poster-latex/fonts/: Inter and Source Serif 4, SIL Open Font
+  License 1.1 (poster/poster-latex/fonts/OFL.txt).
+
+- poster/poster-latex/figuras/logo_udesa.png and its use in
+  poster/poster_dllm.pdf: logo of Universidad de San Andrés, owned by the
+  university. It is not covered by LICENSE-docs.
+
+Figures from other papers
+-------------------------
+
+- literature/paper-summaries/*/figures/: figures cropped from the papers each
+  summary discusses. They belong to those papers' authors, keep the license
+  stated in their captions, and are not covered by LICENSE-docs.

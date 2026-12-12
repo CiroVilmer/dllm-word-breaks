@@ -1,5 +1,7 @@
 # Datasets
 
+Licenses and attribution of every file: [`NOTICE`](NOTICE).
+
 ## es-handwritten-v1.jsonl
 
 **Status: DRAFT.** Pending team review; no human has reviewed it yet. Do not feed results from it

@@ -1,0 +1,39 @@
+Datasets in this folder
+=======================
+
+The benchmark files here are prompts rendered from public datasets. They are
+not covered by the repository's own licenses (LICENSE, LICENSE-docs): each
+keeps the license of its source. Changes made here, for every source: items
+rendered as prompts with the lm-eval 0.4.13 task templates, paired by language,
+and split into full, pilot, main and subsample files. Each <base>.meta.json
+records the pinned source revision, the render choices and the sha256 of every
+file.
+
+mgsm-cot-0shot-v1*, mgsm-cot-8shot-v1*, mgsm11-cot-0shot-v1*
+  Source: juletxara/mgsm on Hugging Face (MGSM: "Language Models are
+  Multilingual Chain-of-Thought Reasoners", Shi et al., 2022; built on GSM8K,
+  "Training Verifiers to Solve Math Word Problems", Cobbe et al., 2021).
+  License: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+  These files are distributed under CC BY-SA 4.0 as well.
+
+ifeval-v1* (English items)
+  Source: google/IFEval on Hugging Face ("Instruction-Following Evaluation
+  for Large Language Models", Zhou et al., 2023).
+  License: Apache License 2.0 (text in the repository's LICENSE file).
+
+ifeval-v1* (Spanish items)
+  Source: BSC-LT/IFEval_es on Hugging Face (BSC Language Technologies).
+  License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Its dataset card asks that the data not be used to train language models.
+
+mmluprox-lite-cot-0shot-v1*
+  Source: li-lab/MMLU-ProX-Lite on Hugging Face (built on MMLU-Pro).
+  License: MIT, as stated in its dataset card.
+
+es-handwritten-v1.jsonl
+  Written by the authors of this repository. License: CC BY 4.0.
+
+flores-plus-devtest-v1.meta.json
+  Metadata only. FLORES+ (openlanguagedata/flores_plus, CC BY-SA 4.0) is
+  gated and is not redistributed here; see README.md for how to rebuild it
+  with access.
