@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-17
-updated: 2026-12-09
+updated: 2026-12-12
 author: ciro
 written_by: claude-code
 tags: [open-questions]
@@ -257,3 +257,8 @@ De [[2026-12-09-ciro-paper-gap-runs-launch]] y [[2026-12-09-paper-gap-runs-plan]
 - ~~**Traer los resultados de `cv-l4`.**~~ Hecho: se copiaron antes del apagado gracias a un proceso que retuvo la GPU. Sigue abierto si se borra la VM (el disco cobra).
 - **Respuestas en ruso de Fast-dLLM v2 a k = 1:** 36 de 200 no tienen palabras puntuadas; según el subagente están en inglés, y ninguna herramienta lo verificó. ¿Se reporta C_ru de v2 con una sensibilidad sin esos ítems (exploratoria)?
 - **Cuánto de C_L explica la mezcla de palabras** depende de la referencia (0,25-0,29 contra 0,91-0,98 en v2). ¿Cuál se usa en el paper, o se reportan las dos?
+
+## Demo de la AI Fest (2026-12-12)
+
+- **¿Por qué PARD casi no paraleliza en prosa?** En 50 prompts de prosa en español (`es-handwritten-v1`, borrador de agente), PARD τ = 0,9 revela 1,12 tokens por forward en M0 y 1,17 en M2, contra 2,2-3,0 en MGSM; la mediana del NFE de M2 sobre el de M0 es 0,975 `[medido: results/demo-aifest-es/, corridas de la demo, n = 50, B = 1]`. ¿La confianza de Nemotron rara vez pasa 0,9 en texto abierto, o es un efecto del dominio del fine-tuning (MGSM)? `[hipótesis]`. Sin revisión humana.
+- **Velocidad en prosa:** el timing de M0, M1 y M2 mergeados sobre los primeros 25 prompts quedó crudo, sin reporte: `speed_report.py` solo puntúa MGSM. Falta un modo sin MGSM.
