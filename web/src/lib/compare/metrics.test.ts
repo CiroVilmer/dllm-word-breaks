@@ -5,6 +5,7 @@ import {
   batchAxisNote,
   batchSize,
   bestIndices,
+  bestRowIndices,
   compareRows,
   differingLabel,
   formatMetric,
@@ -62,10 +63,23 @@ test("differing config fields read as human labels, unknown ones stay as they ar
 
 // Batched rows: wall_s is the batch clock over its rows and the timeline axis is the batch's
 // forward index, so neither reads as the speed of one answer (trace/schema.py, Totals.batch).
-type BatchedLike = { totals: { batch?: { batch_size: number } | null } };
+type BatchedLike = {
+  totals: { batch?: { batch_size: number } | null };
+  regime?: Record<string, unknown>;
+  sample_id?: string;
+};
 const row = (size?: number): BatchedLike => ({
   totals: size === undefined ? {} : { batch: { batch_size: size } },
 });
+// A row of an hf-generate run: no totals.batch, the batches are recorded in the manifest's
+// regime.engine.batches (lists of item ids; analysis/items.py row_batch_size).
+const hfRow = (sampleId: string, batches: string[][]): BatchedLike => ({
+  totals: {},
+  regime: { engine: { name: "hf-generate", batches } },
+  sample_id: sampleId,
+});
+const ids = (n: number, prefix = "s"): string[] =>
+  Array.from({ length: n }, (_, i) => `${prefix}${i}`);
 
 test("batchSize is null for batch-1 and non-batched rows, the size when any row is batched", () => {
   assert.equal(batchSize([row(), row()]), null);
@@ -105,4 +119,43 @@ test("the notes only appear for batched rows and use the real batch size", () =>
     batchAxisNote([row(32), row(16)]),
     "Eje: forwards del batch; los forwards de cada respuesta son el NFE de la tabla.",
   );
+});
+
+test("hf-generate rows with a recorded batch of more than one row are batched", () => {
+  const batches = [ids(16), ids(16, "t")];
+  assert.equal(batchSize([hfRow("s3", batches), hfRow("t5", batches)]), 16);
+  assert.equal(batchSize([hfRow("s3", batches), row()]), 16);
+  const wall = (rows: readonly BatchedLike[]) =>
+    compareRows(rows).find((metric) => metric.key === "wall_s");
+  assert.equal(wall([hfRow("s3", batches), hfRow("t5", batches)])?.direction, "none");
+  assert.match(wallTimeNote([hfRow("s3", batches)]) ?? "", /no es la velocidad de una respuesta/);
+  assert.equal(
+    batchAxisNote([hfRow("s3", batches)]),
+    "Eje: forwards del batch de 16; los forwards de cada respuesta son el NFE de la tabla.",
+  );
+});
+
+test("hf-generate rows with recorded batches of one row are not batched", () => {
+  const batches = [["a"], ["b"]];
+  assert.equal(batchSize([hfRow("a", batches), hfRow("b", batches)]), null);
+  const wall = compareRows([hfRow("a", batches)]).find((metric) => metric.key === "wall_s");
+  assert.equal(wall?.direction, "lower");
+});
+
+test("a sample missing from the recorded batches counts as batch 1; totals.batch wins", () => {
+  assert.equal(batchSize([hfRow("zzz", [ids(16)])]), null);
+  const both: BatchedLike = { ...hfRow("s0", [ids(16)]), totals: { batch: { batch_size: 4 } } };
+  assert.equal(batchSize([both]), 4);
+});
+
+test("a wall time of 0 is never highlighted as the best", () => {
+  const wall = COMPARE_ROWS.find((metric) => metric.key === "wall_s")!;
+  const wallRow = (wall_s: number) => ({ totals: { wall_s } }) as never;
+  assert.deepEqual(bestRowIndices(wall, [wallRow(0), wallRow(2)]), []);
+  assert.deepEqual(bestRowIndices(wall, [wallRow(0), wallRow(2), wallRow(3)]), [1]);
+  assert.deepEqual(bestRowIndices(wall, [wallRow(1), wallRow(2)]), [0]);
+  // other rows still rank a zero (zero forced reveals is a real best)
+  const forced = COMPARE_ROWS.find((metric) => metric.key === "forced_reveals")!;
+  const forcedRow = (n: number) => ({ summary: { forced_reveals: n } }) as never;
+  assert.deepEqual(bestRowIndices(forced, [forcedRow(0), forcedRow(3)]), [0]);
 });

@@ -7,6 +7,8 @@ export type MetricRow = {
   label: string;
   direction: Direction;
   read: (row: CompareRow) => number | null;
+  /** Values this row never ranks (never the best); the others are still shown. */
+  unranked?: (value: number) => boolean;
 };
 
 /** Rows of the telemetry table. `direction` says which value is best; "none" never highlights. */
@@ -18,7 +20,14 @@ export const COMPARE_ROWS: readonly MetricRow[] = [
     direction: "lower",
     read: (r) => r.totals.nfe_per_token,
   },
-  { key: "wall_s", label: "Tiempo de pared (s)", direction: "lower", read: (r) => r.totals.wall_s },
+  {
+    key: "wall_s",
+    label: "Tiempo de pared (s)",
+    direction: "lower",
+    read: (r) => r.totals.wall_s,
+    // A wall time of 0 is a missing measurement (derived AR timings), not an instant answer.
+    unranked: (value) => value === 0,
+  },
   {
     key: "n_generated",
     label: "Tokens generados",
@@ -52,7 +61,24 @@ export const COMPARE_ROWS: readonly MetricRow[] = [
   },
 ];
 
-type MaybeBatched = { totals: { batch?: { batch_size: number } | null } };
+type MaybeBatched = {
+  totals: { batch?: { batch_size: number } | null };
+  regime?: { [key: string]: unknown };
+  sample_id?: string;
+};
+
+/** The real batch size of one row, as analysis/items.py `row_batch_size`: `totals.batch.batch_size`
+ * (engine batched), else the size of the recorded batch (manifest `regime.engine.batches`, engine
+ * hf-generate) that contains the sample id, else 1 (the loop engine). */
+export function rowBatchSize(row: MaybeBatched): number {
+  const recorded = row.totals.batch?.batch_size;
+  if (typeof recorded === "number") return recorded;
+  const engine = row.regime?.engine;
+  const batches = (engine as { batches?: unknown } | null | undefined)?.batches;
+  if (!Array.isArray(batches) || row.sample_id === undefined) return 1;
+  const found = batches.find((batch) => Array.isArray(batch) && batch.includes(row.sample_id));
+  return Array.isArray(found) ? found.length : 1;
+}
 
 /** The batch size of the compared rows when any of them ran in a batch of more than one row
  * (the one shared size, or 0 when the batched rows disagree); null for batch-1 and non-batched
@@ -61,7 +87,7 @@ type MaybeBatched = { totals: { batch?: { batch_size: number } | null } };
 export function batchSize(rows: readonly MaybeBatched[]): number | null {
   const sizes = new Set(
     rows.flatMap((row) => {
-      const size = row.totals.batch?.batch_size ?? 1;
+      const size = rowBatchSize(row);
       return size > 1 ? [size] : [];
     }),
   );
@@ -117,6 +143,16 @@ export function bestIndices(values: readonly (number | null)[], direction: Direc
   if (Math.min(...numbers) === Math.max(...numbers)) return [];
   const target = direction === "lower" ? Math.min(...numbers) : Math.max(...numbers);
   return present.filter((entry) => entry.value === target).map((entry) => entry.index);
+}
+
+/** Indices of the rows with the best value of one table row, leaving out the values the row
+ * never ranks (a wall time of 0). */
+export function bestRowIndices(metric: MetricRow, rows: readonly CompareRow[]): number[] {
+  const values = rows.map((row) => {
+    const value = metric.read(row);
+    return value !== null && metric.unranked?.(value) ? null : value;
+  });
+  return bestIndices(values, metric.direction);
 }
 
 const DECIMAL_KEYS = new Set(["nfe_per_token", "wall_s", "mean_chosen_conf"]);

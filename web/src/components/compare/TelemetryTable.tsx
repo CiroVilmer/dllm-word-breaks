@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { CompareRow } from "@/lib/api/client";
-import { bestIndices, compareRows, formatMetric, wallTimeNote } from "@/lib/compare/metrics";
+import { bestRowIndices, compareRows, formatMetric, wallTimeNote } from "@/lib/compare/metrics";
 import { runLabels } from "@/lib/trace/planner";
 
 /** One column per run (headed by its colour and label), one row per metric. The best value of
@@ -31,7 +31,7 @@ export function TelemetryTable({ rows }: { rows: CompareRow[] }) {
         <tbody>
           {compareRows(rows).map((metric) => {
             const values = rows.map((row) => metric.read(row));
-            const best = bestIndices(values, metric.direction);
+            const best = bestRowIndices(metric, rows);
             return (
               <tr key={metric.key}>
                 <th scope="row">{metric.label}</th>
