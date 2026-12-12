@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-12-05
-updated: 2026-12-10
+updated: 2026-12-12
 author: franco
 written_by: claude-code
 tags: [map, engineering-project, agents, mcp, personas, demo]
@@ -82,6 +82,10 @@ La web tiene `/how-it-works` (barra lateral, sección "Proyecto"): repite paso a
 ## Benchmarks en formato paper (2026-12-09)
 
 `/benchmarks` muestra los resultados de los experimentos como en un paper (tablas y figuras numeradas, fuente al pie). Si falta el dataset local (FLORES+ es gated), la API cae a los `report.json` commiteados. Franco aprobó los resultados mostrados ("todo esto esta aprobado por humanos", 2026-12-09); el registro vive en `src/dllm_planners/api/approvals.yaml` y no toca ningún `HUMAN_APPROVED`. Diseño: [[2026-12-09-benchmarks-overview]].
+
+## Nemotron 3B y el LoRA español en la demo (2026-12-12)
+
+Archivo de demo v3.1 (`~/Downloads/dllm-demo-runs-20261212-v3.1.tar.gz` en el laptop de Ciro, con su guía): corridas grabadas de Nemotron con y sin LoRA (M0/M1/M2) en MGSM y en prosa, y palabras rotas con top-k k = 4. Funciona sobre `main` sin cambios de código. La rama `cv/feat-nemotron-demo` suma comparar base y LoRA en la misma línea de tiempo (no está en `main`). Investigación: [[2026-12-11-nemotron-demo]]; sesión: [[2026-12-12-ciro-nemotron-demo]]. Sin revisión humana.
 
 ## Qué queda abierto
 

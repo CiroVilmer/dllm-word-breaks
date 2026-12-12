@@ -4,7 +4,7 @@ return models. Every route is GET."""
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from dllm_planners.api.bench import BenchRoots, ExperimentStore
 from dllm_planners.api.models import (
@@ -89,8 +89,16 @@ def build_router(runs_dir: Path, tokenizers: TokenizerCache, bench_roots: BenchR
         response_model=CompareResponse,
         responses=_errors(BAD_REQUEST, NOT_FOUND, CONFLICT, CORRUPT),
     )
-    def compare_runs(run_ids: str) -> CompareResponse:
-        return compare(runs_dir, [part.strip() for part in run_ids.split(",") if part.strip()])
+    def compare_runs(
+        run_ids: str, sample_id: str | None = Query(None, alias="sample")
+    ) -> CompareResponse:
+        """Compare 2 to 4 runs (comma-separated `run_ids`) on one sample: `sample` in every run,
+        else each run's first sample. The runs must share the base weights (hf_id and revision,
+        so a base model, its LoRA adapters and its AR mode compare) and the sample's prompt.
+        400 for a malformed sample id, 404 when a run lacks the sample, 409 for different base
+        weights or prompts."""
+        ids = [part.strip() for part in run_ids.split(",") if part.strip()]
+        return compare(runs_dir, ids, sample_id=sample_id)
 
     @router.get("/api/experiments", response_model=list[ExperimentSummary])
     def experiment_list() -> list[ExperimentSummary]:

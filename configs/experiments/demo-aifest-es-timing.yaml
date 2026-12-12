@@ -1,0 +1,20 @@
+# Timing-only spec for the AI Fest 2026-12-12 demo, NOT paper data. It is read only by
+# `scripts/ft_diagnostics.py timing` (B = 1 wall clock of M0, M1 and M2 on the Spanish prose prompts); it is
+# never given to `bench.py run`, which would decode and write runs the demo does not use.
+# Why a second spec: `timing` needs exactly one batched cell per model key without `conf_scale`
+# (`_timing_cell`), and demo-aifest-es.yaml has two per key (PARD and top-k), so it cannot be timed.
+# Prompts: datasets/es-handwritten-v1.jsonl, 50 Spanish chat prompts, an agent draft (author
+# claude-code-draft) without human review. Same max_new_tokens and seed as demo-aifest-es.yaml.
+# Run (L4 VM): see specs/aifest_demo/README.md, step 4d.
+name: demo-aifest-es-timing
+description: Timing-only spec for the AI Fest 2026-12-12 demo, not paper data and never given to bench.py run. es-handwritten-v1 (50 Spanish chat prompts, agent draft without human review), Nemotron-Labs-Diffusion-3B M0 / M1 / M2 at PARD tau=0.9, batched 1, read by ft_diagnostics.py timing.
+dataset: datasets/es-handwritten-v1.jsonl
+max_new_tokens: 512
+seeds: [0]
+cells:
+  - model: nemotron-labs-diffusion-3b
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b-ft-m1
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}
+  - model: nemotron-labs-diffusion-3b-ft-m2
+    rate: {kind: threshold-prefix, tau: [0.9], engine: batched, batch: [1]}

@@ -2,7 +2,7 @@
 type: map
 status: active
 created: 2026-10-22
-updated: 2026-12-09
+updated: 2026-12-12
 author: ciro
 written_by: claude-code
 tags: [map, gpu, runbook, cloud, gcp]
@@ -307,6 +307,7 @@ done
 - **"This API method requires billing to be enabled"** en `describe`, `ssh` o `scp`: el proyecto quedó con `billingEnabled: false` (se ve con `gcloud billing projects describe <proyecto>`); desde ese momento no se puede ni mirar la VM [medido 2026-11-21 en `dllms-planners-franco`, a mitad de una descarga; causa sin verificar]. Lo resuelve el dueño del billing account en la consola.
 - **Facturación desactivada en dos proyectos a la vez** (2026-12-09): `dllm-planners` (la cuenta de educación de Ciro figura `OPEN False`) y `dllms-planners-franco`. Se ve con `gcloud billing projects describe <proyecto>` y `gcloud billing accounts list`; ni `instances list` responde [medido]. Se siguió en `dllm-planners-baltasar` (facturación activa, cuota de 1 L4), con una VM nueva `cv-l4`: [[2026-12-09-paper-gap-runs-plan]].
 - **Falta de stock de L4 Estándar** (2026-12-09): 14 zonas en us-central1, us-east1, us-east4, us-west1, us-west4, europe-west1 y europe-west4 daban `STOCKOUT` o `ZONE_RESOURCE_POOL_EXHAUSTED`. Un reintento cada 3 min sobre todas las zonas la consiguió en us-central1-c al quinto intento (~15 min) [medido, n = 1]. La imagen de ese día (`common-cu129-ubuntu-2404-nvidia-580-v20261208`) trae el driver 580.196.07, no el 580.178.04 de las VMs viejas.
+- **Un job lanzado en tmux por `gcloud compute ssh` murió sin error** (2026-12-12, `cv-l4`): a los 10 minutos del arranque corrió `apt-daily-upgrade` (unattended-upgrades), actualizó `libc6` y `dbus`, re-ejecutó systemd y se llevó las sesiones del usuario, incluido el servidor tmux con el job. No hubo OOM, reinicio ni kernel nuevo [medido: `journalctl` 03:07-03:11Z y `/var/log/dpkg.log`, n = 1]. Arreglo usado: `sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer` (solo hasta el próximo arranque) y lanzar el job como servicio del sistema, que no depende de las sesiones SSH: `sudo systemd-run --unit=<nombre> --uid=<usuario> --gid=<usuario> --working-directory=/home/<usuario>/dllm-planners --setenv=HOME=/home/<usuario> --setenv=PATH=/home/<usuario>/.local/bin:/usr/local/bin:/usr/bin:/bin /bin/bash -c 'bash <script> >> <log> 2>&1'`; se mira con `systemctl is-active <nombre>`. `bench.py run` retomó desde las muestras ya escritas [medido]. En `cv-l4` el repo y la caché de HF están bajo el usuario `cirov` (`gcloud compute ssh cirov@cv-l4`), no `cvilmer`.
 - **Te quedaste sin crédito**: la VM se detiene. Pedirle más al docente, que lo pide a CloudEduGrants@google.com `[fuente: FAQ higher-ed]`.
 
 ## Qué no se probó (checklist para quien lo corra primero)

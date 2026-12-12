@@ -2,7 +2,7 @@
 type: research
 status: draft
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-12
 author: ciro
 written_by: claude-code
 tags: [research, ft-es, lora, peft, speed, timing, nemotron, stage-2, plan]
@@ -440,6 +440,22 @@ Calidad y forwards, pareados contra M2 de hoy con la misma política (o contra `
 - **Lo que se midió como `peft-bf16` en la fase 1 no es PEFT con el adapter en bf16.** Es una emulación: nuestro propio forward con el mismo orden de operaciones que PEFT, que además saca el despacho de Python de PEFT. Su costo extra (+20-21 ms a B = 32, +22 ms a B = 1) mezcla las dos cosas `[medido; atribución: hipótesis]`.
 - En el código la emulación quedó con el nombre `peft-bf16-emulated`, y `peft-bf16` pasó a ser el forward original de PEFT con el adapter en bf16. Este último no se midió todavía.
 - Ninguna otra cifra de la fase 1 ni de la fase 2 cambia: `peft-bf16` solo aparece en la fase 1 y en proyecciones.
+
+## Réplica a B = 1 con M1 (L4 `cv-l4`, 2026-12-12)
+
+Corrida para la demo de la AI Fest, con el mismo protocolo que `phase2-b1`: los mismos 50 ítems de MGSM-es, B = 1, 2 pasadas, código `73dbe2d` `[medido: results/ft-es/speed/demo-b1/summary.md]`. Sin revisión humana.
+
+| config | s/muestra (media de 2 pasadas) | relación con M0 | tokens por forward | NFE por respuesta |
+|---|---|---|---|---|
+| M0 (base, sin adapter) | 4,414 | 1,000 | 2,191 | 110,3 |
+| M1 peft-fp32 | 6,492 | 1,471 | 2,668 | 88,0 |
+| M1 merged-bf16 | 3,709 | 0,840 | 2,659 | 89,9 |
+| M2 peft-fp32 | 6,669 | 1,511 | 2,955 | 90,6 |
+| M2 merged-bf16 | 3,516 | 0,797 | 2,977 | 85,2 |
+
+- M0 en `cv-l4` tarda lo mismo que en `fs-l4` (4,414 contra 4,411 s). Los tokens por forward y el NFE de M0, M2 peft-fp32 y M2 merged-bf16 dan los mismos valores que en `phase2-b1`. Leo eso como réplica entre VMs de la parte no temporal `[hipótesis: no comparé salidas token a token entre las dos corridas]`.
+- Primera medición de M1 con pesos mergeados: 0,84 de M0. Sin mergear, M1 queda 1,47.
+- Las dos pasadas dan las mismas salidas en las 5 configs (50/50) `[medido: repeatability]`.
 
 ## Crítica de Codex y cómo se resolvió
 

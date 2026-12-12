@@ -52,6 +52,8 @@ Se maneja con ← → Inicio Fin Espacio.
 
 Lista las preguntas que tienen dos o más corridas y abre una columna por planner, sobre un timeline compartido. Abajo hay una tabla de telemetría: NFE, pasadas por token, tiempo y tokens. Una etiqueta avisa qué difiere entre las corridas, por ejemplo la regla de conteo o el régimen.
 
+También se pueden comparar corridas de un mismo modelo base: el base, sus adapters LoRA y su modo AR. Cuando los modelos difieren, la etiqueta de cada columna empieza con la clave del modelo. `?sample=<id>` abre cualquier muestra que las corridas compartan. En Benchmarks, la página de un ítem enlaza acá con "Comparar en el tiempo" (hasta las primeras cuatro celdas con salida).
+
 ![Comparación de PARD τ = 0,7 contra τ = 0,9 en la misma pregunta, en la pasada 71. En la columna de τ = 0,7 aparece «¡Poraro!» subrayada: una palabra rota cuyas piezas se revelaron juntas.](docs/screenshots/compare.jpg)
 
 ### Benchmarks (`/benchmarks`)

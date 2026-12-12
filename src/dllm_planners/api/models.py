@@ -83,7 +83,13 @@ class GroupSummary(ApiModel):
 class CompareRow(ApiModel):
     run_id: str
     sample_id: str
-    group_key: str
+    model_key: str = Field(description="The run's model key (manifest `model.key`).")
+    group_key: str = Field(
+        description=(
+            "model@revision#prompt-sha of the compared sample; rows of one comparison may "
+            "differ in model."
+        )
+    )
     planner_name: str
     planner_params: dict[str, Any]
     regime: dict[str, Any]
@@ -92,7 +98,12 @@ class CompareRow(ApiModel):
 
 
 class CompareResponse(ApiModel):
-    prompt_preview: str = Field(description="The prompt the runs share, as in the runs list.")
+    prompt_preview: str = Field(
+        description=(
+            "The compared sample's prompt (the requested `sample`, else each run's first "
+            "sample), shortened as in the runs list."
+        )
+    )
     runs: list[CompareRow]
     differing: list[str] = Field(
         description="Dotted config fields whose values differ between the runs."

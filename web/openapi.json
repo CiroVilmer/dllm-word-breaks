@@ -837,7 +837,7 @@
             "type": "array"
           },
           "prompt_preview": {
-            "description": "The prompt the runs share, as in the runs list.",
+            "description": "The compared sample's prompt (the requested `sample`, else each run's first sample), shortened as in the runs list.",
             "title": "Prompt Preview",
             "type": "string"
           },
@@ -861,7 +861,13 @@
         "additionalProperties": false,
         "properties": {
           "group_key": {
+            "description": "model@revision#prompt-sha of the compared sample; rows of one comparison may differ in model.",
             "title": "Group Key",
+            "type": "string"
+          },
+          "model_key": {
+            "description": "The run's model key (manifest `model.key`).",
+            "title": "Model Key",
             "type": "string"
           },
           "planner_name": {
@@ -896,6 +902,7 @@
         "required": [
           "run_id",
           "sample_id",
+          "model_key",
           "group_key",
           "planner_name",
           "planner_params",
@@ -7536,6 +7543,7 @@
     },
     "/api/compare": {
       "get": {
+        "description": "Compare 2 to 4 runs (comma-separated `run_ids`) on one sample: `sample` in every run,\nelse each run's first sample. The runs must share the base weights (hf_id and revision,\nso a base model, its LoRA adapters and its AR mode compare) and the sample's prompt.\n400 for a malformed sample id, 404 when a run lacks the sample, 409 for different base\nweights or prompts.",
         "operationId": "compare_runs_api_compare_get",
         "parameters": [
           {
@@ -7545,6 +7553,22 @@
             "schema": {
               "title": "Run Ids",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sample",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sample"
             }
           }
         ],

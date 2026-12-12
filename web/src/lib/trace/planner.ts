@@ -110,6 +110,8 @@ type Labelled = {
   run_id: string;
   planner_name: string;
   planner_params: Readonly<Record<string, unknown>>;
+  /** Registry key of the run's model; a missing key never triggers the model prefix. */
+  model_key?: string;
 };
 
 function countBy(values: readonly string[]): Map<string, number> {
@@ -119,9 +121,15 @@ function countBy(values: readonly string[]): Map<string, number> {
 }
 
 /** One label per run, distinct inside the list: runs that still share a label get their start
- * time, and the full run id when even the second is the same. */
+ * time, and the full run id when even the second is the same. When the runs carry two or more
+ * distinct model keys (a base model and its LoRA adapter, say), every label starts with its
+ * model key. */
 export function runLabels(runs: readonly Labelled[]): string[] {
-  const base = runs.map((run) => describePlanner(run.planner_name, run.planner_params));
+  const models = new Set(runs.flatMap((run) => (run.model_key ? [run.model_key] : [])));
+  const prefix = (run: Labelled) => (models.size >= 2 && run.model_key ? `${run.model_key} · ` : "");
+  const base = runs.map(
+    (run) => `${prefix(run)}${describePlanner(run.planner_name, run.planner_params)}`,
+  );
   const baseCounts = countBy(base);
   const timed = runs.map((run, index) => {
     if ((baseCounts.get(base[index]) ?? 0) < 2) return base[index];
@@ -132,4 +140,19 @@ export function runLabels(runs: readonly Labelled[]): string[] {
   return timed.map((label, index) =>
     (timedCounts.get(label) ?? 0) < 2 ? label : `${base[index]} · ${runs[index].run_id}`,
   );
+}
+
+/** The same labels with the model split off: when the runs carry two or more distinct model keys,
+ * `model` is the run's key and `label` has no model prefix (a view can give the model its own
+ * line); otherwise `model` is null and `label` equals runLabels. */
+export function runLabelParts(
+  runs: readonly Labelled[],
+): { model: string | null; label: string }[] {
+  const models = new Set(runs.flatMap((run) => (run.model_key ? [run.model_key] : [])));
+  const labels = runLabels(runs);
+  return runs.map((run, index) => {
+    if (models.size < 2 || !run.model_key) return { model: null, label: labels[index] };
+    const prefix = `${run.model_key} · `;
+    return { model: run.model_key, label: labels[index].slice(prefix.length) };
+  });
 }

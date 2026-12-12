@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import shutil
 from pathlib import Path
 
 from dllm_planners.decoding.planners.planner import Planner, build_planner
@@ -78,3 +80,27 @@ def make_fake_run(
         runs_root=runs_root,
     )
     return run_dir
+
+
+def set_adapter(run_dir: Path, step: int = 676) -> None:
+    """Give the run's manifest a `model.adapter` block, as a LoRA run on the base weights has."""
+    path = run_dir / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["model"]["adapter"] = {
+        "path": "adapters/fake",
+        "fingerprint": "f" * 64,
+        "scope": "bidirectional",
+        "step": step,
+    }
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def add_sample(run_dir: Path, sample_id: str, source: Path, *, prompt_text: str) -> None:
+    """Copy a sample directory into the run as `sample_id`, with its prompt text replaced."""
+    target = run_dir / "samples" / sample_id
+    shutil.copytree(source, target)
+    result_path = target / "result.json"
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    result["prompt_text"] = prompt_text
+    text = json.dumps(result, ensure_ascii=False) + "\n"
+    result_path.write_text(text, encoding="utf-8", newline="\n")

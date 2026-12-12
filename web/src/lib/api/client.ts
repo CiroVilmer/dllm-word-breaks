@@ -137,10 +137,12 @@ export function createApiClient(
       get<SampleBundle>(
         `/api/runs/${encodeURIComponent(runId)}/samples/${encodeURIComponent(sampleId)}`,
       ),
-    compare: (runIds: readonly string[]) =>
-      get<CompareResponse>(
-        `/api/compare?${new URLSearchParams({ run_ids: runIds.join(",") }).toString()}`,
-      ),
+    // An empty `sample=` is a 400, so the param is left out when there is no sample.
+    compare: (runIds: readonly string[], sampleId?: string) => {
+      const query = new URLSearchParams({ run_ids: runIds.join(",") });
+      if (sampleId) query.set("sample", sampleId);
+      return get<CompareResponse>(`/api/compare?${query.toString()}`);
+    },
     listExperiments: () => get<ExperimentSummary[]>("/api/experiments"),
     getExperiment: (exp: string) =>
       get<ExperimentReport>(`/api/experiments/${encodeURIComponent(exp)}`),
