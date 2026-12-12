@@ -4,8 +4,8 @@ Demo material, **not paper data**. Two GPU jobs on the L4 VM, HUMAN-RUN:
 
 1. **Demo traces**: `configs/experiments/demo-aifest-es.yaml` (50 Spanish chat prompts of
    `datasets/es-handwritten-v1.jsonl`, an agent draft without human review). Nemotron-Labs-Diffusion-3B
-   M0, M1, M2 at PARD tau 0.9 and M0, M2 at top-k k = 4, engine batched, **B = 1** (so a trace's `fwd`
-   index is the answer's own forwards, not the batch's), max_new_tokens 512, seed 0. 250 samples.
+   M0, M1, M2 at PARD tau 0.9 and at top-k k = 4, plus the AR mode of the same weights, engine batched, **B = 1** (so a trace's `fwd`
+   index is the answer's own forwards, not the batch's), max_new_tokens 512, seed 0. 350 samples.
 2. **Fair B = 1 timing** of base vs LoRA, on the existing spec `configs/experiments/ft-es-c1-mgsm-es.yaml`,
    the same 50 MGSM-es items, B = 1 and 2 passes as `results/ft-es/speed/phase2-b1/` (that measurement
    had M0 and M2 only), plus M1. Five configs: M0, M1 peft-fp32, M1 merged-bf16, M2 peft-fp32,
@@ -25,7 +25,7 @@ took 8.5 min (adapter fingerprints hashed from OneDrive); expect it to take minu
 
 ## VM facts
 
-- VM `cv-l4`, project `dllm-planners-baltasar`, zone `us-central1-c`; user on the VM `cvilmer`; repo at
+- VM `cv-l4`, project `dllm-planners-baltasar`, zone `us-central1-c`; user on the VM `cirov` (the 2026-12-09 setup; `cvilmer` has no repo there); repo at
   `~/dllm-planners`, at commit `f881851`.
 - Weights and the M1/M2 adapters (`artifacts/ft-es/`, gitignored) were put on the VM on 2026-12-09.
   Check them with `bench.py plan` (step 3): it recomputes the adapter fingerprints and refuses a cell
@@ -52,9 +52,9 @@ gcloud compute instances start cv-l4 --zone us-central1-c --project dllm-planner
 ```
 # laptop, repo root
 git bundle create demo.bundle f881851..cv/feat-nemotron-demo
-gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.bundle cvilmer@cv-l4:/home/cvilmer/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+gcloud compute scp C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo.bundle cirov@cv-l4:/home/cirov/demo.bundle --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 
-# VM (gcloud compute ssh cvilmer@cv-l4 --zone us-central1-c --project dllm-planners-baltasar)
+# VM (gcloud compute ssh cirov@cv-l4 --zone us-central1-c --project dllm-planners-baltasar)
 cd ~/dllm-planners
 git fetch ~/demo.bundle cv/feat-nemotron-demo:cv/feat-nemotron-demo && git checkout cv/feat-nemotron-demo && uv sync --locked
 git log --oneline -1   # must be the bundled branch tip
@@ -110,7 +110,7 @@ in the laptop's `runs/`); rerun 4c there with that flag to add `reference_run.cs
 cd ~/dllm-planners && tar czf ~/demo-aifest.tgz runs/demo-aifest-es-* results/demo-aifest-es results/demo-aifest results/ft-es/speed/demo-b1
 
 # laptop, repo root
-gcloud compute scp cvilmer@cv-l4:/home/cvilmer/demo-aifest.tgz C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
+gcloud compute scp cirov@cv-l4:/home/cirov/demo-aifest.tgz C:/Users/cirov/OneDrive/Documentos/GitHub/dllm-planners/demo-aifest.tgz --zone us-central1-c --project dllm-planners-baltasar --strict-host-key-checking=no
 tar xzf demo-aifest.tgz && rm demo-aifest.tgz
 gcloud compute instances stop cv-l4 --zone us-central1-c --project dllm-planners-baltasar
 ```
