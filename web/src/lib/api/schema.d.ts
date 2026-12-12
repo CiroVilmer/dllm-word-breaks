@@ -1057,7 +1057,7 @@ export interface components {
             differing: string[];
             /**
              * Prompt Preview
-             * @description The prompt the runs share, as in the runs list.
+             * @description The compared sample's prompt (the requested `sample`, else each run's first sample), shortened as in the runs list.
              */
             prompt_preview: string;
             /** Runs */

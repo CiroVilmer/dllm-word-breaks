@@ -224,7 +224,7 @@ def test_compare_accepts_adapter_runs_of_one_base(tmp_path):
 def test_compare_refuses_different_base_weights(tmp_path):
     make_fake_run(tmp_path, "20261021-000019-a")
     make_fake_run(tmp_path, "20261021-000020-b", hf_id="fake/other-model")
-    with pytest.raises(Conflict):
+    with pytest.raises(Conflict, match="different base weights"):
         compare(tmp_path, ["20261021-000019-a", "20261021-000020-b"])
 
 
