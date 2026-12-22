@@ -1,19 +1,19 @@
 ---
 name: research-first
-description: Research-before-doing procedure for this repo (ADR-0004). Use before building anything non-trivial - a module, planner, metric, script, dependency, or experiment. Reads vault + repo, researches external sources, writes a vault/10-research/investigations note BEFORE coding. Skip for typos, renames, trivial fixes.
+description: Research-before-doing procedure for this repo (ADR-0004). Use before adding or changing a metric, a planner (decode loop and trace schema included), a dependency or an experiment design. Reads vault + repo, researches external sources, writes a vault/10-research/investigations note BEFORE coding. Skip for any other work.
 ---
 
 # Research first
 
-Rule (ADR-0004): do not write non-trivial code until a research note exists in `vault/10-research/investigations/`.
+Rule (ADR-0004, scoped in `AGENTS.md`, "Research before doing"): for the changes below, do not write code until a research note exists in `vault/10-research/investigations/`.
 
 Reply to the human in the language the human uses. The note's content is Spanish; filenames, frontmatter keys and code are English.
 
 ## When it applies
 
-Applies: new module/planner/metric/script, new dependency, changing the decode loop, trace schema, or experiment design, anything where "how do others do this?" has an answer.
+Applies: a new or changed metric or planner, the decode loop, the trace schema, a new dependency, an experiment design.
 
-Exempt: typos, renames, formatting, trivial one-line fixes, edits to docs that add no new claims.
+Exempt: everything else, such as scripts and web pages that measure nothing new, fixes, renames and docs that add no new claims.
 
 ## Step 1 - Internal context
 
